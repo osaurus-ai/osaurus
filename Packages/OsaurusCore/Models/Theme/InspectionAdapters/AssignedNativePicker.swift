@@ -23,11 +23,16 @@ struct AssignedNativePicker<Content: View>: NSViewRepresentable {
 
     func makeNSView(context: Context) -> AssignedPickerHostingView {
         let view = AssignedPickerHostingView(rootView: hostedContent(context.environment))
-        updateNSView(view, context: context)
+        configure(view, context: context, updateRoot: false)
         return view
     }
     func updateNSView(_ view: AssignedPickerHostingView, context: Context) {
-        view.host.rootView = hostedContent(context.environment)
+        configure(view, context: context, updateRoot: true)
+    }
+    private func configure(_ view: AssignedPickerHostingView, context: Context, updateRoot: Bool) {
+        if updateRoot {
+            view.host.rootView = hostedContent(context.environment)
+        }
         view.onFocusChange = onFocusChange
         view.update(
             recipe: TextRecipe(theme: theme, enabled: enabled, family: family, disabledMenuIndices: disabledMenuIndices, stylesClosedControl: stylesClosedControl),
@@ -170,7 +175,7 @@ struct AssignedNativePicker<Content: View>: NSViewRepresentable {
         override func layout() { super.layout(); owner?.applyRecipe() }
         override func invalidateIntrinsicContentSize() {
             super.invalidateIntrinsicContentSize()
-            owner?.invalidateIntrinsicContentSize()
+            owner?.propagateIntrinsicContentSizeIfChanged()
         }
     }
     /// A plain container: SwiftUI strips foreign subviews out of an
@@ -328,8 +333,17 @@ struct AssignedNativePicker<Content: View>: NSViewRepresentable {
             disabledItems = disabled
             // Un-bordering the popup narrows it without the hosting view
             // always passing the change up.
+            propagateIntrinsicContentSizeIfChanged()
+        }
+
+        /// Forward intrinsic-size invalidations to the enclosing window only
+        /// when the measured size actually changed, preventing geometry-driven
+        /// constraint loops (`APPLE-MACOS-1ZM`).
+        func propagateIntrinsicContentSizeIfChanged() {
             let size = intrinsicContentSize
-            if size != reportedSize { reportedSize = size; invalidateIntrinsicContentSize() }
+            guard size != reportedSize else { return }
+            reportedSize = size
+            invalidateIntrinsicContentSize()
         }
     }
 }

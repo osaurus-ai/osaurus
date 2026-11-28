@@ -7615,6 +7615,13 @@ final class ChatSession: ObservableObject {
         let hasContent = !trimmed.isEmpty || !attachments.isEmpty
         let isRegeneration = !hasContent && !turns.isEmpty
         guard hasContent || isRegeneration else { return }
+        // Never start a send while the stored transcript is still hydrating
+        // off the main thread — doing so would send without prior history and
+        // risk overwriting the stored turns on save.
+        guard !isHydratingTranscript else {
+            restoreTurnsRollbackAfterAbortedRegeneration()
+            return
+        }
         // A turn from anyone but the host: results kept for this chat may
         // continue it again (`HostContinuationInbox.maxChain`).
         if taskIntent != .hostContinuation, let sessionId {
@@ -10947,10 +10954,14 @@ struct ChatView: View {
         isRemoteAgentChrome ? nil : observedSession.lockedModelUnavailable
     }
 
-    /// Typing stays open but nothing sends: another device is replying, or
-    /// the agent's locked model is unavailable. Explained above the card.
+    /// Typing stays open but nothing sends: the stored transcript is still
+    /// hydrating off-main, another device is replying, or the agent's locked
+    /// model is unavailable. Explained above the card.
     private var composerSendBlocked: Bool {
-        observedSession.remoteReply != nil || observedSession.isWaitingOnHost || lockedModelUnavailable != nil
+        observedSession.isHydratingTranscript
+            || observedSession.remoteReply != nil
+            || observedSession.isWaitingOnHost
+            || lockedModelUnavailable != nil
     }
 
     /// Workspace name for the composer's "Workspace pool" spend chip when the

@@ -1256,7 +1256,12 @@ final class ChatWindowState: ObservableObject {
 
     // MARK: - Initialization
 
-    init(windowId: UUID, agentId: UUID, sessionData: ChatSessionData? = nil) {
+    init(
+        windowId: UUID,
+        agentId: UUID,
+        sessionData: ChatSessionData? = nil,
+        hydrateInBackground: Bool = !RuntimeEnvironment.isUnderTests
+    ) {
         self.windowId = windowId
         self.agentId = agentId
         self.session = ChatSession()
@@ -1281,6 +1286,7 @@ final class ChatWindowState: ObservableObject {
         self.session.windowState = self
         self.session.agentId = agentId
         self.session.applyInitialModelSelection()
+        var pendingInitialHydrationId: UUID?
         if let data = sessionData {
             // The sidebar and the history panel hold METADATA rows
             // (`ChatSessionStore.loadAll` → `loadAllMetadata`, turns: []).
@@ -1289,11 +1295,20 @@ final class ChatWindowState: ObservableObject {
             // the model with no history, and the incremental save then
             // deleted every stored turn the window never had (2026-09-06:
             // a 50-turn research session reopened from History became 2
-            // turns). Hydrate from disk exactly as the in-place open does
-            // (`loadSession(_:)` below); fall back to the given data only
-            // when the row is not on disk (a brand-new, unsaved session).
-            let resolved = data.turns.isEmpty ? (ChatSessionStore.load(id: data.id) ?? data) : data
-            self.session.load(from: resolved)
+            // turns). Hydrate from disk (off-main in production so opening
+            // never blocks behind `SyncConversationStore`); fall back to the
+            // given data only when the row is not on disk.
+            if !data.turns.isEmpty {
+                self.session.load(from: data)
+            } else if let pending = ChatSessionStore.pendingSave(id: data.id) {
+                self.session.load(from: pending)
+            } else if hydrateInBackground {
+                self.session.load(from: data)
+                pendingInitialHydrationId = data.id
+            } else {
+                let resolved = ChatSessionStore.load(id: data.id) ?? data
+                self.session.load(from: resolved)
+            }
         }
         self.session.onSessionChanged = { [weak self] in
             self?.refreshSessionsDebounced()
@@ -1325,6 +1340,9 @@ final class ChatWindowState: ObservableObject {
         refreshPairedRelayAgents()
         refreshFileChanges()
         reconcileRemoteMode()
+        if let pendingInitialHydrationId {
+            hydrateSessionInBackground(self.session, sessionId: pendingInitialHydrationId)
+        }
     }
 
     /// Wrap an existing `ExecutionContext`, reusing its sessions without duplication.
@@ -1371,6 +1389,10 @@ final class ChatWindowState: ObservableObject {
 
     /// Stops any running execution and breaks reference chains — call when window is closing.
     func cleanup() {
+        for entry in hydrationTasks.values {
+            entry.task.cancel()
+        }
+        hydrationTasks.removeAll()
         if isObservingRoster {
             isObservingRoster = false
             WorkspaceRosterStore.shared.endObserving()
@@ -1862,7 +1884,7 @@ final class ChatWindowState: ObservableObject {
     /// over. A workflow tab's session is never blank: the tab shows the
     /// workflow, so a chat loaded into it would stay hidden.
     private func isBlank(_ s: ChatSession) -> Bool {
-        s.turns.isEmpty && !s.isStreaming && s.awaitingClarify == nil
+        s.turns.isEmpty && !s.isStreaming && !s.isHydratingTranscript && s.awaitingClarify == nil
             && !tabs.contains { $0.workflowID != nil && $0.session === s }
     }
 
@@ -2059,6 +2081,7 @@ final class ChatWindowState: ObservableObject {
         }) {
             tabs.removeAll { $0.id == tab.id }
             let doomed = tab.session
+            cancelHydration(for: doomed)
             if LiveChatSessionRegistry.shared.isShared(doomed) {
                 doomed.windowState = nil
                 doomed.onSessionChanged = nil
@@ -2071,6 +2094,7 @@ final class ChatWindowState: ObservableObject {
             return
         }
         guard session.sessionId == id else { return }
+        cancelHydration(for: session)
         if releaseSharedSessionIfNeeded() {
             installFreshSession(agentId: agentId)
         } else {
@@ -2079,7 +2103,10 @@ final class ChatWindowState: ObservableObject {
         }
     }
 
-    func loadSession(_ sessionData: ChatSessionData) {
+    func loadSession(
+        _ sessionData: ChatSessionData,
+        hydrateInBackground: Bool = !RuntimeEnvironment.isUnderTests
+    ) {
         showConversation()
         guard sessionData.id != session.sessionId else { return }
         // Match same-window tab deduplication across windows. Do this before
@@ -2099,9 +2126,37 @@ final class ChatWindowState: ObservableObject {
             return
         }
         TTSService.shared.stop()
-        // Read the target before queueing the outgoing chat's save: reads
-        // wait behind the store's queued writes, and that save can be long.
-        let resolvedData = ChatSessionStore.load(id: sessionData.id) ?? sessionData
+
+        // Check in-memory live runs FIRST so reopening a running or shared
+        // session never touches `ChatSessionStore` or blocks the main thread.
+        let liveTask = BackgroundTaskManager.shared.liveTask(forSessionId: sessionData.id)
+        let sharedSession = liveTask?.chatSession == nil
+            ? LiveChatSessionRegistry.shared.liveSession(for: sessionData.id)
+            : nil
+
+        let resolvedData: ChatSessionData
+        let needsBackgroundHydration: Bool
+        if liveTask?.chatSession != nil || sharedSession != nil {
+            resolvedData = sessionData
+            needsBackgroundHydration = false
+        } else if !sessionData.turns.isEmpty {
+            resolvedData = sessionData
+            needsBackgroundHydration = false
+        } else if let pending = ChatSessionStore.pendingSave(id: sessionData.id) {
+            resolvedData = pending
+            needsBackgroundHydration = false
+        } else if hydrateInBackground {
+            // Apply metadata immediately and hydrate the full transcript off
+            // the main thread so clicking a sidebar row never stalls behind
+            // `SyncConversationStore`'s serial queue / compaction (APPLE-MACOS-409).
+            resolvedData = sessionData
+            needsBackgroundHydration = true
+        } else {
+            // Read the target before queueing the outgoing chat's save: reads
+            // wait behind the store's queued writes, and that save can be long.
+            resolvedData = ChatSessionStore.load(id: sessionData.id) ?? sessionData
+            needsBackgroundHydration = false
+        }
         if !session.turns.isEmpty { session.save() }
         flushCurrentSession()
 
@@ -2139,27 +2194,25 @@ final class ChatWindowState: ObservableObject {
         // the stream keeps rendering into the reopened view, and disk state
         // lags behind the in-flight turns.
         let isHostedRow = sessionData.source == .workspace
-        if let liveTask = BackgroundTaskManager.shared.liveTask(forSessionId: sessionData.id),
-            let liveSession = liveTask.chatSession
-        {
+        if let liveTask, let liveSession = liveTask.chatSession {
             if isHostedRow {
                 MobileConnectLog.hostedRun(
                     "window opened \(sessionData.id) on the live task \(liveTask.id) "
                         + "(turns=\(liveSession.turns.count), streaming=\(liveSession.isStreaming))"
                 )
             }
+            cancelHydration(for: session)
             releaseSharedSessionIfNeeded()
             detachRunningSessionIfNeeded()
             attachSession(liveSession, registryTaskId: liveTask.id)
-        } else if let sharedSession = LiveChatSessionRegistry.shared.liveSession(
-            for: sessionData.id
-        ) {
+        } else if let sharedSession {
             if isHostedRow {
                 MobileConnectLog.hostedRun("window opened \(sessionData.id) on another surface's live session")
             }
             // Another surface owns a live
             // instance of this conversation: attach that exact object so
             // both surfaces render one session and never race saves.
+            cancelHydration(for: session)
             releaseSharedSessionIfNeeded()
             detachRunningSessionIfNeeded()
             attachSharedSession(sharedSession)
@@ -2168,15 +2221,20 @@ final class ChatWindowState: ObservableObject {
             // keeps running in the background; the target loads into a
             // brand-new session so the two never share transcript state.
             installFreshSession(agentId: targetAgentId, loading: resolvedData)
-            if isHostedRow {
+            if needsBackgroundHydration {
+                hydrateSessionInBackground(session, sessionId: sessionData.id, isHostedRow: isHostedRow)
+            } else if isHostedRow {
                 MobileConnectLog.hostedRun(
                     "window opened \(sessionData.id) from disk into a fresh session "
                         + "(turns=\(resolvedData.turns.count)); no live task for it"
                 )
             }
         } else {
+            cancelHydration(for: session)
             session.load(from: resolvedData)
-            if isHostedRow {
+            if needsBackgroundHydration {
+                hydrateSessionInBackground(session, sessionId: sessionData.id, isHostedRow: isHostedRow)
+            } else if isHostedRow {
                 MobileConnectLog.hostedRun(
                     "window opened \(sessionData.id) from disk (turns=\(resolvedData.turns.count)); "
                         + "no live task for it"
@@ -2614,6 +2672,7 @@ final class ChatWindowState: ObservableObject {
     /// per-session rules (see the comments there for why save precedes
     /// stop and shared instances are only unlinked).
     private func teardownTabSession(_ closingSession: ChatSession) {
+        cancelHydration(for: closingSession)
         if LiveChatSessionRegistry.shared.isShared(closingSession) {
             if !closingSession.turns.isEmpty { closingSession.save() }
             closingSession.windowState = nil
@@ -2688,7 +2747,21 @@ final class ChatWindowState: ObservableObject {
             if ChatWindowManager.shared.revealOpenSession(
                 sessionId, excludingWindowId: windowId
             ) != nil { return }
-            guard let data = ChatSessionStore.load(id: sessionId) else { continue }
+            let cached = ChatSessionsManager.shared.session(for: sessionId)
+                ?? ChatSessionStore.pendingSave(id: sessionId)
+            guard let data = cached ?? (RuntimeEnvironment.isUnderTests ? ChatSessionStore.load(id: sessionId) : nil) else {
+                if !RuntimeEnvironment.isUnderTests {
+                    let targetIndex = closed.index
+                    Task { @MainActor [weak self] in
+                        guard let self, let loaded = await ChatSessionStore.loadAsync(id: sessionId) else { return }
+                        self.newTab(agentId: loaded.agentId ?? Agent.defaultId, startsConversation: false)
+                        self.loadSession(loaded)
+                        self.moveTab(id: self.activeTabId, to: targetIndex)
+                    }
+                    return
+                }
+                continue
+            }
             // Always its own tab (a blank active tab is left alone), like a
             // browser restoring a closed tab.
             newTab(agentId: data.agentId ?? Agent.defaultId, startsConversation: false)
@@ -2815,31 +2888,76 @@ final class ChatWindowState: ObservableObject {
             return
         }
         guard !cold.isHydratingTranscript else { return }
-        cold.isHydratingTranscript = true
+        hydrateSessionInBackground(cold, sessionId: sid)
+    }
+
+    /// Cancel any in-flight off-main transcript hydration for `target` and
+    /// clear its hydrating indicator so a subsequent session load or reset
+    /// starts clean.
+    private func cancelHydration(for target: ChatSession) {
+        let key = ObjectIdentifier(target)
+        if let existing = hydrationTasks.removeValue(forKey: key) {
+            existing.task.cancel()
+        }
+        if target.isHydratingTranscript {
+            target.isHydratingTranscript = false
+        }
+    }
+
+    /// Hydrate a session's full transcript off the main actor so switching
+    /// conversations, waking a hibernated tab, or opening a chat window never
+    /// blocks the UI behind `SyncConversationStore`'s serial queue / compaction
+    /// (`APPLE-MACOS-409`).
+    private func hydrateSessionInBackground(
+        _ target: ChatSession,
+        sessionId sid: UUID,
+        isHostedRow: Bool = false
+    ) {
+        let key = ObjectIdentifier(target)
+        hydrationTasks[key]?.task.cancel()
+        let token = UUID()
+        target.isHydratingTranscript = true
         let task = Task { @MainActor [weak self] in
             let full = await ChatSessionStore.loadAsync(id: sid)
             guard let self else { return }
-            defer { self.hydrationTasks.removeValue(forKey: ObjectIdentifier(cold)) }
-            cold.isHydratingTranscript = false
-            guard let liveIdx = self.tabs.firstIndex(where: { $0.session === cold && $0.isHibernated }),
-                cold.sessionId == sid
+            defer {
+                if self.hydrationTasks[key]?.token == token {
+                    self.hydrationTasks.removeValue(forKey: key)
+                }
+            }
+            guard !Task.isCancelled, self.hydrationTasks[key]?.token == token else { return }
+            target.isHydratingTranscript = false
+            guard let liveIdx = self.tabs.firstIndex(where: { $0.session === target }),
+                target.sessionId == sid,
+                target.turns.isEmpty,
+                !target.isStreaming
             else { return }
             if let full {
-                cold.load(from: full)
+                target.load(from: full)
+                if isHostedRow {
+                    MobileConnectLog.hostedRun(
+                        "window hydrated \(sid) from disk off-main (turns=\(full.turns.count)); "
+                            + "no live task for it"
+                    )
+                }
             }
             self.tabs[liveIdx].isHibernated = false
+            if self.session === target {
+                self.reconcileRemoteMode()
+                self.refreshFileChanges()
+            }
         }
-        hydrationTasks[ObjectIdentifier(cold)] = task
+        hydrationTasks[key] = (token: token, task: task)
     }
 
-    /// In-flight transcript loads keyed by the stand-in session, so tests
+    /// In-flight transcript loads keyed by the target session, so tests
     /// (and any caller that needs a hydrated transcript) can wait for them.
-    private var hydrationTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var hydrationTasks: [ObjectIdentifier: (token: UUID, task: Task<Void, Never>)] = [:]
 
-    /// Wait for every in-flight tab wake to finish.
+    /// Wait for every in-flight transcript hydration to finish.
     func awaitTranscriptHydration() async {
-        while let task = hydrationTasks.values.first {
-            await task.value
+        while let entry = hydrationTasks.values.first {
+            await entry.task.value
         }
     }
 

@@ -89,6 +89,9 @@ struct AssignedActionMenuTests {
         #expect(trigger.presenter.isPresented, "menu reopens after closing")
         #expect(trigger.presenter.showCount == 2)
         #expect(trigger.openMenu !== firstMenu, "each opening builds its own menu, never swapping a root")
+        #expect(
+            Self.all(NSHostingView<AnyView>.self, in: trigger).isEmpty,
+            "menu triggers must not mount nested NSHostingViews (APPLE-MACOS-1ZM)")
         trigger.cancelPresentation()
     }
 }

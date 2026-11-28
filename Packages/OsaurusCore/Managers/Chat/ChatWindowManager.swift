@@ -155,7 +155,11 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         guard owner.releaseTab(forSessionId: sessionData.id) else {
             return createWindow(agentId: agentId)
         }
-        let released = ChatSessionStore.load(id: sessionData.id) ?? sessionData
+        // `releaseTab` saves any unsaved turns via `saveAsync` (putting the
+        // latest snapshot in `pendingSaves`). Prefer that in-memory snapshot;
+        // otherwise hand the metadata row to the new window, which hydrates
+        // off the main actor instead of blocking on `SyncConversationStore`.
+        let released = ChatSessionStore.pendingSave(id: sessionData.id) ?? sessionData
         return createWindow(agentId: agentId, sessionData: released)
     }
 
