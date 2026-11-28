@@ -1542,6 +1542,7 @@ final class ChatWindowState: ObservableObject {
         newTab(agentId: Agent.defaultId, restoresDraft: false)
         stampWorkspaceContext(address: address, workspaceId: workspaceId, on: session)
         reconcileRemoteMode()
+        ChatWindowManager.shared.syncProtectedDiskCacheChains()
         refreshSessions()
     }
 
@@ -1632,6 +1633,7 @@ final class ChatWindowState: ObservableObject {
         newTab(agentId: Agent.defaultId, restoresDraft: false)
         stampHostedAgent(device: device, agentId: hostedAgentId, on: session)
         reconcileRemoteMode()
+        ChatWindowManager.shared.syncProtectedDiskCacheChains()
         refreshSessions()
     }
 
@@ -2058,6 +2060,7 @@ final class ChatWindowState: ObservableObject {
         // is settled: a team-agent tab never gets the local agent's folder.
         adoptAgentWorkingFolder()
         reconcileRemoteMode()
+        ChatWindowManager.shared.syncProtectedDiskCacheChains()
         refreshSessions()
         refreshFileChanges()
         // KPI: user started a new chat conversation. Count only.
@@ -2242,6 +2245,7 @@ final class ChatWindowState: ObservableObject {
             }
         }
         reconcileRemoteMode()
+        ChatWindowManager.shared.syncProtectedDiskCacheChains()
         refreshSessions()
         refreshFileChanges()
     }
@@ -2312,6 +2316,7 @@ final class ChatWindowState: ObservableObject {
             if let abandoned { dropTab(abandoned) }
         }
         reconcileRemoteMode()
+        ChatWindowManager.shared.syncProtectedDiskCacheChains()
         refreshSessions()
         refreshFileChanges()
         hibernateColdTabsIfNeeded()
@@ -2655,6 +2660,7 @@ final class ChatWindowState: ObservableObject {
             BackgroundTaskManager.shared.unbindWindow(windowId)
         }
         reconcileRemoteMode()
+        ChatWindowManager.shared.syncProtectedDiskCacheChains()
         refreshSessions()
         refreshFileChanges()
     }

@@ -395,7 +395,7 @@ let package = Package(
         // vmlx-swift#807 adds native Hy4-flash (`hy_v4_flash`) MXFP4/FP8/BF16 with zero-RAM SSD Engram, IndexPool MLA, and inline Adaptive DFly2.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "734e7e86634efbf23c9c7f28a7f725e4d785dc3a"
+            revision: "0d9a359b20cf8aa4bb099b6e12b00b01f8f86c7c"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

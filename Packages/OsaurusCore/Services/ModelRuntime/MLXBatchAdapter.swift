@@ -1009,7 +1009,11 @@ struct MLXBatchAdapter {
                         [MLXLMCommon.Chat.Message(role: .user, content: nativeMTPLoadWarmupPrompt)]
                     },
                     buildToolsSpec: { nil },
-                    generation: GenerationParameters(temperature: 0, maxTokens: maxTokens),
+                    generation: GenerationParameters(
+                        temperature: 0,
+                        maxTokens: maxTokens,
+                        auxiliaryCacheIntent: true
+                    ),
                     toolChoice: nil,
                     stopSequences: [],
                     draftStrategy: draftStrategy,
@@ -1081,7 +1085,11 @@ struct MLXBatchAdapter {
                     [MLXLMCommon.Chat.Message(role: .user, content: nativeMTPLoadWarmupPrompt)]
                 },
                 buildToolsSpec: { nil },
-                generation: GenerationParameters(temperature: 0, maxTokens: dflash2LoadWarmupTokens),
+                generation: GenerationParameters(
+                    temperature: 0,
+                    maxTokens: dflash2LoadWarmupTokens,
+                    auxiliaryCacheIntent: true
+                ),
                 toolChoice: nil,
                 stopSequences: [],
                 draftStrategy: draftStrategy,
@@ -1910,7 +1918,15 @@ struct MLXBatchAdapter {
         // AND leaked deterministic state into unrelated global-RNG
         // consumers (diffusion decode, image latents), so it is gone.
 
+        let isInteractiveMainChat =
+            generation.requestSource == .chatUI
+            && !generation.auxiliaryCacheIntent
+            && ChatExecutionContext.currentSessionSource != .delegation
+
         await MainActor.run {
+            ChatWindowManager.shared.syncProtectedDiskCacheChains(
+                including: isInteractiveMainChat ? generation.sessionId : nil
+            )
             if !generation.suppressProgressUI {
                 InferenceProgressManager.shared.prefillWillStart(
                     tokenCount: prepared.promptTokens.count

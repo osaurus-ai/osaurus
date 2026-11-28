@@ -761,6 +761,23 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         windowStates.values.flatMap { $0.liveTabSessions.filter { $0.sessionId == sessionId } }
     }
 
+    /// Session IDs of the currently selected conversation in each open interactive
+    /// chat window. Hibernated or inactive tabs are excluded so closed/background
+    /// conversations remain reclaimable when the SSD cache fills.
+    func activeInteractiveSessionIds() -> Set<String> {
+        Set(windowStates.values.compactMap { $0.session.sessionId?.uuidString })
+    }
+
+    /// Syncs the active interactive main-chat session IDs into vMLX's disk-cache
+    /// quota planner so subagents, workflows, and API traffic cannot evict them.
+    func syncProtectedDiskCacheChains(including extraSessionId: String? = nil) {
+        var protected = activeInteractiveSessionIds()
+        if let extraSessionId, !extraSessionId.isEmpty {
+            protected.insert(extraSessionId)
+        }
+        ModelRuntime.setProtectedDiskCacheChains(protected)
+    }
+
     /// Whether `sessionId` is the active tab of the key window while the app
     /// is frontmost — the person is looking at it, so its own inline card
     /// is enough and a notification would be noise.
@@ -1611,6 +1628,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         sessionCallbacks.removeValue(forKey: id)
         windowDelegates.removeValue(forKey: id)
         windowStates.removeValue(forKey: id)
+        syncProtectedDiskCacheChains()
 
         let closedSessionId = windows[id]?.sessionId
         let closedAgentId = windows[id]?.agentId
