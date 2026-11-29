@@ -59,6 +59,10 @@ protocol SwarmMasterBackend: AnyObject, Sendable {
     func setPreheat(on node: SwarmNodeID, modelId: String, keepLoaded: Bool) async throws
     func cacheStatsJSON(on node: SwarmNodeID, modelId: String?) async throws -> String
     func clearCache(on node: SwarmNodeID) async throws
+    func nodeConfig(on node: SwarmNodeID) async throws -> SwarmNodeConfig
+    func setModelDirs(_ dirs: [String], on node: SwarmNodeID) async throws
+    func rescanModels(on node: SwarmNodeID) async throws
+    func setIdleUnload(minutes: Int?, on node: SwarmNodeID) async throws
 
     // MARK: Pools
 
@@ -109,6 +113,23 @@ extension SwarmMasterBackend {
 
     func clearCache(on node: SwarmNodeID) async throws {
         _ = node
+    }
+
+    func nodeConfig(on node: SwarmNodeID) async throws -> SwarmNodeConfig {
+        _ = node
+        return SwarmNodeConfig()
+    }
+
+    func setModelDirs(_ dirs: [String], on node: SwarmNodeID) async throws {
+        _ = (dirs, node)
+    }
+
+    func rescanModels(on node: SwarmNodeID) async throws {
+        _ = node
+    }
+
+    func setIdleUnload(minutes: Int?, on node: SwarmNodeID) async throws {
+        _ = (minutes, node)
     }
 
     func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity {

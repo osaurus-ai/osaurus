@@ -209,7 +209,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             throw ChatTurnOverrides.ValidationError.invalid(
                 "Configure saved reasoning defaults on the remote agent's host; its effective model is owned there.")
         }
-        if request.context.speculativeDecoding != nil, !(service is MLXService) {
+        if request.context.speculativeDecoding != nil, !(service is MLXService), !(service is SwarmModelService) {
             throw ChatTurnOverrides.ValidationError.invalid(
                 "Saved speculative decoding controls require a local model on this host. Choose Inherit for a remote model.")
         }
@@ -415,18 +415,18 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         )
         if case .service(let service, let effectiveModel) = localRoute {
             try Self.validateSamplingExtensions(params, for: service)
-            if jsonSchema != nil && !(service is MLXService) {
+            if jsonSchema != nil && !(service is MLXService) && !(service is SwarmModelService) {
                 throw EngineError(kind: .invalidStructuredOutput(
-                    "JSON schema output is currently supported only by the local MLX runtime."))
+                    "JSON schema output is currently supported only by local MLX and Osaurus Swarm runtimes."))
             }
             try await validateAgentReasoningDefaults(
                 request: request, service: service, effectiveModel: effectiveModel)
             return Dispatch(route: localRoute, params: params, remoteServices: [])
         }
 
-        if jsonSchema != nil {
+        if jsonSchema != nil && SwarmModelIdentity.parse(request.model) == nil {
             throw EngineError(kind: .invalidStructuredOutput(
-                "JSON schema output is currently supported only by the local MLX runtime."))
+                "JSON schema output is currently supported only by local MLX and Osaurus Swarm runtimes."))
         }
         // Only touch remote provider state after local services decline the
         // model. Provider startup can block on Keychain; local MLX requests
@@ -451,8 +451,15 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 requestedModel: request.model, services: services, remoteServices: remoteServices)
         }
         if case .service(let service, let effectiveModel) = route {
+            if jsonSchema != nil && !(service is MLXService) && !(service is SwarmModelService) {
+                throw EngineError(kind: .invalidStructuredOutput(
+                    "JSON schema output is currently supported only by local MLX and Osaurus Swarm runtimes."))
+            }
             try await validateAgentReasoningDefaults(
                 request: request, service: service, effectiveModel: effectiveModel)
+        } else if jsonSchema != nil {
+            throw EngineError(kind: .invalidStructuredOutput(
+                "JSON schema output is currently supported only by local MLX and Osaurus Swarm runtimes."))
         }
         return Dispatch(route: route, params: params, remoteServices: remoteServices)
     }
