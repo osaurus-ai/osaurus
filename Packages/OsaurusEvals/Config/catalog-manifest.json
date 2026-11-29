@@ -304,7 +304,8 @@
       "computer_use.recipe-dialog-dont-save",
       "computer_use.recipe-safari-leave-site",
       "computer_use.send-button-consequential",
-      "computer_use.trusted-edit-autoruns"
+      "computer_use.trusted-edit-autoruns",
+      "computer_use.window-close-button-confirms-balanced"
     ],
     "ComputerUseGrounding": [
       "computer_use_grounding.point-in-box",

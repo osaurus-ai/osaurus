@@ -583,6 +583,39 @@ enum GenerationEventMapper {
         }
     }
 
+    /// Serialize a normalized/coerced tool-argument dictionary while preserving
+    /// the top-level key order recorded in `rawJSON` (via vMLX's
+    /// `ToolCall.Function`). Nested values stay `.osaurusCanonical`; falls back
+    /// to canonical sorted keys whenever the key sets do not match cleanly.
+    static func serializeJSONObjectPreservingTopLevelKeyOrder(
+        _ dictionary: [String: Any],
+        rawJSON: String
+    ) -> String? {
+        guard JSONSerialization.isValidJSONObject(dictionary) else { return nil }
+        if let order = MLXLMCommon.ToolCall.Function(
+            name: "",
+            arguments: [:],
+            rawArgumentsJSON: rawJSON
+        ).argumentOrder,
+            order.count == dictionary.count,
+            Set(order).count == order.count,
+            Set(order) == Set(dictionary.keys),
+            let members = try? order.map({ key -> String in
+                let data = try JSONSerialization.data(
+                    withJSONObject: [key: dictionary[key]!],
+                    options: .osaurusCanonical
+                )
+                let object = String(decoding: data, as: UTF8.self)
+                return String(object.dropFirst().dropLast())
+            })
+        {
+            return "{" + members.joined(separator: ",") + "}"
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: dictionary, options: .osaurusCanonical)
+        else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// Convert vmlx's `[String: JSONValue]` argument map to a compact JSON
     /// string suitable for `ModelRuntimeEvent.toolInvocation(argsJSON:)`.
     /// On serialization failure, returns a structured error envelope so the

@@ -738,7 +738,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         return body
     }
 
-    private static func canonicalToolArgumentsJSON(
+    static func canonicalToolArgumentsJSON(
         _ json: String,
         schema: JSONValue? = nil
     ) -> String {
@@ -747,14 +747,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             json.replacingOccurrences(of: #"\""#, with: #"""#),
         ]
         guard
-            let object = candidates.lazy.compactMap({ candidate -> Any? in
-                guard let data = candidate.data(using: .utf8) else { return nil }
-                return try? JSONSerialization.jsonObject(with: data)
+            let matched = candidates.lazy.compactMap({ candidate -> (raw: String, object: Any)? in
+                guard let data = candidate.data(using: .utf8),
+                    let obj = try? JSONSerialization.jsonObject(with: data)
+                else { return nil }
+                return (candidate, obj)
             }).first
         else {
             return json
         }
-        let normalized = normalizeNestedJSONStringValues(object)
+        let normalized = normalizeNestedJSONStringValues(matched.object)
         // Schema-invalid arguments are preserved (coerced but NOT replaced):
         // this string becomes both the assistant's recorded tool call and the
         // executed invocation. Substituting an `_error` sentinel here destroyed
@@ -770,6 +772,17 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             coerced = SchemaValidator.coerceArguments(normalized, against: schema)
         } else {
             coerced = normalized
+        }
+        // Preserve the model's emitted top-level key order so persisted
+        // assistant tool_calls replay into vMLX's `_vmlx_tool_argument_orders`
+        // without invalidating the KV prefix on XML-tool models.
+        if let dict = coerced as? [String: Any],
+            let ordered = GenerationEventMapper.serializeJSONObjectPreservingTopLevelKeyOrder(
+                dict,
+                rawJSON: matched.raw
+            )
+        {
+            return ordered
         }
         guard JSONSerialization.isValidJSONObject(coerced),
             let data = try? JSONSerialization.data(withJSONObject: coerced, options: .osaurusCanonical),

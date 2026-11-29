@@ -2909,8 +2909,12 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         // --- Resolution context (what `TargetResolver` would surface) ---
         /// The resolved element role, e.g. `AXButton` (optional).
         public let resolvedRole: String?
+        /// The resolved element subrole, e.g. `AXCloseButton` (optional).
+        public let resolvedSubrole: String?
         /// The resolved element label, e.g. `Send` (optional).
         public let resolvedLabel: String?
+        /// The resolved element role description, e.g. `close button` (optional).
+        public let resolvedRoleDescription: String?
         /// The focused app name, e.g. `Safari` (optional).
         public let appName: String?
         /// When true, merge `AppRecipes.signals(for: appName)` into the
@@ -2946,7 +2950,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             modifiers: [String]? = nil,
             note: String? = nil,
             resolvedRole: String? = nil,
+            resolvedSubrole: String? = nil,
             resolvedLabel: String? = nil,
+            resolvedRoleDescription: String? = nil,
             appName: String? = nil,
             useRecipes: Bool? = nil,
             preset: String? = nil,
@@ -2965,7 +2971,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.modifiers = modifiers
             self.note = note
             self.resolvedRole = resolvedRole
+            self.resolvedSubrole = resolvedSubrole
             self.resolvedLabel = resolvedLabel
+            self.resolvedRoleDescription = resolvedRoleDescription
             self.appName = appName
             self.useRecipes = useRecipes
             self.preset = preset

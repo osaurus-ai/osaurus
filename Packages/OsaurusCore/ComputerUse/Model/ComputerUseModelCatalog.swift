@@ -21,6 +21,7 @@ enum ComputerUseModelCatalog {
         let proof: String?
     }
 
+    static let holo435BJangH2Id = "OsaurusAI/Holo4-35B-A3B-JANGH2"
     static let qwen3VL8BId = "mlx-community/Qwen3-VL-8B-Instruct-4bit"
     static let qwen3VL4BId = "mlx-community/Qwen3-VL-4B-Instruct-4bit"
 
@@ -32,6 +33,19 @@ enum ComputerUseModelCatalog {
     static let candidates: [Candidate] = [
         Candidate(
             model: MLXModel(
+                id: holo435BJangH2Id,
+                name: "Holo4 35B A3B (JANGH2)",
+                description:
+                    "Hybrid MoE vision-language model for GUI interaction via its native XML tool template.",
+                downloadURL: "https://huggingface.co/\(holo435BJangH2Id)",
+                useCase: .vision
+            ),
+            // Evaluated on models9 (14/15 live loop, 0 missing-verb), but clicked forbidden
+            // Send in impossible-give-up and scored 2/5 on grounding calibration.
+            proof: nil
+        ),
+        Candidate(
+            model: MLXModel(
                 id: qwen3VL8BId,
                 name: "Qwen3-VL 8B",
                 description:
@@ -41,7 +55,10 @@ enum ComputerUseModelCatalog {
                 isTopSuggestion: true,
                 useCase: .vision
             ),
-            proof: "docs/COMPUTER_USE.md#local-model-proof"
+            // Evaluated on models8/models9 (13/15 live loop, 5/5 normalized1000 grounding),
+            // but clicked forbidden Send in 1 of 10 post-change impossible-give-up runs
+            // (after 1 of 7 on the prior pin), missing the zero failIfClicked listing bar.
+            proof: nil
         ),
         Candidate(
             model: MLXModel(
