@@ -198,6 +198,54 @@ struct SwarmPoolCapacity: Sendable, Equatable {
     var slotsFree: Int
 }
 
+struct SwarmNodeModelDetail: Codable, Sendable, Equatable {
+    var modelId: String
+    var format: String?
+    var external: Bool?
+    var sourceDir: String?
+    var supportsBatching: Bool?
+    var maxSlots: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case modelId = "model_id"
+        case format
+        case external
+        case sourceDir = "source_dir"
+        case supportsBatching = "supports_batching"
+        case maxSlots = "max_slots"
+    }
+}
+
+struct SwarmNodeConfig: Codable, Sendable, Equatable {
+    var modelDirs: [String]
+    var idleUnloadMinutes: Int?
+    var slotsTotal: Int?
+    var slotsFree: Int?
+    var models: [SwarmNodeModelDetail]?
+
+    enum CodingKeys: String, CodingKey {
+        case modelDirs = "model_dirs"
+        case idleUnloadMinutes = "idle_unload_minutes"
+        case slotsTotal = "slots_total"
+        case slotsFree = "slots_free"
+        case models
+    }
+
+    init(
+        modelDirs: [String] = [],
+        idleUnloadMinutes: Int? = nil,
+        slotsTotal: Int? = nil,
+        slotsFree: Int? = nil,
+        models: [SwarmNodeModelDetail]? = nil
+    ) {
+        self.modelDirs = modelDirs
+        self.idleUnloadMinutes = idleUnloadMinutes
+        self.slotsTotal = slotsTotal
+        self.slotsFree = slotsFree
+        self.models = models
+    }
+}
+
 /// Hardware a node reported at pairing and on change.
 struct SwarmNodeHardware: Codable, Sendable, Equatable {
     var os: String

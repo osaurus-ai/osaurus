@@ -139,6 +139,9 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         request.generation.reasoningEffort = reasoningEffort
         agentSettings?.apply(to: &request.generation)
         overrides.apply(to: &request)
+        if overrides.temperature != nil || overrides.topP != nil || agentSettings?.topP != nil || temperature != nil {
+            request.context.samplingParametersAreImplicit = false
+        }
         request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.context.speculativeDecoding = agentSettings?.speculativeDecoding
     }

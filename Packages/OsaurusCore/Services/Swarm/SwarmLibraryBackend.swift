@@ -272,6 +272,27 @@
             try await call { try $0.clearCache(node: node) }
         }
 
+        func nodeConfig(on node: SwarmNodeID) async throws -> SwarmNodeConfig {
+            let raw = try await call { try $0.nodeConfigJson(node: node) }
+            return try JSONDecoder().decode(SwarmNodeConfig.self, from: Data(raw.utf8))
+        }
+
+        func setModelDirs(_ dirs: [String], on node: SwarmNodeID) async throws {
+            let snap = try await call { try $0.setNodeModelDirs(node: node, dirs: dirs) }
+            hub.send(.nodeUpdated(Self.snapshot(snap)))
+        }
+
+        func rescanModels(on node: SwarmNodeID) async throws {
+            let snap = try await call { try $0.rescanNodeModels(node: node) }
+            hub.send(.nodeUpdated(Self.snapshot(snap)))
+        }
+
+        func setIdleUnload(minutes: Int?, on node: SwarmNodeID) async throws {
+            let mins: UInt32? = minutes.flatMap { $0 > 0 ? UInt32($0) : nil }
+            let snap = try await call { try $0.setNodeIdleUnload(node: node, minutes: mins) }
+            hub.send(.nodeUpdated(Self.snapshot(snap)))
+        }
+
         // MARK: - Pools
 
         func pools() async -> [SwarmPool] {
@@ -281,9 +302,10 @@
         }
 
         func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity {
+            // Rust FFI returns [free, total].
             let pair = (try? await call { $0.poolCapacity(poolId: poolId, modelId: modelId) }) ?? []
-            let total = pair.first.map { Int($0) } ?? 0
-            let free = pair.dropFirst().first.map { Int($0) } ?? 0
+            let free = pair.first.map { Int($0) } ?? 0
+            let total = pair.dropFirst().first.map { Int($0) } ?? 0
             return SwarmPoolCapacity(slotsTotal: total, slotsFree: free)
         }
 

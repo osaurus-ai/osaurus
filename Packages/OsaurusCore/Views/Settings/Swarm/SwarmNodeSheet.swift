@@ -24,7 +24,10 @@ struct SwarmNodeSheet: View {
     @State private var launchMemory = "auto"
     @State private var launchPrefixCache = "ram+ssd"
     @State private var launchSpec = "auto"
-    @State private var launchBatch = true
+    @State private var launchBatchForce = false
+    @State private var modelDirs: [String] = []
+    @State private var newDirText = ""
+    @State private var idleUnloadText = ""
     @State private var busy: Set<String> = []
     @State private var error: String?
     @State private var confirmDelete: SwarmInstalledModel?
@@ -57,11 +60,13 @@ struct SwarmNodeSheet: View {
                     }
                     overview(node)
                     installSection(node)
+                    customDirsSection(node)
                     librarySection(node)
                     trexLaunchSection(node)
                     removeSection(node)
                 }
                 .onAppear { nameText = node.name }
+                .task(id: node.id) { await refreshNodeConfig() }
                 .onChange(of: linkText) { _, _ in linkInvalid = false }
             } else {
                 SettingsEmptyState(inline: "desktopcomputer", title: "This Node Was Removed")
@@ -288,15 +293,76 @@ struct SwarmNodeSheet: View {
         SwarmLaunchParams(
             memory: launchMemory,
             prefixCache: launchPrefixCache,
-            batch: launchBatch,
+            batch: launchBatchForce ? true : nil,
             spec: launchSpec
         )
+    }
+
+    private func customDirsSection(_ node: SwarmNodeSnapshot) -> some View {
+        SettingsSection(
+            title: "Custom Model Directories",
+            subtitle:
+                "Read-only folders on this node scanned for existing MLX, JANG, NVFP4, MXFP4, FP8, or GGUF checkpoints. Swarm never mutates or deletes files in custom directories."
+        ) {
+            SettingsGroup {
+                HStack(spacing: theme.space.s8) {
+                    SettingsTextField(
+                        placeholder: "/Volumes/Models/checkpoints",
+                        text: $newDirText,
+                        icon: "folder",
+                        onSubmit: addCustomDir
+                    )
+                    SettingsButton(
+                        .secondary,
+                        "Add",
+                        icon: "plus",
+                        isLoading: busy.contains("dirs"),
+                        size: .compact,
+                        action: addCustomDir
+                    )
+                    .disabled(newDirText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    SettingsButton(
+                        .tertiary,
+                        "Rescan",
+                        icon: "arrow.clockwise",
+                        isLoading: busy.contains("rescan"),
+                        size: .compact
+                    ) {
+                        run("rescan") {
+                            try await swarm.rescanModels(on: node.id)
+                            await refreshNodeConfig()
+                        }
+                    }
+                }
+                .settingsRowChrome()
+                ForEach(modelDirs, id: \.self) { dir in
+                    SettingsRow(
+                        title: dir,
+                        verbatimTitle: true,
+                        description: {
+                            Text("Read-only scan directory")
+                                .font(SettingsFont.rowDescription)
+                                .foregroundColor(theme.text.secondary)
+                        },
+                        trailing: {
+                            SettingsButton(.tertiary, "Remove", size: .compact) {
+                                let next = modelDirs.filter { $0 != dir }
+                                run("dirs") {
+                                    try await swarm.setModelDirs(next, on: node.id)
+                                    await refreshNodeConfig()
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
     }
 
     private func trexLaunchSection(_ node: SwarmNodeSnapshot) -> some View {
         SettingsSection(
             title: "TREX Server & Cache",
-            subtitle: "Applied when loading a model on this node."
+            subtitle: "Applied when loading a model on this node (defaults preserve bundle generation_config.json and RAM+SSD per-tool-call caching)."
         ) {
             SettingsGroup {
                 SettingsRow(title: "Memory Profile", description: "auto, ram, or ssd") {
@@ -329,10 +395,29 @@ struct SwarmNodeSheet: View {
                     .labelsHidden()
                     .frame(width: 110)
                 }
-                SettingsRow(title: "Continuous Batching", description: "Serve concurrent pool requests together") {
-                    Toggle("", isOn: $launchBatch)
+                SettingsRow(
+                    title: "Force Batching (Speculation Off)",
+                    description: "Off uses TREX auto: continuous batching under concurrency + adaptive solo speculation"
+                ) {
+                    Toggle("", isOn: $launchBatchForce)
                         .labelsHidden()
                         .settingsCheckbox()
+                }
+                SettingsRow(
+                    title: "Idle Auto-Unload (min)",
+                    description: "Unload idle non-preheat models after N minutes (empty or 0 disables)"
+                ) {
+                    HStack(spacing: theme.space.s8) {
+                        SettingsTextField(placeholder: "15", text: $idleUnloadText, onSubmit: saveIdleUnload)
+                            .frame(width: 72)
+                        SettingsButton(
+                            .secondary,
+                            "Save",
+                            isLoading: busy.contains("idle-unload"),
+                            size: .compact,
+                            action: saveIdleUnload
+                        )
+                    }
                 }
                 SettingsRow(title: "Prefix Cache Storage", description: "Clear cached KV prefixes retained on this node") {
                     SettingsButton(
@@ -408,6 +493,36 @@ struct SwarmNodeSheet: View {
     private func rename() {
         let name = nameText
         run("rename") { try await swarm.renameNode(nodeId, to: name) }
+    }
+
+    private func refreshNodeConfig() async {
+        guard let cfg = try? await swarm.nodeConfig(on: nodeId) else { return }
+        modelDirs = cfg.modelDirs
+        idleUnloadText = cfg.idleUnloadMinutes.map(String.init) ?? ""
+    }
+
+    private func addCustomDir() {
+        let dir = newDirText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !dir.isEmpty else { return }
+        let next = modelDirs.contains(dir) ? modelDirs : modelDirs + [dir]
+        run("dirs") {
+            try await swarm.setModelDirs(next, on: nodeId)
+            newDirText = ""
+            await refreshNodeConfig()
+        }
+    }
+
+    private func saveIdleUnload() {
+        let trimmed = idleUnloadText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mins: Int? = trimmed.isEmpty ? nil : Int(trimmed)
+        if !trimmed.isEmpty, mins == nil || (mins ?? -1) < 0 {
+            error = "Enter a whole number of minutes (or leave blank to disable)."
+            return
+        }
+        run("idle-unload") {
+            try await swarm.setIdleUnload(minutes: mins == 0 ? nil : mins, on: nodeId)
+            await refreshNodeConfig()
+        }
     }
 
     private func run(_ key: String, _ action: @escaping @MainActor () async throws -> Void) {

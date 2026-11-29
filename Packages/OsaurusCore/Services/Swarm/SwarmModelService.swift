@@ -441,9 +441,24 @@ final class SwarmModelService: ToolCapableService, @unchecked Sendable {
         func json<T: Encodable>(_ value: T) throws -> Any {
             try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed])
         }
+        let rawMessages = try json(messages)
+        let normalizedMessages: Any
+        if let list = rawMessages as? [[String: Any]] {
+            normalizedMessages = list.map { entry -> [String: Any] in
+                var msg = entry
+                if (msg["role"] as? String) == "assistant",
+                    msg["content"] == nil || msg["content"] is NSNull
+                {
+                    msg["content"] = ""
+                }
+                return msg
+            }
+        } else {
+            normalizedMessages = rawMessages
+        }
         var body: [String: Any] = [
             "model": modelId,
-            "messages": try json(messages),
+            "messages": normalizedMessages,
             "stream": true,
             "stream_options": ["include_usage": true],
         ]
@@ -455,10 +470,13 @@ final class SwarmModelService: ToolCapableService, @unchecked Sendable {
         if !parameters.samplingParametersAreImplicit {
             if let t = parameters.temperature { body["temperature"] = Double(t) }
             if let p = parameters.topPOverride { body["top_p"] = Double(p) }
-            if let k = parameters.topKOverride { body["top_k"] = k }
-            if let m = parameters.minPOverride { body["min_p"] = Double(m) }
-            if let r = parameters.repetitionPenalty { body["repetition_penalty"] = Double(r) }
         }
+        // Advanced agent/API controls are never synthesized from app defaults;
+        // always forward when explicitly set while keeping omitted fields unset
+        // so TREX preserves the model bundle's generation_config.json defaults.
+        if let k = parameters.topKOverride { body["top_k"] = k }
+        if let m = parameters.minPOverride { body["min_p"] = Double(m) }
+        if let r = parameters.repetitionPenalty { body["repetition_penalty"] = Double(r) }
         if let f = parameters.frequencyPenalty { body["frequency_penalty"] = Double(f) }
         if let p = parameters.presencePenalty { body["presence_penalty"] = Double(p) }
         if let seed = parameters.seed { body["seed"] = seed }
@@ -481,18 +499,23 @@ final class SwarmModelService: ToolCapableService, @unchecked Sendable {
         if let kwargs = parameters.templateKwargs, let object = try json(kwargs) as? [String: Any] {
             templateKwargs = object
         }
-        // Only an explicit user choice turns reasoning off; otherwise the
-        // template's own default stands.
-        if RemoteReasoningPolicy.requestsReasoningOff(parameters.modelOptions),
-            templateKwargs["enable_thinking"] == nil
-        {
-            templateKwargs["enable_thinking"] = false
+        // Only an explicit user/agent choice turns reasoning off or on;
+        // otherwise the template's own default stands.
+        if templateKwargs["enable_thinking"] == nil {
+            if RemoteReasoningPolicy.requestsReasoningOff(parameters.modelOptions) {
+                templateKwargs["enable_thinking"] = false
+            } else if parameters.modelOptions["disableThinking"]?.boolValue == false {
+                templateKwargs["enable_thinking"] = true
+            }
         }
         if !templateKwargs.isEmpty { body["chat_template_kwargs"] = templateKwargs }
         if let effort = parameters.modelOptions["reasoningEffort"]?.stringValue, !effort.isEmpty {
             body["reasoning_effort"] = effort
         }
         if let budget = parameters.reasoningBudgetTokens { body["thinking_budget"] = budget }
+        if let spec = parameters.speculativeDecoding {
+            body["speculation"] = spec ? "auto" : "off"
+        }
         return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
 }

@@ -299,6 +299,29 @@ final class SwarmManager: ObservableObject {
         return try await backend.cacheStatsJSON(on: nodeId, modelId: modelId)
     }
 
+    func nodeConfig(on nodeId: SwarmNodeID) async throws -> SwarmNodeConfig {
+        guard let backend else { throw SwarmError.unavailable }
+        return try await backend.nodeConfig(on: nodeId)
+    }
+
+    func setModelDirs(_ dirs: [String], on nodeId: SwarmNodeID) async throws {
+        guard let backend else { throw SwarmError.unavailable }
+        try await backend.setModelDirs(dirs, on: nodeId)
+        log(.info, L("Updated custom model directories"), nodeName(nodeId))
+    }
+
+    func rescanModels(on nodeId: SwarmNodeID) async throws {
+        guard let backend else { throw SwarmError.unavailable }
+        try await backend.rescanModels(on: nodeId)
+        log(.info, L("Rescanned model directories"), nodeName(nodeId))
+    }
+
+    func setIdleUnload(minutes: Int?, on nodeId: SwarmNodeID) async throws {
+        guard let backend else { throw SwarmError.unavailable }
+        try await backend.setIdleUnload(minutes: minutes, on: nodeId)
+        log(.info, L("Updated idle auto-unload timer"), nodeName(nodeId))
+    }
+
     func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity {
         guard let backend else { return SwarmPoolCapacity(slotsTotal: 0, slotsFree: 0) }
         return await backend.poolCapacity(poolId: poolId, modelId: modelId)
@@ -399,6 +422,7 @@ final class SwarmManager: ObservableObject {
             catalog: entries,
             nodeNames: Dictionary(nodes.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         )
+        RemoteProviderManager.shared.setSwarmCatalog(entries, service: isRunning ? service : nil)
     }
 
     // MARK: - Activity

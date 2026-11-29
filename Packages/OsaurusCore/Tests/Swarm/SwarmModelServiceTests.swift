@@ -432,6 +432,47 @@ struct SwarmRequestPathTests {
         #expect(explicit["seed"] as? Int == 7)
         #expect(explicit["stop"] as? [String] == ["</s>"])
         #expect((explicit["chat_template_kwargs"] as? [String: Any])?["enable_thinking"] as? Bool == false)
+
+        // Custom agent overrides (presence_penalty, min_p, top_k, repetition_penalty,
+        // json_schema structured output, enable_thinking=true, speculation=off) must survive
+        // even on chat turns marked samplingParametersAreImplicit, while omitting implicit temp/top_p.
+        let agentBody = try Self.decode(
+            SwarmModelService.chatBody(
+                modelId: "org/m",
+                messages: [Self.user("json please")],
+                parameters: GenerationParameters(
+                    temperature: 0.7,
+                    maxTokens: 128,
+                    maxTokensExplicit: false,
+                    topPOverride: 0.95,
+                    topKOverride: 40,
+                    minPOverride: 0.05,
+                    repetitionPenalty: 1.1,
+                    samplingParametersAreImplicit: true,
+                    frequencyPenalty: 0.25,
+                    presencePenalty: 0.6,
+                    seed: 42,
+                    jsonSchema: #"{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}"#,
+                    modelOptions: ["disableThinking": .bool(false)],
+                    speculativeDecoding: false
+                ),
+                stopSequences: [],
+                tools: [],
+                toolChoice: nil
+            )
+        )
+        #expect(agentBody["temperature"] == nil)
+        #expect(agentBody["top_p"] == nil)
+        #expect(agentBody["top_k"] as? Int == 40)
+        #expect((agentBody["min_p"] as? Double).map { abs($0 - 0.05) < 0.0001 } == true)
+        #expect((agentBody["repetition_penalty"] as? Double).map { abs($0 - 1.1) < 0.0001 } == true)
+        #expect((agentBody["frequency_penalty"] as? Double).map { abs($0 - 0.25) < 0.0001 } == true)
+        #expect((agentBody["presence_penalty"] as? Double).map { abs($0 - 0.6) < 0.0001 } == true)
+        #expect(agentBody["seed"] as? Int == 42)
+        #expect(agentBody["speculation"] as? String == "off")
+        #expect((agentBody["chat_template_kwargs"] as? [String: Any])?["enable_thinking"] as? Bool == true)
+        let rf = agentBody["response_format"] as? [String: Any]
+        #expect(rf?["type"] as? String == "json_schema")
     }
 
     @Test func mapperEndsTruncatedToolCallsWithoutRunningThem() {
