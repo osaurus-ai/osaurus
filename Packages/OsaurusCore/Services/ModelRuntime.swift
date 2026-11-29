@@ -5754,12 +5754,12 @@ public actor ModelRuntime {
         // this, the coordinator used the raw cap (nil after the seed change =
         // uncapped) while the UI/displaySummary showed the resolved value, so
         // the two diverged and the slider never reached the coordinator.
+        let resolvedPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+            for: settings,
+            host: MemoryStatus.snapshot()
+        )
         var resolvedSettings = settings
-        resolvedSettings.cache =
-            ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
-                for: settings,
-                host: MemoryStatus.snapshot()
-            ).cache
+        resolvedSettings.cache = resolvedPlan.cache
         let diskCacheDir = Self.cacheDiskDirectoryOverride(for: resolvedSettings.cache)
         if let diskCacheDir {
             OsaurusPaths.ensureExistsSilent(diskCacheDir)
@@ -5833,7 +5833,16 @@ public actor ModelRuntime {
         )
         config.defaultKVMode = effectiveDefaultKVMode
         if config.residentEntryBytes == 0 {
-            config.residentEntryBytes = Self.keepCacheInRAMResidentByteBudget(for: resolvedSettings)
+            let diskCapBytes =
+                config.enableDiskCache
+                ? DiskCacheCapPolicy.byteLimit(gigabytes: config.diskCacheMaxGB)
+                : nil
+            config.residentEntryBytes = Self.keepCacheInRAMResidentByteBudget(
+                for: resolvedSettings,
+                explicitMemoryLimitMB: settings.cache.prefix.memoryLimitMB,
+                physicalMemoryBytes: resolvedPlan.resolvedPhysicalMemoryBytes,
+                diskCapBytes: diskCapBytes
+            )
         }
         if diskCacheDir != nil, !diskDirUsable {
             config.enableDiskCache = false
@@ -6213,12 +6222,45 @@ public actor ModelRuntime {
     /// Paged-incompatible topologies (ERNIE 5.5, DSV4, ZAYA) use DiskCache's resident RAM tier
     /// instead of paged blocks; paged-compatible models keep `residentByteBudget = 0` inside
     /// `CacheCoordinator` so RAM is never double-allocated.
+    ///
+    /// Honors an explicit user `memoryLimitMB` when provided; otherwise scales from the
+    /// Memory Safety profile's `prefix.memoryPercent` (10% strict / 15% safeAuto & balanced /
+    /// 20% performance of host RAM), bounded by the SSD disk cap when disk caching is active.
     nonisolated static func keepCacheInRAMResidentByteBudget(
-        for settings: VMLXServerRuntimeSettings
+        for settings: VMLXServerRuntimeSettings,
+        explicitMemoryLimitMB: Int? = nil,
+        physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
+        diskCapBytes: Int? = nil
     ) -> Int {
         guard settings.cache.prefix.enabled, settings.cache.pagedKV.enabled else { return 0 }
-        let budgetMB = max(512, settings.cache.prefix.memoryLimitMB ?? 4096)
-        return budgetMB * 1_048_576
+        let minimumBytes = 512 * 1_048_576
+        var budgetBytes: Int
+        if let explicitMB = explicitMemoryLimitMB, explicitMB > 0 {
+            budgetBytes = max(minimumBytes, explicitMB * 1_048_576)
+        } else if let pct = settings.cache.prefix.memoryPercent, pct.isFinite, pct > 0 {
+            let clampedPct = min(pct, 50.0)
+            let scaled = UInt64(Double(physicalMemoryBytes) * clampedPct / 100.0)
+            budgetBytes = max(minimumBytes, Int(clamping: scaled))
+        } else {
+            let fallbackMB = max(512, settings.cache.prefix.memoryLimitMB ?? 4096)
+            budgetBytes = fallbackMB * 1_048_576
+        }
+        if let diskCapBytes, diskCapBytes > 0 {
+            budgetBytes = min(budgetBytes, diskCapBytes)
+        }
+        return budgetBytes
+    }
+
+    /// Registers interactive main-chat session IDs so SSD disk-cache eviction
+    /// protects the user's active conversation(s) from displacement by subagents,
+    /// workflows, scheduled jobs, or API traffic.
+    nonisolated static func setProtectedDiskCacheChains(_ chainIds: Set<String>) {
+        CacheCoordinator.setProtectedChains(chainIds)
+    }
+
+    /// Snapshot of currently protected interactive disk-cache chain IDs.
+    nonisolated static var protectedDiskCacheChains: Set<String> {
+        CacheCoordinator.protectedChains
     }
 
     private nonisolated static func installCacheCoordinator(

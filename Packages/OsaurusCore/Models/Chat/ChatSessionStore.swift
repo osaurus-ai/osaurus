@@ -63,6 +63,12 @@ enum ChatSessionStore {
         return sessions.sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    /// In-memory pending save snapshot for `id`, if one hasn't finished
+    /// flushing to the store yet. Never touches `store` or blocks the main thread.
+    static func pendingSave(id: UUID) -> ChatSessionData? {
+        pendingSaves[id]
+    }
+
     /// Load a specific session by ID
     static func load(id: UUID) -> ChatSessionData? {
         ensureOpen()

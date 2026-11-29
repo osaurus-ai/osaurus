@@ -367,6 +367,9 @@ final class ContextCompactionService {
             // The scoped handoff, not a general interactive eviction, owns
             // any parent swap. Unrelated residents remain protected.
             loadIntent: .background,
+            // Compaction is a one-shot summarization prompt; persisting it under
+            // the chat's sessionId would clobber the main chat's resume tip on SSD.
+            auxiliaryCacheIntent: true,
             requireCompleteOutput: true
         )
     }

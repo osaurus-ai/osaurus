@@ -425,10 +425,10 @@ final class SyncService: @unchecked Sendable {
                 workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) {
                     [core] _ in
                     // Blocks on purpose: AppKit acknowledges sleep once this
-                    // returns, so the presence write and suspend should land
-                    // first. Both run in one detached job so the whole wait,
-                    // including any queued store writes, stays under 5s.
-                    _ = SyncService.blocking(timeout: 5) {
+                    // returns, so the presence write and suspend try to land
+                    // first. Cap below the 3s App Hang threshold (APPLE-MACOS-3ZE)
+                    // while letting the detached task finish in the background.
+                    _ = SyncService.blocking(timeout: 1.5) {
                         try? SyncConversationStore.shared.performWrite {
                             SyncAgentDirectory.writePresence(.sleeping, core: $0)
                         }
