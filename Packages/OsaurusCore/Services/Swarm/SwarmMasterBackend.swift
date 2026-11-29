@@ -44,15 +44,26 @@ protocol SwarmMasterBackend: AnyObject, Sendable {
     // MARK: Model library
 
     func installModel(on node: SwarmNodeID, source: SwarmInstallSource) async throws
+    func installModelHuggingFace(
+        on node: SwarmNodeID,
+        repoOrURL: String,
+        revision: String?,
+        token: String?,
+        fileFilter: String?
+    ) async throws
     func cancelInstall(on node: SwarmNodeID, modelId: String) async
     func deleteModel(on node: SwarmNodeID, modelId: String) async throws
     func loadModel(on node: SwarmNodeID, modelId: String) async throws
+    func loadModel(on node: SwarmNodeID, modelId: String, params: SwarmLaunchParams?) async throws
     func unloadModel(on node: SwarmNodeID, modelId: String) async throws
     func setPreheat(on node: SwarmNodeID, modelId: String, keepLoaded: Bool) async throws
+    func cacheStatsJSON(on node: SwarmNodeID, modelId: String?) async throws -> String
+    func clearCache(on node: SwarmNodeID) async throws
 
     // MARK: Pools
 
     func pools() async -> [SwarmPool]
+    func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity
     func createPool(_ draft: SwarmPoolDraft) async throws -> SwarmPool
     func updatePool(_ id: SwarmPoolID, _ draft: SwarmPoolDraft) async throws -> SwarmPool
     func deletePool(_ id: SwarmPoolID) async throws
@@ -72,4 +83,36 @@ protocol SwarmMasterBackend: AnyObject, Sendable {
         -> AsyncThrowingStream<SwarmInferenceEvent, Error>
     /// Stop generation on the node within a bounded time.
     func cancelInference(requestId: String) async
+}
+
+extension SwarmMasterBackend {
+    func installModelHuggingFace(
+        on node: SwarmNodeID,
+        repoOrURL: String,
+        revision: String?,
+        token: String?,
+        fileFilter: String?
+    ) async throws {
+        _ = (token, fileFilter)
+        try await installModel(on: node, source: .huggingFace(repoOrURL: repoOrURL, revision: revision))
+    }
+
+    func loadModel(on node: SwarmNodeID, modelId: String, params: SwarmLaunchParams?) async throws {
+        _ = params
+        try await loadModel(on: node, modelId: modelId)
+    }
+
+    func cacheStatsJSON(on node: SwarmNodeID, modelId: String?) async throws -> String {
+        _ = (node, modelId)
+        return "{}"
+    }
+
+    func clearCache(on node: SwarmNodeID) async throws {
+        _ = node
+    }
+
+    func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity {
+        _ = (poolId, modelId)
+        return SwarmPoolCapacity(slotsTotal: 0, slotsFree: 0)
+    }
 }
