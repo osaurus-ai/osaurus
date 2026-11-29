@@ -3,6 +3,25 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.15</title>
+            <pubDate>Sun, 29 Nov 2026 08:31:56 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.15</sparkle:version>
+            <sparkle:shortVersionString>1.0.15</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.15/Osaurus-1.0.15.dmg" length="126869104" type="application/octet-stream" sparkle:edSignature="GiuCrdU5nmvcaPFz6fH5Gkttksxu5Q1IJ9J7Xn+86MbF/J34m5564OZs/hYz2hs3nS24H0rZMEtcWlxzvcSCDw=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* Pin vmlx-swift 758a7680: Phase 4 kernels, mlx #57-#78, Sentry crash/hang fixes & subagent parity by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3562
+* feat(runtime): pin vmlx-swift 0d9a359b2 (LoopCD, Hy4-flash, SSD cache fixes) + ChatPanel crash & hang fixes by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3565
+* chore(runtime): pin vmlx-swift 4837e7634 (tool property order & XML argumentOrder) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3567
+
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.14...1.0.15
+]]></description>
+        </item>
+        <item>
             <title>1.0.14</title>
             <pubDate>Sat, 28 Nov 2026 00:17:34 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>
