@@ -441,9 +441,24 @@ final class SwarmModelService: ToolCapableService, @unchecked Sendable {
         func json<T: Encodable>(_ value: T) throws -> Any {
             try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed])
         }
+        let rawMessages = try json(messages)
+        let normalizedMessages: Any
+        if let list = rawMessages as? [[String: Any]] {
+            normalizedMessages = list.map { entry -> [String: Any] in
+                var msg = entry
+                if (msg["role"] as? String) == "assistant",
+                    msg["content"] == nil || msg["content"] is NSNull
+                {
+                    msg["content"] = ""
+                }
+                return msg
+            }
+        } else {
+            normalizedMessages = rawMessages
+        }
         var body: [String: Any] = [
             "model": modelId,
-            "messages": try json(messages),
+            "messages": normalizedMessages,
             "stream": true,
             "stream_options": ["include_usage": true],
         ]

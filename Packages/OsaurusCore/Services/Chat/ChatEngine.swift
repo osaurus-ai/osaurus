@@ -216,6 +216,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // Speculation eligibility is re-evaluated by the real load/admission plan. Do not rescan
         // safetensor headers on every tool iteration just to validate saved reasoning values.
         guard let defaults else { return }
+        // Remote TREX Swarm nodes own their model bundle's chat template,
+        // reasoning controls, and speculation metadata and validate them at
+        // dispatch time; local-disk inspection cannot see remote node bundles.
+        if service is SwarmModelService { return }
         let choices = await agentReasoningChoicesProvider(effectiveModel, service is MLXService)
         try choices.validate(settings: defaults.settings)
     }
