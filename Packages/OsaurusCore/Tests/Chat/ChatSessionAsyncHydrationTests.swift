@@ -120,36 +120,46 @@ struct ChatSessionAsyncHydrationTests {
             }
             let manager = ChatWindowManager.shared
             let windowId = manager.createWindow(agentId: Agent.defaultId, showImmediately: false)
-            defer { manager.closeWindow(id: windowId) }
-            let panel = try #require(manager.getNSWindow(id: windowId))
-            let state = try #require(manager.windowState(id: windowId))
-
-            panel.setFrame(NSRect(x: 0, y: 0, width: 1280, height: 1200), display: false)
-            panel.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(120))
-            panel.contentView?.layoutSubtreeIfNeeded()
-
-            let root = try #require(panel.contentView)
-            let triggers = Self.all(AssignedActionMenuInput.InputView.self, in: root)
-            #expect(!triggers.isEmpty, "ChatPanel renders sidebar/header menu triggers")
-            for trigger in triggers {
-                #expect(
-                    Self.all(NSHostingView<AnyView>.self, in: trigger).isEmpty,
-                    "menu triggers must not host nested NSHostingViews (APPLE-MACOS-1ZM)")
+            @MainActor func tearDownWindow() async {
+                manager.closeWindow(id: windowId)
+                await PIIModelDownloadGate.shared.unregisterPresenter()
+                await PIIModelDownloadGate.shared.resetSession()
             }
+            do {
+                let panel = try #require(manager.getNSWindow(id: windowId))
+                let state = try #require(manager.windowState(id: windowId))
 
-            // Switching to Settings and back to Conversation must keep zero nested
-            // menu hosting views and not crash constraint passes.
-            state.showSettings(tab: .devices)
-            panel.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(100))
-            state.showConversation()
-            panel.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(100))
+                panel.setFrame(NSRect(x: 0, y: 0, width: 1280, height: 1200), display: false)
+                panel.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(120))
+                panel.contentView?.layoutSubtreeIfNeeded()
 
-            for trigger in Self.all(AssignedActionMenuInput.InputView.self, in: root) {
-                #expect(Self.all(NSHostingView<AnyView>.self, in: trigger).isEmpty)
+                let root = try #require(panel.contentView)
+                let triggers = Self.all(AssignedActionMenuInput.InputView.self, in: root)
+                #expect(!triggers.isEmpty, "ChatPanel renders sidebar/header menu triggers")
+                for trigger in triggers {
+                    #expect(
+                        Self.all(NSHostingView<AnyView>.self, in: trigger).isEmpty,
+                        "menu triggers must not host nested NSHostingViews (APPLE-MACOS-1ZM)")
+                }
+
+                // Switching to Settings and back to Conversation must keep zero nested
+                // menu hosting views and not crash constraint passes.
+                state.showSettings(tab: .devices)
+                panel.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+                state.showConversation()
+                panel.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+
+                for trigger in Self.all(AssignedActionMenuInput.InputView.self, in: root) {
+                    #expect(Self.all(NSHostingView<AnyView>.self, in: trigger).isEmpty)
+                }
+            } catch {
+                await tearDownWindow()
+                throw error
             }
+            await tearDownWindow()
         }
     }
 }

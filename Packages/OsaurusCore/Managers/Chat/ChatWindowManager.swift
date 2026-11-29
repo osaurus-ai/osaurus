@@ -1632,7 +1632,11 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
         let closedSessionId = windows[id]?.sessionId
         let closedAgentId = windows[id]?.agentId
+        let noOpenWindowsRemaining = windowStates.isEmpty
         Task {
+            if noOpenWindowsRemaining {
+                await PIIModelDownloadGate.shared.unregisterPresenter()
+            }
             if let sid = closedSessionId {
                 PluginHostContext.invalidateSessionToolCache(sessionId: sid.uuidString)
             }

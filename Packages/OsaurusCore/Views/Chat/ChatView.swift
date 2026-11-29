@@ -12716,9 +12716,14 @@ struct ChatView: View {
             // matches every other app dialog. Value-captured scope (no
             // windowState retain); last-write-wins across windows, same
             // pragmatic behavior as other global presenters.
-            let downloadScope = ThemedAlertScope.chat(windowState.windowId)
-            await PIIModelDownloadGate.shared.registerPresenter {
-                await PIIModelDownloadAlertFlow.run(scope: downloadScope)
+            // Skip under unit tests so mounting a live ChatView in one test
+            // never intercepts parallel headless `detect_pii` tests with an
+            // interactive download modal that nobody can click.
+            if !RuntimeEnvironment.isUnderTests {
+                let downloadScope = ThemedAlertScope.chat(windowState.windowId)
+                await PIIModelDownloadGate.shared.registerPresenter {
+                    await PIIModelDownloadAlertFlow.run(scope: downloadScope)
+                }
             }
         }
         .onDisappear {
