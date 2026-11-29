@@ -124,6 +124,80 @@ struct SwarmInstalledModel: Codable, Sendable, Equatable, Identifiable {
     var id: String { modelId }
 }
 
+/// Configurable TREX launch parameters passed when loading a model on a node.
+/// Encodes directly to the snake_case JSON accepted by `SwarmMaster.loadModelWithParamsJson`.
+struct SwarmLaunchParams: Codable, Sendable, Equatable {
+    var memory: String?
+    var prefixCache: String?
+    var prefixRamMb: UInt64?
+    var prefixSsdMb: UInt64?
+    var prefixSsdPct: Double?
+    var batch: Bool?
+    var spec: String?
+    var kvWindow: Int?
+    var experts: String?
+    var expertSlots: Int?
+    var expertRamGib: Double?
+    var prefillChunk: Int?
+    var contextLength: Int?
+    var forceReload: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case memory
+        case prefixCache = "prefix_cache"
+        case prefixRamMb = "prefix_ram_mb"
+        case prefixSsdMb = "prefix_ssd_mb"
+        case prefixSsdPct = "prefix_ssd_pct"
+        case batch
+        case spec
+        case kvWindow = "kv_window"
+        case experts
+        case expertSlots = "expert_slots"
+        case expertRamGib = "expert_ram_gib"
+        case prefillChunk = "prefill_chunk"
+        case contextLength = "context_length"
+        case forceReload = "force_reload"
+    }
+
+    init(
+        memory: String? = nil,
+        prefixCache: String? = nil,
+        prefixRamMb: UInt64? = nil,
+        prefixSsdMb: UInt64? = nil,
+        prefixSsdPct: Double? = nil,
+        batch: Bool? = nil,
+        spec: String? = nil,
+        kvWindow: Int? = nil,
+        experts: String? = nil,
+        expertSlots: Int? = nil,
+        expertRamGib: Double? = nil,
+        prefillChunk: Int? = nil,
+        contextLength: Int? = nil,
+        forceReload: Bool = false
+    ) {
+        self.memory = memory
+        self.prefixCache = prefixCache
+        self.prefixRamMb = prefixRamMb
+        self.prefixSsdMb = prefixSsdMb
+        self.prefixSsdPct = prefixSsdPct
+        self.batch = batch
+        self.spec = spec
+        self.kvWindow = kvWindow
+        self.experts = experts
+        self.expertSlots = expertSlots
+        self.expertRamGib = expertRamGib
+        self.prefillChunk = prefillChunk
+        self.contextLength = contextLength
+        self.forceReload = forceReload
+    }
+}
+
+/// Multi-slot continuous-batching capacity across a pool for one model.
+struct SwarmPoolCapacity: Sendable, Equatable {
+    var slotsTotal: Int
+    var slotsFree: Int
+}
+
 /// Hardware a node reported at pairing and on change.
 struct SwarmNodeHardware: Codable, Sendable, Equatable {
     var os: String

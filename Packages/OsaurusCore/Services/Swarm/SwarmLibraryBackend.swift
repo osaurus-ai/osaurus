@@ -176,6 +176,62 @@
             }
         }
 
+        func installModelHuggingFace(
+            on node: SwarmNodeID,
+            repoOrURL: String,
+            revision: String?,
+            token: String?,
+            fileFilter: String?
+        ) async throws {
+            let master = try requireMaster()
+            guard let repo = SwarmInstallSource.huggingFaceRepoId(from: repoOrURL) else {
+                throw SwarmError.invalidHuggingFaceLink(repoOrURL)
+            }
+            let hub = self.hub
+            hub.send(
+                .installProgress(
+                    SwarmInstallProgress(nodeId: node, modelId: repo, bytesDone: 0, bytesTotal: nil, state: .queued)
+                )
+            )
+            Task.detached(priority: .utility) {
+                do {
+                    let installed = try master.installModelHf(
+                        node: node,
+                        repo: repo,
+                        revision: revision,
+                        token: token,
+                        fileFilter: fileFilter
+                    )
+                    hub.send(
+                        .installProgress(
+                            SwarmInstallProgress(
+                                nodeId: node,
+                                modelId: installed.modelId,
+                                bytesDone: Int64(installed.sizeBytes),
+                                bytesTotal: Int64(installed.sizeBytes),
+                                state: .installed
+                            )
+                        )
+                    )
+                } catch {
+                    let message =
+                        (error as? SwarmFfiError).map { Self.map($0).localizedDescription }
+                        ?? error.localizedDescription
+                    hub.send(
+                        .installProgress(
+                            SwarmInstallProgress(
+                                nodeId: node,
+                                modelId: repo,
+                                bytesDone: 0,
+                                bytesTotal: nil,
+                                state: .failed(message)
+                            )
+                        )
+                    )
+                }
+            }
+        }
+
         func cancelInstall(on node: SwarmNodeID, modelId: String) async {
             _ = try? await call { try $0.cancelInstall(node: node, modelId: modelId) }
         }
@@ -188,6 +244,18 @@
             _ = try await call { try $0.loadModel(node: node, modelId: modelId).loadSeconds }
         }
 
+        func loadModel(on node: SwarmNodeID, modelId: String, params: SwarmLaunchParams?) async throws {
+            guard let params else {
+                try await loadModel(on: node, modelId: modelId)
+                return
+            }
+            let data = try JSONEncoder().encode(params)
+            let paramsJson = String(decoding: data, as: UTF8.self)
+            _ = try await call {
+                try $0.loadModelWithParamsJson(node: node, modelId: modelId, paramsJson: paramsJson).loadSeconds
+            }
+        }
+
         func unloadModel(on node: SwarmNodeID, modelId: String) async throws {
             try await call { try $0.unloadModel(node: node, modelId: modelId) }
         }
@@ -196,12 +264,27 @@
             try await call { try $0.setPreheat(node: node, modelId: modelId, keep: keepLoaded) }
         }
 
+        func cacheStatsJSON(on node: SwarmNodeID, modelId: String?) async throws -> String {
+            try await call { try $0.cacheStatsJson(node: node, modelId: modelId) }
+        }
+
+        func clearCache(on node: SwarmNodeID) async throws {
+            try await call { try $0.clearCache(node: node) }
+        }
+
         // MARK: - Pools
 
         func pools() async -> [SwarmPool] {
             let pools = (try? await call { $0.pools().map(Self.pool) }) ?? []
             rememberPoolNames(pools)
             return pools
+        }
+
+        func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity {
+            let pair = (try? await call { $0.poolCapacity(poolId: poolId, modelId: modelId) }) ?? []
+            let total = pair.first.map { Int($0) } ?? 0
+            let free = pair.dropFirst().first.map { Int($0) } ?? 0
+            return SwarmPoolCapacity(slotsTotal: total, slotsFree: free)
         }
 
         func createPool(_ draft: SwarmPoolDraft) async throws -> SwarmPool {
