@@ -603,6 +603,40 @@ final class SendableAsrManager: @unchecked Sendable {
     init(_ manager: AsrManager) { self.manager = manager }
 }
 
+/// Takes ownership of objects whose deinit is expensive (Core ML / Espresso
+/// model teardown takes seconds) and drops them on a background thread, so
+/// the main actor never pays for the deallocation (APPLE-MACOS-48J).
+///
+/// Callers move the object in with `take(_:)`, clear their own reference,
+/// and only then call `releaseInBackground()`. After that the detached task
+/// holds the last reference, so the deinit runs off the main thread.
+final class DeferredRelease: @unchecked Sendable {
+    private let lock = NSLock()
+    private var payload: [Any] = []
+
+    func take(_ object: Any?) {
+        guard let object else { return }
+        lock.withLock { payload.append(object) }
+    }
+
+    func releaseInBackground(completion: (@Sendable () -> Void)? = nil) {
+        Task.detached(priority: .utility) { [self] in
+            drain()
+            completion?()
+        }
+    }
+
+    private func drain() {
+        let doomed: [Any] = lock.withLock {
+            let objects = payload
+            payload = []
+            return objects
+        }
+        // The last references die here, when this frame ends on the background thread.
+        _ = doomed.count
+    }
+}
+
 /// FluidAudio 0.14 moved the decoder state onto the caller: every
 /// `transcribe(_:decoderState:)` invocation threads a fresh or reused
 /// `TdtDecoderState` so the library doesn't have to stash per-call
@@ -742,8 +776,7 @@ public final class SpeechService: ObservableObject {
         isLoadingModel = true
         lastError = nil
 
-        sendableAsrManager = nil
-        vadManager = nil
+        releaseModelsOffMainActor()
         isModelLoaded = false
         loadedModelId = nil
 
@@ -781,11 +814,23 @@ public final class SpeechService: ObservableObject {
 
     /// Unload the current model
     public func unloadModel() {
-        sendableAsrManager = nil
-        vadManager = nil
+        releaseModelsOffMainActor()
         isModelLoaded = false
         loadedModelId = nil
         print("[SpeechService] Model unloaded")
+    }
+
+    /// Clears the ASR and VAD managers without deallocating them on the main
+    /// actor. Dropping the last reference to `AsrManager` tears down its Core ML
+    /// models, which can block for seconds (APPLE-MACOS-48J), so ownership moves
+    /// to a background task before the properties are cleared.
+    private func releaseModelsOffMainActor() {
+        let release = DeferredRelease()
+        release.take(sendableAsrManager)
+        sendableAsrManager = nil
+        release.take(vadManager)
+        vadManager = nil
+        release.releaseInBackground()
     }
 
     /// Frees the speech model when no mic session, transcription, or VAD
