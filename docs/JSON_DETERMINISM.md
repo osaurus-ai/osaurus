@@ -61,17 +61,26 @@ The single source of truth for the helpers is
 `osaurusCanonical` to find every call site.
 
 One deliberate exception rides on top of the canonical bytes: tool
-schemas on the provider wire. Constrained decoders only let a model emit
-optional properties in *declared* order, so alphabetized `properties`
-made `new_string` (sorting before `old_string`) unreachable for
-`file_edit`. `ToolWirePropertyOrder.apply(to:)` rewrites the encoded
-request body just before send so tools that declare `parameterOrder` keep
-their authored key order inside `properties` (top level and nested
-`items` / `anyOf` branches) while every other object stays sorted. The
+schemas on the provider wire and in local chat templates. Constrained
+decoders only let a model emit optional properties in *declared* order,
+so alphabetized `properties` made `new_string` (sorting before
+`old_string`) unreachable for `file_edit`, and put `target` before `verb`
+on `agent_action` (where Qwen3.5-family local models then omitted `verb`
+or emitted a bare `[x, y]` array). On the remote provider wire,
+`ToolWirePropertyOrder.apply(to:)` rewrites the encoded request body
+just before send so tools that declare `parameterOrder` keep their
+authored key order inside `properties` (top level and nested `items` /
+`anyOf` branches) while every other object stays sorted. For local
+templates, `Tool.toTokenizerToolSpec()` attaches the same declared order
+as a `_vmlx_tool_property_order` sidecar (included in
+`canonicalHashPayload()` so prefix hashes track the rendered bytes), and
+vMLX's Jinja bridge (`Value.chatTemplateToolValue`) strips the sidecar
+and applies the exact same rule to `properties` before `tojson`. The
 rewrite is itself deterministic — same input bytes, same output bytes —
 so prompt-cache keys and router signatures (computed after the rewrite)
-still hold. See `docs/TOOL_CONTRACT.md` → "Schema shape on the provider
-wire" for the measured evidence.
+still hold. Tools without a declared order remain alphabetical. See
+`docs/TOOL_CONTRACT.md` → "Schema shape on the provider wire" for the
+measured evidence.
 
 ## Tool-schema stability contract
 

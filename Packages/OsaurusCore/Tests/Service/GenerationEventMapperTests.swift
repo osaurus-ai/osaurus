@@ -391,6 +391,59 @@ struct GenerationEventMapperTests {
         #expect(json == #"{"content":"007","path":"note.md"}"#)
     }
 
+    @Test func xmlFunctionParserOrderSurvivesChatEngineAndHistoryMapping() async throws {
+        let parser = XMLFunctionParser(startTag: "<tool_call>", endTag: "</tool_call>")
+        let parsed = try #require(
+            parser.parse(
+                content: """
+                <function=agent_action>
+                <parameter=verb>click</parameter>
+                <parameter=target>{"mark": 4}</parameter>
+                <parameter=note>Archive</parameter>
+                </function>
+                """,
+                tools: nil
+            )
+        )
+        #expect(parsed.function.argumentOrder == ["verb", "target", "note"])
+
+        let events = try await collect(events: [.toolCall(parsed)])
+        guard case .toolInvocation(_, let mapperJSON) = events.first else {
+            Issue.record("Missing tool invocation")
+            return
+        }
+        // Survives ChatEngine's argument normalization + coercion without re-sorting keys.
+        let storedJSON = ChatEngine.canonicalToolArgumentsJSON(
+            mapperJSON,
+            schema: AgentAction.schema
+        )
+        let verbIdx = try #require(storedJSON.range(of: #""verb""#)?.lowerBound)
+        let targetIdx = try #require(storedJSON.range(of: #""target""#)?.lowerBound)
+        let noteIdx = try #require(storedJSON.range(of: #""note""#)?.lowerBound)
+        #expect(verbIdx < targetIdx)
+        #expect(targetIdx < noteIdx)
+
+        // Survives stored ChatMessage -> ModelRuntime.makeMLXChatMessages -> vMLX argumentOrder.
+        let assistant = ChatMessage(
+            role: "assistant",
+            content: nil,
+            tool_calls: [
+                ToolCall(
+                    id: "call_1",
+                    type: "function",
+                    function: ToolCallFunction(name: AgentAction.toolName, arguments: storedJSON)
+                )
+            ],
+            tool_call_id: nil
+        )
+        let mlxMessages = try ModelRuntime.makeMLXChatMessages(
+            [assistant],
+            preserveStructuredToolHistory: true
+        )
+        let restoredCall = try #require(mlxMessages.first?.toolCalls?.first)
+        #expect(restoredCall.function.argumentOrder == ["verb", "target", "note"])
+    }
+
     private final class TerminationProbe: @unchecked Sendable {
         private let lock = NSLock()
         private var value: String?
