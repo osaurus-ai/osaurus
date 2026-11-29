@@ -236,14 +236,33 @@ final class SwarmManager: ObservableObject {
 
     // MARK: - Library
 
-    /// Install from a Hugging Face link or `org/repo` on one node.
-    func install(linkOrRepo text: String, on nodeId: SwarmNodeID) async throws {
+    /// Install from a Hugging Face link or `org/repo` on one node, optionally filtering files (e.g. `*Q4_K_M*.gguf`).
+    func install(
+        linkOrRepo text: String,
+        fileFilter: String? = nil,
+        token: String? = nil,
+        on nodeId: SwarmNodeID
+    ) async throws {
         guard let backend else { throw SwarmError.unavailable }
         guard let repo = SwarmInstallSource.huggingFaceRepoId(from: text) else {
             throw SwarmError.invalidHuggingFaceLink(text)
         }
         let revision = SwarmInstallSource.huggingFaceRevision(from: text)
-        try await backend.installModel(on: nodeId, source: .huggingFace(repoOrURL: text, revision: revision))
+        let filter = fileFilter?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanFilter = (filter?.isEmpty == false) ? filter : nil
+        let cleanToken = token?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveToken = (cleanToken?.isEmpty == false) ? cleanToken : nil
+        if cleanFilter != nil || effectiveToken != nil {
+            try await backend.installModelHuggingFace(
+                on: nodeId,
+                repoOrURL: text,
+                revision: revision,
+                token: effectiveToken,
+                fileFilter: cleanFilter
+            )
+        } else {
+            try await backend.installModel(on: nodeId, source: .huggingFace(repoOrURL: text, revision: revision))
+        }
         log(.info, String(format: L("Installing %@"), repo), nodeName(nodeId))
     }
 
@@ -264,9 +283,25 @@ final class SwarmManager: ObservableObject {
         log(.info, String(format: L("Deleted %@"), modelId), nodeName(nodeId))
     }
 
-    func load(_ modelId: String, on nodeId: SwarmNodeID) async throws {
+    func load(_ modelId: String, on nodeId: SwarmNodeID, params: SwarmLaunchParams? = nil) async throws {
         guard let backend else { throw SwarmError.unavailable }
-        try await backend.loadModel(on: nodeId, modelId: modelId)
+        try await backend.loadModel(on: nodeId, modelId: modelId, params: params)
+    }
+
+    func clearCache(on nodeId: SwarmNodeID) async throws {
+        guard let backend else { throw SwarmError.unavailable }
+        try await backend.clearCache(on: nodeId)
+        log(.info, L("Cleared prefix cache"), nodeName(nodeId))
+    }
+
+    func cacheStatsJSON(on nodeId: SwarmNodeID, modelId: String? = nil) async throws -> String {
+        guard let backend else { throw SwarmError.unavailable }
+        return try await backend.cacheStatsJSON(on: nodeId, modelId: modelId)
+    }
+
+    func poolCapacity(poolId: SwarmPoolID, modelId: String) async -> SwarmPoolCapacity {
+        guard let backend else { return SwarmPoolCapacity(slotsTotal: 0, slotsFree: 0) }
+        return await backend.poolCapacity(poolId: poolId, modelId: modelId)
     }
 
     func unload(_ modelId: String, on nodeId: SwarmNodeID) async throws {

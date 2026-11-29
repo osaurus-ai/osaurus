@@ -16,10 +16,15 @@ struct SwarmNodeSheet: View {
     let onClose: () -> Void
 
     @State private var linkText = ""
+    @State private var fileFilterText = ""
     /// Set when Install was tried with text that isn't a Hugging Face link;
     /// cleared on the next edit.
     @State private var linkInvalid = false
     @State private var nameText = ""
+    @State private var launchMemory = "auto"
+    @State private var launchPrefixCache = "ram+ssd"
+    @State private var launchSpec = "auto"
+    @State private var launchBatch = true
     @State private var busy: Set<String> = []
     @State private var error: String?
     @State private var confirmDelete: SwarmInstalledModel?
@@ -53,6 +58,7 @@ struct SwarmNodeSheet: View {
                     overview(node)
                     installSection(node)
                     librarySection(node)
+                    trexLaunchSection(node)
                     removeSection(node)
                 }
                 .onAppear { nameText = node.name }
@@ -163,6 +169,13 @@ struct SwarmNodeSheet: View {
                     .disabled(linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .settingsRowChrome()
+                SettingsFieldRow(label: "Quant / File Filter") {
+                    SettingsTextField(
+                        placeholder: "Optional, e.g. *Q4_K_M*.gguf",
+                        text: $fileFilterText,
+                        onSubmit: install
+                    )
+                }
                 let copyable = swarm.allInstalledModelIds.filter { node.model($0) == nil }
                 if !copyable.isEmpty {
                     SettingsRow(
@@ -254,7 +267,9 @@ struct SwarmNodeSheet: View {
                             isLoading: busy.contains("load:\(model.modelId)"),
                             size: .compact
                         ) {
-                            run("load:\(model.modelId)") { try await swarm.load(model.modelId, on: nodeId) }
+                            run("load:\(model.modelId)") {
+                                try await swarm.load(model.modelId, on: nodeId, params: currentLaunchParams)
+                            }
                         }
                     }
                     SettingsOverflowMenu(help: "Model actions", size: .compact) {
@@ -267,6 +282,70 @@ struct SwarmNodeSheet: View {
                 }
             }
         )
+    }
+
+    private var currentLaunchParams: SwarmLaunchParams {
+        SwarmLaunchParams(
+            memory: launchMemory,
+            prefixCache: launchPrefixCache,
+            batch: launchBatch,
+            spec: launchSpec
+        )
+    }
+
+    private func trexLaunchSection(_ node: SwarmNodeSnapshot) -> some View {
+        SettingsSection(
+            title: "TREX Server & Cache",
+            subtitle: "Applied when loading a model on this node."
+        ) {
+            SettingsGroup {
+                SettingsRow(title: "Memory Profile", description: "auto, ram, or ssd") {
+                    Picker("", selection: $launchMemory) {
+                        Text("auto").tag("auto")
+                        Text("ram").tag("ram")
+                        Text("ssd").tag("ssd")
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                }
+                SettingsRow(title: "Prefix Cache", description: "RAM and SSD KV reuse across tool-call turns") {
+                    Picker("", selection: $launchPrefixCache) {
+                        Text("ram+ssd").tag("ram+ssd")
+                        Text("ram").tag("ram")
+                        Text("ssd").tag("ssd")
+                        Text("off").tag("off")
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                }
+                SettingsRow(title: "Speculation", description: "Adaptive drafter selection when bundled") {
+                    Picker("", selection: $launchSpec) {
+                        Text("auto").tag("auto")
+                        Text("off").tag("off")
+                        Text("mtp").tag("mtp")
+                        Text("dflash2").tag("dflash2")
+                        Text("dspark").tag("dspark")
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                }
+                SettingsRow(title: "Continuous Batching", description: "Serve concurrent pool requests together") {
+                    Toggle("", isOn: $launchBatch)
+                        .labelsHidden()
+                        .settingsCheckbox()
+                }
+                SettingsRow(title: "Prefix Cache Storage", description: "Clear cached KV prefixes retained on this node") {
+                    SettingsButton(
+                        .secondary,
+                        "Clear Cache",
+                        isLoading: busy.contains("clear-cache"),
+                        size: .compact
+                    ) {
+                        run("clear-cache") { try await swarm.clearCache(on: node.id) }
+                    }
+                }
+            }
+        }
     }
 
     private func removeSection(_ node: SwarmNodeSnapshot) -> some View {
@@ -320,8 +399,9 @@ struct SwarmNodeSheet: View {
         }
         linkInvalid = false
         run("install") {
-            try await swarm.install(linkOrRepo: text, on: nodeId)
+            try await swarm.install(linkOrRepo: text, fileFilter: fileFilterText, on: nodeId)
             linkText = ""
+            fileFilterText = ""
         }
     }
 
