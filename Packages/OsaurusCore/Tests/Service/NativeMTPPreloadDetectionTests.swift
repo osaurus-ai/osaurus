@@ -275,9 +275,98 @@ struct NativeMTPPreloadDetectionTests {
         }
     }
 
+    @Test("Ling-3.2-Air (bailing_moe_v3_vl) native MTP and Hy4-flash inline DFly 2 are detected before loading")
+    func ling32AirNativeMTPAndHy4DFly2PreloadDetection() throws {
+        // Ling-3.2-Air (bailing_moe_v3_vl) with layer-42 MTP tensors
+        let lingDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-ling32-mtp-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: lingDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: lingDir) }
+        let lingConfig: [String: Any] = [
+            "model_type": "bailing_moe_v3_vl",
+            "text_config": [
+                "model_type": "bailing_hybrid",
+                "hidden_size": 2560,
+                "num_hidden_layers": 42,
+                "num_experts": 512,
+                "num_experts_per_tok": 8,
+                "num_nextn_predict_layers": 1,
+            ],
+            "quantization_config": [
+                "quant_method": "compressed-tensors",
+                "format": "mixed-precision",
+            ],
+        ]
+        try JSONSerialization.data(withJSONObject: lingConfig)
+            .write(to: lingDir.appendingPathComponent("config.json"))
+        let lingHeader = try JSONSerialization.data(withJSONObject: [
+            "model.word_embeddings.weight": ["dtype": "F32", "shape": [1], "data_offsets": [0, 4]],
+            "model.layers.42.enorm.weight": ["dtype": "F32", "shape": [1], "data_offsets": [4, 8]],
+            "model.layers.42.hnorm.weight": ["dtype": "F32", "shape": [1], "data_offsets": [8, 12]],
+            "model.layers.42.eh_proj.weight": ["dtype": "F32", "shape": [1], "data_offsets": [12, 16]],
+        ])
+        var lingLen = UInt64(lingHeader.count).littleEndian
+        var lingShard = withUnsafeBytes(of: &lingLen) { Data($0) }
+        lingShard.append(lingHeader)
+        lingShard.append(Data(repeating: 0, count: 16))
+        try lingShard.write(to: lingDir.appendingPathComponent("model.safetensors"))
+        try JSONSerialization.data(withJSONObject: [
+            "weight_map": [
+                "model.word_embeddings.weight": "model.safetensors",
+                "model.layers.42.enorm.weight": "model.safetensors",
+                "model.layers.42.hnorm.weight": "model.safetensors",
+                "model.layers.42.eh_proj.weight": "model.safetensors",
+            ]
+        ]).write(to: lingDir.appendingPathComponent("model.safetensors.index.json"))
+
+        let lingStatus = try #require(
+            ModelRuntime.inspectLoadingModelMTP(name: "dealignai/Ling-3.2-Air-UNCENSORED-MXFP4", directory: lingDir)
+        )
+        #expect(lingStatus.bundleHasMTP)
+        #expect(lingStatus.isTargetMTPFamily)
+        #expect(lingStatus.measuredFamilyAutoDepth == 1)
+        #expect(lingStatus.speculationAvailable)
+        #expect(lingStatus.familyDefaultOn)
+        #expect(!lingStatus.speculationBlocked)
+        #expect(lingStatus.speculationCapabilityDescription == "MTP head detected · auto depth 1")
+
+        // Hy4-flash inline DFly 2
+        let hy4Dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-hy4-dfly2-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: hy4Dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: hy4Dir) }
+        try JSONSerialization.data(withJSONObject: ["model_type": "hy_v4_flash"])
+            .write(to: hy4Dir.appendingPathComponent("config.json"))
+        let hy4Header = try JSONSerialization.data(withJSONObject: [
+            "model.embed_tokens.weight": ["dtype": "F32", "shape": [1], "data_offsets": [0, 4]],
+            "model.dfly_layers.0.input_layernorm.weight": ["dtype": "F32", "shape": [1], "data_offsets": [4, 8]],
+        ])
+        var hy4Len = UInt64(hy4Header.count).littleEndian
+        var hy4Shard = withUnsafeBytes(of: &hy4Len) { Data($0) }
+        hy4Shard.append(hy4Header)
+        hy4Shard.append(Data(repeating: 0, count: 8))
+        try hy4Shard.write(to: hy4Dir.appendingPathComponent("model.safetensors"))
+        try JSONSerialization.data(withJSONObject: [
+            "weight_map": [
+                "model.embed_tokens.weight": "model.safetensors",
+                "model.dfly_layers.0.input_layernorm.weight": "model.safetensors",
+            ]
+        ]).write(to: hy4Dir.appendingPathComponent("model.safetensors.index.json"))
+
+        let hy4Status = try #require(
+            ModelRuntime.inspectLoadingModelMTP(name: "Hy4-flash-UNCENSORED-MXFP4", directory: hy4Dir)
+        )
+        #expect(hy4Status.bundledDFly2)
+        #expect(!hy4Status.bundledDSpark)
+        #expect(hy4Status.speculationAvailable)
+        #expect(hy4Status.familyDefaultOn)
+        #expect(!hy4Status.speculationBlocked)
+        #expect(hy4Status.speculationCapabilityDescription == "Bundled DFly 2 drafter detected")
+    }
+
     @Test("bundled and selected drafters retain their capability independently of native tuning")
     func drafterPresentationParity() {
-        for strategy in ["dflash2", "selected", "uno", "dspark"] {
+        for strategy in ["dflash2", "selected", "uno", "dspark", "dfly2"] {
             var status = ModelRuntime.LoadingModelMTPStatus(
                 name: "local-alias", bundleHasMTP: false, isTargetMTPFamily: false,
                 isBlocked: true, measuredFamilyAutoDepth: nil, statusLine: "mtp: none")
@@ -285,6 +374,7 @@ struct NativeMTPPreloadDetectionTests {
             case "dflash2": status.bundledDFlash2 = true
             case "selected": status.selectedDFlash2 = true
             case "uno": status.bundledUno = true
+            case "dfly2": status.bundledDFly2 = true
             default: status.bundledDSpark = true
             }
             #expect(status.speculationAvailable)

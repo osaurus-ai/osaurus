@@ -149,6 +149,28 @@ struct LocalReasoningCapabilityTests {
         #expect(shipped.supportsThinking && !shipped.isToggleableThinking && !shipped.preservesOmittedThinking)
     }
 
+    @Test("Ling-3.2-Air: is-not-defined normalization sets defaultThinkingOn truthfully")
+    func ling32AirNotDefinedThinkingDefault() {
+        let onTemplate = """
+            {%- if enable_thinking is not defined %}
+                {%- set enable_thinking = true %}
+            {%- endif %}
+            {%- if enable_thinking %}{{- '<think>' }}{%- else %}{{- '<think></think>' }}{%- endif %}
+            """
+        let onCap = LocalReasoningCapability.analyze(template: onTemplate)
+        #expect(onCap.supportsThinking)
+        #expect(onCap.hasEnableThinkingKwarg)
+        #expect(onCap.isToggleableThinking)
+        #expect(onCap.defaultThinkingOn)
+        #expect(!onCap.preservesOmittedThinking)
+
+        let offTemplate = onTemplate.replacingOccurrences(
+            of: "set enable_thinking = true", with: "set enable_thinking = false")
+        let offCap = LocalReasoningCapability.analyze(template: offTemplate)
+        #expect(offCap.isToggleableThinking)
+        #expect(!offCap.defaultThinkingOn)
+    }
+
     @Test("MiniMax-style template: injects <think>, has enable_thinking kwarg")
     func minimaxStyle() {
         let template = """
