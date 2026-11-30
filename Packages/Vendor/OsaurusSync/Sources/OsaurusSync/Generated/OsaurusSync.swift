@@ -7551,7 +7551,7 @@ public enum PushKind: Equatable, Hashable {
     case liveActivity
     /**
      * Rings an incoming call, with a grant for the PushKit token and the app's topic plus
-     * `.voip`. Delivered now or never.
+     * `.voip`. Apple keeps trying for as long as it rings (40 s).
      */
     case voip
 

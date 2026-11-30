@@ -15,7 +15,7 @@ versions listed.
 - ISC License: 23 components
 - Unicode License v3: 20 components
 - Mozilla Public License 2.0: 10 components
-- BSD 3-Clause "New" or "Revised" License: 6 components
+- BSD 3-Clause "New" or "Revised" License: 5 components
 - Creative Commons Zero v1.0 Universal: 3 components
 - zlib License: 2 components
 - BSD 2-Clause "Simplified" License: 1 component
@@ -451,7 +451,7 @@ Used by:
 Used by:
 
 - [cmov 0.5.4](https://github.com/RustCrypto/utils)
-- [ctutils 0.4.5](https://github.com/RustCrypto/utils)
+- [ctutils 0.4.8](https://github.com/RustCrypto/utils)
 - [identity-hash 0.1.0](https://github.com/offsetting/identity-hash)
 - [lru-slab 0.1.3](https://github.com/Ralith/lru-slab)
 - [serdect 0.4.3](https://github.com/RustCrypto/formats)
@@ -6105,7 +6105,7 @@ Used by:
 - [errno 0.3.14](https://github.com/lambda-fairy/rust-errno)
 - [fastrand 2.5.0](https://github.com/smol-rs/fastrand)
 - [fnv 1.0.7](https://github.com/servo/rust-fnv)
-- [form_urlencoded 1.2.2](https://github.com/servo/rust-url)
+- [form_urlencoded 1.2.3](https://github.com/servo/rust-url)
 - [futures-lite 2.6.1](https://github.com/smol-rs/futures-lite)
 - [group 0.14.0](https://github.com/zkcrypto/group)
 - [hash32 0.2.1](https://github.com/japaric/hash32)
@@ -6168,7 +6168,7 @@ Used by:
 - [unicode-normalization 0.1.26](https://github.com/unicode-rs/unicode-normalization)
 - [unicode-segmentation 1.13.3](https://github.com/unicode-rs/unicode-segmentation)
 - [unicode-xid 0.2.6](https://github.com/unicode-rs/unicode-xid)
-- [url 2.5.8](https://github.com/servo/rust-url)
+- [url 2.5.9](https://github.com/servo/rust-url)
 - [uuid 1.29.0](https://github.com/uuid-rs/uuid)
 
 ```
@@ -7237,7 +7237,7 @@ Used by:
 - [cpubits 0.1.1](https://github.com/RustCrypto/utils)
 - [cpufeatures 0.2.17](https://github.com/RustCrypto/utils)
 - [cpufeatures 0.3.1](https://github.com/RustCrypto/utils)
-- [crypto-bigint 0.7.6](https://github.com/RustCrypto/crypto-bigint)
+- [crypto-bigint 0.7.11](https://github.com/RustCrypto/crypto-bigint)
 - [crypto-common 0.1.7](https://github.com/RustCrypto/traits)
 - [crypto-common 0.2.2](https://github.com/RustCrypto/traits)
 - [ctr 0.9.2](https://github.com/RustCrypto/block-modes)
@@ -9836,11 +9836,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 
-- [curve25519-dalek 5.0.0](https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek)
+- [curve25519-dalek 5.1.0](https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek)
 
 ```
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -9913,7 +9914,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 
-- [x25519-dalek 2.0.1](https://github.com/dalek-cryptography/curve25519-dalek/tree/main/x25519-dalek)
+- [x25519-dalek 3.0.0](https://github.com/dalek-cryptography/curve25519-dalek/tree/main/x25519-dalek)
 
 ```
 Copyright (c) 2017-2021 isis agora lovecruft. All rights reserved.
@@ -9952,7 +9953,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 
-- [curve25519-dalek 4.1.3](https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek)
 - [sha1_smol 1.0.1](https://github.com/mitsuhiko/sha1-smol)
 
 ```
