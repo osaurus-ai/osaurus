@@ -1971,6 +1971,38 @@ struct BuiltinSandboxToolsTests {
         #expect(contentCmd.contains("--glob"))
     }
 
+    /// Combined mode mirrors the host retry: grep syntax that matches nothing
+    /// literally is searched once more unescaped, and the answer says so.
+    @Test @MainActor
+    func combinedMode_fileSearch_retriesGrepSyntaxUnescaped() async throws {
+        let runner = MockSandboxToolCommandRunner(
+            rootResults: [],
+            agentResults: [
+                .init(stdout: "", stderr: "", exitCode: 1),
+                .init(stdout: "recipes.py:3:def running_max(it):\n", stderr: "", exitCode: 0),
+            ]
+        )
+        let bridge = SandboxReadBridge(agentName: "test-agent", home: "/workspace/agents/test-agent")
+        let hostRoot = URL(fileURLWithPath: "/tmp/osaurus-combined-route-\(UUID().uuidString)")
+        let output = try await withRegisteredSandboxTools(runner: runner) {
+            try await ChatExecutionContext.$sandboxReadBridge.withValue(bridge) {
+                try await FileSearchTool(rootPath: hostRoot).execute(
+                    argumentsJSON: #"{"pattern":"running_min|running_max","path":"/workspace/agents/test-agent"}"#
+                )
+            }
+        }
+        let text = try successPayload(output)["text"] as? String ?? ""
+        #expect(text.hasPrefix("No literal match for 'running_min|running_max'"))
+        #expect(text.contains("recipes.py:3:"))
+        let commands = await runner.calls.compactMap { call -> String? in
+            if case .agent(_, let command) = call { return command }
+            return nil
+        }
+        #expect(commands.count == 2)
+        #expect(commands.first?.contains(#"running_min\|running_max"#) == true)
+        #expect(commands.last?.contains("'running_min|running_max'") == true)
+    }
+
     /// A bound VM bridge is authoritative. Legacy combined-mode callers
     /// cannot recover host reads through a relative/default path.
     @Test @MainActor

@@ -4747,7 +4747,9 @@ struct FileSearchTool: OsaurusTool {
     let name = "file_search"
     let description =
         "Search files in the working directory. With `target=\"content\"` (default) it finds text by "
-        + "case-insensitive substring match, returning matching lines with file paths and line numbers. "
+        + "case-insensitive substring match; when that finds nothing and the pattern is regex syntax "
+        + "(`a|b`, `foo\\(`, `^def`), it is retried as a case-insensitive regex. It returns matching "
+        + "lines with file paths and line numbers. "
         + "Content search also looks inside PDF, Word, PowerPoint, and Excel files (extracted text; matches "
         + "carry a `[page N]` / `[slide N]` / `[Sheet row N]` locator instead of a line number). "
         + "With `target=\"files\"` it finds files by name (case-insensitive substring, e.g. `q4` matches "
@@ -4760,7 +4762,8 @@ struct FileSearchTool: OsaurusTool {
             "pattern": .object([
                 "type": .string("string"),
                 "description": .string(
-                    "When `target=\"content\"`: text to find (case-insensitive substring). "
+                    "When `target=\"content\"`: text to find (case-insensitive substring; regex syntax "
+                        + "is retried as a regex when the substring finds nothing). "
                         + "When `target=\"files\"`: filename to find (case-insensitive substring, e.g. "
                         + "`q4`; use `*`/`?` for a glob like `*.swift`, `test_*`)."
                 ),
@@ -4914,21 +4917,6 @@ struct FileSearchTool: OsaurusTool {
             return filesSearchEnvelope(originalQuery: pattern, found: found)
         }
 
-        var results: [String] = []
-        var totalMatches = 0
-        // Content paging: skip the first `offset` matches, collect up to
-        // `maxResults`, and look for ONE more so the footer can say "more
-        // matches exist — call again with offset: N" without reading every
-        // remaining file (a full total would cost the whole scan).
-        var skipRemaining = offset
-        let collectCap = maxResults + 1
-        // Files the search never looked inside (binary extension, over the
-        // size cap, undecodable, or an unextractable document). Tallied so
-        // "No matches" can't silently mean "the file you care about was
-        // skipped", and so the note names WHICH kinds were left out.
-        var skippedFiles = ContentSearchSkipTally()
-        let documentBudget = DocumentSearchBudget()
-
         // Determine if searching a file or directory
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: searchURL.path, isDirectory: &isDirectory)
@@ -4946,103 +4934,34 @@ struct FileSearchTool: OsaurusTool {
             return FolderToolHelpers.secretRefusalEnvelope(relativePath: searchPath, tool: name)
         }
 
-        var budgetTruncated = false
-
-        if isDirectory.boolValue {
-            // Search directory recursively
-            let enumerator = FileManager.default.enumerator(
-                at: searchURL,
-                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            )
-
-            // Proper glob → regex conversion: all metacharacters escaped, so
-            // `*.+(test)*` can't silently become a regex that matches nothing.
-            let fileRegex = filePattern.flatMap {
-                try? NSRegularExpression(pattern: FolderToolHelpers.globToRegex($0))
+        func scan(_ contentPattern: ContentSearchPattern, maxResults: Int, offset: Int) async throws -> ContentScan {
+            try await scanContent(
+                searchURL, isDirectory: isDirectory.boolValue, pattern: contentPattern,
+                filePattern: filePattern, maxResults: maxResults, offset: offset)
+        }
+        var content = try await scan(.literal(pattern), maxResults: maxResults, offset: offset)
+        // Models write grep syntax (`a|b`, `class Foo\(`). A literal search
+        // that finds nothing anywhere (not just on this page) is retried as a
+        // regex, so every search that matches literally keeps its results.
+        var regexRetried = false
+        if content.results.isEmpty, let retry = ContentSearchPattern.regexRetry(pattern) {
+            var literalMatchesEarlier = false
+            if offset > 0 {
+                literalMatchesEarlier = !(try await scan(.literal(pattern), maxResults: 1, offset: 0)).results.isEmpty
             }
-            var visited = 0
-            while let fileURL = enumerator?.nextObject() as? URL {
-                guard totalMatches < collectCap else { break }
-                guard
-                    try FolderToolHelpers.searchStepWithinBudget(
-                        visited: &visited,
-                        limit: maxEntriesVisited
-                    )
-                else {
-                    budgetTruncated = true
-                    break
+            if !literalMatchesEarlier {
+                let retried = try await scan(retry, maxResults: maxResults, offset: offset)
+                if !retried.results.isEmpty {
+                    content = retried
+                    regexRetried = true
                 }
-
-                let resourceValues = try? fileURL.resourceValues(forKeys: [
-                    .isRegularFileKey, .isDirectoryKey,
-                ])
-                if FolderToolHelpers.pruneSearchDirectory(
-                    fileURL,
-                    isDirectory: resourceValues?.isDirectory == true,
-                    enumerator: enumerator
-                ) {
-                    continue
-                }
-                guard resourceValues?.isRegularFile == true else { continue }
-
-                // Combined-mode secret denylist: never return contents of
-                // a non-hidden secret (`server.pem`, `id_rsa`, …). `.env`
-                // and other dotfiles are already excluded by
-                // `.skipsHiddenFiles`; this catches the rest.
-                if FolderToolHelpers.shouldRefuseSecret(fileURL: fileURL) {
-                    continue
-                }
-
-                if filePattern != nil {
-                    let name = fileURL.lastPathComponent
-                    guard let fileRegex,
-                        fileRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
-                    else { continue }
-                }
-
-                // Search file
-                switch try await searchFile(
-                    fileURL,
-                    pattern: pattern,
-                    maxResults: collectCap - totalMatches + skipRemaining,
-                    documentBudget: documentBudget
-                ) {
-                case .matches(var matches):
-                    let drop = min(skipRemaining, matches.count)
-                    skipRemaining -= drop
-                    matches.removeFirst(drop)
-                    results.append(contentsOf: matches)
-                    totalMatches += matches.count
-                case .skipped(let reason):
-                    skippedFiles.record(reason)
-                }
-            }
-        } else {
-            // Search single file
-            switch try await searchFile(
-                searchURL,
-                pattern: pattern,
-                maxResults: collectCap + skipRemaining,
-                documentBudget: documentBudget
-            ) {
-            case .matches(var matches):
-                let drop = min(skipRemaining, matches.count)
-                skipRemaining -= drop
-                matches.removeFirst(drop)
-                results.append(contentsOf: matches)
-                totalMatches = matches.count
-            case .skipped(let reason):
-                skippedFiles.record(reason)
             }
         }
-        // The (maxResults + 1)th match is the "more exists" probe, never
-        // returned.
-        let moreMatches = results.count > maxResults
-        if moreMatches {
-            results.removeLast(results.count - maxResults)
-            totalMatches = maxResults
-        }
+        let results = content.results
+        let totalMatches = content.totalMatches
+        let moreMatches = content.moreMatches
+        let skippedFiles = content.skippedFiles
+        let budgetTruncated = content.budgetTruncated
 
         if results.isEmpty {
             // Mode correction (deterministic, no NL parsing): a content search
@@ -5094,7 +5013,9 @@ struct FileSearchTool: OsaurusTool {
             )
         }
 
-        var output =
+        var output = regexRetried
+            ? "No literal match for '\(pattern)'; showing regular-expression matches.\n" : ""
+        output +=
             offset > 0
             ? "Found \(totalMatches) match(es) (offset \(offset)):\n\n"
             : "Found \(totalMatches) match(es):\n\n"
@@ -5383,6 +5304,170 @@ struct FileSearchTool: OsaurusTool {
         "Search stopped after scanning the entry limit; results may be incomplete — narrow the "
         + "`path` or use a more specific token."
 
+    /// One content-search pass: the requested page of matches plus the state
+    /// the envelope reports (more-exists probe, skipped files, entry budget).
+    struct ContentScan {
+        var results: [String] = []
+        var totalMatches = 0
+        var moreMatches = false
+        /// Files the search never looked inside (binary extension, over the
+        /// size cap, undecodable, or an unextractable document). Tallied so
+        /// "No matches" can't silently mean "the file you care about was
+        /// skipped", and so the note names WHICH kinds were left out.
+        var skippedFiles = ContentSearchSkipTally()
+        var budgetTruncated = false
+    }
+
+    private func scanContent(
+        _ searchURL: URL,
+        isDirectory: Bool,
+        pattern contentPattern: ContentSearchPattern,
+        filePattern: String?,
+        maxResults: Int,
+        offset: Int
+    ) async throws -> ContentScan {
+        var scan = ContentScan()
+        // Content paging: skip the first `offset` matches, collect up to
+        // `maxResults`, and look for ONE more so the footer can say "more
+        // matches exist — call again with offset: N" without reading every
+        // remaining file (a full total would cost the whole scan).
+        var skipRemaining = offset
+        let collectCap = maxResults + 1
+        let documentBudget = DocumentSearchBudget()
+
+        if isDirectory {
+            // Search directory recursively
+            let enumerator = FileManager.default.enumerator(
+                at: searchURL,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+
+            // Proper glob → regex conversion: all metacharacters escaped, so
+            // `*.+(test)*` can't silently become a regex that matches nothing.
+            let fileRegex = filePattern.flatMap {
+                try? NSRegularExpression(pattern: FolderToolHelpers.globToRegex($0))
+            }
+            var visited = 0
+            while let fileURL = enumerator?.nextObject() as? URL {
+                guard scan.totalMatches < collectCap else { break }
+                guard
+                    try FolderToolHelpers.searchStepWithinBudget(
+                        visited: &visited,
+                        limit: maxEntriesVisited
+                    )
+                else {
+                    scan.budgetTruncated = true
+                    break
+                }
+
+                let resourceValues = try? fileURL.resourceValues(forKeys: [
+                    .isRegularFileKey, .isDirectoryKey,
+                ])
+                if FolderToolHelpers.pruneSearchDirectory(
+                    fileURL,
+                    isDirectory: resourceValues?.isDirectory == true,
+                    enumerator: enumerator
+                ) {
+                    continue
+                }
+                guard resourceValues?.isRegularFile == true else { continue }
+
+                // Combined-mode secret denylist: never return contents of
+                // a non-hidden secret (`server.pem`, `id_rsa`, …). `.env`
+                // and other dotfiles are already excluded by
+                // `.skipsHiddenFiles`; this catches the rest.
+                if FolderToolHelpers.shouldRefuseSecret(fileURL: fileURL) {
+                    continue
+                }
+
+                if filePattern != nil {
+                    let name = fileURL.lastPathComponent
+                    guard let fileRegex,
+                        fileRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+                    else { continue }
+                }
+
+                // Search file
+                switch try await searchFile(
+                    fileURL,
+                    pattern: contentPattern,
+                    maxResults: collectCap - scan.totalMatches + skipRemaining,
+                    documentBudget: documentBudget
+                ) {
+                case .matches(var matches):
+                    let drop = min(skipRemaining, matches.count)
+                    skipRemaining -= drop
+                    matches.removeFirst(drop)
+                    scan.results.append(contentsOf: matches)
+                    scan.totalMatches += matches.count
+                case .skipped(let reason):
+                    scan.skippedFiles.record(reason)
+                }
+            }
+        } else {
+            // Search single file
+            switch try await searchFile(
+                searchURL,
+                pattern: contentPattern,
+                maxResults: collectCap + skipRemaining,
+                documentBudget: documentBudget
+            ) {
+            case .matches(var matches):
+                let drop = min(skipRemaining, matches.count)
+                skipRemaining -= drop
+                matches.removeFirst(drop)
+                scan.results.append(contentsOf: matches)
+                scan.totalMatches = matches.count
+            case .skipped(let reason):
+                scan.skippedFiles.record(reason)
+            }
+        }
+        // The (maxResults + 1)th match is the "more exists" probe, never
+        // returned.
+        scan.moreMatches = scan.results.count > maxResults
+        if scan.moreMatches {
+            scan.results.removeLast(scan.results.count - maxResults)
+            scan.totalMatches = maxResults
+        }
+        return scan
+    }
+
+    /// Content-search matcher: a case-insensitive substring, or the
+    /// case-insensitive regex retried when that substring finds nothing.
+    struct ContentSearchPattern: @unchecked Sendable {
+        let text: String
+        private let regex: NSRegularExpression?
+
+        private init(text: String, regex: NSRegularExpression?) {
+            self.text = text
+            self.regex = regex
+        }
+
+        static func literal(_ text: String) -> ContentSearchPattern {
+            ContentSearchPattern(text: text, regex: nil)
+        }
+
+        /// The regex retry for a pattern written in grep syntax, or nil. Only
+        /// unmistakable regex syntax qualifies (`|()[]\^$+{}`, `.*`, `.+`): a
+        /// bare `*`, `?`, or `.` reads as a glob or a filename, and an empty
+        /// content search for those keeps falling through to files mode.
+        static func regexRetry(_ text: String) -> ContentSearchPattern? {
+            let signalsRegex =
+                text.contains(where: { "|()[]\\^$+{}".contains($0) })
+                || text.contains(".*") || text.contains(".+")
+            guard signalsRegex,
+                let regex = try? NSRegularExpression(pattern: text, options: [.caseInsensitive])
+            else { return nil }
+            return ContentSearchPattern(text: text, regex: regex)
+        }
+
+        func matches(_ haystack: String) -> Bool {
+            guard let regex else { return haystack.localizedCaseInsensitiveContains(text) }
+            return regex.firstMatch(in: haystack, range: NSRange(haystack.startIndex..., in: haystack)) != nil
+        }
+    }
+
     /// Outcome of attempting a content search of one file. `skipped` is
     /// distinct from "searched and found nothing" so the caller can COUNT
     /// skips — otherwise "No matches" silently lies about files that were
@@ -5452,7 +5537,7 @@ struct FileSearchTool: OsaurusTool {
 
     private func searchFile(
         _ url: URL,
-        pattern: String,
+        pattern: ContentSearchPattern,
         maxResults: Int,
         documentBudget: DocumentSearchBudget
     ) async throws -> ContentSearchFileOutcome {
@@ -5493,7 +5578,7 @@ struct FileSearchTool: OsaurusTool {
         guard let rootPath else { return .skipped(.undecodable) }
         // Most files don't match: one pass over the text instead of
         // splitting it into lines. A match in a line is a match in the text.
-        guard content.localizedCaseInsensitiveContains(pattern) else { return .matches([]) }
+        guard pattern.matches(content) else { return .matches([]) }
         let relativePath = FolderToolHelpers.resultPath(for: url, under: rootPath)
 
         let lines = FolderToolHelpers.contentLines(content)
@@ -5503,7 +5588,7 @@ struct FileSearchTool: OsaurusTool {
             try Task.checkCancellation()
             guard matches.count < maxResults else { break }
 
-            if line.localizedCaseInsensitiveContains(pattern) {
+            if pattern.matches(line) {
                 let lineNum = index + 1
                 matches.append("\(relativePath):\(lineNum): \(line.trimmingCharacters(in: .whitespaces))")
             }
@@ -5518,7 +5603,7 @@ struct FileSearchTool: OsaurusTool {
     private func searchDocument(
         _ url: URL,
         ext: String,
-        pattern: String,
+        pattern: ContentSearchPattern,
         maxResults: Int,
         documentBudget: DocumentSearchBudget
     ) async throws -> ContentSearchFileOutcome {
@@ -5537,7 +5622,7 @@ struct FileSearchTool: OsaurusTool {
         for unit in extracted.units {
             try Task.checkCancellation()
             guard matches.count < maxResults else { break }
-            if unit.text.localizedCaseInsensitiveContains(pattern) {
+            if pattern.matches(unit.text) {
                 matches.append("\(relativePath) [\(unit.locator)]: \(unit.text)")
             }
         }
