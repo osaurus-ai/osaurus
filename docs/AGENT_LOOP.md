@@ -145,6 +145,8 @@ The previously-discrete `file_move`, `file_delete`, `dir_create`, and `batch` to
 
 `shell_run` lives in the core set so it's available for every folder mount, regardless of whether a project type was detected; the folder-section prompt names it unconditionally and the schema has to follow.
 
+**Code-only folders (Auto tool mode):** When `FolderContext.isCodeOnlyWorkspace` is `true` (known manifest, `.git`, or programming-language source files with no Office/PDF documents under the root), `SystemPromptComposer` keeps turn 1 lean by deferring `web_search`, `search_and_extract`, `share_artifact`, `file_copy`, `file_undo`, and `file_operation_history` behind `capabilities` and omitting Office/PDF schema bulk from `file_read`/`file_write`/`file_edit`/`file_search`. Nothing is removed — every deferred tool loads on demand (`web_search` and `search_and_extract` as a pair), folder detection is frozen per mount for KV-cache stability, and empty or mixed folders keep the full surface. See [Code-Only Working Folder Tool Surface](CODE_WORKSPACE_TOOL_SURFACE.md) for the full contract and diagrams.
+
 **Git (surfaced when the session's folder is a git repo; filtered from the schema otherwise):**
 
 | Tool         | Description                                       |

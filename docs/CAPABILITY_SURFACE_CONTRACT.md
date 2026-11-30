@@ -63,6 +63,12 @@ non-agentic surface and does not inherit an Osaurus agent's capabilities.
   Configurator's schema is the configure surface (`configureToolNames`).
 - Folder and sandbox tools are session execution-mode capabilities, not
   persisted subagent toggles.
+- In Auto tool mode on a code-only host folder (`FolderContext.isCodeOnlyWorkspace`),
+  `web_search`, `search_and_extract` (loaded together as a pair), `share_artifact`,
+  `file_copy`, `file_undo`, and `file_operation_history` are deferred out of the
+  turn-1 baseline behind `capabilities` without bypassing their authoritative
+  per-agent toggles (`webSearchEnabled`, `artifactsEnabled`). See
+  [Code-Only Working Folder Tool Surface](CODE_WORKSPACE_TOOL_SURFACE.md).
 
 ## Dynamic plugin, MCP, and skill capabilities
 
