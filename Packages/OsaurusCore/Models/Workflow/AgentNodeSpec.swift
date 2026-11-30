@@ -20,11 +20,20 @@ public struct AgentNodeSpec: Codable, Equatable, Sendable {
     public var workspace: WorkspaceAgentRef?
     /// What to ask the agent. A template string is rendered first.
     public var task: String
+    /// Optional workspace mode hint (`"code"` or template like `{{input.mode}}`).
+    /// Nil leaves folder auto-detection in charge.
+    public var workspaceMode: String?
 
-    public init(agent: String, workspace: WorkspaceAgentRef? = nil, task: String = "") {
+    public init(
+        agent: String,
+        workspace: WorkspaceAgentRef? = nil,
+        task: String = "",
+        workspaceMode: String? = nil
+    ) {
         self.agent = agent
         self.workspace = workspace
         self.task = task
+        self.workspaceMode = workspaceMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -32,6 +41,7 @@ public struct AgentNodeSpec: Codable, Equatable, Sendable {
         agent = try c.decodeIfPresent(String.self, forKey: .agent) ?? ""
         workspace = try c.decodeIfPresent(WorkspaceAgentRef.self, forKey: .workspace)
         task = try c.decodeIfPresent(String.self, forKey: .task) ?? ""
+        workspaceMode = try c.decodeIfPresent(String.self, forKey: .workspaceMode)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -39,9 +49,10 @@ public struct AgentNodeSpec: Codable, Equatable, Sendable {
         try c.encode(agent, forKey: .agent)
         try c.encodeIfPresent(workspace, forKey: .workspace)
         try c.encode(task, forKey: .task)
+        try c.encodeIfPresent(workspaceMode, forKey: .workspaceMode)
     }
 
-    enum CodingKeys: String, CodingKey { case agent, workspace, task }
+    enum CodingKeys: String, CodingKey { case agent, workspace, task, workspaceMode }
 
     public var requirement: AgentRequirement { AgentRequirement(name: agent, workspace: workspace) }
 

@@ -34,11 +34,11 @@ On a fresh install, the first chat (opened from the welcome window in a compact 
 
 Pick a folder with the Folder chip on an Orchestrator chat, or in Settings → Orchestrator → **Working Folder**. The Orchestrator itself never reads or writes it, and it does not have the `prompt_working_folder` picker tool that custom agents have.
 
-The folder is what delegated agents inherit: an agent with no working folder of its own works inside the Orchestrator's folder (read and write), so "write the report into the folder" works out of the box, and the worker's result names the files it wrote. Agents that have their own folder keep it. A run a teammate or guest started through one of your shared agents never hands your folder on: a folder-less agent in that run gets no folder. Teammates' shared agents run on their owner's Mac and cannot see your folder at all — the Orchestrator puts everything they need in the task text.
+The folder is what delegated agents inherit: an agent with no working folder of its own works inside the active Orchestrator chat's folder (read and write), falling back to the Orchestrator's saved working folder when the chat has none, so "write the report into the folder" works out of the box and the worker's result names the files it wrote. Agents that have their own folder keep it. A run a teammate or guest started through one of your shared agents never hands your folder on: a folder-less agent in that run gets no folder. Teammates' shared agents run on their owner's Mac and cannot see your folder at all — the Orchestrator puts everything they need in the task text.
 
 ## Delegating
 
-The Orchestrator hands tool work to your agents and the built-in helpers (Research, Files, Browser, Code) through `run_workflow`: each agent on **Allowed subagents**, and each helper, runs as a one-step workflow that takes your message as its task. Its card shows in the chat and its answer comes back into the conversation. See the How Osaurus Helps topic.
+The Orchestrator hands tool work to your agents and the built-in helpers (Research, Files, Browser, Code) through `run_workflow`: each agent on **Allowed subagents**, and each helper, runs as a one-step workflow that takes your message as its task. For coding or new-project tasks on a custom agent, it can also pass optional `mode: "code"` so the worker starts on the lean coding tool surface with scaffolding and verification instructions even in a brand-new empty folder (deferred tools remain loadable via `capabilities`, and the mode stays sticky for KV-cache stability). Its card shows in the chat and its answer comes back into the conversation. See the How Osaurus Helps topic.
 
 Custom agents with delegation turned on hand work to other agents with `spawn_agent`:
 

@@ -51,6 +51,10 @@ struct ComposeRequest: Sendable {
     /// against, and recall keyed on the report's own words pulls memory of
     /// the delegated task itself onto a message the user never wrote.
     let recallsMemory: Bool
+    /// Explicit code-only workspace hint (e.g. from a delegated run started
+    /// with `mode: "code"`). In Auto tool mode with `.hostFolder`, activates
+    /// the lean 10-tool coding surface even when the folder is empty/new.
+    let forceCodeOnlyWorkspace: Bool
 
     init(
         agentId: UUID,
@@ -67,7 +71,8 @@ struct ComposeRequest: Sendable {
         frozenSoul: String? = nil,
         trace: TTFTTrace? = nil,
         projectId: UUID? = nil,
-        recallsMemory: Bool = true
+        recallsMemory: Bool = true,
+        forceCodeOnlyWorkspace: Bool = false
     ) {
         self.agentId = agentId
         self.executionMode = executionMode
@@ -84,5 +89,6 @@ struct ComposeRequest: Sendable {
         self.trace = trace
         self.projectId = projectId
         self.recallsMemory = recallsMemory
+        self.forceCodeOnlyWorkspace = forceCodeOnlyWorkspace
     }
 }

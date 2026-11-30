@@ -157,13 +157,112 @@ struct AgentWrapperCatalogTests {
             return
         }
         #expect(spec.task == "{{input.task}}")
+        #expect(spec.workspaceMode == "{{input.mode}}")
         #expect(installed.bindings.agents[spec.requirement.id] == writer.id.uuidString)
-        #expect(wrapper.doc.inputs.map(\.name) == ["task"])
+        #expect(wrapper.doc.inputs.map(\.name) == ["task", "mode"])
+        #expect(wrapper.doc.inputs.first(where: { $0.name == "mode" })?.required == false)
         #expect(wrapper.doc.kind == .wrapper)
         #expect(
             JSONSchemaValidator.validate(.object(["task": .string("Draft it")]), against: installed.definition.inputSchema)
                 .isEmpty)
+        #expect(
+            JSONSchemaValidator.validate(
+                .object(["task": .string("Build it"), "mode": .string("code")]),
+                against: installed.definition.inputSchema
+            ).isEmpty)
+        #expect(
+            !JSONSchemaValidator.validate(
+                .object(["task": .string("Build it"), "mode": .string("invalid")]),
+                against: installed.definition.inputSchema
+            ).isEmpty)
         #expect(!JSONSchemaValidator.validate(.object([:]), against: installed.definition.inputSchema).isEmpty)
+    }
+
+    @Test func agentNodeExecutorValidatesAndForwardsWorkspaceMode() async throws {
+        let coder = Self.agent("Coder")
+        final class Capture: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _modes: [DelegationWorkspaceMode?] = []
+            func record(_ mode: DelegationWorkspaceMode?) { lock.withLock { _modes.append(mode) } }
+            var modes: [DelegationWorkspaceMode?] { lock.withLock { _modes } }
+        }
+        let capture = Capture()
+        let runtime = AgentNodeExecutor.Runtime(
+            directory: {
+                AgentNodeExecutor.Directory(
+                    localAgents: [.init(id: coder.id, name: coder.name, address: nil)],
+                    sharedAgents: [],
+                    memberWorkspaceIDs: []
+                )
+            },
+            allowed: { _, _ in true },
+            policy: { _, _ in .alwaysAllow },
+            ask: { _, _ in .allowOnce },
+            persistAlwaysAllow: { _, _ in },
+            askOwner: { _, _ in nil },
+            dispatch: { _, _, _, _ in
+                AgentNodeExecutor.Delegated(
+                    sessionID: UUID(), text: "fallback", needsInput: false, completionTokens: 1, artifacts: [])
+            },
+            dispatchWithMode: { _, _, _, mode, _ in
+                capture.record(mode)
+                return AgentNodeExecutor.Delegated(
+                    sessionID: UUID(), text: "ok", needsInput: false, completionTokens: 1, artifacts: [])
+            },
+            insideDelegation: { false }
+        )
+
+        let spec = AgentNodeSpec(agent: "Coder", task: "{{input.task}}", workspaceMode: "{{input.mode}}")
+
+        func makeContext(input: JSONValue) -> WorkflowNodeContext {
+            WorkflowNodeContext(
+                runID: UUID(),
+                workflowID: UUID(),
+                workflowName: "Coder",
+                node: WorkflowNode(id: AgentWrapperCatalog.nodeID, name: "Coder", kind: .agent(spec)),
+                input: input,
+                bindings: BindingContext(input: input, outputs: [:]),
+                model: nil,
+                secretAccounts: [:],
+                agentBindings: [spec.requirement.id: coder.id.uuidString],
+                caller: WorkflowCaller(kind: .orchestrator),
+                workspace: WF.tempDir(),
+                attempt: 1,
+                timeout: 60,
+                wrapperAgentID: coder.id
+            )
+        }
+
+        // mode == "code" forwards .code.
+        let codeOut = try await AgentNodeExecutor.run(
+            spec: spec,
+            context: makeContext(input: .object(["task": .string("Scaffold"), "mode": .string("code")])),
+            runtime: runtime
+        )
+        #expect(codeOut.output.objectValue?["text"] == JSONValue.string("ok"))
+
+        // Omitted mode forwards nil.
+        let defaultOut = try await AgentNodeExecutor.run(
+            spec: spec,
+            context: makeContext(input: .object(["task": .string("Summarize")])),
+            runtime: runtime
+        )
+        #expect(defaultOut.output.objectValue?["text"] == JSONValue.string("ok"))
+        #expect(capture.modes == [.code, nil])
+
+        // Invalid mode throws WorkflowNodeError containing invalid_args and the bad value.
+        do {
+            _ = try await AgentNodeExecutor.run(
+                spec: spec,
+                context: makeContext(input: .object(["task": .string("Build"), "mode": .string("bogus")])),
+                runtime: runtime
+            )
+            Issue.record("expected invalid_args for unrecognized workspaceMode")
+        } catch let error as WorkflowNodeError {
+            let description = String(describing: error)
+            #expect(description.contains("invalid_args"))
+            #expect(description.contains("bogus"))
+        }
     }
 
     // MARK: Workers

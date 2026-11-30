@@ -50,6 +50,9 @@ final class TextSubagentKind:
     /// (returned as `session_id` by an earlier call) instead of starting a
     /// fresh one, so the worker keeps its context for a follow-up.
     private let continueSessionId: UUID?
+    /// Optional explicit workspace mode hint (`mode: "code"`). Frozen onto the
+    /// child session before turn 1 for KV-cache stability.
+    private let workspaceMode: DelegationWorkspaceMode?
     /// The persisted worker session a fresh delegated run will be created
     /// under (a `continue` reuses `continueSessionId` instead). Allocated
     /// here, before dispatch, so a background acknowledgment can name the
@@ -292,13 +295,15 @@ final class TextSubagentKind:
         input: String,
         modelOverride: String? = nil,
         permissionPreauthorized: Bool = false,
-        continueSessionId: UUID? = nil
+        continueSessionId: UUID? = nil,
+        workspaceMode: DelegationWorkspaceMode? = nil
     ) {
         self.target = .agent(id: agentID)
         self.input = input
         self.modelOverride = modelOverride
         self.permissionPreauthorized = permissionPreauthorized
         self.continueSessionId = continueSessionId
+        self.workspaceMode = workspaceMode
         if let agentName, !agentName.isEmpty {
             self.resolvedAgentName = agentName
         }
@@ -313,13 +318,15 @@ final class TextSubagentKind:
         agentName: String? = nil,
         input: String,
         permissionPreauthorized: Bool = false,
-        continueSessionId: UUID? = nil
+        continueSessionId: UUID? = nil,
+        workspaceMode: DelegationWorkspaceMode? = nil
     ) {
         self.target = .workspaceAgent(ref)
         self.input = input
         self.modelOverride = nil
         self.permissionPreauthorized = permissionPreauthorized
         self.continueSessionId = continueSessionId
+        self.workspaceMode = workspaceMode
         if let agentName, !agentName.isEmpty {
             self.resolvedAgentName = agentName
         }
@@ -694,13 +701,36 @@ final class TextSubagentKind:
             let window = await AgentLoopBudget.resolveContextWindow(
                 modelId: resolved.model,
                 agentContextLengthCap: agent.generationSettings?.contextLengthCap)
+            let resolvedChildFolder: DelegatedWorkingFolder? = await MainActor.run {
+                let own = AgentManager.shared.workingFolder(for: targetAgentId).map {
+                    DelegatedWorkingFolder(bookmark: $0.bookmark, path: $0.path)
+                }
+                let launcher = Self.resolveLauncherWorkingFolder(
+                    activeChatFolder: ChatExecutionContext.currentFolderRoot,
+                    agentFolder: AgentManager.shared.workingFolder(for: scope.agentId)
+                )
+                return AgentDelegationDispatcher.resolveChildWorkingFolder(
+                    targetFolder: own,
+                    launcherFolder: launcher
+                ).folder
+            }
+            let admissionExecutionMode = await Self.resolveAdmissionExecutionMode(
+                childFolder: resolvedChildFolder,
+                autonomousEnabled: agent.autonomousExec?.enabled ?? false
+            )
             let dispatchedPrompt = AgentDelegationDispatcher.delegatedPrompt(
-                input: input)
+                input: input,
+                workingFolderPath: resolvedChildFolder?.path,
+                workspaceMode: workspaceMode
+            )
             let composed = await SystemPromptComposer.composeChatContext(
-                agentId: agent.id,
-                executionMode: (agent.autonomousExec?.enabled ?? false) ? .sandbox : .none,
-                model: resolved.model,
-                query: dispatchedPrompt
+                ComposeRequest(
+                    agentId: agent.id,
+                    executionMode: admissionExecutionMode,
+                    model: resolved.model,
+                    query: dispatchedPrompt,
+                    forceCodeOnlyWorkspace: workspaceMode == .code
+                )
             )
             self.delegatedContract = DelegatedRunContract.derive(
                 seedCharacters: dispatchedPrompt.count,
@@ -1228,6 +1258,64 @@ final class TextSubagentKind:
         }
     }
 
+    /// The launcher's working folder for a `spawn_agent` delegation: the active
+    /// chat's bound folder first (reusing the saved agent bookmark when the
+    /// standardized paths match), else the launching agent's saved Working Folder.
+    static func resolveLauncherWorkingFolder(
+        activeChatFolder: URL?,
+        agentFolder: (bookmark: Data?, path: String?)?
+    ) -> DelegatedWorkingFolder? {
+        if let activeChatFolder {
+            let chatPath = activeChatFolder.path
+            if !chatPath.isEmpty {
+                let standardizedChat = activeChatFolder.standardizedFileURL.path
+                let standardizedSaved = agentFolder?.path.flatMap { path -> String? in
+                    guard !path.isEmpty else { return nil }
+                    return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path
+                }
+                let matchingBookmark = (standardizedSaved == standardizedChat) ? agentFolder?.bookmark : nil
+                return DelegatedWorkingFolder(bookmark: matchingBookmark, path: chatPath)
+            }
+        }
+        if let agentFolder {
+            let trimmed = agentFolder.path?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalizedPath = (trimmed?.isEmpty == false) ? trimmed : nil
+            if agentFolder.bookmark != nil || normalizedPath != nil {
+                return DelegatedWorkingFolder(bookmark: agentFolder.bookmark, path: normalizedPath)
+            }
+        }
+        return nil
+    }
+
+    /// Resolve the execution mode used for admission pricing so `DelegatedRunContract`
+    /// prices `.hostFolder` (matching `ExecutionContext.activateFolderContextIfNeeded`,
+    /// which prefers the dispatch folder over the agent's default sandbox) when a
+    /// readable folder will mount on the child.
+    private static func resolveAdmissionExecutionMode(
+        childFolder: DelegatedWorkingFolder?,
+        autonomousEnabled: Bool
+    ) async -> ExecutionMode {
+        let fallback: ExecutionMode = autonomousEnabled ? .sandbox : .none
+        guard let childFolder else { return fallback }
+        if let bookmark = childFolder.bookmark,
+            let url = FolderContextService.resolveSecurityScopedURL(from: bookmark),
+            url.startAccessingSecurityScopedResource()
+        {
+            defer { url.stopAccessingSecurityScopedResource() }
+            let ctx = await FolderContextService.shared.buildContext(from: url)
+            return .hostFolder(ctx)
+        }
+        guard let path = childFolder.path, !path.isEmpty else { return fallback }
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+            isDirectory.boolValue,
+            FileManager.default.isReadableFile(atPath: url.path)
+        else { return fallback }
+        let ctx = await FolderContextService.shared.buildContext(from: url)
+        return .hostFolder(ctx)
+    }
+
     /// TRUE delegation for production agent targets: dispatch a real
     /// persisted chat session of the target agent and await its terminal
     /// state. The child runs the target agent's normal chat loop and its
@@ -1257,10 +1345,14 @@ final class TextSubagentKind:
         let budgets = self.budgets.normalized
         // The requester's folder is inherited when the target has none, so a
         // folder-less worker still reads inputs / writes deliverables where
-        // the Orchestrator can `file_read` them.
+        // the caller can `file_read` them. Prefer this chat's active folder
+        // over the agent's global saved folder.
+        let activeChatFolder = ChatExecutionContext.currentFolderRoot
         let launcherFolder: DelegatedWorkingFolder? = await MainActor.run {
-            guard let folder = AgentManager.shared.workingFolder(for: scopeAgentId) else { return nil }
-            return DelegatedWorkingFolder(bookmark: folder.bookmark, path: folder.path)
+            Self.resolveLauncherWorkingFolder(
+                activeChatFolder: activeChatFolder,
+                agentFolder: AgentManager.shared.workingFolder(for: scopeAgentId)
+            )
         }
         let outcome = try await AgentDelegationDispatcher.run(
             targetAgentId: targetAgentId,
@@ -1280,7 +1372,8 @@ final class TextSubagentKind:
             parentSessionId: parentSessionId,
             launcherWorkingFolder: launcherFolder,
             continueSessionId: continueSessionId,
-            freshSessionId: freshSessionId
+            freshSessionId: freshSessionId,
+            workspaceMode: workspaceMode
         )
         let digest = outcome.finalText
         let capped =

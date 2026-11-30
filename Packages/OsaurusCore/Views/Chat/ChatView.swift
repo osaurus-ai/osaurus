@@ -582,6 +582,11 @@ final class ChatSession: ObservableObject {
     var delegationBudget: DelegatedRunContract?
     /// Request-scoped identity priced by admission; never an agent preference.
     var delegationModel: String?
+    /// Explicit workspace mode hint for `.delegation`-dispatched sessions
+    /// (e.g. `.code` so a brand-new / empty folder starts on the lean coding
+    /// surface). Frozen by `ExecutionContext` before turn 1 and preserved
+    /// across `continue:` reattaches for KV-cache stability.
+    var delegationWorkspaceMode: DelegationWorkspaceMode?
 
     private var admittedDelegationModel: String? {
         guard source == .delegation else { return nil }
@@ -8039,12 +8044,10 @@ final class ChatSession: ObservableObject {
             }
             // A send issued right after a session switch / app launch can
             // race the fire-and-forget bookmark restore; wait for it so this
-            // turn composes WITH the folder instead of silently folder-less.
-            // Instant when no restore is pending. Default agent skips — it
-            // is folder-less by policy and must not wait on a restore.
-            if turnAgentId != Agent.defaultId || turnHarness != nil {
-                _ = await self.folderState.contextWaitingForRestore()
-            }
+            // turn composes WITH the folder (and binds `currentFolderRoot` for
+            // Orchestrator delegations) instead of silently folder-less.
+            // Instant when no restore is pending.
+            _ = await self.folderState.contextWaitingForRestore()
             guard self.isRunActive(runId) else { return }
             // Bind THIS session's trusted root for the whole turn. A selected
             // folder is intentionally suspended while VM execution is enabled,
@@ -8359,7 +8362,9 @@ final class ChatSession: ObservableObject {
                             projectId: projectId,
                             // No recall keyed on a helper report: it froze the
                             // delegated task's own memory onto the report.
-                            recallsMemory: !hostAuthoredTurn
+                            recallsMemory: !hostAuthoredTurn,
+                            forceCodeOnlyWorkspace:
+                                (self.delegationWorkspaceMode ?? cachedSession?.delegationWorkspaceMode) == .code
                         )
                     )
                     guard isRunActive(runId) else { return }

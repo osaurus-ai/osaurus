@@ -1072,7 +1072,10 @@ public enum SystemPromptTemplates {
             }
             remaining -= min(remaining, docs.count)
         }
-        appendGroup("The user's agents (input `task`: the user's message):", team.agents)
+        appendGroup(
+            "The user's agents (`input`: `{\"task\": \"...\"}`, optional `\"mode\": \"code\"` inside `input` for coding or new-project tasks):",
+            team.agents
+        )
         appendGroup("Built-in workers (input `task`: the user's message):", team.workers)
         appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows)
         let total = team.agents.count + team.workers.count + team.workflows.count
@@ -1204,6 +1207,11 @@ public enum SystemPromptTemplates {
         lines.append(
             "- `background: true` returns immediately for long jobs; the result arrives later as a "
                 + "follow-up message. Do not poll or re-send the task."
+        )
+        lines.append(
+            "- Optional `mode: \"code\"` starts the worker in code mode (lean coding tool surface "
+                + "and scaffolding/verification guidance), useful for coding tasks or creating a new "
+                + "project in an empty folder."
         )
         lines.append(agentWorkingFolderGuidance(agents: agents, launcherHasFolder: launcherHasFolder))
         lines.append(
@@ -1767,7 +1775,8 @@ public enum SystemPromptTemplates {
 
     public static func folderContext(
         from folderContext: FolderContext?,
-        toolNames: Set<String>? = nil
+        toolNames: Set<String>? = nil,
+        forceCodeOnly: Bool = false
     ) -> String {
         guard let folder = folderContext else { return "" }
 
@@ -1792,7 +1801,7 @@ public enum SystemPromptTemplates {
             }
         }
 
-        let guide = folderToolGuide(for: folder, toolNames: toolNames)
+        let guide = folderToolGuide(for: folder, toolNames: toolNames, forceCodeOnly: forceCodeOnly)
         let includeArtifactReminder = toolNames == nil || toolNames!.contains("share_artifact")
         if includeArtifactReminder {
             section += """
@@ -1841,7 +1850,8 @@ public enum SystemPromptTemplates {
     /// appear only when that tool is callable.
     public static func leanFolderContext(
         from folder: FolderContext,
-        toolNames: Set<String> = []
+        toolNames: Set<String> = [],
+        forceCodeOnly: Bool = false
     ) -> String {
         var lines = [
             "## Working directory",
@@ -1856,10 +1866,10 @@ public enum SystemPromptTemplates {
             "Use the workspace tools to complete requested work now; do not only describe or promise it.",
             batchReadLine,
         ]
-        if (folder.projectType != .unknown || folder.hasSourceCodeFiles), toolNames.contains("shell_run") {
+        if (folder.projectType != .unknown || folder.hasSourceCodeFiles || forceCodeOnly), toolNames.contains("shell_run") {
             lines.append(runnableCodeCheckLine)
         }
-        if !folder.isCodeOnlyWorkspace {
+        if !(folder.isCodeOnlyWorkspace || forceCodeOnly) {
             lines.append(toolNames.contains("file_write") ? folderDocumentFormatsLine : folderDocumentReadFormatsLine)
         }
         if toolNames.contains("share_artifact") { lines.append(folderShareArtifactLine) }
@@ -1928,8 +1938,12 @@ public enum SystemPromptTemplates {
         - Undo: `file_undo` reverts this chat's file changes (latest, one `operation_id`, or one `path`); `file_operation_history` lists them.
         """
 
-    static func folderToolGuide(for folder: FolderContext, toolNames: Set<String>?) -> String {
-        guard let toolNames, folder.isCodeOnlyWorkspace else {
+    static func folderToolGuide(
+        for folder: FolderContext,
+        toolNames: Set<String>?,
+        forceCodeOnly: Bool = false
+    ) -> String {
+        guard let toolNames, (folder.isCodeOnlyWorkspace || forceCodeOnly) else {
             return folderToolGuide
         }
         var bullets: [String] = [

@@ -65,7 +65,8 @@ public final class ExecutionContext: ObservableObject {
         externalSessionKey: String? = nil,
         loadIntent: ModelLoadIntent = .interactive,
         delegationBudget: DelegatedRunContract? = nil,
-        delegationModel: String? = nil
+        delegationModel: String? = nil,
+        delegationWorkspaceMode: DelegationWorkspaceMode? = nil
     ) {
         self.id = id
         self.agentId = agentId
@@ -77,6 +78,8 @@ public final class ExecutionContext: ObservableObject {
         let session = ChatSession()
         session.delegationBudget = delegationBudget
         session.delegationModel = source == .delegation ? delegationModel : nil
+        let effectiveWorkspaceMode = source == .delegation ? delegationWorkspaceMode : nil
+        session.delegationWorkspaceMode = effectiveWorkspaceMode
         session.agentId = agentId
         // Align persisted session id with the dispatch task id so plugins
         // and HTTP pollers can deep-link to the same row, and so
@@ -159,6 +162,7 @@ public final class ExecutionContext: ObservableObject {
         loadIntent: ModelLoadIntent = .interactive,
         delegationBudget: DelegatedRunContract? = nil,
         delegationModel: String? = nil,
+        delegationWorkspaceMode: DelegationWorkspaceMode? = nil,
         callingAgentId: UUID? = nil
     ) {
         self.id = existing.id
@@ -180,6 +184,9 @@ public final class ExecutionContext: ObservableObject {
         // priced exactly like the first one.
         session.delegationBudget = delegationBudget
         session.delegationModel = existing.source == .delegation ? delegationModel : nil
+        if existing.source == .delegation {
+            session.delegationWorkspaceMode = delegationWorkspaceMode ?? session.delegationWorkspaceMode
+        }
         // Apply identity + history immediately so observers (e.g. the
         // BackgroundTaskState activity feed) see the existing turns from
         // the very first publish.
@@ -228,6 +235,13 @@ public final class ExecutionContext: ObservableObject {
 
     /// Load picker items. Call before `start(prompt:)`.
     public func prepare() async {
+        if chatSession.source == .delegation {
+            if let mode = chatSession.delegationWorkspaceMode {
+                await SessionToolStateStore.shared.setDelegationWorkspaceMode(mode, for: id.uuidString)
+            } else if let sticky = await SessionToolStateStore.shared.delegationWorkspaceMode(for: id.uuidString) {
+                chatSession.delegationWorkspaceMode = sticky
+            }
+        }
         await chatSession.refreshPickerItems()
         // For reattached sessions, re-apply the persisted model now that
         // picker items are populated — the load() call in init may have

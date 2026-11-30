@@ -144,6 +144,14 @@ enum AgentNodeExecutor {
         var dispatch:
             @Sendable (_ target: Target, _ task: String, _ seconds: Int, _ context: WorkflowNodeContext) async throws
                 -> Delegated
+        /// Mode-aware dispatch override. When set (e.g. `.live`), receives the
+        /// validated `DelegationWorkspaceMode?` alongside the task; nil falls
+        /// back to `dispatch` for unit-test mocks.
+        var dispatchWithMode:
+            (@Sendable (
+                _ target: Target, _ task: String, _ seconds: Int, _ workspaceMode: DelegationWorkspaceMode?,
+                _ context: WorkflowNodeContext
+            ) async throws -> Delegated)? = nil
         /// Whether this step runs inside an agent's delegated session.
         var insideDelegation: @Sendable () -> Bool
         /// A built-in worker's run (wrapper runs only).
@@ -184,7 +192,10 @@ enum AgentNodeExecutor {
                     arguments: JSONValue.object(["agent": .string(target.name), "task": .string(task)])
                         .compactJSONString)
             },
-            dispatch: { target, task, seconds, context in try await liveDispatch(target, task, seconds, context) },
+            dispatch: { target, task, seconds, context in try await liveDispatch(target, task, seconds, nil, context) },
+            dispatchWithMode: { target, task, seconds, workspaceMode, context in
+                try await liveDispatch(target, task, seconds, workspaceMode, context)
+            },
             insideDelegation: { ChatExecutionContext.currentSessionSource == .delegation }
         )
     }
@@ -206,6 +217,18 @@ enum AgentNodeExecutor {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else {
             throw WorkflowNodeError.unsupported(L("The task for “\(req.name)” rendered empty."))
+        }
+        let renderedMode = spec.workspaceMode.map { BindingRenderer.renderText($0, in: context.bindings) }
+        let workspaceMode: DelegationWorkspaceMode?
+        switch DelegationWorkspaceMode.parse(renderedMode) {
+        case .none:
+            workspaceMode = nil
+        case .valid(let parsed):
+            workspaceMode = parsed
+        case .invalid(let bad):
+            throw refusal(
+                req.name, kind: "invalid_args",
+                "Invalid `mode` \"\(bad)\". Omit `mode` for automatic workspace detection, or pass \"code\".")
         }
 
         // A built-in worker is never on an Allowed subagents list and has no
@@ -254,8 +277,14 @@ enum AgentNodeExecutor {
             WorkflowNodeProgress(
                 fraction: nil,
                 detail: target.isShared ? L("Asking \(target.name) on a teammate's Mac") : L("Asking \(target.name)")))
-        let delegated = try await runtime.dispatch(
-            target, deliveredTask(task, caller: context.caller), context.timeout.clampedInt(in: 1...Int.max), context)
+        let delivered = deliveredTask(task, caller: context.caller)
+        let clampedSeconds = context.timeout.clampedInt(in: 1...Int.max)
+        let delegated: Delegated
+        if let dispatchWithMode = runtime.dispatchWithMode {
+            delegated = try await dispatchWithMode(target, delivered, clampedSeconds, workspaceMode, context)
+        } else {
+            delegated = try await runtime.dispatch(target, delivered, clampedSeconds, context)
+        }
         var logs = [
             target.isShared
                 ? L("Asked \(target.name) (shared agent); session \(delegated.sessionID.uuidString.lowercased().prefix(8)).")
@@ -395,7 +424,10 @@ enum AgentNodeExecutor {
 
     // MARK: - Live dispatch
 
-    private static func liveDispatch(_ target: Target, _ task: String, _ seconds: Int, _ context: WorkflowNodeContext)
+    private static func liveDispatch(
+        _ target: Target, _ task: String, _ seconds: Int, _ workspaceMode: DelegationWorkspaceMode?,
+        _ context: WorkflowNodeContext
+    )
         async throws -> Delegated
     {
         let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"
@@ -415,7 +447,7 @@ enum AgentNodeExecutor {
         let outcome = try await AgentDelegationDispatcher.run(
             target: target.dispatchTarget, targetAgentName: target.name, input: task,
             maxElapsedSeconds: seconds, model: model, feed: feed, interrupt: InterruptToken(),
-            launcherWorkingFolder: launcherFolder)
+            launcherWorkingFolder: launcherFolder, workspaceMode: workspaceMode)
         let artifacts = await MainActor.run { importArtifacts(of: outcome.sessionId, context: context) }
         return Delegated(
             sessionID: outcome.sessionId, text: outcome.finalText, needsInput: outcome.needsInput,
@@ -431,21 +463,29 @@ enum AgentNodeExecutor {
     }
 
     /// The folder a folder-less local agent inherits for this step: the
-    /// launching agent's Working Folder, else the calling chat's folder.
-    /// Nil for a run someone else started: their task text must not get
-    /// write access to the owner's folder.
+    /// calling chat's active folder first (matching `WorkflowRunService.callerFolder`,
+    /// reusing the saved agent bookmark when the standardized paths match), else
+    /// the launching agent's saved Working Folder. Nil for a run someone else
+    /// started: their task text must not get write access to the owner's folder.
     static func launcherWorkingFolder(
         for caller: WorkflowCaller,
         agentFolder: (UUID) -> (bookmark: Data?, path: String?)?
     ) -> DelegatedWorkingFolder? {
         guard caller.onBehalfOf == nil else { return nil }
-        if let folder = agentFolder(caller.agentID ?? Agent.defaultId),
-            folder.bookmark != nil || folder.path?.isEmpty == false
-        {
-            return DelegatedWorkingFolder(bookmark: folder.bookmark, path: folder.path)
+        let saved = agentFolder(caller.agentID ?? Agent.defaultId)
+        if let chatPath = caller.folderPath, !chatPath.isEmpty {
+            let standardizedChat = URL(fileURLWithPath: chatPath, isDirectory: true).standardizedFileURL.path
+            let standardizedSaved = saved?.path.flatMap { path -> String? in
+                guard !path.isEmpty else { return nil }
+                return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path
+            }
+            let matchingBookmark = (standardizedSaved == standardizedChat) ? saved?.bookmark : nil
+            return DelegatedWorkingFolder(bookmark: matchingBookmark, path: chatPath)
         }
-        guard let path = caller.folderPath, !path.isEmpty else { return nil }
-        return DelegatedWorkingFolder(bookmark: nil, path: path)
+        if let saved, saved.bookmark != nil || saved.path?.isEmpty == false {
+            return DelegatedWorkingFolder(bookmark: saved.bookmark, path: saved.path)
+        }
+        return nil
     }
 
     /// Copies the files the agent shared into the run's files.

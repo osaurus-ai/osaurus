@@ -282,10 +282,26 @@ struct DelegatedWorkingFolderTests {
             encoding: .utf8
         )
         #expect(source.contains("launcherWorkingFolder(for: context.caller)"))
-        #expect(source.contains("launcherWorkingFolder: launcherFolder)"))
+        #expect(source.contains("launcherWorkingFolder: launcherFolder"))
     }
 
-    @Test("an agent step's launcher folder: agent record, else chat folder, never for someone else's run")
+    @Test("ChatView awaits folderState restore for Orchestrator turns before binding turnFolderRoot")
+    func chatViewAwaitsFolderRestoreForOrchestrator() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()  // AgentDelegation/
+                .deletingLastPathComponent()  // Tests/
+                .deletingLastPathComponent()  // OsaurusCore/
+                .appendingPathComponent("Views/Chat/ChatView.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains("_ = await self.folderState.contextWaitingForRestore()"))
+        #expect(
+            !source.contains("if turnAgentId != Agent.defaultId || turnHarness != nil {\n                _ = await self.folderState.contextWaitingForRestore()"),
+            "Orchestrator chats must await folderState restore before binding turnFolderRoot")
+    }
+
+    @Test("an agent step's launcher folder: active chat folder first, else agent record, never for someone else's run")
     func agentStepLauncherFolderResolution() {
         let agentID = UUID()
         let bookmark = Data([0x1])
@@ -295,26 +311,152 @@ struct DelegatedWorkingFolderTests {
         ]
         let lookup: (UUID) -> (bookmark: Data?, path: String?)? = { records[$0] }
 
+        // Active chat folder beats global agent folder when they differ.
         var caller = WorkflowCaller(kind: .agent, agentID: agentID, folderPath: "/tmp/chat")
         #expect(
             AgentNodeExecutor.launcherWorkingFolder(for: caller, agentFolder: lookup)
+                == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/chat"))
+
+        // When the active chat folder matches the saved agent folder, reuse its bookmark.
+        let matchingCaller = WorkflowCaller(kind: .agent, agentID: agentID, folderPath: "/tmp/agent")
+        #expect(
+            AgentNodeExecutor.launcherWorkingFolder(for: matchingCaller, agentFolder: lookup)
                 == DelegatedWorkingFolder(bookmark: bookmark, path: "/tmp/agent"))
 
+        // Active chat folder on the Orchestrator beats the global Orchestrator folder.
+        let orchestratorWithChatFolder = WorkflowCaller(kind: .orchestrator, folderPath: "/tmp/chat-orch")
+        #expect(
+            AgentNodeExecutor.launcherWorkingFolder(for: orchestratorWithChatFolder, agentFolder: lookup)
+                == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/chat-orch"))
+
+        // Without a per-chat folder, fall back to the agent/Orchestrator's global folder.
         let orchestrator = WorkflowCaller(kind: .orchestrator)
         #expect(
             AgentNodeExecutor.launcherWorkingFolder(for: orchestrator, agentFolder: lookup)
                 == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/orchestrator"))
 
-        let chatOnly = WorkflowCaller(kind: .agent, agentID: UUID(), folderPath: "/tmp/chat")
+        let agentFallback = WorkflowCaller(kind: .agent, agentID: agentID, folderPath: nil)
         #expect(
-            AgentNodeExecutor.launcherWorkingFolder(for: chatOnly, agentFolder: lookup)
-                == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/chat"))
+            AgentNodeExecutor.launcherWorkingFolder(for: agentFallback, agentFolder: lookup)
+                == DelegatedWorkingFolder(bookmark: bookmark, path: "/tmp/agent"))
 
         let blank = WorkflowCaller(kind: .agent, agentID: UUID(), folderPath: "")
         #expect(AgentNodeExecutor.launcherWorkingFolder(for: blank, agentFolder: { _ in (nil, "") }) == nil)
 
         caller.onBehalfOf = Participant(kind: .teammate, handle: "rex-42", wallet: "0xabc")
         #expect(AgentNodeExecutor.launcherWorkingFolder(for: caller, agentFolder: lookup) == nil)
+    }
+
+    @Test("spawn_agent launcher folder prefers active chat folder over global agent folder")
+    func spawnAgentLauncherFolderResolution() {
+        let bookmark = Data([0x9, 0xA])
+        let agentFolder: (bookmark: Data?, path: String?) = (bookmark, "/tmp/global-agent")
+
+        // Active chat folder beats the global agent folder.
+        #expect(
+            TextSubagentKind.resolveLauncherWorkingFolder(
+                activeChatFolder: URL(fileURLWithPath: "/tmp/per-chat"),
+                agentFolder: agentFolder
+            ) == DelegatedWorkingFolder(bookmark: nil, path: "/tmp/per-chat"))
+
+        // Matching standardized path reuses the saved security-scoped bookmark.
+        #expect(
+            TextSubagentKind.resolveLauncherWorkingFolder(
+                activeChatFolder: URL(fileURLWithPath: "/tmp/global-agent/"),
+                agentFolder: agentFolder
+            ) == DelegatedWorkingFolder(bookmark: bookmark, path: "/tmp/global-agent"))
+
+        // Nil active chat folder falls back to the agent's saved folder.
+        #expect(
+            TextSubagentKind.resolveLauncherWorkingFolder(
+                activeChatFolder: nil,
+                agentFolder: agentFolder
+            ) == DelegatedWorkingFolder(bookmark: bookmark, path: "/tmp/global-agent"))
+
+        // Empty on both sides returns nil.
+        #expect(
+            TextSubagentKind.resolveLauncherWorkingFolder(
+                activeChatFolder: nil,
+                agentFolder: (nil, "  ")
+            ) == nil)
+    }
+
+    @Test("DelegationWorkspaceMode parses valid/empty values and rejects unknown values")
+    func delegationWorkspaceModeParsing() {
+        #expect(DelegationWorkspaceMode.parse(nil) == .none)
+        #expect(DelegationWorkspaceMode.parse("") == .none)
+        #expect(DelegationWorkspaceMode.parse("   ") == .none)
+        #expect(DelegationWorkspaceMode.parse("{{input.mode}}") == .none)
+        #expect(DelegationWorkspaceMode.parse("code") == .valid(.code))
+        #expect(DelegationWorkspaceMode.parse(" CODE ") == .valid(.code))
+        #expect(DelegationWorkspaceMode.parse("docs") == .invalid("docs"))
+    }
+
+    @Test("code-mode working folder delivery contract instructs scaffolding and verification in place")
+    func codeModeWorkingFolderDeliveryContract() {
+        let normal = AgentDelegationDispatcher.workingFolderDeliveryContract(folderPath: "/tmp/proj")
+        #expect(normal.contains("/tmp/proj"))
+        #expect(!normal.contains("(code mode)"))
+
+        let code = AgentDelegationDispatcher.workingFolderDeliveryContract(
+            folderPath: "/tmp/proj", workspaceMode: .code)
+        #expect(code.contains("/tmp/proj"))
+        #expect(code.contains("(code mode)"))
+        #expect(code.contains("file_write"))
+        #expect(code.contains("shell_run"))
+        #expect(code.contains("share_artifact"))
+
+        let prompt = AgentDelegationDispatcher.delegatedPrompt(
+            input: "Build a Go CLI", workingFolderPath: "/tmp/proj", workspaceMode: .code)
+        #expect(prompt.contains("(code mode)"))
+        #expect(prompt.contains("Build a Go CLI"))
+    }
+
+    @Test("delegationWorkspaceMode persists across continue: reattach for KV-cache prefix stability")
+    func delegationWorkspaceModeSticksAcrossContinueReattach() async throws {
+        let dir = try makeFolder("sticky-code-mode")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await withAgents(1) { agents in
+            let agent = agents[0]
+            let request = DispatchRequest(
+                prompt: "Scaffold a new app",
+                agentId: agent.id,
+                folderPath: dir.path,
+                source: .delegation,
+                delegationWorkspaceMode: .code
+            )
+            let context = BackgroundTaskManager.shared.makeContextForTesting(request)
+            await context.prepare()
+            defer { context.chatSession.folderState.clearFolder() }
+
+            #expect(context.chatSession.delegationWorkspaceMode == .code)
+            let sessionId = try #require(context.chatSession.sessionId)
+            let stored = await SessionToolStateStore.shared.delegationWorkspaceMode(for: sessionId.uuidString)
+            #expect(stored == .code)
+
+            // Simulate a follow-up `continue:` reattach where `delegationWorkspaceMode` is not re-sent
+            // and the session is reconstructed fresh from persisted ChatSessionData.
+            let reloadedData = ChatSessionData(
+                id: sessionId,
+                title: "Sticky Code Mode",
+                createdAt: Date(),
+                updatedAt: Date(),
+                selectedModel: nil,
+                turns: [],
+                agentId: agent.id,
+                source: .delegation
+            )
+            let reattached = ExecutionContext(
+                reattaching: reloadedData,
+                folderPath: dir.path,
+                delegationWorkspaceMode: nil
+            )
+            await reattached.prepare()
+            defer { reattached.chatSession.folderState.clearFolder() }
+            #expect(
+                reattached.chatSession.delegationWorkspaceMode == .code,
+                "continue: must preserve turn-1 delegationWorkspaceMode so the tool schema prefix stays byte-stable")
+        }
     }
 
     @Test("a folder-less agent handed the Orchestrator's folder can write there")

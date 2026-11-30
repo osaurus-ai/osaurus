@@ -118,6 +118,33 @@ struct SpawnToolTests {
     @Test func spawnAgentRejectsMissingArguments() async throws {
         let missingAgent = try await SpawnAgentTool().execute(argumentsJSON: #"{"input":"do a thing"}"#)
         #expect(ToolEnvelope.isError(missingAgent))
+
+        // Invalid `mode` values fail fast with invalid_args naming `mode`.
+        let badMode = try await SpawnAgentTool().execute(
+            argumentsJSON:
+                #"{"agent":"00000000-0000-4000-8000-000000000098","input":"build","mode":"invalid"}"#
+        )
+        #expect(ToolEnvelope.isError(badMode))
+        #expect(badMode.contains("invalid_args"))
+        #expect(badMode.contains("mode"))
+
+        let nonStringMode = try await SpawnAgentTool().execute(
+            argumentsJSON:
+                #"{"agent":"00000000-0000-4000-8000-000000000098","input":"build","mode":123}"#
+        )
+        #expect(ToolEnvelope.isError(nonStringMode))
+        #expect(nonStringMode.contains("invalid_args"))
+
+        // Parameter schema advertises optional `mode` with enum ["code"].
+        if case .object(let schema)? = SpawnAgentTool().parameters,
+            case .object(let props)? = schema["properties"],
+            case .object(let modeProp)? = props["mode"],
+            case .array(let enumValues)? = modeProp["enum"]
+        {
+            #expect(enumValues == [.string("code")])
+        } else {
+            Issue.record("expected optional mode enum property on SpawnAgentTool")
+        }
         #expect(missingAgent.contains("agent"))
         // The error teaches the alternative: `continue` stands in for `agent`.
         #expect(ToolEnvelope.failureMessage(missingAgent).contains("continue"))
