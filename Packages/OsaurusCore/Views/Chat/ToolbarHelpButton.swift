@@ -26,7 +26,7 @@ struct ToolbarHelpButton: View {
             glyph: .large,
             flushTrailing: true
         ) {
-            withAnimation(windowState.theme.motion.quick) { windowState.toggleHelp() }
+            windowState.toggleHelp()
         }
         .accessibilityLabel(Text("Help", bundle: .module))
         .accessibilityValue(hasUnread ? Text("New reply", bundle: .module) : Text(verbatim: ""))

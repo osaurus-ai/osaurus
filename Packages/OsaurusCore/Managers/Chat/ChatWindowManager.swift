@@ -2095,7 +2095,7 @@ private struct SurfaceBackButton: View {
             verbatim: true,
             shortcut: windowState.showsPageSurface ? nil : KeyboardShortcut("[", modifiers: .command)
         ) {
-            withAnimation(windowState.theme.motion.quick) { _ = windowState.returnToPreviousSurface() }
+            _ = windowState.returnToPreviousSurface()
         }
     }
 }

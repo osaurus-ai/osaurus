@@ -127,10 +127,9 @@ private extension ManagementView {
                         contentView(for: tab)
                     }
                     .id(tab)
-                    .transition(theme.motion.pageSwap)
+                    .transition(.identity)
                 }
             }
-            .animation(theme.motion.quick, value: stateManager.selectedTab)
             .opacity(hasAppeared ? 1 : 0)
             // Propagate the pending landing anchor to every tab so the matched
             // control glows wherever it lives.

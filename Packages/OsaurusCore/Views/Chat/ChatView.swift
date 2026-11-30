@@ -12420,7 +12420,7 @@ struct ChatView: View {
                     .animation(animatesShellLayout ? theme.motion.springAnimation : nil, value: architectBlank)
                     .animation(animatesShellLayout ? theme.motion.springAnimation : nil, value: agentBlank)
                     .opacity(isChatContentCovered ? 0 : 1)
-                    .animation(isChatContentCovered ? nil : theme.motion.quick, value: isChatContentCovered)
+                    .animation(nil, value: isChatContentCovered)
                     .allowsHitTesting(!isChatContentCovered)
                     .accessibilityHidden(isChatContentCovered)
 
@@ -12975,10 +12975,9 @@ struct ChatView: View {
             || (windowState.mainSurface == .chat && windowState.chatPage.isAllChats)
     }
 
-    /// A short fade carried by the transition alone, so nothing inside the
-    /// page animates its layout. Any movement shows a gap under the rounded
-    /// corner.
-    private var pageTransition: AnyTransition { theme.motion.pageSwap }
+    /// Pages swap in place, like System Settings. Any fade or movement shows
+    /// the old layout or the window behind through the new page.
+    private var pageTransition: AnyTransition { .identity }
 
     /// The Architect chat's draft, when it has one.
     private var architectDraft: WorkflowDraft? {
