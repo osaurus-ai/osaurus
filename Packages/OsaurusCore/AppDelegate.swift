@@ -1985,6 +1985,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         case topTrailing
     }
 
+    /// Each dot's horizontal pin, measured from the button's leading edge so
+    /// a dot stays on the glyph when the waiting count widens the button.
+    private var statusDotTrailingConstraints: [NSLayoutConstraint] = []
+    private var statusButtonFrameObserver: NSObjectProtocol?
+
+    /// Tabular digits in the menu bar's own size, so the count doesn't
+    /// jitter as it changes.
+    private static let statusCountFont = NSFont.monospacedDigitSystemFont(
+        ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+
     /// Builds the menu-bar status item (icon, tooltip, click target) and
     /// installs the two indicator dots. Idempotent at call-site only: this
     /// is called exactly once from `applicationDidFinishLaunching`.
@@ -2007,6 +2017,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
             // Blue/red pulse — VAD listening / error.
             vadDot = makeStatusDot(in: button, status: .info, corner: .topTrailing)
+
+            // The status bar resizes the button after its count changes.
+            button.postsFrameChangedNotifications = true
+            statusButtonFrameObserver = NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: button, queue: .main
+            ) { [weak self, weak button] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let button else { return }
+                    self.pinStatusDots(in: button)
+                }
+            }
         }
         statusItem = item
         updateStatusItemAndMenu()
@@ -2040,8 +2061,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         let inset: CGFloat = 3
         let side: CGFloat = 7
 
+        // Placed by `pinStatusDots` once the button has laid out its image.
+        let trailing = dot.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: 0)
+        statusDotTrailingConstraints.append(trailing)
         var constraints: [NSLayoutConstraint] = [
-            dot.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -inset),
+            trailing,
             dot.widthAnchor.constraint(equalToConstant: side),
             dot.heightAnchor.constraint(equalToConstant: side),
         ]
@@ -2060,6 +2084,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             layer.borderColor = FixedPalette.onMediaNS.withAlphaComponent(0.9).cgColor
         }
         return dot
+    }
+
+    /// Keeps the dots on the glyph's trailing corner: a waiting count after
+    /// the glyph widens the button, and pinning to the button's trailing
+    /// edge would put the dots over the number.
+    private func pinStatusDots(in button: NSStatusBarButton) {
+        button.layoutSubtreeIfNeeded()
+        guard let imageRect = button.cell?.imageRect(forBounds: button.bounds), imageRect.width > 0 else { return }
+        // The dots overhang the glyph's edge by a point, where the 3 pt
+        // inset from an image-only button's edge put them.
+        let trailing = imageRect.maxX + 1
+        for constraint in statusDotTrailingConstraints where constraint.constant != trailing {
+            constraint.constant = trailing
+        }
     }
 
     private func setupObservers() {
@@ -2095,6 +2133,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         // Observe VAD service state for menu bar indicator
         VADService.shared.$state
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.scheduleStatusItemUpdate()
+            }
+            .store(in: &cancellables)
+
+        // Requests waiting on the owner: the count beside the icon.
+        AttentionCenter.shared.$pending
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.scheduleStatusItemUpdate()
@@ -2171,6 +2217,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
                 image.isTemplate = true
                 button.image = image
             }
+            // Requests waiting on the owner, beside the glyph.
+            let waitingCount = ApprovalPresentation.waiting(in: .shared).count
+            let countText = ApprovalPresentation.countText(waitingCount)
+            if button.title != (countText ?? "") {
+                button.font = Self.statusCountFont
+                button.title = countText ?? ""
+                button.imagePosition = countText == nil ? .imageOnly : .imageLeading
+            }
+            pinStatusDots(in: button)
             // Toggle green blinking dot overlay
             let isGenerating = serverController.activeRequestCount > 0
             if let dot = activityDot {
@@ -2211,6 +2266,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             if serverController.activeRequestCount > 0 {
                 tooltip += " — Generating…"
             }
+            if waitingCount > 0 {
+                tooltip += " — " + String(format: L("%lld waiting on you"), waitingCount)
+            }
+            button.setAccessibilityLabel(
+                waitingCount > 0 ? String(format: L("Osaurus, %lld waiting on you"), waitingCount) : L("Osaurus")
+            )
 
             // Update VAD status dot
             let vadState = VADService.shared.state
@@ -2285,10 +2346,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
     @MainActor func prewarmStatusPanel() {
         guard popover == nil else { return }
-        let root = StatusPanelView()
+        let root = MenuBarPanelView()
             .environmentObject(serverController)
             .environment(\.theme, ThemeManager.shared.currentTheme)
-            .environmentObject(updater)
         let host = NSHostingController(rootView: root)
         host.view.layoutSubtreeIfNeeded()
         print("[AppDelegate] Prewarmed status panel")
@@ -2318,18 +2378,27 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        // A popover that never made it on screen (its status item was hidden
+        // behind the notch) gets no didClose; retire it so its panel stops
+        // following the inbox.
+        if let stale = self.popover {
+            stale.close()
+            stale.contentViewController = nil
+        }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
 
         let themeManager = ThemeManager.shared
-        let statusPanel = StatusPanelView()
+        let panel = MenuBarPanelView()
             .environmentObject(serverController)
             .environment(\.theme, themeManager.currentTheme)
-            .environmentObject(updater)
 
-        popover.contentViewController = NSHostingController(rootView: statusPanel)
+        // The popover follows the panel's height as requests come and go.
+        let host = NSHostingController(rootView: panel)
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
         self.popover = popover
 
         popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
@@ -2380,6 +2449,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         if let monitor = popoverDismissMonitor {
             NSEvent.removeMonitor(monitor)
             popoverDismissMonitor = nil
+        }
+
+        // The panel sizes its popover to fit, so a closed popover must not
+        // keep a live panel: inbox changes would resize a window that is gone.
+        if let closed = notification.object as? NSPopover {
+            closed.contentViewController = nil
+            if closed === popover { popover = nil }
         }
 
         // Post notification so VAD can resume
@@ -2765,6 +2841,25 @@ extension AppDelegate {
             pop.performClose(nil)
         } else {
             action()
+        }
+    }
+
+    /// Runs `action` once the menu-bar popover has closed, so a window it
+    /// brings forward doesn't open underneath the popover.
+    @MainActor func performFromMenuBar(_ action: @escaping @MainActor () -> Void) {
+        closePopoverAndPerform(action)
+    }
+
+    /// Brings the last chat window forward, or opens one when none exists.
+    @MainActor func showChatWindowFromMenuBar() {
+        closePopoverAndPerform { [weak self] in
+            let manager = ChatWindowManager.shared
+            if let id = manager.lastFocusedWindowId ?? manager.windows.keys.first {
+                manager.showWindow(id: id)
+            } else {
+                manager.createWindow()
+            }
+            self?.chatOverlayDidShow()
         }
     }
 }

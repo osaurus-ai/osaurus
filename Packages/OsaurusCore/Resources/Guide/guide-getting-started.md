@@ -17,8 +17,9 @@ Osaurus is a free, open-source macOS AI app: agents, memory, tools, and identity
 ## Finding your way around
 
 - Chat window: global hotkey (default ⌘;) or launch Osaurus from Spotlight.
+- Menu bar: the Osaurus icon shows a count when something is waiting on you (a tool approval, an agent's question, a form). Click it to answer each request in place (Allow / Deny, pick or type an answer), see recent updates from your agents, and check CPU and RAM. Its ⋯ menu opens Osaurus, copies the server URL, opens the docs, and quits. **Open Inbox** there goes to Settings → Inbox.
 - Settings… (⌘,) opens Settings in the current window. Agents, Automations and Inbox are pinned at the top of the Settings sidebar (Workflows and Insights live in the main window rail); below them the groups are General (General, Chat, Vault, Osaurus ID, Privacy & Security), Sharing (Workspaces, Access, Devices), Models (Local Models, Providers, Model Defaults), Capabilities (Tools & MCP, Channels, Agent Runtimes, Web Search, Voice, Images & Video, Computer & Browser Use), Context (Memory, Projects, Knowledge, Skills) and Developer Tools (Server, Sandbox, Tasks). Commands opens from Chat; Wallet & Credits from Osaurus ID; Permissions from Privacy & Security. Type a setting name in the sidebar search to jump to it.
-- Help: the question mark icon above the usage icon in the main window rail opens Help, where you report a problem to the Osaurus team and read their replies. A dot on the icon means a reply is waiting.
+- Help: the question mark icon in the top-right corner of the main window opens Help, where you report a problem to the Osaurus team and read their replies. A dot on the icon means a reply is waiting.
 - CLI (install from Settings… (⌘,) → Server → Overview → Command Line Tool → Install CLI): `osaurus ui`, `osaurus serve`, `osaurus status`.
 
 ## First steps

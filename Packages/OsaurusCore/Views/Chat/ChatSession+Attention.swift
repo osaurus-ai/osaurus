@@ -16,18 +16,19 @@ extension ChatSession {
             let agent = agentId.flatMap { AgentManager.shared.agent(for: $0) }
             let id = UUID()
             clarifyAttentionId = id
-            center.raise(
-                AttentionItem(
-                    id: id,
-                    kind: .clarification,
-                    requester: nil,
-                    agent: agent.map { Participant.agent(name: $0.name, address: $0.agentAddress) },
-                    agentId: agentId,
-                    sessionId: sessionId,
-                    title: L("\(agent?.name ?? L("Your agent")) has a question"),
-                    body: payload.question
-                )
-            ) { [weak self] resolution in
+            var item = AttentionItem(
+                id: id,
+                kind: .clarification,
+                requester: nil,
+                agent: agent.map { Participant.agent(name: $0.name, address: $0.agentAddress) },
+                agentId: agentId,
+                sessionId: sessionId,
+                title: L("\(agent?.name ?? L("Your agent")) has a question"),
+                body: payload.question
+            )
+            item.replyOptions = payload.options
+            item.allowsMultipleReplies = payload.allowMultiple
+            center.raise(item) { [weak self] resolution in
                 guard let self, self.clarifyAttentionId == id else { return }
                 self.clarifyAttentionId = nil
                 guard resolution.outcome == .replied,

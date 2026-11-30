@@ -126,6 +126,38 @@ struct AttentionSurfaceRenderTests {
         #expect(Self.distinctColors(rep) > 4)
     }
 
+    @Test func menuBarPanel_drawsRequests() async throws {
+        let rep = try await Self.render(
+            "menubar-panel-requests", width: MenuBarPanelView.width, height: 720,
+            MenuBarPanelView(center: Self.seededCenter()).environmentObject(ServerController()))
+        #expect(Self.distinctColors(rep) > 8)
+    }
+
+    @Test func menuBarPanel_drawsChoicesAndUpdates() async throws {
+        let center = AttentionCenter()
+        var question = AttentionItem(
+            kind: .clarification, agent: Self.agent, sessionId: UUID(),
+            title: "Research Agent has a question", body: "What kind of website do you want me to build?")
+        question.replyOptions = ["A single static landing page", "A blog site", "A full CMS site", "Something else"]
+        center.raise(question)
+        center.raise(
+            AttentionItem(
+                kind: .agentNotice, agent: Self.agent, title: "Weekly digest is ready",
+                body: "Three threads summarized from your inbox."))
+        center.raise(AttentionItem(kind: .inboundMessage, requester: Self.alice, title: "@alice sent a message"))
+        let rep = try await Self.render(
+            "menubar-panel-choices", width: MenuBarPanelView.width, height: 720,
+            MenuBarPanelView(center: center).environmentObject(ServerController()))
+        #expect(Self.distinctColors(rep) > 8)
+    }
+
+    @Test func menuBarPanel_drawsCaughtUp() async throws {
+        let rep = try await Self.render(
+            "menubar-panel-empty", width: MenuBarPanelView.width, height: 320,
+            MenuBarPanelView(center: AttentionCenter()).environmentObject(ServerController()))
+        #expect(Self.distinctColors(rep) > 4)
+    }
+
     @Test func ownerApprovalCard_draws() async throws {
         let state = OwnerApprovalPromptState(
             attentionId: UUID(), caller: Self.alice, agentName: "Research Agent", toolName: "web_fetch",
