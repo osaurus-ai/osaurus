@@ -61,12 +61,6 @@ public actor ModelLease {
     /// Surfaced for diagnostics instead of being silently floored away.
     private var underflowCount: Int = 0
 
-    /// Last time a lease on each model was acquired or released. The
-    /// memory-pressure unload uses this to avoid evicting a model that
-    /// was just used between two turns of the same conversation, which
-    /// otherwise forces a full reload per turn and thrashes memory.
-    private var lastActivity: [String: Date] = [:]
-
     private init() {}
 
     // MARK: - Acquire / release
@@ -75,7 +69,6 @@ public actor ModelLease {
     /// every exit path of the holder (success, throw, cancel).
     public func acquire(_ name: String) {
         counts[name, default: 0] += 1
-        lastActivity[name] = Date()
     }
 
     /// Drop one lease on `name`. When the count reaches zero, all `waitForZero`
@@ -101,7 +94,6 @@ public actor ModelLease {
             return
         }
         let next = current - 1
-        lastActivity[name] = Date()
         if next == 0 {
             counts.removeValue(forKey: name)
             wakeWaiters(for: name)
@@ -238,13 +230,6 @@ public actor ModelLease {
     /// Current refcount for `name`. Primarily for diagnostics / tests.
     public func count(for name: String) -> Int {
         counts[name] ?? 0
-    }
-
-    /// Seconds since a lease on `name` was last acquired or released, or
-    /// nil when the model has never been leased.
-    public func secondsSinceLastActivity(for name: String, now: Date = Date()) -> TimeInterval? {
-        guard let last = lastActivity[name] else { return nil }
-        return max(0, now.timeIntervalSince(last))
     }
 
     /// Number of unbalanced `release` calls observed since launch. Non-zero

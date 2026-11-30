@@ -1596,26 +1596,17 @@ public actor ModelRuntime {
             genLog.info(
                 "memory pressure: idle residency policy is 'never' — keeping resident models"
             )
+            // Timeline marker so hang reports show pressure arrived while the
+            // user's explicit residency setting kept weights loaded.
+            CrashReportingService.recordBreadcrumb(
+                category: "model.unload",
+                message: "memoryPressure skipped policy=never resident=\(modelCache.count)"
+            )
             return []
         }
         var unloaded: [String] = []
         for name in modelCache.keys {
             guard await ModelLease.shared.count(for: name) == 0 else { continue }
-            let idleSeconds = await ModelLease.shared.secondsSinceLastActivity(for: name)
-            if Self.shouldDeferMemoryPressureUnload(secondsSinceLastActivity: idleSeconds) {
-                // A model used moments ago is about to be needed by the next
-                // turn. Evicting it forces a multi-second reload that itself
-                // re-triggers critical pressure and starves the main thread.
-                let idle = Int(idleSeconds ?? 0)
-                genLog.info(
-                    "memory pressure: keeping recent model \(name, privacy: .public) idle=\(idle, privacy: .public)s"
-                )
-                CrashReportingService.recordBreadcrumb(
-                    category: "model.unload",
-                    message: "memoryPressure deferred model=\(name) idleSeconds=\(idle)"
-                )
-                continue
-            }
             genLog.info(
                 "memory pressure: unloading idle model \(name, privacy: .public)"
             )
@@ -1627,20 +1618,6 @@ public actor ModelRuntime {
             unloaded.append(name)
         }
         return unloaded
-    }
-
-    /// How long after its last use a model is protected from the
-    /// critical-memory-pressure unload.
-    static let memoryPressureRecentUseGraceSeconds: TimeInterval = 120
-
-    /// True when a lease-free model was used too recently to evict under
-    /// memory pressure. Models never leased (nil) are not protected.
-    static func shouldDeferMemoryPressureUnload(
-        secondsSinceLastActivity: TimeInterval?,
-        grace: TimeInterval = memoryPressureRecentUseGraceSeconds
-    ) -> Bool {
-        guard let secondsSinceLastActivity else { return false }
-        return secondsSinceLastActivity < grace
     }
 
     /// Chat-window-close residency acceleration: shorten the pending idle
