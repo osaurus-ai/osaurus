@@ -25,7 +25,7 @@ struct MenuBarUpdatesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s6) {
-            MenuBarSectionHeader(title: "Updates", count: items.count) {
+            MenuBarSectionHeader(title: "Updates", badge: items.count) {
                 SettingsButton(.tertiary, "Clear", size: .compact, action: clearAll)
                     .accessibilityIdentifier("menubar-updates-clear")
             }

@@ -127,7 +127,7 @@ private extension ManagementView {
                         contentView(for: tab)
                     }
                     .id(tab)
-                    .transition(.opacity)
+                    .transition(theme.motion.pageSwap)
                 }
             }
             .animation(theme.motion.quick, value: stateManager.selectedTab)

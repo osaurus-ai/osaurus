@@ -390,6 +390,13 @@ extension ThemeMotion {
     var standard: Animation { timing(durationStandard) }
     var slow: Animation { timing(durationSlow) }
 
+    /// Swapping one full page for another: the old page leaves at once and
+    /// the new one fades in. A two-way crossfade shows both layouts half
+    /// transparent on top of each other.
+    var pageSwap: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(quick), removal: .identity)
+    }
+
     /// `NSAnimationContext` / Core Animation durations; 0 under Reduce Motion.
     var quickInterval: TimeInterval { Self.reduceMotionEnabled ? 0 : durationQuick }
     var standardInterval: TimeInterval { Self.reduceMotionEnabled ? 0 : durationStandard }

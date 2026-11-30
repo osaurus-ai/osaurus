@@ -96,7 +96,7 @@ struct MenuBarPanelView: View {
     @ViewBuilder
     private var needsYou: some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
-            MenuBarSectionHeader(title: "Needs You", count: waiting.count, prominence: .attention) {
+            MenuBarSectionHeader(title: "Needs You", badge: waiting.count, prominence: .attention) {
                 SettingsButton(.tertiary, "Open Inbox", icon: "arrow.up.right", size: .compact) {
                     AppDelegate.shared?.showManagementWindow(initialTab: .approvals)
                 }
@@ -265,7 +265,7 @@ struct MenuBarSectionHeader<Trailing: View>: View {
     @Environment(\.theme) private var theme
     /// Catalog key.
     let title: String
-    let count: Int
+    let badge: Int
     var prominence: CountBadge.Prominence = .neutral
     @ViewBuilder let trailing: () -> Trailing
 
@@ -274,8 +274,8 @@ struct MenuBarSectionHeader<Trailing: View>: View {
             Text(LocalizedStringKey(title), bundle: .module)
                 .font(SettingsFont.sectionTitle)
                 .foregroundColor(theme.text.primary)
-            if count > 0 {
-                CountBadge(count, prominence: prominence)
+            if badge > 0 {
+                CountBadge(badge, prominence: prominence)
             }
             Spacer(minLength: theme.space.s8)
             trailing()

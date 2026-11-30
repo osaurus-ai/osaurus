@@ -432,7 +432,7 @@ private extension SidebarNavigation {
         ZStack {
             content(selection)
                 .id(selection)
-                .transition(.opacity.animation(theme.motion.quick))
+                .transition(theme.motion.pageSwap)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.top, column?.topInset ?? 0)
