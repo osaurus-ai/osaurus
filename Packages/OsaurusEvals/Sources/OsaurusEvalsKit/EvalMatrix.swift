@@ -31,6 +31,9 @@ public struct EvalMatrixDomainCell: Sendable, Codable, Equatable {
     /// carries the raw note, which may contain a local path or provider text.
     /// nil means either no errors or a pre-schema contribution.
     public let errorCategories: [String: Int]?
+    /// Scored failures that ran out of the per-case time budget (already
+    /// inside `scored`, never inside `errored`). nil when none.
+    public let timedOut: Int?
 
     public init(
         passed: Int,
@@ -38,7 +41,8 @@ public struct EvalMatrixDomainCell: Sendable, Codable, Equatable {
         skipped: Int,
         errored: Int,
         skipReasons: [String: Int]? = nil,
-        errorCategories: [String: Int]? = nil
+        errorCategories: [String: Int]? = nil,
+        timedOut: Int? = nil
     ) {
         self.passed = passed
         self.scored = scored
@@ -46,6 +50,7 @@ public struct EvalMatrixDomainCell: Sendable, Codable, Equatable {
         self.errored = errored
         self.skipReasons = skipReasons
         self.errorCategories = errorCategories
+        self.timedOut = timedOut
     }
 }
 
@@ -400,6 +405,7 @@ public struct EvalMatrix: Sendable, Codable, Equatable {
             let cells = models.map { col -> String in
                 guard let cell = col.perDomain[domain] else { return "—" }
                 var s = "\(cell.passed)/\(cell.scored)"
+                if let timedOut = cell.timedOut, timedOut > 0 { s += " (timeout \(timedOut))" }
                 if cell.skipped > 0 { s += " (skip \(cell.skipped))" }
                 if cell.errored > 0 { s += " (err \(cell.errored))" }
                 return s
@@ -637,10 +643,10 @@ public struct EvalMatrix: Sendable, Codable, Equatable {
     }
 
     private func columnTitle(_ column: EvalMatrixModelColumn) -> String {
-        guard let harness = column.harness, harness != "osaurus" else {
-            return shortModel(column.modelId)
-        }
-        return "\(shortModel(column.modelId)) [\(harness)]"
+        var title = shortModel(column.modelId)
+        if let harness = column.harness, harness != "osaurus" { title += " [\(harness)]" }
+        if let profile = column.environment?.experimentProfile { title += " {\(profile)}" }
+        return title
     }
 
     private func formatCounts(_ counts: [String: Int]) -> String {
@@ -680,9 +686,34 @@ public enum EvalMatrixBuilder {
         let telemetry: EvalCaseTelemetry?
         let context: ContextAttribution?
         let blocker: EvalBlockerReason?
+        var timedOut = false
     }
 
-    private static func samples(for row: EvalCaseReport) -> [MatrixSample] {
+    /// A run that used up its per-case time budget did not solve the task in
+    /// the time every harness was given, so it is a scored failure rather
+    /// than an error. External harness runners enforce that budget as their
+    /// watchdog; Osaurus enforces it with `OSAURUS_EVALS_AGENT_WALL_SEC`. The
+    /// Osaurus process watchdog is a hang backstop and stays an error.
+    static func isTimeBudgetFailure(notes: [String], harness: String) -> Bool {
+        if notes.contains(where: { $0.contains("agent wall-clock budget exhausted") }) { return true }
+        return harness != "osaurus" && errorCategory(for: notes) == "watchdog_timeout"
+    }
+
+    private static func samples(for row: EvalCaseReport, harness: String) -> [MatrixSample] {
+        samplesAsRecorded(for: row).map { sample in
+            guard sample.outcome == .errored, isTimeBudgetFailure(notes: sample.notes, harness: harness) else {
+                return sample
+            }
+            var failed = MatrixSample(
+                id: sample.id, domain: sample.domain, outcome: .failed, notes: sample.notes,
+                latencyMs: sample.latencyMs, toolUsage: sample.toolUsage, telemetry: sample.telemetry,
+                context: sample.context, blocker: sample.blocker)
+            failed.timedOut = true
+            return failed
+        }
+    }
+
+    private static func samplesAsRecorded(for row: EvalCaseReport) -> [MatrixSample] {
         if let trials = row.trialSummaries, !trials.isEmpty {
             return trials.map {
                 MatrixSample(
@@ -722,8 +753,8 @@ public enum EvalMatrixBuilder {
         return false
     }
 
-    private static func scoreTotals(for cases: [EvalCaseReport]) -> (passed: Int, scored: Int) {
-        let scoredRows = cases.flatMap { samples(for: $0) }.filter {
+    private static func scoreTotals(for cases: [EvalCaseReport], harness: String) -> (passed: Int, scored: Int) {
+        let scoredRows = cases.flatMap { samples(for: $0, harness: harness) }.filter {
             $0.outcome == .passed || $0.outcome == .failed
         }
         return (
@@ -835,7 +866,8 @@ public enum EvalMatrixBuilder {
         let allDomains = Set(reports.flatMap { $0.cases.map(\.domain) }).sorted()
         let columns = byModel.keys.sorted().map { columnKey -> EvalMatrixModelColumn in
             let cases = byModel[columnKey] ?? []
-            let samples = cases.flatMap { Self.samples(for: $0) }
+            let harness = harnessByColumn[columnKey] ?? "osaurus"
+            let samples = cases.flatMap { Self.samples(for: $0, harness: harness) }
             var perDomain: [String: EvalMatrixDomainCell] = [:]
             for domain in allDomains {
                 let rows = samples.filter { $0.domain == domain }
@@ -860,7 +892,8 @@ public enum EvalMatrixBuilder {
                     skipped: skippedRows.count,
                     errored: erroredRows.count,
                     skipReasons: skipReasons.isEmpty ? nil : skipReasons,
-                    errorCategories: errorCategories.isEmpty ? nil : errorCategories
+                    errorCategories: errorCategories.isEmpty ? nil : errorCategories,
+                    timedOut: rows.contains(where: \.timedOut) ? rows.filter(\.timedOut).count : nil
                 )
             }
             let telem = samples.compactMap(\.telemetry).filter { !$0.isEmpty }
@@ -1015,8 +1048,8 @@ public enum EvalMatrixBuilder {
             let agentLatencies = agentCases.compactMap(\.latencyMs)
             let chatCases = cases.filter { !isSubsystemCase(id: $0.id, domain: $0.domain) }
             let subsystemCases = cases.filter { isSubsystemCase(id: $0.id, domain: $0.domain) }
-            let chatTotals = scoreTotals(for: chatCases)
-            let subsystemTotals = scoreTotals(for: subsystemCases)
+            let chatTotals = scoreTotals(for: chatCases, harness: harness)
+            let subsystemTotals = scoreTotals(for: subsystemCases, harness: harness)
             return EvalMatrixModelColumn(
                 modelId: modelIdByColumn[columnKey] ?? columnKey,
                 harness: harnessByColumn[columnKey],

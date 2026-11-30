@@ -77,6 +77,9 @@ struct OsaurusEvalsCLI {
             exit(code)
         case "run":
             await runCommand(Array(args.dropFirst()))
+        case "serve":
+            let serveExit = await runServe(Array(args.dropFirst()))
+            await shutdownAndExit(serveExit)
         case "optimize-context":
             let optimizeExit = await runOptimizeContext(Array(args.dropFirst()))
             await shutdownAndExit(optimizeExit)
@@ -1077,6 +1080,7 @@ struct OsaurusEvalsCLI {
                                               [--finalist-profile <profile.json> ...]
                                               [--context-budget <tok>]
                                               [--resume] [--census-only]
+                osaurus-evals serve [--port <n>] [--model <provider/name>]
                 osaurus-evals capture-screen [--app <name>] [--out <path>]
                 osaurus-evals agent-loop-lab --baseline <path> [--suite <dir> ...] [--model <id>]
                 osaurus-evals report [--suite <dir> ...] [--local-model <id>] [--frontier-model <id>]

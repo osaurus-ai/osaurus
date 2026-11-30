@@ -118,6 +118,12 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// the Folder chip does (an empty list attaches an empty folder).
         /// Other domains ignore this.
         public let workspaceFiles: [WorkspaceFile]?
+        /// Committed directory tree copied into the `agent_loop` workspace
+        /// before `workspaceFiles` are written (so a file entry can override
+        /// one file of the tree). Resolved like `contentsFromFixture`, under
+        /// `Packages/OsaurusEvals/Fixtures/`. Keeps repo-scale coding cases
+        /// (a whole small project) out of the case JSON.
+        public let workspaceDirectory: String?
         /// Agent-loop execution-surface override. false composes a plain Chat
         /// turn with `executionMode: .none`, which is useful for deferred
         /// capability-manifest cases where folder tools would intentionally
@@ -256,6 +262,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             enableTools: [String]? = nil,
             ensureToolsDisabled: [String]? = nil,
             workspaceFiles: [WorkspaceFile]? = nil,
+            workspaceDirectory: String? = nil,
             useHostFolder: Bool? = nil,
             agentCapabilities: AgentCapabilitiesFixture? = nil,
             runtimeConcurrency: RuntimeConcurrencyFixture? = nil,
@@ -276,6 +283,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.enableTools = enableTools
             self.ensureToolsDisabled = ensureToolsDisabled
             self.workspaceFiles = workspaceFiles
+            self.workspaceDirectory = workspaceDirectory
             self.useHostFolder = useHostFolder
             self.agentCapabilities = agentCapabilities
             self.runtimeConcurrency = runtimeConcurrency

@@ -40,6 +40,9 @@ public struct ExperimentProfile: Sendable, Codable, Equatable {
     /// cumulative/history tokens, not first-step surface — only model
     /// runs can price it. nil/false keeps production behavior.
     public let compactLoadedResults: Bool?
+    /// Per-step output-token cap for agent-loop cases that do not set
+    /// `maxTokens`. nil keeps the engine's resolution.
+    public let agentMaxOutputTokens: Int?
 
     public init(
         name: String,
@@ -47,7 +50,8 @@ public struct ExperimentProfile: Sendable, Codable, Equatable {
         forceCompactPrompt: Bool? = nil,
         dropSections: [String]? = nil,
         deferTools: [String]? = nil,
-        compactLoadedResults: Bool? = nil
+        compactLoadedResults: Bool? = nil,
+        agentMaxOutputTokens: Int? = nil
     ) {
         self.name = name
         self.description = description
@@ -55,6 +59,7 @@ public struct ExperimentProfile: Sendable, Codable, Equatable {
         self.dropSections = dropSections
         self.deferTools = deferTools
         self.compactLoadedResults = compactLoadedResults
+        self.agentMaxOutputTokens = agentMaxOutputTokens
     }
 
     /// The production baseline: no overrides at all. Running under this
@@ -89,7 +94,8 @@ public struct ExperimentProfile: Sendable, Codable, Equatable {
             forceCompactPrompt: forceCompactPrompt,
             dropSectionIds: Set(dropSections ?? []),
             deferToolNames: Set(deferTools ?? []),
-            compactLoadedResults: compactLoadedResults
+            compactLoadedResults: compactLoadedResults,
+            agentMaxOutputTokens: agentMaxOutputTokens
         )
     }
 
@@ -114,6 +120,9 @@ public struct ExperimentProfile: Sendable, Codable, Equatable {
         }
         if compactLoadedResults == true {
             vector.append("compactLoadedResults=on")
+        }
+        if let cap = agentMaxOutputTokens {
+            vector.append("agentMaxOutputTokens=\(cap)")
         }
         return vector
     }
