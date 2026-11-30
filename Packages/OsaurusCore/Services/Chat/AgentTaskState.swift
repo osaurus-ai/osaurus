@@ -435,6 +435,11 @@ public final class AgentTaskState {
     /// `toolNotFoundRunThreshold` consecutive refusals for the first time;
     /// cleared by every other recorded call. `nextStepBias` surfaces it.
     private var pendingToolNotFoundNotice: String?
+    /// Per-turn runnable-mutation verification reminder, armed at most once
+    /// per `(canonicalPath, diffTruncated)` so repeated edits to the same file
+    /// do not re-inject the same ~70-token reminder on every step.
+    private var emittedRunnableMutationKeys: Set<String> = []
+    private var pendingRunnableMutationNotice: String?
     /// The names this request is authorized to execute, supplied by the
     /// surface (chat binds it to `ToolExecutionScope.authorizedNames` via
     /// `AgentLoopHooks.authorizedToolNames`). Read lazily at notice time so
@@ -484,6 +489,8 @@ public final class AgentTaskState {
         toolNotFoundRuns.removeAll(keepingCapacity: true)
         toolNotFoundNoticedTools.removeAll(keepingCapacity: true)
         pendingToolNotFoundNotice = nil
+        emittedRunnableMutationKeys.removeAll(keepingCapacity: true)
+        pendingRunnableMutationNotice = nil
         successfulEditSnapshots.removeAll(keepingCapacity: true)
     }
 
@@ -670,6 +677,16 @@ public final class AgentTaskState {
         lastResultEnvelope = result
         lastResultClass = resultClass
         lastToolName = name
+
+        // Arm the post-mutation verification notice at most once per
+        // `(canonicalPath, diffTruncated)` key so repeated edits to the same
+        // file do not re-inject the same ~70-token reminder on every step.
+        pendingRunnableMutationNotice = nil
+        if let mutation = Self.runnableMutationNotice(tool: name, envelope: result),
+            emittedRunnableMutationKeys.insert(mutation.key).inserted
+        {
+            pendingRunnableMutationNotice = mutation.notice
+        }
 
         // Every recorded call counts here — reads, writes, and replayed
         // duplicates alike (the driver records replays too, so the transcript
@@ -1046,10 +1063,7 @@ public final class AgentTaskState {
             return notice
         }
 
-        if let tool = lastToolName,
-            let envelope = lastResultEnvelope,
-            let notice = Self.runnableMutationNotice(tool: tool, envelope: envelope)
-        {
+        if let notice = pendingRunnableMutationNotice {
             return notice
         }
 
@@ -1401,7 +1415,7 @@ public final class AgentTaskState {
         return list.isEmpty ? nil : list
     }
 
-    private static func runnableMutationNotice(tool: String, envelope: String) -> String? {
+    private static func runnableMutationNotice(tool: String, envelope: String) -> (key: String, notice: String)? {
         guard writeLikeTools.contains(tool),
             ToolEnvelope.isSuccess(envelope),
             let payload = ToolEnvelope.successPayload(envelope) as? [String: Any],
@@ -1412,15 +1426,18 @@ public final class AgentTaskState {
         else { return nil }
 
         let path = payload["path"] as? String ?? "the runnable artifact"
+        let diffTruncated = payload["diff_truncated"] as? Bool == true
         let diffNotice: String
-        if payload["diff_truncated"] as? Bool == true {
+        if diffTruncated {
             diffNotice =
                 " `diff_truncated:true` means only the review preview was shortened; the full file mutation completed. Do not rewrite the whole file because the diff preview was truncated."
         } else {
             diffNotice = ""
         }
-        return
+        let key = "\(canonicalPath(path)):\(diffTruncated)"
+        let notice =
             "The previous `\(tool)` succeeded for `\(path)`.\(diffNotice) Saving bytes proves persistence, not that runnable code works. Before claiming completion, use `shell_run` or another available syntax/build/test/behavior check; if no checker exists, inspect the critical initialization path. Fix only an evidenced defect rather than regenerating the whole file."
+        return (key, notice)
     }
 
     /// Convert a second identical transient extraction failure into the

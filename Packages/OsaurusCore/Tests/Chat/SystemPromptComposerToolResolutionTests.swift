@@ -90,14 +90,19 @@ struct SystemPromptComposerToolResolutionTests {
         ToolRegistry.shared.unregisterAllSandboxTools()
     }
 
-    private func withRegisteredFolderTools(_ body: @MainActor @Sendable (FolderContext) -> Void) {
+    private func withRegisteredFolderTools(
+        projectType: ProjectType = .swift,
+        hasOfficeDocuments: Bool = false,
+        _ body: @MainActor @Sendable (FolderContext) -> Void
+    ) {
         let folder = FolderContext(
             rootPath: URL(fileURLWithPath: "/tmp/osaurus-tool-resolution-\(UUID().uuidString)"),
-            projectType: .swift,
+            projectType: projectType,
             tree: "./\nREADME.md\nSources/App.swift",
             manifest: nil,
             gitStatus: nil,
-            isGitRepo: false
+            isGitRepo: false,
+            hasOfficeDocuments: hasOfficeDocuments
         )
         FolderToolManager.shared.ensureFolderToolsRegistered()
         body(folder)
@@ -890,7 +895,7 @@ struct SystemPromptComposerToolResolutionTests {
     /// is a per-agent opt-in.
     @Test
     func hostFolderSchemaCarriesHistoryAndCopyTools_redactionOnlyWhenEnabled() {
-        withRegisteredFolderTools { folder in
+        withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
             let lean = Set(
                 SystemPromptComposer.resolveTools(
                     snapshot: makeSnapshot(),
@@ -919,7 +924,7 @@ struct SystemPromptComposerToolResolutionTests {
     /// loaded this session.
     @Test
     func readOnlyFolder_stripsEveryWriteTool_withNoBypass() {
-        withRegisteredFolderTools { folder in
+        withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
             let writes = ToolRegistry.readOnlyFolderBlockedToolNames
             for mode in [ToolSelectionMode.auto, .manual] {
                 let names = Set(
@@ -983,7 +988,7 @@ struct SystemPromptComposerToolResolutionTests {
 
     @Test
     func agentLoopToolsCanBeSwitchedOffPerAgent() {
-        withRegisteredFolderTools { folder in
+        withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
             @MainActor func names(_ snapshot: AgentConfigSnapshot) -> Set<String> {
                 Set(
                     SystemPromptComposer.resolveTools(
@@ -1009,7 +1014,7 @@ struct SystemPromptComposerToolResolutionTests {
 
     @Test
     func workspacePreservesEnabledCapabilitiesWithoutQueryHints() {
-        withRegisteredFolderTools { folder in
+        withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
             let tools = SystemPromptComposer.resolveTools(
                 snapshot: makeSnapshot(
                     renderChartEnabled: true,
@@ -1098,7 +1103,7 @@ struct SystemPromptComposerToolResolutionTests {
 
     @Test
     func workspaceToolSchemaIsQueryInvariant() {
-        withRegisteredFolderTools { folder in
+        withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
             let snapshot = makeSnapshot(
                 renderChartEnabled: true,
                 webSearchEnabled: true,
@@ -1510,7 +1515,7 @@ struct SystemPromptComposerToolResolutionTests {
     @Test
     func hostFolderModeAddsWorkspaceToolsWithoutDroppingBaseline() async {
         await withSandboxAgent(autonomous: false) { agentId in
-            withRegisteredFolderTools { folder in
+            withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
                 let baseline = Set(
                     SystemPromptComposer.resolveTools(
                         agentId: agentId,
@@ -1795,7 +1800,7 @@ struct SystemPromptComposerToolResolutionTests {
     @Test
     func compactWorkspaceSchemasKeepEveryPublicArgumentAndDocumentContract() async {
         await withSandboxAgent(autonomous: false) { agentId in
-            withRegisteredFolderTools { folder in
+            withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
                 let tools = SystemPromptComposer.resolveTools(
                     agentId: agentId,
                     executionMode: .hostFolder(folder)
@@ -1895,7 +1900,7 @@ struct SystemPromptComposerToolResolutionTests {
     @Test
     func folderMode_compactSchemaAdvertisesInPlaceDocumentEdits() async {
         await withSandboxAgent(autonomous: false) { agentId in
-            withRegisteredFolderTools { folder in
+            withRegisteredFolderTools(hasOfficeDocuments: true) { folder in
                 let tools = SystemPromptComposer.resolveTools(
                     agentId: agentId,
                     executionMode: .hostFolder(folder)
@@ -2602,6 +2607,186 @@ struct SystemPromptComposerToolResolutionTests {
         let namesWithoutWeb = Set(withoutWeb.map(\.function.name))
         #expect(!namesWithoutWeb.contains("web_search"))
         #expect(!namesWithoutWeb.contains("search_and_extract"))
+    }
+
+    // MARK: - Code-Only Workspace Lean Tool Surface
+
+    @Test("code-only host folder defers non-coding & secondary folder tools and trims Office schemas")
+    func codeOnlyWorkspaceDefersNonCodingToolsAndTrimsOfficeSchemas() {
+        withRegisteredFolderTools(projectType: .python, hasOfficeDocuments: false) { folder in
+            #expect(folder.isCodeOnlyWorkspace)
+            let snapshot = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true)
+            let tools = SystemPromptComposer.resolveTools(
+                snapshot: snapshot,
+                executionMode: .hostFolder(folder),
+                query: "Fix the failing pytest cases in solver.py"
+            )
+            let byName = Dictionary(uniqueKeysWithValues: tools.map { ($0.function.name, $0) })
+            let names = Set(byName.keys)
+
+            // Core coding tools remain eager.
+            #expect(names.isSuperset(of: ToolRegistry.coreWorkspaceToolNames))
+            #expect(names.contains("capabilities"))
+
+            // Non-coding built-ins and secondary folder history/copy tools are deferred.
+            for deferred in [
+                "web_search", "search_and_extract", "share_artifact",
+                "file_copy", "file_undo", "file_operation_history",
+            ] {
+                #expect(!names.contains(deferred), "expected \(deferred) deferred on code-only workspace")
+            }
+
+            // Office/PDF schema bloat is trimmed from file_read, file_write, file_edit.
+            func propertyNames(_ name: String) -> Set<String> {
+                guard case .object(let schema)? = byName[name]?.function.parameters,
+                    case .object(let props)? = schema["properties"]
+                else { return [] }
+                return Set(props.keys)
+            }
+            #expect(propertyNames("file_edit") == ["path", "old_string", "new_string", "edits", "replace_all", "dry_run"])
+            #expect(propertyNames("file_read") == ["path", "paths", "max_depth", "start_line", "end_line", "tail_lines", "max_chars"])
+            #expect(propertyNames("file_write") == ["path", "content", "mode", "dry_run"])
+
+            // Lean tool surface stays well below 2,300 tokens so the full
+            // first-step prompt + tools lands <= 3,000 tokens.
+            let estimatedTokens = ToolRegistry.shared.totalEstimatedTokens(for: tools)
+            #expect(estimatedTokens <= 2300, "code-only tool surface estimated \(estimatedTokens) tokens")
+
+            // Query-invariant and byte-stable across unrelated queries.
+            let otherQuery = SystemPromptComposer.resolveTools(
+                snapshot: snapshot,
+                executionMode: .hostFolder(folder),
+                query: "Search the web for Python 3.13 typing docs"
+            )
+            #expect(tools.map { $0.canonicalHashPayload() } == otherQuery.map { $0.canonicalHashPayload() })
+
+            // Folder prompt omits Office-doc / copy / undo / share_artifact prose.
+            let folderSection = SystemPromptTemplates.folderContext(from: folder, toolNames: names)
+            #expect(!folderSection.contains("file_operation_history"))
+            #expect(!folderSection.contains("file_undo"))
+            #expect(!folderSection.contains("file_copy"))
+            #expect(!folderSection.contains("share_artifact"))
+            #expect(!folderSection.contains(".docx"))
+        }
+    }
+
+    @Test("code-only workspace restores paired web tools and full document schemas on explicit load")
+    func codeOnlyWorkspaceRestoresDeferredToolsOnDemand() {
+        withRegisteredFolderTools(projectType: .swift, hasOfficeDocuments: false) { folder in
+            let snapshot = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true)
+            let loaded = SystemPromptComposer.resolveTools(
+                snapshot: snapshot,
+                executionMode: .hostFolder(folder),
+                additionalToolNames: ["web_search", "share_artifact", "file_undo", "file_edit"]
+            )
+            let byName = Dictionary(uniqueKeysWithValues: loaded.map { ($0.function.name, $0) })
+            let names = Set(byName.keys)
+
+            // Paired-web invariant: loading web_search restores search_and_extract too.
+            #expect(names.contains("web_search"))
+            #expect(names.contains("search_and_extract"))
+            #expect(names.contains("share_artifact"))
+            #expect(names.contains("file_undo"))
+
+            // Explicit file_edit load upgrades to the full document-capable schema.
+            if case .object(let schema)? = byName["file_edit"]?.function.parameters,
+                case .object(let props)? = schema["properties"]
+            {
+                #expect(props["operations"] != nil)
+            } else {
+                Issue.record("expected object parameters on upgraded file_edit")
+            }
+
+            // Without webSearchEnabled, passing web_search does not auto-pair search_and_extract.
+            let closedWeb = SystemPromptComposer.resolveTools(
+                snapshot: makeSnapshot(webSearchEnabled: false, artifactsEnabled: false),
+                executionMode: .hostFolder(folder),
+                additionalToolNames: ["web_search"]
+            )
+            let closedNames = Set(closedWeb.map(\.function.name))
+            #expect(!closedNames.contains("search_and_extract"))
+            #expect(!closedNames.contains("share_artifact"))
+        }
+    }
+
+    @Test("capabilities load pairs web_search + search_and_extract and gates folder history tools")
+    func capabilityToolsLoadsWorkspaceDeferredToolsSafely() async throws {
+        await SandboxTestLock.runWithStoragePaths {
+            FolderToolManager.shared.ensureFolderToolsRegistered()
+            var agent = Agent(name: "DeferredLoadProbe-\(UUID().uuidString.prefix(6))")
+            agent.settings.webSearchEnabled = true
+            agent.settings.artifactsEnabled = true
+            agent.settings.workingFolderReadOnly = false
+            AgentManager.shared.add(agent)
+            defer { Task { _ = await AgentManager.shared.delete(id: agent.id) } }
+
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("osaurus-deferred-cap-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+
+            let buffer = CapabilityLoadBuffer()
+            let webResult = try? await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
+                try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                    try await CapabilityLoadBuffer.$overrideForTests.withValue(buffer) {
+                        try await CapabilitiesTool(agentId: agent.id).execute(
+                            argumentsJSON: #"{"ids":["tool/web_search"]}"#
+                        )
+                    }
+                }
+            }
+            #expect(webResult?.contains("web_search") == true)
+            #expect(webResult?.contains("search_and_extract") == true)
+            let loadedWeb = Set(await buffer.drain().map(\.function.name))
+            #expect(loadedWeb.contains("web_search"))
+            #expect(loadedWeb.contains("search_and_extract"))
+
+            let undoResult = try? await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
+                try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                    try await CapabilityLoadBuffer.$overrideForTests.withValue(buffer) {
+                        try await CapabilitiesTool(agentId: agent.id).execute(
+                            argumentsJSON: #"{"ids":["tool/file_undo"]}"#
+                        )
+                    }
+                }
+            }
+            #expect(undoResult?.contains("file_undo") == true)
+            let loadedUndo = Set(await buffer.drain().map(\.function.name))
+            #expect(loadedUndo.contains("file_undo"))
+
+            // Without a folder attached, file_undo refuses to load.
+            let noFolderResult = try? await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
+                try await ChatExecutionContext.$currentFolderRoot.withValue(nil) {
+                    try await CapabilityLoadBuffer.$overrideForTests.withValue(buffer) {
+                        try await CapabilitiesTool(agentId: agent.id).execute(
+                            argumentsJSON: #"{"ids":["tool/file_undo"]}"#
+                        )
+                    }
+                }
+            }
+            #expect(noFolderResult?.contains("writable working folder") == true)
+            #expect(await buffer.drain().isEmpty)
+
+            // When webSearchEnabled / artifactsEnabled are off on an agent,
+            // capabilities fails closed and refuses to load them.
+            var disabledAgent = Agent(name: "DeferredDisabledProbe-\(UUID().uuidString.prefix(6))")
+            disabledAgent.settings.webSearchEnabled = false
+            disabledAgent.settings.artifactsEnabled = false
+            AgentManager.shared.add(disabledAgent)
+            defer { Task { _ = await AgentManager.shared.delete(id: disabledAgent.id) } }
+
+            let disabledWebResult = try? await ChatExecutionContext.$currentAgentId.withValue(disabledAgent.id) {
+                try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                    try await CapabilityLoadBuffer.$overrideForTests.withValue(buffer) {
+                        try await CapabilitiesTool(agentId: disabledAgent.id).execute(
+                            argumentsJSON: #"{"ids":["tool/web_search","tool/share_artifact"]}"#
+                        )
+                    }
+                }
+            }
+            #expect(disabledWebResult?.contains("gated built-in") == true)
+            #expect(await buffer.drain().isEmpty)
+        }
     }
 }
 

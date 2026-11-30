@@ -757,7 +757,7 @@ public struct SystemPromptComposer: Sendable {
 
         return ResolvedToolset(
             tools: resolvedTools,
-            sessionBaselineTools: resolvedTools,
+            sessionBaselineTools: frozenToolSpecs ?? resolvedTools,
             enabledManifest: enabledManifest,
             alwaysLoadedNames: alwaysLoadedNames,
             spawnTargets: spawnTargets,
@@ -983,6 +983,7 @@ public struct SystemPromptComposer: Sendable {
         let tools = toolset.tools
         let effectiveToolsOff = toolset.effectiveToolsOff
         let resolvedNames = Set(tools.map { $0.function.name })
+        let baselineNames = Set(toolset.sessionBaselineTools.map { $0.function.name })
         let channelDestinationsSection: String?
         if !effectiveToolsOff, resolvedNames.contains(AgentChannelPublishTool.toolName) {
             channelDestinationsSection = Self.channelDestinationsSection(
@@ -1077,7 +1078,7 @@ public struct SystemPromptComposer: Sendable {
                         label: L("Working Directory"),
                         content: SystemPromptTemplates.leanFolderContext(
                             from: folder,
-                            toolNames: resolvedNames
+                            toolNames: baselineNames
                         )
                     )
                 )
@@ -1590,20 +1591,22 @@ public struct SystemPromptComposer: Sendable {
                 .static(
                     id: "folderContext",
                     label: L("Working Directory"),
-                    content: SystemPromptTemplates.folderContext(from: folder)
+                    content: SystemPromptTemplates.folderContext(from: folder, toolNames: baselineNames)
                 )
             )
             // Bulk-edit steering: constant text, `.static` so it joins the
             // cached KV prefix (one-time cold prefill on update, byte-stable
-            // per turn thereafter). Ordering: after folderContext so it
-            // reads as a refinement of the folder tool surface.
-            composer.append(
-                .static(
-                    id: "bulkEditGuidance",
-                    label: L("Bulk Edits"),
-                    content: SystemPromptTemplates.bulkEditGuidance()
+            // per turn thereafter). Omitted on code-only workspaces unless
+            // redaction tools are opted in.
+            if !folder.isCodeOnlyWorkspace || baselineNames.contains("redact_file") {
+                composer.append(
+                    .static(
+                        id: "bulkEditGuidance",
+                        label: L("Bulk Edits"),
+                        content: SystemPromptTemplates.bulkEditGuidance()
+                    )
                 )
-            )
+            }
         }
 
         // Capability-discovery nudge: explain how to recover when the
@@ -2867,19 +2870,26 @@ public struct SystemPromptComposer: Sendable {
             )
         }
 
+        // Code-only host folders defer web_search, search_and_extract, and
+        // share_artifact behind `capabilities` in auto mode so coding sessions
+        // start with a lean tool surface (~1.1K fewer tokens) while keeping
+        // every capability discoverable and loadable on demand.
+        let isCodeOnlyAutoWorkspace: Bool = {
+            guard !isManual, case .hostFolder(let folder) = executionMode else { return false }
+            return folder.isCodeOnlyWorkspace
+        }()
+        let webToolsRequestedInSession = !additionalToolNames.isDisjoint(with: ["web_search", "search_and_extract"])
+
         // Web search enabled means BOTH halves of the web pipeline are in the
-        // schema from turn 1: discovery (`web_search`) and retrieval
-        // (`search_and_extract`). Retrieval used to stay dynamic outside the
-        // Charts+Web combination to keep the baseline lean, and that gap is
-        // exactly where models fell apart in practice: with only `web_search`
-        // visible they either rephrased the same discovery query in a loop or
-        // hallucinated a fetch tool (`web_fetch`) that has never existed —
-        // observed live as a Raptor research run producing zero page reads.
-        // The discovery→retrieval transition advertised inside `web_search`
-        // results must be callable the moment those results arrive.
-        if !isManual, snapshot.webSearchEnabled {
+        // schema together: discovery (`web_search`) and retrieval
+        // (`search_and_extract`). In code-only auto workspaces they stay
+        // deferred until either half is loaded via `capabilities` (which pulls
+        // both in). Everywhere else they load eagerly on turn 1.
+        if !isManual, snapshot.webSearchEnabled,
+            !isCodeOnlyAutoWorkspace || webToolsRequestedInSession
+        {
             add(
-                ToolRegistry.shared.specs(forTools: ["search_and_extract"]),
+                ToolRegistry.shared.specs(forTools: ["web_search", "search_and_extract"]),
                 replacingExisting: true
             )
         }
@@ -3306,6 +3316,11 @@ public struct SystemPromptComposer: Sendable {
                 if !snapshot.redactionToolsEnabled {
                     hostOnly.subtract(ToolRegistry.redactionToolNames.subtracting(additionalToolNames))
                 }
+                if isCodeOnlyAutoWorkspace {
+                    hostOnly.subtract(
+                        ToolRegistry.codeWorkspaceDeferredHostFolderToolNames.subtracting(additionalToolNames)
+                    )
+                }
                 add(
                     ToolRegistry.shared.specs(forTools: Array(hostOnly)),
                     replacingExisting: true
@@ -3316,7 +3331,9 @@ public struct SystemPromptComposer: Sendable {
             if snapshot.renderChartEnabled { allowed.insert("render_chart") }
             if snapshot.speakEnabled { allowed.insert("speak") }
             if snapshot.searchMemoryEnabled { allowed.insert("search_memory") }
-            if snapshot.webSearchEnabled {
+            if snapshot.webSearchEnabled,
+                !isCodeOnlyAutoWorkspace || webToolsRequestedInSession
+            {
                 allowed.formUnion(["web_search", "search_and_extract"])
             }
             if snapshot.selfSchedulingEnabled { allowed.formUnion(schedulerToolNames) }
@@ -3350,6 +3367,9 @@ public struct SystemPromptComposer: Sendable {
             // exposes lifecycle tools only when the user selected them.
             if !isManual {
                 allowed.formUnion(Self.agentLoopToolNames)
+                if isCodeOnlyAutoWorkspace, !additionalToolNames.contains("share_artifact") {
+                    allowed.remove("share_artifact")
+                }
             }
             // This unconditionally available baseline tool is part of the
             // stable schema. Query wording never adds or removes it.
@@ -3447,7 +3467,8 @@ public struct SystemPromptComposer: Sendable {
                 executionMode: executionMode,
                 backgroundProcessesEnabled:
                     executionMode.usesSandboxTools
-                    && snapshot.autonomousConfig?.backgroundProcessEnabled == true
+                    && snapshot.autonomousConfig?.backgroundProcessEnabled == true,
+                codeOnly: isCodeOnlyAutoWorkspace && !additionalToolNames.contains(name)
             )
         }
 
@@ -3469,7 +3490,8 @@ public struct SystemPromptComposer: Sendable {
     private static func compactWorkspaceSpec(
         _ tool: Tool,
         executionMode: ExecutionMode,
-        backgroundProcessesEnabled: Bool
+        backgroundProcessesEnabled: Bool,
+        codeOnly: Bool = false
     ) -> Tool {
         let description: String
         var properties: [String: JSONValue]
@@ -3479,8 +3501,12 @@ public struct SystemPromptComposer: Sendable {
         // `operations` comes through on every route: `/workspace` documents
         // are edited in place through the share (`editDocumentInWorkspaceShare`).
         // Other full-schema arguments (`file_read` `mode`) stay host-only.
+        // In code-only workspaces (`codeOnly == true`), omit Office/PDF schema
+        // weight (~950 tokens across file_edit/file_read/file_write) while the
+        // backend still accepts them and document/mixed folders keep full specs.
         var fullProperties: [String: JSONValue] = [:]
-        if case .object(let schema)? = tool.function.parameters,
+        if !codeOnly,
+            case .object(let schema)? = tool.function.parameters,
             case .object(let props)? = schema["properties"]
         {
             fullProperties = executionMode.usesSandboxTools ? props.filter { $0.key == "operations" } : props
@@ -3488,124 +3514,194 @@ public struct SystemPromptComposer: Sendable {
         let editsDocuments = fullProperties["operations"] != nil
         switch tool.function.name {
         case "file_read":
-            // One contract on every route: documents and images under the
-            // VM's `/workspace` share are served by the same host
-            // extractors as a trusted folder (`WorkspaceShareRoute`).
-            description =
-                "Read a file or list a directory. Handles source/text, PDF, Word (.docx/.doc/.rtf), "
-                +                 "PowerPoint (.pptx), Excel (.xlsx preview; `sheet_name`), and images (shown to vision "
-                + "models, OCR text otherwise). Call it on the document itself; do not unzip or convert first. "
-                + "Read several files in one call: the first in `path`, the rest in `paths`."
-                + (executionMode.usesSandboxTools
-                    ? " Paths resolve in the VM working folder (`/workspace/...`)." : "")
-            properties = [
-                "path": .object([
-                    "type": .string("string"),
-                    "description": .string("Relative file or directory path"),
-                ]),
-                "paths": .object([
-                    "type": .string("array"),
-                    "items": .object(["type": .string("string")]),
-                    "maxItems": .number(Double(FileReadTool.maxBatchPaths)),
-                    "description": .string(
-                        "Optional more files read with `path` in the same call (\(FileReadTool.maxBatchPaths) total); the other options apply to each"
-                    ),
-                ]),
-                "pages": .object([
-                    "type": .string("string"),
-                    "description": .string("Optional PDF page or range (\"3\", \"3-5\")"),
-                ]),
-                "max_depth": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional directory listing depth (default 3)"),
-                ]),
-                "sheet_name": .object([
-                    "type": .string("string"),
-                    "description": .string("Optional XLSX worksheet name"),
-                ]),
-                "start_line": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional first line or XLSX row, 1-indexed"),
-                ]),
-                "end_line": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional last line or XLSX row, inclusive"),
-                ]),
-                "tail_lines": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional last N lines instead of a range"),
-                ]),
-                "max_chars": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional returned-character cap"),
-                ]),
-                "max_rows": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional XLSX rows per sheet (default 8, max 50)"),
-                ]),
-                "max_columns": .object([
-                    "type": .string("integer"),
-                    "description": .string("Optional XLSX columns per row (default 8, max 30)"),
-                ]),
-            ]
-            if let mode = fullProperties["mode"] {
-                properties["mode"] = mode
+            if codeOnly {
+                description =
+                    "Read a file or list a directory. Pass additional files in `paths` to read several in one call."
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string("Relative file or directory path"),
+                    ]),
+                    "paths": .object([
+                        "type": .string("array"),
+                        "items": .object(["type": .string("string")]),
+                        "maxItems": .number(Double(FileReadTool.maxBatchPaths)),
+                        "description": .string(
+                            "Optional additional files read in the same call (\(FileReadTool.maxBatchPaths) total)"
+                        ),
+                    ]),
+                    "max_depth": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional directory listing depth (default 3)"),
+                    ]),
+                    "start_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional first line, 1-indexed"),
+                    ]),
+                    "end_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last line, inclusive"),
+                    ]),
+                    "tail_lines": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last N lines instead of a range"),
+                    ]),
+                    "max_chars": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional returned-character cap"),
+                    ]),
+                ]
+            } else {
+                // One contract on every route: documents and images under the
+                // VM's `/workspace` share are served by the same host
+                // extractors as a trusted folder (`WorkspaceShareRoute`).
+                description =
+                    "Read a file or list a directory. Handles source/text, PDF, Word (.docx/.doc/.rtf), "
+                    + "PowerPoint (.pptx), Excel (.xlsx preview; `sheet_name`), and images (shown to vision "
+                    + "models, OCR text otherwise). Call it on the document itself; do not unzip or convert first. "
+                    + "Read several files in one call: the first in `path`, the rest in `paths`."
+                    + (executionMode.usesSandboxTools
+                        ? " Paths resolve in the VM working folder (`/workspace/...`)." : "")
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string("Relative file or directory path"),
+                    ]),
+                    "paths": .object([
+                        "type": .string("array"),
+                        "items": .object(["type": .string("string")]),
+                        "maxItems": .number(Double(FileReadTool.maxBatchPaths)),
+                        "description": .string(
+                            "Optional more files read with `path` in the same call (\(FileReadTool.maxBatchPaths) total); the other options apply to each"
+                        ),
+                    ]),
+                    "pages": .object([
+                        "type": .string("string"),
+                        "description": .string("Optional PDF page or range (\"3\", \"3-5\")"),
+                    ]),
+                    "max_depth": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional directory listing depth (default 3)"),
+                    ]),
+                    "sheet_name": .object([
+                        "type": .string("string"),
+                        "description": .string("Optional XLSX worksheet name"),
+                    ]),
+                    "start_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional first line or XLSX row, 1-indexed"),
+                    ]),
+                    "end_line": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last line or XLSX row, inclusive"),
+                    ]),
+                    "tail_lines": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional last N lines instead of a range"),
+                    ]),
+                    "max_chars": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional returned-character cap"),
+                    ]),
+                    "max_rows": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional XLSX rows per sheet (default 8, max 50)"),
+                    ]),
+                    "max_columns": .object([
+                        "type": .string("integer"),
+                        "description": .string("Optional XLSX columns per row (default 8, max 30)"),
+                    ]),
+                ]
+                if let mode = fullProperties["mode"] {
+                    properties["mode"] = mode
+                }
             }
             required = ["path"]
         case "file_write":
-            description =
-                "Create/overwrite text or code, or generate a document by extension: `.xlsx` from "
-                + "CSV/TSV text or JSON rows, `.docx`/`.pdf` from Markdown or HTML, `.pptx` from Markdown (one "
-                + "slide per heading) — built in, so pass the content directly instead of writing a script or "
-                + "looking for pandoc/reportlab. In .xlsx a cell starting with `=` is a formula (`'=` keeps it as text). "
-                + "To change an existing .docx/.xlsx/.pptx/.pdf use file_edit `operations` (keeps formatting); replacing an "
-                + "existing formatted .xlsx here is refused. Append adds text without replacing the file (text only); dry_run previews. "
-                + "`content` has no length limit; `source_path` renders a document from a text file already in the workspace."
-            properties = [
-                "path": .object([
-                    "type": .string("string"),
-                    "description": .string(
-                        "Relative file path; the extension selects text vs. .xlsx/.docx/.pdf/.pptx generation"
-                    ),
-                ]),
-                "content": .object([
-                    "type": .string("string"),
-                    "description": .string(
-                        "File text (any length). "
-                            + "For .xlsx: CSV/TSV rows or {\"sheets\":[{\"name\",\"rows\"}]}; for .docx/.pdf: Markdown or HTML; for .pptx: Markdown. "
-                            + "Omit only when source_path is given"
-                    ),
-                ]),
-                "source_path": .object([
-                    "type": .string("string"),
-                    "description": .string(
-                        "Existing text file to take the content from instead of `content` (e.g. render report.docx from report.md)"
-                    ),
-                ]),
-                "mode": .object([
-                    "type": .string("string"),
-                    "enum": .array([.string("overwrite"), .string("append")]),
-                    "description": .string(
-                        "Default overwrite; append adds content without replacing the file (text files only; documents are regenerated whole)"
-                    ),
-                ]),
-                "dry_run": .object([
-                    "type": .string("boolean"),
-                    "description": .string("Preview the diff or document summary without writing"),
-                ]),
-            ]
+            if codeOnly {
+                description =
+                    "Create, overwrite, or append a text or code file; `dry_run` previews without writing."
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string("Relative file path"),
+                    ]),
+                    "content": .object([
+                        "type": .string("string"),
+                        "description": .string("File text (any length)"),
+                    ]),
+                    "mode": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("overwrite"), .string("append")]),
+                        "description": .string("Default overwrite; append adds to the end of the file"),
+                    ]),
+                    "dry_run": .object([
+                        "type": .string("boolean"),
+                        "description": .string("Preview the diff without writing"),
+                    ]),
+                ]
+            } else {
+                description =
+                    "Create/overwrite text or code, or generate a document by extension: `.xlsx` from "
+                    + "CSV/TSV text or JSON rows, `.docx`/`.pdf` from Markdown or HTML, `.pptx` from Markdown (one "
+                    + "slide per heading) — built in, so pass the content directly instead of writing a script or "
+                    + "looking for pandoc/reportlab. In .xlsx a cell starting with `=` is a formula (`'=` keeps it as text). "
+                    + "To change an existing .docx/.xlsx/.pptx/.pdf use file_edit `operations` (keeps formatting); replacing an "
+                    + "existing formatted .xlsx here is refused. Append adds text without replacing the file (text only); dry_run previews. "
+                    + "`content` has no length limit; `source_path` renders a document from a text file already in the workspace."
+                properties = [
+                    "path": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "Relative file path; the extension selects text vs. .xlsx/.docx/.pdf/.pptx generation"
+                        ),
+                    ]),
+                    "content": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "File text (any length). "
+                                + "For .xlsx: CSV/TSV rows or {\"sheets\":[{\"name\",\"rows\"}]}; for .docx/.pdf: Markdown or HTML; for .pptx: Markdown. "
+                                + "Omit only when source_path is given"
+                        ),
+                    ]),
+                    "source_path": .object([
+                        "type": .string("string"),
+                        "description": .string(
+                            "Existing text file to take the content from instead of `content` (e.g. render report.docx from report.md)"
+                        ),
+                    ]),
+                    "mode": .object([
+                        "type": .string("string"),
+                        "enum": .array([.string("overwrite"), .string("append")]),
+                        "description": .string(
+                            "Default overwrite; append adds content without replacing the file (text files only; documents are regenerated whole)"
+                        ),
+                    ]),
+                    "dry_run": .object([
+                        "type": .string("boolean"),
+                        "description": .string("Preview the diff or document summary without writing"),
+                    ]),
+                ]
+            }
             required = ["path"]
         case "file_edit":
-            description =
-                "Replace text in a UTF-8 file: one unique `old_string`, every occurrence with "
-                + "`replace_all`, or several atomic `edits`. Small drift (indentation, blank lines, curly quotes) "
-                + "is tolerated when the match stays unique; the result reports `match_strategy`. "
-                + "A multi-line `old_string` on a .docx matches consecutive paragraphs. "
-                + (editsDocuments
-                    ? "Existing .docx/.xlsx/.pptx/.pdf are edited in place with `operations` (keeps formatting; "
-                        + "`file_read` with mode \"structure\" lists the numbered parts) — don't regenerate them."
-                    : "This route has no in-place document editing; to change an existing document, write the result "
-                        + "to a new path with file_write rather than replacing the original.")
+            if codeOnly {
+                description =
+                    "Replace text in a UTF-8 file: one unique `old_string`, every occurrence with "
+                    + "`replace_all`, or atomic batch `edits`. Small drift (indentation, blank lines, curly quotes) "
+                    + "is tolerated when unique; the result reports `match_strategy`."
+            } else {
+                description =
+                    "Replace text in a UTF-8 file: one unique `old_string`, every occurrence with "
+                    + "`replace_all`, or several atomic `edits`. Small drift (indentation, blank lines, curly quotes) "
+                    + "is tolerated when the match stays unique; the result reports `match_strategy`. "
+                    + "A multi-line `old_string` on a .docx matches consecutive paragraphs. "
+                    + (editsDocuments
+                        ? "Existing .docx/.xlsx/.pptx/.pdf are edited in place with `operations` (keeps formatting; "
+                            + "`file_read` with mode \"structure\" lists the numbered parts) — don't regenerate them."
+                        : "This route has no in-place document editing; to change an existing document, write the result "
+                            + "to a new path with file_write rather than replacing the original.")
+            }
             properties = [
                 "path": .object([
                     "type": .string("string"),
@@ -3669,14 +3765,19 @@ public struct SystemPromptComposer: Sendable {
             required = ["source", "destination"]
         case "file_search":
             description =
-                "Find which files in the working folder contain a term (default) or match a name. "
-                + "Content search looks inside PDF, Word, PowerPoint, and Excel files too, so use it "
-                + "before opening documents one by one; results carry a line or page/slide/sheet locator. "
-                + "Local files only — not a web search."
+                codeOnly
+                ? "Search file contents (default) or filenames in the working folder. Local files only."
+                : "Find which files in the working folder contain a term (default) or match a name. "
+                    + "Content search looks inside PDF, Word, PowerPoint, and Excel files too, so use it "
+                    + "before opening documents one by one; results carry a line or page/slide/sheet locator. "
+                    + "Local files only — not a web search."
             properties = [
                 "pattern": .object([
                     "type": .string("string"),
-                    "description": .string("Text or filename pattern"),
+                    "description": .string(
+                        "Text or filename pattern. Content search is a case-insensitive substring; "
+                            + "regex syntax (`a|b`, `foo\\(`) is retried as a regex when the text finds nothing"
+                    ),
                 ]),
                 "path": .object([
                     "type": .string("string"),

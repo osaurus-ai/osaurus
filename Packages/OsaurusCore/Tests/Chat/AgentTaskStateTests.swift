@@ -620,6 +620,42 @@ struct AgentTaskStateTests {
         #expect(bias.contains("Do not rewrite the whole file"))
         #expect(bias.contains("proves persistence, not that runnable code works"))
         #expect(bias.contains("shell_run"))
+
+        // A second edit to the same path with the same truncation state does
+        // not re-emit the identical ~70-token reminder.
+        state.record(
+            name: "file_edit",
+            argsJSON: #"{"path":"./minesweeper.html","old_string":"y","new_string":"z"}"#,
+            result: result
+        )
+        #expect(state.nextStepBias() == nil)
+
+        // A different file still gets its own verification reminder.
+        let otherResult = ToolEnvelope.success(
+            tool: "file_edit",
+            result: [
+                "kind": "workspace_write_result",
+                "path": "solver.py",
+                "applied": true,
+                "dry_run": false,
+                "verification": ["status": "not_run"],
+            ] as [String: Any]
+        )
+        state.record(
+            name: "file_edit",
+            argsJSON: #"{"path":"solver.py","old_string":"a","new_string":"b"}"#,
+            result: otherResult
+        )
+        #expect(state.nextStepBias()?.contains("solver.py") == true)
+
+        // After beginMessage, the first file can emit again.
+        state.beginMessage()
+        state.record(
+            name: "file_edit",
+            argsJSON: #"{"path":"minesweeper.html","old_string":"z","new_string":"w"}"#,
+            result: result
+        )
+        #expect(state.nextStepBias()?.contains("minesweeper.html") == true)
     }
 
     @Test func bias_plainTextWriteWithoutVerificationMetadataHasNoNudge() {

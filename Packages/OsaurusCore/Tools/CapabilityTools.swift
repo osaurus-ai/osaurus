@@ -1354,7 +1354,31 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
         // prompt-prefix stability (see that set for why).
         let isDeferredDefaultConfigureWrite =
             isDefaultAgent && configureWrites.contains(toolId)
-        let isOnDemandBuiltIn = ToolRegistry.onDemandBuiltInToolNames.contains(toolId)
+        let (isWorkspaceDeferredBuiltIn, isWorkspaceDeferredHostFolder) = await MainActor.run {
+            (
+                ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn(
+                    toolId, agentId: ChatExecutionContext.currentAgentId
+                ),
+                ToolRegistry.shared.isWorkspaceDeferredLoadableHostFolderTool(
+                    toolId, agentId: ChatExecutionContext.currentAgentId
+                )
+            )
+        }
+        if ToolRegistry.codeWorkspaceDeferredHostFolderToolNames.contains(toolId),
+            !isWorkspaceDeferredHostFolder
+        {
+            return .failure(
+                LoadFailure(
+                    kind: .rejected,
+                    message:
+                        "Tool '\(toolId)' requires a writable working folder attached to this chat."
+                )
+            )
+        }
+        let isOnDemandBuiltIn =
+            ToolRegistry.onDemandBuiltInToolNames.contains(toolId)
+            || isWorkspaceDeferredBuiltIn
+            || isWorkspaceDeferredHostFolder
         if let app = AppleApp.app(forTool: toolId) {
             // Never reachable when the app is on (the tool is already in the
             // baseline and returned "already loaded" above); this is the
@@ -1373,7 +1397,7 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 )
             )
         }
-        guard isBuiltIn || (allowedNames?.contains(toolId) ?? true) else {
+        guard isBuiltIn || isWorkspaceDeferredHostFolder || (allowedNames?.contains(toolId) ?? true) else {
             return .failure(
                 LoadFailure(
                     kind: .rejected,
@@ -1391,9 +1415,9 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 )
             )
         }
-        // Built-in tools are always loaded via alwaysLoadedSpecs, so skip the
-        // enabled check — rejecting them here is misleading since they're callable.
-        guard isEnabled || isBuiltIn else {
+        // Built-in and runtime-managed host-folder tools are always enabled
+        // when registered, so skip the dynamic enabled check.
+        guard isEnabled || isBuiltIn || isWorkspaceDeferredHostFolder else {
             return .failure(
                 LoadFailure(
                     kind: .rejected,
@@ -1421,10 +1445,35 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 )
             )
         }
+        // Paired-web invariant: `web_search` and `search_and_extract` are two
+        // halves of one pipeline; loading either in a workspace where they were
+        // deferred also exposes its companion so discovery → retrieval works in
+        // a single load step.
+        var companionBlock = ""
+        let companionId: String? =
+            toolId == "web_search" ? "search_and_extract"
+            : (toolId == "search_and_extract" ? "web_search" : nil)
+        if let companionId,
+            await MainActor.run(body: {
+                ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn(
+                    companionId, agentId: ChatExecutionContext.currentAgentId
+                )
+            }),
+            !(await isAlreadyLoadedInSession(companionId)),
+            let companionSpec = await MainActor.run(body: {
+                ToolRegistry.shared.specs(forTools: [companionId]).first
+            }),
+            await CapabilityLoadBuffer.current.add(companionSpec) == nil
+        {
+            companionBlock =
+                "\nAlso loaded paired tool '\(companionId)' — callable NOW by name.\n"
+                + Self.loadedSchemaBlock(for: companionSpec)
+        }
         return .success(
             "Tool '\(toolId)' loaded — callable NOW by name; do not call "
                 + "capabilities_discover or capabilities_load for it again.\n"
                 + Self.loadedSchemaBlock(for: spec)
+                + companionBlock
         )
     }
 
