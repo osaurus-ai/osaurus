@@ -898,6 +898,17 @@ final class ChatWindowState: ObservableObject {
         }
     }
 
+    /// The toolbar's Help button. Help opens as a jump, so the toolbar
+    /// offers the way back to the page it was clicked on; clicked on Help,
+    /// it goes back there (to Chat when Help was opened some other way).
+    func toggleHelp() {
+        guard mainSurface == .help else {
+            showMainSurface(.help)
+            return
+        }
+        if !returnToPreviousSurface() { showMainSurfaceFromRail(.chat) }
+    }
+
     /// Back to the page the jump on screen came from. False when the
     /// page on screen was not opened by one.
     @discardableResult

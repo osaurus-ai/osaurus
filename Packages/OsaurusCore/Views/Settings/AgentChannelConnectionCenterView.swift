@@ -95,7 +95,6 @@ struct AgentChannelConnectionCenterView: View {
                     }
             } else {
                 headerView
-                    .settingsHeaderEntrance(hasAppeared: hasAppeared)
             }
 
             Group {

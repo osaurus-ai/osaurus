@@ -27,6 +27,13 @@ struct HeaderActionButton: View {
     /// files changed). Hidden when nil or zero; never changes the 28pt
     /// footprint so neighbours keep their spacing.
     var badge: Int? = nil
+    /// An unread dot in the same corner, for news without a count (a Help
+    /// reply). Ignored while a badge shows.
+    var showsDot: Bool = false
+    var glyph: ThemeGlyphSize = .caption
+    /// The window's last trailing button sits in the corner, without the
+    /// gap that separates it from a neighbor.
+    var flushTrailing: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
@@ -39,12 +46,18 @@ struct HeaderActionButton: View {
         help: String,
         isActive: Bool = false,
         badge: Int? = nil,
+        showsDot: Bool = false,
+        glyph: ThemeGlyphSize = .caption,
+        flushTrailing: Bool = false,
         action: @escaping () -> Void
     ) {
         self.icon = icon
         self.help = help
         self.isActive = isActive
         self.badge = badge
+        self.showsDot = showsDot
+        self.glyph = glyph
+        self.flushTrailing = flushTrailing
         self.action = action
     }
 
@@ -53,7 +66,7 @@ struct HeaderActionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .glyphSize(.caption, weight: .medium)
+                .glyphSize(glyph, weight: .medium)
                 .foregroundColor(isTinted ? theme.text.link : theme.text.secondary)
                 .frame(width: NativeComponentInspectionStyle.metric(43, "height", 28, theme), height: NativeComponentInspectionStyle.metric(43, "height", 28, theme))
                 .componentInspectionSurface(43, background: isActive ? theme.selection.background : (isHovered ? theme.action.tertiary.hover.background : theme.action.tertiary.default.background), radius: 14, selected: isActive)
@@ -68,9 +81,18 @@ struct HeaderActionButton: View {
                             .overlay(Capsule().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
                             .offset(x: 4, y: -3)
                             .accessibilityHidden(true)
+                    } else if showsDot {
+                        Circle()
+                            .fill(theme.action.primary.default.background)
+                            .frame(width: theme.space.s8, height: theme.space.s8)
+                            .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+                            .padding(theme.space.s2)
+                            .accessibilityHidden(true)
+                            .transition(.opacity)
                     }
                 }
-                .padding(.horizontal, theme.catalogLayoutMetric("component.library.43.elements.layout.headerActionButton.body.paddingX", inheriting: NativeComponentInspectionStyle.metric(43, "padding", theme.space.s4, theme))).catalogLayoutTarget("component.library.43.elements.layout.headerActionButton.body.paddingX")
+                .animation(theme.motion.quick, value: showsDot)
+                .padding(flushTrailing ? .leading : .horizontal, theme.catalogLayoutMetric("component.library.43.elements.layout.headerActionButton.body.paddingX", inheriting: NativeComponentInspectionStyle.metric(43, "padding", theme.space.s4, theme))).catalogLayoutTarget("component.library.43.elements.layout.headerActionButton.body.paddingX")
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

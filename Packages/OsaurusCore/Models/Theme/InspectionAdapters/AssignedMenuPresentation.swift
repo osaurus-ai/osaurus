@@ -74,8 +74,10 @@ final class AssignedMenuPanelPresenter {
         if constrainToWindow {
             // Submenus are child panels. Walk back to the app window rather
             // than treating the parent menu as the available layout area.
+            // Stop there: a menu-bar popover is itself a child of the status
+            // item's strip of window.
             var owner = parent
-            while let ancestor = owner.parent { owner = ancestor }
+            while owner is MenuPanel, let ancestor = owner.parent { owner = ancestor }
             let container = owner.convertToScreen(owner.contentLayoutRect)
             let safe = AnchoredCardPlacement.availableFrame(visibleFrame: screen, containerFrame: container)
             let opensLeft = besideAnchor && safe.maxX - rect.maxX < size.width + 8
@@ -134,7 +136,16 @@ final class AssignedMenuPanelPresenter {
             if let self {
                 var window = event.window
                 while let current = window, current !== self.panel { window = current.parent }
-                if window == nil { self.close(restoreFocus: false) }
+                if window == nil {
+                    self.close(restoreFocus: false)
+                    // A click on the trigger only closes, like a native menu;
+                    // passing it on would open the menu again.
+                    if let anchor = self.anchor, event.window === anchor.window,
+                        anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil))
+                    {
+                        return nil
+                    }
+                }
             }
             return event
         }

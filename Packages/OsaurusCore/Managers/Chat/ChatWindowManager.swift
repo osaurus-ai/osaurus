@@ -2095,7 +2095,7 @@ private struct SurfaceBackButton: View {
             verbatim: true,
             shortcut: windowState.showsPageSurface ? nil : KeyboardShortcut("[", modifiers: .command)
         ) {
-            withAnimation(windowState.theme.motion.quick) { _ = windowState.returnToPreviousSurface() }
+            _ = windowState.returnToPreviousSurface()
         }
     }
 }
@@ -2169,30 +2169,13 @@ extension Notification.Name {
     static let chatSessionProjectDidChange = Notification.Name("chatSessionProjectDidChange")
 }
 
-/// Shown only while something waits on the owner (a tool call, a
-/// teammate's request, a question) from any chat or agent, so a request
-/// raised in another window is never missed. Opens Inbox.
-private struct InboxToolbarButton: View {
-    @ObservedObject private var center = AttentionCenter.shared
-
-    var body: some View {
-        let waiting = ApprovalPresentation.waiting(in: center).count
-        if waiting > 0 {
-            HeaderActionButton(icon: "tray.full.fill", help: "Open Inbox", badge: waiting) {
-                AppDelegate.shared?.showManagementWindow(initialTab: .approvals)
-            }
-            .accessibilityLabel(Text(String(format: L("Inbox, %lld waiting"), waiting)))
-        }
-    }
-}
-
-/// The single trailing toolbar item: Inbox and the context panel toggle
-/// as one row of `HeaderActionButton`s with one spacing rule, the
-/// same button the sidebar toggle uses at the other end. The context
-/// toggle (a change-list glyph) opens the File Changes card or closes it,
-/// rendering
-/// active while open. It only exists once the chat has changed a file;
-/// while closed it carries the count of files this chat changed.
+/// The single trailing toolbar item: the context panel toggle, then Help
+/// in the corner, the same `HeaderActionButton` the sidebar toggle uses at
+/// the other end. Requests waiting on the owner are in the menu bar, not
+/// here. The context toggle (a change-list glyph) opens the File Changes
+/// card or closes it, rendering active while open. It only exists once the
+/// chat has changed a file; while closed it carries the count of files this
+/// chat changed.
 ///
 /// Must observe `windowState` directly: with a plain `let`, SwiftUI sees
 /// the unchanged object reference and skips this body when only a
@@ -2203,7 +2186,6 @@ private struct ChatToolbarTrailingView: View {
 
     var body: some View {
         HStack(spacing: theme.space.s8) {
-            InboxToolbarButton()
             if windowState.mainSurface == .chat, windowState.hasContextPanel {
                 HeaderActionButton(
                     icon: "list.bullet.rectangle",
@@ -2217,6 +2199,7 @@ private struct ChatToolbarTrailingView: View {
                 }
                 .accessibilityLabel(contextToggleAccessibilityLabel)
             }
+            ToolbarHelpButton(windowState: windowState)
         }
         .environment(\.theme, windowState.theme)
     }

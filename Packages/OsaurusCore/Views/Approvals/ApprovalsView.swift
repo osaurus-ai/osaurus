@@ -226,10 +226,8 @@ private struct ApprovalRow: View {
     @Environment(\.theme) private var theme
     @State private var reply = ""
 
-    private var trimmedReply: String { reply.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canReply: Bool { !trimmedReply.isEmpty && trimmedReply.count <= AttentionLimits.textCharacters }
-    private func offers(_ action: AttentionAction) -> Bool { item.actions.contains(action) }
-    private var canOpen: Bool { offers(.open) || item.effectiveLink != nil }
+    private var model: AttentionAnswerModel { AttentionAnswerModel(item: item, center: center) }
+    private var canReply: Bool { AttentionAnswerModel.canReply(reply) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
@@ -255,7 +253,11 @@ private struct ApprovalRow: View {
                     .help(arguments)
                     .padding(.leading, 28 + theme.space.s12)
             }
-            if offers(.reply) {
+            if model.offersReply, !item.replyOptions.isEmpty {
+                AttentionReplyChoices(model: model)
+                    .padding(.leading, 28 + theme.space.s12)
+            }
+            if model.offersReply, !item.allowsMultipleReplies {
                 HStack(alignment: .bottom, spacing: theme.space.s8) {
                     SettingsTextField(
                         placeholder: L("Your answer"),
@@ -278,59 +280,30 @@ private struct ApprovalRow: View {
     @ViewBuilder
     private var actions: some View {
         HStack(spacing: theme.space.s6) {
-            if hasMenu {
-                SettingsOverflowMenu(help: "More Answers", size: .compact) { menu }
+            if model.hasMenu {
+                SettingsOverflowMenu(help: "More Answers", size: .compact) { AttentionAnswerMenuItems(model: model) }
                     .accessibilityIdentifier("approvals-more")
             }
-            if offers(.approve) {
-                if offers(.deny) {
-                    SettingsButton(.secondary, "Deny", size: .compact) { answer(.denied) }
+            if model.offersApproval {
+                if model.showsDenyButton {
+                    SettingsButton(.secondary, "Deny", size: .compact) { model.answer(.denied) }
                         .accessibilityLabel(ApprovalPresentation.actionLabel("Deny", item: item))
                         .accessibilityIdentifier("approvals-deny")
                 }
-                SettingsButton(.primary, "Allow", size: .compact) { answer(.approved) }
+                SettingsButton(.primary, "Allow", size: .compact) { model.answer(.approved) }
                     .accessibilityLabel(ApprovalPresentation.actionLabel("Allow", item: item))
                     .accessibilityIdentifier("approvals-approve")
-            } else if !offers(.reply), canOpen {
+            } else if model.primaryOpens {
                 SettingsButton(.primary, ApprovalPresentation.openTitle(item.kind), size: .compact) {
-                    AttentionOpener.open(item)
+                    model.open()
                 }
                 .accessibilityIdentifier("approvals-open")
             }
         }
     }
 
-    /// Whatever isn't the primary answer.
-    private var hasMenu: Bool {
-        offers(.allowForConversation) || (offers(.deny) && !offers(.approve)) || offers(.dismiss)
-            || (canOpen && (offers(.approve) || offers(.reply)))
-    }
-
-    @ViewBuilder
-    private var menu: some View {
-        if offers(.allowForConversation) {
-            Button(L("Allow for This Conversation")) { answer(.allowedForConversation) }
-        }
-        if offers(.deny), !offers(.approve) {
-            Button(L("Deny")) { answer(.denied) }
-        }
-        if offers(.dismiss), !offers(.deny) {
-            Button(L("Dismiss")) { answer(.dismissed) }
-        }
-        if canOpen, offers(.approve) || offers(.reply) {
-            Divider()
-            Button(L("Open Conversation")) { AttentionOpener.open(item) }
-        }
-    }
-
-    private func answer(_ outcome: AttentionResolution.Outcome) {
-        center.resolve(id: item.id, with: AttentionProducers.inline(outcome))
-    }
-
     private func sendReply() {
-        guard canReply else { return }
-        center.resolve(id: item.id, with: AttentionProducers.inline(.replied, replyText: trimmedReply))
-        reply = ""
+        if model.reply(reply) { reply = "" }
     }
 }
 
@@ -340,6 +313,17 @@ enum ApprovalPresentation {
     /// The requests the page lists: blocking items only, oldest first.
     static func waiting(in center: AttentionCenter) -> [AttentionItem] {
         center.pending.filter(\.kind.isBlocking).sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Messages and notices still pending: the menu bar's Updates, newest first.
+    static func updates(in center: AttentionCenter) -> [AttentionItem] {
+        center.pending.filter { !$0.kind.isBlocking }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// The count beside the menu-bar icon; nil when nothing is waiting.
+    static func countText(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count > 99 ? "99+" : "\(count)"
     }
 
     static func icon(for kind: AttentionKind) -> String {
@@ -397,7 +381,7 @@ enum ApprovalPresentation {
 
     /// A tool approval's body is the tool's own description and a
     /// question's body is its title, so neither repeats under the title.
-    private static func showsBody(_ kind: AttentionKind) -> Bool {
+    static func showsBody(_ kind: AttentionKind) -> Bool {
         kind != .toolApproval && kind != .clarification
     }
 

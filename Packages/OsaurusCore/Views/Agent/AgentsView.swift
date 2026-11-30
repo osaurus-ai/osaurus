@@ -416,7 +416,6 @@ struct AgentsView: View {
     private var gridContent: some View {
         VStack(spacing: theme.space.s0) {
             headerView
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
                 .settingsLandingAnchor("agents.overview")
 
             if section == .templates {

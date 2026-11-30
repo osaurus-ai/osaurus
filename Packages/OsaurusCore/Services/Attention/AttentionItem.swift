@@ -194,6 +194,11 @@ public struct AttentionItem: Identifiable, Equatable, Sendable {
     /// kind (docs/SYNC_MOBILE_CONTRACT.md), at most `AttentionDetail.limit`
     /// bytes. Like `argumentsPreview`, desktop notifications never read it.
     public var detail: Data? = nil
+    /// A question's suggested answers (the agent's `clarify` options), shown
+    /// as one-tap choices on this Mac. Free text is always accepted too.
+    public var replyOptions: [String] = []
+    /// The suggested answers are a pick-several set, sent joined by ", ".
+    public var allowsMultipleReplies = false
     public var actions: [AttentionAction]
     public var priority: Priority
     public var createdAt: Date

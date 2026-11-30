@@ -6,7 +6,7 @@ order: 45
 
 # The Orchestrator
 
-The built-in Osaurus agent is the default Orchestrator. New chat windows (⌘N, the menu bar, Siri / Shortcuts "Ask Osaurus") open on it unless you set another agent as the **new-chat agent** (`new_chat_agent` in the declarative document, or "make X my default agent"). Switching the agent inside a chat, or opening a chat from an agent's page, never changes that default — it only changes that conversation.
+The built-in Osaurus agent is the default Orchestrator. New chat windows (⌘N, Siri / Shortcuts "Ask Osaurus") open on it unless you set another agent as the **new-chat agent** (`new_chat_agent` in the declarative document, or "make X my default agent"). Switching the agent inside a chat, or opening a chat from an agent's page, never changes that default — it only changes that conversation.
 
 It is the one assistant you talk to. When a request needs no tool, it answers itself. When a request needs any tool, it routes it and presents what comes back — never both in one turn:
 

@@ -240,7 +240,6 @@ struct WorkspacesView: View {
     private var listPane: some View {
         VStack(spacing: theme.space.s0) {
             headerView
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
                 .settingsLandingAnchor("workspaces.overview")
 
             content

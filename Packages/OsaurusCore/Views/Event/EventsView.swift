@@ -45,7 +45,6 @@ struct EventsView: View {
         VStack(spacing: theme.space.s0) {
             if page != .history {
                 headerView
-                    .settingsHeaderEntrance(hasAppeared: hasAppeared)
             }
 
             ZStack {
