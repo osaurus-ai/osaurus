@@ -249,7 +249,6 @@ final class ContextWindowUserCapTests: XCTestCase {
             "Services/Plugin/PluginHostAPI.swift",
             "Services/MobileConnect/PhoneContextUsage.swift",
             "ComputerUse/Loop/ComputerUseLoop.swift",
-            "AppleScript/Loop/AppleScriptLoop.swift",
             "Services/Context/AgentLoopEvaluator.swift",
             "Tools/Handoff/HiddenAgentHandoffRunner.swift",
             "Services/Context/CapabilityClaimsEvaluator.swift",
