@@ -34,6 +34,7 @@ public enum EffectClassifier {
     public static func classify(
         action: AgentAction,
         resolvedRole: String? = nil,
+        resolvedSubrole: String? = nil,
         resolvedLabel: String? = nil,
         resolvedValue: String? = nil,
         resolvedRoleDescription: String? = nil,
@@ -125,6 +126,15 @@ public enum EffectClassifier {
             if targetText.isEmpty, isControl {
                 effect = EffectClass.max(effect, .edit)
             }
+        }
+
+        // 6) Window close button (`AXCloseButton`) matches ⌘W (`press_key` baseline
+        //    `.edit`): confirms under cautious/balanced and is denied under
+        //    read-only instead of auto-running as `navigate`.
+        if baseline >= .navigate,
+            (resolvedSubrole ?? "").lowercased() == "axclosebutton"
+        {
+            effect = EffectClass.max(effect, .edit)
         }
 
         return effect

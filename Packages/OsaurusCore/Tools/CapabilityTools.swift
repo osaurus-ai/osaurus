@@ -1452,11 +1452,13 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
             || ChatExecutionContext.currentAgentId == Agent.defaultId
             || PromptComposerExperimentScope.current?.compactLoadedResults == true
         let rendered = compact ? SystemPromptComposer.compactBootstrapSpec(spec) : spec
-        let dict = rendered.toTokenizerToolSpec()
+        var dict = rendered.toTokenizerToolSpec()
+        dict.removeValue(forKey: ToolWirePropertyOrder.localTemplateSidecarKey)
         guard JSONSerialization.isValidJSONObject(dict),
-            let data = try? JSONSerialization.data(withJSONObject: dict, options: .osaurusCanonical),
-            let json = String(data: data, encoding: .utf8)
+            let rawData = try? JSONSerialization.data(withJSONObject: dict, options: .osaurusCanonical)
         else { return "" }
+        let orderedData = ToolWirePropertyOrder.apply(to: rawData)
+        guard let json = String(data: orderedData, encoding: .utf8) else { return "" }
         return "Schema for `\(spec.function.name)`:\n\(json)\n"
     }
 

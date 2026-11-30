@@ -83,6 +83,26 @@ final class EffectClassifierHardeningTests: XCTestCase {
         XCTAssertEqual(effect, .consequential)
     }
 
+    /// A window close button (`AXCloseButton`, `roleDescription == "close button"`,
+    /// no label) must match `⌘W` (`.edit`): confirms under `balanced`, denied under
+    /// `readOnly`, instead of silently auto-running as `navigate`.
+    func testWindowCloseButtonEscalatesToEditMatchingCommandW() {
+        let closeClick = EffectClassifier.classify(
+            action: click(),
+            resolvedRole: "button",
+            resolvedSubrole: "AXCloseButton",
+            resolvedRoleDescription: "close button"
+        )
+        let cmdW = EffectClassifier.classify(
+            action: AgentAction(verb: .pressKey, key: "w", modifiers: ["cmd"]),
+            appName: "Calculator"
+        )
+        XCTAssertEqual(closeClick, .edit)
+        XCTAssertEqual(closeClick, cmdW)
+        XCTAssertEqual(AutonomyPreset.balanced.disposition(for: closeClick), .confirm)
+        XCTAssertEqual(AutonomyPreset.readOnly.disposition(for: closeClick), .deny)
+    }
+
     /// A field's `value` is USER CONTENT, not control intent: typing the word
     /// "save" into a text field must NOT escalate via the value path (it stays
     /// the edit baseline), or every draft would re-trigger the commit rule.

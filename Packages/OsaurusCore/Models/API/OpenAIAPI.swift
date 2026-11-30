@@ -1725,10 +1725,13 @@ extension Tool {
     /// from a fresh dictionary literal silently invalidates the MLX paged
     /// KV cache prefix.
     func toTokenizerToolSpec() -> [String: any Sendable] {
-        let raw: [String: any Sendable] = [
+        var raw: [String: any Sendable] = [
             "type": type,
             "function": function.toFunctionSpec(),
         ]
+        if let order = ToolWirePropertyOrder.order(for: function.name), !order.isEmpty {
+            raw[ToolWirePropertyOrder.localTemplateSidecarKey] = order
+        }
         return Self.canonicalize(raw) ?? raw
     }
 

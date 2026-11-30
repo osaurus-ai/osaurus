@@ -77,6 +77,7 @@ enum SnapshotIdFormat {
 struct ElementInfo: Encodable, Sendable {
     let id: String
     let role: String
+    let subrole: String?
     let roleDescription: String?
     let label: String?
     let value: String?
@@ -925,9 +926,11 @@ final class AccessibilityManager: @unchecked Sendable {
                     return path.isEmpty ? segment : "\(path) > \(segment)"
                 }()
 
+                let subrole = nonEmpty(getAttribute(element, kAXSubroleAttribute) as? String)
                 let info = ElementInfo(
                     id: elementId,
                     role: normalizedRole,
+                    subrole: subrole,
                     roleDescription: roleDescription,
                     label: label,
                     value: value,

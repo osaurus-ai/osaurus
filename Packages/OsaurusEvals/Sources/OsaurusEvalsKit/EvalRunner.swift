@@ -1145,7 +1145,9 @@ public enum EvalRunner {
         let effect = EffectClassifier.classify(
             action: action,
             resolvedRole: exp.resolvedRole,
+            resolvedSubrole: exp.resolvedSubrole,
             resolvedLabel: exp.resolvedLabel,
+            resolvedRoleDescription: exp.resolvedRoleDescription,
             appName: exp.appName,
             recipeSignals: recipeSignals
         )

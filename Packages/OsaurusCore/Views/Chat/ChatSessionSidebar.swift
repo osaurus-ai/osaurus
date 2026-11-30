@@ -578,13 +578,20 @@ struct ChatSessionSidebar: View {
     }
 
     private func savedConversation(_ chat: HistoryItem) -> ChatSessionData {
-        if let live = openChats.first(where: { $0.id == chat.openTabId })?.session {
+        if let tab = openChats.first(where: { $0.id == chat.openTabId }),
+            !tab.isHibernated,
+            !tab.session.isHydratingTranscript
+        {
+            let live = tab.session
             if live.sessionId == nil { live.sessionId = chat.id }
             let full = live.toSessionData()
             conversations.save(full)
             return full
         }
-        return ChatSessionStore.load(id: chat.id) ?? chat.saved!
+        if let saved = chat.saved {
+            return saved
+        }
+        return ChatSessionStore.load(id: chat.id)!
     }
 
     private struct HistoryItem: Identifiable {

@@ -149,4 +149,29 @@ struct AssignedPickerTriggerTests {
         }
         #expect(!host.needsLayout)
     }
+
+    @Test func unchangedIntrinsicSizeInvalidationDoesNotRedirtyParentHost() throws {
+        let model = Model()
+        let host = CountingHost(rootView: Harness(model: model))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 160), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        host.layoutSubtreeIfNeeded()
+
+        let contentHost = try #require(Self.all(NSHostingView<AnyView>.self, in: host).first)
+        let layoutsBefore = host.layouts
+        for _ in 0 ..< 5 {
+            contentHost.invalidateIntrinsicContentSize()
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        #expect(
+            host.layouts == layoutsBefore,
+            "unchanged picker intrinsic size must not trigger parent layout churn (APPLE-MACOS-1ZM)")
+    }
 }

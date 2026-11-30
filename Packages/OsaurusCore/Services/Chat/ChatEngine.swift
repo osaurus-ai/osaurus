@@ -204,7 +204,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         effectiveModel: String
     ) async throws {
         let defaults = request.context.agentReasoningDefaults
-        guard defaults != nil || request.context.speculativeDecoding != nil else { return }
+        guard defaults != nil || request.context.speculativeDecoding != nil || request.context.keepCacheInRAM != nil else { return }
         guard !request.context.runAsRemoteAgent else {
             throw ChatTurnOverrides.ValidationError.invalid(
                 "Configure saved reasoning defaults on the remote agent's host; its effective model is owned there.")
@@ -212,6 +212,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         if request.context.speculativeDecoding != nil, !(service is MLXService) {
             throw ChatTurnOverrides.ValidationError.invalid(
                 "Saved speculative decoding controls require a local model on this host. Choose Inherit for a remote model.")
+        }
+        if request.context.keepCacheInRAM != nil, !(service is MLXService) {
+            throw ChatTurnOverrides.ValidationError.invalid(
+                "Saved RAM cache controls require a local model on this host. Choose Inherit for a remote model.")
         }
         // Speculation eligibility is re-evaluated by the real load/admission plan. Do not rescan
         // safetensor headers on every tool iteration just to validate saved reasoning values.
@@ -350,6 +354,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             modelOptions: modelOptions,
             templateKwargs: request.generation.templateKwargs,
             speculativeDecoding: request.context.speculativeDecoding,
+            keepCacheInRAM: request.context.keepCacheInRAM,
             sessionId: request.sessionID,
             activitySource: activitySource,
             ttftTrace: trace,
@@ -733,7 +738,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         return body
     }
 
-    private static func canonicalToolArgumentsJSON(
+    static func canonicalToolArgumentsJSON(
         _ json: String,
         schema: JSONValue? = nil
     ) -> String {
@@ -742,14 +747,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             json.replacingOccurrences(of: #"\""#, with: #"""#),
         ]
         guard
-            let object = candidates.lazy.compactMap({ candidate -> Any? in
-                guard let data = candidate.data(using: .utf8) else { return nil }
-                return try? JSONSerialization.jsonObject(with: data)
+            let matched = candidates.lazy.compactMap({ candidate -> (raw: String, object: Any)? in
+                guard let data = candidate.data(using: .utf8),
+                    let obj = try? JSONSerialization.jsonObject(with: data)
+                else { return nil }
+                return (candidate, obj)
             }).first
         else {
             return json
         }
-        let normalized = normalizeNestedJSONStringValues(object)
+        let normalized = normalizeNestedJSONStringValues(matched.object)
         // Schema-invalid arguments are preserved (coerced but NOT replaced):
         // this string becomes both the assistant's recorded tool call and the
         // executed invocation. Substituting an `_error` sentinel here destroyed
@@ -765,6 +772,17 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             coerced = SchemaValidator.coerceArguments(normalized, against: schema)
         } else {
             coerced = normalized
+        }
+        // Preserve the model's emitted top-level key order so persisted
+        // assistant tool_calls replay into vMLX's `_vmlx_tool_argument_orders`
+        // without invalidating the KV prefix on XML-tool models.
+        if let dict = coerced as? [String: Any],
+            let ordered = GenerationEventMapper.serializeJSONObjectPreservingTopLevelKeyOrder(
+                dict,
+                rawJSON: matched.raw
+            )
+        {
+            return ordered
         }
         guard JSONSerialization.isValidJSONObject(coerced),
             let data = try? JSONSerialization.data(withJSONObject: coerced, options: .osaurusCanonical),

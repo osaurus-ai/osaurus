@@ -30,6 +30,10 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         overrides.reasoningEffort ?? agentSettings?.reasoningEffort ?? modelOptions?["reasoningEffort"]?.stringValue
     }
 
+    var effectiveEnableThinking: Bool? {
+        overrides.enableThinking ?? agentSettings?.enableThinking ?? enableThinking
+    }
+
     /// Derive the readout from the same frozen generation composition as dispatch.
     func reasoningOptions(for modelID: String) -> [String: ModelOptionValue] {
         var request = ResponsesInferenceRequest(model: modelID, input: [])
@@ -126,6 +130,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         request.chat_template_kwargs = overrides.templateKwargs ?? agentSettings?.templateKwargs
         request.inferenceContext.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.inferenceContext.speculativeDecoding = agentSettings?.speculativeDecoding
+        request.inferenceContext.keepCacheInRAM = agentSettings?.keepCacheInRAM
     }
 
     func apply(to request: inout ResponsesInferenceRequest) {
@@ -141,6 +146,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         overrides.apply(to: &request)
         request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.context.speculativeDecoding = agentSettings?.speculativeDecoding
+        request.context.keepCacheInRAM = agentSettings?.keepCacheInRAM
     }
 }
 

@@ -168,7 +168,7 @@ struct NativeTokenizerPrefixParityTests {
             "messages": .array(try messages.map { try VMLXJinja.Value(any: $0) }),
             "add_generation_prompt": .boolean(true),
         ]
-        if let tools { renderContext["tools"] = .array(try tools.map { try VMLXJinja.Value(any: $0) }) }
+        if let tools { renderContext["tools"] = .array(try tools.map { try VMLXJinja.Value.chatTemplateToolValue($0) }) }
         for (key, value) in mergedContext ?? [:] { renderContext[key] = try VMLXJinja.Value(any: value) }
         if let thinking = mergedContext?["enable_thinking"] { renderContext["thinking"] = try VMLXJinja.Value(any: thinking) }
         for key in ["bos_token", "eos_token", "unk_token", "pad_token"] {
@@ -286,7 +286,7 @@ struct NativeTokenizerPrefixParityTests {
             "messages": .array(try messages.map { try VMLXJinja.Value(any: $0) }),
             "add_generation_prompt": .boolean(true),
         ]
-        if let tools { renderContext["tools"] = .array(try tools.map { try VMLXJinja.Value(any: $0) }) }
+        if let tools { renderContext["tools"] = .array(try tools.map { try VMLXJinja.Value.chatTemplateToolValue($0) }) }
         for (key, value) in mergedContext ?? [:] { renderContext[key] = try VMLXJinja.Value(any: value) }
         if let thinking = mergedContext?["enable_thinking"] { renderContext["thinking"] = try VMLXJinja.Value(any: thinking) }
         for key in ["bos_token", "eos_token", "unk_token", "pad_token"] {

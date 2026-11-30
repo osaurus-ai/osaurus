@@ -273,29 +273,32 @@ enum GroundingCalibration {
     /// The calibration screens have no element list, so marks and `describe`
     /// address nothing: the only target offered is a point, and nothing names
     /// its coordinate convention.
-    static let toolSpec = Tool(
-        type: "function",
-        function: ToolFunction(
-            name: AgentAction.toolName,
-            description: "Click an element of the screenshot by giving its position as `target.point`.",
-            parameters: .object([
-                "type": .string("object"),
-                "additionalProperties": .bool(false),
-                "properties": .object([
-                    "verb": .object(["type": .string("string"), "enum": .array([.string("click")])]),
-                    "target": .object([
-                        "type": .string("object"),
-                        "additionalProperties": .bool(false),
-                        "properties": .object([
-                            "point": AgentAction.pointSchema(AgentAction.pointDescription(.unstated))
+    static let toolSpec: Tool = {
+        AgentAction.ensureParameterOrderRegistered()
+        return Tool(
+            type: "function",
+            function: ToolFunction(
+                name: AgentAction.toolName,
+                description: "Click an element of the screenshot by giving its position as `target.point`.",
+                parameters: .object([
+                    "type": .string("object"),
+                    "additionalProperties": .bool(false),
+                    "properties": .object([
+                        "verb": .object(["type": .string("string"), "enum": .array([.string("click")])]),
+                        "target": .object([
+                            "type": .string("object"),
+                            "additionalProperties": .bool(false),
+                            "properties": .object([
+                                "point": AgentAction.pointSchema(AgentAction.pointDescription(.unstated))
+                            ]),
+                            "required": .array([.string("point")]),
                         ]),
-                        "required": .array([.string("point")]),
                     ]),
-                ]),
-                "required": .array([.string("verb"), .string("target")]),
-            ])
+                    "required": .array([.string("verb"), .string("target")]),
+                ])
+            )
         )
-    )
+    }()
 
     static let systemPrompt =
         "You operate a computer by calling `agent_action`. You are shown a screenshot of an app window and "

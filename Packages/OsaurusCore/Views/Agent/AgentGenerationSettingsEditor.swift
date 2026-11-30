@@ -100,6 +100,7 @@ struct AgentGenerationSettingsEditor: View {
                 )
                 reasoningControls
                 speculationControls
+                cacheInRAMControls
                 stopSequences
             }
             group("Repetition", subtitle: "Discourage repeated text") {
@@ -185,10 +186,12 @@ struct AgentGenerationSettingsEditor: View {
             let id = modelID
             let local = modelIsLocal
             let snapshot = await Task.detached(priority: .utility) {
+                let effectiveLocal =
+                    local || (id.flatMap { LocalReasoningCapability.localDirectory(forModelId: $0) } != nil)
                 let runtime = await RuntimeConfig.snapshot()
-                let bundle = id.flatMap { local ? LocalGenerationDefaults.defaults(forModelId: $0) : nil } ?? .empty
-                let applicability = AgentGenerationApplicability.resolve(modelID: id, isLocal: local)
-                return (runtime.generation, bundle, applicability)
+                let bundle = id.flatMap { effectiveLocal ? LocalGenerationDefaults.defaults(forModelId: $0) : nil } ?? .empty
+                let applicability = AgentGenerationApplicability.resolve(modelID: id, isLocal: effectiveLocal)
+                return (runtime.generation, bundle, applicability, effectiveLocal)
             }.value
             guard !Task.isCancelled else { return }
             runtimeDefaults = snapshot.0
@@ -197,7 +200,7 @@ struct AgentGenerationSettingsEditor: View {
             defaultsModelID = modelID
             guard let modelID else { return }
             var resolved = await AgentGenerationReasoningChoices.resolve(
-                modelID: modelID, isLocal: modelIsLocal, includeSpeculation: true)
+                modelID: modelID, isLocal: snapshot.3, includeSpeculation: true)
             guard !Task.isCancelled else { return }
             if let catalogCapabilities { resolved.efforts = catalogCapabilities }
             choices = resolved
@@ -235,6 +238,31 @@ struct AgentGenerationSettingsEditor: View {
                     Text("Saved speculation override is unavailable for this model.", bundle: .module)
                         .font(SettingsFont.rowDescription).foregroundColor(theme.status.warning.foreground)
                     SettingsButton(.tertiary, "Use Inherit", size: .compact) { draft.speculation = "inherit" }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var cacheInRAMControls: some View {
+        let isLocalTarget = modelIsLocal || (modelID.flatMap { LocalReasoningCapability.localDirectory(forModelId: $0) } != nil)
+        if isLocalTarget || draft.keepCacheInRAM != "inherit" {
+            rowLabel(
+                "Keep Cache in RAM",
+                "Off uses SSD caching to keep RAM near the model's disk size. On keeps paged KV blocks in unified RAM for this agent."
+            )
+            AssignedBaseSegmentedPicker(
+                selection: $draft.keepCacheInRAM,
+                options: [.init("inherit", "Inherit"), .init("off", "Off (SSD)"), .init("on", "On (RAM)")]
+            )
+            .fixedSize()
+            .accessibilityLabel(Text("Keep Cache in RAM", bundle: .module))
+            .settingsLandingAnchor("agents.generation.keepCacheInRAM")
+            if !isLocalTarget && draft.keepCacheInRAM != "inherit" {
+                HStack {
+                    Text("Saved RAM cache override requires a local model on this host.", bundle: .module)
+                        .font(SettingsFont.rowDescription).foregroundColor(theme.status.warning.foreground)
+                    SettingsButton(.tertiary, "Use Inherit", size: .compact) { draft.keepCacheInRAM = "inherit" }
                 }
             }
         }
