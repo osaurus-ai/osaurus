@@ -550,10 +550,10 @@ internal func sandboxBridgeList(
 
 /// Search a sandbox path for a combined-mode `file_search(..., path:"/workspace/...")`
 /// call. Mirrors the host semantics: `target="content"` escapes the
-/// pattern to a literal (case-insensitive) substring match and honors
-/// `file_pattern` (-> sandbox `include`); `target="files"` is a filename
-/// glob. Normalizes the sandbox `{matches}` payload into a host-style text
-/// envelope.
+/// pattern to a literal (case-insensitive) substring match, retries regex
+/// syntax unescaped when that finds nothing, and honors `file_pattern`
+/// (-> sandbox `include`); `target="files"` is a filename glob. Normalizes
+/// the sandbox `{matches}` payload into a host-style text envelope.
 internal func sandboxBridgeSearch(
     _ bridge: SandboxReadBridge,
     pattern: String,
@@ -582,16 +582,39 @@ internal func sandboxBridgeSearch(
         args["case_insensitive"] = true
         if let include = filePattern { args["include"] = include }
     }
-    let raw = try await SandboxSearchFilesTool(agentName: bridge.agentName, home: bridge.home)
-        .execute(argumentsJSON: encodeBridgeArgs(args))
+    func search(_ args: [String: Any]) async throws -> String {
+        try await SandboxSearchFilesTool(agentName: bridge.agentName, home: bridge.home)
+            .execute(argumentsJSON: encodeBridgeArgs(args))
+    }
+    func matchLines(_ envelope: String) -> String {
+        (ToolEnvelope.successPayload(envelope) as? [String: Any])?["matches"] as? String ?? ""
+    }
+    let raw = try await search(args)
     guard !ToolEnvelope.isError(raw) else { return relabelToolEnvelope(raw, tool: "file_search") }
-    let matches = (ToolEnvelope.successPayload(raw) as? [String: Any])?["matches"] as? String ?? ""
+    var matches = matchLines(raw)
+    // The sandbox request always starts at match 0, so empty means no literal
+    // match anywhere. `rg` prints nothing for a regex it rejects, which keeps
+    // the literal answer.
+    var regexRetried = false
+    if target != "files", matches.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        FileSearchTool.ContentSearchPattern.regexRetry(pattern) != nil
+    {
+        var retryArgs = args
+        retryArgs["pattern"] = pattern
+        let retried = try await search(retryArgs)
+        let retriedMatches = ToolEnvelope.isError(retried) ? "" : matchLines(retried)
+        if !retriedMatches.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            matches = retriedMatches
+            regexRetried = true
+        }
+    }
     let page = pageSandboxMatches(matches, offset: max(offset, 0), maxResults: max(maxResults, 1))
     let text = page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         ? (page.offsetPastEnd
             ? "No matches at offset \(offset): the sandbox search returned \(page.available) match(es) (offsets 0–\(max(page.available - 1, 0))). Re-issue with a smaller `offset`."
             : "No matches found for '\(pattern)'")
-        : page.text
+        : (regexRetried ? "No literal match for '\(pattern)'; showing regular-expression matches.\n" : "")
+            + page.text
     return ToolEnvelope.success(tool: "file_search", text: text, warnings: page.footer.map { [$0] })
 }
 
