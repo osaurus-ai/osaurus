@@ -547,7 +547,9 @@ struct AgentDraftPanel: View {
 
     private func generationSheet(_ draft: AgentDraft) -> some View {
         let modelID = agentManager.effectiveModel(for: draft.agent)
-        let model = pickerItems.first { $0.id == modelID }
+        let model = modelID.flatMap { id in
+            pickerItems.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+        }
         return SettingsSheet(
             icon: "slider.horizontal.3", title: "Generation Overrides",
             width: SettingsSheetWidth.wide, maxBodyHeight: 540,
@@ -885,7 +887,6 @@ struct AgentDraftPanel: View {
         case "web_search_enabled": return L("Web Search")
         case "browser_use_enabled": return L("Browser")
         case "computer_use_enabled": return L("Computer Use")
-        case "applescript_enabled": return L("AppleScript")
         case "memory_enabled": return L("Memory")
         case "search_memory_enabled": return L("Search Memory")
         case "knowledge_enabled": return L("Knowledge")

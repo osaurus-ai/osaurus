@@ -139,7 +139,9 @@ public final class TranscriptionCleanupService {
         let params = GenerationParameters(
             temperature: 0.1,
             maxTokens: max(256, trimmed.count),
-            loadIntent: .background
+            loadIntent: .background,
+            preserveExistingResidencyOwner: true,
+            auxiliaryCacheIntent: true
         )
 
         let start = Date()

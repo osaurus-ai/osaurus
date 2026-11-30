@@ -2309,10 +2309,12 @@ final class ChatSession: ObservableObject {
     var localModelBusyInOtherWindow: Bool {
         // Mode 2 (remote agent run) never touches the local runtime — the
         // host executes the turn — so another window's local stream is not
-        // a conflict, whatever the pinned model string says.
+        // a conflict, whatever the pinned model string says. Two chats targeting
+        // the exact same resident local model share its BatchEngine cleanly.
         !isRemoteAgentTarget && selectedModelIsLocal
             && ChatWindowManager.shared.isOtherWindowStreamingLocalModel(
-                excluding: windowState?.windowId
+                excluding: windowState?.windowId,
+                forModel: selectedModel
             )
     }
 
@@ -7540,7 +7542,6 @@ final class ChatSession: ObservableObject {
     private func freezeInjectedContextOntoLatestUserTurn(
         memorySection: String?,
         screenContext: String?,
-        automationContext: String?,
         sessionState: String? = nil
     ) {
         guard let turn = turns.last(where: { $0.role == .user }) else { return }
@@ -7566,7 +7567,6 @@ final class ChatSession: ObservableObject {
                 injected: SystemPromptComposer.composeInjectedUserPrefix(
                     memorySection: memorySection,
                     screenContext: screenContext,
-                    automationContext: automationContext,
                     timeContext: SystemPromptTemplates.timeContext(now: Date(), timeZone: .current)
                 ),
                 sessionState: sessionState
@@ -7618,6 +7618,13 @@ final class ChatSession: ObservableObject {
         let hasContent = !trimmed.isEmpty || !attachments.isEmpty
         let isRegeneration = !hasContent && !turns.isEmpty
         guard hasContent || isRegeneration else { return }
+        // Never start a send while the stored transcript is still hydrating
+        // off the main thread — doing so would send without prior history and
+        // risk overwriting the stored turns on save.
+        guard !isHydratingTranscript else {
+            restoreTurnsRollbackAfterAbortedRegeneration()
+            return
+        }
         // A turn from anyone but the host: results kept for this chat may
         // continue it again (`HostContinuationInbox.maxChain`).
         if taskIntent != .hostContinuation, let sessionId {
@@ -7984,6 +7991,17 @@ final class ChatSession: ObservableObject {
         let storedTurnModelOptions = storedTurnOptions
 
         currentTask = Task { @MainActor [weak self] in
+            let turnHold: ConversationResidencyHold?
+            if let turnModelId {
+                turnHold = await ModelRuntime.shared.beginTurnResidencyHold(modelName: turnModelId)
+            } else {
+                turnHold = nil
+            }
+            defer {
+                if let turnHold {
+                    Task { await ModelRuntime.shared.releaseConversationResidencyHold(turnHold) }
+                }
+            }
             guard let self else { return }
             guard self.isRunActive(runId) else { return }
             // Freeze prompt-affecting controls only after recovering a saved
@@ -8458,7 +8476,7 @@ final class ChatSession: ObservableObject {
                     budgetTracker.snapshot(context: context)
                     budgetTracker.updateScreenContext(tokens: cachedScreenContextTokens)
 
-                    // Freeze this turn's memory + screen/automation-context prefix into
+                    // Freeze this turn's memory + screen-context prefix into
                     // the turn history BEFORE any messages are rendered: the
                     // injected bytes become part of the turn's permanent
                     // rendering, so turn N+1 replays turn N byte-identically
@@ -8468,15 +8486,6 @@ final class ChatSession: ObservableObject {
                     // history on the next turn, re-prefilling the last
                     // exchange every turn.) Skipped in Mode 2: requests stay
                     // bare and the remote agent applies its own context.
-                    let appleScriptWorkingContext =
-                        !isRemoteAgentTarget
-                        && toolSpecs.contains(where: {
-                            $0.function.name == AppleScriptTool.toolName
-                        })
-                        ? SystemPromptComposer.appleScriptWorkingAppContext(
-                            appName: FrontmostAppTracker.shared.lastNonSelfAppName
-                        )
-                        : nil
                     // An ask button or Discovery card names its target, so the
                     // host makes that call in the first step's place.
                     var routedDispatch: ServiceToolInvocation? =
@@ -8500,7 +8509,6 @@ final class ChatSession: ObservableObject {
                         freezeInjectedContextOntoLatestUserTurn(
                             memorySection: context.memorySection,
                             screenContext: screenContextEnabled ? frozenScreenContext : nil,
-                            automationContext: appleScriptWorkingContext,
                             sessionState: orchestratorStateBlock
                         )
                     }
@@ -9540,13 +9548,6 @@ final class ChatSession: ObservableObject {
                             let currentInjectedTokens: Int = currentInjectedPrefix.map {
                                 ContextBudgetManager.estimateTokens(for: $0)
                             } ?? 0
-                            // The dedicated AppleScript app-name hint is part of
-                            // the conversation, not the opt-in Screen Context
-                            // budget row. Add its tokens back after excluding
-                            // the memory/screen prefix from Conversation.
-                            let automationContextTokens: Int = appleScriptWorkingContext.map {
-                                ContextBudgetManager.estimateTokens(for: $0)
-                            } ?? 0
                             // The LLM compaction summary message rides inside
                             // `msgs` but has its own budget row (set above), so
                             // exclude it from the Conversation total.
@@ -9557,7 +9558,7 @@ final class ChatSession: ObservableObject {
                             for message in msgs where message.role != "system" {
                                 rawConvTokens += ContextBudgetManager.estimateTokens(for: message.content)
                             }
-                            let excludedInjected: Int = max(0, currentInjectedTokens - automationContextTokens)
+                            let excludedInjected: Int = currentInjectedTokens
                             let convTokens: Int = rawConvTokens - excludedInjected - summaryMessageTokens
                             self.budgetTracker.updateConversation(
                                 tokens: max(0, convTokens),
@@ -10458,10 +10459,16 @@ final class ChatSession: ObservableObject {
                 turnModelId
             ) { [self] () async -> Void in
             await ChatExecutionContext.$currentEnableThinking.withValue(
-                turnGenerationControls.enableThinking
+                turnGenerationControls.effectiveEnableThinking
             ) { [self] () async -> Void in
             await ChatExecutionContext.$currentReasoningEffort.withValue(
                 turnGenerationControls.reasoningEffort
+            ) { [self] () async -> Void in
+            await ChatExecutionContext.$currentSpeculativeDecoding.withValue(
+                turnGenerationControls.agentSettings?.speculativeDecoding
+            ) { [self] () async -> Void in
+            await ChatExecutionContext.$currentKeepCacheInRAM.withValue(
+                turnGenerationControls.agentSettings?.keepCacheInRAM
             ) { [self] () async -> Void in
             // Same flag `turnToMessage` uses to encode tool-turn images, so
             // `file_read` never stages an image the request would drop.
@@ -10470,6 +10477,8 @@ final class ChatSession: ObservableObject {
             ) { [self] () async -> Void in
                 await runTurn()
             }  // ChatExecutionContext.$toolResultImagesEnabled.withValue
+            }  // ChatExecutionContext.$currentKeepCacheInRAM.withValue
+            }  // ChatExecutionContext.$currentSpeculativeDecoding.withValue
             }  // ChatExecutionContext.$currentReasoningEffort.withValue
             }  // ChatExecutionContext.$currentEnableThinking.withValue
             }  // ChatExecutionContext.$currentModelName.withValue
@@ -10753,14 +10762,22 @@ struct ChatView: View {
     /// the original "wait for that reply" wording is accurate.
     private var blockingDetachedTaskId: UUID? {
         BackgroundTaskManager.shared.detachedTaskStreamingLocalModel(
-            excludingSession: session)
+            excludingSession: session,
+            forModel: session.selectedModel)
     }
 
     /// The sibling TAB in this window whose local-model run holds the slot,
     /// if that is the blocker. Tabs share the single inference slot exactly
     /// like windows do, but the fix is one click away: jump to that tab.
     private var blockingSiblingTab: ChatTab? {
-        windowState.tabs.first { $0.session !== session && $0.session.isStreamingLocalModel }
+        windowState.tabs.first {
+            $0.session !== session
+                && $0.session.isStreamingLocalModel
+                && ChatWindowManager.localModelConflicts(
+                    streamingModel: $0.session.selectedModel,
+                    requestedModel: session.selectedModel
+                )
+        }
     }
 
     /// Telling someone to "wait for that reply to finish" is only true while a
@@ -10949,10 +10966,14 @@ struct ChatView: View {
         isRemoteAgentChrome ? nil : observedSession.lockedModelUnavailable
     }
 
-    /// Typing stays open but nothing sends: another device is replying, or
-    /// the agent's locked model is unavailable. Explained above the card.
+    /// Typing stays open but nothing sends: the stored transcript is still
+    /// hydrating off-main, another device is replying, or the agent's locked
+    /// model is unavailable. Explained above the card.
     private var composerSendBlocked: Bool {
-        observedSession.remoteReply != nil || observedSession.isWaitingOnHost || lockedModelUnavailable != nil
+        observedSession.isHydratingTranscript
+            || observedSession.remoteReply != nil
+            || observedSession.isWaitingOnHost
+            || lockedModelUnavailable != nil
     }
 
     /// Workspace name for the composer's "Workspace pool" spend chip when the
@@ -12707,9 +12728,14 @@ struct ChatView: View {
             // matches every other app dialog. Value-captured scope (no
             // windowState retain); last-write-wins across windows, same
             // pragmatic behavior as other global presenters.
-            let downloadScope = ThemedAlertScope.chat(windowState.windowId)
-            await PIIModelDownloadGate.shared.registerPresenter {
-                await PIIModelDownloadAlertFlow.run(scope: downloadScope)
+            // Skip under unit tests so mounting a live ChatView in one test
+            // never intercepts parallel headless `detect_pii` tests with an
+            // interactive download modal that nobody can click.
+            if !RuntimeEnvironment.isUnderTests {
+                let downloadScope = ThemedAlertScope.chat(windowState.windowId)
+                await PIIModelDownloadGate.shared.registerPresenter {
+                    await PIIModelDownloadAlertFlow.run(scope: downloadScope)
+                }
             }
         }
         .onDisappear {

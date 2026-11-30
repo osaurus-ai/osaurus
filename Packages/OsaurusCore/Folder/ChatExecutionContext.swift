@@ -197,7 +197,7 @@ public enum ChatExecutionContext {
     @TaskLocal public static var toolResultImagesEnabled: Bool = false
 
     /// Explicit Thinking choice frozen for the logical parent turn. Nested
-    /// Computer Use, AppleScript, Browser Use, and spawn loops reconstruct their
+    /// Computer Use, Browser Use, and spawn loops reconstruct their
     /// own requests, so they read this value through `SubagentScope` instead of
     /// falling back to a different bundle default midway through one user turn.
     /// `nil` means the user made no explicit choice and the target bundle keeps
@@ -206,6 +206,13 @@ public enum ChatExecutionContext {
 
     /// Explicit effort frozen alongside the toggle; nil keeps bundle defaults.
     @TaskLocal public static var currentReasoningEffort: String?
+
+    /// Explicit speculative-decoding choice (adaptive MTP/DFlash/DSpark/DFly2 on or off)
+    /// frozen for the parent turn; nil keeps bundle/server defaults.
+    @TaskLocal public static var currentSpeculativeDecoding: Bool?
+
+    /// Explicit keep-cache-in-RAM preference frozen for the parent turn; nil keeps server defaults.
+    @TaskLocal public static var currentKeepCacheInRAM: Bool?
 
     /// Exact user text that owns the scope of the current logical turn. A
     /// parent model may choose and parameterize a tool, but it may not silently

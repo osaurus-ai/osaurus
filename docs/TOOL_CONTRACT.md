@@ -438,10 +438,19 @@ constrain output:
    [`ToolWirePropertyOrder`](../Packages/OsaurusCore/Tools/ToolWirePropertyOrder.swift)
    rewrites the encoded body just before send so those tools'
    `properties` (top level and nested `items`/branches) follow the
-   authored order while everything else stays sorted. The rewrite is
-   deterministic, so the cache contract still holds. Put the key the
-   model writes first, first: `path`, then `old_string`, then
-   `new_string`.
+   authored order while everything else stays sorted. Local chat
+   templates follow the same contract: `Tool.toTokenizerToolSpec()`
+   attaches the tool's declared order as `_vmlx_tool_property_order`,
+   which vMLX's Jinja bridge strips and applies to `properties` before
+   `tojson` (leaving the outer envelope sorted and tools with no
+   declared order alphabetical). On `mlx-community/Holo-3.1-4B-4bit`
+   (30 samples per arm, bundle sampling defaults), alphabetized keys
+   (`target` before `verb`) produced valid `agent_action` calls in
+   5/30 (16.7%, 21/30 bare array), whereas declared `properties` order
+   (`verb` before `target`) produced 29/30 (96.7%, 0/30 bare array).
+   The rewrite is deterministic, so the cache contract still holds. Put
+   the key the model writes first, first: `path`, then `old_string`,
+   then `new_string`; for `agent_action`, `verb`, then `target`.
 2. **Do not enumerate per-variant keys on a polymorphic array item.**
    `file_edit.operations.items` is a free-form object whose keys are
    documented in the `operations` description. With `properties`

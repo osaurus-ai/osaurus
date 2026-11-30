@@ -366,7 +366,12 @@ private extension View {
     func claimsEnclosingTap() -> some View { onTapGesture {} }
 }
 
-struct AssignedActionMenuInput: NSViewRepresentable {
+/// Renders the trigger graphic directly in SwiftUI and overlays a plain AppKit
+/// `InputView` for native mouse/keyboard/accessibility menu presentation.
+/// Keeping the graphic in the parent SwiftUI tree avoids mounting a nested
+/// `NSHostingView` per sidebar row and prevents the layout/constraint feedback
+/// loop (`APPLE-MACOS-1ZM`) when `ChatPanel` updates frames or switches tabs.
+struct AssignedActionMenuInput: View {
     let graphic: (AssignedMenuButtonInteraction) -> AnyView
     let content: AnyView?
     let nativeMenu: NSMenu?
@@ -375,58 +380,97 @@ struct AssignedActionMenuInput: NSViewRepresentable {
     let parentDismiss: (@MainActor @Sendable () -> Void)?
     let onFocusChange: (Bool) -> Void
     var activationRequest: UUID? = nil
-    @Environment(\.self) private var environment
-    func makeNSView(context: Context) -> InputView {
-        let view = InputView()
-        view.setAccessibilityElement(true); view.setAccessibilityRole(.popUpButton)
-        return view
+
+    @State private var interaction = AssignedMenuButtonInteraction(hovered: false, pressed: false, focused: false)
+
+    var body: some View {
+        graphic(interaction)
+            .overlay {
+                OverlayRepresentable(
+                    content: content,
+                    nativeMenu: nativeMenu,
+                    enabled: enabled,
+                    accessibilityLabel: accessibilityLabel,
+                    parentDismiss: parentDismiss,
+                    onFocusChange: onFocusChange,
+                    onInteractionChange: { next in
+                        if interaction != next {
+                            interaction = next
+                        }
+                    },
+                    activationRequest: activationRequest
+                )
+            }
     }
-    func updateNSView(_ view: InputView, context: Context) {
-        view.enabled = enabled; view.onFocusChange = onFocusChange; view.parentDismiss = parentDismiss
-        view.menuAppearance = environment.assignedMenuAppearance
-        let environment = environment
-        view.graphic = { state in AnyView(graphic(state).environment(\.self, environment)) }
-        if let content {
-            view.menuRoot = { AnyView(content.environment(\.self, environment)) }
-        } else {
-            view.menuRoot = nil
+
+    private struct OverlayRepresentable: NSViewRepresentable {
+        let content: AnyView?
+        let nativeMenu: NSMenu?
+        let enabled: Bool
+        let accessibilityLabel: String
+        let parentDismiss: (@MainActor @Sendable () -> Void)?
+        let onFocusChange: (Bool) -> Void
+        let onInteractionChange: (AssignedMenuButtonInteraction) -> Void
+        var activationRequest: UUID? = nil
+        @Environment(\.self) private var environment
+
+        func makeNSView(context: Context) -> InputView {
+            let view = InputView()
+            view.setAccessibilityElement(true)
+            view.setAccessibilityRole(.popUpButton)
+            return view
         }
-        view.nativeMenu = nativeMenu
-        view.makeMenuContent = { [weak view] menu in
-            AnyView(AssignedMenuSurface(content: AssignedNativeMenuItems(menu: menu, dismiss: { view?.dismissAll() }))
-                // A new panel must own its focus environment. Copy only the
-                // content values it needs, as the native Picker adapter does.
-                .environment(\.theme, environment.theme)
-                .environment(\.locale, environment.locale)
-                .environment(\.layoutDirection, environment.layoutDirection)
-                .environment(\.assignedMenuAppearance, environment.assignedMenuAppearance))
+
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: InputView, context: Context) -> CGSize? {
+            proposal.replacingUnspecifiedDimensions(by: .zero)
         }
-        view.setAccessibilityLabel(accessibilityLabel); view.setAccessibilityEnabled(enabled)
-        // An open menu keeps the content it opened with: re-showing it from
-        // here rebuilt the panel on every parent render, and opening the
-        // panel itself re-renders the parent (key window change).
-        view.renderGraphic()
-        if !enabled { view.cancelPresentation() }
-        if let activationRequest, view.lastActivationRequest != activationRequest {
-            view.lastActivationRequest = activationRequest
-            DispatchQueue.main.async { [weak view] in view?.activateFromKeyboard() }
+
+        func updateNSView(_ view: InputView, context: Context) {
+            view.enabled = enabled
+            view.onFocusChange = onFocusChange
+            view.onInteractionChange = onInteractionChange
+            view.parentDismiss = parentDismiss
+            view.menuAppearance = environment.assignedMenuAppearance
+            let environment = environment
+            if let content {
+                view.menuRoot = { AnyView(content.environment(\.self, environment)) }
+            } else {
+                view.menuRoot = nil
+            }
+            view.nativeMenu = nativeMenu
+            view.makeMenuContent = { [weak view] menu in
+                AnyView(AssignedMenuSurface(content: AssignedNativeMenuItems(menu: menu, dismiss: { view?.dismissAll() }))
+                    // A new panel must own its focus environment. Copy only the
+                    // content values it needs, as the native Picker adapter does.
+                    .environment(\.theme, environment.theme)
+                    .environment(\.locale, environment.locale)
+                    .environment(\.layoutDirection, environment.layoutDirection)
+                    .environment(\.assignedMenuAppearance, environment.assignedMenuAppearance))
+            }
+            view.setAccessibilityLabel(accessibilityLabel)
+            view.setAccessibilityEnabled(enabled)
+            // An open menu keeps the content it opened with: re-showing it from
+            // here rebuilt the panel on every parent render, and opening the
+            // panel itself re-renders the parent (key window change).
+            if !enabled && (view.presenter.isPresented || view.isPressed) {
+                view.cancelPresentation()
+            }
+            if let activationRequest, view.lastActivationRequest != activationRequest {
+                view.lastActivationRequest = activationRequest
+                DispatchQueue.main.async { [weak view] in view?.activateFromKeyboard() }
+            }
+        }
+
+        static func dismantleNSView(_ view: InputView, coordinator: ()) {
+            view.cancelPresentation()
         }
     }
-    static func dismantleNSView(_ view: InputView, coordinator: ()) { view.cancelPresentation() }
-    /// The trigger's hosting view, reporting size changes to its container.
-    final class GraphicHostingView: NSHostingView<AnyView> {
-        weak var owner: NSView?
-        override func invalidateIntrinsicContentSize() {
-            super.invalidateIntrinsicContentSize()
-            owner?.invalidateIntrinsicContentSize()
-        }
-    }
-    /// A plain container around the trigger's hosting view, as the Picker
-    /// adapter uses: swapping a hosting view's root from inside its own
-    /// parent's update re-dirties the window's constraint pass.
+
+    /// Plain AppKit input overlay (no nested `NSHostingView`, no Auto Layout
+    /// intrinsic-size invalidation) handling pointer, keyboard, and
+    /// accessibility activation for the trigger rendered by SwiftUI underneath.
     final class InputView: NSView {
         let presenter = AssignedMenuPanelPresenter()
-        private let host = GraphicHostingView(rootView: AnyView(EmptyView()))
         var nativeMenu: NSMenu?
         /// Built into a new `NSHostingMenu` only when the menu opens: triggers
         /// update with every parent render.
@@ -435,39 +479,23 @@ struct AssignedActionMenuInput: NSViewRepresentable {
         private(set) var openMenu: NSMenu?
         var menuAppearance = AssignedMenuAppearance.chatContext
         var makeMenuContent: ((NSMenu) -> AnyView)?
-        var graphic: ((AssignedMenuButtonInteraction) -> AnyView)?
         var parentDismiss: (@MainActor @Sendable () -> Void)?
         var onFocusChange: ((Bool) -> Void)?
+        var onInteractionChange: ((AssignedMenuButtonInteraction) -> Void)?
         var enabled = true
         var lastActivationRequest: UUID?
         private var hovered = false
-        private var pressed = false
+        private(set) var isPressed = false
         private var hasFocus = false
-        private var renderedState: AssignedMenuButtonInteraction?
+        private var reportedInteraction = AssignedMenuButtonInteraction(hovered: false, pressed: false, focused: false)
         private var reportedFocus: Bool?
         private var openedUsingKeyboard = false
         private var tracking: NSTrackingArea?
+
         init() {
             super.init(frame: .zero)
-            host.sizingOptions = [.intrinsicContentSize]
-            // A trigger that touches a transparent titlebar (page headers)
-            // would otherwise inset its own content by the overlap and sit
-            // lower than the SwiftUI buttons beside it.
-            host.safeAreaRegions = []
-            host.owner = self
-            host.frame = bounds
-            host.autoresizingMask = [.width, .height]
-            host.setAccessibilityElement(false)
-            addSubview(host)
-            for orientation in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
-                setContentHuggingPriority(host.contentHuggingPriority(for: orientation), for: orientation)
-                setContentCompressionResistancePriority(host.contentCompressionResistancePriority(for: orientation), for: orientation)
-            }
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-        override var intrinsicContentSize: NSSize { host.intrinsicContentSize }
-        override var firstBaselineOffsetFromTop: CGFloat { host.firstBaselineOffsetFromTop }
-        override var lastBaselineOffsetFromBottom: CGFloat { host.lastBaselineOffsetFromBottom }
         override var acceptsFirstResponder: Bool { enabled }
         override func accessibilityChildren() -> [Any]? { [] }
         override func hitTest(_ point: NSPoint) -> NSView? {
@@ -477,23 +505,22 @@ struct AssignedActionMenuInput: NSViewRepresentable {
             super.updateTrackingAreas()
             if let tracking { removeTrackingArea(tracking) }
             let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-            tracking = area; addTrackingArea(area)
+            tracking = area
+            addTrackingArea(area)
         }
         private var interaction: AssignedMenuButtonInteraction {
-            AssignedMenuButtonInteraction(hovered: hovered, pressed: pressed, focused: hasFocus)
+            AssignedMenuButtonInteraction(hovered: hovered, pressed: isPressed, focused: hasFocus)
         }
-        /// Called with each new `graphic` from the parent's update.
-        func renderGraphic() {
-            guard let graphic else { return }
-            let state = interaction
-            renderedState = state
-            host.rootView = graphic(state)
-        }
-        /// Interaction changes re-render only when the state actually moved.
+        /// Interaction changes notify SwiftUI asynchronously and only when the
+        /// state actually moved.
         private func reportInteraction() {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
-                if self.renderedState != self.interaction { self.renderGraphic() }
+                let current = self.interaction
+                if self.reportedInteraction != current {
+                    self.reportedInteraction = current
+                    self.onInteractionChange?(current)
+                }
                 if self.reportedFocus != self.hasFocus {
                     self.reportedFocus = self.hasFocus
                     self.onFocusChange?(self.hasFocus)
@@ -519,7 +546,7 @@ struct AssignedActionMenuInput: NSViewRepresentable {
             // A pointer click should not leave a keyboard-focus ring on the
             // trigger. Keep the app's existing responder for pointer opening.
             if usingKeyboard { window?.makeFirstResponder(self) }
-            pressed = true; reportInteraction(); showMenu()
+            isPressed = true; reportInteraction(); showMenu()
         }
         func activateFromKeyboard() { open() }
         func showMenu() {
@@ -530,7 +557,7 @@ struct AssignedActionMenuInput: NSViewRepresentable {
             guard let content = makeMenuContent?(menu) else { return }
             presenter.show(content, from: self, constrainToWindow: menuAppearance == .chatContext, besideAnchor: parentDismiss != nil, restoresAnchorFocus: openedUsingKeyboard) { [weak self] in
                 guard let self else { return }
-                self.pressed = false
+                self.isPressed = false
                 // A separate popup can consume the trigger's mouse-exit event.
                 // Recompute actual hover when it closes instead of latching it.
                 if let window = self.window {
@@ -542,9 +569,12 @@ struct AssignedActionMenuInput: NSViewRepresentable {
         }
         func dismissAll() { presenter.close(restoreFocus: true); parentDismiss?() }
         func cancelPresentation() {
+            let wasActive = presenter.isPresented || isPressed
             presenter.close(notify: false)
-            pressed = false
-            renderGraphic()
+            isPressed = false
+            if wasActive {
+                reportInteraction()
+            }
         }
     }
 }

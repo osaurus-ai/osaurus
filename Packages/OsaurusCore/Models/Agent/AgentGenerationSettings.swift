@@ -16,6 +16,8 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
     public var templateKwargs: [String: JSONValue]?
     /// Host-only preference: nil inherits Server; false uses AR; true requests adaptive drafting.
     public var speculativeDecoding: Bool?
+    /// Host-only preference: nil inherits Server; false keeps KV cache on SSD; true keeps KV cache in RAM.
+    public var keepCacheInRAM: Bool?
     /// Per-agent context window cap, in tokens. Nil inherits the global
     /// Context Window Cap and the model's own window. Applied as
     /// `min(this, global cap, model window)`, so it can only lower the window.
@@ -27,6 +29,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         presencePenalty: Float? = nil, seed: Int? = nil, stop: [String]? = nil,
         enableThinking: Bool? = nil, reasoningEffort: String? = nil,
         templateKwargs: [String: JSONValue]? = nil, speculativeDecoding: Bool? = nil,
+        keepCacheInRAM: Bool? = nil,
         contextLengthCap: Int? = nil
     ) {
         self.topP = topP
@@ -41,6 +44,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         self.reasoningEffort = reasoningEffort
         self.templateKwargs = templateKwargs
         self.speculativeDecoding = speculativeDecoding
+        self.keepCacheInRAM = keepCacheInRAM
         self.contextLengthCap = contextLengthCap
     }
 
@@ -56,6 +60,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         case reasoningEffort = "reasoning_effort"
         case templateKwargs = "template_kwargs"
         case speculativeDecoding = "speculative_decoding"
+        case keepCacheInRAM = "keep_cache_in_ram"
         case contextLengthCap = "context_length_cap"
     }
 
@@ -70,7 +75,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         topP == nil && topK == nil && minP == nil && repetitionPenalty == nil
             && frequencyPenalty == nil && presencePenalty == nil && seed == nil
             && stop == nil && enableThinking == nil && reasoningEffort == nil
-            && templateKwargs == nil && speculativeDecoding == nil
+            && templateKwargs == nil && speculativeDecoding == nil && keepCacheInRAM == nil
             && contextLengthCap == nil
     }
 

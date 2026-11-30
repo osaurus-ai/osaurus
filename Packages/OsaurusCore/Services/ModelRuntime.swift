@@ -329,17 +329,22 @@ public actor ModelRuntime {
         let isBlocked: Bool
         let measuredFamilyAutoDepth: Int?
         var bundledDFlash2 = false
+        /// Dedicated `dflash2/` directory (distinct from `dspark/`), prioritized over inline/bundled DSpark.
+        var bundledDedicatedDFlash2 = false
         var selectedDFlash2 = false
         /// A `uno/` self-speculation adapter in the bundle that fits it (validated by the engine).
         var bundledUno = false
-        /// DeepSeek V4.1 stores its separate speculative head in `dspark/`.
+        /// DeepSeek V4.1 / ERNIE 5.5 / MiniMax-M3.1 / Inkling store their speculative head in `dspark/` or inline.
         var bundledDSpark = false
-        var hasCompatibleDrafter: Bool { bundledDFlash2 || selectedDFlash2 || bundledUno || bundledDSpark }
+        var hasCompatibleDrafter: Bool {
+            bundledDedicatedDFlash2 || bundledDFlash2 || selectedDFlash2 || bundledUno || bundledDSpark
+        }
         var speculationAvailable: Bool { hasCompatibleDrafter || (bundleHasMTP && isTargetMTPFamily) }
         var speculationBlocked: Bool { !hasCompatibleDrafter && isBlocked }
         var familyDefaultOn: Bool { hasCompatibleDrafter || (bundleHasMTP && measuredFamilyAutoDepth != nil && !isBlocked) }
         var speculationCapabilityDescription: String {
             if selectedDFlash2 { return "Compatible selected DFlash 2 drafter detected" }
+            if bundledDedicatedDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }
             if bundledDSpark { return "Bundled DSpark drafter detected" }
             if bundledUno { return "Bundled Uno self-speculation adapter detected" }
             if bundledDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }
@@ -378,7 +383,9 @@ public actor ModelRuntime {
         guard let status = try? MTPBundleInspector.inspect(modelDirectory: directory)
         else { return nil }
         let config = try? Data(contentsOf: directory.appendingPathComponent("config.json"))
-        let bundledDFlash2 = VMLXServerRuntimeSettings().bundledDFlash2Drafter(
+        let bundledDedicatedDFlash2 = VMLXServerRuntimeSettings().bundledDedicatedDFlash2Drafter(
+            configData: config, bundleDirectory: directory) != nil
+        let bundledDFlash2 = bundledDedicatedDFlash2 || VMLXServerRuntimeSettings().bundledDFlash2Drafter(
             configData: config, bundleDirectory: directory) != nil
         let bundledUno = VMLXServerRuntimeSettings().bundledUnoAdapter(
             configData: config, bundleDirectory: directory) != nil
@@ -401,6 +408,7 @@ public actor ModelRuntime {
                 || status.nativeMTPTuning?.manualBlocked == true,
             measuredFamilyAutoDepth: status.measuredFamilyAutoDepth,
             bundledDFlash2: bundledDFlash2,
+            bundledDedicatedDFlash2: bundledDedicatedDFlash2,
             selectedDFlash2: selectedDFlash2,
             bundledUno: bundledUno,
             bundledDSpark: bundledDSpark,
@@ -1223,6 +1231,24 @@ public actor ModelRuntime {
         guard let hold = ConversationResidencyHoldContext.current,
             conversationHolds.register(hold, model: modelName)
         else { return nil }
+        return hold
+    }
+
+    /// Holds a chat turn's local model from the turn's first line. The loop's own hold covers a model only from its
+    /// first generation, and the work before that (reasoning capture, folder restore, prompt and context assembly)
+    /// can outlast the idle timer the previous turn started: the timer then unloaded the model under the new turn,
+    /// which paid a reload and a full re-prefill. Registering the hold re-resolves the idle policy to `.never`, which
+    /// drops that pending timer; an unload already committed is left to finish. Returns nil for a model that is
+    /// neither resident nor installed locally. Release with `releaseConversationResidencyHold` on every exit.
+    func beginTurnResidencyHold(modelName: String) async -> ConversationResidencyHold? {
+        guard let name = residentKey(matching: modelName) ?? ModelManager.findInstalledModel(named: modelName)?.name
+        else { return nil }
+        let hold = ConversationResidencyHold()
+        conversationHolds.register(hold, model: name)
+        genLog.info(
+            "conversationHold: turn id=\(String(hold.id.uuidString.prefix(8)), privacy: .public) model=\(name, privacy: .public)"
+        )
+        await scheduleIdleResidency(for: name)
         return hold
     }
 
@@ -3092,8 +3118,7 @@ public actor ModelRuntime {
     }
 
     /// A generation finishing is not the end of a delegated job. Its owned
-    /// model has no chat window, and may be waiting on a tool or an explicit
-    /// AppleScript warm deadline. The handoff's exact-token cleanup, not the
+    /// model has no chat window, and may be waiting on a tool. The handoff's exact-token cleanup, not the
     /// ordinary chat idle timer, releases it. Sharing the resident with a new
     /// request revokes ownership and restores the configured idle policy.
     ///
@@ -4871,6 +4896,7 @@ public actor ModelRuntime {
         alignmentRepairActivity: UUID? = nil,
         alignmentRepairSession: String? = nil,
         mtp: VMLXServerMTPSettings? = nil,
+        keepCacheInRAM: Bool? = nil,
         pinForGeneration: Bool = false
     ) async throws -> SessionHolder {
         let gate = preparationGates[name] ?? MLXBatchAdapter.SoloGenerationGate()
@@ -4896,12 +4922,21 @@ public actor ModelRuntime {
                     try await strictEvict(name)
                 }
             }
+            let desiredPagedKV = keepCacheInRAM ?? ServerRuntimeSettingsStore.snapshot().cache.pagedKV.enabled
+            if let existing = modelCache[name], existing.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+                try await ModelLease.shared.waitForZeroCancellable(name)
+                try Task.checkCancellation()
+                if let resident = modelCache[name], resident.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+                    await Self.installCacheCoordinator(on: resident, keepCacheInRAM: keepCacheInRAM)
+                }
+            }
             while true {
                 let holder = try await loadContainer(
                     id: id, name: name, intent: intent,
                     restoreOwnershipToken: restoreOwnershipToken,
                     alignmentRepairActivity: alignmentRepairActivity,
-                    alignmentRepairSession: alignmentRepairSession, mtp: mtp)
+                    alignmentRepairSession: alignmentRepairSession, mtp: mtp,
+                    keepCacheInRAM: keepCacheInRAM)
                 // A cancelled warmup can already have published this holder. Return it
                 // leased so generation's post-load cancellation cleanup can unload it;
                 // throwing here would orphan the resident graph before that cleanup.
@@ -4929,7 +4964,8 @@ public actor ModelRuntime {
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
         alignmentRepairActivity: UUID? = nil,
         alignmentRepairSession: String? = nil,
-        mtp: VMLXServerMTPSettings? = nil
+        mtp: VMLXServerMTPSettings? = nil,
+        keepCacheInRAM: Bool? = nil
     ) async throws -> SessionHolder {
         try Task.checkCancellation()
         let parentRetention = ParentResidencyRetentionContext.current
@@ -5593,7 +5629,7 @@ public actor ModelRuntime {
             // SSD prefix. Keeping this inside the single shared load task makes
             // "load complete" mean the configured prefix/paged/L2 policy is
             // already attached for every waiter.
-            await Self.installCacheCoordinator(on: holder)
+            await Self.installCacheCoordinator(on: holder, keepCacheInRAM: keepCacheInRAM)
             return holder
         }
 
@@ -5718,12 +5754,12 @@ public actor ModelRuntime {
         // this, the coordinator used the raw cap (nil after the seed change =
         // uncapped) while the UI/displaySummary showed the resolved value, so
         // the two diverged and the slider never reached the coordinator.
+        let resolvedPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+            for: settings,
+            host: MemoryStatus.snapshot()
+        )
         var resolvedSettings = settings
-        resolvedSettings.cache =
-            ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
-                for: settings,
-                host: MemoryStatus.snapshot()
-            ).cache
+        resolvedSettings.cache = resolvedPlan.cache
         let diskCacheDir = Self.cacheDiskDirectoryOverride(for: resolvedSettings.cache)
         if let diskCacheDir {
             OsaurusPaths.ensureExistsSilent(diskCacheDir)
@@ -5796,6 +5832,18 @@ public actor ModelRuntime {
             )
         )
         config.defaultKVMode = effectiveDefaultKVMode
+        if config.residentEntryBytes == 0 {
+            let diskCapBytes =
+                config.enableDiskCache
+                ? DiskCacheCapPolicy.byteLimit(gigabytes: config.diskCacheMaxGB)
+                : nil
+            config.residentEntryBytes = Self.keepCacheInRAMResidentByteBudget(
+                for: resolvedSettings,
+                explicitMemoryLimitMB: settings.cache.prefix.memoryLimitMB,
+                physicalMemoryBytes: resolvedPlan.resolvedPhysicalMemoryBytes,
+                diskCapBytes: diskCapBytes
+            )
+        }
         if diskCacheDir != nil, !diskDirUsable {
             config.enableDiskCache = false
             config.diskCacheDir = nil
@@ -6095,7 +6143,11 @@ public actor ModelRuntime {
         } else if ModelFamilyNames.isZayaFamily(modelName) {
             tags.append("layers=zayaCCA")
             tags.append("prefix=path-dependent-disk")
-        } else if Self.isKnownHybridModel(name: modelName) {
+        } else if Self.isKnownHybridModel(name: modelName)
+            || cacheTopology?.requiresRecurrentSSMCompanionState == true
+        {
+            // The loaded topology catches hybrids whose bundle id names no
+            // known family (fine-tunes such as Holo4 or NorthCUA on qwen3_5).
             tags.append("layers=hybrid-ssm")
         }
 
@@ -6149,11 +6201,78 @@ public actor ModelRuntime {
         }
     }
 
-    /// Installs the cache coordinator on a freshly-loaded holder.
-    private nonisolated static func installCacheCoordinator(on holder: SessionHolder) async {
+    /// Installs (or reconfigures) the cache coordinator on a loaded holder.
+    /// Per-agent `keepCacheInRAM` overrides `cache.pagedKV.enabled` without mutating the shared
+    /// Server store, keeping ordinary default loads off the paged RAM cache.
+    nonisolated static func effectiveCacheSettings(
+        inheriting base: VMLXServerRuntimeSettings,
+        keepCacheInRAM: Bool?
+    ) -> VMLXServerRuntimeSettings {
+        var resolved = base
+        if let keepCacheInRAM {
+            if keepCacheInRAM {
+                resolved.cache.prefix.enabled = true
+            }
+            resolved.cache.pagedKV.enabled = keepCacheInRAM
+        }
+        return resolved
+    }
+
+    /// Resident RAM budget for DiskCache when Keep Cache in RAM is enabled.
+    /// Paged-incompatible topologies (ERNIE 5.5, DSV4, ZAYA) use DiskCache's resident RAM tier
+    /// instead of paged blocks; paged-compatible models keep `residentByteBudget = 0` inside
+    /// `CacheCoordinator` so RAM is never double-allocated.
+    ///
+    /// Honors an explicit user `memoryLimitMB` when provided; otherwise scales from the
+    /// Memory Safety profile's `prefix.memoryPercent` (10% strict / 15% safeAuto & balanced /
+    /// 20% performance of host RAM), bounded by the SSD disk cap when disk caching is active.
+    nonisolated static func keepCacheInRAMResidentByteBudget(
+        for settings: VMLXServerRuntimeSettings,
+        explicitMemoryLimitMB: Int? = nil,
+        physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
+        diskCapBytes: Int? = nil
+    ) -> Int {
+        guard settings.cache.prefix.enabled, settings.cache.pagedKV.enabled else { return 0 }
+        let minimumBytes = 512 * 1_048_576
+        var budgetBytes: Int
+        if let explicitMB = explicitMemoryLimitMB, explicitMB > 0 {
+            budgetBytes = max(minimumBytes, explicitMB * 1_048_576)
+        } else if let pct = settings.cache.prefix.memoryPercent, pct.isFinite, pct > 0 {
+            let clampedPct = min(pct, 50.0)
+            let scaled = UInt64(Double(physicalMemoryBytes) * clampedPct / 100.0)
+            budgetBytes = max(minimumBytes, Int(clamping: scaled))
+        } else {
+            let fallbackMB = max(512, settings.cache.prefix.memoryLimitMB ?? 4096)
+            budgetBytes = fallbackMB * 1_048_576
+        }
+        if let diskCapBytes, diskCapBytes > 0 {
+            budgetBytes = min(budgetBytes, diskCapBytes)
+        }
+        return budgetBytes
+    }
+
+    /// Registers interactive main-chat session IDs so SSD disk-cache eviction
+    /// protects the user's active conversation(s) from displacement by subagents,
+    /// workflows, scheduled jobs, or API traffic.
+    nonisolated static func setProtectedDiskCacheChains(_ chainIds: Set<String>) {
+        CacheCoordinator.setProtectedChains(chainIds)
+    }
+
+    /// Snapshot of currently protected interactive disk-cache chain IDs.
+    nonisolated static var protectedDiskCacheChains: Set<String> {
+        CacheCoordinator.protectedChains
+    }
+
+    private nonisolated static func installCacheCoordinator(
+        on holder: SessionHolder,
+        keepCacheInRAM: Bool? = nil
+    ) async {
         let cacheTopology = await holder.container.cacheTopologySnapshot()
         holder.cacheTopology = cacheTopology
-        let settings = ServerRuntimeSettingsStore.snapshot()
+        let settings = effectiveCacheSettings(
+            inheriting: ServerRuntimeSettingsStore.snapshot(),
+            keepCacheInRAM: keepCacheInRAM
+        )
         let cacheConfig = buildCacheCoordinatorConfig(
             modelName: holder.name,
             weightsFingerprint: holder.weightsFingerprint,
@@ -6165,7 +6284,7 @@ public actor ModelRuntime {
         let topologyTags = cacheTopology.topologyTags.joined(separator: ",")
 
         genLog.info(
-            "installCacheCoordinator: enabled for \(holder.name, privacy: .public) disk=\(cacheConfig.enableDiskCache, privacy: .public) hybrid=\(cacheTopology.requiresSSMCompanionState, privacy: .public) topology=\(topologyTags, privacy: .public) kv_cap=\(cacheConfig.defaultMaxKVSize ?? -1, privacy: .public) long_prompt_mult=\(cacheConfig.longPromptMultiplier, privacy: .public) (slider-resolved from memory-safety plan)"
+            "installCacheCoordinator: enabled for \(holder.name, privacy: .public) paged_ram=\(settings.cache.pagedKV.enabled, privacy: .public) resident_mb=\(cacheConfig.residentEntryBytes / 1_048_576, privacy: .public) disk=\(cacheConfig.enableDiskCache, privacy: .public) hybrid=\(cacheTopology.requiresSSMCompanionState, privacy: .public) topology=\(topologyTags, privacy: .public) kv_cap=\(cacheConfig.defaultMaxKVSize ?? -1, privacy: .public) long_prompt_mult=\(cacheConfig.longPromptMultiplier, privacy: .public) (slider-resolved from memory-safety plan)"
         )
     }
 
@@ -6431,6 +6550,7 @@ public actor ModelRuntime {
                     ? activityID : nil,
                 alignmentRepairSession: parameters.sessionId,
                 mtp: cfg.mtp,
+                keepCacheInRAM: parameters.keepCacheInRAM,
                 pinForGeneration: true
             )
             // Settings may change without reloading weights (Auto ↔ manual

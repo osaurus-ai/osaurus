@@ -27,17 +27,26 @@
 import Foundation
 
 public enum ToolWirePropertyOrder {
+    /// Top-level `ToolSpec` sidecar key consumed by vMLX's Jinja bridge
+    /// (`Value.chatTemplateToolValue`) and stripped before rendering.
+    static let localTemplateSidecarKey = "_vmlx_tool_property_order"
+
     private static let lock = NSLock()
     nonisolated(unsafe) private static var orders: [String: [String]] = [:]
 
     /// Record (or clear, with `nil`) the authored order for a tool name.
     static func register(toolName: String, order: [String]?) {
+        let normalized = (order?.isEmpty == false) ? order : nil
         lock.lock()
-        defer { lock.unlock() }
-        if let order, !order.isEmpty {
-            orders[toolName] = order
+        let previous = orders[toolName]
+        if let normalized {
+            orders[toolName] = normalized
         } else {
             orders.removeValue(forKey: toolName)
+        }
+        lock.unlock()
+        if previous != normalized {
+            ToolCanonicalPayloadCache.shared.removeAll()
         }
     }
 

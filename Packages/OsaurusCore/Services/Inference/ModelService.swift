@@ -70,6 +70,8 @@ struct GenerationParameters: Sendable {
     /// never derived from `maxTokens`.
     var reasoningBudgetTokens: Int? = nil
     let speculativeDecoding: Bool?
+    /// Per-agent host override for the paged in-RAM KV cache tier (`nil` inherits Server settings).
+    let keepCacheInRAM: Bool?
     /// Session identifier for chat/history grouping. Not threaded into the
     /// MLX cache layer — vmlx's `CacheCoordinator` handles prefix reuse
     /// autonomously via content addressing.
@@ -120,8 +122,7 @@ struct GenerationParameters: Sendable {
     /// choice (never accelerated) for paths that don't set it explicitly.
     let requestSource: RequestSource
     /// How the Privacy Filter confirms fresh detections for this request.
-    /// `.autoScrub` is set only by delegated loops (Computer Use,
-    /// AppleScript) so their model steps never wait on a review sheet.
+    /// `.autoScrub` is set only by delegated loops (Computer Use) so their model steps never wait on a review sheet.
     let privacyReviewMode: PrivacyReviewMode
     /// Whether this generation's model load may disturb a model someone else is
     /// using. `.interactive` (the default) keeps today's behaviour: a human is
@@ -187,6 +188,7 @@ struct GenerationParameters: Sendable {
         modelOptions: [String: ModelOptionValue] = [:],
         templateKwargs: [String: JSONValue]? = nil,
         speculativeDecoding: Bool? = nil,
+        keepCacheInRAM: Bool? = nil,
         sessionId: String? = nil,
         activityID: UUID = UUID(),
         activitySource: RequestSource? = nil,
@@ -225,6 +227,7 @@ struct GenerationParameters: Sendable {
         self.modelOptions = modelOptions
         self.templateKwargs = templateKwargs
         self.speculativeDecoding = speculativeDecoding
+        self.keepCacheInRAM = keepCacheInRAM
         self.sessionId = sessionId
         self.activityID = activityID
         self.activitySource = activitySource ?? requestSource
