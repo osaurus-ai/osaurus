@@ -2,12 +2,21 @@
 
 `generate.py` builds seeded, labeled synthetic datasets for classification
 tests and benchmarking: emails, sales leads, bank statements, contracts and
-document images. It needs only the Python standard library. Pillow is needed
-for images.
+document images. The text datasets need only the Python standard library. The
+images and rendered statements need Pillow, so install it first:
+
+```bash
+python3 -m pip install Pillow
+```
 
 ```bash
 python3 scripts/synthetic-data/generate.py --out build/synthetic-data --seed 42 --render-statements
 ```
+
+Without Pillow the script stops with an error before writing anything. Pass
+`--images 0` (and leave out `--render-statements`) to build only the text
+datasets. When it finishes, the script prints the full path of each output
+folder. `build/` is git-ignored, so the files won't show up in git status.
 
 | Dataset | File | Labels |
 | --- | --- | --- |

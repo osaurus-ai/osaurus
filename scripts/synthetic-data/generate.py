@@ -810,6 +810,17 @@ def main(argv=None):
                     help="fraction of labels deliberately flipped (truth kept in true_* fields)")
     a = ap.parse_args(argv)
 
+    # Fail before writing anything if rendering was requested but Pillow is
+    # missing; a silent skip leaves a dataset with no images/ folder.
+    if a.images or a.render_statements:
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            sys.exit(f"error: Pillow is required for --images {a.images}"
+                     f"{' and --render-statements' if a.render_statements else ''}.\n"
+                     f"Install it with:  {sys.executable} -m pip install Pillow\n"
+                     f"or pass --images 0 to build the text datasets only.")
+
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     # Independent sub-seeds so changing one count doesn't reshuffle the others.
@@ -838,17 +849,11 @@ def main(argv=None):
         (out / "contracts/text" / f"{c['id']}.txt").write_text(c["text"])
 
     images = []
-    try:
-        import PIL  # noqa: F401
-        have_pil = True
-    except ImportError:
-        have_pil = False
-        print("Pillow not installed: skipping images/ and statement rendering", file=sys.stderr)
-    if have_pil and a.images:
+    if a.images:
         images = gen_images(sub("images"), a.images, out / "images", a.hard_ratio, a.label_noise,
                             emails, statements, contracts)
         write_jsonl(out / "images/labels.jsonl", images)
-    if have_pil and a.render_statements:
+    if a.render_statements:
         gr = sub("render")
         d = out / "bank_statements/rendered"
         d.mkdir(parents=True, exist_ok=True)
@@ -887,7 +892,12 @@ def main(argv=None):
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2, default=dict))
     print(json.dumps({k: v["count"] for k, v in manifest["datasets"].items()}))
-    print(f"wrote {out}/manifest.json")
+    print(f"wrote {out.resolve()}")
+    if images:
+        print(f"  images:    {(out / 'images').resolve()} ({len(images)} files + labels.jsonl)")
+    if a.render_statements:
+        print(f"  rendered:  {(out / 'bank_statements/rendered').resolve()}")
+    print(f"  manifest:  {(out / 'manifest.json').resolve()}")
 
 
 if __name__ == "__main__":
