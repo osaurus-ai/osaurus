@@ -13851,11 +13851,16 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             guard let comma = value.firstIndex(of: ",") else { return nil }
             return Data(base64Encoded: String(value[value.index(after: comma)...]))
         }
-        if value.hasPrefix("file://"), let url = URL(string: value) {
-            return try? Data(contentsOf: url)
-        }
-        if value.hasPrefix("http://") || value.hasPrefix("https://") {
-            return nil  // remote fetch unsupported for the local image engine
+        if value.hasPrefix("file://")
+            || value.hasPrefix("http://")
+            || value.hasPrefix("https://") {
+            // A caller-supplied image field must never read a local file or
+            // fetch a remote URL. This mirrors decodeImageInputWithMIME, which
+            // rejects these schemes "so an API caller cannot turn Osaurus into
+            // a local file exfiltration proxy"; the local-engine decoder was
+            // missing the same guard, letting a paired inference peer read the
+            // owner's local image files via /images/edits and /images/upscale.
+            return nil
         }
         return Data(base64Encoded: value)
     }
