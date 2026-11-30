@@ -13844,8 +13844,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             .replacingOccurrences(of: "\n", with: " ")
     }
 
-    /// Decode an image input field — a `data:` URI, a `file://` URL, or raw
-    /// base64 — into bytes the service can stage for the engine.
+    /// Decode an image input field — a `data:` URI or raw base64 — into bytes
+    /// the service can stage for the engine.
     static func decodeImageInput(_ value: String) -> Data? {
         if value.hasPrefix("data:") {
             guard let comma = value.firstIndex(of: ",") else { return nil }
@@ -13854,12 +13854,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         if value.hasPrefix("file://")
             || value.hasPrefix("http://")
             || value.hasPrefix("https://") {
-            // A caller-supplied image field must never read a local file or
-            // fetch a remote URL. This mirrors decodeImageInputWithMIME, which
-            // rejects these schemes "so an API caller cannot turn Osaurus into
-            // a local file exfiltration proxy"; the local-engine decoder was
-            // missing the same guard, letting a paired inference peer read the
-            // owner's local image files via /images/edits and /images/upscale.
+            // API callers, including paired peers, must not make Osaurus read
+            // local files or fetch URLs on their behalf.
             return nil
         }
         return Data(base64Encoded: value)

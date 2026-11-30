@@ -2,12 +2,10 @@
 //  ImageInputSchemeRejectionTests.swift
 //  osaurusTests
 //
-//  Security regression: HTTPHandler.decodeImageInput is the local image
-//  engine's input decoder for POST /images/edits and POST /images/upscale.
-//  It must never read a caller-supplied file:// path or fetch an http(s)://
-//  URL — otherwise a paired inference peer (Model Sharing enabled) can
-//  exfiltrate the owner's local image files. This mirrors the guard already
-//  present in decodeImageInputWithMIME. Place under Tests/Networking/.
+//  `HTTPHandler.decodeImageInput` backs POST /images/edits and
+//  POST /images/upscale. It must never read a caller-supplied file:// path
+//  or fetch an http(s):// URL, or a paired inference peer could read the
+//  owner's local image files.
 //
 
 import Foundation
