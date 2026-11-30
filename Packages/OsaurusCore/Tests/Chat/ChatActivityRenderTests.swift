@@ -205,4 +205,36 @@ struct ChatActivityRenderTests {
         }
         #expect(Self.distinctColors(rep) > 8)
     }
+
+    /// The 2s RAM poll must only swap the readout text and keep the themed
+    /// attributes, instead of rebuilding fonts on the main thread each tick.
+    @Test
+    func memoryReadout_keepsStylingAcrossTicks() {
+        let typing = NativeTypingIndicatorView()
+        typing.configure(theme: CustomizableTheme.dark())
+        typing.updateMemoryLabel(usedGB: 3.2, totalGB: 8)
+        guard let label = Self.findLabel(in: typing, containing: "GB") else {
+            Issue.record("memory readout label not found")
+            return
+        }
+        #expect(label.stringValue == "3.2 / 8 GB")
+        let styledFont = label.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect(styledFont != nil)
+
+        typing.updateMemoryLabel(usedGB: 3.2, totalGB: 8)
+        #expect(label.stringValue == "3.2 / 8 GB")
+
+        typing.updateMemoryLabel(usedGB: 4.6, totalGB: 8)
+        #expect(label.stringValue == "4.6 / 8 GB")
+        let tickFont = label.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect(tickFont == styledFont)
+    }
+
+    private static func findLabel(in view: NSView, containing text: String) -> NSTextField? {
+        if let field = view as? NSTextField, field.stringValue.contains(text) { return field }
+        for sub in view.subviews {
+            if let found = findLabel(in: sub, containing: text) { return found }
+        }
+        return nil
+    }
 }

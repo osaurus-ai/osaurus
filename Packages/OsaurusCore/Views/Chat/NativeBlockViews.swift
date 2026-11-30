@@ -25,6 +25,8 @@ final class NativeTypingIndicatorView: NSView {
     private let memoryIcon = NSImageView()
     private let memoryLabel = NSTextField(labelWithString: "")
     private var memoryStack: NSStackView?
+    /// Last readout written to `memoryLabel`; unchanged ticks are skipped.
+    private var lastMemoryText: String?
     /// Inline prefill token counter, the shared `StatusChip`, next to the
     /// RAM indicator. Runtime progress augments the pending dots instead
     /// of replacing them or borrowing another request's loading phase.
@@ -152,8 +154,13 @@ final class NativeTypingIndicatorView: NSView {
     }
 
     private func observeMemory() {
-        memoryPollTimer?.invalidate()
         let monitor = SystemMonitorService.shared
+        // Re-entering a window must not stack a second 2s poll on the main thread.
+        if memoryPollTimer?.isValid == true {
+            updateMemoryLabel(monitor: monitor)
+            return
+        }
+        memoryPollTimer?.invalidate()
         let t = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.updateMemoryLabel(monitor: monitor)
@@ -200,16 +207,42 @@ final class NativeTypingIndicatorView: NSView {
     }
 
     private func updateMemoryLabel(monitor: SystemMonitorService) {
-        guard monitor.totalMemoryGB > 0, phase != .finishing else {
+        guard phase != .finishing else {
             memoryStack?.isHidden = true
             return
         }
-        let used = monitor.usedMemoryGB
-        let total = monitor.totalMemoryGB
-        memoryLabel.stringValue = String(format: "%.1f / %.0f GB", used, total)
+        updateMemoryLabel(usedGB: monitor.usedMemoryGB, totalGB: monitor.totalMemoryGB)
+    }
+
+    /// Runs on every 2s poll tick, so it only swaps the readout text. Fonts,
+    /// colors and catalog styling are resolved in `applyMemoryColors`, which
+    /// runs when the stack is built and when the theme changes. Rebuilding
+    /// them per tick stalled the main thread under memory pressure (e.g.
+    /// during a cold model load), surfacing as an App Hang.
+    func updateMemoryLabel(usedGB used: Double, totalGB total: Double) {
+        guard total > 0, phase != .finishing else {
+            memoryStack?.isHidden = true
+            return
+        }
         ensureMemoryStack()
         memoryStack?.isHidden = false
-        if let theme { applyMemoryColors(theme) }
+        let text = String(format: "%.1f / %.0f GB", used, total)
+        guard text != lastMemoryText else { return }
+        lastMemoryText = text
+        setMemoryText(text)
+    }
+
+    /// Replace the readout text while keeping the attributes already applied
+    /// by `applyMemoryColors` (font, color, kern, paragraph style).
+    private func setMemoryText(_ text: String) {
+        let current = memoryLabel.attributedStringValue
+        if current.length > 0 {
+            let attributes = current.attributes(at: 0, effectiveRange: nil)
+            memoryLabel.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+        } else {
+            memoryLabel.stringValue = text
+            if let theme { applyMemoryColors(theme) }
+        }
     }
 
     private func ensureMemoryStack() {
