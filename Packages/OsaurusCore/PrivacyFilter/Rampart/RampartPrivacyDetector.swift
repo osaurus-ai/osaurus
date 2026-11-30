@@ -71,6 +71,11 @@ actor RampartPrivacyDetector {
             if Task.isCancelled { break }
             let detected = model.detect(String(window.text))
             for span in detected {
+                // Rampart uses an English BERT-uncased WordPiece vocabulary;
+                // non-Latin scripts (such as Chinese) heavily map to `[UNK]`.
+                // Drop spans where half or more tokens were `[UNK]` so Rampart
+                // never hallucinates PII on unreadable CJK characters.
+                guard span.unkFraction < 0.5 else { continue }
                 guard let category = Self.category(for: span.type) else { continue }
                 guard
                     let lo = text.index(
@@ -103,7 +108,12 @@ actor RampartPrivacyDetector {
         in text: String
     ) -> [(category: EntityCategory, range: Range<String.Index>)] {
         spans.filter { span in
-            guard !span.range.isEmpty else { return false }
+            let slice = text[span.range]
+            // Reject empty and single-character spans (`1`, `Y`, `国`, `海`):
+            // a single character is never a valid PII entity, and global
+            // substring substitution would corrupt every occurrence in the
+            // conversation.
+            guard slice.count >= 2 else { return false }
             let first = text[span.range.lowerBound]
             let last = text[text.index(before: span.range.upperBound)]
             if span.range.lowerBound > text.startIndex,

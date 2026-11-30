@@ -378,6 +378,29 @@ struct MetalGateTests {
         }
     }
 
+    @Test func aiguardDetectorIsGateBracketedInSource() throws {
+        let coreRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let detector = try String(
+            contentsOf: coreRoot.appendingPathComponent(
+                "PrivacyFilter/AIguard/AIguardPrivacyDetector.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(detector.contains("try await MetalGate.shared.enterPIIDetection()"))
+        #expect(detector.contains("await MetalGate.shared.exitPIIDetection()"))
+        #expect(detector.contains("let detected = model.detect(String(window.text))"))
+        if let enterIndex = detector.range(of: "let detected = model.detect(String(window.text))"),
+            let exitIndex = detector.range(of: "await MetalGate.shared.exitPIIDetection()\n        return")
+        {
+            #expect(enterIndex.lowerBound < exitIndex.lowerBound)
+        }
+    }
+
     // MARK: - Source contract: gate-holding code never awaits the PII owner
 
     @Test func gateHoldersDoNotInvokePrivacyFilter() throws {
@@ -413,6 +436,10 @@ struct MetalGateTests {
             #expect(
                 !source.contains("RampartModelManager"),
                 "\(name) references RampartModelManager from gate-holding code"
+            )
+            #expect(
+                !source.contains("AIguardModelManager"),
+                "\(name) references AIguardModelManager from gate-holding code"
             )
         }
     }

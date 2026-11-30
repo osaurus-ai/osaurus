@@ -17,12 +17,15 @@ import Foundation
 
 /// Which on-device model backend powers AI detection.
 /// - `openai`: the ~2.8 GB `mlx-community/openai-privacy-filter-bf16` MoE
-///   classifier (highest coverage, large download).
+///   classifier (broad multilingual coverage, large download).
 /// - `rampart`: the ~37 MB `OsaurusAI/rampart-mlx` BERT token classifier
-///   (tiny download, no `date` category, person/address/secret/account focus).
+///   (tiny download, English focus, no `date` category).
+/// - `aiguard`: the ~633 MB `OsaurusAI/aiguard-pii-chinese-mlx-8bit` Qwen3-0.6B
+///   Chinese PII token classifier (21 Chinese PII entity types, Apache 2.0).
 public enum PrivacyAIBackend: String, Codable, Sendable, CaseIterable {
     case openai
     case rampart
+    case aiguard
 
     /// True when this backend's bundle is on disk. Pure filesystem
     /// check (no actor hop) so `resolvedAIBackend` can be called from
@@ -31,6 +34,7 @@ public enum PrivacyAIBackend: String, Codable, Sendable, CaseIterable {
         switch backend {
         case .openai: return PrivacyFilterModelBundle.exists()
         case .rampart: return RampartModelManager.bundleExists()
+        case .aiguard: return AIguardModelManager.bundleExists()
         }
     }
 }

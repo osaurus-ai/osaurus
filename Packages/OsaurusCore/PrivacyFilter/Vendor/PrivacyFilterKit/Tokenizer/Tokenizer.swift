@@ -48,25 +48,57 @@ enum TokenizerError: Error, Equatable {
 }
 
 /// Best-effort offset mapper. swift-transformers does not expose offset mapping directly,
-/// so we reconstruct it by decoding each token and locating it in the source text.
+/// so we reconstruct it by decoding tokens and locating them in the source text.
+/// Multi-byte UTF-8 characters (CJK, emoji) can split across 2–4 byte-level BPE tokens:
+/// decoding a partial token yields U+FFFD, so we buffer incomplete runs until the combined
+/// tokens decode to valid UTF-8, then assign that whole UTF-8 byte span to every contributing
+/// token so `SpanBuilder` always lands on valid character boundaries.
 enum OffsetMapper {
     static func map(text: String, ids: [Int], tokenizer: any Tokenizer) -> [TokenOffset] {
         let utf8 = Array(text.utf8)
-        var offsets: [TokenOffset] = []
+        var offsets = Array(repeating: TokenOffset(utf8Start: 0, utf8End: 0), count: ids.count)
         var cursor = 0
-        for id in ids {
-            let piece = tokenizer.decode(tokens: [id])
+        var pendingIndices: [Int] = []
+        var pendingIds: [Int] = []
+
+        func flushUnmatched() {
+            for idx in pendingIndices {
+                offsets[idx] = TokenOffset(utf8Start: cursor, utf8End: cursor)
+            }
+            pendingIndices.removeAll(keepingCapacity: true)
+            pendingIds.removeAll(keepingCapacity: true)
+        }
+
+        for (index, id) in ids.enumerated() {
+            pendingIndices.append(index)
+            pendingIds.append(id)
+
+            let piece = tokenizer.decode(tokens: pendingIds)
+            // Keep buffering when a split multi-byte UTF-8 sequence still ends in U+FFFD
+            // (and we haven't accumulated more than a 4-byte UTF-8 scalar worth of tokens).
+            if piece.contains("\u{FFFD}") && pendingIds.count < 4 && index + 1 < ids.count {
+                continue
+            }
+
             let pieceBytes = Array(piece.utf8)
             if pieceBytes.isEmpty {
-                offsets.append(TokenOffset(utf8Start: cursor, utf8End: cursor))
+                flushUnmatched()
                 continue
             }
             if let found = locate(needle: pieceBytes, in: utf8, from: cursor) {
-                offsets.append(TokenOffset(utf8Start: found, utf8End: found + pieceBytes.count))
+                let span = TokenOffset(utf8Start: found, utf8End: found + pieceBytes.count)
+                for idx in pendingIndices {
+                    offsets[idx] = span
+                }
                 cursor = found + pieceBytes.count
+                pendingIndices.removeAll(keepingCapacity: true)
+                pendingIds.removeAll(keepingCapacity: true)
             } else {
-                offsets.append(TokenOffset(utf8Start: cursor, utf8End: cursor))
+                flushUnmatched()
             }
+        }
+        if !pendingIndices.isEmpty {
+            flushUnmatched()
         }
         return offsets
     }

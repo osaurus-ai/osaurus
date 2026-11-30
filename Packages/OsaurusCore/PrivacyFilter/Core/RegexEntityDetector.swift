@@ -188,16 +188,27 @@ enum RegexEntityDetector {
         return resolveOverlaps(raw)
     }
 
-    /// Whether a phone match could be a North American number. Only a bare
-    /// run of digits is checked: ten (or eleven after a 1) with nothing
-    /// between them is as often a Unix time (`"unix_seconds":1792391692`
-    /// from a clock tool) or an id, and a real area code or exchange never
-    /// starts with 0 or 1. A number written with spaces, dashes or brackets
-    /// was written as a phone and is not second-guessed ("555-123-4567").
+    /// Whether a phone match could be a real phone number rather than a bare
+    /// Unix time (`"unix_seconds":1792391692`) or opaque numeric ID. Only a
+    /// bare run of digits is checked: a number written with spaces, dashes or
+    /// brackets was written as a phone and is not second-guessed.
+    ///
+    /// Accepts:
+    /// - Bare 11-digit Chinese mainland mobile numbers (`1[3-9]\d{9}`, e.g.
+    ///   `13800138000`, `15910234567`) — never confused with 10-digit Unix
+    ///   timestamps and not constrained by NANP exchange rules.
+    /// - NANP 10-digit / `+1`+10-digit numbers whose area code and exchange
+    ///   both start with `2...9`.
     static func isPlausiblePhone(_ captured: String) -> Bool {
-        let trimmed = captured.hasPrefix("+") ? String(captured.dropFirst()) : captured
+        let hasPlus = captured.hasPrefix("+")
+        let trimmed = hasPlus ? String(captured.dropFirst()) : captured
         guard !trimmed.isEmpty, trimmed.allSatisfy(\.isNumber) else { return true }
         var digits = Array(trimmed)
+        if !hasPlus, digits.count == 11, digits[0] == "1",
+            digits[1] >= "3", digits[1] <= "9"
+        {
+            return true
+        }
         if digits.count == 11, digits.first == "1" { digits.removeFirst() }
         guard digits.count == 10 else { return true }
         return digits[0] >= "2" && digits[3] >= "2"
@@ -322,18 +333,24 @@ extension RegexEntityDetector {
 
         static let all: [Pattern] = [
             // Email — RFC-flavored, deliberately liberal in the local
-            // part since real-world addresses are messy.
+            // part since real-world addresses are messy. Uses ASCII word
+            // boundaries instead of ICU `\b` so CJK-adjacent emails like
+            // `邮箱liming@company.cn。` match cleanly.
             Pattern(
                 category: .email,
-                regex: compileBuiltin(#"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"#),
+                regex: compileBuiltin(
+                    #"(?<![A-Za-z0-9_])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9_])"#
+                ),
                 accepts: { _ in true }
             ),
-            // URL with explicit scheme. Stops at whitespace and the
-            // common right-side closing punctuation so trailing
-            // commas / periods / parentheses don't get sucked in.
+            // URL with explicit scheme. Stops at whitespace and closing /
+            // CJK fullwidth punctuation so trailing commas / periods /
+            // Chinese clauses after a URL don't get swallowed into `[URL_1]`.
             Pattern(
                 category: .url,
-                regex: compileBuiltin(#"\bhttps?://[^\s<>\"\)\],]+"#),
+                regex: compileBuiltin(
+                    #"(?<![A-Za-z0-9_])https?://[^\s<>\"\)\],，。；：！？（）【】《》、]+"#
+                ),
                 accepts: { _ in true }
             ),
             // Credit card — 13-19 digit runs, optionally space/dash
@@ -342,28 +359,20 @@ extension RegexEntityDetector {
             // included) live in `PrivacyRulePresets`, not here.
             Pattern(
                 category: .accountNumber,
-                regex: compileBuiltin(#"\b(?:\d[\s\-]?){12,18}\d\b"#),
+                regex: compileBuiltin(#"(?<![A-Za-z0-9_])(?:\d[\s\-]?){12,18}\d(?![A-Za-z0-9_])"#),
                 accepts: { captured in
                     let digitCount = PrivacyChecksums.digits(captured).count
                     guard (13 ... 19).contains(digitCount) else { return false }
                     return PrivacyChecksums.luhn(captured)
                 }
             ),
-            // Phone (NANP) — anchored to (3-digit area) (3-digit
-            // prefix) (4-digit line) with optional country code and
-            // optional separators. Covers:
-            //   +1 (123) 456-7890
-            //   +1-123-456-7890
-            //   123-456-7890
-            //   123.456.7890
-            //   (123) 456-7890
-            //   123 456 7890
-            //   +11234567890
-            //   1234567890   ← the bare-digit case the model misses
+            // Phone (NANP & bare 11-digit mobile, e.g. Chinese 1[3-9]XXXXXXXXX) —
+            // anchored with ASCII word boundaries so CJK-adjacent numbers like
+            // `手机号13800138000。` match without matching inside ASCII identifiers.
             Pattern(
                 category: .phone,
                 regex: compileBuiltin(
-                    #"(?:\+?\d{1,3}[\-.\s]?)?\(?\b\d{3}\)?[\-.\s]?\d{3}[\-.\s]?\d{4}\b"#
+                    #"(?<![A-Za-z0-9_])(?:\+?\d{1,3}[\-.\s]?)?\(?\d{3}\)?[\-.\s]?\d{3}[\-.\s]?\d{4}(?![A-Za-z0-9_])"#
                 ),
                 accepts: { captured in
                     // 10–12 digits: rejects SSN-shaped 9-digit strings
@@ -379,13 +388,13 @@ extension RegexEntityDetector {
             //   +49 (0)30 901820
             //   0049 30 901820
             //   +91-98765-43210
-            // Requires a `+` not glued to a word (so `C+1234567890`
-            // doesn't fire) or a `00` international prefix, then
-            // 8–15 digits total per ITU E.164.
+            //   +86 138 0013 8000
+            // Requires a `+` not glued to an ASCII word char or a `00`
+            // international prefix, then 8–15 digits total per ITU E.164.
             Pattern(
                 category: .phone,
                 regex: compileBuiltin(
-                    #"(?:(?<!\w)\+|\b00)\d{1,3}[\s.\-]?(?:\(0\)[\s.\-]?)?(?:\d[\s.\-]?){6,13}\d\b"#
+                    #"(?:(?<![A-Za-z0-9_])\+|(?<![A-Za-z0-9_])00)\d{1,3}[\s.\-]?(?:\(0\)[\s.\-]?)?(?:\d[\s.\-]?){6,13}\d(?![A-Za-z0-9_])"#
                 ),
                 accepts: { captured in
                     let digitCount = captured.filter { $0.isNumber }.count
@@ -405,7 +414,7 @@ extension RegexEntityDetector {
             // register as phones.
             Pattern(
                 category: .phone,
-                regex: compileBuiltin(#"\b0(?:[\s.\-]?\d){8,11}\b"#),
+                regex: compileBuiltin(#"(?<![A-Za-z0-9_])0(?:[\s.\-]?\d){8,11}(?![A-Za-z0-9_])"#),
                 accepts: { captured in
                     if captured.hasPrefix("0.") { return false }
                     let digitCount = captured.filter { $0.isNumber }.count

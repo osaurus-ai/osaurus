@@ -16,12 +16,13 @@ import SwiftUI
 final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
     private let downloader = PrivacyFilterModelDownloader.shared
     private let rampart = RampartModelManager.shared
+    private let aiguard = AIguardModelManager.shared
     private var configuration = PrivacyFilterStore.snapshot()
     private var subscriptions: Set<AnyCancellable> = []
     private var didActivate = false
 
-    /// Rampart first (the lightweight default suggestion), then OpenAI.
-    private let backends: [PrivacyAIBackend] = [.rampart, .openai]
+    /// Rampart first (the lightweight default suggestion), then AIguard Chinese PII, then OpenAI.
+    private let backends: [PrivacyAIBackend] = [.rampart, .aiguard, .openai]
 
     init() {
         super.init(kind: .detection)
@@ -36,7 +37,7 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
         guard !didActivate else { return }
         didActivate = true
         downloader.objectWillChange
-            .merge(with: rampart.objectWillChange)
+            .merge(with: rampart.objectWillChange, aiguard.objectWillChange)
             .throttle(for: .milliseconds(200), scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] _ in self?.rebuild() }
             .store(in: &subscriptions)
@@ -54,17 +55,23 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
     private func rebuild() {
         let downloader = downloader
         let rampart = rampart
+        let aiguard = aiguard
         items = mergingNearby(
             backends.map(item(for:)),
-            localIds: {
-                $0.id == PrivacyAIBackend.openai.rawValue
-                    ? [PrivacyFilterModelBundle.version] : [RampartModelManager.version]
+            localIds: { item in
+                switch item.id {
+                case PrivacyAIBackend.openai.rawValue: [PrivacyFilterModelBundle.version]
+                case PrivacyAIBackend.aiguard.rawValue: [AIguardModelManager.version]
+                default: [RampartModelManager.version]
+                }
             },
             repoId: { _ in nil },
             addsUnlisted: false,
             download: { offer, _ in
                 if offer.localId == RampartModelManager.version {
                     rampart.startDownload(fromNearby: offer)
+                } else if offer.localId == AIguardModelManager.version {
+                    aiguard.startDownload(fromNearby: offer)
                 } else {
                     downloader.startDownload(fromNearby: offer)
                 }
@@ -79,6 +86,9 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
         case .rampart:
             if rampart.state == .ready { return true }
             return RampartModelManager.bundleExists()
+        case .aiguard:
+            if aiguard.state == .ready { return true }
+            return AIguardModelManager.bundleExists()
         }
     }
 
@@ -108,6 +118,21 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
             case .ready: return .installed
             case .failed(let message): return .failed(message)
             }
+        case .aiguard:
+            switch aiguard.state {
+            case .idle: return AIguardModelManager.bundleExists() ? .installed : .available
+            case .downloading(let progress): return .inProgress(progress: progress, detail: nil, isPaused: false)
+            case .ready: return .installed
+            case .failed(let message): return .failed(message)
+            }
+        }
+    }
+
+    private func repoId(for backend: PrivacyAIBackend) -> String {
+        switch backend {
+        case .openai: return PrivacyFilterModelDownloader.repoId
+        case .rampart: return RampartModelManager.repoId
+        case .aiguard: return AIguardModelManager.repoId
         }
     }
 
@@ -115,6 +140,7 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
         let meta = Self.meta(backend)
         let status = status(backend)
         let isActive = activeBackend == backend
+        let repo = repoId(for: backend)
 
         var item = LocalModelCatalogItem(
             id: backend.rawValue,
@@ -127,13 +153,11 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
             sizeText: meta.size,
             sizeBytes: meta.bytes,
             status: status,
-            huggingFaceRepo: backend == .openai ? PrivacyFilterModelDownloader.repoId : RampartModelManager.repoId,
+            huggingFaceRepo: repo,
             facts: [
                 .init(label: "Detects", value: meta.detects),
                 .init(label: "Size", value: meta.size),
-                .init(
-                    label: "Repository",
-                    value: backend == .openai ? PrivacyFilterModelDownloader.repoId : RampartModelManager.repoId),
+                .init(label: "Repository", value: repo),
             ],
             searchHaystack: LocalModelCatalogFormat.haystack([meta.name, meta.summary, meta.detects])
         )
@@ -171,6 +195,7 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
         switch backend {
         case .openai: downloader.startDownload()
         case .rampart: rampart.startDownload()
+        case .aiguard: aiguard.startDownload()
         }
     }
 
@@ -178,6 +203,7 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
         switch backend {
         case .openai: downloader.cancel()
         case .rampart: rampart.cancel()
+        case .aiguard: aiguard.cancel()
         }
     }
 
@@ -201,6 +227,7 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
         switch backend {
         case .openai: downloader.remove()
         case .rampart: rampart.remove()
+        case .aiguard: aiguard.remove()
         }
     }
 
@@ -213,6 +240,12 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
                 "Rampart", "~37 MB", 37_000_000,
                 L("Names, addresses, IDs and secrets"),
                 L("Tiny and fast. Catches names, addresses, and IDs/secrets. No date detection.")
+            )
+        case .aiguard:
+            return (
+                "AIguard Chinese PII", "~633 MB", 633_500_000,
+                L("Chinese names, IDs, phones, addresses, cards & tracking"),
+                L("Qwen3-0.6B token classifier tuned for 21 Chinese PII types with minimal over-redaction on Chinese prose.")
             )
         case .openai:
             return (
