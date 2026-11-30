@@ -2620,6 +2620,7 @@ enum AgentToolLoop {
             if !pendingStateNotices.isEmpty {
                 notices.append(contentsOf: pendingStateNotices)
                 pendingStateNotices.removeAll()
+                if stagedBiasNotice != nil { state.biasDelivered() }
                 stagedBiasNotice = nil
             }
             if let n = pendingTodoNotice {

@@ -202,7 +202,8 @@ enum AgentDelegationDispatcher {
         remote: Bool = false,
         workingFolderPath: String? = nil,
         resuming: Bool = false,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        folderReadOnly: Bool = false
     ) -> String {
         if resuming {
             return input + "\n\n" + followUpContract
@@ -211,7 +212,8 @@ enum AgentDelegationDispatcher {
         if remote {
             contract = remoteDeliveryContract
         } else if let folder = workingFolderPath, !folder.isEmpty {
-            contract = workingFolderDeliveryContract(folderPath: folder, workspaceMode: workspaceMode)
+            contract = workingFolderDeliveryContract(
+                folderPath: folder, workspaceMode: workspaceMode, folderReadOnly: folderReadOnly)
         } else {
             contract = deliveryContract
         }
@@ -247,12 +249,14 @@ enum AgentDelegationDispatcher {
     /// REQUESTER should receive as a card. If the folder failed to mount,
     /// `ExecutionContext` already prefixed the prompt with an explicit
     /// folder-unreadable preamble, so this text never asks the child to
-    /// invent a location.
+    /// invent a location. The code-mode contract asks for in-place edits, so
+    /// a read-only folder (whose write tools are removed) gets the standard one.
     static func workingFolderDeliveryContract(
         folderPath: String,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        folderReadOnly: Bool = false
     ) -> String {
-        if workspaceMode == .code {
+        if workspaceMode == .code, !folderReadOnly {
             return requesterFraming
                 + "Your working folder is `\(folderPath)` (code mode). Your file and shell tools "
                 + "operate on it with paths relative to that folder. Create or edit code directly "
@@ -552,6 +556,10 @@ enum AgentDelegationDispatcher {
                 launcherFolder: launcherWorkingFolder
             )
         }
+        let childFolderReadOnly: Bool = await MainActor.run {
+            guard case .local(let agentId) = target else { return false }
+            return ToolRegistry.agentHasReadOnlyWorkingFolder(agentId)
+        }
         if let continueSessionId {
             _ = try await MainActor.run {
                 try validateResumeSession(
@@ -571,7 +579,8 @@ enum AgentDelegationDispatcher {
                 remote: target.isWorkspace,
                 workingFolderPath: childFolder.folder?.path,
                 resuming: continueSessionId != nil,
-                workspaceMode: workspaceMode
+                workspaceMode: workspaceMode,
+                folderReadOnly: childFolderReadOnly
             ),
             target: target,
             title: sessionTitle(for: input),

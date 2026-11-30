@@ -435,11 +435,16 @@ public final class AgentTaskState {
     /// `toolNotFoundRunThreshold` consecutive refusals for the first time;
     /// cleared by every other recorded call. `nextStepBias` surfaces it.
     private var pendingToolNotFoundNotice: String?
-    /// Per-turn runnable-mutation verification reminder, armed at most once
-    /// per `(canonicalPath, diffTruncated)` so repeated edits to the same file
-    /// do not re-inject the same ~70-token reminder on every step.
+    /// Runnable-mutation verification reminders, delivered at most once per
+    /// `(canonicalPath, diffTruncated)` so repeated edits to the same file do
+    /// not re-inject the same ~70-token reminder on every step. Pending ones
+    /// wait in record order; a key is spent only when `biasDelivered()`
+    /// reports its notice reached the model, so a batch of edits or a
+    /// higher-priority notice in the same step cannot drop one.
     private var emittedRunnableMutationKeys: Set<String> = []
-    private var pendingRunnableMutationNotice: String?
+    private var pendingRunnableMutations: [(key: String, notice: String)] = []
+    /// Key of the runnable-mutation notice the last `nextStepBias()` returned.
+    private var offeredRunnableMutationKey: String?
     /// The names this request is authorized to execute, supplied by the
     /// surface (chat binds it to `ToolExecutionScope.authorizedNames` via
     /// `AgentLoopHooks.authorizedToolNames`). Read lazily at notice time so
@@ -490,7 +495,8 @@ public final class AgentTaskState {
         toolNotFoundNoticedTools.removeAll(keepingCapacity: true)
         pendingToolNotFoundNotice = nil
         emittedRunnableMutationKeys.removeAll(keepingCapacity: true)
-        pendingRunnableMutationNotice = nil
+        pendingRunnableMutations.removeAll(keepingCapacity: true)
+        offeredRunnableMutationKey = nil
         successfulEditSnapshots.removeAll(keepingCapacity: true)
     }
 
@@ -678,14 +684,13 @@ public final class AgentTaskState {
         lastResultClass = resultClass
         lastToolName = name
 
-        // Arm the post-mutation verification notice at most once per
-        // `(canonicalPath, diffTruncated)` key so repeated edits to the same
-        // file do not re-inject the same ~70-token reminder on every step.
-        pendingRunnableMutationNotice = nil
+        // Queue the post-mutation verification notice once per
+        // `(canonicalPath, diffTruncated)` key.
         if let mutation = Self.runnableMutationNotice(tool: name, envelope: result),
-            emittedRunnableMutationKeys.insert(mutation.key).inserted
+            !emittedRunnableMutationKeys.contains(mutation.key),
+            !pendingRunnableMutations.contains(where: { $0.key == mutation.key })
         {
-            pendingRunnableMutationNotice = mutation.notice
+            pendingRunnableMutations.append(mutation)
         }
 
         // Every recorded call counts here — reads, writes, and replayed
@@ -1042,6 +1047,24 @@ public final class AgentTaskState {
     /// reactive by nature (an observed failure) and always fires. Returns nil
     /// entirely when `biasEnabled` is false.
     public func nextStepBias() -> String? {
+        guard let bias = selectNextStepBias() else { return nil }
+        // A nil result leaves the previously staged notice in place, so only
+        // a returned bias changes which runnable notice is on offer.
+        offeredRunnableMutationKey = pendingRunnableMutations.first { $0.notice == bias }?.key
+        return bias
+    }
+
+    /// The surface delivered the last `nextStepBias()` notice to the model.
+    /// Spends the runnable-mutation key it carried, if any; the next pending
+    /// one is offered on a later step.
+    public func biasDelivered() {
+        guard let key = offeredRunnableMutationKey else { return }
+        offeredRunnableMutationKey = nil
+        pendingRunnableMutations.removeAll { $0.key == key }
+        emittedRunnableMutationKeys.insert(key)
+    }
+
+    private func selectNextStepBias() -> String? {
         guard biasEnabled, let last = lastResultClass else { return nil }
 
         // Consecutive argument rejections of one tool with varying
@@ -1063,7 +1086,7 @@ public final class AgentTaskState {
             return notice
         }
 
-        if let notice = pendingRunnableMutationNotice {
+        if let notice = pendingRunnableMutations.first?.notice {
             return notice
         }
 

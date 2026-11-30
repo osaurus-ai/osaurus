@@ -295,9 +295,9 @@ struct DelegatedWorkingFolderTests {
                 .appendingPathComponent("Views/Chat/ChatView.swift"),
             encoding: .utf8
         )
-        #expect(source.contains("_ = await self.folderState.contextWaitingForRestore()"))
+        #expect(source.contains("await self.folderState.contextWaitingForRestore(\n                timeout:"))
         #expect(
-            !source.contains("if turnAgentId != Agent.defaultId || turnHarness != nil {\n                _ = await self.folderState.contextWaitingForRestore()"),
+            !source.contains("if turnAgentId != Agent.defaultId || turnHarness != nil {\n                let restoreWait"),
             "Orchestrator chats must await folderState restore before binding turnFolderRoot")
     }
 
@@ -457,6 +457,117 @@ struct DelegatedWorkingFolderTests {
                 reattached.chatSession.delegationWorkspaceMode == .code,
                 "continue: must preserve turn-1 delegationWorkspaceMode so the tool schema prefix stays byte-stable")
         }
+    }
+
+    @Test("a fingerprint flip keeps the session's delegation workspace mode")
+    func fingerprintFlipKeepsDelegationWorkspaceMode() async {
+        let store = SessionToolStateStore()
+        let key = UUID().uuidString
+        await store.setDelegationWorkspaceMode(.code, for: key)
+        await store.setInitial(key, alwaysLoadedNames: [], fingerprint: "host@a+code|auto|agent")
+        let flipped = await store.invalidateIfFingerprintChanged(key, liveFingerprint: "sandbox|auto|agent")
+        #expect(flipped)
+        #expect(await store.delegationWorkspaceMode(for: key) == .code)
+        #expect(await store.get(key)?.initialToolSpecs == nil, "the flip still re-freezes the baseline")
+    }
+
+    @Test("the delegation workspace mode round-trips on the session record and its sync data")
+    func delegationWorkspaceModePersists() throws {
+        var data = ChatSessionData(id: UUID(), title: "Worker", turns: [], source: .delegation)
+        data.delegationWorkspaceMode = .code
+        let decoded = try JSONDecoder().decode(ChatSessionData.self, from: JSONEncoder().encode(data))
+        #expect(decoded.delegationWorkspaceMode == .code)
+        var modeless = data
+        modeless.delegationWorkspaceMode = nil
+        #expect(data.sameListRow(as: data))
+        #expect(!data.sameListRow(as: modeless))
+
+        #expect(SyncConversationMapper.sessionOwnedKeys.contains("delegationWorkspaceMode"))
+        let appData = try SyncConversationMapper.sessionAppData(for: data)
+        let object = try #require(try JSONSerialization.jsonObject(with: appData) as? [String: Any])
+        #expect(object["delegationWorkspaceMode"] as? String == "code")
+
+        var unknown = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(data)) as? [String: Any])
+        unknown["delegationWorkspaceMode"] = "docs"
+        let tolerant = try JSONDecoder().decode(
+            ChatSessionData.self, from: JSONSerialization.data(withJSONObject: unknown))
+        #expect(tolerant.delegationWorkspaceMode == nil, "an unknown mode from a newer client decodes as none")
+    }
+
+    @Test("continue: after a relaunch keeps the persisted turn-1 mode and ignores a different one")
+    func continueKeepsPersistedTurnOneMode() async throws {
+        let dir = try makeFolder("persisted-code-mode")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await withAgents(1) { agents in
+            let agent = agents[0]
+            func persisted(_ mode: DelegationWorkspaceMode?) -> ChatSessionData {
+                var data = ChatSessionData(
+                    id: UUID(), title: "Worker", turns: [ChatTurnData(role: .user, content: "Scaffold")],
+                    agentId: agent.id, source: .delegation)
+                data.delegationWorkspaceMode = mode
+                return data
+            }
+
+            // Relaunch: no in-memory store entry, the record carries `.code`.
+            let coded = persisted(.code)
+            let resumed = ExecutionContext(reattaching: coded, folderPath: dir.path, delegationWorkspaceMode: nil)
+            await resumed.prepare()
+            defer { resumed.chatSession.folderState.clearFolder() }
+            #expect(resumed.chatSession.delegationWorkspaceMode == .code)
+            #expect(await SessionToolStateStore.shared.delegationWorkspaceMode(for: coded.id.uuidString) == .code)
+            #expect(resumed.chatSession.toSessionData().delegationWorkspaceMode == .code)
+
+            // Turn 1 ran without a mode: a `continue:` asking for `.code` keeps it off.
+            let auto = persisted(nil)
+            let switched = ExecutionContext(reattaching: auto, folderPath: dir.path, delegationWorkspaceMode: .code)
+            await switched.prepare()
+            defer { switched.chatSession.folderState.clearFolder() }
+            #expect(switched.chatSession.delegationWorkspaceMode == nil)
+            #expect(await SessionToolStateStore.shared.delegationWorkspaceMode(for: auto.id.uuidString) == nil)
+        }
+    }
+
+    @Test("run_workflow steers a top-level mode for an agent wrapper into input.mode")
+    func runWorkflowSteersTopLevelModeIntoInput() async throws {
+        try await withAgents(1) { agents in
+            let agent = agents[0]
+            let args: [String: Any] = ["workflow": agent.name, "mode": "code", "input": ["task": "Scaffold an app"]]
+            let json = try #require(String(data: JSONSerialization.data(withJSONObject: args), encoding: .utf8))
+            let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+                try await RunWorkflowTool().execute(argumentsJSON: json)
+            }
+            #expect(EnvelopeAssertions.failureKind(result) == "invalid_args")
+            #expect(EnvelopeAssertions.failureField(result) == "input.mode")
+            let message = try #require(EnvelopeAssertions.failureMessage(result))
+            #expect(message.contains("goes inside `input`"))
+            #expect(message.contains("\"mode\": \"code\""))
+        }
+    }
+
+    @Test("a read-only working folder gets the standard contract, not the code-mode one")
+    func readOnlyFolderSkipsCodeModeContract() {
+        let readOnly = AgentDelegationDispatcher.workingFolderDeliveryContract(
+            folderPath: "/tmp/proj", workspaceMode: .code, folderReadOnly: true)
+        #expect(!readOnly.contains("(code mode)"))
+        #expect(readOnly == AgentDelegationDispatcher.workingFolderDeliveryContract(folderPath: "/tmp/proj"))
+
+        let prompt = AgentDelegationDispatcher.delegatedPrompt(
+            input: "Review the parser", workingFolderPath: "/tmp/proj", workspaceMode: .code, folderReadOnly: true)
+        #expect(!prompt.contains("(code mode)"))
+    }
+
+    @Test("the dispatcher reads the target agent's read-only setting for the contract")
+    func dispatcherPassesReadOnlyToContract() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Services/AgentDelegation/AgentDelegationDispatcher.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains("ToolRegistry.agentHasReadOnlyWorkingFolder(agentId)"))
+        #expect(source.contains("folderReadOnly: childFolderReadOnly"))
     }
 
     @Test("a folder-less agent handed the Orchestrator's folder can write there")

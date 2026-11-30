@@ -3348,7 +3348,9 @@ public final class ToolRegistry: ObservableObject {
         where !exposed.contains(name) && !Self.coreWorkspaceToolNames.contains(name) {
             let isDeferredDefaultConfigureWrite =
                 agentId == Agent.defaultId && Self.configureWriteToolNames.contains(name)
-            let isNonLoadableBuiltIn = builtInToolNames.contains(name) && !isDeferredDefaultConfigureWrite
+            let isWorkspaceDeferred = isWorkspaceDeferredLoadable(name, agentId: agentId)
+            let isNonLoadableBuiltIn =
+                builtInToolNames.contains(name) && !isDeferredDefaultConfigureWrite && !isWorkspaceDeferred
             let loadGateAllows =
                 !isNonLoadableBuiltIn
                 && (agentId != Agent.defaultId || Self.configureWriteToolNames.contains(name))
@@ -3529,7 +3531,12 @@ public final class ToolRegistry: ObservableObject {
         }
 
         let onDemandBuiltIn = Self.onDemandBuiltInToolNames.contains(toolName)
-        if !runtimeManaged, !onDemandBuiltIn,
+        // A code-workspace deferred tool missing from this request's schema
+        // is held back on purpose and loads through `capabilities`.
+        let deferredLoadable =
+            selectedPreflightNames.map { !$0.contains(toolName) } == true
+            && isWorkspaceDeferredLoadable(toolName, agentId: ChatExecutionContext.currentAgentId)
+        if !runtimeManaged, !onDemandBuiltIn, !deferredLoadable,
             let selectedPreflightNames,
             !selectedPreflightNames.contains(toolName)
         {
@@ -3540,7 +3547,7 @@ public final class ToolRegistry: ObservableObject {
         if reasons.isEmpty {
             // On-demand built-ins read as loadable, not "already in the
             // baseline": they are deliberately kept out of it.
-            if dynamic || onDemandBuiltIn {
+            if dynamic || onDemandBuiltIn || deferredLoadable {
                 appendReason(.loadableViaCapabilitiesLoad)
                 details.append(L("registered \(runtime) tool; load with capabilities_load"))
             } else {
@@ -3818,6 +3825,28 @@ public final class ToolRegistry: ObservableObject {
             ChatExecutionContext.currentFolderRoot != nil
         else { return false }
         return !Self.agentHasReadOnlyWorkingFolder(agentId)
+    }
+
+    func isWorkspaceDeferredLoadable(_ toolName: String, agentId: UUID?) -> Bool {
+        isWorkspaceDeferredLoadableBuiltIn(toolName, agentId: agentId)
+            || isWorkspaceDeferredLoadableHostFolderTool(toolName, agentId: agentId)
+    }
+
+    /// Code-workspace deferred tools in a fixed discovery order.
+    nonisolated static let codeWorkspaceDeferredToolOrder: [String] = [
+        "web_search", "search_and_extract", "share_artifact",
+        "file_undo", "file_operation_history", "file_copy",
+    ]
+
+    /// Deferred code-workspace tools that `capabilities` would load for this
+    /// request but that its schema (`exposed`) does not carry, in
+    /// `codeWorkspaceDeferredToolOrder`. Empty for the Default agent, whose
+    /// loader only takes configure writes.
+    func workspaceDeferredLoadableNames(agentId: UUID?, exposed: Set<String>) -> [String] {
+        guard agentId != Agent.defaultId else { return [] }
+        return Self.codeWorkspaceDeferredToolOrder.filter {
+            !exposed.contains($0) && toolsByName[$0] != nil && isWorkspaceDeferredLoadable($0, agentId: agentId)
+        }
     }
 
     static let nonDiscoverableBuiltInToolNames: Set<String> = Set([

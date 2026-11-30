@@ -3454,9 +3454,29 @@ struct FileWriteTool: OsaurusTool, PermissionedTool {
         payload["area"] = area
         payload["verification"] =
             "Generated .\(ext). Open it with `file_read` to confirm the content reads back as intended."
-        payload["share_hint"] =
-            "To surface this document as a clickable card in chat, call `share_artifact` with this path."
+        if let hint = await Self.shareHint() {
+            payload["share_hint"] = hint
+        }
         return ToolEnvelope.success(tool: name, result: payload, warnings: warnings.isEmpty ? nil : warnings)
+    }
+
+    /// Name `share_artifact` only as this request can reach it: callable,
+    /// deferred behind `capabilities` (code-only workspace), or not at all
+    /// when artifacts are off for the agent.
+    static func shareHint() async -> String? {
+        let base = "To surface this document as a clickable card in chat, "
+        guard let scope = ChatExecutionContext.toolExecutionScope else {
+            return base + "call `share_artifact` with this path."
+        }
+        if scope.permits("share_artifact") {
+            return base + "call `share_artifact` with this path."
+        }
+        let agentId = ChatExecutionContext.currentAgentId
+        let loadable = await MainActor.run {
+            ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn("share_artifact", agentId: agentId)
+        }
+        guard loadable else { return nil }
+        return base + "load `tool/share_artifact` with `capabilities` `ids`, then call it with this path."
     }
 }
 

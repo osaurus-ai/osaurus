@@ -350,8 +350,23 @@ public struct SystemPromptComposer: Sendable {
             staticPrefix: manifest.staticPrefixContent,
             contextDisable: toolset.contextDisable,
             enabledManifest: toolset.enabledManifest,
-            soul: soulSection
+            soul: soulSection,
+            codeOnlyWorkspace: !toolset.effectiveToolsOff
+                && isCodeOnlyAutoWorkspace(
+                    toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
         )
+    }
+
+    /// True when a request composes the lean code-only workspace surface:
+    /// auto tool mode, a host folder, and a code-only classification (or
+    /// the session's forced delegated `mode: "code"`).
+    static func isCodeOnlyAutoWorkspace(
+        toolMode: ToolSelectionMode,
+        executionMode: ExecutionMode,
+        force: Bool
+    ) -> Bool {
+        guard toolMode != .manual, case .hostFolder(let folder) = executionMode else { return false }
+        return folder.isCodeOnlyWorkspace || force
     }
 
     /// Per-turn memory snippet, or nil when memory is disabled (either
@@ -1079,6 +1094,8 @@ public struct SystemPromptComposer: Sendable {
                     sandboxStateSection = state
                 }
             } else if !effectiveToolsOff, hasWorkspaceTools, let folder = executionMode.folderContext {
+                let codeOnly = Self.isCodeOnlyAutoWorkspace(
+                    toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
                 composer.append(
                     .static(
                         id: "folderContext",
@@ -1086,7 +1103,10 @@ public struct SystemPromptComposer: Sendable {
                         content: SystemPromptTemplates.leanFolderContext(
                             from: folder,
                             toolNames: baselineNames,
-                            forceCodeOnly: forceCodeOnlyWorkspace
+                            forceCodeOnly: forceCodeOnlyWorkspace,
+                            deferredLoadableNames: codeOnly
+                                ? Self.workspaceDeferredLoadableNames(snapshot: snapshot, baselineNames: baselineNames)
+                                : []
                         )
                     )
                 )
@@ -2707,6 +2727,23 @@ public struct SystemPromptComposer: Sendable {
         }
     }
 
+    /// Code-only workspace tools a request can load through `capabilities`
+    /// but that are not in `baselineNames`, filtered by the agent toggles
+    /// `resolveTools` applies. Pass the frozen session baseline, not the live
+    /// schema, so the prompt line naming them stays byte-stable after a load.
+    static func workspaceDeferredLoadableNames(
+        snapshot: AgentConfigSnapshot,
+        baselineNames: Set<String>
+    ) -> Set<String> {
+        var names: Set<String> = []
+        if snapshot.webSearchEnabled { names.insert("web_search") }
+        if snapshot.artifactsEnabled { names.insert("share_artifact") }
+        if !snapshot.workingFolderReadOnly {
+            names.formUnion(ToolRegistry.codeWorkspaceDeferredHostFolderToolNames)
+        }
+        return names.subtracting(baselineNames)
+    }
+
     /// Resolve the full tool set for a request: built-in + manual picks,
     /// plus any tools the agent has loaded mid-session via `capabilities_load`,
     /// deduped, then sorted into a stable canonical order.
@@ -2889,10 +2926,8 @@ public struct SystemPromptComposer: Sendable {
         // share_artifact behind `capabilities` in auto mode so coding sessions
         // start with a lean tool surface (~1.1K fewer tokens) while keeping
         // every capability discoverable and loadable on demand.
-        let isCodeOnlyAutoWorkspace: Bool = {
-            guard !isManual, case .hostFolder(let folder) = executionMode else { return false }
-            return folder.isCodeOnlyWorkspace || forceCodeOnlyWorkspace
-        }()
+        let isCodeOnlyAutoWorkspace = Self.isCodeOnlyAutoWorkspace(
+            toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
         let webToolsRequestedInSession = !additionalToolNames.isDisjoint(with: ["web_search", "search_and_extract"])
 
         // Web search enabled means BOTH halves of the web pipeline are in the

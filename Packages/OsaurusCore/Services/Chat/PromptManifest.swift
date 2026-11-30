@@ -319,4 +319,8 @@ struct ComposedContext: Sendable {
     /// rewrite the static prefix (the file's contract: edits apply next
     /// session).
     var soul: String?
+    /// The request composed the compact code-only workspace schemas. Seeds
+    /// `ToolExecutionScope.codeOnlyWorkspace` so a `capabilities` load of a
+    /// file tool can restore its full document schema.
+    var codeOnlyWorkspace: Bool = false
 }

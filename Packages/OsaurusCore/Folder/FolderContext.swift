@@ -47,7 +47,7 @@ public struct FolderContext: Sendable {
 
     /// True when any Office or PDF document (`.docx`, `.doc`, `.rtf`, `.pdf`,
     /// `.xlsx`, `.xls`, `.pptx`, `.ppt`) was detected under the folder root.
-    /// Used together with `projectType` / `isGitRepo` / `hasSourceCodeFiles`
+    /// Used together with `projectType` / `hasSourceCodeFiles`
     /// to tell a code-only workspace from a document or mixed folder without
     /// an extra disk walk.
     public let hasOfficeDocuments: Bool
@@ -59,13 +59,14 @@ public struct FolderContext: Sendable {
     /// full document-capable surface.
     public let hasSourceCodeFiles: Bool
 
-    /// True when the folder is a recognized code repository, project, or
-    /// source-code directory with no Office/PDF documents detected under it.
+    /// True when the folder is a recognized code project or source-code
+    /// directory with no Office/PDF documents detected under it. Git alone
+    /// does not count: a versioned notes folder keeps the full surface.
     /// Code-only folders keep their turn-1 tool surface lean by deferring
     /// non-coding built-ins behind `capabilities` and omitting document-editing
     /// schemas until needed.
     public var isCodeOnlyWorkspace: Bool {
-        (projectType != .unknown || isGitRepo || hasSourceCodeFiles) && !hasOfficeDocuments
+        (projectType != .unknown || hasSourceCodeFiles) && !hasOfficeDocuments
     }
 
     /// Files the rendered `tree` accounts for (listed by name or folded into

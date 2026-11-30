@@ -366874,6 +366874,9 @@
         }
       }
     },
+    "This message was sent without it. The folder is used once it finishes loading." : {
+
+    },
     "This message was flagged as suspicious." : {
       "localizations" : {
         "de" : {
@@ -402982,6 +402985,9 @@
       }
     },
     "Working folder changed to %@. Restarted %@." : {
+
+    },
+    "Working folder is still loading" : {
 
     },
     "Working folder is read-only in sandbox mode — code runs in the sandbox" : {

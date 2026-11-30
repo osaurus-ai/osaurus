@@ -39,6 +39,41 @@ struct FileWriteDocumentFormatsTests {
         return try await FileReadTool(rootPath: root).execute(argumentsJSON: json)
     }
 
+    // MARK: - Share hint
+
+    /// The hint names `share_artifact` only as the request can reach it.
+    @Test func shareHintFollowsShareArtifactExposure() async throws {
+        func spec(_ name: String) -> Tool {
+            Tool(
+                type: "function",
+                function: ToolFunction(
+                    name: name, description: "test",
+                    parameters: .object(["type": .string("object"), "properties": .object([:])])))
+        }
+        let callable = await ChatExecutionContext.$toolExecutionScope.withValue(
+            ToolExecutionScope(exposed: [spec("file_write"), spec("share_artifact")])
+        ) { await FileWriteTool.shareHint() }
+        #expect(callable?.contains("call `share_artifact`") == true)
+
+        let deferred = await ChatExecutionContext.$toolExecutionScope.withValue(
+            ToolExecutionScope(exposed: [spec("file_write")])
+        ) { await FileWriteTool.shareHint() }
+        #expect(deferred?.contains("`tool/share_artifact`") == true)
+
+        await SandboxTestLock.runWithStoragePaths {
+            var agent = Agent(name: "ShareHintOff-\(UUID().uuidString.prefix(6))")
+            agent.settings.artifactsEnabled = false
+            AgentManager.shared.add(agent)
+            let off = await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
+                await ChatExecutionContext.$toolExecutionScope.withValue(
+                    ToolExecutionScope(exposed: [spec("file_write")])
+                ) { await FileWriteTool.shareHint() }
+            }
+            #expect(off == nil)
+            _ = await AgentManager.shared.delete(id: agent.id)
+        }
+    }
+
     // MARK: - XLSX
 
     @Test func xlsxFromCSVRoundTripsThroughFileRead() async throws {
