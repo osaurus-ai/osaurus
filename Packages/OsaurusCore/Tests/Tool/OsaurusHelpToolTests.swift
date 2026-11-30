@@ -248,7 +248,8 @@ struct OsaurusHelpToolTests {
         let path = try #require(cap["path"] as? String)
         #expect(path.contains("Server"))
         #expect(path.contains("Context Window Cap"))
-        #expect(cap["settings_ui_only"] as? Bool == true)
+        #expect(cap["settings_ui_only"] as? Bool == false)
+        #expect(cap["declarative_section"] as? String == "chat")
     }
 
     @Test
