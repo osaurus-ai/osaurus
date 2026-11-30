@@ -10,6 +10,38 @@
 
 import Foundation
 
+/// Optional workspace mode hint supplied by an Orchestrator or parent agent
+/// when delegating a task to a custom agent. `nil` leaves folder-extension
+/// auto-detection (`FolderContext.isCodeOnlyWorkspace`) in charge.
+public enum DelegationWorkspaceMode: String, Codable, Sendable, Equatable {
+    /// Force the lean 10-tool coding workspace surface and code-scaffolding
+    /// delivery contract on a mounted host folder — even when the folder is
+    /// brand new / empty. Deferred tools remain loadable via `capabilities`.
+    case code
+
+    /// Parse an optional raw mode string (from `run_workflow` or `spawn_agent`).
+    /// Returns `nil` when absent or blank, `.code` for `"code"` (case-insensitive),
+    /// or `false` (invalid) via the throwing overload.
+    public enum ParseResult: Equatable, Sendable {
+        case none
+        case valid(DelegationWorkspaceMode)
+        case invalid(String)
+    }
+
+    public static func parse(_ raw: String?) -> ParseResult {
+        guard let raw else { return .none }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .none }
+        // Unrendered workflow template placeholders (e.g. optional `{{input.mode}}`
+        // left omitted) behave identically to an omitted value.
+        if trimmed == "{{input.mode}}" { return .none }
+        if let mode = DelegationWorkspaceMode(rawValue: trimmed.lowercased()) {
+            return .valid(mode)
+        }
+        return .invalid(trimmed)
+    }
+}
+
 /// The original task supplied by the caller, before the app adds delivery or
 /// execution instructions. Host-only provenance: never decoded from model/API
 /// output and never substituted for the complete model-visible prompt.
@@ -137,6 +169,10 @@ public struct DispatchRequest: Sendable {
     public let delegationContextPositionCap: Int?
     /// Exact model resolved and priced by delegated-run admission.
     public let delegationModel: String?
+    /// Optional explicit workspace mode hint for `.delegation` dispatches
+    /// (e.g. `.code` for coding or new-project scaffolding in an empty folder).
+    /// Frozen onto the child `ChatSession` before turn 1 for KV-cache stability.
+    public let delegationWorkspaceMode: DelegationWorkspaceMode?
 
     /// An app-authored trigger fired with no interactive user to answer an
     /// approval card (a schedule or folder automation firing on its own).
@@ -219,6 +255,7 @@ public struct DispatchRequest: Sendable {
         delegationContextPositionCap: Int? = nil,
         delegationAssistantTurnCap: Int? = nil,
         delegationModel: String? = nil,
+        delegationWorkspaceMode: DelegationWorkspaceMode? = nil,
         unattended: Bool = false,
         queueId: UUID? = nil,
         taskOrigin: TaskOrigin? = nil,
@@ -237,6 +274,7 @@ public struct DispatchRequest: Sendable {
             delegationResponseTokenCap: delegationResponseTokenCap,
             delegationContextPositionCap: delegationContextPositionCap,
             delegationAssistantTurnCap: delegationAssistantTurnCap, delegationModel: delegationModel,
+            delegationWorkspaceMode: delegationWorkspaceMode,
             unattended: unattended, queueId: queueId, taskOrigin: taskOrigin, subscriptionId: subscriptionId,
             author: author, continueSessionId: continueSessionId, taskIntent: taskIntent,
             generationOverrides: generationOverrides, syncReviewerScope: nil
@@ -265,6 +303,7 @@ public struct DispatchRequest: Sendable {
         delegationContextPositionCap: Int? = nil,
         delegationAssistantTurnCap: Int? = nil,
         delegationModel: String? = nil,
+        delegationWorkspaceMode: DelegationWorkspaceMode? = nil,
         unattended: Bool = false,
         queueId: UUID? = nil,
         taskOrigin: TaskOrigin? = nil,
@@ -304,6 +343,7 @@ public struct DispatchRequest: Sendable {
         self.delegationContextPositionCap = delegationContextPositionCap
         self.delegationAssistantTurnCap = delegationAssistantTurnCap
         self.delegationModel = source == .delegation ? delegationModel : nil
+        self.delegationWorkspaceMode = source == .delegation ? delegationWorkspaceMode : nil
     }
 }
 

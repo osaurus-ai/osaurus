@@ -84,20 +84,23 @@ Key invariants:
 3. **Deterministic ordering:** `SystemPromptComposer.canonicalToolOrder` keeps tools in a fixed bucketed order (loop tools → sandbox/folder tools → capability gateway → everything else alphabetically).
 4. **Tail-only notices:** Deduplicated post-edit notices are appended after tool outputs and never rewrite earlier messages.
 5. **Sticky mid-session loads:** Any deferred tool loaded via `capabilities` is recorded in `additionalToolNames` (`ChatSession.loadedToolNames`) so it incurs at most one re-prefill and stays cached for every remaining turn.
+6. **Sticky delegation code mode:** When a parent delegates with `mode: "code"`, `DelegationWorkspaceMode.code` is persisted in `SessionToolStateStore` and restored on `continue:` reattaches so follow-up turns preserve the exact turn-1 `<tools>` prefix.
 
 ---
 
-## 4. Brand-New / Empty Coding Folders
+## 4. Brand-New / Empty Coding Folders & Delegation Code Mode
 
 ```mermaid
 flowchart LR
     A["Brand-new folder attached"] --> B{"Completely empty?\n(no .git, no manifest,\nno source files yet)"}
-    B -- Yes --> FULL["Session 1: Full 16-tool surface\n(cannot distinguish code vs. docs yet)\n✅ KV prefix stays stable while files are created"]
+    B -- "Direct chat (no mode)" --> FULL["Session 1: Full 16-tool surface\n(cannot distinguish code vs. docs yet)\n✅ KV prefix stays stable while files are created"]
     FULL --> NEXT["Next chat / relaunch / Refresh\n(folder now has source files or manifest)"] --> SLIM["Lean 10-tool coding surface\nautomatically from turn 1"]
+    B -- "Delegated with mode: &quot;code&quot;\n(run_workflow or spawn_agent)" --> SLIM
     B -- "No (has git init, package.json,\nPackage.swift, or any source file)" --> SLIM
 ```
 
-- **Completely empty folder (`mkdir my-app`):** Starts on the full 16-tool surface because Osaurus does not guess whether an empty folder will hold code, Office documents, or general files. As the agent scaffolds source files, the current session's KV prefix stays stable. On the next chat, relaunch, or explicit folder **Refresh**, `isCodeOnlyWorkspace` becomes `true` and turn 1 starts lean.
+- **Completely empty folder in direct chat (`mkdir my-app`):** Starts on the full 16-tool surface because Osaurus does not guess whether an empty folder will hold code, Office documents, or general files. As the agent scaffolds source files, the current session's KV prefix stays stable. On the next chat, relaunch, or explicit folder **Refresh**, `isCodeOnlyWorkspace` becomes `true` and turn 1 starts lean.
+- **Delegated coding / new-project tasks (`mode: "code"`):** On custom-agent delegations (`run_workflow` agent wrappers via `input.mode` and `spawn_agent` via `mode`), the Orchestrator or parent agent can pass optional `mode: "code"` (`DelegationWorkspaceMode.code`). When the child mounts a host working folder in Auto tool mode, `ComposeRequest.forceCodeOnlyWorkspace` activates the lean 10-tool coding surface immediately on turn 1 — even when the folder is brand-new and empty — and adds concise code-scaffolding and verification instructions via `AgentDelegationDispatcher.workingFolderDeliveryContract(folderPath:workspaceMode:)`. Manual tool mode is unaffected, every deferred tool remains loadable on demand via `capabilities`, unrecognized `mode` values fail with `invalid_args`, and the active chat's folder always takes precedence over the launching agent's global working folder when resolving inherited folder pass-through.
 - **Initialized repo/project (`git init`, `swift package init`, `npm init`, etc.):** Starts on the lean 10-tool surface immediately on turn 1.
 
 ---
@@ -140,6 +143,7 @@ flowchart LR
 |---|---|---|
 | Folder classification (`isCodeOnlyWorkspace`) | `Packages/OsaurusCore/Folder/FolderContext.swift`, `FolderContextService.swift` | `Packages/OsaurusCore/Tests/Chat/LeanFolderContextTests.swift` |
 | Tool deferral & code-only schemas | `Packages/OsaurusCore/Services/Chat/SystemPromptComposer.swift`, `Tools/ToolRegistry.swift`, `Tools/CapabilityTools.swift` | `Packages/OsaurusCore/Tests/Chat/SystemPromptComposerToolResolutionTests.swift` |
+| Delegation `mode: "code"` & folder pass-through | `Packages/OsaurusCore/Models/Chat/DispatchRequest.swift`, `Services/Chat/Routing/AgentWrapperCatalog.swift`, `Services/Workflow/AgentNodeExecutor.swift`, `Tools/SpawnAgentTool.swift`, `Subagent/Kinds/TextSubagentKind.swift`, `Services/AgentDelegation/AgentDelegationDispatcher.swift`, `Views/Chat/ChatView.swift` | `Packages/OsaurusCore/Tests/AgentDelegation/DelegatedWorkingFolderTests.swift`, `Tests/Workflow/AgentWrapperCatalogTests.swift`, `Tests/Subagent/SpawnToolTests.swift` |
 | Post-edit notice deduplication | `Packages/OsaurusCore/Services/Chat/AgentTaskState.swift` | `Packages/OsaurusCore/Tests/Chat/AgentTaskStateTests.swift` |
 | `file_search` regex retry | `Packages/OsaurusCore/Folder/FolderTools.swift`, `Tools/BuiltinSandboxTools.swift` | `Packages/OsaurusCore/Tests/Folder/FileSearchRegexRetryTests.swift`, `Tests/Sandbox/BuiltinSandboxToolsTests.swift` |
 | Remaining-context output cap & cutoff resample | `Packages/OsaurusCore/Services/ModelRuntime/MLXBatchAdapter.swift`, `Services/Chat/AgentToolLoop.swift`, `Views/Chat/ChatView.swift` | `Packages/OsaurusCore/Tests/Service/MLXBatchAdapterTests.swift`, `Tests/Chat/AgentToolLoopTests.swift` |

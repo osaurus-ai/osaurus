@@ -67,6 +67,10 @@ struct SessionToolState: Sendable {
     /// exchange. The chat surface doesn't use this — it freezes prefixes
     /// directly on its own `ChatTurn`s.
     var frozenUserPrefixes: [String: String] = [:]
+    /// Frozen explicit workspace mode from a delegated dispatch (e.g. `.code`)
+    /// so `spawn_agent(continue:)` reattaches preserve the turn-1 prompt prefix
+    /// even when the session is reloaded from disk.
+    var delegationWorkspaceMode: DelegationWorkspaceMode? = nil
 
     init(
         loadedToolNames: LoadedTools = [],
@@ -75,7 +79,8 @@ struct SessionToolState: Sendable {
         sessionFingerprint: String? = nil,
         frozenManifest: String? = nil,
         frozenSoul: String? = nil,
-        frozenUserPrefixes: [String: String] = [:]
+        frozenUserPrefixes: [String: String] = [:],
+        delegationWorkspaceMode: DelegationWorkspaceMode? = nil
     ) {
         self.loadedToolNames = loadedToolNames
         self.initialAlwaysLoadedNames = initialAlwaysLoadedNames
@@ -84,6 +89,7 @@ struct SessionToolState: Sendable {
         self.frozenManifest = frozenManifest
         self.frozenSoul = frozenSoul
         self.frozenUserPrefixes = frozenUserPrefixes
+        self.delegationWorkspaceMode = delegationWorkspaceMode
     }
 
     /// Canonical fingerprint string for a (mode, toolSelectionMode, agent)

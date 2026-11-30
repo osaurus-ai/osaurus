@@ -181,7 +181,8 @@ public struct SystemPromptComposer: Sendable {
             frozenManifest: request.frozenManifest,
             frozenSoul: request.frozenSoul,
             trace: trace,
-            recallsMemory: request.recallsMemory
+            recallsMemory: request.recallsMemory,
+            forceCodeOnlyWorkspace: request.forceCodeOnlyWorkspace
         )
         trace?.mark("compose_context_done")
         return result
@@ -226,7 +227,8 @@ public struct SystemPromptComposer: Sendable {
         frozenManifest: String? = nil,
         frozenSoul: String? = nil,
         trace: TTFTTrace? = nil,
-        recallsMemory: Bool = true
+        recallsMemory: Bool = true,
+        forceCodeOnlyWorkspace: Bool = false
     ) async -> ComposedContext {
         var comp = composer
         // Memory and SOUL are independent — overlap their reads. Memory
@@ -256,7 +258,8 @@ public struct SystemPromptComposer: Sendable {
             frozenAlwaysLoadedNames: frozenAlwaysLoadedNames,
             frozenToolSpecs: frozenToolSpecs,
             frozenManifest: frozenManifest,
-            trace: trace
+            trace: trace,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
         reconcileOrchestratorAddendum(
             composer: &comp,
@@ -271,7 +274,8 @@ public struct SystemPromptComposer: Sendable {
             agentId: agentId,
             executionMode: executionMode,
             soulSection: soulSection,
-            trace: trace
+            trace: trace,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
         comp.applyExperimentAblation()
         let manifest = comp.manifest()
@@ -693,7 +697,8 @@ public struct SystemPromptComposer: Sendable {
         frozenAlwaysLoadedNames: LoadedTools?,
         frozenToolSpecs: [Tool]?,
         frozenManifest: String? = nil,
-        trace: TTFTTrace?
+        trace: TTFTTrace?,
+        forceCodeOnlyWorkspace: Bool = false
     ) async -> ResolvedToolset {
         // Auto-disable for small-context models (Foundation et al.).
         // OR into the agent's flags so every downstream gate (preflight,
@@ -736,7 +741,8 @@ public struct SystemPromptComposer: Sendable {
             additionalToolNames: additionalToolNames,
             frozenAlwaysLoadedNames: frozenAlwaysLoadedNames,
             frozenToolSpecs: frozenToolSpecs,
-            spawnTargets: spawnTargets
+            spawnTargets: spawnTargets,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
         trace?.mark("resolve_tools_done")
         let alwaysLoadedNames = resolveAlwaysLoadedNames(
@@ -978,7 +984,8 @@ public struct SystemPromptComposer: Sendable {
         executionMode: ExecutionMode,
         soulSection: String? = nil,
         trace: TTFTTrace? = nil,
-        allowBlockingDBOpen: Bool = true
+        allowBlockingDBOpen: Bool = true,
+        forceCodeOnlyWorkspace: Bool = false
     ) {
         let tools = toolset.tools
         let effectiveToolsOff = toolset.effectiveToolsOff
@@ -1078,7 +1085,8 @@ public struct SystemPromptComposer: Sendable {
                         label: L("Working Directory"),
                         content: SystemPromptTemplates.leanFolderContext(
                             from: folder,
-                            toolNames: baselineNames
+                            toolNames: baselineNames,
+                            forceCodeOnly: forceCodeOnlyWorkspace
                         )
                     )
                 )
@@ -1591,14 +1599,18 @@ public struct SystemPromptComposer: Sendable {
                 .static(
                     id: "folderContext",
                     label: L("Working Directory"),
-                    content: SystemPromptTemplates.folderContext(from: folder, toolNames: baselineNames)
+                    content: SystemPromptTemplates.folderContext(
+                        from: folder,
+                        toolNames: baselineNames,
+                        forceCodeOnly: forceCodeOnlyWorkspace
+                    )
                 )
             )
             // Bulk-edit steering: constant text, `.static` so it joins the
             // cached KV prefix (one-time cold prefill on update, byte-stable
             // per turn thereafter). Omitted on code-only workspaces unless
             // redaction tools are opted in.
-            if !folder.isCodeOnlyWorkspace || baselineNames.contains("redact_file") {
+            if !(folder.isCodeOnlyWorkspace || forceCodeOnlyWorkspace) || baselineNames.contains("redact_file") {
                 composer.append(
                     .static(
                         id: "bulkEditGuidance",
@@ -2722,7 +2734,8 @@ public struct SystemPromptComposer: Sendable {
         additionalToolNames: LoadedTools = [],
         frozenAlwaysLoadedNames: LoadedTools? = nil,
         frozenToolSpecs: [Tool]? = nil,
-        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil
+        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil,
+        forceCodeOnlyWorkspace: Bool = false
     ) -> [Tool] {
         let snapshot = AgentConfigSnapshot.capture(
             agentId: agentId,
@@ -2735,7 +2748,8 @@ public struct SystemPromptComposer: Sendable {
             additionalToolNames: additionalToolNames,
             frozenAlwaysLoadedNames: frozenAlwaysLoadedNames,
             frozenToolSpecs: frozenToolSpecs,
-            spawnTargets: spawnTargets
+            spawnTargets: spawnTargets,
+            forceCodeOnlyWorkspace: forceCodeOnlyWorkspace
         )
     }
 
@@ -2788,7 +2802,8 @@ public struct SystemPromptComposer: Sendable {
         additionalToolNames: LoadedTools = [],
         frozenAlwaysLoadedNames: LoadedTools? = nil,
         frozenToolSpecs: [Tool]? = nil,
-        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil
+        spawnTargets: SpawnTargetAvailabilitySnapshot? = nil,
+        forceCodeOnlyWorkspace: Bool = false
     ) -> [Tool] {
         guard !toolsDisabled else { return [] }
 
@@ -2876,7 +2891,7 @@ public struct SystemPromptComposer: Sendable {
         // every capability discoverable and loadable on demand.
         let isCodeOnlyAutoWorkspace: Bool = {
             guard !isManual, case .hostFolder(let folder) = executionMode else { return false }
-            return folder.isCodeOnlyWorkspace
+            return folder.isCodeOnlyWorkspace || forceCodeOnlyWorkspace
         }()
         let webToolsRequestedInSession = !additionalToolNames.isDisjoint(with: ["web_search", "search_and_extract"])
 

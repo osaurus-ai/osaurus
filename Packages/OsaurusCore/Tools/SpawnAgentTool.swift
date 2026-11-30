@@ -46,6 +46,13 @@ public final class SpawnAgentTool: OsaurusTool, @unchecked Sendable {
                 "type": .string("boolean"),
                 "description": .string(SpawnInputContract.backgroundParameterDescription),
             ]),
+            "mode": .object([
+                "type": .string("string"),
+                "enum": .array([.string(DelegationWorkspaceMode.code.rawValue)]),
+                "description": .string(
+                    "Optional. Pass \"code\" for coding or new-project tasks so the worker starts with a lean coding tool surface even in an empty folder."
+                ),
+            ]),
         ]),
         "required": .array([.string("input")]),
     ])
@@ -132,6 +139,37 @@ public final class SpawnAgentTool: OsaurusTool, @unchecked Sendable {
         if let failure = SpawnInputContract.validationFailure(input: input, tool: name) {
             return failure
         }
+        let workspaceMode: DelegationWorkspaceMode?
+        if let rawModeValue = args["mode"], !(rawModeValue is NSNull) {
+            guard let rawModeString = rawModeValue as? String else {
+                return ToolEnvelope.failure(
+                    kind: .invalidArgs,
+                    message: "`mode` must be a string (omit it for automatic workspace detection, or pass \"code\").",
+                    field: "mode",
+                    expected: "\"code\"",
+                    tool: name,
+                    retryable: true
+                )
+            }
+            switch DelegationWorkspaceMode.parse(rawModeString) {
+            case .none:
+                workspaceMode = nil
+            case .valid(let parsed):
+                workspaceMode = parsed
+            case .invalid(let bad):
+                return ToolEnvelope.failure(
+                    kind: .invalidArgs,
+                    message: "Invalid `mode` \"\(bad)\". Omit `mode` for automatic workspace detection, or pass \"code\".",
+                    field: "mode",
+                    expected: "\"code\"",
+                    tool: name,
+                    retryable: true
+                )
+            }
+        } else {
+            workspaceMode = nil
+        }
+
         // `continue`: reattach to an earlier worker session. The session's
         // persisted row names the agent, so `agent` may be omitted; when
         // both are given they must agree (validated in the dispatcher).
@@ -257,7 +295,8 @@ public final class SpawnAgentTool: OsaurusTool, @unchecked Sendable {
                 agentID: agentID,
                 agentName: agentName,
                 input: input,
-                continueSessionId: continueSessionId
+                continueSessionId: continueSessionId,
+                workspaceMode: workspaceMode
             )
         case .workspace(let ref):
             let agentName = await MainActor.run { AgentTargetResolver.displayName(for: ref) }
@@ -265,7 +304,8 @@ public final class SpawnAgentTool: OsaurusTool, @unchecked Sendable {
                 workspaceAgent: ref,
                 agentName: agentName,
                 input: input,
-                continueSessionId: continueSessionId
+                continueSessionId: continueSessionId,
+                workspaceMode: workspaceMode
             )
         }
         if ArgumentCoercion.bool(args["background"]) == true {

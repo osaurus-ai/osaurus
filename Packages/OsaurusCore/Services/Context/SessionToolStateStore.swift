@@ -305,6 +305,20 @@ actor SessionToolStateStore {
         states[sessionId] = entry
     }
 
+    /// The frozen delegation workspace mode recorded for `sessionId`, if any.
+    func delegationWorkspaceMode(for sessionId: String) -> DelegationWorkspaceMode? {
+        states[sessionId]?.delegationWorkspaceMode
+    }
+
+    /// Record the delegation workspace mode for `sessionId` so `continue:`
+    /// reattaches keep the exact turn-1 tool surface and KV-cache prefix.
+    func setDelegationWorkspaceMode(_ mode: DelegationWorkspaceMode?, for sessionId: String) {
+        guard let mode else { return }
+        var entry = states[sessionId] ?? SessionToolState()
+        entry.delegationWorkspaceMode = mode
+        states[sessionId] = entry
+    }
+
     // MARK: - Cache fingerprint
 
     /// Record this send's cache-hint, emit a one-line `[Cache]` log entry,

@@ -201,7 +201,8 @@ enum AgentDelegationDispatcher {
         input: String,
         remote: Bool = false,
         workingFolderPath: String? = nil,
-        resuming: Bool = false
+        resuming: Bool = false,
+        workspaceMode: DelegationWorkspaceMode? = nil
     ) -> String {
         if resuming {
             return input + "\n\n" + followUpContract
@@ -210,7 +211,7 @@ enum AgentDelegationDispatcher {
         if remote {
             contract = remoteDeliveryContract
         } else if let folder = workingFolderPath, !folder.isEmpty {
-            contract = workingFolderDeliveryContract(folderPath: folder)
+            contract = workingFolderDeliveryContract(folderPath: folder, workspaceMode: workspaceMode)
         } else {
             contract = deliveryContract
         }
@@ -247,8 +248,24 @@ enum AgentDelegationDispatcher {
     /// `ExecutionContext` already prefixed the prompt with an explicit
     /// folder-unreadable preamble, so this text never asks the child to
     /// invent a location.
-    static func workingFolderDeliveryContract(folderPath: String) -> String {
-        requesterFraming
+    static func workingFolderDeliveryContract(
+        folderPath: String,
+        workspaceMode: DelegationWorkspaceMode? = nil
+    ) -> String {
+        if workspaceMode == .code {
+            return requesterFraming
+                + "Your working folder is `\(folderPath)` (code mode). Your file and shell tools "
+                + "operate on it with paths relative to that folder. Create or edit code directly "
+                + "in place with `file_write` / `file_edit` (scaffolding a new project directly "
+                + "inside the working folder if it is empty), and run an available build, syntax, "
+                + "or test check with `shell_run` before finishing. End with a SHORT summary that "
+                + "lists the exact relative paths you created or changed plus what verification "
+                + "passed — do NOT paste file contents into the final message, and do NOT call "
+                + "`share_artifact` unless explicitly asked. Never write outside the working folder "
+                + "or invent a different location.\n"
+                + delegatedTaskClose
+        }
+        return requesterFraming
             + "Your working folder is `\(folderPath)`. Your file tools operate on it with "
             + "paths relative to that folder. Write deliverables (code, documents, data, "
             + "reports) there with `file_write` / `file_edit`, and end with a SHORT summary "
@@ -385,7 +402,8 @@ enum AgentDelegationDispatcher {
         parentSessionId: String? = nil,
         launcherWorkingFolder: DelegatedWorkingFolder? = nil,
         continueSessionId: UUID? = nil,
-        freshSessionId: UUID? = nil
+        freshSessionId: UUID? = nil,
+        workspaceMode: DelegationWorkspaceMode? = nil
     ) async throws -> AgentDelegationOutcome {
         try await run(
             target: .local(targetAgentId),
@@ -401,7 +419,8 @@ enum AgentDelegationDispatcher {
             parentSessionId: parentSessionId,
             launcherWorkingFolder: launcherWorkingFolder,
             continueSessionId: continueSessionId,
-            freshSessionId: freshSessionId
+            freshSessionId: freshSessionId,
+            workspaceMode: workspaceMode
         )
     }
 
@@ -517,7 +536,8 @@ enum AgentDelegationDispatcher {
         parentSessionId: String? = nil,
         launcherWorkingFolder: DelegatedWorkingFolder? = nil,
         continueSessionId: UUID? = nil,
-        freshSessionId: UUID? = nil
+        freshSessionId: UUID? = nil,
+        workspaceMode: DelegationWorkspaceMode? = nil
     ) async throws -> AgentDelegationOutcome {
         let started = Date()
         // The folder the child will actually run in: the target agent's
@@ -550,7 +570,8 @@ enum AgentDelegationDispatcher {
                 input: input,
                 remote: target.isWorkspace,
                 workingFolderPath: childFolder.folder?.path,
-                resuming: continueSessionId != nil
+                resuming: continueSessionId != nil,
+                workspaceMode: workspaceMode
             ),
             target: target,
             title: sessionTitle(for: input),
@@ -575,6 +596,7 @@ enum AgentDelegationDispatcher {
             delegationContextPositionCap: maxContextPositions,
             delegationAssistantTurnCap: maxAssistantTurns,
             delegationModel: target.isWorkspace ? nil : model,
+            delegationWorkspaceMode: target.isWorkspace ? nil : workspaceMode,
             taskIntent: ChatTaskIntent(userText: input)
         )
         request.inferenceSourceOverride = ChatExecutionContext.inferenceSourceOverride

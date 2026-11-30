@@ -2788,6 +2788,85 @@ struct SystemPromptComposerToolResolutionTests {
             #expect(await buffer.drain().isEmpty)
         }
     }
+
+    @Test("forceCodeOnlyWorkspace activates the lean 10-tool coding surface on an empty host folder")
+    func forceCodeOnlyWorkspaceOnEmptyHostFolder() {
+        withRegisteredFolderTools(projectType: .unknown, hasOfficeDocuments: false) { folder in
+            #expect(!folder.isCodeOnlyWorkspace, "empty unknown folder must not auto-detect as code-only")
+            let snapshot = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true)
+
+            // Default (forceCodeOnlyWorkspace: false) keeps the full 16-tool surface on an empty folder.
+            let defaultTools = SystemPromptComposer.resolveTools(
+                snapshot: snapshot,
+                executionMode: .hostFolder(folder),
+                forceCodeOnlyWorkspace: false
+            )
+            let defaultNames = Set(defaultTools.map(\.function.name))
+            #expect(defaultNames.contains("web_search"))
+            #expect(defaultNames.contains("share_artifact"))
+            #expect(defaultNames.contains("file_undo"))
+
+            // Explicit forceCodeOnlyWorkspace: true activates the lean 10-tool coding surface.
+            let leanTools = SystemPromptComposer.resolveTools(
+                snapshot: snapshot,
+                executionMode: .hostFolder(folder),
+                forceCodeOnlyWorkspace: true
+            )
+            let leanByName = Dictionary(uniqueKeysWithValues: leanTools.map { ($0.function.name, $0) })
+            let leanNames = Set(leanByName.keys)
+            for deferred in ["web_search", "search_and_extract", "share_artifact", "file_copy", "file_undo", "file_operation_history"] {
+                #expect(!leanNames.contains(deferred), "forceCodeOnlyWorkspace should defer \(deferred)")
+            }
+            for core in ["file_read", "file_write", "file_edit", "file_search", "shell_run", "capabilities", "todo", "clarify", "complete", "get_current_time"] {
+                #expect(leanNames.contains(core), "forceCodeOnlyWorkspace must keep core tool \(core)")
+            }
+            #expect(leanNames.count == 10, "expected exact 10-tool lean coding surface, got \(leanNames.sorted())")
+            if case .object(let schema)? = leanByName["file_edit"]?.function.parameters,
+                case .object(let props)? = schema["properties"]
+            {
+                #expect(props["operations"] == nil, "lean file_edit strips Office document operations")
+            } else {
+                Issue.record("expected object parameters on lean file_edit")
+            }
+
+            // On-demand capabilities load still restores deferred tools when forceCodeOnlyWorkspace is true.
+            let restored = SystemPromptComposer.resolveTools(
+                snapshot: snapshot,
+                executionMode: .hostFolder(folder),
+                additionalToolNames: ["web_search", "share_artifact", "file_undo"],
+                forceCodeOnlyWorkspace: true
+            )
+            let restoredNames = Set(restored.map(\.function.name))
+            #expect(restoredNames.contains("web_search"))
+            #expect(restoredNames.contains("search_and_extract"))
+            #expect(restoredNames.contains("share_artifact"))
+            #expect(restoredNames.contains("file_undo"))
+
+            // Manual tool mode ignores forceCodeOnlyWorkspace.
+            let manualSnapshot = makeSnapshot(
+                toolMode: .manual,
+                manualToolNames: ["file_read", "file_write", "file_undo", "web_search", "share_artifact"],
+                webSearchEnabled: true,
+                artifactsEnabled: true
+            )
+            let manualTools = SystemPromptComposer.resolveTools(
+                snapshot: manualSnapshot,
+                executionMode: .hostFolder(folder),
+                forceCodeOnlyWorkspace: true
+            )
+            let manualNames = Set(manualTools.map(\.function.name))
+            #expect(manualNames.contains("web_search"))
+            #expect(manualNames.contains("share_artifact"))
+            #expect(manualNames.contains("file_undo"))
+
+            // Lean folder prompt includes runnableCodeCheckLine and omits Office document prose.
+            let leanPrompt = SystemPromptTemplates.leanFolderContext(
+                from: folder, toolNames: leanNames, forceCodeOnly: true)
+            #expect(leanPrompt.contains("runnable code"))
+            #expect(!leanPrompt.contains(".docx"))
+            #expect(!leanPrompt.contains("share_artifact"))
+        }
+    }
 }
 
 private struct RevocableToolFixture: OsaurusTool {

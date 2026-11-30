@@ -29,25 +29,45 @@ struct AgentWrapper: Sendable, Equatable {
     var worker: BuiltInWorker? { BuiltInWorker.worker(for: agentID) }
 
     var doc: RoutableWorkflowDoc {
-        RoutableWorkflowDoc(
+        var inputs: [RoutableWorkflowDoc.Input] = [
+            .init(name: AgentWrapperCatalog.taskInput, type: "string", required: true)
+        ]
+        if worker == nil {
+            inputs.append(.init(name: AgentWrapperCatalog.modeInput, type: "string", required: false))
+        }
+        return RoutableWorkflowDoc(
             id: id.uuidString, name: name, summary: summary,
-            inputs: [.init(name: AgentWrapperCatalog.taskInput, type: "string", required: true)], kind: .wrapper)
+            inputs: inputs, kind: .wrapper)
     }
 
     /// The wrapper as an in-memory install, the shape `WorkflowRunService`
     /// starts. A custom agent's step is bound to the agent by id, so a
     /// rename or a second agent with the same name can't redirect it.
     var installed: InstalledWorkflow {
-        let spec = AgentNodeSpec(agent: name, task: "{{input.\(AgentWrapperCatalog.taskInput)}}")
+        let spec = AgentNodeSpec(
+            agent: name,
+            task: "{{input.\(AgentWrapperCatalog.taskInput)}}",
+            workspaceMode: worker == nil ? "{{input.\(AgentWrapperCatalog.modeInput)}}" : nil
+        )
+        var properties: [String: JSONValue] = [
+            AgentWrapperCatalog.taskInput: .object([
+                "type": .string("string"),
+                "description": .string("What to ask \(name), in the user's words."),
+            ])
+        ]
+        if worker == nil {
+            properties[AgentWrapperCatalog.modeInput] = .object([
+                "type": .string("string"),
+                "enum": .array([.string(DelegationWorkspaceMode.code.rawValue)]),
+                "description": .string(
+                    "Optional. Pass \"code\" for coding or new-project tasks so the agent starts with a lean coding tool surface even in an empty folder."
+                ),
+            ])
+        }
         let definition = WorkflowDefinition(
             inputSchema: .object([
                 "type": .string("object"),
-                "properties": .object([
-                    AgentWrapperCatalog.taskInput: .object([
-                        "type": .string("string"),
-                        "description": .string("What to ask \(name), in the user's words."),
-                    ])
-                ]),
+                "properties": .object(properties),
                 "required": .array([.string(AgentWrapperCatalog.taskInput)]),
             ]),
             outputSchema: .object([
@@ -74,6 +94,7 @@ struct AgentWrapper: Sendable, Equatable {
 
 enum AgentWrapperCatalog {
     static let taskInput = "task"
+    static let modeInput = "mode"
     static let nodeID = "agent"
 
     private static let namespace = UUID(uuidString: "6f1c2a8e-3d4b-5e6f-8a9b-0c1d2e3f4a5b")!

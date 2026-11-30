@@ -1270,6 +1270,7 @@ public final class BackgroundTaskManager: ObservableObject {
                 loadIntent: request.loadIntent,
                 delegationBudget: request.delegationContract,
                 delegationModel: request.delegationModel,
+                delegationWorkspaceMode: request.delegationWorkspaceMode,
                 callingAgentId: callingAgentId
             )
         } else if let workspacePrepared {
@@ -2142,7 +2143,8 @@ public final class BackgroundTaskManager: ObservableObject {
             externalSessionKey: request.externalSessionKey,
             loadIntent: request.loadIntent,
             delegationBudget: request.delegationContract,
-            delegationModel: request.delegationModel
+            delegationModel: request.delegationModel,
+            delegationWorkspaceMode: request.delegationWorkspaceMode
         )
     }
 
