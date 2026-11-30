@@ -1457,7 +1457,8 @@ extension ModelManager {
     /// pipeline-tag gate; lowercased for matching.
     nonisolated static var panelOwnedOrgIds: Set<String> {
         [
-            RampartModelManager.repoId.lowercased()
+            RampartModelManager.repoId.lowercased(),
+            AIguardModelManager.repoId.lowercased(),
         ]
     }
 

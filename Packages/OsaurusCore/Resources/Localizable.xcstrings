@@ -419432,6 +419432,76 @@
           }
         }
       }
+    },
+    "AIguard Chinese PII" : {},
+    "AIguard Chinese PII (~633 MB)" : {},
+    "Chinese names, IDs, phones, addresses, cards & tracking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chinesische Namen, Ausweise, Telefonnummern, Adressen, Karten & Sendungsnummern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "중국어 이름, 신분증, 전화번호, 주소, 카드 및 운송장 번호"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Китайские имена, удостоверения, телефоны, адреса, карты и трек-номера"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中文姓名、身份证、手机号、地址、银行卡与快递单号"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中文姓名、身分證、手機號、地址、銀行卡與快遞單號"
+          }
+        }
+      }
+    },
+    "Qwen3-0.6B token classifier tuned for 21 Chinese PII types with minimal over-redaction on Chinese prose." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen3-0.6B-Token-Klassifikator für 21 chinesische PII-Typen mit minimaler Überredaktion bei chinesischem Text."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "21가지 중국어 개인정보 유형에 맞춰 중국어 일반 문장의 과잉 마스킹을 최소화한 Qwen3-0.6B 토큰 분류기입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен-классификатор Qwen3-0.6B для 21 типа китайских персональных данных с минимальным лишним скрытием в обычном китайском тексте."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "专为 21 类中文个人隐私信息微调的 Qwen3-0.6B 序列标注模型，最大程度减少对正常中文文本的误脱敏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "專為 21 類中文個人隱私資訊微調的 Qwen3-0.6B 序列標註模型，最大程度減少對正常中文文本的誤脫敏。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

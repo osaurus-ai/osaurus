@@ -3122,7 +3122,7 @@ public enum SettingsSearchIndex {
             tab: .privacy,
             section: "Models",
             title: "Detection Models",
-            keywords: ["privacy model", "pii model", "rampart", "install detection model", "on-device detector"],
+            keywords: ["privacy model", "pii model", "rampart", "aiguard", "chinese pii", "install detection model", "on-device detector"],
             subTab: "model"
         ),
 
@@ -4443,7 +4443,7 @@ public enum SettingsSearchIndex {
             tab: .modelDefaults,
             section: "Privacy Detection",
             title: "Detection Model",
-            keywords: ["privacy model", "pii model", "rampart", "redaction model", "ai detection"]
+            keywords: ["privacy model", "pii model", "rampart", "aiguard", "chinese pii", "redaction model", "ai detection"]
         ),
         .init(
             id: "providers.overview",

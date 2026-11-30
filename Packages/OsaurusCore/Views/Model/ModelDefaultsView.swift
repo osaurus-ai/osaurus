@@ -298,10 +298,11 @@ private struct DetectionDefaultModelGroup: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var downloader = PrivacyFilterModelDownloader.shared
     @ObservedObject private var rampart = RampartModelManager.shared
+    @ObservedObject private var aiguard = AIguardModelManager.shared
     @State private var configuration = PrivacyFilterStore.snapshot()
 
     private var installed: [PrivacyAIBackend] {
-        [.rampart, .openai].filter(isInstalled)
+        [.rampart, .aiguard, .openai].filter(isInstalled)
     }
 
     private func isInstalled(_ backend: PrivacyAIBackend) -> Bool {
@@ -312,12 +313,16 @@ private struct DetectionDefaultModelGroup: View {
         case .rampart:
             if case .ready = rampart.state { return true }
             return RampartModelManager.bundleExists()
+        case .aiguard:
+            if case .ready = aiguard.state { return true }
+            return AIguardModelManager.bundleExists()
         }
     }
 
     private func title(_ backend: PrivacyAIBackend) -> String {
         switch backend {
         case .rampart: return "Rampart"
+        case .aiguard: return "AIguard Chinese PII"
         case .openai: return "OpenAI Privacy Filter"
         }
     }

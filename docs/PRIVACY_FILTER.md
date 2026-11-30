@@ -5,7 +5,11 @@ The Privacy Filter redacts sensitive content from cloud-bound requests on its wa
 It runs as **two independent layers**:
 
 - **Deterministic regex** (built-ins, opt-in presets, your custom rules) — ships on, needs **zero download**, and is the default detector. This is all most users need.
-- **On-device AI classifier** (opt-in) — **OpenAI's `openai/privacy-filter`** (Apache-2.0), served via the MLX conversion at [`mlx-community/openai-privacy-filter-bf16`](https://huggingface.co/mlx-community/openai-privacy-filter-bf16) (~2.8 GB). It adds the categories regex can't model — names, addresses, free-form secrets — but is entirely optional: the ~2.8 GB bundle is never downloaded unless you turn AI detection on. When on, the model runs entirely on-device, so no third-party model ever sees your raw text, even to *decide* what counts as sensitive.
+- **On-device AI classifier** (opt-in) — choose from three local MLX models in **Local Models → Privacy Detection**:
+  - **Rampart** ([`OsaurusAI/rampart-mlx`](https://huggingface.co/OsaurusAI/rampart-mlx), ~37 MB) — tiny, fast English BERT classifier for names, addresses, IDs, and secrets.
+  - **AIguard Chinese PII** ([`OsaurusAI/aiguard-pii-chinese-mlx-8bit`](https://huggingface.co/OsaurusAI/aiguard-pii-chinese-mlx-8bit), ~633 MB, Apache-2.0) — 8-bit MLX conversion of `ZJUICSR/AIguard-pii-detection-fast` (Qwen3-0.6B) covering 21 Chinese PII entity types with minimal over-redaction on Chinese prose.
+  - **OpenAI Privacy Filter** ([`mlx-community/openai-privacy-filter-bf16`](https://huggingface.co/mlx-community/openai-privacy-filter-bf16), ~2.8 GB, Apache-2.0) — broad-coverage sparse-MoE classifier adding names, addresses, dates, and free-form secrets.
+  All AI models are optional and run entirely on-device, so no third-party model ever sees your raw text, even to *decide* what counts as sensitive.
 
 The mental model is a redaction gate sitting between the chat surface and any remote provider: detect → review → scrub → send → stream back → unscrub → render. The user is never the last line of defense; the pipeline is **fail-closed** on every write path (scrub produced no substitutions, post-scrub invariant tripped → block the send, surface the reason). Fail-closed is preserved per-layer: with AI detection **on**, a missing/corrupt model still blocks; with AI detection **off**, detection runs regex-only and never blocks on the model.
 

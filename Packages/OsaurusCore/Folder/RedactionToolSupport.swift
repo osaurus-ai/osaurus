@@ -100,6 +100,7 @@ enum RedactionToolSupport {
 
     enum ResolvedBackend {
         case rampart
+        case aiguard
         case openai
         /// Neither PII model installed (or the user declined the
         /// download): deterministic regex layer only. `note` is the
@@ -107,14 +108,19 @@ enum RedactionToolSupport {
         case regexOnly(note: String)
     }
 
-    /// Pick the strongest available detection backend. Rampart (~37MB)
-    /// wins over the multi-GB OpenAI bundle when both are installed
-    /// since span quality is comparable for the redaction categories.
-    /// Async because `PrivacyFilterEngine` is main-actor-isolated; the
-    /// `isLoaded` peek is the only state read.
+    /// Pick the strongest available detection backend, honoring the user's
+    /// selected `aiDetectionBackend` when installed (e.g. AIguard Chinese PII),
+    /// otherwise preferring Rampart (~37MB), AIguard (~633MB), then OpenAI.
     static func resolveBackend() async -> ResolvedBackend {
+        let preferred = PrivacyFilterStore.snapshot().aiDetectionBackend
+        if preferred == .aiguard, AIguardModelManager.bundleExists() {
+            return .aiguard
+        }
         if RampartModelManager.bundleExists() {
             return .rampart
+        }
+        if AIguardModelManager.bundleExists() {
+            return .aiguard
         }
         if await MainActor.run(body: { PrivacyFilterEngine.shared.isLoaded }) {
             return .openai
@@ -131,7 +137,7 @@ enum RedactionToolSupport {
 
     struct DetectionOutcome {
         let entities: [DetectedEntity]
-        /// "rampart" | "openai" | "regex-only"
+        /// "rampart" | "aiguard" | "openai" | "regex-only"
         let backend: String
         /// Degradation note when running regex-only; nil at full strength.
         let degradation: String?
@@ -154,6 +160,13 @@ enum RedactionToolSupport {
                 useModel: true, backend: .rampart)
             {
                 return DetectionOutcome(entities: entities, backend: "rampart", degradation: nil)
+            }
+        case .aiguard:
+            if let entities = try? await PrivacyFilterEngine.shared.detect(
+                in: text, map: map, skipCodeBlocks: false, ruleset: rules,
+                useModel: true, backend: .aiguard)
+            {
+                return DetectionOutcome(entities: entities, backend: "aiguard", degradation: nil)
             }
         case .openai:
             if let entities = try? await PrivacyFilterEngine.shared.detect(
