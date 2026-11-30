@@ -438,6 +438,38 @@ struct EvalMatrixTests {
         #expect(!markdown.contains("private arguments"))
     }
 
+    @Test func timeBudgetRunsAreScoredFailuresButProcessWatchdogStaysAnError() {
+        func row(_ id: String, _ outcome: EvalCaseOutcome, _ note: String) -> EvalCaseReport {
+            .init(id: "coding.\(id)", label: id, domain: "agent_loop", query: nil,
+                outcome: outcome, notes: [note], modelId: "m", latencyMs: 1)
+        }
+        let pi = EvalReport(
+            modelId: "m", startedAt: "2026-11-24T00:00:00Z",
+            cases: [
+                row("a", .passed, "ok"),
+                row("b", .errored, "watchdog timeout: Pi exceeded 3600s"),
+            ],
+            environment: RunEnvironment(harness: "pi"))
+        let osaurus = EvalReport(
+            modelId: "m", startedAt: "2026-11-24T00:00:00Z",
+            cases: [
+                row("a", .errored, "agent wall-clock budget exhausted (OSAURUS_EVALS_AGENT_WALL_SEC=3600)"),
+                row("b", .errored, "watchdog timeout: case exceeded 4200s"),
+            ],
+            environment: RunEnvironment(harness: "osaurus", experimentProfile: "coding-x"))
+        let matrix = EvalMatrixBuilder.build(from: [pi, osaurus])
+        let piColumn = matrix.models.first { $0.harness == "pi" }
+        let osaurusColumn = matrix.models.first { $0.harness == "osaurus" }
+        #expect(piColumn?.totalPassed == 1 && piColumn?.totalScored == 2)
+        #expect(piColumn?.perDomain["agent_loop"]?.timedOut == 1)
+        #expect(piColumn?.perDomain["agent_loop"]?.errored == 0)
+        #expect(osaurusColumn?.totalScored == 1)
+        #expect(osaurusColumn?.perDomain["agent_loop"]?.errored == 1)
+        let markdown = matrix.formatMarkdown()
+        #expect(markdown.contains("1/2 (timeout 1)"))
+        #expect(markdown.contains("m {coding-x}"))
+    }
+
     @Test func matrixPreservesAgentExitCacheAndMTPTaxonomy() throws {
         let cases: [EvalCaseReport] = [
             .init(

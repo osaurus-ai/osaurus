@@ -1,0 +1,5 @@
+{
+  "name": "coding-defer-noncoding-tools",
+  "description": "Coding tool surface: defer web_search, search_and_extract, and share_artifact to capabilities discovery.",
+  "deferTools": ["web_search", "search_and_extract", "share_artifact"]
+}

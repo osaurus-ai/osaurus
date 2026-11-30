@@ -831,6 +831,7 @@ The runner seeds a fresh temp workspace from `fixtures.workspaceFiles`, drives `
 Field notes:
 
 - `fixtures.workspaceFiles` — `{ path, contents }` entries written into the per-case temp workspace (intermediate directories created). `path` is workspace-relative.
+- `fixtures.workspaceDirectory` — committed directory under `Fixtures/` (e.g. `Coding/more-itertools`) copied into the workspace before `workspaceFiles` are written, so a case can seed a whole small project and override single files. `__pycache__`, `.pytest_cache`, `node_modules`, `.build`, and `.DS_Store` are never seeded. `Suites/Coding` uses this; its fixtures are rebuilt and validated (base suite green, every case red) by `scripts/evals/build-coding-fixtures.py`.
 - `fixtures.runtimeConcurrency` — optional, `agent_loop`-only process-local
   mirror of Server → Concurrency (`continuousBatching`,
   `maxConcurrentSequences`). The runner applies it before parent/worker

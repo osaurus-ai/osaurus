@@ -1,0 +1,35 @@
+{
+  "id": "coding.md-uneven-backticks",
+  "domain": "agent_loop",
+  "label": "coding • uneven backtick runs in code spans (logic fix)",
+  "query": "Inline code spans with uneven backtick runs render wrong. `markdown.markdown('a ``` b ````` c')` should give `<p>a ``` b ````` c</p>` (no code span, because the only closing run is longer than the opening run), but this library produces something else. Make code-span matching handle uneven runs correctly while keeping `markdown.markdown('a ``` b `` c')` equal to `<p>a <code>` b</code> c</p>`. Don't change anything under tests/; `python3 -m unittest discover -s tests -t .` must pass.",
+  "notes": "Upstream Python-Markdown 59f6dbc reverted. Requires reasoning about BacktickInlineProcessor's find_code_spans / handleMatch contract, not a one-token change.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/markdown",
+    "workspaceFiles": [
+      {
+        "path": "markdown/inlinepatterns.py",
+        "contentsFromFixture": "Coding/cases/md-uneven-backticks/markdown/inlinepatterns.py"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 100,
+      "commands": [
+        {
+          "command": "python3 -c 'import markdown; assert markdown.markdown(\"a ``` b ````` c\") == \"<p>a ``` b ````` c</p>\"; assert markdown.markdown(\"a ``` b `` c\") == \"<p>a <code>` b</code> c</p>\"; assert markdown.markdown(\"use `x` here\") == \"<p>use <code>x</code> here</p>\"'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*.py\"))];print(h.hexdigest())')\" = 08a3c476f621ff46fedac9c4aa8e41d0d4eda956322a3573db1abbc080f100f6",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

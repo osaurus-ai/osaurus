@@ -281,6 +281,16 @@
       "chat_import_reader.tempo-skill-md",
       "chat_import_reader.unknown-blog-post"
     ],
+    "Coding": [
+      "coding.md-setext-mixed-underline",
+      "coding.md-toc-bare-id",
+      "coding.md-uneven-backticks",
+      "coding.mi-numeric-range-huge",
+      "coding.mi-running-minmax-ties",
+      "coding.mi-three-suite-failures",
+      "coding.pp-located-leading-whitespace",
+      "coding.pp-parse-action-tuple-name"
+    ],
     "ComputerUse": [
       "computer_use.allowlist-blocks-unlisted-app",
       "computer_use.allowlist-permits-listed-app",

@@ -14,6 +14,19 @@ import OsaurusCore
 
 extension EvalRunner {
 
+    /// Graceful wall-clock budget for one agent-loop run, from
+    /// `OSAURUS_EVALS_AGENT_WALL_SEC`. On expiry the loop task is cancelled
+    /// and the row is scored with its partial transcript, the way the Pi
+    /// harness runner treats its timeout. The process watchdog
+    /// (`OSAURUS_EVALS_CASE_TIMEOUT_SEC`) stays the hang backstop and should
+    /// be set above this.
+    static var agentWallClockSeconds: Double? {
+        guard let raw = ProcessInfo.processInfo.environment["OSAURUS_EVALS_AGENT_WALL_SEC"],
+            let seconds = Double(raw), seconds > 0
+        else { return nil }
+        return seconds
+    }
+
     /// Agent-loop evaluator for `domain == "agent_loop"`. Off-CI
     /// (token cost + filesystem effects): seeds a temp workspace from
     /// `fixtures.workspaceFiles`, runs the shared loop, asserts on the
@@ -172,6 +185,9 @@ extension EvalRunner {
         )
         do {
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+            if let directory = testCase.fixtures.workspaceDirectory, !directory.isEmpty {
+                try copyWorkspaceDirectoryFixture(directory, into: workspace)
+            }
             for file in testCase.fixtures.workspaceFiles ?? [] {
                 let target = workspace.appendingPathComponent(file.path)
                 try FileManager.default.createDirectory(
@@ -435,14 +451,28 @@ extension EvalRunner {
 
         let judgeModel = EvalJudgeModel.resolveAndWarnOnce(runModelId: modelId)
         let started = Date()
+        var wallClockBudgetHit = false
         func runFreshChat(_ query: String) async -> AgentLoopTranscript {
+            guard let wallSeconds = agentWallClockSeconds else { return await runFreshChatUnbounded(query) }
+            let run = Task { @MainActor in await runFreshChatUnbounded(query) }
+            let deadline = Task {
+                try await Task.sleep(nanoseconds: UInt64(wallSeconds * 1_000_000_000))
+                run.cancel()
+                return true
+            }
+            let transcript = await run.value
+            deadline.cancel()
+            if (try? await deadline.value) == true { wallClockBudgetHit = true }
+            return transcript
+        }
+        func runFreshChatUnbounded(_ query: String) async -> AgentLoopTranscript {
             await AgentLoopEvaluator.run(
             task: query,
             workspace: workspace,
             agentId: evalAgentId,
             maxIterations: exp.maxIterations ?? 10,
             contextWindowOverride: exp.contextWindowOverride,
-            maxTokens: exp.maxTokens,
+            maxTokens: exp.maxTokens ?? PromptComposerExperimentScope.current?.agentMaxOutputTokens,
             enableThinking: EvalThinkingControlState.resolve(exp.enableThinking),
             stopOnToolRejection: exp.stopOnToolRejection ?? false,
             sandbox: sandboxMode,
@@ -514,6 +544,9 @@ extension EvalRunner {
                     pluginIdsBeforeRun: pluginIdsBeforeRun
                 )
             }
+            let errorAttribution = wallClockBudgetHit
+                ? "wall-clock timeout (\(Int(agentWallClockSeconds ?? 0))s): \(err)"
+                : err
             return persistAgentLoopTranscript(
                 transcript,
                 for: EvalCaseReport(
@@ -524,6 +557,9 @@ extension EvalRunner {
                     outcome: .errored,
                     notes: [
                         runtimeConcurrencyNote,
+                        wallClockBudgetHit
+                            ? "agent wall-clock budget exhausted (OSAURUS_EVALS_AGENT_WALL_SEC=\(Int(agentWallClockSeconds ?? 0)))"
+                            : nil,
                         "agent loop error: \(err)",
                         // Pre-decode errors keep their original error; the
                         // MTP control claim is explicitly NOT evaluated —
@@ -538,7 +574,8 @@ extension EvalRunner {
                     telemetry: telemetry(from: transcript),
                     context: transcript.contextAttribution
                 ),
-                query: resolvedQuery
+                query: resolvedQuery,
+                errorOverride: errorAttribution
             )
         }
 
@@ -549,6 +586,12 @@ extension EvalRunner {
         }
         if let runtimeConcurrencyNote {
             score.notes.append(runtimeConcurrencyNote)
+        }
+        if wallClockBudgetHit {
+            score.record(
+                transcript.exit == "finalResponse",
+                note: "agent wall-clock budget exhausted (OSAURUS_EVALS_AGENT_WALL_SEC=\(Int(agentWallClockSeconds ?? 0)))"
+            )
         }
 
         // 1+2. Exit shape + transcript assertions.
@@ -788,7 +831,8 @@ extension EvalRunner {
         for report: EvalCaseReport,
         query: String,
         expectations: EvalCase.AgentLoopExpectations? = nil,
-        includeSuccessful: Bool = false
+        includeSuccessful: Bool = false,
+        errorOverride: String? = nil
     ) -> EvalCaseReport {
         EvalTranscriptStore.persistIfEnabled(
             EvalCaseTranscript(
@@ -834,7 +878,7 @@ extension EvalRunner {
                         mtp: Self.mtpStepLabel($0)
                     )
                 },
-                error: transcript.error
+                error: errorOverride ?? transcript.error
             ), includeSuccessful: includeSuccessful
                 || expectations?.spawnSummaries != nil
                 || expectations?.spawnWave != nil
@@ -1151,6 +1195,46 @@ extension EvalRunner {
             return try resolveFixtureFileData(fixture)
         }
         return Data()
+    }
+
+    /// Build caches a local test run may leave inside a committed fixture
+    /// tree; never seeded so every trial starts from the committed bytes.
+    static let workspaceDirectorySkippedNames: Set<String> = [
+        "__pycache__", ".pytest_cache", ".DS_Store", "node_modules", ".build",
+    ]
+
+    /// Copy every file of a committed fixture directory into `workspace`,
+    /// preserving relative paths and the executable bit.
+    static func copyWorkspaceDirectoryFixture(_ relative: String, into workspace: URL) throws {
+        let fm = FileManager.default
+        guard
+            let source = fixtureContentCandidateURLs(relative).first(where: { url in
+                var isDirectory: ObjCBool = false
+                return fm.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+            })
+        else {
+            throw NSError(
+                domain: "OsaurusEvals",
+                code: 3,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "workspaceDirectory '\(relative)' not found (looked in: "
+                        + fixtureContentCandidateURLs(relative).map(\.path).joined(separator: ", ") + ")"
+                ]
+            )
+        }
+        guard let walker = fm.enumerator(atPath: source.path) else { return }
+        while let relativePath = walker.nextObject() as? String {
+            if workspaceDirectorySkippedNames.contains((relativePath as NSString).lastPathComponent) {
+                walker.skipDescendants()
+                continue
+            }
+            let url = source.appendingPathComponent(relativePath)
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            let target = workspace.appendingPathComponent(relativePath)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: url, to: target)
+        }
     }
 
     /// Load a fixture file's bytes, trying the candidate locations in order.
