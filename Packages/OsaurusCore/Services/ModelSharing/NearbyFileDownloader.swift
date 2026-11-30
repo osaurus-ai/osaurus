@@ -19,6 +19,29 @@ struct NearbySource: Sendable, Hashable {
     let itemId: String
 }
 
+/// Which nearby Mac each file of a download is copied from, and why the
+/// files left out come from Hugging Face instead.
+struct NearbyPlan: Sendable, Equatable {
+    var sources: [String: NearbySource] = [:]
+    var fallbacks: [DownloadActivity.Fallback] = []
+
+    /// Every file's route: the planned host, or Hugging Face.
+    func routes(for paths: [String]) -> [String: DownloadActivityTracker.FileRoute] {
+        Dictionary(
+            paths.map { path in
+                (path, sources[path].map { .nearby(host: $0.hostName) } ?? .internet)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// All of `paths` come from Hugging Face for `reason`; no reason when
+    /// `paths` is empty.
+    static func allFromHub(_ paths: [String], reason: DownloadActivity.Reason) -> NearbyPlan {
+        NearbyPlan(fallbacks: paths.isEmpty ? [] : [.init(fileCount: paths.count, reason: reason)])
+    }
+}
+
 enum NearbyTransferError: LocalizedError, Equatable {
     /// The host went away, stopped sharing the model, or the transfer stalled.
     case hostUnavailable(hostName: String)
@@ -77,13 +100,15 @@ actor NearbyHostGate {
     }
 
     /// Waits for a slot on `hostId`. Every successful acquire needs one
-    /// `release`; a cancelled wait throws and holds nothing.
-    func acquire(_ hostId: String) async throws {
+    /// `release`; a cancelled wait throws and holds nothing. `onQueued` runs
+    /// only when the call has to wait.
+    func acquire(_ hostId: String, onQueued: @Sendable () -> Void = {}) async throws {
         try Task.checkCancellation()
         if holders[hostId, default: 0] < slotsPerHost, waiters[hostId, default: []].isEmpty {
             holders[hostId, default: 0] += 1
             return
         }
+        onQueued()
         let id = UUID()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -123,6 +148,18 @@ private final class TransferProgressRelay: TransferProgress, @unchecked Sendable
     func onProgress(received: UInt64, total: UInt64) { handler(Int64(received)) }
 }
 
+/// What one nearby copy is doing, for progress that would otherwise sit
+/// still: waiting for a slot on the host, receiving, or checksumming.
+enum NearbyFileState: Sendable, Equatable {
+    /// Queued behind other copies this Mac is taking from the host.
+    case waitingForSlot
+    /// The host is serving other Macs; asking again shortly.
+    case hostBusy
+    case receiving
+    /// Every byte arrived; checking it against the trusted digest.
+    case verifying
+}
+
 enum NearbyFileDownloader {
     static func partURL(for destination: URL) -> URL {
         // The hint matters: without `isDirectory`, URL stats the filesystem
@@ -145,10 +182,11 @@ enum NearbyFileDownloader {
 
     /// Copies `path` of `source` to `destination`, validating it against
     /// `size` and `digest` before replacing anything. `onProgress` gets the
-    /// file's received byte count. Cancelling the calling task stops the
-    /// transfer and keeps the partial file. A busy host (serving other Macs)
-    /// is asked again until it has room, so a copy that can come from the
-    /// nearby Mac never turns into an internet download just for waiting.
+    /// file's received byte count and `onState` what the copy is doing.
+    /// Cancelling the calling task stops the transfer and keeps the partial
+    /// file. A busy host (serving other Macs) is asked again until it has
+    /// room, so a copy that can come from the nearby Mac never turns into an
+    /// internet download just for waiting.
     static func download(
         node: ModelShareNode,
         source: NearbySource,
@@ -157,6 +195,7 @@ enum NearbyFileDownloader {
         digest: ModelFileDigest,
         to destination: URL,
         gate: NearbyHostGate = .shared,
+        onState: @escaping @Sendable (NearbyFileState) -> Void = { _ in },
         onProgress: @escaping @Sendable (Int64) -> Void
     ) async throws {
         let fm = FileManager.default
@@ -172,7 +211,8 @@ enum NearbyFileDownloader {
             if offset > 0 { onProgress(offset) }
             guard offset < size || !fm.fileExists(atPath: part.path) else { break copying }
 
-            try await gate.acquire(source.hostId)
+            try await gate.acquire(source.hostId) { onState(.waitingForSlot) }
+            onState(.receiving)
             let outcome: Result<Void, Error>
             do {
                 try await receive(node: node, source: source, path: path, into: part, offset: offset, onProgress: onProgress)
@@ -189,12 +229,14 @@ enum NearbyFileDownloader {
                 if Task.isCancelled { throw CancellationError() }
                 guard case .Busy = error else { throw NearbyTransferError(error, hostName: source.hostName) }
                 busyAttempts += 1
+                onState(.hostBusy)
                 try await Task.sleep(for: .seconds(busyRetryDelay(attempt: busyAttempts)))
             case .failure(let error):
                 throw error
             }
         }
         try Task.checkCancellation()
+        onState(.verifying)
         guard try ModelFileIntegrity.matches(part, size: size, digest: digest) else {
             try? fm.removeItem(at: part)
             throw NearbyTransferError.contentMismatch(path: path)
@@ -240,11 +282,14 @@ enum NearbyBundleTransfer {
         destination.deletingLastPathComponent().appendingPathComponent(".\(destination.lastPathComponent).nearby")
     }
 
+    /// `onFileState` reports each file's `NearbyFileState`, then nil once
+    /// the file is in place.
     static func fetch(
         node: ModelShareNode,
         source: NearbySource,
         files: [NearbyModelFile],
         into destination: URL,
+        onFileState: @escaping @Sendable (_ path: String, _ state: NearbyFileState?) -> Void = { _, _ in },
         onProgress: @escaping @Sendable (_ received: Int64, _ total: Int64) -> Void
     ) async throws {
         let staging = stagingURL(for: destination)
@@ -275,10 +320,13 @@ enum NearbyBundleTransfer {
                         path: file.path,
                         size: size,
                         digest: .sha256(file.sha256),
-                        to: url
-                    ) { received in
-                        onProgress(counter.set(file.path, received), total)
-                    }
+                        to: url,
+                        onState: { onFileState(file.path, $0) },
+                        onProgress: { received in
+                            onProgress(counter.set(file.path, received), total)
+                        }
+                    )
+                    onFileState(file.path, nil)
                 }
                 return true
             }

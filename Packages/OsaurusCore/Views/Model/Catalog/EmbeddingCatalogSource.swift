@@ -155,6 +155,7 @@ final class EmbeddingCatalogSource: LocalModelCatalogSource {
                 else { return }
                 row.status = status
                 if status.isActive {
+                    row.activity = downloadService.downloadActivity[id]
                     row.primaryAction = nil
                     row.onCancel = { downloadService.cancel(id) }
                 }
@@ -278,6 +279,7 @@ final class EmbeddingCatalogSource: LocalModelCatalogSource {
                 })
             }
         }
+        if status.isActive { item.activity = downloads.downloadActivity[id] }
         return item
     }
 

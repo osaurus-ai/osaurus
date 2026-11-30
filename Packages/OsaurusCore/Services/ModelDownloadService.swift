@@ -71,7 +71,14 @@ final class ModelDownloadService: ObservableObject {
     /// Repair is a tracked download, including pause/cancel/retry. Keep its
     /// explanation keyed to the model so changing variants cannot move it.
     @Published private(set) var repairMessages: [String: String] = [:]
+    /// Where each in-flight download's files come from and what it is doing.
+    /// Kept while paused; cleared when the download ends.
+    @Published private(set) var downloadActivity: [String: DownloadActivity] = [:]
+    private var activityTrackers: [String: DownloadActivityTracker] = [:]
     private var repairingModels: Set<String> = []
+    /// Repairs that are really a download picking up where it stopped (the
+    /// pending-update marker of an interrupted download), worded as resuming.
+    private var resumingModels: Set<String> = []
     private var repairCheckingTokens: Set<UUID> = []
     /// Last download failure surfaced to the UI.
     @Published var downloadAlert: DownloadAlertInfo?
@@ -314,11 +321,12 @@ final class ModelDownloadService: ObservableObject {
         if FileManager.default.fileExists(
             atPath: model.localDirectory.appendingPathComponent(ModelManifest.pendingUpdateFilename).path
         ) {
-            repair(model)
+            startRepair(model, isResume: true)
             return
         }
         downloadRevisions[model.id] = nil
         repairingModels.remove(model.id)
+        resumingModels.remove(model.id)
         repairMessages[model.id] = nil
         downloadRoutes[model.id] = route
         proxyPinnedCommits[model.id] = nil
@@ -327,6 +335,13 @@ final class ModelDownloadService: ObservableObject {
     }
 
     func repair(_ model: MLXModel) {
+        startRepair(model, isResume: false)
+    }
+
+    /// `isResume` is a download picking up after an interruption rather than
+    /// a Repair or Update the user asked for: the same checks, worded as
+    /// resuming.
+    private func startRepair(_ model: MLXModel, isResume: Bool) {
         guard !isActiveDownload(model.id) else { return }
         guard !model.isExternallyOwned else {
             repairMessages[model.id] = L("External models are managed by their original application.")
@@ -334,7 +349,12 @@ final class ModelDownloadService: ObservableObject {
         }
         downloadRevisions[model.id] = nil
         repairingModels.insert(model.id)
-        repairMessages[model.id] = L("Checking model files…")
+        if isResume {
+            resumingModels.insert(model.id)
+        } else {
+            resumingModels.remove(model.id)
+        }
+        repairMessages[model.id] = isResume ? L("Checking files already downloaded…") : L("Checking model files…")
         downloadRoutes[model.id] = .direct
         startOrchestration(model: model, resuming: nil)
     }
@@ -347,8 +367,11 @@ final class ModelDownloadService: ObservableObject {
         let snapshot = pausedDownloads.removeValue(forKey: model.id)
         if FileManager.default.fileExists(
             atPath: model.localDirectory.appendingPathComponent(ModelManifest.pendingUpdateFilename).path
-        ) {
+        ), !repairingModels.contains(model.id) {
+            // A paused download left its pending-update marker; it resumes
+            // with the same checks as Repair but isn't one.
             repairingModels.insert(model.id)
+            resumingModels.insert(model.id)
         }
         startOrchestration(model: model, resuming: snapshot)
     }
@@ -379,12 +402,16 @@ final class ModelDownloadService: ObservableObject {
         )
         progressSamples[model.id] = []
         lastPublishedProgress[model.id] = nil
+        activityTrackers[model.id] = DownloadActivityTracker()
+        downloadActivity[model.id] = activityTrackers[model.id]?.activity
 
         let task = Task { [weak self, resuming] in
             guard let self = self else { return }
             if self.repairingModels.contains(model.id) {
                 do {
-                    self.repairMessages[model.id] = L("Waiting for the model to finish before repairing…")
+                    if !self.resumingModels.contains(model.id) {
+                        self.repairMessages[model.id] = L("Waiting for the model to finish before repairing…")
+                    }
                     try await ModelRuntime.shared.withModelDeletionLease(
                         modelID: model.id,
                         modelName: model.name
@@ -413,8 +440,11 @@ final class ModelDownloadService: ObservableObject {
     private func runOrchestration(model: MLXModel, token: UUID, resuming: PausedSnapshot?) async {
         guard downloadTokens[model.id] == token, !Task.isCancelled else { return }
         let isRepair = repairingModels.contains(model.id)
+        let isResume = resumingModels.contains(model.id)
         defer { repairCheckingTokens.remove(token) }
-        if isRepair { repairMessages[model.id] = L("Checking model files…") }
+        if isRepair {
+            repairMessages[model.id] = isResume ? L("Checking files already downloaded…") : L("Checking model files…")
+        }
 
         // Create the model directory off the main thread before any other
         // work. `mkdir` on a slow or contended volume otherwise blocks the
@@ -522,18 +552,30 @@ final class ModelDownloadService: ObservableObject {
             // and must never run on MainActor.
             if isRepair { repairCheckingTokens.insert(token) }
             let service = self
+            let verifyContents = isRepair || verifiesPublisherRevision
+            if verifyContents {
+                updateActivity(model.id, token: token) { $0.setStage(.checkingFiles(done: 0, total: files.count)) }
+            }
             let scan = Task.detached(priority: .utility) {
                 try Self.filesNeedingDownload(
                     files,
                     under: directory,
-                    verifyContents: isRepair || verifiesPublisherRevision
+                    verifyContents: verifyContents
                 ) { path, index in
-                    guard isRepair else { return }
+                    guard verifyContents else { return }
                     Task { @MainActor in
                         guard service.downloadTokens[model.id] == token,
-                            service.repairCheckingTokens.contains(token)
+                            service.repairCheckingTokens.contains(token) || !isRepair
                         else { return }
-                        service.repairMessages[model.id] = L("Checking \(path) (\(index)/\(files.count))…")
+                        service.updateActivity(model.id, token: token) { tracker in
+                            guard case .checkingFiles = tracker.stage else { return }
+                            tracker.setStage(.checkingFiles(done: index - 1, total: files.count))
+                        }
+                        guard isRepair else { return }
+                        service.repairMessages[model.id] =
+                            isResume
+                            ? L("Resuming: checking files already downloaded (\(index)/\(files.count))…")
+                            : L("Checking \(path) (\(index)/\(files.count))…")
                     }
                 }
             }
@@ -547,10 +589,11 @@ final class ModelDownloadService: ObservableObject {
             guard self.downloadTokens[model.id] == token else { return }
             let completedFileBytes = totalBytes - filesToDownload.reduce(Int64(0)) { $0 + $1.size }
             if isRepair {
-                repairMessages[model.id] =
-                    filesToDownload.isEmpty
-                    ? L("All model files match Hugging Face.")
-                    : L("Restoring \(filesToDownload.count) model file(s)…")
+                repairMessages[model.id] = Self.repairScanMessage(
+                    remaining: filesToDownload.count,
+                    isResume: isResume,
+                    nearbyOnlyHost: nearbyOnlyOffer?.hostName
+                )
             }
 
             // Preflight disk-space check. Runs on the filesystem that hosts
@@ -601,7 +644,16 @@ final class ModelDownloadService: ObservableObject {
                 try Data((files.first?.revision ?? "").utf8).write(to: pendingUpdate, options: .atomic)
             }
             let transferFiles = filesToDownload.filter { $0.path != ModelManifest.filename }
-            nearbyPlans[model.id] = nearbyPlan(for: model, files: filesToDownload, nearbyOnly: nearbyOnlyOffer)
+            let plan = nearbyPlan(for: model, files: filesToDownload, nearbyOnly: nearbyOnlyOffer)
+            nearbyPlans[model.id] = plan.sources
+            updateActivity(model.id, token: token) { tracker in
+                tracker.plan(plan.routes(for: filesToDownload.map(\.path)), fallbacks: plan.fallbacks)
+            }
+            if !plan.fallbacks.isEmpty {
+                downloadLog.info(
+                    "\(model.id, privacy: .public): \(plan.fallbacks.count, privacy: .public) fallback reason(s); \(plan.sources.count, privacy: .public) of \(filesToDownload.count, privacy: .public) file(s) from nearby Macs"
+                )
+            }
 
             // Transfer up to three files at once. Per-connection
             // throughput to the Hugging Face CDN is the bottleneck on
@@ -700,6 +752,8 @@ final class ModelDownloadService: ObservableObject {
                 return
             }
 
+            updateActivity(model.id, token: token) { $0.setStage(.finalizing) }
+
             // Commit the publisher manifest only after every other file succeeds.
             if let manifestFile = filesToDownload.first(where: { $0.path == ModelManifest.filename }) {
                 switch await transferFile(
@@ -788,12 +842,17 @@ final class ModelDownloadService: ObservableObject {
                     failureFilePath: missing.first
                 )
                 if didFinalize && isComplete {
-                    if isRepair, removedObsoleteManifest {
+                    if isResume {
+                        self.repairMessages[model.id] = nil
+                    } else if isRepair, removedObsoleteManifest {
                         self.repairMessages[model.id] = L("Repair complete. Removed obsolete osaurus.json.")
                     } else if isRepair {
                         self.repairMessages[model.id] =
                             filesToDownload.isEmpty
-                            ? L("All model files match Hugging Face. No repair was needed.")
+                            ? (nearbyOnlyOffer.map {
+                                L("All model files match \($0.hostName)'s copy. No repair was needed.")
+                            }
+                                ?? L("All model files match Hugging Face. No repair was needed."))
                             : L("Repair complete. Restored \(filesToDownload.count) file(s).")
                     }
                     if let compatibilityIssue {
@@ -900,17 +959,25 @@ final class ModelDownloadService: ObservableObject {
                 downloadTokens[model.id] == token
             else { return outcome }
             nearbyPlans[model.id]?[file.path] = nil
-            print("[ModelDownloadService] Nearby copy of \(file.path) failed, using Hugging Face: \(error.localizedDescription)")
+            updateActivity(model.id, token: token) { tracker in
+                tracker.setRoute(file.path, .internet)
+                tracker.addFallback(.transferFailed(host: source.hostName, message: error.localizedDescription))
+            }
+            downloadLog.notice(
+                "Nearby copy of \(file.path, privacy: .public) from \(source.hostName, privacy: .public) failed, using Hugging Face: \(error.localizedDescription, privacy: .public)"
+            )
         }
 
         let downloader = DirectDownloader()
         activeDownloaders[model.id, default: [:]][file.path] = downloader
+        updateActivity(model.id, token: token) { $0.setFileStage(file.path, .transferring) }
         defer {
             // A cancelled run can finish unwinding after a retry has started.
             // Its cleanup must not remove the new transfer's cancellation handle.
             if downloadTokens[model.id] == token {
                 activeDownloaders[model.id]?[file.path] = nil
             }
+            updateActivity(model.id, token: token) { $0.finishFile(file.path) }
             downloader.invalidate()
         }
 
@@ -922,6 +989,11 @@ final class ModelDownloadService: ObservableObject {
                     path: file.path,
                     bytes: bytesWritten
                 )
+            }
+        }
+        let onVerifying: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.updateActivity(model.id, token: token) { $0.setFileStage(file.path, .verifying) }
             }
         }
 
@@ -968,6 +1040,7 @@ final class ModelDownloadService: ObservableObject {
                 }
             }
             let nearbyPartURL = NearbyFileDownloader.partURL(for: destination)
+            updateActivity(model.id, token: token) { $0.setFileStage(file.path, .transferring) }
             do {
                 try await downloader.download(
                     from: downloadURL,
@@ -976,6 +1049,7 @@ final class ModelDownloadService: ObservableObject {
                     expectedDigest: file.digest,
                     resumeData: resumeDataForAttempt,
                     seed: nearbyPartURL,
+                    onVerifying: onVerifying,
                     onProgress: onProgress
                 )
                 finishFileTransfer(modelId: model.id, token: token, path: file.path, size: file.size)
@@ -1029,6 +1103,42 @@ final class ModelDownloadService: ObservableObject {
         }
     }
 
+    /// What Repair (or a resumed download) says once it knows which files
+    /// still need fetching.
+    nonisolated static func repairScanMessage(remaining: Int, isResume: Bool, nearbyOnlyHost: String?) -> String {
+        if isResume {
+            return remaining == 0
+                ? L("Every file is already downloaded. Finishing…")
+                : L("Downloading \(remaining) remaining file(s)…")
+        }
+        if remaining == 0 {
+            return nearbyOnlyHost.map { L("All model files match \($0)'s copy.") }
+                ?? L("All model files match Hugging Face.")
+        }
+        return L("Restoring \(remaining) model file(s)…")
+    }
+
+    // MARK: - Download activity
+
+    /// Applies `change` to `modelId`'s activity for the current run and
+    /// publishes the result when it differs.
+    private func updateActivity(
+        _ modelId: String,
+        token: UUID,
+        _ change: (inout DownloadActivityTracker) -> Void
+    ) {
+        guard downloadTokens[modelId] == token, var tracker = activityTrackers[modelId] else { return }
+        change(&tracker)
+        activityTrackers[modelId] = tracker
+        let activity = tracker.activity
+        if downloadActivity[modelId] != activity { downloadActivity[modelId] = activity }
+    }
+
+    private func clearActivity(_ modelId: String) {
+        activityTrackers[modelId] = nil
+        if downloadActivity[modelId] != nil { downloadActivity[modelId] = nil }
+    }
+
     // MARK: - Nearby Macs
 
     /// The offer the user picked `model` from, if its host still shares it.
@@ -1061,32 +1171,67 @@ final class ModelDownloadService: ObservableObject {
         for model: MLXModel,
         files: [HuggingFaceService.MatchedFile],
         nearbyOnly: NearbyOffer?
-    ) -> [String: NearbySource] {
-        let service = ModelShareService.shared
-        guard service.configuration.useNearbyMacs, service.node != nil else { return [:] }
-        if let nearbyOnly {
-            return Dictionary(files.map { ($0.path, nearbyOnly.source) }, uniquingKeysWith: { first, _ in first })
-        }
-        return Self.nearbyPlan(
+    ) -> NearbyPlan {
+        Self.nearbyPlan(
             files: files,
-            offers: service.offers(repoId: model.id, format: ModelShareKind.language.format),
-            preferredHostId: nearbyPicks[model.id]?.hostId
+            nearbyOnly: nearbyOnly,
+            pick: nearbyPicks[model.id],
+            offers: { ModelShareService.shared.offers(repoId: model.id, format: ModelShareKind.language.format) }
         )
+    }
+
+    /// The plan for a download whose user may have picked a nearby Mac:
+    /// a nearby-only file list comes entirely from its host, and a pick that
+    /// can't be honored at all says why.
+    static func nearbyPlan(
+        files: [HuggingFaceService.MatchedFile],
+        nearbyOnly: NearbyOffer?,
+        pick: NearbySource?,
+        offers: () -> [NearbyOffer]
+    ) -> NearbyPlan {
+        let service = ModelShareService.shared
+        let paths = files.map(\.path)
+        guard service.configuration.useNearbyMacs, service.node != nil else {
+            return pick == nil ? NearbyPlan() : .allFromHub(paths, reason: .nearbyOff)
+        }
+        if let nearbyOnly {
+            return NearbyPlan(
+                sources: Dictionary(files.map { ($0.path, nearbyOnly.source) }, uniquingKeysWith: { first, _ in first })
+            )
+        }
+        let available = offers()
+        if available.isEmpty, let pick {
+            return .allFromHub(paths, reason: .hostGone(host: pick.hostName))
+        }
+        return nearbyPlan(files: files, offers: available, preferredHostId: pick?.hostId)
     }
 
     /// Which nearby Mac each file comes from. A file qualifies only when a
     /// host lists it at the same path and size and, for files the Hub gives a
-    /// SHA-256, with that digest; other files come from the Hub. The picked
-    /// host goes first, then files spread across hosts.
+    /// SHA-256, with that digest; other files come from the Hub, each with
+    /// the reason the preferred (or first) host couldn't supply it. The
+    /// picked host goes first, then files spread across hosts.
     nonisolated static func nearbyPlan(
         files: [HuggingFaceService.MatchedFile],
         offers: [NearbyOffer],
         preferredHostId: String?
-    ) -> [String: NearbySource] {
-        var plan: [String: NearbySource] = [:]
+    ) -> NearbyPlan {
+        var plan = NearbyPlan()
+        guard !offers.isEmpty else { return plan }
+        let blamed = offers.first { $0.hostId == preferredHostId } ?? offers[0]
         var load: [String: Int] = [:]
+        func fallBack(_ reason: DownloadActivity.Reason) {
+            if let index = plan.fallbacks.firstIndex(where: { $0.reason == reason }) {
+                plan.fallbacks[index].fileCount += 1
+            } else {
+                plan.fallbacks.append(.init(fileCount: 1, reason: reason))
+            }
+        }
         for file in files {
-            guard let digest = file.digest else { continue }
+            guard let digest = file.digest else {
+                fallBack(.noChecksum)
+                continue
+            }
             let candidates = offers.filter { offer in
                 offer.model.files.contains { offered in
                     guard offered.path == file.path, Int64(offered.size) == file.size else { return false }
@@ -1101,8 +1246,12 @@ final class ModelDownloadService: ObservableObject {
                 if pa != pb { return pa }
                 return load[a.hostId, default: 0] < load[b.hostId, default: 0]
             }
-            guard let pick else { continue }
-            plan[file.path] = pick.source
+            guard let pick else {
+                let listed = blamed.model.files.contains { $0.path == file.path }
+                fallBack(listed ? .hostCopyDiffers(host: blamed.hostName) : .hostLacksFile(host: blamed.hostName))
+                continue
+            }
+            plan.sources[file.path] = pick.source
             load[pick.hostId, default: 0] += 1
         }
         return plan
@@ -1145,6 +1294,7 @@ final class ModelDownloadService: ObservableObject {
         let modelId = model.id
         let path = file.path
         let size = file.size
+        let hostName = source.hostName
         let task = Task.detached {
             try await NearbyFileDownloader.download(
                 node: node,
@@ -1152,12 +1302,20 @@ final class ModelDownloadService: ObservableObject {
                 path: path,
                 size: size,
                 digest: digest,
-                to: destination
-            ) { [weak self] bytes in
-                Task { @MainActor [weak self] in
-                    self?.recordFileProgress(modelId: modelId, token: token, path: path, bytes: bytes)
+                to: destination,
+                onState: { [weak self] state in
+                    Task { @MainActor [weak self] in
+                        self?.updateActivity(modelId, token: token) {
+                            $0.setFileStage(path, DownloadActivityTracker.FileStage(state, host: hostName))
+                        }
+                    }
+                },
+                onProgress: { [weak self] bytes in
+                    Task { @MainActor [weak self] in
+                        self?.recordFileProgress(modelId: modelId, token: token, path: path, bytes: bytes)
+                    }
                 }
-            }
+            )
         }
         activeNearbyTransfers[modelId, default: [:]][path] = task
         defer {
@@ -1170,6 +1328,7 @@ final class ModelDownloadService: ObservableObject {
                 task.cancel()
             }
             finishFileTransfer(modelId: modelId, token: token, path: path, size: size)
+            updateActivity(modelId, token: token) { $0.finishFile(path) }
             return .completed
         } catch {
             if pauseRequestedModels.contains(modelId) {
@@ -1326,8 +1485,12 @@ final class ModelDownloadService: ObservableObject {
         pausedDownloads[modelId] = nil
         clearDownloadTracking(for: modelId)
         downloadStates[modelId] = .notStarted
+        let wasResume = resumingModels.remove(modelId) != nil
         if repairingModels.remove(modelId) != nil {
-            repairMessages[modelId] = L("Repair cancelled. Completed files were kept.")
+            repairMessages[modelId] =
+                wasResume
+                ? L("Download cancelled. Completed files were kept.")
+                : L("Repair cancelled. Completed files were kept.")
         }
     }
 
@@ -1545,6 +1708,7 @@ final class ModelDownloadService: ObservableObject {
         fileTransferBase[modelId] = nil
         fileTransferTotal[modelId] = nil
         pauseRequestedModels.remove(modelId)
+        clearActivity(modelId)
     }
 
     /// Cancels the orchestration `Task` and tears down the per-model
@@ -1582,7 +1746,9 @@ final class ModelDownloadService: ObservableObject {
         nearbyOnlyModels.remove(modelId)
         if finalState == .completed { nearbyPicks[modelId] = nil }
         if case .failed(let error) = finalState {
-            if repairingModels.contains(modelId) {
+            if resumingModels.contains(modelId) {
+                repairMessages[modelId] = L("Download failed: \(error)")
+            } else if repairingModels.contains(modelId) {
                 repairMessages[modelId] = L("Repair failed: \(error)")
             }
             downloadAlert = Self.makeAlert(
@@ -1596,6 +1762,7 @@ final class ModelDownloadService: ObservableObject {
             // Resume retains the repair intent and re-verifies existing files.
         } else {
             repairingModels.remove(modelId)
+            resumingModels.remove(modelId)
         }
         return true
     }
@@ -2082,6 +2249,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
     private var currentExpectedSize: Int64?
     private var currentExpectedDigest: ModelFileDigest?
     private var onProgress: (@Sendable (Int64, Int64) -> Void)?
+    private var onVerifying: (@Sendable () -> Void)?
     private var lastProgressTime: CFAbsoluteTime = 0
     private var lastBytesWritten: Int64 = 0
     /// Set by `pause()` so the `didCompleteWithError(NSURLErrorCancelled)`
@@ -2111,6 +2279,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         expectedDigest: ModelFileDigest? = nil,
         resumeData: Data? = nil,
         seed: URL? = nil,
+        onVerifying: @escaping @Sendable () -> Void = {},
         onProgress: @escaping @Sendable (Int64, Int64) -> Void
     ) async throws {
         let fm = FileManager.default
@@ -2183,6 +2352,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
                     acceptsRanges: metadata.acceptsRanges
                 ),
                 seed: seed,
+                onVerifying: onVerifying,
                 onProgress: onProgress
             )
             return
@@ -2199,6 +2369,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
             self.currentExpectedSize = expectedSize
             self.currentExpectedDigest = expectedDigest
             self.onProgress = onProgress
+            self.onVerifying = onVerifying
             self.lastProgressTime = 0
             self.lastBytesWritten = 0
             self.pauseRequested = false
@@ -2265,6 +2436,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         self.currentDestination = nil
         self.currentExpectedSize = nil
         self.onProgress = nil
+        self.onVerifying = nil
         self.pauseRequested = false
         lock.unlock()
         continuation.resume(throwing: PauseInfo(resumeData: resumeData, bytesDownloaded: bytes))
@@ -2292,6 +2464,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         currentDestination = nil
         currentExpectedSize = nil
         onProgress = nil
+        onVerifying = nil
         pauseRequested = false
         lock.unlock()
         continuation?.resume(throwing: error ?? URLError(.cancelled))
@@ -2362,11 +2535,13 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         let destination = currentDestination
         let expectedSize = currentExpectedSize
         let expectedDigest = currentExpectedDigest
+        let verifying = onVerifying
         currentContinuation = nil
         currentDownloadTask = nil
         currentDestination = nil
         currentExpectedSize = nil
         onProgress = nil
+        onVerifying = nil
         pauseRequested = false
         lock.unlock()
         guard let continuation, let destination else { return }
@@ -2393,6 +2568,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
             defer { try? fm.removeItem(at: staged) }
             try fm.moveItem(at: location, to: staged)
             if let expectedSize, expectedSize > 0 {
+                verifying?()
                 try ModelFileIntegrity.validate(staged, size: expectedSize, digest: expectedDigest) {
                     try self.lock.withLock {
                         guard !self.isInvalidated else { throw CancellationError() }
@@ -2429,6 +2605,7 @@ final class DirectDownloader: NSObject, URLSessionDownloadDelegate, @unchecked S
         currentDestination = nil
         currentExpectedSize = nil
         onProgress = nil
+        onVerifying = nil
         lock.unlock()
         continuation?.resume(throwing: error)
     }

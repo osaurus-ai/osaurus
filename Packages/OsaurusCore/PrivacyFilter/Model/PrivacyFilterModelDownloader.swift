@@ -16,6 +16,9 @@
 
 import Foundation
 import OsaurusSync
+import os
+
+private let privacyDownloadLog = Logger(subsystem: "com.dinoki.osaurus", category: "PrivacyFilterDownload")
 
 /// Download / verify lifecycle state visible to SwiftUI.
 public enum PrivacyFilterDownloadState: Equatable, Sendable {
@@ -56,7 +59,17 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
         "viterbi_calibration.json",
     ]
 
-    @Published public private(set) var state: PrivacyFilterDownloadState
+    @Published public private(set) var state: PrivacyFilterDownloadState {
+        didSet {
+            switch state {
+            case .enumerating, .downloading, .verifying: break
+            case .idle, .ready, .failed: setActivity(nil)
+            }
+        }
+    }
+    /// Where the bundle in flight comes from and what it is doing.
+    @Published private(set) var activity: DownloadActivity?
+    private var activityTracker: DownloadActivityTracker?
 
     private var currentTask: Task<Void, Never>?
     private var session: URLSession?
@@ -102,6 +115,7 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
 
     public func startDownload() {
         currentTask?.cancel()
+        setActivity(nil)
         currentTask = Task { [weak self] in
             guard let self else { return }
             await self.runDownload()
@@ -114,11 +128,18 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
     /// downloaded from the Hub instead.
     func startDownload(fromNearby offer: NearbyOffer) {
         currentTask?.cancel()
+        let host = offer.hostName
+        let paths = offer.model.files.map(\.path)
+        setActivity(
+            Dictionary(paths.map { ($0, .nearby(host: host)) }, uniquingKeysWith: { a, _ in a }),
+            fallbacks: []
+        )
         currentTask = Task { [weak self] in
             guard let self else { return }
             let directory = PrivacyFilterModelBundle.directoryURL()
             let files = offer.model.files
             let total = files.reduce(Int64(0)) { $0 + Int64($1.size) }
+            var refusal: DownloadActivity.Reason?
             do {
                 guard let node = ModelShareService.shared.node else { throw NearbyTransferError.notRunning }
                 self.state = .enumerating
@@ -130,6 +151,7 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
                         guard case .sha256(let expected) = file.digest else { continue }
                         let offered = files.first { $0.path == file.path }
                         guard offered?.sha256.caseInsensitiveCompare(expected) == .orderedSame else {
+                            refusal = offered == nil ? .hostLacksFile(host: host) : .hostCopyDiffers(host: host)
                             throw NearbyTransferError.contentMismatch(path: file.path)
                         }
                     }
@@ -142,22 +164,48 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
                     node: node,
                     source: offer.source,
                     files: files,
-                    into: directory
-                ) { received, total in
-                    Task { @MainActor [weak self] in
-                        guard let self, case .downloading = self.state else { return }
-                        self.state = .downloading(
-                            fileIndex: 1, fileCount: files.count, fileName: offer.model.name,
-                            bytesDownloaded: received, bytesTotal: total
-                        )
+                    into: directory,
+                    onFileState: { path, state in
+                        Task { @MainActor [weak self] in
+                            self?.updateActivity { tracker in
+                                if let state {
+                                    tracker.setFileStage(path, DownloadActivityTracker.FileStage(state, host: host))
+                                } else {
+                                    tracker.finishFile(path)
+                                }
+                            }
+                        }
+                    },
+                    onProgress: { received, total in
+                        Task { @MainActor [weak self] in
+                            guard let self, case .downloading = self.state else { return }
+                            self.state = .downloading(
+                                fileIndex: 1,
+                                fileCount: files.count,
+                                fileName: offer.model.name,
+                                bytesDownloaded: received,
+                                bytesTotal: total
+                            )
+                        }
                     }
-                }
+                )
             } catch {
                 if Task.isCancelled {
                     self.state = .idle
                     return
                 }
-                print("[PrivacyFilter] Nearby copy failed, downloading from Hugging Face: \(error.localizedDescription)")
+                privacyDownloadLog.notice(
+                    "Nearby copy from \(host, privacy: .public) failed, downloading from Hugging Face: \(error.localizedDescription, privacy: .public)"
+                )
+                self.setActivity(
+                    [Self.activityPath: .internet],
+                    fallbacks: [
+                        .init(
+                            fileCount: paths.count,
+                            reason: refusal ?? SpeechModelManager.fallbackReason(error, host: host)
+                        )
+                    ]
+                )
                 await self.runDownload()
                 return
             }
@@ -212,6 +260,7 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
         }
 
         state = .enumerating
+        if activityTracker == nil { setActivity([Self.activityPath: .internet], fallbacks: []) }
 
         // Fetch HF's tree metadata so we know sizes (for progress) +
         // LFS sha256s (for our local manifest).
@@ -317,6 +366,34 @@ public final class PrivacyFilterModelDownloader: NSObject, ObservableObject {
         if case .ready = state {
             PrivacyFilterStore.enableAIDetectionAfterInstall()
         }
+    }
+
+    // MARK: - Download activity
+
+    /// The bundle's Hugging Face files, tracked as one transfer.
+    private static let activityPath = "bundle"
+
+    /// Starts tracking a download with these routes, or stops with nil.
+    private func setActivity(
+        _ routes: [String: DownloadActivityTracker.FileRoute]?,
+        fallbacks: [DownloadActivity.Fallback] = []
+    ) {
+        guard let routes else {
+            activityTracker = nil
+            if activity != nil { activity = nil }
+            return
+        }
+        var tracker = DownloadActivityTracker()
+        tracker.plan(routes, fallbacks: fallbacks)
+        activityTracker = tracker
+        activity = tracker.activity
+    }
+
+    private func updateActivity(_ change: (inout DownloadActivityTracker) -> Void) {
+        guard var tracker = activityTracker else { return }
+        change(&tracker)
+        activityTracker = tracker
+        if activity != tracker.activity { activity = tracker.activity }
     }
 
     private func cleanupSession() {

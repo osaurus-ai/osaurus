@@ -90,6 +90,7 @@ final class ComputerUseCatalogSource: LocalModelCatalogSource {
                 else { return }
                 row.status = status
                 if status.isActive {
+                    row.activity = downloadService.downloadActivity[id]
                     row.primaryAction = nil
                     row.onCancel = { manager.cancelDownload(id) }
                 }
@@ -167,6 +168,7 @@ final class ComputerUseCatalogSource: LocalModelCatalogSource {
                 ) { Task { await manager.deleteModel(model) } })
             }
         }
+        if status.isActive { item.activity = downloads.downloadActivity[model.id] }
         return item
     }
 }

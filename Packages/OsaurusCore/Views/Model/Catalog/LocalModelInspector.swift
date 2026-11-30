@@ -252,8 +252,16 @@ private struct LocalModelFactsInspector: View {
         switch item.status {
         case .inProgress(let progress, let detail, let isPaused):
             VStack(alignment: .leading, spacing: theme.space.s8) {
+                if let activity = item.activity {
+                    DownloadActivitySummary(activity: activity, isPaused: isPaused)
+                }
                 if let progress {
-                    SettingsProgressBar(value: progress, tint: isPaused ? theme.text.tertiary : nil, height: 6)
+                    SettingsProgressBar(
+                        value: progress,
+                        tint: isPaused
+                            ? theme.text.tertiary : DownloadRouteGlyph.tint(item.activity?.route, theme: theme),
+                        height: 6
+                    )
                 } else {
                     SettingsSpinner()
                 }
@@ -329,8 +337,9 @@ private struct LocalModelFactsInspector: View {
 
     private func progressLine(progress: Double?, detail: String?, isPaused: Bool) -> String {
         if isPaused { return L("Paused") }
-        guard let progress else { return detail ?? L("Preparing…") }
-        let percent = "\(Int((progress * 100).rounded()))%"
+        guard let progress else { return detail ?? item.activity?.phaseLabel ?? L("Preparing…") }
+        let percent = DownloadProgressText.percent(progress)
+        if let phase = item.activity?.phaseLabel { return "\(percent) · \(phase)" }
         return detail.map { "\(percent) · \($0)" } ?? percent
     }
 }

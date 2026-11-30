@@ -45,7 +45,7 @@ struct NearbySourcePlanTests {
             files: [hubFile(1)],
             offers: [offer(host: "a", files: [weights(1)])],
             preferredHostId: nil
-        )
+        ).sources
         #expect(plan["model-1.safetensors"]?.hostId == "a")
         #expect(plan["model-1.safetensors"]?.itemId == "language:mlx-community/Raptor-4bit")
     }
@@ -56,7 +56,7 @@ struct NearbySourcePlanTests {
             files: [hubFile(1), hubFile(2, digest: nil), hubFile(3, size: 101)],
             offers: offers,
             preferredHostId: nil
-        )
+        ).sources
         #expect(plan.isEmpty)
     }
 
@@ -65,7 +65,7 @@ struct NearbySourcePlanTests {
             files: [hubFile(1, digest: .sha256(Self.weightsDigest.uppercased()))],
             offers: [offer(host: "a", files: [weights(1)])],
             preferredHostId: nil
-        )
+        ).sources
         #expect(plan.count == 1)
     }
 
@@ -76,7 +76,7 @@ struct NearbySourcePlanTests {
             files: [hubFile(1, digest: .gitBlobSHA1(String(repeating: "1", count: 40)))],
             offers: [offer(host: "a", files: [weights(1, sha256: "unrelated")])],
             preferredHostId: nil
-        )
+        ).sources
         #expect(plan["model-1.safetensors"]?.hostId == "a")
     }
 
@@ -86,7 +86,7 @@ struct NearbySourcePlanTests {
             files: (1 ... 4).map { hubFile($0) },
             offers: [offer(host: "a", files: files), offer(host: "b", files: files)],
             preferredHostId: "b"
-        )
+        ).sources
         #expect(Set(plan.values.map(\.hostId)) == ["b"])
     }
 
@@ -96,9 +96,59 @@ struct NearbySourcePlanTests {
             files: (1 ... 4).map { hubFile($0) },
             offers: [offer(host: "a", files: files), offer(host: "b", files: files)],
             preferredHostId: nil
-        )
+        ).sources
         let perHost = Dictionary(grouping: plan.values, by: \.hostId).mapValues(\.count)
         #expect(perHost == ["a": 2, "b": 2])
+    }
+
+    @Test func filesLeftToTheHubSayWhy() {
+        let older = String(repeating: "cd", count: 32)
+        let plan = ModelDownloadService.nearbyPlan(
+            files: [hubFile(1), hubFile(2), hubFile(3), hubFile(4, digest: nil)],
+            offers: [offer(host: "a", files: [weights(1), weights(2, sha256: older), weights(4)])],
+            preferredHostId: nil
+        )
+        #expect(plan.sources.keys.sorted() == ["model-1.safetensors"])
+        #expect(
+            plan.fallbacks == [
+                .init(fileCount: 1, reason: .hostCopyDiffers(host: "Mac a")),
+                .init(fileCount: 1, reason: .hostLacksFile(host: "Mac a")),
+                .init(fileCount: 1, reason: .noChecksum),
+            ]
+        )
+    }
+
+    @Test func fallbacksBlameThePickedHost() {
+        let older = String(repeating: "cd", count: 32)
+        let plan = ModelDownloadService.nearbyPlan(
+            files: [hubFile(1), hubFile(2)],
+            offers: [
+                offer(host: "a", files: [weights(1)]),
+                offer(host: "b", files: [weights(1, sha256: older), weights(2, sha256: older)]),
+            ],
+            preferredHostId: "b"
+        )
+        #expect(plan.sources["model-1.safetensors"]?.hostId == "a")
+        #expect(plan.fallbacks == [.init(fileCount: 1, reason: .hostCopyDiffers(host: "Mac b"))])
+    }
+
+    @Test func noOffersMeansNoFallbackNote() {
+        let plan = ModelDownloadService.nearbyPlan(files: [hubFile(1)], offers: [], preferredHostId: nil)
+        #expect(plan == NearbyPlan())
+    }
+
+    @Test func planRoutesEveryFile() {
+        let plan = ModelDownloadService.nearbyPlan(
+            files: [hubFile(1), hubFile(2)],
+            offers: [offer(host: "a", files: [weights(1)])],
+            preferredHostId: nil
+        )
+        #expect(
+            plan.routes(for: ["model-1.safetensors", "model-2.safetensors"]) == [
+                "model-1.safetensors": .nearby(host: "Mac a"),
+                "model-2.safetensors": .internet,
+            ]
+        )
     }
 
     @Test func offerMatchesItsCatalogRowByIdOrRepo() {

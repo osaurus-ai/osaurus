@@ -163,6 +163,7 @@ final class PrivacyDetectionCatalogSource: LocalModelCatalogSource {
                 confirmation: L("This deletes the on-disk model. Detection for it stops until you re-download.")
             ) { [weak self] in self?.remove(backend) })
         }
+        if status.isActive { item.activity = backend == .openai ? downloader.activity : rampart.activity }
         return item
     }
 

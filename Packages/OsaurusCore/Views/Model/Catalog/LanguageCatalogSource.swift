@@ -487,6 +487,7 @@ final class LanguageCatalogSource: LocalModelCatalogSource {
                 guard let status = LocalModelCatalogItem.Status.nearbyProgress(manager.downloadStates[id]) else { return }
                 row.status = status
                 if status.isActive {
+                    row.activity = manager.downloadService.downloadActivity[id]
                     row.primaryAction = nil
                     row.onCancel = { manager.cancelDownload(id) }
                 }
@@ -577,6 +578,7 @@ final class LanguageCatalogSource: LocalModelCatalogSource {
             variants: variants,
             isUnsupported: isUnsupported
         )
+        if status.isActive { item.activity = modelManager.downloadService.downloadActivity[model.id] }
 
         let manager = modelManager
         let id = model.id
