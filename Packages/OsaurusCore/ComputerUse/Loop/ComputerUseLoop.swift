@@ -426,7 +426,11 @@ public enum ComputerUseLoop {
         var messages: [ChatMessage] = [
             ChatMessage(role: "system", content: systemPrompt(policySummary: policySummary, pointing: pointing))
         ]
-        let resolvedWindow = await AgentLoopBudget.resolveContextWindow(modelId: modelId)
+        let agentCap = await MainActor.run {
+            AgentLoopBudget.storedAgentContextLengthCap(for: ChatExecutionContext.currentAgentId)
+        }
+        let resolvedWindow = await AgentLoopBudget.resolveContextWindow(
+            modelId: modelId, agentContextLengthCap: agentCap)
         let positionLimit = limits.contextPositions.map { min(resolvedWindow, $0) }
         let contextWindow = positionLimit ?? resolvedWindow
         let systemChars = messages.first?.content?.count ?? 0

@@ -18,6 +18,10 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
     public var speculativeDecoding: Bool?
     /// Host-only preference: nil inherits Server; false keeps KV cache on SSD; true keeps KV cache in RAM.
     public var keepCacheInRAM: Bool?
+    /// Per-agent context window cap, in tokens. Nil inherits the global
+    /// Context Window Cap and the model's own window. Applied as
+    /// `min(this, global cap, model window)`, so it can only lower the window.
+    public var contextLengthCap: Int?
 
     public init(
         topP: Float? = nil, topK: Int? = nil, minP: Float? = nil,
@@ -25,7 +29,8 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         presencePenalty: Float? = nil, seed: Int? = nil, stop: [String]? = nil,
         enableThinking: Bool? = nil, reasoningEffort: String? = nil,
         templateKwargs: [String: JSONValue]? = nil, speculativeDecoding: Bool? = nil,
-        keepCacheInRAM: Bool? = nil
+        keepCacheInRAM: Bool? = nil,
+        contextLengthCap: Int? = nil
     ) {
         self.topP = topP
         self.topK = topK
@@ -40,6 +45,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         self.templateKwargs = templateKwargs
         self.speculativeDecoding = speculativeDecoding
         self.keepCacheInRAM = keepCacheInRAM
+        self.contextLengthCap = contextLengthCap
     }
 
     enum CodingKeys: String, CodingKey {
@@ -55,6 +61,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         case templateKwargs = "template_kwargs"
         case speculativeDecoding = "speculative_decoding"
         case keepCacheInRAM = "keep_cache_in_ram"
+        case contextLengthCap = "context_length_cap"
     }
 
     var hasReasoningOverride: Bool {
@@ -69,6 +76,7 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
             && frequencyPenalty == nil && presencePenalty == nil && seed == nil
             && stop == nil && enableThinking == nil && reasoningEffort == nil
             && templateKwargs == nil && speculativeDecoding == nil && keepCacheInRAM == nil
+            && contextLengthCap == nil
     }
 
     func validate() throws {
@@ -78,6 +86,10 @@ public struct AgentGenerationSettings: Codable, Equatable, Sendable {
         ).validate()
         if let reason = RequestValidator.repetitionPenaltyReason(repetitionPenalty) {
             throw ChatTurnOverrides.ValidationError.invalid(reason)
+        }
+        if let contextLengthCap, contextLengthCap < 1 {
+            throw ChatTurnOverrides.ValidationError.invalid(
+                "Context length cap must be a positive integer.")
         }
         // These existing request fields have no shared model-independent range contract.
         // Reject non-numbers without inventing provider-specific bounds or defaults.

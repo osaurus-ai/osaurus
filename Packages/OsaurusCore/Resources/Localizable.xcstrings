@@ -113,6 +113,9 @@
         }
       }
     },
+    "Agent context limit" : {
+
+    },
     "All Issues" : {
       "localizations" : {
         "de" : {
