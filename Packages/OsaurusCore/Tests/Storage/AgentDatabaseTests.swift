@@ -1120,6 +1120,6 @@ struct AgentDatabaseTests {
         let schema = try db.schema()
         let table = try #require(schema.tables.first { $0.name == "notes" })
         let index = try #require(table.indexes.first { $0.name == "idx_test" })
-        #expect(index.columns == ["<expression>"])
+        #expect(index.columns == ["<expr>"])
     }
 }
