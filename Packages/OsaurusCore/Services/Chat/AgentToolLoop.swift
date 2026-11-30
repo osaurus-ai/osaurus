@@ -520,6 +520,14 @@ struct AgentLoopHooks {
     /// reasoning tag, sampler override, EOS override, or other coercion.
     var prepareIncompleteReasoningContinuation: (() async -> Void)?
 
+    /// Called when a step hits the output cap (`stopReason == "length"`).
+    /// Returns true after preparing the same exact-history replay as
+    /// `prepareIncompleteReasoningContinuation` (only when the capped step was
+    /// reasoning-only — no visible text and no tool call), or false to end the
+    /// run as `lengthExhausted`. No prompt, closing tag, sampler override, or
+    /// other coercion is introduced.
+    var prepareLengthCutoffResample: (() async -> Bool)?
+
     /// Preserve an ordinary assistant response visibly when a run that
     /// successfully created/updated a todo list stops while structured work
     /// remains, then prepare a fresh output buffer for the next model step.
@@ -655,6 +663,7 @@ struct AgentLoopHooks {
         buildMessages: @escaping (_ notices: [String]) async throws -> AgentLoopIterationInput,
         modelStep: @escaping (_ messages: [ChatMessage], _ iteration: Int) async throws -> AgentLoopModelStep,
         prepareIncompleteReasoningContinuation: (() async -> Void)? = nil,
+        prepareLengthCutoffResample: (() async -> Bool)? = nil,
         prepareTrackedTaskContinuation: (() async -> Void)? = nil,
         willProcessCall: @escaping (_ invocation: ServiceToolInvocation, _ callId: String) async -> Void = { _, _ in },
         onDedupedResult:
@@ -681,6 +690,7 @@ struct AgentLoopHooks {
         self.buildMessages = buildMessages
         self.modelStep = modelStep
         self.prepareIncompleteReasoningContinuation = prepareIncompleteReasoningContinuation
+        self.prepareLengthCutoffResample = prepareLengthCutoffResample
         self.prepareTrackedTaskContinuation = prepareTrackedTaskContinuation
         self.willProcessCall = willProcessCall
         self.onDedupedResult = onDedupedResult
@@ -1258,10 +1268,11 @@ enum AgentToolLoop {
         /// Legacy telemetry field; no content-repetition recovery is emitted.
         var repetitionLoop: Int = 0
         var incompleteReasoning: Int = 0
+        var lengthCutoffResample: Int = 0
 
         var total: Int {
             emptyTurn + announcedToolCall + continuationRequest
-                + repetitionLoop + incompleteReasoning
+                + repetitionLoop + incompleteReasoning + lengthCutoffResample
         }
     }
 
@@ -2484,6 +2495,7 @@ enum AgentToolLoop {
         // A tool call between attempts must not re-arm another potentially
         // huge reasoning cycle in the same logical run.
         var incompleteReasoningRetries = 0
+        var lengthCutoffResamples = 0
         // Diagnostic-only RUN TOTALS. The three `consecutive*` counters above
         // are reset by a successful `.toolCalls` step, so reading them at exit
         // reports the current streak rather than what the run actually spent —
@@ -2507,7 +2519,8 @@ enum AgentToolLoop {
                         emptyTurn: totalEmptyTurnRetries,
                         announcedToolCall: totalAnnouncedToolCallRetries,
                         continuationRequest: totalContinuationRequestRetries,
-                        incompleteReasoning: incompleteReasoningRetries)))
+                        incompleteReasoning: incompleteReasoningRetries,
+                        lengthCutoffResample: lengthCutoffResamples)))
         }
 
         /// Close a fail-closed tool rejection visibly. This runs only after
@@ -2839,6 +2852,14 @@ enum AgentToolLoop {
                 // reasoning-only capped turn as successful task completion,
                 // and do not auto-retry it with a synthetic prompt: a model
                 // already looping in reasoning can consume the cap repeatedly.
+                if let resample = hooks.prepareLengthCutoffResample,
+                    lengthCutoffResamples < Self.maxIncompleteReasoningRetries,
+                    await resample()
+                {
+                    lengthCutoffResamples += 1
+                    iteration -= 1
+                    continue
+                }
                 await hooks.emitFallbackText?(Self.lengthExhaustedFallback)
                 return RunResult(exit: .lengthExhausted, iterations: iteration)
 

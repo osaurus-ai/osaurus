@@ -9835,6 +9835,28 @@ final class ChatSession: ObservableObject {
                             incompleteReasoningRetryOrdinal += 1
                             self.rebuildVisibleBlocks()
                         },
+                        prepareLengthCutoffResample: {
+                            // Only resample when the output cap hit inside
+                            // reasoning with no visible answer; a truncated
+                            // visible response stays as-is so nothing is lost.
+                            guard assistantTurn.contentIsBlank, !assistantTurn.thinkingIsBlank else {
+                                return false
+                            }
+                            debugLog(
+                                "send: reasoning-only agent step hit output cap; "
+                                    + "retrying exact pre-attempt history "
+                                    + "stop=\(assistantTurn.terminalStopReason ?? "nil") "
+                                    + "unclosed=\(assistantTurn.unclosedReasoning) "
+                                    + "reasoningChars=\(assistantTurn.thinkingLength)"
+                            )
+                            assistantTurn.modelContextExcluded = true
+                            let retryTurn = ChatTurn(role: .assistant, content: "")
+                            self.turns.append(retryTurn)
+                            assistantTurn = retryTurn
+                            incompleteReasoningRetryOrdinal += 1
+                            self.rebuildVisibleBlocks()
+                            return true
+                        },
                         prepareTrackedTaskContinuation: {
                             // The driver observed a successful current-run Todo
                             // with structured pending items at an ordinary final.

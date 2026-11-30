@@ -376,6 +376,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         )
         if request.context.runAsRemoteAgent { params.remoteAgentCallerId = request.context.remoteAgentCallerId }
         params.reasoningBudgetTokens = request.generation.reasoningBudgetTokens
+        params.implicitOutputFillsContext = request.generation.maxOutputTokens == nil
 
         // Mode 2 (remote agent run): route to the *selected agent's provider*,
         // never by the model string. A stale `selectedModel` left over from

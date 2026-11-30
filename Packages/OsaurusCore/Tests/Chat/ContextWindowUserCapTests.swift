@@ -252,6 +252,7 @@ final class ContextWindowUserCapTests: XCTestCase {
             "Services/Context/AgentLoopEvaluator.swift",
             "Tools/Handoff/HiddenAgentHandoffRunner.swift",
             "Services/Context/CapabilityClaimsEvaluator.swift",
+            "Services/ModelRuntime/MLXBatchAdapter.swift",
         ]
         for path in paths {
             let src = try String(

@@ -1311,6 +1311,53 @@ struct AgentToolLoopTests {
         #expect(surface.executedCalls.isEmpty)
     }
 
+    @Test func lengthExhaustionResamplesOnceWhenHookAcceptsReasoningOnlyCutoff() async throws {
+        let surface = ScriptedLoopSurface(steps: [.lengthExhausted, .finalResponse])
+        var resampleAttempts = 0
+        var hooks = surface.makeHooks()
+        hooks.prepareLengthCutoffResample = {
+            resampleAttempts += 1
+            return true
+        }
+        let result = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: hooks
+        )
+        #expect(result == AgentToolLoop.RunResult(exit: .finalResponse, iterations: 1))
+        #expect(resampleAttempts == 1)
+        #expect(surface.emittedFinalTexts.isEmpty)
+
+        // Second cutoff in the same run exhausts the one-retry budget.
+        let twice = ScriptedLoopSurface(steps: [.lengthExhausted, .lengthExhausted, .finalResponse])
+        var twiceAttempts = 0
+        var twiceHooks = twice.makeHooks()
+        twiceHooks.prepareLengthCutoffResample = {
+            twiceAttempts += 1
+            return true
+        }
+        let twiceResult = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: twiceHooks
+        )
+        #expect(twiceResult == AgentToolLoop.RunResult(exit: .lengthExhausted, iterations: 1))
+        #expect(twiceAttempts == 1)
+        #expect(twice.emittedFinalTexts == [AgentToolLoop.lengthExhaustedFallback])
+
+        // Declining the hook (e.g. truncated visible text) stops immediately without replay.
+        let declined = ScriptedLoopSurface(steps: [.lengthExhausted, .finalResponse])
+        var declinedHooks = declined.makeHooks()
+        declinedHooks.prepareLengthCutoffResample = { false }
+        let declinedResult = try await AgentToolLoop.run(
+            policy: chatPolicy(),
+            state: AgentTaskState(),
+            hooks: declinedHooks
+        )
+        #expect(declinedResult == AgentToolLoop.RunResult(exit: .lengthExhausted, iterations: 1))
+        #expect(declined.emittedFinalTexts == [AgentToolLoop.lengthExhaustedFallback])
+    }
+
     @Test func truncatedToolCallGetsOneUnchargedChunkingRetry() async throws {
         let surface = ScriptedLoopSurface(steps: [
             .truncatedToolCall(toolName: "file_write", argumentCharacters: 9_100),

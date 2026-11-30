@@ -28,6 +28,39 @@ struct HostAwareDiskCacheTests {
         }
     }
 
+    @Test func onlyTheAutomaticCapIsReResolvedAsFreeSpaceChanges() {
+        var cache = VMLXServerCacheSettings()
+        cache.blockDisk.maxSizePercent = nil
+        cache.blockDisk.maxSizeGB = nil
+        cache.legacyDisk.maxSizeGB = nil
+        #expect(ModelRuntime.diskCapFollowsFreeSpace(cache))
+        var percent = cache
+        percent.blockDisk.maxSizePercent = 10
+        #expect(!ModelRuntime.diskCapFollowsFreeSpace(percent))
+        var gigabytes = cache
+        gigabytes.blockDisk.enabled = true
+        gigabytes.blockDisk.maxSizeGB = 10
+        #expect(!ModelRuntime.diskCapFollowsFreeSpace(gigabytes))
+    }
+
+    @Test func automaticCapRefreshIsThrottled() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        let interval = ModelRuntime.automaticDiskCapRefreshInterval
+        #expect(ModelRuntime.automaticDiskCapRefreshIsDue(last: nil, now: start))
+        #expect(!ModelRuntime.automaticDiskCapRefreshIsDue(last: start, now: start.addingTimeInterval(interval - 1)))
+        #expect(ModelRuntime.automaticDiskCapRefreshIsDue(last: start, now: start.addingTimeInterval(interval)))
+    }
+
+    @Test func automaticCapShrinksWhenFreeSpaceDrops() {
+        let gib: Int64 = 1_073_741_824
+        let before = DiskCacheCapPolicy.resolve(
+            percent: nil, legacyGB: nil, totalBytes: 1_000 * gib, freeBytes: 200 * gib, ownBytes: 40 * gib)
+        let after = DiskCacheCapPolicy.resolve(
+            percent: nil, legacyGB: nil, totalBytes: 1_000 * gib, freeBytes: 20 * gib, ownBytes: 40 * gib)
+        #expect(before.rule == .automatic && after.rule == .automatic)
+        #expect(after.capBytes < before.capBytes)
+    }
+
     @Test func disabledReuseStillDisplaysTheConfiguredRoot() {
         var cache = VMLXServerCacheSettings()
         cache.prefix.enabled = false

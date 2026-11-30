@@ -374,6 +374,38 @@ struct MLXBatchAdapterTests {
         #expect(effective.modelDefaults.topK == 20)
     }
 
+    @Test func contextDerivedOutputTokens_replacesOnlyTheChatPlaceholder() throws {
+        var placeholder = GenerationParameters(temperature: nil, maxTokens: 16_384, maxTokensExplicit: false)
+        placeholder.implicitOutputFillsContext = true
+        func derive(
+            _ generation: GenerationParameters, runtime: Int? = nil, bundle: Int? = nil,
+            prompt: Int = 6_000, context: Int? = 262_144, kvCap: Int? = 65_536
+        ) -> Int? {
+            MLXBatchAdapter.contextDerivedOutputTokens(
+                generation: generation, runtimeMaxTokens: runtime, bundleMaxTokens: bundle,
+                promptTokens: prompt, chatContextWindow: context, kvRetentionCap: kvCap)
+        }
+        // The window is the chat window bounded by the loaded KV cap.
+        #expect(derive(placeholder) == 59_536)
+        #expect(derive(placeholder, kvCap: nil) == 256_144)
+        #expect(derive(placeholder, context: 32_768, kvCap: 65_536) == 26_768)
+        // Runtime setting and bundle max_new_tokens outrank the derivation.
+        #expect(derive(placeholder, runtime: 4_096) == nil)
+        #expect(derive(placeholder, bundle: 8_192) == nil)
+        // Unknown window or a prompt that already fills it keeps the fallback.
+        #expect(derive(placeholder, context: nil, kvCap: nil) == nil)
+        #expect(derive(placeholder, prompt: 65_536) == nil)
+        // An explicit request, or an implicit default that is not the chat
+        // placeholder (raw completions' 256), is never replaced.
+        var explicit = GenerationParameters(temperature: nil, maxTokens: 2_048, maxTokensExplicit: true)
+        explicit.implicitOutputFillsContext = true
+        #expect(derive(explicit) == nil)
+        #expect(derive(GenerationParameters(temperature: nil, maxTokens: 256, maxTokensExplicit: false)) == nil)
+        // A delegated child's admission limit still bounds the derived value.
+        #expect(try AdmissionPositionLimit.resolveOutputTokens(
+            promptTokens: 6_000, outputTokens: derive(placeholder)!, limit: 16_384, isExplicit: false) == 10_384)
+    }
+
     @Test func effectiveGenerationSettings_honorsBundleDefaultsWhenRequestOmitted() {
         let generation = GenerationParameters(
             temperature: nil,
@@ -1562,7 +1594,7 @@ struct MLXBatchAdapterTests {
             kvLayerCount: 10,
             arraysLayerCount: 30
         )
-        for name in ["mlx-community/Holo4-35B-A3B-4bit", "beipo-ai/NorthCUA-Nano", "OsaurusAI/Qwen3.8-27B-JANGH2"] {
+        for name in ["mlx-community/Holo4-35B-A3B-4bit", "beipo-ai/NorthCUA-Nano", "acme-ai/FutureHybrid-27B-JANGH2"] {
             #expect(!ModelRuntime.isKnownHybridModel(name: name), "\(name)")
             let key = ModelRuntime.cacheCoordinatorModelKey(
                 modelName: name,
@@ -1582,12 +1614,14 @@ struct MLXBatchAdapterTests {
         )
         #expect(!dense.contains("layers=hybrid-ssm"))
 
-        let knownWithoutTopology = ModelRuntime.cacheCoordinatorModelKey(
-            modelName: "OsaurusAI/Qwen3.6-35B-A3B-mxfp4",
-            kvModeTag: "fp16",
-            weightsFingerprint: "testfp"
-        )
-        #expect(knownWithoutTopology.contains("layers=hybrid-ssm"))
+        for knownName in ["OsaurusAI/Qwen3.6-35B-A3B-mxfp4", "OsaurusAI/Qwen3.8-27B-JANGH2"] {
+            let knownWithoutTopology = ModelRuntime.cacheCoordinatorModelKey(
+                modelName: knownName,
+                kvModeTag: "fp16",
+                weightsFingerprint: "testfp"
+            )
+            #expect(knownWithoutTopology.contains("layers=hybrid-ssm"), "\(knownName)")
+        }
     }
 
     @Test func cacheDiskDirectoryOverrideHonorsBlockDiskDirectory() {

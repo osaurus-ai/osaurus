@@ -1839,13 +1839,43 @@ public actor ModelRuntime {
         }
     }
 
+    /// The automatic disk cap is a share of free space, so it goes stale as
+    /// other apps fill the volume; settings saves alone never re-resolve it.
+    /// Generations re-resolve it at most this often. Explicit percent/GB caps
+    /// do not depend on free space and are left alone.
+    static let automaticDiskCapRefreshInterval: TimeInterval = 60
+    private var lastAutomaticDiskCapRefresh: Date?
+
+    func refreshAutomaticDiskCacheCapsIfDue(now: Date = Date()) async {
+        guard Self.diskCapFollowsFreeSpace(ServerRuntimeSettingsStore.snapshot().cache),
+            Self.automaticDiskCapRefreshIsDue(last: lastAutomaticDiskCapRefresh, now: now)
+        else { return }
+        lastAutomaticDiskCapRefresh = now
+        await refreshDiskCacheCaps()
+    }
+
+    nonisolated static func automaticDiskCapRefreshIsDue(last: Date?, now: Date) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince(last) >= automaticDiskCapRefreshInterval
+    }
+
+    /// True when `diskCacheCap` resolves through the automatic free-space rule.
+    nonisolated static func diskCapFollowsFreeSpace(_ cache: VMLXServerCacheSettings) -> Bool {
+        DiskCacheCapPolicy.resolve(
+            percent: cache.blockDisk.maxSizePercent, legacyGB: diskCapGB(cache),
+            totalBytes: 1, freeBytes: 0, ownBytes: 0
+        ).rule == .automatic
+    }
+
+    private nonisolated static func diskCapGB(_ cache: VMLXServerCacheSettings) -> Double? {
+        cache.pagedKV.enabled || cache.blockDisk.enabled ? cache.blockDisk.maxSizeGB : cache.legacyDisk.maxSizeGB
+    }
+
     nonisolated static func diskCacheCap(
         for cache: VMLXServerCacheSettings, directory: URL, previousCapBytes: Int64? = nil
     ) -> DiskCacheCapPolicy.Resolution {
         DiskCacheCapPolicy.resolve(
-            percent: cache.blockDisk.maxSizePercent,
-            legacyGB: cache.pagedKV.enabled || cache.blockDisk.enabled
-                ? cache.blockDisk.maxSizeGB : cache.legacyDisk.maxSizeGB,
+            percent: cache.blockDisk.maxSizePercent, legacyGB: diskCapGB(cache),
             directory: directory, previousCapBytes: previousCapBytes
         )
     }
@@ -6308,12 +6338,12 @@ public actor ModelRuntime {
         {
             return true
         }
-        // Qwen 3.5 / 3.6 MoE family (qwen3_5_moe model_type) covers Holo3 too.
+        // Qwen 3.5 / 3.6 / 3.8 hybrid family (`qwen3_5` / `qwen3_5_moe`) covers Holo3 too.
         // vmlx `Models/Qwen35.swift` + `Qwen35JANGTQ.swift` allocate
-        // `ArraysCache` for the linear-attention slots.
-        if lower.contains("qwen3.5") || lower.contains("qwen3.6")
-            || lower.contains("qwen3_5") || lower.contains("qwen3_6")
-            || lower.contains("qwen35") || lower.contains("qwen36")
+        // `MambaCache` / `ArraysCache` for the linear-attention slots.
+        if lower.contains("qwen3.5") || lower.contains("qwen3.6") || lower.contains("qwen3.8")
+            || lower.contains("qwen3_5") || lower.contains("qwen3_6") || lower.contains("qwen3_8")
+            || lower.contains("qwen35") || lower.contains("qwen36") || lower.contains("qwen38")
             || lower.contains("holo3") || lower.contains("holo-3")
         {
             return true
@@ -6666,6 +6696,7 @@ public actor ModelRuntime {
             await self.scheduleIdleResidency(for: modelName)
             self.clearGenerationTask(id: genID)
             await InferenceActivityRegistry.shared.finish(id: activityID)
+            Task { await self.refreshAutomaticDiskCacheCapsIfDue() }
         }
         activeGenerationTasks[genID] = ActiveGenerationRecord(modelName: modelName, task: activeTask)
         await InferenceActivityRegistry.shared.installCancellation(id: activityID) {
