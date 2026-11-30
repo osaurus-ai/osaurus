@@ -5954,7 +5954,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 存放模型的位置、可使用哪些其他應用的模型，以及附近的 Mac 共享了什麼"
+            "value" : "Osaurus 存放模型的位置、可使用哪些其他 App 的模型，以及附近的 Mac 共享了什麼"
           }
         }
       }
@@ -9217,7 +9217,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "獲取 Raptor 0.7"
+            "value" : "取得 Raptor 0.7"
           }
         }
       }
@@ -10062,7 +10062,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Raptor 0.7 是專為 Osaurus 智慧體打造的最新本地模型。它會在後臺下載，完成後仍在使用舊版 Raptor 的智慧體會切換到它。"
+            "value" : "Raptor 0.7 是專為 Osaurus 智慧體打造的最新本機模型。它會在背景下載，完成後仍在使用舊版 Raptor 的智慧體會切換到它。"
           }
         }
       }
@@ -10235,7 +10235,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "專為 Osaurus 智慧體打造的最新本地模型。使用舊版 Raptor 的智慧體會在下載完成後切換到它。"
+            "value" : "專為 Osaurus 智慧體打造的最新本機模型。使用舊版 Raptor 的智慧體會在下載完成後切換到它。"
           }
         }
       }
@@ -10337,7 +10337,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工作流是現成的例行任務，比如 Morning Brief 或 Mail Triage。在你為它們設定計劃之前，只有你啟動時才會執行。"
+            "value" : "工作流是現成的例行任務，比如 Morning Brief 或 Mail Triage。在你為它們設定排程之前，只有你啟動時才會執行。"
           }
         }
       }
@@ -13105,7 +13105,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "@%1$@（通過 %2$@）"
+            "value" : "@%1$@（透過 %2$@）"
           }
         }
       }
@@ -17218,7 +17218,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%@ 會在 agent.osaurus.ai 獲得一個公開地址，讓你分享的物件可以通過網際網路存取它。任何知道地址的人都能傳送請求，但每個端點仍受存取金鑰保護。智慧體繼續在此 Mac 上執行。"
+            "value" : "%@ 會在 agent.osaurus.ai 獲得一個公開地址，讓你分享的對象可以透過網際網路存取它。任何知道地址的人都能傳送請求，但每個端點仍受存取金鑰保護。智慧體繼續在此 Mac 上執行。"
           }
         }
       }
@@ -17854,7 +17854,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%@ 託管在這台 Mac 上；請在本地執行，而不是透過工作區。"
+            "value" : "%@ 託管在這台 Mac 上；請在本機執行，而不是透過工作區。"
           }
         }
       }
@@ -18159,7 +18159,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ 未安裝，或無法在此 %2$@。請在“本地模型 → 影像”中安裝，或為此步驟選擇其他模型。"
+            "value" : "%1$@ 未安裝，或無法在此 %2$@。請在“本地模型 → 圖片”中安裝，或為此步驟選擇其他模型。"
           }
         }
       }
@@ -21438,7 +21438,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@（通過 %2$@）"
+            "value" : "%1$@（透過 %2$@）"
           }
         }
       }
@@ -22523,7 +22523,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ 通過訪客連結與 %2$@ 的聊天。"
+            "value" : "%1$@ 透過訪客連結與 %2$@ 的聊天。"
           }
         }
       }
@@ -22557,7 +22557,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ 通過訪客連結與 %2$@ 的聊天。你可以以自己的身份給他們發訊息。"
+            "value" : "%1$@ 透過訪客連結與 %2$@ 的聊天。你可以以自己的身份給他們發訊息。"
           }
         }
       }
@@ -22591,7 +22591,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ 通過你的工作區與 %2$@ 的聊天。"
+            "value" : "%1$@ 透過你的工作區與 %2$@ 的聊天。"
           }
         }
       }
@@ -22625,7 +22625,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ 通過你的工作區與 %2$@ 的聊天。你可以以自己的身份給他們發訊息。"
+            "value" : "%1$@ 透過你的工作區與 %2$@ 的聊天。你可以以自己的身份給他們發訊息。"
           }
         }
       }
@@ -22665,7 +22665,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ 通過你的工作區與 %2$@ 的對話。你傳送的任何內容都會以你的身份出現在他們的聊天中。"
+            "value" : "%1$@ 透過你的工作區與 %2$@ 的對話。你傳送的任何內容都會以你的身份出現在他們的聊天中。"
           }
         }
       }
@@ -37948,7 +37948,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "已繫結本地智慧體，因此 n8n 使用 Secure Channel，無需明文。"
+            "value" : "已繫結本機智慧體，因此 n8n 使用 Secure Channel，無需明文。"
           }
         }
       }
@@ -40342,7 +40342,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Osaurus 內的提示和收件箱角標。"
+            "value" : "Osaurus 內的提示和收件匣角標。"
           }
         }
       }
@@ -48338,7 +48338,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "因為有自動化為此頻道執行此智慧體，且該房間允許機器人發帖，所以自動新增。無需設定。"
+            "value" : "因為有自動化為此頻道執行此智慧體，且該房間允許機器人發文，所以自動新增。無需設定。"
           }
         }
       }
@@ -51916,7 +51916,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "他人通過訪客連結與你共享的智慧體。它們在所有者的 Mac 上執行。隊友共享的智慧體位於工作區中。"
+            "value" : "他人透過訪客連結與你共享的智慧體。它們在所有者的 Mac 上執行。隊友共享的智慧體位於工作區中。"
           }
         }
       }
@@ -56915,7 +56915,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "允許多個模型同時駐留記憶體。空閒卸載設定仍然適用。"
+            "value" : "允許多個模型同時駐留記憶體。閒置卸載設定仍然適用。"
           }
         }
       }
@@ -59215,7 +59215,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "以 text/event-stream 響應的端點。"
+            "value" : "以 text/event-stream 回應的端點。"
           }
         }
       }
@@ -59745,7 +59745,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "另一臺裝置"
+            "value" : "另一台裝置"
           }
         }
       }
@@ -59847,7 +59847,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "另一臺登入了你 Osaurus 帳戶 ID 的 Mac 正在提供此智慧體。"
+            "value" : "另一台登入了你 Osaurus 帳戶 ID 的 Mac 正在提供此智慧體。"
           }
         }
       }
@@ -60862,7 +60862,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "響應 %@"
+            "value" : "回應 %@"
           }
         }
       }
@@ -62121,7 +62121,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "API 金鑰（本地伺服器可選）"
+            "value" : "API 金鑰（本機伺服器可選）"
           }
         }
       }
@@ -62705,7 +62705,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用事件"
+            "value" : "App 事件"
           }
         }
       }
@@ -62739,7 +62739,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用事件"
+            "value" : "App 事件"
           }
         }
       }
@@ -62941,7 +62941,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用版本"
+            "value" : "App 版本"
           }
         }
       }
@@ -62975,7 +62975,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用 Webhook"
+            "value" : "App Webhook"
           }
         }
       }
@@ -63741,7 +63741,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用配置更改？"
+            "value" : "套用設定變更？"
           }
         }
       }
@@ -71257,7 +71257,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自動化通過此名稱選擇佇列。"
+            "value" : "自動化透過此名稱選擇佇列。"
           }
         }
       }
@@ -71291,7 +71291,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自動執行此智慧體的自動化——計劃、資料夾、Webhook 和頻道訊息。"
+            "value" : "自動執行此智慧體的自動化——排程、資料夾、Webhook 和頻道訊息。"
           }
         }
       }
@@ -84572,7 +84572,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更改會自動儲存，完成「連線」和「會話」設定後即開始接收。請讓已授權的傳送者在可讀聊天中傳送一條 WhatsApp 訊息，然後在此檢視每個階段的進展。"
+            "value" : "更改會自動儲存，完成「連線」和「對話」設定後即開始接收。請讓已授權的傳送者在可讀聊天中傳送一條 WhatsApp 訊息，然後在此檢視每個階段的進展。"
           }
         }
       }
@@ -85229,7 +85229,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "頻道訊息會在後臺靜默執行；可在“自動化”的歷史中檢視，或自行開啟標籤頁。適合在你會留意的專用機器上開啟。"
+            "value" : "頻道訊息會在背景靜默執行；可在“自動化”的歷史中檢視，或自行開啟標籤頁。適合在你會留意的專用機器上開啟。"
           }
         }
       }
@@ -94459,7 +94459,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "點我獲取幫助！"
+            "value" : "點我取得說明！"
           }
         }
       }
@@ -99007,7 +99007,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Computer Use 會在此應用中工作，直到完成或你按下“停止”。"
+            "value" : "Computer Use 會在此 App 中工作，直到完成或你按下“停止”。"
           }
         }
       }
@@ -99461,7 +99461,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "配置更改"
+            "value" : "設定變更"
           }
         }
       }
@@ -102474,7 +102474,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "連線 Osaurus 可以監聽和發帖的訊息應用"
+            "value" : "連線 Osaurus 可以監聽和發文的訊息 App"
           }
         }
       }
@@ -106485,7 +106485,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工作流宣告的 conversation_id。每一項對應自己的代理會話。"
+            "value" : "工作流宣告的 conversation_id。每一項對應自己的代理工作階段。"
           }
         }
       }
@@ -106868,7 +106868,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "將程式碼從 git 倉庫複製到沙盒中。"
+            "value" : "將程式碼從 git 儲存庫複製到沙盒中。"
           }
         }
       }
@@ -106902,7 +106902,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "將程式碼從 git 倉庫複製到你的 Mac 上。"
+            "value" : "將程式碼從 git 儲存庫複製到你的 Mac 上。"
           }
         }
       }
@@ -107910,7 +107910,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "複製重定向 URL"
+            "value" : "複製重新導向 URL"
           }
         }
       }
@@ -112096,7 +112096,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "建立一個 Graph 訂閱，將該 URL 設為 notificationUrl，將 Osaurus 顯示的金鑰設為 clientState。Osaurus 會響應 Graph 的驗證請求。"
+            "value" : "建立一個 Graph 訂閱，將該 URL 設為 notificationUrl，將 Osaurus 顯示的金鑰設為 clientState。Osaurus 會回應 Graph 的驗證請求。"
           }
         }
       }
@@ -112901,7 +112901,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在 %@ 的開發者設定中建立一個 OAuth 應用，新增下方的重定向 URL，然後貼上它的客戶端 ID 和客戶端金鑰。"
+            "value" : "在 %@ 的開發者設定中建立一個 OAuth App，新增下方的重新導向 URL，然後貼上它的用戶端 ID 和用戶端金鑰。"
           }
         }
       }
@@ -112942,7 +112942,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在 %@ 的開發者設定中建立一個 OAuth 應用，新增下方的重定向 URL，然後貼上它的客戶端 ID。"
+            "value" : "在 %@ 的開發者設定中建立一個 OAuth App，新增下方的重新導向 URL，然後貼上它的用戶端 ID。"
           }
         }
       }
@@ -116790,7 +116790,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自定義模板"
+            "value" : "自訂範本"
           }
         }
       }
@@ -116824,7 +116824,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自定義模板…"
+            "value" : "自訂範本…"
           }
         }
       }
@@ -117151,7 +117151,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自定義位置"
+            "value" : "自訂位置"
           }
         }
       }
@@ -122982,7 +122982,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本次會話已拒絕來自「%2$@」的「%1$@」。其事件將繼續被拒絕。"
+            "value" : "本次工作階段已拒絕來自「%2$@」的「%1$@」。其事件將繼續被拒絕。"
           }
         }
       }
@@ -123050,7 +123050,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如未回覆，將在 %@ 拒絕。你也可以從通知、收件箱或 iPhone 回覆。"
+            "value" : "如未回覆，將在 %@ 拒絕。你也可以從通知、收件匣或 iPhone 回覆。"
           }
         }
       }
@@ -123853,7 +123853,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "僅在後臺時顯示桌面通知"
+            "value" : "僅在背景時顯示桌面通知"
           }
         }
       }
@@ -144314,7 +144314,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用內的所有提示條：後臺任務、事件以及需要你處理的請求"
+            "value" : "App 內的所有通知：背景任務、事件以及需要你處理的請求"
           }
         }
       }
@@ -144814,7 +144814,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "所有自行執行的內容：自動化、後臺智慧體、工作流和助手"
+            "value" : "所有自行執行的內容：自動化、背景智慧體、工作流和助手"
           }
         }
       }
@@ -148467,7 +148467,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "外部模型由其原始應用管理。"
+            "value" : "外部模型由其原始 App 管理。"
           }
         }
       }
@@ -150338,7 +150338,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "獲取資料"
+            "value" : "取得資料"
           }
         }
       }
@@ -157279,7 +157279,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "來自 %@ 上的應用設定"
+            "value" : "來自 %@ 上的 App 設定"
           }
         }
       }
@@ -160221,7 +160221,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "獲取應用"
+            "value" : "取得 App"
           }
         }
       }
@@ -160255,7 +160255,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從 TestFlight 獲取 iPhone 應用，然後用上面的程式碼新增你的 iPhone。"
+            "value" : "從 TestFlight 取得 iPhone App，然後用上方的代碼新增你的 iPhone。"
           }
         }
       }
@@ -160327,7 +160327,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "正在獲取公開地址…"
+            "value" : "正在取得公開地址…"
           }
         }
       }
@@ -164233,7 +164233,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "引導式設定 — 此 Mac 的「訊息」應用，僅限允許清單中的聊天"
+            "value" : "引導式設定 — 此 Mac 的「訊息」App，僅限允許清單中的聊天"
           }
         }
       }
@@ -171345,7 +171345,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果 %@ 顯示重定向 URL 錯誤，請檢查該應用是否列出了上方的重定向 URL，然後取消並重新登入。"
+            "value" : "如果 %@ 顯示重新導向 URL 錯誤，請檢查該 App 是否列出了上方的重新導向 URL，然後取消並重新登入。"
           }
         }
       }
@@ -171515,7 +171515,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果應用當時已關閉"
+            "value" : "如果 App 當時已關閉"
           }
         }
       }
@@ -171590,7 +171590,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果該服務顯示重定向 URL 錯誤，請將 %@ 新增到它的應用設定中，然後取消並重試。"
+            "value" : "如果該服務顯示重新導向 URL 錯誤，請將 %@ 新增到它的 App 設定中，然後取消並重試。"
           }
         }
       }
@@ -175575,7 +175575,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "應用內"
+            "value" : "App 內"
           }
         }
       }
@@ -175679,7 +175679,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在 Meta 應用的 Webhook 設定中，將該 URL 用作回撥 URL，把 App Secret 貼上到自動化中，並將同一個 App Secret 填為驗證令牌。"
+            "value" : "在 Meta App 的 Webhook 設定中，將該 URL 用作回呼 URL，把 App Secret 貼上到自動化中，並將同一個 App Secret 填為驗證令牌。"
           }
         }
       }
@@ -175713,7 +175713,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在倉庫的“設定 → Webhook”中新增該 URL，內容型別選 application/json，並貼上 Osaurus 在自動化上顯示的金鑰。GitHub 的“ping”投遞很適合作為第一次測試。"
+            "value" : "在儲存庫的“設定 → Webhook”中新增該 URL，內容型別選 application/json，並貼上 Osaurus 在自動化上顯示的金鑰。GitHub 的“ping”投遞很適合作為第一次測試。"
           }
         }
       }
@@ -175820,7 +175820,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在 Slack 應用的 Event Subscriptions 中貼上該 URL（Osaurus 會響應 Slack 的 URL 檢查），然後將應用的 Signing Secret 貼上到自動化中。"
+            "value" : "在 Slack App 的 Event Subscriptions 中貼上該 URL（Osaurus 會回應 Slack 的 URL 檢查），然後將 App 的 Signing Secret 貼上到自動化中。"
           }
         }
       }
@@ -176327,7 +176327,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "收件箱，%lld 項等待中"
+            "value" : "收件匣，%lld 項等待中"
           }
         }
       }
@@ -180701,7 +180701,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從公共登錄檔將軟體包安裝到沙盒中。"
+            "value" : "從公開套件庫將套件安裝到沙盒中。"
           }
         }
       }
@@ -180735,7 +180735,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從公共登錄檔將軟體包安裝到你的 Mac 上。"
+            "value" : "從公開套件庫將套件安裝到你的 Mac 上。"
           }
         }
       }
@@ -180837,7 +180837,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從 npm 登錄檔將軟體包安裝到沙盒中。請檢查名稱是否符合預期。"
+            "value" : "從 npm 套件庫將套件安裝到沙盒中。請檢查名稱是否符合預期。"
           }
         }
       }
@@ -180871,7 +180871,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從 npm 登錄檔將軟體包安裝到你的 Mac 上。請檢查名稱是否符合預期。"
+            "value" : "從 npm 套件庫將套件安裝到你的 Mac 上。請檢查名稱是否符合預期。"
           }
         }
       }
@@ -182795,7 +182795,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在你的訂閱恢復正常之前，邀請、共享智慧體和以工作區額度計費的推理均已暫停。付款逾期？請在“管理賬單”中更新銀行卡。"
+            "value" : "在你的訂閱恢復正常之前，邀請、共享智慧體和以工作區額度計費的推理均已暫停。付款逾期？請在“管理帳單”中更新信用卡。"
           }
         }
       }
@@ -183485,7 +183485,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "它在你 Mac 的 %lld GB 記憶體上執行流暢，併為其他應用留出空間。"
+            "value" : "它在你 Mac 的 %lld GB 記憶體上執行流暢，並為其他 App 留出空間。"
           }
         }
       }
@@ -184935,7 +184935,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在應用執行期間保持與 WhatsApp 的即時連線，並將已授權的傳入訊息儲存到本地收件箱。"
+            "value" : "在 App 執行期間保持與 WhatsApp 的即時連線，並將已授權的傳入訊息儲存到本機收件匣。"
           }
         }
       }
@@ -185009,7 +185009,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "將授權的 iMessage 保留在本地收件箱中，以便智慧體讀取和搜尋。"
+            "value" : "將授權的 iMessage 保留在本機收件匣中，以便智慧體讀取和搜尋。"
           }
         }
       }
@@ -185960,7 +185960,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在後臺持續執行"
+            "value" : "在背景持續執行"
           }
         }
       }
@@ -195634,7 +195634,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本地模型，否則使用服務商"
+            "value" : "本機模型，否則使用服務商"
           }
         }
       }
@@ -196704,7 +196704,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "迴環流量不會離開這台 Mac。加密為可選；在「誰來回答？」中繫結本地智慧體即可加上。"
+            "value" : "迴環流量不會離開這台 Mac。加密為可選；在「誰來回答？」中繫結本機智慧體即可加上。"
           }
         }
       }
@@ -197827,7 +197827,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（已更改的檔案，每行一個）"
+            "value" : "主要文字（已更改的檔案，每行一個）"
           }
         }
       }
@@ -197861,7 +197861,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（計劃為空）"
+            "value" : "主要文字（排程時為空）"
           }
         }
       }
@@ -197929,7 +197929,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（正文的文本形式）"
+            "value" : "主要文字（正文的文字形式）"
           }
         }
       }
@@ -197963,7 +197963,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（錯誤）"
+            "value" : "主要文字（錯誤）"
           }
         }
       }
@@ -197997,7 +197997,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（訊息資料）"
+            "value" : "主要文字（訊息資料）"
           }
         }
       }
@@ -198031,7 +198031,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（訊息）"
+            "value" : "主要文字（訊息）"
           }
         }
       }
@@ -198065,7 +198065,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（標題，然後是摘要）"
+            "value" : "主要文字（標題，然後是摘要）"
           }
         }
       }
@@ -198099,7 +198099,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "主文本（發生了什麼）"
+            "value" : "主要文字（發生了什麼）"
           }
         }
       }
@@ -202584,7 +202584,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "可能會拖慢其他應用"
+            "value" : "可能會拖慢其他 App"
           }
         }
       }
@@ -205874,7 +205874,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "訊息文本"
+            "value" : "訊息文字"
           }
         }
       }
@@ -205945,7 +205945,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "來自 Events API 的訊息和應用事件"
+            "value" : "來自 Events API 的訊息和 App 事件"
           }
         }
       }
@@ -210923,7 +210923,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "更多本地模型"
+            "value" : "更多本機模型"
           }
         }
       }
@@ -212506,7 +212506,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "n8n 通過輪詢讀取回復。新增一個執行本地智慧體的自動化，即可讓配對碼端到端加密。"
+            "value" : "n8n 透過輪詢讀取回覆。新增一個執行本機智慧體的自動化，即可讓配對碼端到端加密。"
           }
         }
       }
@@ -212569,7 +212569,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "n8n 通過輪詢讀取回復。已有自動化執行本地智慧體，因此配對碼是端到端加密的。"
+            "value" : "n8n 透過輪詢讀取回覆。已有自動化執行本機智慧體，因此配對碼是端到端加密的。"
           }
         }
       }
@@ -216196,7 +216196,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "與此智慧體的新對話會在此資料夾中開啟，未設定自己資料夾的自動化和其他後臺執行也在此工作。經過身份驗證的遠端智慧體執行（安全通道、智慧體專屬金鑰）只能在此資料夾內讀寫檔案；Shell 和 git 對它們保持停用。在對話中選擇或清除資料夾標籤會更新此設定。"
+            "value" : "與此智慧體的新對話會在此資料夾中開啟，未設定自己資料夾的自動化和其他背景執行也在此工作。經過身份驗證的遠端智慧體執行（安全通道、智慧體專屬金鑰）只能在此資料夾內讀寫檔案；Shell 和 git 對它們保持停用。在對話中選擇或清除資料夾標籤會更新此設定。"
           }
         }
       }
@@ -219299,7 +219299,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未選擇應用事件"
+            "value" : "未選擇 App 事件"
           }
         }
       }
@@ -222254,7 +222254,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未安裝影像編輯模型。請在“本地模型 → 影像”中下載一個。"
+            "value" : "未安裝影像編輯模型。請在“本地模型 → 圖片”中下載一個。"
           }
         }
       }
@@ -222323,7 +222323,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未安裝影像生成模型。請在“本地模型 → 影像”中下載一個。"
+            "value" : "未安裝影像生成模型。請在“本地模型 → 圖片”中下載一個。"
           }
         }
       }
@@ -222427,7 +222427,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未安裝影像放大模型。請在“本地模型 → 影像”中下載一個。"
+            "value" : "未安裝影像放大模型。請在“本地模型 → 圖片”中下載一個。"
           }
         }
       }
@@ -222639,7 +222639,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本次會話尚未收到 n8n 事件。請觸發工作流，然後點選「驗證傳入事件」。"
+            "value" : "本次工作階段尚未收到 n8n 事件。請觸發工作流，然後點選「驗證傳入事件」。"
           }
         }
       }
@@ -222747,7 +222747,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本次會話尚未收到 WhatsApp 訊息。請讓已授權的傳送者傳送一條訊息，然後點選「驗證傳入訊息」。"
+            "value" : "本次工作階段尚未收到 WhatsApp 訊息。請讓已授權的傳送者傳送一條訊息，然後點選「驗證傳入訊息」。"
           }
         }
       }
@@ -223777,7 +223777,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未安裝本地影片模型。請在“本地模型 → 影像”中下載一個 Wan 2.1 模型包。"
+            "value" : "未安裝本機影片模型。請在“本地模型 → 圖片”中下載一個 Wan 2.1 模型包。"
           }
         }
       }
@@ -225550,7 +225550,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "無人（在收件箱中等待）"
+            "value" : "無人（在收件匣中等待）"
           }
         }
       }
@@ -226706,7 +226706,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "此建置未固定發布摘要。請使用 `make wa-helper` 在本地建置輔助程式，並將 OSAURUS_WA_PATH 指向 build/osaurus-wa（DEBUG 建置），或執行內建該輔助程式的應用包。"
+            "value" : "此建置未固定發布摘要。請使用 `make wa-helper` 在本機建置輔助程式，並將 OSAURUS_WA_PATH 指向 build/osaurus-wa（DEBUG 建置），或執行內建該輔助程式的 App。"
           }
         }
       }
@@ -227469,7 +227469,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "沒有啟用的規則，因此訊息會在此頻道的收件箱中等待。"
+            "value" : "沒有啟用的規則，因此訊息會在此頻道的收件匣中等待。"
           }
         }
       }
@@ -229964,7 +229964,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本次會話尚未收到已驗證的 n8n 事件。請使用已儲存的金鑰觸發工作流以開始。"
+            "value" : "本次工作階段尚未收到已驗證的 n8n 事件。請使用已儲存的金鑰觸發工作流以開始。"
           }
         }
       }
@@ -230074,7 +230074,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未安裝或連線影片模型。請在“本地模型 → 影像”中下載 Wan 2.1 模型包，或在“模型預設值 → 影像與影片”中選擇服務商模型。"
+            "value" : "未安裝或連線影片模型。請在“本地模型 → 圖片”中下載 Wan 2.1 模型包，或在“模型預設值 → 影像與影片”中選擇服務商模型。"
           }
         }
       }
@@ -230584,7 +230584,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "還沒有人在此回答——訊息會保留在收件箱中"
+            "value" : "還沒有人在此回答——訊息會保留在收件匣中"
           }
         }
       }
@@ -232843,7 +232843,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "不在沙盒中。它擁有你對檔案、應用和程序的正常存取權限。"
+            "value" : "不在沙盒中。它擁有你對檔案、App 和程序的正常存取權限。"
           }
         }
       }
@@ -233993,7 +233993,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "完成結賬前不會收費。每次你回到這裡時，Osaurus 都會檢查餘額。"
+            "value" : "完成結帳前不會收費。每次你回到這裡時，Osaurus 都會檢查餘額。"
           }
         }
       }
@@ -235188,7 +235188,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "還沒有可發帖的位置。當某個自動化為機器人可發帖的房間執行此智慧體時，這裡會自動出現一個位置——智慧體在傳送前總會先詢問。你也可以在下方新增特定位置。"
+            "value" : "還沒有可發文的位置。當某個自動化為機器人可發文的房間執行此智慧體時，這裡會自動出現一個位置——智慧體在傳送前總會先詢問。你也可以在下方新增特定位置。"
           }
         }
       }
@@ -237040,7 +237040,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在另一臺 Mac 上"
+            "value" : "在另一台 Mac 上"
           }
         }
       }
@@ -239132,7 +239132,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "每個對話一次只回復一條。不同對話會同時回覆。"
+            "value" : "每個對話一次只回覆一條。不同對話會同時回覆。"
           }
         }
       }
@@ -241206,7 +241206,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "開啟別人發給你的訪客連結，或通過“新增共享智慧體”貼上它。"
+            "value" : "開啟別人發給你的訪客連結，或透過“新增共享智慧體”貼上它。"
           }
         }
       }
@@ -245658,7 +245658,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "可選。幫助改進 Osaurus。絕不包含你的聊天、提示詞、檔案或金鑰。"
+            "value" : "可選。有助於改進 Osaurus。絕不包含你的聊天、提示詞、檔案或金鑰。"
           }
         }
       }
@@ -252196,7 +252196,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "其中一部分在執行時才生成，因此應用無法看到它將執行的全部內容。批准前請閱讀完整命令。"
+            "value" : "其中一部分在執行時才生成，因此 App 無法看到它將執行的全部內容。批准前請閱讀完整命令。"
           }
         }
       }
@@ -253924,7 +253924,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "貼上任意 OpenAI 相容伺服器的 URL。本地端點無需金鑰。"
+            "value" : "貼上任意 OpenAI 相容伺服器的 URL。本機端點無需金鑰。"
           }
         }
       }
@@ -258340,7 +258340,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "請至少選擇一個應用事件。"
+            "value" : "請至少選擇一個 App 事件。"
           }
         }
       }
@@ -262499,7 +262499,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "發帖規則"
+            "value" : "發文規則"
           }
         }
       }
@@ -262773,7 +262773,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "自行發帖"
+            "value" : "自行發文"
           }
         }
       }
@@ -263105,7 +263105,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "發帖：%@"
+            "value" : "發文：%@"
           }
         }
       }
@@ -264317,7 +264317,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "點選“下載”後繼續即可。下載會在後臺完成。"
+            "value" : "點選“下載”後繼續即可。下載會在背景完成。"
           }
         }
       }
@@ -287045,7 +287045,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "重定向 URL"
+            "value" : "重新導向 URL"
           }
         }
       }
@@ -287220,7 +287220,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工作區額度不足時，從你儲存的銀行卡充值"
+            "value" : "工作區額度不足時，從你儲存的信用卡儲值"
           }
         }
       }
@@ -290384,7 +290384,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "遠端 n8n 需要一個執行本地智慧體的自動化：它是中繼提供的端點，也是 n8n 加密所用的金鑰。"
+            "value" : "遠端 n8n 需要一個執行本機智慧體的自動化：它是中繼提供的端點，也是 n8n 加密所用的金鑰。"
           }
         }
       }
@@ -297630,7 +297630,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "本地管理路由需要存取金鑰"
+            "value" : "本機管理路由需要存取金鑰"
           }
         }
       }
@@ -298312,7 +298312,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "需要在「誰來回答？」中設定已啟用中繼的本地智慧體。配對碼只包含中繼 URL，並且端到端加密。"
+            "value" : "需要在「誰來回答？」中設定已啟用中繼的本機智慧體。配對碼只包含中繼 URL，並且端到端加密。"
           }
         }
       }
@@ -298462,7 +298462,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "需要輔助程式和已關聯的帳號。聊天來自本地會話儲存；任何資料都不會離開這台裝置。"
+            "value" : "需要輔助程式和已關聯的帳號。聊天來自本機工作階段儲存；任何資料都不會離開這台裝置。"
           }
         }
       }
@@ -305662,7 +305662,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "rootfs 模板"
+            "value" : "rootfs 範本"
           }
         }
       }
@@ -309477,7 +309477,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在其他應用呼叫 URL 時執行"
+            "value" : "在其他 App 呼叫 URL 時執行"
           }
         }
       }
@@ -309511,7 +309511,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在其他應用呼叫 URL 時執行。"
+            "value" : "在其他 App 呼叫 URL 時執行。"
           }
         }
       }
@@ -312185,7 +312185,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "“同一網路”連線你 Wi-Fi 或乙太網路中的裝置。“任何地方”還會通過 Osaurus 伺服器連線，讓你的裝置在不同網路中也能同步。兩種方式下聊天都保持端到端加密。"
+            "value" : "“同一網路”連線你 Wi-Fi 或乙太網路中的裝置。“任何地方”還會透過 Osaurus 伺服器連線，讓你的裝置在不同網路中也能同步。兩種方式下聊天都保持端到端加密。"
           }
         }
       }
@@ -316518,7 +316518,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "儲存後將關閉自動充值。購買的額度會保留在工作區中。"
+            "value" : "儲存後將關閉自動儲值。購買的額度會保留在工作區中。"
           }
         }
       }
@@ -316953,7 +316953,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "用 iPhone 上的 Osaurus 應用掃描程式碼，或在另一臺 Mac 的“加入另一臺裝置”中貼上連結。5 分鐘內有效。"
+            "value" : "用 iPhone 上的 Osaurus App 掃描代碼，或在另一台 Mac 的「加入另一台裝置」中貼上連結。5 分鐘內有效。"
           }
         }
       }
@@ -317543,7 +317543,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "計劃時間"
+            "value" : "排程時間"
           }
         }
       }
@@ -317752,7 +317752,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "計劃總是按時執行；不適用過濾條件。"
+            "value" : "排程總是按時執行；不適用過濾條件。"
           }
         }
       }
@@ -330309,7 +330309,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從智慧體的分享選單中通過訪客連結分享它。接受連結的人會顯示在這裡，包括他們的用量和撤銷存取的選項。"
+            "value" : "從智慧體的分享選單中透過訪客連結分享它。接受連結的人會顯示在這裡，包括他們的用量和撤銷存取的選項。"
           }
         }
       }
@@ -333162,7 +333162,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在此 Mac 上顯示程式碼，然後用 iPhone 上的 Osaurus 應用掃描，或在另一臺 Mac 上貼上其連結。"
+            "value" : "在此 Mac 上顯示代碼，然後用 iPhone 上的 Osaurus App 掃描，或在另一台 Mac 上貼上其連結。"
           }
         }
       }
@@ -334233,7 +334233,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在回覆下方顯示測量的詞元數、每秒詞元數和耗時。仍可在“檢查回復”中檢視這些指標。"
+            "value" : "在回覆下方顯示測量的詞元數、每秒詞元數和耗時。仍可在“檢查回覆”中檢視這些指標。"
           }
         }
       }
@@ -334378,7 +334378,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "當聊天最近儲存的進度超出 SSD 快取上限時，每次啟動應用為每個聊天顯示一次提示。更改立即生效。"
+            "value" : "當聊天最近儲存的進度超出 SSD 快取上限時，每次啟動 App 為每個聊天顯示一次提示。更改立即生效。"
           }
         }
       }
@@ -335427,7 +335427,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "通過同步顯示在你的 iPhone 上，可在 iPhone 上回答。"
+            "value" : "透過同步顯示在你的 iPhone 上，可在 iPhone 上回答。"
           }
         }
       }
@@ -336946,7 +336946,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "使用你自己的 %@ 應用登入"
+            "value" : "使用你自己的 %@ App 登入"
           }
         }
       }
@@ -350460,7 +350460,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "通過 HTTPS 用中繼 URL 訂閱該 SNS 主題。Osaurus 會自動確認訂閱。"
+            "value" : "透過 HTTPS 用中繼 URL 訂閱該 SNS 主題。Osaurus 會自動確認訂閱。"
           }
         }
       }
@@ -353786,7 +353786,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "從執行中獲取此值"
+            "value" : "從執行中取得此值"
           }
         }
       }
@@ -355258,7 +355258,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "隊友通過遠端存取連線此智慧體。關閉遠端存取會切斷他們的連線；刪除智慧體前請先在這裡取消共享。"
+            "value" : "隊友透過遠端存取連線此智慧體。關閉遠端存取會切斷他們的連線；刪除智慧體前請先在這裡取消共享。"
           }
         }
       }
@@ -355292,7 +355292,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "隊友通過遠端存取使用此智慧體"
+            "value" : "隊友透過遠端存取使用此智慧體"
           }
         }
       }
@@ -355394,7 +355394,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "隊友、訪客和你網路中的對等裝置可以列出你在 服務端 → 模型 中公開的模型，並通過此 Mac 執行它們。關閉後：他們看不到任何模型，相關請求會被拒絕。與你共享的智慧體聊天不受影響。"
+            "value" : "隊友、訪客和你網路中的對等裝置可以列出你在 服務端 → 模型 中公開的模型，並透過此 Mac 執行它們。關閉後：他們看不到任何模型，相關請求會被拒絕。與你共享的智慧體聊天不受影響。"
           }
         }
       }
@@ -357454,7 +357454,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "文本包含以下全部"
+            "value" : "文字包含以下全部"
           }
         }
       }
@@ -357488,7 +357488,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "文本包含以下任一"
+            "value" : "文字包含以下任一"
           }
         }
       }
@@ -357590,7 +357590,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "文本或 JSON"
+            "value" : "文字或 JSON"
           }
         }
       }
@@ -359951,7 +359951,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "此頻道上的智慧體決定已驗證的信封執行什麼。此處的本地智慧體還會使配對碼端到端加密，並且通過 Relay，它就是遠端 n8n 所到達的物件。"
+            "value" : "此頻道上的智慧體決定已驗證的信封執行什麼。此處的本機智慧體還會使配對碼端到端加密，並且透過 Relay，它就是遠端 n8n 所連線的對象。"
           }
         }
       }
@@ -365629,7 +365629,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工作區額度不足時，會從所有者儲存的銀行卡充值。"
+            "value" : "工作區額度不足時，會從所有者儲存的信用卡儲值。"
           }
         }
       }
@@ -366734,7 +366734,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "回覆保留在 Osaurus 中，因為此自動化的“自動回覆”已關閉。在自動化的“回覆”步驟中開啟它即可回發回復。"
+            "value" : "回覆保留在 Osaurus 中，因為此自動化的“自動回覆”已關閉。在自動化的“回覆”步驟中開啟它即可回發回覆。"
           }
         }
       }
@@ -366833,7 +366833,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "由於傳送已暫停，回覆留在了 Osaurus 中。在“頻道”中開啟“允許智慧體傳送訊息”即可將回復發回。"
+            "value" : "由於傳送已暫停，回覆留在了 Osaurus 中。在“頻道”中開啟“允許智慧體傳送訊息”即可將回覆發回。"
           }
         }
       }
@@ -374905,7 +374905,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "此 Mac 正在為你的另一臺裝置執行此聊天。其審批和問題會發送到那臺裝置。"
+            "value" : "此 Mac 正在為你的另一台裝置執行此聊天。其審批和問題會傳送到那台裝置。"
           }
         }
       }
@@ -375383,7 +375383,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "這台 Mac，受沙盒配置檔案限制"
+            "value" : "這台 Mac，受沙盒設定檔限制"
           }
         }
       }
@@ -375454,7 +375454,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "此 Mac 的「訊息」應用，僅限允許清單中的聊天"
+            "value" : "此 Mac 的「訊息」App，僅限允許清單中的聊天"
           }
         }
       }
@@ -383103,7 +383103,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工具呼叫、隊友對你共享智慧體的請求、配置更改和金鑰"
+            "value" : "工具呼叫、隊友對你共享智慧體的請求、設定更改和金鑰"
           }
         }
       }
@@ -388063,7 +388063,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在 共享 → 存取 中開啟遠端存取以獲取公開 URL。"
+            "value" : "在 共享 → 存取 中開啟遠端存取以取得公開 URL。"
           }
         }
       }
@@ -402078,7 +402078,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "正在等待其他本地任務…"
+            "value" : "正在等待其他本機任務…"
           }
         }
       }
@@ -407781,7 +407781,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "WhatsApp 透過本地橋接輔助程式執行，該程式使用 WhatsApp Web 協議，像瀏覽器會話一樣關聯到您自己的帳號 — 無需機器人帳號、令牌或 Meta Business 設定。這使用非官方協議：WhatsApp 可能會登出該會話，建議使用專用號碼。"
+            "value" : "WhatsApp 透過本機橋接輔助程式執行，該程式使用 WhatsApp Web 協定，像瀏覽器工作階段一樣關聯到您自己的帳號 — 無需機器人帳號、令牌或 Meta Business 設定。這使用非官方協定：WhatsApp 可能會登出該工作階段，建議使用專用號碼。"
           }
         }
       }
@@ -407958,7 +407958,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "當“%@”的工作區額度不足時，從你儲存的銀行卡扣款，讓共享智慧體繼續工作。"
+            "value" : "當“%@”的工作區額度不足時，從你儲存的信用卡扣款，讓共享智慧體繼續工作。"
           }
         }
       }
@@ -408209,7 +408209,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "當 URL 被呼叫時（本地或中繼）"
+            "value" : "當 URL 被呼叫時（本機或中繼）"
           }
         }
       }
@@ -409420,7 +409420,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "可發帖位置"
+            "value" : "可發文位置"
           }
         }
       }
@@ -409459,7 +409459,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "其執行等待空閒槽位的位置"
+            "value" : "其執行等待可用槽位的位置"
           }
         }
       }
@@ -409680,7 +409680,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "此智慧體可以主動發帖的位置"
+            "value" : "此智慧體可以主動發文的位置"
           }
         }
       }
@@ -410222,7 +410222,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "使用 Osaurus 時，由應用內的卡片和提示條顯示需要處理的內容"
+            "value" : "使用 Osaurus 時，由 App 內的卡片和通知顯示需要處理的內容"
           }
         }
       }
@@ -410319,7 +410319,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "誰來回復"
+            "value" : "誰來回覆"
           }
         }
       }
@@ -411535,7 +411535,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "未繫結智慧體時，另一台機器只能透過明文 HTTP 存取此頻道。請在「誰來回答？」中繫結本地智慧體，或在下方允許明文。"
+            "value" : "未繫結智慧體時，另一台機器只能透過明文 HTTP 存取此頻道。請在「誰來回答？」中繫結本機智慧體，或在下方允許明文。"
           }
         }
       }
@@ -414219,7 +414219,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "工作區執行在 Osaurus 路由上。在 錢包與額度 中開啟它，即可建立工作區、通過邀請連結加入並共享智慧體。"
+            "value" : "工作區執行在 Osaurus 路由上。在 錢包與額度 中開啟它，即可建立工作區、透過邀請連結加入並共享智慧體。"
           }
         }
       }
@@ -416213,7 +416213,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你也可以從通知、收件箱或 iPhone 回覆。"
+            "value" : "你也可以從通知、收件匣或 iPhone 回覆。"
           }
         }
       }
@@ -417611,7 +417611,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你關閉了工作區額度的自動充值"
+            "value" : "你關閉了工作區額度的自動儲值"
           }
         }
       }
@@ -417680,7 +417680,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你開啟了工作區額度的自動充值"
+            "value" : "你開啟了工作區額度的自動儲值"
           }
         }
       }
@@ -422243,7 +422243,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的另一臺裝置"
+            "value" : "你的另一台裝置"
           }
         }
       }
@@ -428177,7 +428177,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "使用你已通過 Hugging Face 工具下載的模型，或來自你所選資料夾的模型（~/.cache/huggingface、HF_HOME / HF_HUB_CACHE）。"
+            "value" : "使用你已透過 Hugging Face 工具下載的模型，或來自你所選資料夾的模型（~/.cache/huggingface、HF_HOME / HF_HUB_CACHE）。"
           }
         }
       }
@@ -428823,7 +428823,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "可選。可在“本地模型 → 隱私檢測”中下載；沒有它，內建規則也能工作。"
+            "value" : "可選。可在“本地模型 → 隱私偵測”中下載；沒有它，內建規則也能工作。"
           }
         }
       }
@@ -429537,7 +429537,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "選擇圖片模型在每個任務後釋放記憶體，還是為下一個任務保持就緒。聊天模型是否卸載由“為子智慧體切換本地模型”單獨決定。"
+            "value" : "選擇圖片模型在每個任務後釋放記憶體，還是為下一個任務保持就緒。聊天模型是否卸載由“為子智能體切換本機模型”單獨決定。"
           }
         }
       }
@@ -429809,7 +429809,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "新的搜尋與記憶模型將在 Osaurus 重啟後生效。搜尋索引會在後臺重建。"
+            "value" : "新的搜尋與記憶模型將在 Osaurus 重啟後生效。搜尋索引會在背景重建。"
           }
         }
       }
@@ -430013,7 +430013,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "文本 + 圖片"
+            "value" : "文字 + 圖片"
           }
         }
       }
