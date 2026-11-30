@@ -32,6 +32,7 @@ public enum CaptureTier: String, Codable, Sendable, CaseIterable {
 public struct CUElement: Sendable, Equatable, Codable {
     public let id: String
     public let role: String
+    public let subrole: String?
     public let roleDescription: String?
     public let label: String?
     public let value: String?
@@ -52,6 +53,7 @@ public struct CUElement: Sendable, Equatable, Codable {
     public init(
         id: String,
         role: String,
+        subrole: String? = nil,
         roleDescription: String? = nil,
         label: String? = nil,
         value: String? = nil,
@@ -69,6 +71,7 @@ public struct CUElement: Sendable, Equatable, Codable {
     ) {
         self.id = id
         self.role = role
+        self.subrole = subrole
         self.roleDescription = roleDescription
         self.label = label
         self.value = value

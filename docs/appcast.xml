@@ -3,27 +3,21 @@
   <channel>
     <title>Osaurus</title>
         <item>
-            <title>1.0.13</title>
-            <pubDate>Wed, 25 Nov 2026 19:43:50 +0000</pubDate>
-            <sparkle:version>1.0.13</sparkle:version>
-            <sparkle:shortVersionString>1.0.13</sparkle:shortVersionString>
+            <title>1.0.15</title>
+            <pubDate>Sun, 29 Nov 2026 08:31:56 +0000</pubDate>
+            <sparkle:version>1.0.15</sparkle:version>
+            <sparkle:shortVersionString>1.0.15</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.13/Osaurus-1.0.13.dmg" length="126326179" type="application/octet-stream" sparkle:edSignature="ezVN/zBHkw3feuXNTQvUa7M2Hxrz+WLh+dw/iy35bJZ787c26aH7fHeu3kcHy78G4+S+jHTLbt5CVBRRrxqoCQ=="/>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.15/Osaurus-1.0.15.dmg" length="126869104" type="application/octet-stream" sparkle:edSignature="GiuCrdU5nmvcaPFz6fH5Gkttksxu5Q1IJ9J7Xn+86MbF/J34m5564OZs/hYz2hs3nS24H0rZMEtcWlxzvcSCDw=="/>
             <description sparkle:format="markdown"><![CDATA[
 ## What's Changed
-* Polish agent pages, providers and the chat launch state by @tpae in https://github.com/osaurus-ai/osaurus/pull/3544
-* Load Bonsai 2.5 Prism and JANG in Osaurus by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3545
-* Repin the runtime for Inkling JANGHT bundles by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3541
-* Run delegated first-run work on the Cloud stand-in while the local model downloads by @tpae in https://github.com/osaurus-ai/osaurus/pull/3547
-* restore settings callout action buttons by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3548
-* Create pairing offer off the main thread to prevent UI hangs by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3543
-* Probe Foundation Models off the main thread during AppConfiguration startup by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3542
-* i18n(ja): continue Japanese localization (Settings and Chat labels, batch 2) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3549
-* Make settings search match localized setting labels by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3540
+* Pin vmlx-swift 758a7680: Phase 4 kernels, mlx #57-#78, Sentry crash/hang fixes & subagent parity by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3562
+* feat(runtime): pin vmlx-swift 0d9a359b2 (LoopCD, Hy4-flash, SSD cache fixes) + ChatPanel crash & hang fixes by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3565
+* chore(runtime): pin vmlx-swift 4837e7634 (tool property order & XML argumentOrder) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3567
 
 
-**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.12...1.0.13
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.14...1.0.15
 ]]></description>
             <sparkle:channel>beta</sparkle:channel>
             <sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>

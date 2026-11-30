@@ -389,9 +389,15 @@ let package = Package(
         // vmlx-swift#798 loads transformers 5 qwen3_5 exports that declare `Qwen3_5Tokenizer` (Holo-3.1, Holo4)
         // with the family's Qwen2Tokenizer.
         // vmlx-swift#799 adds the ERNIE 5.5 Flash runtime with native DSpark speculation.
+        // vmlx-swift#804 adds fused Metal 3/4 kernels for Inkling-2-Mini, DFlash 2, and ERNIE 5.5 decode/verify/prefill.
+        // vmlx-swift#805 updates Cmlx/mlx to e34e19d31 (osaurus-ai/mlx #57-#78) and ports mapped/resident file shims (#800).
+        // vmlx-swift#806 adds training-free Apple LoopCD (default hidden 0.25 on 3-loop Inkling-2-Mini with isolated cacheComputationIdentity; opt-in on 2-loop Nanbeige).
+        // vmlx-swift#807 adds native Hy4-flash (`hy_v4_flash`) MXFP4/FP8/BF16 with zero-RAM SSD Engram, IndexPool MLA, and inline Adaptive DFly2.
+        // vmlx-swift#808 batches DiskCache/SSMCompanionDiskStore SQLite eviction, adds protectedChains quota planning, and wires BlockDiffusion cache intent parity.
+        // vmlx-swift#809 honors declared tool property order in chat templates (_vmlx_tool_property_order) and records XMLFunctionParser argumentOrder.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "723306785c30d27f1e85d58f3018a6b140af66d6"
+            revision: "4837e76343321ac0c815126fed4a98b42719e178"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

@@ -637,11 +637,33 @@ extension AgentAction {
         ])
     }
 
+    /// Authored property order for `agent_action` (top-level action fields,
+    /// `batch` item fields, and nested `target`/`point`/`region` fields).
+    /// Registered once with `ToolWirePropertyOrder` because `agent_action` is
+    /// built inline rather than registered through `ToolRegistry`.
+    static let parameterOrder: [String] = [
+        "verb", "target", "to", "seconds", "text", "replace",
+        "key", "modifiers", "repeat", "direction", "amount",
+        "app", "query", "roles", "option", "region", "note", "reason",
+        "actions",
+        "mark", "describe", "point",
+        "x", "y", "width", "height",
+    ]
+
+    private static let registerParameterOrderOnce: Void = {
+        ToolWirePropertyOrder.register(toolName: toolName, order: parameterOrder)
+    }()
+
+    static func ensureParameterOrderRegistered() {
+        _ = registerParameterOrderOnce
+    }
+
     /// The OpenAI-compatible tool spec for the request `tools[]`.
     /// Internal: `Tool` is a module-internal type.
     static var toolSpec: Tool { toolSpec(pointing: .frame(.pixels)) }
 
     static func toolSpec(pointing: PointingSurface) -> Tool {
+        ensureParameterOrderRegistered()
         let addressing =
             pointing == .marksOnly
             ? "Address elements by the `mark` number shown in the view, or by `describe`."

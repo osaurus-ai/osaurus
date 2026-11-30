@@ -385,6 +385,9 @@ final class SyncService: @unchecked Sendable {
 
     private func startLifecycle(_ core: SyncCore) {
         guard !RuntimeEnvironment.isUnderTests else { return }
+        // The sleep gate hands IOKit an unretained pointer, so a replaced
+        // lifecycle must deregister before it is released.
+        stopLifecycle()
         let lifecycle = Lifecycle(core: core)
         lifecycle.start()
         self.lifecycle = lifecycle

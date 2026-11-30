@@ -407,6 +407,7 @@ private func mapSnapshot(
             CUElement(
                 id: $0.id,
                 role: $0.role,
+                subrole: $0.subrole,
                 roleDescription: $0.roleDescription,
                 label: $0.label,
                 value: $0.value,

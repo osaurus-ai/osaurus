@@ -1150,6 +1150,7 @@ public enum ComputerUseLoop {
                 let effect = EffectClassifier.classify(
                     action: action,
                     resolvedRole: resolvedElement?.role,
+                    resolvedSubrole: resolvedElement?.subrole,
                     resolvedLabel: resolvedElement?.label,
                     resolvedValue: resolvedElement?.value,
                     resolvedRoleDescription: resolvedElement?.roleDescription,
@@ -1418,6 +1419,7 @@ public enum ComputerUseLoop {
             let effect = EffectClassifier.classify(
                 action: action,
                 resolvedRole: element?.role,
+                resolvedSubrole: element?.subrole,
                 resolvedLabel: element?.label,
                 resolvedValue: element?.value,
                 resolvedRoleDescription: element?.roleDescription,

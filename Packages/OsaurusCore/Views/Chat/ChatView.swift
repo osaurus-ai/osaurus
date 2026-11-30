@@ -7615,6 +7615,13 @@ final class ChatSession: ObservableObject {
         let hasContent = !trimmed.isEmpty || !attachments.isEmpty
         let isRegeneration = !hasContent && !turns.isEmpty
         guard hasContent || isRegeneration else { return }
+        // Never start a send while the stored transcript is still hydrating
+        // off the main thread — doing so would send without prior history and
+        // risk overwriting the stored turns on save.
+        guard !isHydratingTranscript else {
+            restoreTurnsRollbackAfterAbortedRegeneration()
+            return
+        }
         // A turn from anyone but the host: results kept for this chat may
         // continue it again (`HostContinuationInbox.maxChain`).
         if taskIntent != .hostContinuation, let sessionId {
@@ -10440,10 +10447,16 @@ final class ChatSession: ObservableObject {
                 turnModelId
             ) { [self] () async -> Void in
             await ChatExecutionContext.$currentEnableThinking.withValue(
-                turnGenerationControls.enableThinking
+                turnGenerationControls.effectiveEnableThinking
             ) { [self] () async -> Void in
             await ChatExecutionContext.$currentReasoningEffort.withValue(
                 turnGenerationControls.reasoningEffort
+            ) { [self] () async -> Void in
+            await ChatExecutionContext.$currentSpeculativeDecoding.withValue(
+                turnGenerationControls.agentSettings?.speculativeDecoding
+            ) { [self] () async -> Void in
+            await ChatExecutionContext.$currentKeepCacheInRAM.withValue(
+                turnGenerationControls.agentSettings?.keepCacheInRAM
             ) { [self] () async -> Void in
             // Same flag `turnToMessage` uses to encode tool-turn images, so
             // `file_read` never stages an image the request would drop.
@@ -10452,6 +10465,8 @@ final class ChatSession: ObservableObject {
             ) { [self] () async -> Void in
                 await runTurn()
             }  // ChatExecutionContext.$toolResultImagesEnabled.withValue
+            }  // ChatExecutionContext.$currentKeepCacheInRAM.withValue
+            }  // ChatExecutionContext.$currentSpeculativeDecoding.withValue
             }  // ChatExecutionContext.$currentReasoningEffort.withValue
             }  // ChatExecutionContext.$currentEnableThinking.withValue
             }  // ChatExecutionContext.$currentModelName.withValue
@@ -10939,10 +10954,14 @@ struct ChatView: View {
         isRemoteAgentChrome ? nil : observedSession.lockedModelUnavailable
     }
 
-    /// Typing stays open but nothing sends: another device is replying, or
-    /// the agent's locked model is unavailable. Explained above the card.
+    /// Typing stays open but nothing sends: the stored transcript is still
+    /// hydrating off-main, another device is replying, or the agent's locked
+    /// model is unavailable. Explained above the card.
     private var composerSendBlocked: Bool {
-        observedSession.remoteReply != nil || observedSession.isWaitingOnHost || lockedModelUnavailable != nil
+        observedSession.isHydratingTranscript
+            || observedSession.remoteReply != nil
+            || observedSession.isWaitingOnHost
+            || lockedModelUnavailable != nil
     }
 
     /// Workspace name for the composer's "Workspace pool" spend chip when the
@@ -12697,9 +12716,14 @@ struct ChatView: View {
             // matches every other app dialog. Value-captured scope (no
             // windowState retain); last-write-wins across windows, same
             // pragmatic behavior as other global presenters.
-            let downloadScope = ThemedAlertScope.chat(windowState.windowId)
-            await PIIModelDownloadGate.shared.registerPresenter {
-                await PIIModelDownloadAlertFlow.run(scope: downloadScope)
+            // Skip under unit tests so mounting a live ChatView in one test
+            // never intercepts parallel headless `detect_pii` tests with an
+            // interactive download modal that nobody can click.
+            if !RuntimeEnvironment.isUnderTests {
+                let downloadScope = ThemedAlertScope.chat(windowState.windowId)
+                await PIIModelDownloadGate.shared.registerPresenter {
+                    await PIIModelDownloadAlertFlow.run(scope: downloadScope)
+                }
             }
         }
         .onDisappear {
