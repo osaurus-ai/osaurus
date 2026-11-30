@@ -385,6 +385,9 @@ final class SyncService: @unchecked Sendable {
 
     private func startLifecycle(_ core: SyncCore) {
         guard !RuntimeEnvironment.isUnderTests else { return }
+        // The sleep gate hands IOKit an unretained pointer, so a replaced
+        // lifecycle must deregister before it is released.
+        stopLifecycle()
         let lifecycle = Lifecycle(core: core)
         lifecycle.start()
         self.lifecycle = lifecycle
@@ -401,10 +404,17 @@ final class SyncService: @unchecked Sendable {
         private var observers: [NSObjectProtocol] = []
         private let pathMonitor = NWPathMonitor()
         private let backfill: BackfillPolicyMonitor
+        private let sleepGate: SyncSleepGate
 
         init(core: SyncCore) {
             self.core = core
             self.backfill = BackfillPolicyMonitor(core: core)
+            self.sleepGate = SyncSleepGate(timeout: 5) { [core] in
+                try? SyncConversationStore.shared.performWrite {
+                    SyncAgentDirectory.writePresence(.sleeping, core: $0)
+                }
+                try? await core.suspend()
+            }
         }
 
         func start() {
@@ -420,22 +430,11 @@ final class SyncService: @unchecked Sendable {
                 // are current values). Turn off here once a storing peer keeps history.
                 try? core.setCompactWithoutStorage(on: true)
             }
+            // The presence write and suspend should land before the Mac sleeps.
+            // The gate holds the IOKit sleep acknowledgment (up to 5s) on its own
+            // queue, so a slow core (e.g. mid-compaction) never blocks the main thread.
+            sleepGate.start()
             let workspace = NSWorkspace.shared.notificationCenter
-            observers.append(
-                workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) {
-                    [core] _ in
-                    // Blocks on purpose: AppKit acknowledges sleep once this
-                    // returns, so the presence write and suspend try to land
-                    // first. Cap below the 3s App Hang threshold (APPLE-MACOS-3ZE)
-                    // while letting the detached task finish in the background.
-                    _ = SyncService.blocking(timeout: 1.5) {
-                        try? SyncConversationStore.shared.performWrite {
-                            SyncAgentDirectory.writePresence(.sleeping, core: $0)
-                        }
-                        try await core.suspend()
-                    }
-                }
-            )
             observers.append(
                 workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) {
                     [core] _ in
@@ -470,6 +469,7 @@ final class SyncService: @unchecked Sendable {
                 NotificationCenter.default.removeObserver(observer)
             }
             observers.removeAll()
+            sleepGate.stop()
             pathMonitor.cancel()
             backfill.stop()
         }
