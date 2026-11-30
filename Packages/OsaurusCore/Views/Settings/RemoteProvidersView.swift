@@ -45,7 +45,6 @@ struct RemoteProvidersView: View {
     var body: some View {
         VStack(spacing: theme.space.s0) {
             headerView
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
 
             ScrollView {
                 SettingsPageContent {

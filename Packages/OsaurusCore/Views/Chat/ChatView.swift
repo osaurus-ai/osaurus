@@ -12420,7 +12420,7 @@ struct ChatView: View {
                     .animation(animatesShellLayout ? theme.motion.springAnimation : nil, value: architectBlank)
                     .animation(animatesShellLayout ? theme.motion.springAnimation : nil, value: agentBlank)
                     .opacity(isChatContentCovered ? 0 : 1)
-                    .animation(nil, value: isChatContentCovered)
+                    .animation(isChatContentCovered ? nil : theme.motion.quick, value: isChatContentCovered)
                     .allowsHitTesting(!isChatContentCovered)
                     .accessibilityHidden(isChatContentCovered)
 
@@ -12443,6 +12443,7 @@ struct ChatView: View {
                             .equatable()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .chat, case .allChats(let request) = windowState.chatPage {
                             // Like Insights and Settings: the titlebar strip
@@ -12462,21 +12463,25 @@ struct ChatView: View {
                                 .background(theme.surface.canvas)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .pageArrival()
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .insights {
                             InsightsView()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .help {
                             HelpView()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .newAgent {
                             AgentCreatorMainDestination(windowState: windowState)
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .settings {
                             SettingsMainDestination(
@@ -12489,6 +12494,7 @@ struct ChatView: View {
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .pageArrival()
                             .transition(pageTransition)
                         }
                     }
@@ -12975,8 +12981,9 @@ struct ChatView: View {
             || (windowState.mainSurface == .chat && windowState.chatPage.isAllChats)
     }
 
-    /// Pages swap in place, like System Settings. Any fade or movement shows
-    /// the old layout or the window behind through the new page.
+    /// The old page leaves at once; the new one fades in by itself
+    /// (`pageArrival`). A crossfade shows both layouts through each other,
+    /// and any movement shows a gap under the rounded corner.
     private var pageTransition: AnyTransition { .identity }
 
     /// The Architect chat's draft, when it has one.

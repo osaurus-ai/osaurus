@@ -431,6 +431,7 @@ private extension SidebarNavigation {
     var contentArea: some View {
         ZStack {
             content(selection)
+                .pageArrival()
                 .id(selection)
                 .transition(.identity)
         }

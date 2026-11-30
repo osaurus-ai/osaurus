@@ -81,7 +81,6 @@ struct LocalModelsCatalogPage: View {
 
         VStack(spacing: theme.space.s0) {
             header(searched: searched)
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
             LiveSystemStatusBar()
                 .opacity(hasAppeared ? 1 : 0)
             HStack(spacing: theme.space.s0) {
