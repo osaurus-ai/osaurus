@@ -15,6 +15,9 @@
 
 import Combine
 import Foundation
+import os
+
+private let rampartLog = Logger(subsystem: "com.dinoki.osaurus", category: "RampartDownload")
 
 public enum RampartDownloadState: Equatable, Sendable {
     case idle
@@ -43,7 +46,15 @@ public final class RampartModelManager: ObservableObject {
         "special_tokens_map.json",
     ]
 
-    @Published public private(set) var state: RampartDownloadState = .idle
+    @Published public private(set) var state: RampartDownloadState = .idle {
+        didSet {
+            if case .downloading = state { return }
+            setActivity(nil)
+        }
+    }
+    /// Where the bundle in flight comes from and what it is doing.
+    @Published private(set) var activity: DownloadActivity?
+    private var activityTracker: DownloadActivityTracker?
 
     private let detector = RampartPrivacyDetector()
     private var downloadTask: Task<Void, Never>?
@@ -77,6 +88,7 @@ public final class RampartModelManager: ObservableObject {
         if case .downloading = state { return }
         downloadTask?.cancel()
         state = .downloading(progress: 0)
+        setActivity([Self.activityPath: .internet])
         downloadTask = Task { [weak self] in
             await self?.downloadFromHub()
             self?.downloadTask = nil
@@ -91,10 +103,13 @@ public final class RampartModelManager: ObservableObject {
         if case .downloading = state { return }
         downloadTask?.cancel()
         state = .downloading(progress: 0)
+        let host = offer.hostName
+        setActivity(Dictionary(Self.requiredFiles.map { ($0, .nearby(host: host)) }, uniquingKeysWith: { a, _ in a }))
         downloadTask = Task { [weak self] in
             guard let self else { return }
+            var refusal: DownloadActivity.Reason?
             do {
-                try await self.copy(from: offer)
+                try await self.copy(from: offer, refusal: &refusal)
                 try await self.finishInstall()
             } catch {
                 if Task.isCancelled {
@@ -102,8 +117,19 @@ public final class RampartModelManager: ObservableObject {
                     self.downloadTask = nil
                     return
                 }
-                print("[Rampart] Nearby copy failed, downloading from Hugging Face: \(error.localizedDescription)")
+                rampartLog.notice(
+                    "Nearby copy from \(host, privacy: .public) failed, downloading from Hugging Face: \(error.localizedDescription, privacy: .public)"
+                )
                 self.state = .downloading(progress: 0)
+                self.setActivity(
+                    [Self.activityPath: .internet],
+                    fallbacks: [
+                        .init(
+                            fileCount: Self.requiredFiles.count,
+                            reason: refusal ?? SpeechModelManager.fallbackReason(error, host: host)
+                        )
+                    ]
+                )
                 await self.downloadFromHub()
             }
             self.downloadTask = nil
@@ -127,10 +153,15 @@ public final class RampartModelManager: ObservableObject {
         }
     }
 
-    private func copy(from offer: NearbyOffer) async throws {
+    /// `refusal` is set when the host's copy can't be used as listed.
+    private func copy(from offer: NearbyOffer, refusal: inout DownloadActivity.Reason?) async throws {
         guard let node = ModelShareService.shared.node else { throw NearbyTransferError.notRunning }
+        let host = offer.hostName
         let files = offer.model.files.filter { Self.requiredFiles.contains($0.path) }
-        guard Set(files.map(\.path)) == Set(Self.requiredFiles) else { throw RampartModelError.bundleMissing }
+        guard Set(files.map(\.path)) == Set(Self.requiredFiles) else {
+            refusal = .hostLacksFile(host: host)
+            throw RampartModelError.bundleMissing
+        }
         if let hub = try? await HuggingFaceService.shared.fetchDownloadFiles(
             repoId: Self.repoId,
             patterns: Self.requiredFiles
@@ -139,6 +170,7 @@ public final class RampartModelManager: ObservableObject {
                 guard case .sha256(let expected) = file.digest else { continue }
                 let offered = files.first { $0.path == file.path }
                 guard offered?.sha256.caseInsensitiveCompare(expected) == .orderedSame else {
+                    refusal = .hostCopyDiffers(host: host)
                     throw NearbyTransferError.contentMismatch(path: file.path)
                 }
             }
@@ -147,19 +179,59 @@ public final class RampartModelManager: ObservableObject {
             node: node,
             source: offer.source,
             files: files,
-            into: Self.directoryURL()
-        ) { [weak self] received, total in
-            Task { @MainActor in
-                guard total > 0, case .downloading = self?.state else { return }
-                self?.state = .downloading(progress: Double(received) / Double(total))
+            into: Self.directoryURL(),
+            onFileState: { path, state in
+                Task { @MainActor [weak self] in
+                    self?.updateActivity { tracker in
+                        if let state {
+                            tracker.setFileStage(path, DownloadActivityTracker.FileStage(state, host: host))
+                        } else {
+                            tracker.finishFile(path)
+                        }
+                    }
+                }
+            },
+            onProgress: { [weak self] received, total in
+                Task { @MainActor in
+                    guard total > 0, case .downloading = self?.state else { return }
+                    self?.state = .downloading(progress: Double(received) / Double(total))
+                }
             }
-        }
+        )
     }
 
     private func finishInstall() async throws {
+        updateActivity { $0.setStage(.finalizing) }
         try await loadIfNeeded()
         state = .ready
         PrivacyFilterStore.enableAIDetectionAfterInstall()
+    }
+
+    // MARK: - Download activity
+
+    /// The bundle's Hugging Face files, tracked as one transfer.
+    private static let activityPath = "bundle"
+
+    private func setActivity(
+        _ routes: [String: DownloadActivityTracker.FileRoute]?,
+        fallbacks: [DownloadActivity.Fallback] = []
+    ) {
+        guard let routes else {
+            activityTracker = nil
+            if activity != nil { activity = nil }
+            return
+        }
+        var tracker = DownloadActivityTracker()
+        tracker.plan(routes, fallbacks: fallbacks)
+        activityTracker = tracker
+        activity = tracker.activity
+    }
+
+    private func updateActivity(_ change: (inout DownloadActivityTracker) -> Void) {
+        guard var tracker = activityTracker else { return }
+        change(&tracker)
+        activityTracker = tracker
+        if activity != tracker.activity { activity = tracker.activity }
     }
 
     public func cancel() {

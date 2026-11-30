@@ -10,6 +10,9 @@ import Combine
 import Foundation
 import OsaurusSync
 import SwiftUI
+import os
+
+private let speechLog = Logger(subsystem: "com.dinoki.osaurus", category: "SpeechModelDownload")
 
 /// Download state for a speech model
 public enum SpeechDownloadState: Equatable {
@@ -39,6 +42,9 @@ public final class SpeechModelManager: ObservableObject {
 
     @Published public var availableModels: [SpeechModel] = []
     @Published public var downloadStates: [String: SpeechDownloadState] = [:]
+    /// Where each in-flight download comes from and what it is doing.
+    @Published private(set) var downloadActivity: [String: DownloadActivity] = [:]
+    private var activityTrackers: [String: DownloadActivityTracker] = [:]
     @Published public var selectedModelId: String?
     @Published public var legacyWhisperModelsExist: Bool = false
     @Published public var legacyWhisperModelsSizeString: String?
@@ -174,6 +180,7 @@ public final class SpeechModelManager: ObservableObject {
         activeDownloadTasks[model.id]?.cancel()
 
         downloadStates[model.id] = .downloading(progress: 0.0)
+        startActivity(model.id) { $0.plan([Self.fluidAudioPath: .internet], fallbacks: []) }
 
         // Pin the download consumer to the main actor: it resumes after an
         // `await` on FluidAudio's downloader (off-main) and then mutates the
@@ -198,6 +205,7 @@ public final class SpeechModelManager: ObservableObject {
                 self.downloadStates[model.id] = .failed(error: error.localizedDescription)
             }
 
+            self.clearActivity(model.id)
             self.activeDownloadTasks[model.id] = nil
         }
 
@@ -210,6 +218,14 @@ public final class SpeechModelManager: ObservableObject {
         if case .downloading = downloadStates[model.id] { return }
         activeDownloadTasks[model.id]?.cancel()
         downloadStates[model.id] = .downloading(progress: 0.0)
+        let host = offer.hostName
+        let paths = offer.model.files.map(\.path)
+        startActivity(model.id) { tracker in
+            tracker.plan(
+                Dictionary(paths.map { ($0, .nearby(host: host)) }, uniquingKeysWith: { a, _ in a }),
+                fallbacks: []
+            )
+        }
 
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -220,20 +236,44 @@ public final class SpeechModelManager: ObservableObject {
                     node: node,
                     source: offer.source,
                     files: offer.model.files,
-                    into: SpeechModelShareProvider.cacheDirectory(for: model.version)
-                ) { [modelId = model.id] received, total in
-                    Task { @MainActor [weak self] in
-                        guard let self, case .downloading = self.downloadStates[modelId], total > 0 else { return }
-                        self.downloadStates[modelId] = .downloading(progress: Double(received) / Double(total))
+                    into: SpeechModelShareProvider.cacheDirectory(for: model.version),
+                    onFileState: { [modelId = model.id] path, state in
+                        Task { @MainActor [weak self] in
+                            self?.updateActivity(modelId) { tracker in
+                                if let state {
+                                    tracker.setFileStage(path, DownloadActivityTracker.FileStage(state, host: host))
+                                } else {
+                                    tracker.finishFile(path)
+                                }
+                            }
+                        }
+                    },
+                    onProgress: { [modelId = model.id] received, total in
+                        Task { @MainActor [weak self] in
+                            guard let self, case .downloading = self.downloadStates[modelId], total > 0 else { return }
+                            self.downloadStates[modelId] = .downloading(progress: Double(received) / Double(total))
+                        }
                     }
-                }
+                )
+                // FluidAudio still compiles and loads the copied model.
+                self.updateActivity(model.id) { $0.setStage(.finalizing) }
             } catch {
                 if Task.isCancelled {
                     self.downloadStates[model.id] = .notStarted
+                    self.clearActivity(model.id)
                     self.activeDownloadTasks[model.id] = nil
                     return
                 }
                 nearbyError = error
+                speechLog.notice(
+                    "Nearby copy from \(host, privacy: .public) failed, downloading from the internet: \(error.localizedDescription, privacy: .public)"
+                )
+                self.updateActivity(model.id) { tracker in
+                    tracker.plan(
+                        [Self.fluidAudioPath: .internet],
+                        fallbacks: [.init(fileCount: paths.count, reason: Self.fallbackReason(error, host: host))]
+                    )
+                }
             }
 
             do {
@@ -247,6 +287,7 @@ public final class SpeechModelManager: ObservableObject {
             } catch {
                 self.downloadStates[model.id] = .failed(error: (nearbyError ?? error).localizedDescription)
             }
+            self.clearActivity(model.id)
             self.activeDownloadTasks[model.id] = nil
         }
         activeDownloadTasks[model.id] = task
@@ -257,6 +298,42 @@ public final class SpeechModelManager: ObservableObject {
         activeDownloadTasks[modelId]?.cancel()
         activeDownloadTasks[modelId] = nil
         downloadStates[modelId] = .notStarted
+        clearActivity(modelId)
+    }
+
+    // MARK: - Download activity
+
+    /// FluidAudio fetches a model's files itself; the activity tracks it as
+    /// one transfer.
+    private static let fluidAudioPath = "fluidaudio"
+
+    /// Why a nearby bundle copy fell back to the internet.
+    static func fallbackReason(_ error: Error, host: String) -> DownloadActivity.Reason {
+        switch error as? NearbyTransferError {
+        case .notRunning: .nearbyOff
+        case .hostUnavailable: .hostGone(host: host)
+        default: .transferFailed(host: host, message: error.localizedDescription)
+        }
+    }
+
+    private func startActivity(_ modelId: String, _ setup: (inout DownloadActivityTracker) -> Void) {
+        var tracker = DownloadActivityTracker()
+        setup(&tracker)
+        activityTrackers[modelId] = tracker
+        downloadActivity[modelId] = tracker.activity
+    }
+
+    private func updateActivity(_ modelId: String, _ change: (inout DownloadActivityTracker) -> Void) {
+        guard var tracker = activityTrackers[modelId] else { return }
+        change(&tracker)
+        activityTrackers[modelId] = tracker
+        let value = tracker.activity
+        if downloadActivity[modelId] != value { downloadActivity[modelId] = value }
+    }
+
+    private func clearActivity(_ modelId: String) {
+        activityTrackers[modelId] = nil
+        if downloadActivity[modelId] != nil { downloadActivity[modelId] = nil }
     }
 
     /// Reset a model's download state (FluidAudio manages its own cache)

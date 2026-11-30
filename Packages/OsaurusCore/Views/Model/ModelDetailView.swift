@@ -1210,16 +1210,31 @@ struct ModelDetailView: View, Identifiable {
     }
 
     private func downloadingFooter(progress: Double, isPaused: Bool) -> some View {
-        VStack(spacing: theme.space.s10) {
-            SettingsProgressBar(value: progress, tint: isPaused ? theme.text.tertiary : nil, height: 6)
+        let activity = modelManager.downloadService.downloadActivity[model.id]
+        return VStack(spacing: theme.space.s10) {
+            if let activity {
+                DownloadActivitySummary(activity: activity, isPaused: isPaused)
+            }
+
+            SettingsProgressBar(
+                value: progress,
+                tint: isPaused ? theme.text.tertiary : DownloadRouteGlyph.tint(activity?.route, theme: theme),
+                height: 6
+            )
 
             HStack(spacing: theme.space.s8) {
-                Text("\(Int(progress * 100))%", bundle: .module)
+                Text(verbatim: DownloadProgressText.percent(progress))
                     .font(SettingsFont.monoSmall)
                     .foregroundColor(theme.text.primary)
 
                 if isPaused {
                     StatusChip(L("Paused"), tone: .warning)
+                } else if let phase = activity?.phaseLabel {
+                    Text("•")
+                        .foregroundColor(theme.text.tertiary)
+                    Text(verbatim: phase)
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.secondary)
                 } else if let line = formattedMetricsLine() {
                     Text("•")
                         .foregroundColor(theme.text.tertiary)

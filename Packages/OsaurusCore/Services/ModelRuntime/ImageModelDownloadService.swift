@@ -48,6 +48,9 @@ final class ImageModelDownloadService: ObservableObject {
 
     @Published private(set) var states: [String: DownloadState] = [:]
     @Published private(set) var metrics: [String: ModelDownloadService.DownloadMetrics] = [:]
+    /// Where each in-flight bundle's files come from and what it is doing.
+    @Published private(set) var activity: [String: DownloadActivity] = [:]
+    private var activityTrackers: [String: DownloadActivityTracker] = [:]
     /// Image bundles shown in the Available list: the curated set (see
     /// `curatedCatalog`) merged with the OsaurusAI HF org listing fetched at
     /// runtime. Seeded with `curatedCatalog` so those entries render
@@ -313,6 +316,8 @@ final class ImageModelDownloadService: ObservableObject {
         metrics[dirName] = nil
         liveBytes[dirName] = [:]
         speedSamples[dirName] = []
+        activityTrackers[dirName] = DownloadActivityTracker()
+        activity[dirName] = activityTrackers[dirName]?.activity
         let task = Task { [weak self] in
             guard let self else { return }
             await self.run(repoId: trimmed, dirName: dirName)
@@ -330,6 +335,20 @@ final class ImageModelDownloadService: ObservableObject {
         speedSamples[id] = nil
         states[id] = .notStarted
         metrics[id] = nil
+        clearActivity(id)
+    }
+
+    private func updateActivity(_ id: String, _ change: (inout DownloadActivityTracker) -> Void) {
+        guard var tracker = activityTrackers[id] else { return }
+        change(&tracker)
+        activityTrackers[id] = tracker
+        let value = tracker.activity
+        if activity[id] != value { activity[id] = value }
+    }
+
+    private func clearActivity(_ id: String) {
+        activityTrackers[id] = nil
+        if activity[id] != nil { activity[id] = nil }
     }
 
     private func run(repoId: String, dirName: String) async {
@@ -350,6 +369,7 @@ final class ImageModelDownloadService: ObservableObject {
         guard !files.isEmpty else {
             states[dirName] = .failed(error: "Could not list files for \(repoId.isEmpty ? dirName : repoId)")
             tasks[dirName] = nil
+            clearActivity(dirName)
             return
         }
 
@@ -357,7 +377,9 @@ final class ImageModelDownloadService: ObservableObject {
         liveBytes[dirName] = [:]
         downloaders[dirName] = []
         if !repoId.isEmpty { writeSourceMarker(repoId: repoId, root: root) }
-        let plan = nearbyPlan(dirName: dirName, repoId: repoId, files: files, nearbyOnly: nearbyOnly)
+        let nearby = nearbyPlan(dirName: dirName, repoId: repoId, files: files, nearbyOnly: nearbyOnly)
+        let plan = nearby.sources
+        updateActivity(dirName) { $0.plan(nearby.routes(for: files.map(\.path)), fallbacks: nearby.fallbacks) }
         let node = ModelShareService.shared.node
 
         do {
@@ -387,6 +409,7 @@ final class ImageModelDownloadService: ObservableObject {
             states[dirName] = .completed
             metrics[dirName] = nil
             nearbyPicks[dirName] = nil
+            clearActivity(dirName)
             // Refresh the picker catalog + any listeners so the freshly staged
             // bundle becomes selectable without a relaunch.
             NotificationCenter.default.post(name: .localModelsChanged, object: nil)
@@ -403,6 +426,7 @@ final class ImageModelDownloadService: ObservableObject {
             states[dirName] = .failed(error: String(describing: error))
             metrics[dirName] = nil
         }
+        clearActivity(dirName)
         downloaders[dirName] = nil
         liveBytes[dirName] = nil
         speedSamples[dirName] = nil
@@ -465,10 +489,12 @@ final class ImageModelDownloadService: ObservableObject {
         if alreadyComplete {
             liveBytes[dirName, default: [:]][file.path] = file.size
             updateProgress(dirName, total: total)
+            updateActivity(dirName) { $0.skipFile(file.path) }
             return
         }
 
         if let nearby, let digest = file.digest {
+            let hostName = nearby.source.hostName
             do {
                 try await NearbyFileDownloader.download(
                     node: nearby.node,
@@ -476,20 +502,35 @@ final class ImageModelDownloadService: ObservableObject {
                     path: file.path,
                     size: file.size,
                     digest: digest,
-                    to: destination
-                ) { [weak self] received in
-                    Task { @MainActor [weak self] in
-                        guard let self else { return }
-                        self.liveBytes[dirName, default: [:]][file.path] = received
-                        self.updateProgress(dirName, total: total)
+                    to: destination,
+                    onState: { [weak self] state in
+                        Task { @MainActor [weak self] in
+                            self?.updateActivity(dirName) {
+                                $0.setFileStage(file.path, DownloadActivityTracker.FileStage(state, host: hostName))
+                            }
+                        }
+                    },
+                    onProgress: { [weak self] received in
+                        Task { @MainActor [weak self] in
+                            guard let self else { return }
+                            self.liveBytes[dirName, default: [:]][file.path] = received
+                            self.updateProgress(dirName, total: total)
+                        }
                     }
-                }
+                )
                 liveBytes[dirName, default: [:]][file.path] = file.size
                 updateProgress(dirName, total: total)
+                updateActivity(dirName) { $0.finishFile(file.path) }
                 return
             } catch {
                 if nearbyOnly || error is CancellationError || Task.isCancelled { throw error }
-                imageDownloadLog.info("Nearby copy failed, using Hugging Face: \(error.localizedDescription)")
+                updateActivity(dirName) { tracker in
+                    tracker.setRoute(file.path, .internet)
+                    tracker.addFallback(.transferFailed(host: hostName, message: error.localizedDescription))
+                }
+                imageDownloadLog.notice(
+                    "Nearby copy of \(file.path, privacy: .public) from \(hostName, privacy: .public) failed, using Hugging Face: \(error.localizedDescription, privacy: .public)"
+                )
             }
         } else if nearbyOnly {
             throw NearbyTransferError.notRunning
@@ -505,20 +546,28 @@ final class ImageModelDownloadService: ObservableObject {
 
         let downloader = DirectDownloader()
         downloaders[dirName, default: []].append(downloader)
+        updateActivity(dirName) { $0.setFileStage(file.path, .transferring) }
         try await downloader.download(
             from: url,
             to: destination,
             expectedSize: file.size,
-            expectedDigest: file.digest
-        ) { [weak self] received, _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.liveBytes[dirName, default: [:]][file.path] = received
-                self.updateProgress(dirName, total: total)
+            expectedDigest: file.digest,
+            onVerifying: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.updateActivity(dirName) { $0.setFileStage(file.path, .verifying) }
+                }
+            },
+            onProgress: { [weak self] received, _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.liveBytes[dirName, default: [:]][file.path] = received
+                    self.updateProgress(dirName, total: total)
+                }
             }
-        }
+        )
         liveBytes[dirName, default: [:]][file.path] = file.size
         updateProgress(dirName, total: total)
+        updateActivity(dirName) { $0.finishFile(file.path) }
     }
 
     // MARK: - Nearby Macs
@@ -546,16 +595,14 @@ final class ImageModelDownloadService: ObservableObject {
         repoId: String,
         files: [HuggingFaceService.MatchedFile],
         nearbyOnly: NearbyOffer?
-    ) -> [String: NearbySource] {
-        let service = ModelShareService.shared
-        guard service.configuration.useNearbyMacs, service.node != nil else { return [:] }
-        if let nearbyOnly {
-            return Dictionary(files.map { ($0.path, nearbyOnly.source) }, uniquingKeysWith: { first, _ in first })
-        }
-        return ModelDownloadService.nearbyPlan(
+    ) -> NearbyPlan {
+        ModelDownloadService.nearbyPlan(
             files: files,
-            offers: service.offers(kind: .image, localId: dirName, repoId: repoId.isEmpty ? nil : repoId),
-            preferredHostId: nearbyPicks[dirName]?.hostId
+            nearbyOnly: nearbyOnly,
+            pick: nearbyPicks[dirName],
+            offers: {
+                ModelShareService.shared.offers(kind: .image, localId: dirName, repoId: repoId.isEmpty ? nil : repoId)
+            }
         )
     }
 

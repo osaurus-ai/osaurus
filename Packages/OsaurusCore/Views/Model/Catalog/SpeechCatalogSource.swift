@@ -101,6 +101,7 @@ final class SpeechCatalogSource: LocalModelCatalogSource {
                 confirmation: L("This removes \(model.name) from this Mac. You can download it again later.")
             ) { manager.deleteModel(model) })
         }
+        if status.isActive { item.activity = manager.downloadActivity[model.id] }
         return item
     }
 

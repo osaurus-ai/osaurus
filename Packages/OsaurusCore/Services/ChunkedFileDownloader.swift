@@ -179,6 +179,7 @@ final class ChunkedFileDownloader: @unchecked Sendable {
         to destination: URL,
         metadata: HuggingFaceFileMetadata,
         seed: URL? = nil,
+        onVerifying: @escaping @Sendable () -> Void = {},
         onProgress: @escaping @Sendable (Int64, Int64) -> Void
     ) async throws {
         let fm = FileManager.default
@@ -264,6 +265,7 @@ final class ChunkedFileDownloader: @unchecked Sendable {
             try await group.waitForAll()
         }
 
+        onVerifying()
         try await Self.verifyAndCommit(
             partURL: partURL,
             manifestURL: manifestURL,

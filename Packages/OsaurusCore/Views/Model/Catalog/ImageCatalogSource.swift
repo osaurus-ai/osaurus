@@ -107,6 +107,7 @@ final class ImageCatalogSource: LocalModelCatalogSource {
                 let status = self.status(offer.localId, installed: false)
                 row.status = status
                 if status.isActive {
+                    row.activity = downloadService.activity[offer.localId]
                     row.primaryAction = nil
                     row.onCancel = { downloadService.cancel(offer.localId) }
                 }
@@ -319,6 +320,7 @@ final class ImageCatalogSource: LocalModelCatalogSource {
             confirmation: L("This removes \(name) from this Mac. You can download it again later.")
         ) { downloads.delete(info.id) })
         item.onCancel = { downloads.cancel(info.id) }
+        if item.status.isActive { item.activity = downloads.activity[info.id] }
         return item
     }
 
@@ -360,6 +362,7 @@ final class ImageCatalogSource: LocalModelCatalogSource {
             role: .primary
         ) { downloads.download(entry) }
         item.onCancel = { downloads.cancel(entry.id) }
+        if status.isActive { item.activity = downloads.activity[entry.id] }
         return item
     }
 

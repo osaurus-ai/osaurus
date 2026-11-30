@@ -218,6 +218,9 @@ struct LocalModelCatalogItem: Identifiable {
     var isUnsupported = false
     /// Names of nearby Macs that share this model.
     var nearbyHosts: [String] = []
+    /// While in progress: where the files come from and what the download
+    /// is doing.
+    var activity: DownloadActivity?
 }
 
 extension LocalModelCatalogItem {
@@ -257,6 +260,7 @@ extension LocalModelCatalogItem {
         let canResume: Bool
         let canCancel: Bool
         let isUnsupported: Bool
+        let activity: DownloadActivity?
     }
 
     var drawn: Drawn {
@@ -270,7 +274,7 @@ extension LocalModelCatalogItem {
             memoryText: memoryText, sizeText: sizeText, releasedText: releasedText, status: status,
             primaryAction: primaryAction.map(look), menuActions: menuActions.map(look),
             canPause: onPause != nil, canResume: onResume != nil, canCancel: onCancel != nil,
-            isUnsupported: isUnsupported)
+            isUnsupported: isUnsupported, activity: status.isActive ? activity : nil)
     }
 }
 

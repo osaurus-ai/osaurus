@@ -100,6 +100,22 @@ struct NearbyHostGateTests {
         #expect(await gate.waiterCount("a") == 0)
     }
 
+    @Test func onQueuedFiresOnlyWhenTheCallerWaits() async throws {
+        let gate = NearbyHostGate(slotsPerHost: 1)
+        let queued = Order()
+        try await gate.acquire("a") { queued.append(1) }
+        #expect(queued.all.isEmpty)
+
+        let second = Task { try await gate.acquire("a") { queued.append(2) } }
+        try await waitUntil { await gate.waiterCount("a") == 1 }
+        #expect(queued.all == [2])
+
+        await gate.release("a")
+        try await second.value
+        await gate.release("a")
+        #expect(queued.all == [2])
+    }
+
     @Test func busyRetryBacksOffUpToTenSeconds() {
         #expect((1 ... 6).map(NearbyFileDownloader.busyRetryDelay(attempt:)) == [1, 2, 4, 8, 10, 10])
     }

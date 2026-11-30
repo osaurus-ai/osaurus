@@ -210,18 +210,25 @@ struct LocalModelStatusCell: View {
     }
 
     private func progressView(progress: Double?, detail: String?, isPaused: Bool) -> some View {
-        HStack(spacing: theme.space.s6) {
+        let activity = item.activity
+        return HStack(spacing: theme.space.s6) {
+            if let route = activity?.route {
+                DownloadRouteGlyph(route: route)
+            }
             VStack(alignment: .trailing, spacing: theme.space.s2) {
                 if let progress {
-                    SettingsProgressBar(value: progress, tint: isPaused ? theme.text.tertiary : nil)
+                    SettingsProgressBar(
+                        value: progress,
+                        tint: isPaused ? theme.text.tertiary : DownloadRouteGlyph.tint(activity?.route, theme: theme)
+                    )
                 } else {
                     SettingsSpinner()
                 }
-                Text(verbatim: progressLabel(progress: progress, isPaused: isPaused))
+                Text(verbatim: progressLabel(progress: progress, detail: detail, isPaused: isPaused))
                     .font(SettingsFont.caption.monospacedDigit())
                     .foregroundColor(theme.text.tertiary)
                     .lineLimit(1)
-                    .help(detail.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
+                    .help(progressHelp(detail: detail).map { Text(verbatim: $0) } ?? Text(verbatim: ""))
             }
             if let onResume = item.onResume {
                 SettingsIconButton("play.fill", help: "Resume", size: .compact, action: onResume)
@@ -234,10 +241,18 @@ struct LocalModelStatusCell: View {
         }
     }
 
-    private func progressLabel(progress: Double?, isPaused: Bool) -> String {
+    private func progressLabel(progress: Double?, detail: String?, isPaused: Bool) -> String {
         if isPaused { return L("Paused") }
-        guard let progress else { return L("Preparing…") }
-        return "\(Int((progress * 100).rounded()))%"
+        guard let progress else { return detail ?? item.activity?.phaseLabel ?? L("Preparing…") }
+        return item.activity?.phaseLabel ?? DownloadProgressText.percent(progress)
+    }
+
+    /// The label's tooltip: what the download is doing, where it comes
+    /// from, and why any files fell back to the internet.
+    private func progressHelp(detail: String?) -> String? {
+        let lines = [detail, item.activity?.phaseDetail, item.activity?.route?.help, item.activity?.fallbackNote]
+            .compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
 

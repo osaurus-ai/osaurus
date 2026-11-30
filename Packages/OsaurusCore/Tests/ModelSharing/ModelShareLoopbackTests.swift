@@ -20,6 +20,15 @@ struct ModelShareLoopbackTests {
         var bytes: Int64 { lock.withLock { value } }
     }
 
+    private final class States: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [String: [NearbyFileState?]] = [:]
+        func append(_ state: NearbyFileState?, for path: String = "") {
+            lock.withLock { values[path, default: []].append(state) }
+        }
+        func of(_ path: String = "") -> [NearbyFileState?] { lock.withLock { values[path] ?? [] } }
+    }
+
     private struct Pair {
         let host: ModelShareNode
         let receiver: ModelShareNode
@@ -129,6 +138,59 @@ struct ModelShareLoopbackTests {
             #expect(try Data(contentsOf: destination) == Self.weights)
             #expect(received.bytes == size)
             #expect(!FileManager.default.fileExists(atPath: NearbyFileDownloader.partURL(for: destination).path))
+        }
+    }
+
+    @Test func reportsReceivingThenVerifying() async throws {
+        try await withPair { pair in
+            let (digest, size) = try expected("model.safetensors", in: pair.model)
+            let states = States()
+
+            try await NearbyFileDownloader.download(
+                node: pair.receiver,
+                source: pair.source,
+                path: "model.safetensors",
+                size: size,
+                digest: digest,
+                to: pair.root.appendingPathComponent("receiver/model.safetensors"),
+                gate: NearbyHostGate(slotsPerHost: 1),
+                onState: { states.append($0) }
+            ) { _ in }
+
+            #expect(states.of() == [.receiving, .verifying])
+        }
+    }
+
+    @Test func queuedCopyReportsWaitingFirst() async throws {
+        try await withPair { pair in
+            let (digest, size) = try expected("model.safetensors", in: pair.model)
+            let gate = NearbyHostGate(slotsPerHost: 1)
+            let node = pair.receiver
+            let source = pair.source
+            let destination = pair.root.appendingPathComponent("receiver/model.safetensors")
+            let states = States()
+            try await gate.acquire(source.hostId)
+
+            let transfer = Task {
+                try await NearbyFileDownloader.download(
+                    node: node,
+                    source: source,
+                    path: "model.safetensors",
+                    size: size,
+                    digest: digest,
+                    to: destination,
+                    gate: gate,
+                    onState: { states.append($0) }
+                ) { _ in }
+            }
+            while await gate.waiterCount(source.hostId) == 0 {
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            #expect(states.of() == [.waitingForSlot])
+
+            await gate.release(source.hostId)
+            try await transfer.value
+            #expect(states.of() == [.waitingForSlot, .receiving, .verifying])
         }
     }
 
@@ -284,14 +346,20 @@ struct ModelShareLoopbackTests {
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             try Data("old".utf8).write(to: destination.appendingPathComponent("stale.bin"))
             let received = Received()
+            let states = States()
 
             try await NearbyBundleTransfer.fetch(
                 node: pair.receiver,
                 source: pair.source,
                 files: pair.model.files,
-                into: destination
+                into: destination,
+                onFileState: { states.append($1, for: $0) }
             ) { bytes, _ in received.set(bytes) }
 
+            for file in pair.model.files {
+                #expect(states.of(file.path).last == .some(nil))
+                #expect(states.of(file.path).suffix(3).dropLast() == [.receiving, .verifying])
+            }
             #expect(try Data(contentsOf: destination.appendingPathComponent("model.safetensors")) == Self.weights)
             #expect(FileManager.default.fileExists(atPath: destination.appendingPathComponent("tokenizer/tokenizer.json").path))
             #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("stale.bin").path))
