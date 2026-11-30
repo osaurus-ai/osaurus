@@ -88,17 +88,21 @@ private struct SettingsPageInsetsModifier: ViewModifier {
 // MARK: - Page Arrival
 
 extension View {
-    /// A page or Settings tab fades in whole, over the canvas. Pages fade
-    /// and settle their own parts in on appear; that motion is dropped for a
-    /// moment after this view mounts, so the page never shows half drawn or
-    /// staggered, and nothing behind it shows through.
-    func pageArrival() -> some View {
-        modifier(PageArrivalModifier())
+    /// A page or Settings tab fades in whole. Pages fade and settle their
+    /// own parts in on appear; that motion is dropped for a moment after
+    /// this view mounts, so the page never shows half drawn or staggered.
+    /// Apply it to the page itself, inside any titlebar padding: with
+    /// `backdrop`, the page fades in over the canvas so nothing behind it
+    /// shows through. A page with its own sidebar passes `false` so the
+    /// sidebar column isn't washed with canvas.
+    func pageArrival(backdrop: Bool = true) -> some View {
+        modifier(PageArrivalModifier(backdrop: backdrop))
     }
 }
 
 private struct PageArrivalModifier: ViewModifier {
     @Environment(\.theme) private var theme
+    let backdrop: Bool
 
     /// Longer than the latest entrance a page starts after appearing.
     private static let window: Duration = .milliseconds(500)
@@ -115,7 +119,7 @@ private struct PageArrivalModifier: ViewModifier {
             }
             .opacity(isShown ? 1 : 0)
             .background {
-                if !hasArrived { theme.surface.canvas }
+                if backdrop && !hasArrived { theme.surface.canvas }
             }
             .onAppear {
                 withAnimation(theme.motion.quick) { isShown = true }

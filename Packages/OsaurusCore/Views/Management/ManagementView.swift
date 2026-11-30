@@ -36,7 +36,6 @@ struct ManagementView: View {
 
     // MARK: Local State
 
-    @State private var hasAppeared = false
     @State private var searchText = ""
 
     /// Captured at sheet-presentation time so the sheet body keeps a stable
@@ -130,7 +129,6 @@ private extension ManagementView {
                     .transition(.identity)
                 }
             }
-            .opacity(hasAppeared ? 1 : 0)
             // Propagate the pending landing anchor to every tab so the matched
             // control glows wherever it lives.
             .environment(\.settingsLandingPending, highlightCoordinator.pending)
@@ -295,13 +293,6 @@ private extension ManagementView {
     func handleAppear() {
         if !ManagementTab.visibleCases.contains(stateManager.selectedTab) {
             stateManager.selectedTab = ManagementTab.defaultTab
-        }
-
-        // Delay fade-in to prevent initial layout jank
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(theme.motion.quick) {
-                hasAppeared = true
-            }
         }
     }
 

@@ -12441,9 +12441,9 @@ struct ChatView: View {
                                 liveSidebarWidth: $liveSidebarWidth
                             )
                             .equatable()
+                            .pageArrival(backdrop: false)
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .chat, case .allChats(let request) = windowState.chatPage {
                             // Like Insights and Settings: the titlebar strip
@@ -12461,27 +12461,27 @@ struct ChatView: View {
                                     onOpenInNewTab: { windowState.openSessionInNewTab($0) }
                                 )
                                 .background(theme.surface.canvas)
+                                .pageArrival()
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .pageArrival()
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .insights {
                             InsightsView()
+                                .pageArrival()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .help {
                             HelpView()
+                                .pageArrival()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .newAgent {
                             AgentCreatorMainDestination(windowState: windowState)
+                                .pageArrival()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .pageArrival()
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .settings {
                             SettingsMainDestination(
@@ -12494,7 +12494,6 @@ struct ChatView: View {
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .pageArrival()
                             .transition(pageTransition)
                         }
                     }
