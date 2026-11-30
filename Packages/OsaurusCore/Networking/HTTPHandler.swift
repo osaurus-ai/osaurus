@@ -13844,18 +13844,19 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             .replacingOccurrences(of: "\n", with: " ")
     }
 
-    /// Decode an image input field — a `data:` URI, a `file://` URL, or raw
-    /// base64 — into bytes the service can stage for the engine.
+    /// Decode an image input field — a `data:` URI or raw base64 — into bytes
+    /// the service can stage for the engine.
     static func decodeImageInput(_ value: String) -> Data? {
         if value.hasPrefix("data:") {
             guard let comma = value.firstIndex(of: ",") else { return nil }
             return Data(base64Encoded: String(value[value.index(after: comma)...]))
         }
-        if value.hasPrefix("file://"), let url = URL(string: value) {
-            return try? Data(contentsOf: url)
-        }
-        if value.hasPrefix("http://") || value.hasPrefix("https://") {
-            return nil  // remote fetch unsupported for the local image engine
+        if value.hasPrefix("file://")
+            || value.hasPrefix("http://")
+            || value.hasPrefix("https://") {
+            // API callers, including paired peers, must not make Osaurus read
+            // local files or fetch URLs on their behalf.
+            return nil
         }
         return Data(base64Encoded: value)
     }
