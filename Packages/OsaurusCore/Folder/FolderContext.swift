@@ -45,6 +45,29 @@ public struct FolderContext: Sendable {
     /// so the UI can hint at installable/relevant plugins for the folder.
     public let detectedFileExtensions: Set<String>
 
+    /// True when any Office or PDF document (`.docx`, `.doc`, `.rtf`, `.pdf`,
+    /// `.xlsx`, `.xls`, `.pptx`, `.ppt`) was detected under the folder root.
+    /// Used together with `projectType` / `isGitRepo` / `hasSourceCodeFiles`
+    /// to tell a code-only workspace from a document or mixed folder without
+    /// an extra disk walk.
+    public let hasOfficeDocuments: Bool
+
+    /// True when any programming-language source file (`.py`, `.swift`, `.ts`,
+    /// etc.) was detected under the folder root. Allows source-only folders
+    /// without a top-level manifest or `.git` directory to receive the lean
+    /// coding tool surface while keeping plain text/notes/data folders on the
+    /// full document-capable surface.
+    public let hasSourceCodeFiles: Bool
+
+    /// True when the folder is a recognized code repository, project, or
+    /// source-code directory with no Office/PDF documents detected under it.
+    /// Code-only folders keep their turn-1 tool surface lean by deferring
+    /// non-coding built-ins behind `capabilities` and omitting document-editing
+    /// schemas until needed.
+    public var isCodeOnlyWorkspace: Bool {
+        (projectType != .unknown || isGitRepo || hasSourceCodeFiles) && !hasOfficeDocuments
+    }
+
     /// Files the rendered `tree` accounts for (listed by name or folded into
     /// an extension-group summary) versus the visible files under the root.
     /// The tree walk stops at `FileTreeOptions.maxFiles` (300), so a folder
@@ -67,6 +90,8 @@ public struct FolderContext: Sendable {
         isGitRepo: Bool,
         contextFiles: String? = nil,
         detectedFileExtensions: Set<String> = [],
+        hasOfficeDocuments: Bool = false,
+        hasSourceCodeFiles: Bool = false,
         treeShownFiles: Int = 0,
         treeTotalFiles: Int = 0
     ) {
@@ -78,6 +103,8 @@ public struct FolderContext: Sendable {
         self.isGitRepo = isGitRepo
         self.contextFiles = contextFiles
         self.detectedFileExtensions = detectedFileExtensions
+        self.hasOfficeDocuments = hasOfficeDocuments
+        self.hasSourceCodeFiles = hasSourceCodeFiles
         self.treeShownFiles = treeShownFiles
         self.treeTotalFiles = treeTotalFiles
     }

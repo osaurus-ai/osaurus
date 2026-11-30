@@ -1603,8 +1603,12 @@ public final class ToolRegistry: ObservableObject {
             let isDeferredDefaultConfigureWrite =
                 ChatExecutionContext.currentAgentId == Agent.defaultId
                 && Self.configureWriteToolNames.contains(name)
+            let isOnDemandBuiltIn =
+                Self.onDemandBuiltInToolNames.contains(name)
+                || isWorkspaceDeferredLoadableBuiltIn(name, agentId: ChatExecutionContext.currentAgentId)
+                || isWorkspaceDeferredLoadableHostFolderTool(name, agentId: ChatExecutionContext.currentAgentId)
             let isNonLoadableBuiltIn =
-                builtInToolNames.contains(name) && !isDeferredDefaultConfigureWrite
+                builtInToolNames.contains(name) && !isDeferredDefaultConfigureWrite && !isOnDemandBuiltIn
             let loadGateAllows =
                 !isNonLoadableBuiltIn
                 && (ChatExecutionContext.currentAgentId != Agent.defaultId
@@ -3773,6 +3777,48 @@ public final class ToolRegistry: ObservableObject {
     nonisolated static let onDemandBuiltInToolNames: Set<String> = [
         "update_skill"
     ]
+
+    /// Built-in tools deferred behind `capabilities` in a code-only working
+    /// folder (auto mode) so coding sessions don't pay ~1.1K tokens of web and
+    /// artifact schemas upfront while keeping every capability loadable on
+    /// demand when enabled on the agent.
+    nonisolated static let codeWorkspaceDeferredNonCodingToolNames: Set<String> = [
+        "web_search", "search_and_extract", "share_artifact",
+    ]
+
+    /// Host-folder secondary tools deferred behind `capabilities` in a code-only
+    /// working folder (auto mode) so coding sessions don't pay ~540 tokens of
+    /// copy/undo/history schemas upfront or spend extra turns auditing history,
+    /// while remaining loadable on demand in any writable working folder.
+    nonisolated static let codeWorkspaceDeferredHostFolderToolNames: Set<String> = [
+        "file_copy", "file_undo", "file_operation_history",
+    ]
+
+    /// True when `toolName` is a built-in deferred out of a code-only workspace
+    /// baseline AND its owning per-agent ability flag permits loading it via
+    /// `capabilities` in this session. Never bypasses an agent toggle that the
+    /// user switched off (`webSearchEnabled`, `artifactsEnabled`).
+    func isWorkspaceDeferredLoadableBuiltIn(_ toolName: String, agentId: UUID?) -> Bool {
+        guard Self.codeWorkspaceDeferredNonCodingToolNames.contains(toolName) else { return false }
+        let caps = agentId.map { AgentManager.shared.effectiveCapabilities(for: $0) }
+        switch toolName {
+        case "web_search", "search_and_extract":
+            return caps?.webSearchEnabled ?? true
+        case "share_artifact":
+            return caps?.artifactsEnabled ?? true
+        default:
+            return false
+        }
+    }
+
+    /// True when `toolName` is a secondary host-folder tool deferred in a
+    /// code-only workspace AND this chat has a writable working folder attached.
+    func isWorkspaceDeferredLoadableHostFolderTool(_ toolName: String, agentId: UUID?) -> Bool {
+        guard Self.codeWorkspaceDeferredHostFolderToolNames.contains(toolName),
+            ChatExecutionContext.currentFolderRoot != nil
+        else { return false }
+        return !Self.agentHasReadOnlyWorkingFolder(agentId)
+    }
 
     static let nonDiscoverableBuiltInToolNames: Set<String> = Set([
         ComputerUseTool.toolName,

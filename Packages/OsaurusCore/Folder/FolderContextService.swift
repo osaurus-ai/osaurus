@@ -57,7 +57,10 @@ public final class FolderContextService {
         // The tree walk, manifest/context-file reads and extension scan are all
         // synchronous filesystem I/O. Run them off the main actor so picking a
         // large folder can't hang the UI.
-        let (projectType, tree, manifest, isGitRepo, contextFiles, detectedExtensions, shownFiles, totalFiles) =
+        let (
+            projectType, tree, manifest, isGitRepo, contextFiles, detectedExtensions,
+            hasOfficeDocuments, hasSourceCodeFiles, shownFiles, totalFiles
+        ) =
             await Task.detached(priority: .userInitiated) { [self] in
                 let projectType = detectProjectType(url)
                 let options = FileTreeOptions(
@@ -68,12 +71,13 @@ public final class FolderContextService {
                 let manifest = readManifest(url, projectType: projectType)
                 let isGitRepo = checkIsGitRepo(url)
                 let contextFiles = readContextFiles(url)
-                let detectedExtensions = Self.scanForKnownExtensions(
+                let scanned = Self.scanFolderExtensions(
                     url,
                     ignorePatterns: projectType.ignorePatterns
                 )
                 return (
-                    projectType, tree, manifest, isGitRepo, contextFiles, detectedExtensions,
+                    projectType, tree, manifest, isGitRepo, contextFiles, scanned.watchedExtensions,
+                    scanned.hasOfficeDocuments, scanned.hasSourceCodeFiles,
                     built.shownFiles, built.totalFiles
                 )
             }.value
@@ -88,6 +92,8 @@ public final class FolderContextService {
             isGitRepo: isGitRepo,
             contextFiles: contextFiles,
             detectedFileExtensions: detectedExtensions,
+            hasOfficeDocuments: hasOfficeDocuments,
+            hasSourceCodeFiles: hasSourceCodeFiles,
             treeShownFiles: shownFiles,
             treeTotalFiles: totalFiles
         )
@@ -112,12 +118,40 @@ public final class FolderContextService {
     /// into `.git` / `node_modules` / `.build` looking for spreadsheets
     /// that the agent would never see anyway. Hidden files are skipped
     /// for the same reason.
+    /// Office and PDF extensions that keep document-editing schemas and
+    /// document tools loaded eagerly even inside a code repository.
+    nonisolated internal static let officeDocumentExtensions: Set<String> = [
+        "docx", "doc", "rtf", "pdf", "xlsx", "xls", "pptx", "ppt",
+    ]
+
+    /// Programming-language source extensions that identify a code workspace
+    /// even when no top-level manifest or `.git` directory is present. Plain
+    /// text, markdown, CSV, JSON, HTML, YAML, SQL, and shell helper scripts
+    /// (`.sh`/`.bash`/`.zsh`) are deliberately excluded so document, data, and
+    /// DB folders with a helper script keep the full document/artifact surface.
+    nonisolated internal static let sourceCodeExtensions: Set<String> = [
+        "swift", "py", "pyi", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx",
+        "rs", "go", "c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm",
+        "java", "kt", "kts", "rb", "php", "cs", "zig", "lua",
+        "ex", "exs", "erl", "hs", "ml", "mli", "scala", "r", "jl", "dart",
+        "vue", "svelte", "proto", "graphql", "tf", "hcl",
+    ]
+
     nonisolated internal static func scanForKnownExtensions(
         _ url: URL,
         ignorePatterns: [String]
     ) -> Set<String> {
+        scanFolderExtensions(url, ignorePatterns: ignorePatterns).watchedExtensions
+    }
+
+    nonisolated internal static func scanFolderExtensions(
+        _ url: URL,
+        ignorePatterns: [String]
+    ) -> (watchedExtensions: Set<String>, hasOfficeDocuments: Bool, hasSourceCodeFiles: Bool) {
         let watched = FolderPluginHints.watchedExtensions
-        guard !watched.isEmpty else { return [] }
+        guard !watched.isEmpty || !officeDocumentExtensions.isEmpty || !sourceCodeExtensions.isEmpty else {
+            return ([], false, false)
+        }
 
         let fm = FileManager.default
         guard
@@ -126,9 +160,11 @@ public final class FolderContextService {
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: [.skipsHiddenFiles]
             )
-        else { return [] }
+        else { return ([], false, false) }
 
         var found: Set<String> = []
+        var hasOfficeDocuments = false
+        var hasSourceCodeFiles = false
         var inspected = 0
 
         for case let fileURL as URL in enumerator {
@@ -145,13 +181,21 @@ public final class FolderContextService {
             if isDir { continue }
 
             let ext = fileURL.pathExtension.lowercased()
-            guard !ext.isEmpty, watched.contains(ext) else { continue }
+            guard !ext.isEmpty else { continue }
 
-            found.insert(ext)
-            if found.count == watched.count { break }
+            if watched.contains(ext) {
+                found.insert(ext)
+            }
+            if officeDocumentExtensions.contains(ext) {
+                hasOfficeDocuments = true
+            }
+            if sourceCodeExtensions.contains(ext) {
+                hasSourceCodeFiles = true
+            }
+            if found.count == watched.count && hasOfficeDocuments && hasSourceCodeFiles { break }
         }
 
-        return found
+        return (found, hasOfficeDocuments, hasSourceCodeFiles)
     }
 
     // MARK: - Context Files

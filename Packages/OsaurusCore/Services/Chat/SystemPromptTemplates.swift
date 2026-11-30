@@ -1765,7 +1765,10 @@ public enum SystemPromptTemplates {
         """
     }
 
-    public static func folderContext(from folderContext: FolderContext?) -> String {
+    public static func folderContext(
+        from folderContext: FolderContext?,
+        toolNames: Set<String>? = nil
+    ) -> String {
         guard let folder = folderContext else { return "" }
 
         var lines: [String] = ["## Working directory"]
@@ -1789,15 +1792,27 @@ public enum SystemPromptTemplates {
             }
         }
 
-        section += """
+        let guide = folderToolGuide(for: folder, toolNames: toolNames)
+        let includeArtifactReminder = toolNames == nil || toolNames!.contains("share_artifact")
+        if includeArtifactReminder {
+            section += """
 
-            \(folderPathRule)
+                \(folderPathRule)
 
-            \(folderToolGuide)
+                \(guide)
 
-            \(folderArtifactReminder)
+                \(folderArtifactReminder)
 
-            """
+                """
+        } else {
+            section += """
+
+                \(folderPathRule)
+
+                \(guide)
+
+                """
+        }
 
         // Project-level guidance file (first-found-wins across AGENTS.md,
         // CLAUDE.md, .hermes.md, .cursorrules). Loaded once at folder-mount
@@ -1841,8 +1856,12 @@ public enum SystemPromptTemplates {
             "Use the workspace tools to complete requested work now; do not only describe or promise it.",
             batchReadLine,
         ]
-        if folder.projectType != .unknown, toolNames.contains("shell_run") { lines.append(runnableCodeCheckLine) }
-        lines.append(toolNames.contains("file_write") ? folderDocumentFormatsLine : folderDocumentReadFormatsLine)
+        if (folder.projectType != .unknown || folder.hasSourceCodeFiles), toolNames.contains("shell_run") {
+            lines.append(runnableCodeCheckLine)
+        }
+        if !folder.isCodeOnlyWorkspace {
+            lines.append(toolNames.contains("file_write") ? folderDocumentFormatsLine : folderDocumentReadFormatsLine)
+        }
         if toolNames.contains("share_artifact") { lines.append(folderShareArtifactLine) }
         if toolNames.contains("redact_file") { lines.append(folderRedactionLine) }
         var section = lines.joined(separator: "\n")
@@ -1908,6 +1927,28 @@ public enum SystemPromptTemplates {
         - Shell: `shell_run` for builds, tests, git, processes, and `mv` / `rm` / `mkdir` (the file changes it makes are recorded and undoable).
         - Undo: `file_undo` reverts this chat's file changes (latest, one `operation_id`, or one `path`); `file_operation_history` lists them.
         """
+
+    static func folderToolGuide(for folder: FolderContext, toolNames: Set<String>?) -> String {
+        guard let toolNames, folder.isCodeOnlyWorkspace else {
+            return folderToolGuide
+        }
+        var bullets: [String] = [
+            "Tool dispatch (always prefer these over their shell equivalents — `cat`/`ls`/`grep`/`find`/`sed`/`awk`/`echo` in `shell_run`):",
+            "- Read / list: `file_read` to read a file or list a directory — the path decides (optional line range, or `max_depth` for a directory).",
+            "- Search: `file_search` for content (case-insensitive substring with regex retry) or `target:\"files\"` to find files by name.",
+            "- Edit: `file_edit` for targeted in-place text edits (`replace_all`, batch `edits`), `file_write` for new files or full rewrites.",
+        ]
+        if toolNames.contains("file_copy") {
+            bullets.append("- Copy: `file_copy(source, destination)` duplicates any file byte-for-byte.")
+        }
+        if toolNames.contains("shell_run") {
+            bullets.append("- Shell: `shell_run` for builds, tests, git, processes, and `mv` / `rm` / `mkdir`.")
+        }
+        if toolNames.contains("file_undo") || toolNames.contains("file_operation_history") {
+            bullets.append("- Undo: `file_undo` reverts this chat's file changes; `file_operation_history` lists them.")
+        }
+        return bullets.joined(separator: "\n")
+    }
 
     /// Folder-mode-specific reminder: filesystem changes ARE visible to
     /// the user (unlike sandbox), but only `share_artifact` surfaces an
