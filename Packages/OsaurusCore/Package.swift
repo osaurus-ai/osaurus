@@ -395,9 +395,10 @@ let package = Package(
         // vmlx-swift#807 adds native Hy4-flash (`hy_v4_flash`) MXFP4/FP8/BF16 with zero-RAM SSD Engram, IndexPool MLA, and inline Adaptive DFly2.
         // vmlx-swift#808 batches DiskCache/SSMCompanionDiskStore SQLite eviction, adds protectedChains quota planning, and wires BlockDiffusion cache intent parity.
         // vmlx-swift#809 honors declared tool property order in chat templates (_vmlx_tool_property_order) and records XMLFunctionParser argumentOrder.
+        // vmlx-swift#810 skips absent companion sidecar lookups on native v2 hybrid disk hits (fixing false ssmCompanionMisses on qwen3_5).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "4837e76343321ac0c815126fed4a98b42719e178"
+            revision: "399d5ee38b4f1596c0dd2da18f3117288e388c59"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

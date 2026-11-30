@@ -1152,6 +1152,7 @@ public enum AgentLoopEvaluator {
         // with or without it). Captured on the main actor like the rest of
         // this evaluator's mutable run state.
         var exitDiagnostics: AgentToolLoop.ExitDiagnostics?
+        var lastStepWasReasoningOnlyCutoff = false
 
         var hooks = AgentLoopHooks(
             isCancelled: {
@@ -1265,6 +1266,13 @@ public enum AgentLoopEvaluator {
                 )
                 finalText = response.text
                 let step = try ResponsesEvaluationStep.classify(response, toolsWereOffered: !toolScope.modelVisibleSpecs.isEmpty)
+                if case .lengthExhausted = step {
+                    lastStepWasReasoningOnlyCutoff = calls.isEmpty
+                        && response.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && !response.reasoning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                } else {
+                    lastStepWasReasoningOnlyCutoff = false
+                }
                 if case .toolCalls = step {
                     try pendingBatch.begin(SecretArgumentScrubber.recordedAssistantMessage(try response.completedAssistantInput()))
                     pendingTranscript.removeAll(keepingCapacity: true)
@@ -1392,6 +1400,17 @@ public enum AgentLoopEvaluator {
 
         hooks.recordExitDiagnostics = { diagnostics in
             exitDiagnostics = diagnostics
+        }
+        // Chat parity: one natural retry of a reasoning-only step. A tool-free
+        // step never reaches `history`, so the retry already replays the exact
+        // pre-attempt messages; only the abandoned output is cleared.
+        hooks.prepareIncompleteReasoningContinuation = {
+            finalText = ""
+        }
+        hooks.prepareLengthCutoffResample = {
+            guard lastStepWasReasoningOnlyCutoff else { return false }
+            finalText = ""
+            return true
         }
 
         do {

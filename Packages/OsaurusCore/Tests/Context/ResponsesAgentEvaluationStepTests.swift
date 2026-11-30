@@ -40,12 +40,14 @@ struct ResponsesAgentEvaluationStepTests {
     private func row(
         calls: [ResponsesFunctionCall] = [], status: ResponsesGenerationCompletion.Status = .completed,
         stop: String = "stop", unclosed: Bool = false, measured: Bool = true,
-        prefill: Double? = 900.123456789
+        prefill: Double? = 900.123456789, visibleText: Bool = true, reasoning: Bool = true
     ) -> [ResponsesGenerationEvent] {
-        var events: [ResponsesGenerationEvent] = [
-            .outputTextDelta("Original answer."), .reasoningDelta("Original reasoning."),
+        var events: [ResponsesGenerationEvent] = []
+        if visibleText { events.append(.outputTextDelta("Original answer.")) }
+        if reasoning { events.append(.reasoningDelta("Original reasoning.")) }
+        events.append(contentsOf: [
             .providerOutputItem(item), .reasoningItem(.init(id: "rs_eval", encryptedContent: "opaque")),
-        ]
+        ])
         if measured { events.insert(.inputTokenCount(90), at: 0) }
         events.append(.responseCompleted(.init(
             responseID: "resp_eval", status: status, functionCalls: calls,
@@ -201,6 +203,64 @@ struct ResponsesAgentEvaluationStepTests {
         )
         #expect(claims.error != nil)
         #expect(await claimsEngine.requests.count == 1)
+    }
+
+    @Test func reasoningOnlyStepGetsOneExactReplayLikeChat() async throws {
+        let engine = Engine(scripts: [row(unclosed: true), row()])
+        let result = await AgentLoopEvaluator.runConversation(
+            task: "fixture", workspace: URL(fileURLWithPath: "/tmp"), agentId: UUID(),
+            maxIterations: 1, model: "fixture-model", contextWindowOverride: 16384,
+            useHostFolder: false, engine: engine
+        )
+        let requests = await engine.requests
+        #expect(requests.count == 2)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        #expect(
+            try encoder.encode(requests[1].input) == encoder.encode(requests[0].input),
+            "the retry replays the pre-attempt history verbatim")
+        #expect(result.exit == "finalResponse" && result.finalText == "Original answer.")
+
+        let exhausted = Engine(scripts: [row(unclosed: true)])
+        let second = await AgentLoopEvaluator.runConversation(
+            task: "fixture", workspace: URL(fileURLWithPath: "/tmp"), agentId: UUID(),
+            maxIterations: 1, model: "fixture-model", contextWindowOverride: 16384,
+            useHostFolder: false, engine: exhausted
+        )
+        #expect(await exhausted.requests.count == 2)
+        #expect(second.exit == "incompleteReasoningExhausted")
+    }
+
+    @Test func lengthCutoffResampleReplaysOnlyReasoningOnlyCapsOnce() async throws {
+        func run(_ scripts: [[ResponsesGenerationEvent]]) async -> (AgentLoopTranscript, [ResponsesInferenceRequest]) {
+            let engine = Engine(scripts: scripts)
+            let result = await AgentLoopEvaluator.runConversation(
+                task: "fixture", workspace: URL(fileURLWithPath: "/tmp"), agentId: UUID(),
+                maxIterations: 1, model: "fixture-model", contextWindowOverride: 16384,
+                useHostFolder: false, engine: engine
+            )
+            return (result, await engine.requests)
+        }
+        let reasoningOnlyCap = row(stop: "length", visibleText: false)
+
+        let (recovered, requests) = await run([reasoningOnlyCap, row()])
+        #expect(requests.count == 2)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        #expect(try encoder.encode(requests[1].input) == encoder.encode(requests[0].input))
+        #expect(recovered.exit == "finalResponse" && recovered.finalText == "Original answer.")
+
+        let (twice, twiceRequests) = await run([reasoningOnlyCap])
+        #expect(twiceRequests.count == 2, "one resample per run")
+        #expect(twice.exit == "lengthExhausted")
+
+        let (visible, visibleRequests) = await run([row(stop: "length"), row()])
+        #expect(visibleRequests.count == 1, "a cap after visible text is never replayed")
+        #expect(visible.exit == "lengthExhausted")
+
+        let (empty, emptyRequests) = await run([row(stop: "length", visibleText: false, reasoning: false), row()])
+        #expect(emptyRequests.count == 1, "an empty length cutoff without reasoning is never replayed")
+        #expect(empty.exit == "lengthExhausted")
     }
 
     @Test func laterCachedPrefillCannotFillMissingColdStepMeasurement() async throws {

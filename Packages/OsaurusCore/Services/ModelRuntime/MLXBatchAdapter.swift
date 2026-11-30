@@ -289,6 +289,28 @@ struct MLXBatchAdapter {
         )
     }
 
+    /// Output budget for a chat step with no explicit, user, or bundle cap:
+    /// the positions left after the prompt in the chat window (bundle
+    /// context lowered by Context Window Cap), further bounded by the loaded
+    /// coordinator's KV cap. The KV cap
+    /// only rolls the window for long prompts, so without this bound a long
+    /// output on a short prompt would grow KV past the memory-safety plan.
+    /// nil (keep the resolved value) when a request, runtime setting, or
+    /// bundle `max_new_tokens` set the cap, the window is unknown, or the
+    /// prompt already fills it.
+    static func contextDerivedOutputTokens(
+        generation: GenerationParameters, runtimeMaxTokens: Int?, bundleMaxTokens: Int?,
+        promptTokens: Int, chatContextWindow: Int?, kvRetentionCap: Int?
+    ) -> Int? {
+        guard generation.implicitOutputFillsContext, !generation.maxTokensExplicit,
+            runtimeMaxTokens == nil, bundleMaxTokens == nil,
+            let window = CodexCLIConfiguration.effectiveContextWindow(
+                bundleContextLength: chatContextWindow, kvRetentionCap: kvRetentionCap),
+            promptTokens >= 0, window > promptTokens
+        else { return nil }
+        return window - promptTokens
+    }
+
     static func shouldRecordAsLastEffectiveGeneration(
         _ generation: GenerationParameters
     ) -> Bool {
@@ -1828,6 +1850,26 @@ struct MLXBatchAdapter {
             ),
             stage: "submitted_to_batch_engine"
         )
+        if generation.implicitOutputFillsContext {
+            let currentAgentId = ChatExecutionContext.currentAgentId
+            let agentCap = await MainActor.run {
+                AgentLoopBudget.storedAgentContextLengthCap(for: currentAgentId)
+            }
+            let window = await AgentLoopBudget.resolveContextWindowResolution(
+                modelId: modelName,
+                agentContextLengthCap: agentCap
+            )
+            if let derived = Self.contextDerivedOutputTokens(
+                generation: generation,
+                runtimeMaxTokens: runtime.generation.maxTokens,
+                bundleMaxTokens: effective.modelDefaults.maxTokens,
+                promptTokens: prepared.promptTokens.count,
+                chatContextWindow: window.source == .metadataFallback ? nil : window.tokens,
+                kvRetentionCap: container.cacheCoordinator?.config.defaultMaxKVSize
+            ) {
+                effective.maxTokens = derived
+            }
+        }
         do {
             effective.maxTokens = try AdmissionPositionLimit.resolveOutputTokens(
                 promptTokens: prepared.promptTokens.count,

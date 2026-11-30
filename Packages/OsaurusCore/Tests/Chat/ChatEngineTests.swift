@@ -689,6 +689,7 @@ struct ChatEngineTests {
         let params = await capture.params
         #expect(params?.maxTokens == 16_384)
         #expect(params?.maxTokensExplicit == false)
+        #expect(params?.implicitOutputFillsContext == true)
         #expect(params?.admissionOutputTokensAreImplicit == false)
 
         var childJSON = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(req)) as? [String: Any])
@@ -701,6 +702,7 @@ struct ChatEngineTests {
         let childParams = try #require(await capture.params)
         #expect(childParams.maxTokens == 8192)
         #expect(childParams.maxTokensExplicit) // Keep the contract ceiling during default resolution.
+        #expect(!childParams.implicitOutputFillsContext)
         #expect(childParams.admissionOutputTokensAreImplicit)
         #expect(try AdmissionPositionLimit.resolveOutputTokens(
             promptTokens: 1788, outputTokens: childParams.maxTokens, limit: 8192,

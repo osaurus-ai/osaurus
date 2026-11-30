@@ -15,6 +15,12 @@ struct GenerationParameters: Sendable {
     /// local MLX services may replace the hardcoded app fallback with the
     /// model bundle's `generation_config.json.max_new_tokens`.
     let maxTokensExplicit: Bool
+    /// `maxTokens` is ChatEngine's placeholder for an omitted output budget.
+    /// When no runtime setting or bundle `max_new_tokens` applies either,
+    /// local MLX replaces it with the positions left in the loaded model's
+    /// window after the prompt. Other implicit defaults (raw completions'
+    /// 256, Foundation, remotes) keep their own values.
+    var implicitOutputFillsContext = false
     let admissionOutputTokensAreImplicit: Bool
     /// Optional per-request top_p override (falls back to server configuration when nil)
     let topPOverride: Float?
