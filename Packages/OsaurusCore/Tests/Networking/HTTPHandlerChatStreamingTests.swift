@@ -19,6 +19,39 @@ fileprivate extension URLRequest {
 
 struct HTTPHandlerChatStreamingTests {
 
+    @Test func activityLoggingPreservesReportedCountsWithoutChangingWireSchema() async throws {
+        let model = "provenance-http-sse-\(UUID().uuidString)"
+        let engine = MockChatEngine(deltas: [StreamingInputTokenHint.encode(12), "hello",
+            StreamingStatsHint.encode(tokenCount: 2, tokensPerSecond: 3, inputTokenCount: 12)],
+            completeText: "hello", model: model)
+        let server = try await startChatStreamingTestServer(with: engine)
+        defer { Task { await server.shutdown() } }
+        var request = URLRequest(url: URL(string: "http://\(server.host):\(server.port)/chat/completions")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.authenticate()
+        request.disablePersistenceForTests()
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": model, "messages": [["role": "user", "content": "fixture request"]],
+            "stream": true, "stream_options": ["include_usage": true],
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(!String(decoding: data, as: UTF8.self).contains("inputTokenSource"))
+        #expect(!String(decoding: data, as: UTF8.self).contains("outputTokenSource"))
+        for _ in 0..<200 {
+            if let row = await MainActor.run(body: { InsightsService.shared.logs.first { $0.model == model } }) {
+                #expect(row.inputTokens == 12)
+                #expect(row.outputTokens == 2)
+                #expect(row.inputTokenSource == .reported)
+                #expect(row.outputTokenSource == .reported)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("No HTTP activity row for the completed fixture request")
+    }
+
     @MainActor
     @Test(arguments: [true, false], [
         (reason: "stop", inputTokens: 7),
@@ -72,6 +105,35 @@ struct HTTPHandlerChatStreamingTests {
                 #expect(usage.first?["prompt_tokens"] as? Int == (terminal.inputTokens ?? 257))
                 #expect(usage.first?["tokens_per_second"] as? Double == 20)
             }
+        }
+    }
+
+    /// A locked agent refuses a different `model` and runs its own when the
+    /// request names it or omits it.
+    @MainActor
+    @Test(arguments: [("other-model", false), ("fake", true), ("", true)])
+    func agentRun_lockedAgentRefusesADifferentModel(requested: String, runs: Bool) async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            let agent = Agent(name: "Locked model fixture", defaultModel: "fake", modelLocked: true,
+                              toolsEnabled: false, memoryEnabled: false)
+            AgentManager.shared.add(agent)
+            defer { AgentStore.delete(id: agent.id); AgentManager.shared.refresh() }
+            let engine = MockChatEngine(deltas: ["red"], completeText: "", model: "fake")
+            let server = try await startChatStreamingTestServer(with: engine, trustLoopback: true)
+            defer { Task { await server.shutdown() } }
+            var request = URLRequest(url: URL(string:
+                "http://\(server.host):\(server.port)/agents/\(agent.id.uuidString)/run")!)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.authenticate()
+            request.disablePersistenceForTests()
+            var body: [String: Any] = ["messages": [["role": "user", "content": "hi"]], "stream": true]
+            if !requested.isEmpty { body["model"] = requested }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let text = String(decoding: data, as: UTF8.self)
+            #expect(text.contains("locked to model 'fake'") == !runs, "\(text)")
+            #expect(text.contains("red") == runs, "\(text)")
         }
     }
 
@@ -1350,6 +1412,7 @@ struct HTTPHandlerChatStreamingTests {
             let requests = await engine.requests
             #expect(requests.count == 2)
             let defaultNames = Set(requests[0].tools?.map(\.function.name) ?? [])
+            // The built-in worker wrappers keep `run_workflow` with nothing installed.
             #expect(defaultNames == ToolRegistry.orchestratorAllowedToolNames)
 
             let customSystemMessage = requests[1].messages.first { $0.role == "system" }

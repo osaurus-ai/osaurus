@@ -43,6 +43,7 @@ struct ImportGuideSheet: View {
     @ObservedObject private var pref = ImportGuidePreference.shared
     /// Accordion state: the one provider whose export recipe is expanded.
     @State private var expandedProviderId: String?
+    @State private var hoveredProviderId: String?
 
     private let contentWidth: CGFloat = 420
 
@@ -90,100 +91,98 @@ struct ImportGuideSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.space.s0) {
             Text(
                 "Bring conversations from other AI apps into Osaurus and continue them with any model. Export your chats first:",
                 bundle: .module
             )
-            .font(.system(size: 13))
-            .foregroundColor(theme.secondaryText)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 12)
+            .textStyle(.bodySmall)
+            .foregroundColor(theme.text.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, theme.space.s14)
 
-            VStack(spacing: 6) {
-                ForEach(providers) { provider in
+            VStack(spacing: theme.space.s0) {
+                ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                    if index > 0 { SettingsGroupDivider() }
                     providerRow(provider)
                 }
             }
+            .background(
+                RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                    .fill(theme.surface.subtle)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                    .stroke(theme.border.default, lineWidth: theme.stroke.default)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
 
             Text(
                 "Then choose the downloaded file below. You can select several files at once.",
                 bundle: .module
             )
-            .font(.system(size: 12))
-            .foregroundColor(theme.tertiaryText)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 12)
+            .textStyle(.caption)
+            .foregroundColor(theme.text.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, theme.space.s12)
 
-            Rectangle()
-                .fill(theme.primaryBorder.opacity(0.3))
-                .frame(height: 1)
-                .padding(.top, 14)
+            ThemeHairlineDivider()
+                .padding(.top, theme.space.s14)
 
             HStack {
                 if showsSkipToggle {
                     Toggle(isOn: $pref.skip) {
                         Text("Don't show this again", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
+                            .textStyle(.caption)
+                            .foregroundColor(theme.text.secondary)
                     }
                     .toggleStyle(.checkbox)
                 }
 
                 Spacer()
 
-                Button(action: onChooseFile) {
-                    Text("Choose File…", bundle: .module)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.isDark ? theme.primaryBackground : .white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(theme.accentColor)
-                        )
-                }
-                .buttonStyle(PlainButtonStyle())
+                SettingsButton(.primary, "Choose File…", action: onChooseFile)
                 .keyboardShortcut(.defaultAction)
             }
-            .padding(.top, 12)
+            .padding(.top, theme.space.s12)
         }
         .frame(width: contentWidth)
     }
 
     private func providerRow(_ provider: Provider) -> some View {
         let isExpanded = expandedProviderId == provider.id
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: theme.space.s0) {
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                withAnimation(theme.motion.springAnimation) {
                     expandedProviderId = isExpanded ? nil : provider.id
                 }
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: theme.space.s10) {
                     Text(provider.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.primaryText)
+                        .textStyle(.label, weight: 600)
+                        .foregroundColor(theme.text.primary)
 
                     Spacer()
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(theme.tertiaryText)
+                        .glyphSize(.micro, weight: .semibold)
+                        .foregroundColor(theme.text.tertiary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.horizontal, theme.space.s16)
+                .padding(.vertical, theme.space.s10)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())
+            .onHover { hoveredProviderId = $0 ? provider.id : (hoveredProviderId == provider.id ? nil : hoveredProviderId) }
 
             if isExpanded {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: theme.space.s10) {
                     Text(provider.recipe, bundle: .module)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondaryText)
+                        .textStyle(.caption)
+                        .foregroundColor(theme.text.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -192,26 +191,19 @@ struct ImportGuideSheet: View {
                             NSWorkspace.shared.open(url)
                         } label: {
                             Image(systemName: "arrow.up.right.square")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(theme.accentColor)
+                                .glyphSize(.label, weight: .medium)
+                                .foregroundColor(theme.text.link)
                         }
                         .buttonStyle(PlainButtonStyle())
                         .localizedHelp("Open export page")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
+                .padding(.horizontal, theme.space.s16)
+                .padding(.bottom, theme.space.s12)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(theme.tertiaryBackground.opacity(isExpanded ? 0.55 : 0.4))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(isExpanded ? theme.accentColor.opacity(0.35) : theme.cardBorder, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(isExpanded || hoveredProviderId == provider.id ? theme.surface.hover : Color.clear)
+        .animation(theme.motion.quick, value: hoveredProviderId)
     }
 }

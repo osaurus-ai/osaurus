@@ -41,7 +41,8 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
     /// always written inside the default media directory.
     var allowedAttachmentRoots: [String]
     var maxAttachmentBytes: Int
-    var inboundDispatch: AgentChannelInboundDispatchConfiguration
+    /// Trust Allowlisted Senders: runs from allowlisted senders may use Apple app tools.
+    var trustAllowlistedSenders: Bool
 
     enum CodingKeys: String, CodingKey {
         case readableChatIds
@@ -55,7 +56,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
         case attachmentIngestionEnabled
         case allowedAttachmentRoots
         case maxAttachmentBytes
-        case inboundDispatch
+        case trustAllowlistedSenders
     }
 
     static let defaultMaxAttachmentBytes = 25 * 1_024 * 1_024
@@ -85,9 +86,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
         attachmentIngestionEnabled: Bool = false,
         allowedAttachmentRoots: [String]? = nil,
         maxAttachmentBytes: Int = WhatsAppConnectionConfiguration.defaultMaxAttachmentBytes,
-        inboundDispatch: AgentChannelInboundDispatchConfiguration = AgentChannelInboundDispatchConfiguration(
-            requireMention: false
-        )
+        trustAllowlistedSenders: Bool = false
     ) {
         self.readableChatIds = Self.normalizedIds(readableChatIds)
         self.writableChatIds = Self.normalizedIds(writableChatIds)
@@ -102,7 +101,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
             allowedAttachmentRoots ?? Self.defaultAttachmentRoots
         )
         self.maxAttachmentBytes = Self.clampAttachmentBytes(maxAttachmentBytes)
-        self.inboundDispatch = inboundDispatch
+        self.trustAllowlistedSenders = trustAllowlistedSenders
     }
 
     init(from decoder: Decoder) throws {
@@ -127,10 +126,10 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
             ),
             maxAttachmentBytes: try container.decodeIfPresent(Int.self, forKey: .maxAttachmentBytes)
                 ?? Self.defaultMaxAttachmentBytes,
-            inboundDispatch: try container.decodeIfPresent(
-                AgentChannelInboundDispatchConfiguration.self,
-                forKey: .inboundDispatch
-            ) ?? AgentChannelInboundDispatchConfiguration(requireMention: false)
+            trustAllowlistedSenders: try container.decodeIfPresent(
+                Bool.self,
+                forKey: .trustAllowlistedSenders
+            ) ?? false
         )
     }
 
@@ -147,7 +146,7 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
             attachmentIngestionEnabled: attachmentIngestionEnabled,
             allowedAttachmentRoots: allowedAttachmentRoots,
             maxAttachmentBytes: maxAttachmentBytes,
-            inboundDispatch: inboundDispatch
+            trustAllowlistedSenders: trustAllowlistedSenders
         )
     }
 
@@ -277,14 +276,15 @@ enum WhatsAppConnectionConfigurationStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let normalized = configuration.normalized
-        try encoder.encode(normalized).write(to: url, options: [.atomic])
+        let data = try encoder.encode(normalized)
+        try LegacyInboundDispatchCarryOver.platformFile(data, replacing: url).write(to: url, options: [.atomic])
         cache.store(normalized, for: url)
     }
 
     static func configurationFileURL() -> URL {
         if let overrideDirectory {
-            return overrideDirectory.appendingPathComponent(fileName)
+            return overrideDirectory.appendingPathComponent(fileName, isDirectory: false)
         }
-        return OsaurusPaths.config().appendingPathComponent(fileName)
+        return OsaurusPaths.config().appendingPathComponent(fileName, isDirectory: false)
     }
 }

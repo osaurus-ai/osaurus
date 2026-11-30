@@ -139,7 +139,9 @@ public final class TranscriptionCleanupService {
         let params = GenerationParameters(
             temperature: 0.1,
             maxTokens: max(256, trimmed.count),
-            loadIntent: .background
+            loadIntent: .background,
+            preserveExistingResidencyOwner: true,
+            auxiliaryCacheIntent: true
         )
 
         let start = Date()
@@ -151,7 +153,9 @@ public final class TranscriptionCleanupService {
                 source: .system,
                 model: fallbackModel,
                 inputTokens: messages.reduce(0) { $0 + TokenEstimator.estimate($1.content) },
-                outputTokens: response.map { TokenEstimator.estimate($0) } ?? 0,
+                outputTokens: response.map { TokenEstimator.estimate($0) },
+                inputTokenSource: .estimated,
+                outputTokenSource: .estimated,
                 durationMs: Date().timeIntervalSince(start) * 1000,
                 temperature: params.temperature,
                 maxTokens: params.maxTokens,

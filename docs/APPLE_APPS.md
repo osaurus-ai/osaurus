@@ -22,7 +22,7 @@ Turning an app on asks macOS for its permission right away:
 | Music | Automation → Music | AppleScript |
 | Shortcuts | none | `/usr/bin/shortcuts` CLI; individual shortcuts may prompt on their own |
 
-A denied grant does **not** flip the switch back. The group header shows a **Permission needed** badge; clicking it re-asks for any grant macOS can still prompt for and then opens the System Settings pane for whatever is still missing (Full Disk Access, or an Automation grant that was previously denied). The same grants are listed under Management → Permissions.
+A denied grant does **not** flip the switch back. The group header shows a **Permission needed** badge; clicking it re-asks for any grant macOS can still prompt for and then opens the System Settings pane for whatever is still missing (Full Disk Access, or an Automation grant that was previously denied). The same grants are listed under Settings → Privacy & Security → Permissions.
 
 ## The off switch is authoritative
 
@@ -32,12 +32,13 @@ When an app is off for an agent, that agent cannot reach its tools by any path:
 - The manual picker never stores Apple tool names; `AgentManager` strips them on save.
 - `capabilities_discover` never returns Apple tools, and `capabilities_load` refuses them with a message naming the switch to flip — there is no discover → load loop.
 - `ToolRegistry.execute` refuses an Apple tool unless the *current* agent has the owning app enabled. A call with no agent context is refused.
-- All Apple tool names are on the external-surface deny list: hidden from `GET /mcp/tools`, `403 tool_not_exposable` from `POST /mcp/call`, and rejected in `/agents/{id}/run`.
+- All Apple tool names are on the external-surface deny list: hidden from `GET /mcp/tools`, `403 tool_not_exposable` from `POST /mcp/call`, and rejected in `/agents/{id}/run`. Runs started by an inbound channel message, and `spawn_agent` children of any external run, are external too.
+- The one carve-out is **Trust Allowlisted Senders** (Settings → Channels → Telegram, Slack, Discord, iMessage or WhatsApp → Receiving; off by default). Runs from that account's allowlisted senders, and their children, may call Apple tools. The off switch and per-tool policy above still apply, and a tool that resolves to `ask` is refused because no one is there to approve it. The always-approve sends and deletes below therefore never run from a channel. Email, n8n and custom HTTP never get the carve-out. See `AGENT_CHANNEL_SECURITY.md` → Personal Tools on Channel Runs.
 - MCP providers, plugins, and sandbox tools cannot register a tool whose name collides with a built-in Apple tool; the registration is logged and dropped.
 
 ## Approval
 
-Writes follow the normal per-tool permission policy (`ask` by default; "Allow for this run" covers the rest of the turn). Two classes always show an approval card, every call, regardless of that policy:
+Writes follow the normal per-tool permission policy (`ask` by default; **Allow for This Conversation** covers the rest of the conversation). Two classes always show an approval card, every call, regardless of that policy:
 
 - **Sending**: `messages_send`, and `mail_compose` / `mail_reply` when `send: true`.
 - **Deleting**: `calendar_delete_event` and `reminders_delete`.
@@ -80,12 +81,12 @@ Enabling Mail, Messages, or Shortcuts on an agent adds a risk line to the `osaur
 
 ## The Orchestrator
 
-The Default agent has no Apple app groups in its picker and never calls these tools (`orchestratorExcludedToolNames`). It manages them on custom agents:
+The Default agent (the Orchestrator) has no Apple app groups in its picker and never calls these tools (`orchestratorExcludedToolNames`). It routes:
 
-- `osaurus_inspect list agents` includes `apple_apps` per agent, so it can pick the right agent to hand a task to.
-- `osaurus_config` writes `capabilities.apple_apps` on an agent (plan → approval card → apply) and can provision a new agent with apps in the same call.
+- Changing which apps an agent can use goes to the Configurator (`configurator_handoff`). The Configurator's `osaurus_inspect list agents` includes `apple_apps` per agent, and its `osaurus_config` writes `capabilities.apple_apps` on an agent (plan → approval card → apply) or provisions a new agent with apps in the same call.
+- The work itself goes to an agent that has the app, through `run_workflow`.
 
-Ask it "give my Mail agent access to Calendar too" or "make a Personal Organizer agent with Calendar and Reminders" and it will do exactly that, then delegate.
+Ask it "give my Mail agent access to Calendar too" or "make a Personal Organizer agent with Calendar and Reminders": it hands the change to the Configurator, then sends the task to that agent.
 
 ## Declarative configuration
 

@@ -517,26 +517,34 @@ public enum SpawnDescriptors {
     }
 
     @MainActor
-    private static func liveAgentSources() -> [AgentSource] {
+    static func liveAgentSources() -> [AgentSource] {
         // Snapshot the @Published array once so the per-iteration calls to
-        // effectiveModel(for:) and workingFolder(for:) do not re-read the
-        // property (each read triggers swift_conformsToProtocol checks in the
+        // effectiveModel(for:), workingFolder(for:) and effectiveRuntime(for:)
+        // do not re-read the property (each read triggers swift_conformsToProtocol checks in the
         // Swift runtime; with many agents this accumulates into a main-thread
         // hang). The Agent-instance overloads accept the already-fetched value
         // directly and bypass the internal agent(for:) lookup entirely.
         let manager = AgentManager.shared
         let agents = manager.agents
+        let pickerItems = ModelPickerItemCache.shared.items
         return agents.map { agent in
-            AgentSource(
+            // Advertise the model dispatch runs on: a local model still
+            // downloading runs on its Cloud stand-in unless the agent is
+            // locked to it.
+            let model = manager.effectiveModel(for: agent)
+            let runModel =
+                AgentManager.lockedModel(of: agent) != nil
+                ? model : LocalSetupBridge.runModel(for: model, items: pickerItems)
+            return AgentSource(
                 id: agent.id,
                 name: agent.name,
                 description: agent.routingDescription,
-                modelId: manager.effectiveModel(for: agent),
+                modelId: runModel,
                 // Same source of truth as the dispatch-folder fallback
                 // (`BackgroundTaskManager.resolveDispatchFolder`), so the
                 // folder the prompt advertises is the folder the child runs in.
                 workingFolderPath: manager.workingFolder(for: agent)?.path,
-                runsOnHarness: manager.effectiveRuntime(for: agent.id).harnessId != nil
+                runsOnHarness: manager.effectiveRuntime(for: agent).harnessId != nil
             )
         }
     }

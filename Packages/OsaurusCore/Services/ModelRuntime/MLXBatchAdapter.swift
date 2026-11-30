@@ -31,10 +31,19 @@ import os.log
 private let batchAdapterLog = Logger(subsystem: "ai.osaurus", category: "BatchAdapter")
 
 struct MLXBatchAdapter {
-    /// Explicit depth buttons impose a ceiling. Auto may explore only the
-    /// existing adaptive range, further limited by the configured token cap.
-    /// Invalid limits are left invalid for the runtime validator, not repaired
-    /// into an apparently valid activation here.
+    /// "No request-level ceiling": the adaptive top rung is vmlx's runtime top rung for the loaded model (its
+    /// verifier capability, `NativeMTPDepthPolicy.runtimeTopRung`). Equal to vmlx-swift's
+    /// `NativeMTPDepthPolicy.adaptiveToRuntimeCeiling` (`.adaptive(maximumDepth: .max)`).
+    static let nativeMTPAdaptiveNoHostCeiling = Int.max
+
+    /// No hard draft depth: Adaptive governs the draft depth. An explicit depth button pins it
+    /// (`.fixed`, the user's own choice); every other selection is Adaptive up to the runtime's top rung, which
+    /// vmlx resolves per request from the loaded model. The app sets no ceiling of its own: the former
+    /// `min(draftTokenLimit ?? 5, 5)` capped every model at depth 5, including a LiLiCorr block drafter whose
+    /// blocks verify 7 drafts. `draftTokenLimit` is not a ceiling either: no product control sets it (the
+    /// composer, Settings, the admin API and import all clear it through
+    /// `NativeMTPSelectionDefault.adaptiveSelection`), so a value here is a stale default, and vmlx's launch
+    /// resolver already applies it to the START depth only (`resolvedMTPLaunch`), and validates it there.
     static func nativeMTPDepthPolicy(
         _ settings: VMLXServerMTPSettings
     ) -> NativeMTPDepthPolicy {
@@ -43,7 +52,7 @@ struct MLXBatchAdapter {
         {
             return .fixed
         }
-        return .adaptive(maximumDepth: min(settings.draftTokenLimit ?? 5, 5))
+        return .adaptive(maximumDepth: nativeMTPAdaptiveNoHostCeiling)
     }
 
     /// Native MTP is tuned for real chat prefixes, not tiny cold-start
@@ -121,6 +130,8 @@ struct MLXBatchAdapter {
         let stream: AsyncStream<Generation>
         let promptTokens: [Int]
         let genTask: Task<Void, Never>
+        /// Nil when the request carried no thinking budget.
+        var reasoningBudget: ReasoningBudgetReport? = nil
     }
 
     struct AudioPreencodeResult {
@@ -317,6 +328,7 @@ struct MLXBatchAdapter {
         effectiveDraftStrategy: MLXLMCommon.DraftStrategy?,
         promptTokenCount: Int,
         coldWarmup: Bool,
+        reasoningBudgetArmed: Bool = false,
         loadResolutionReason: String? = nil
     ) -> String? {
         guard requestedNativeMTP || requestedDraftStrategy?.usesNativeMTP == true else {
@@ -328,6 +340,9 @@ struct MLXBatchAdapter {
         // `explicit_sampling` while `native_mtp:dN` actually executes makes
         // the eval/API telemetry internally contradictory.
         guard effectiveDraftStrategy?.usesNativeMTP != true else { return nil }
+        if requestedDraftStrategy?.usesNativeMTP == true, reasoningBudgetArmed {
+            return "reasoning_budget"
+        }
         if requestedDraftStrategy?.usesNativeMTP == true, coldWarmup {
             return "cold_warmup"
         }
@@ -994,7 +1009,11 @@ struct MLXBatchAdapter {
                         [MLXLMCommon.Chat.Message(role: .user, content: nativeMTPLoadWarmupPrompt)]
                     },
                     buildToolsSpec: { nil },
-                    generation: GenerationParameters(temperature: 0, maxTokens: maxTokens),
+                    generation: GenerationParameters(
+                        temperature: 0,
+                        maxTokens: maxTokens,
+                        auxiliaryCacheIntent: true
+                    ),
                     toolChoice: nil,
                     stopSequences: [],
                     draftStrategy: draftStrategy,
@@ -1066,7 +1085,11 @@ struct MLXBatchAdapter {
                     [MLXLMCommon.Chat.Message(role: .user, content: nativeMTPLoadWarmupPrompt)]
                 },
                 buildToolsSpec: { nil },
-                generation: GenerationParameters(temperature: 0, maxTokens: dflash2LoadWarmupTokens),
+                generation: GenerationParameters(
+                    temperature: 0,
+                    maxTokens: dflash2LoadWarmupTokens,
+                    auxiliaryCacheIntent: true
+                ),
                 toolChoice: nil,
                 stopSequences: [],
                 draftStrategy: draftStrategy,
@@ -1762,11 +1785,14 @@ struct MLXBatchAdapter {
             modelName: modelName,
             requested: draftStrategy?.usesNativeMTP == true
         )
+        // vmlx decodes an armed thinking budget autoregressively: a drafted
+        // token would bypass the per-token ceiling.
+        let reasoningBudgetArmed = prepared.reasoningBudgetArmed == true
         let effectiveDraftStrategy = Self.effectiveDraftStrategy(
             generation: generation,
             draftStrategy: draftStrategy,
             promptTokenCount: prepared.promptTokens.count,
-            disableNativeMTP: nativeMTPColdWarmup
+            disableNativeMTP: nativeMTPColdWarmup || reasoningBudgetArmed
         )
         let nativeMTPFallbackReason = Self.nativeMTPFallbackReason(
             requestedNativeMTP: nativeMTPRequested,
@@ -1774,6 +1800,7 @@ struct MLXBatchAdapter {
             effectiveDraftStrategy: effectiveDraftStrategy,
             promptTokenCount: prepared.promptTokens.count,
             coldWarmup: nativeMTPColdWarmup,
+            reasoningBudgetArmed: reasoningBudgetArmed,
             loadResolutionReason: nativeMTPLoadResolutionReason
         )
         let nativeMTPRequestFallback =
@@ -1825,6 +1852,7 @@ struct MLXBatchAdapter {
             topP: effective.topP,
             topK: effective.topK,
             minP: effective.minP,
+            suppressTokens: effective.modelDefaults.suppressTokens ?? [],
             repetitionPenalty: effective.repetitionPenalty,
             // Use the same resolved mode and request precedence as the other
             // sampler fields; never re-read the unselected bundle snapshot.
@@ -1862,6 +1890,12 @@ struct MLXBatchAdapter {
         // drafted token could bypass the per-token budget. Explicit reasoning
         // controls belong on an explicit API field; absent one, the bundle
         // template and generation config remain authoritative.
+        // The explicit field is the caller's thinking budget. It is set only
+        // when it can arm, so a model with no reasoning close token keeps its
+        // normal decode path (including native MTP) untouched.
+        if reasoningBudgetArmed {
+            mlxParams.requestedReasoningBudgetTokens = generation.reasoningBudgetTokens
+        }
         // Block-diffusion speed/quality budget (DiffusionGemma): server
         // setting, default 16 (seeded by ServerRuntimeSettingsStore).
         // nil = bundle's generation_config.json value. Ignored by
@@ -1884,7 +1918,15 @@ struct MLXBatchAdapter {
         // AND leaked deterministic state into unrelated global-RNG
         // consumers (diffusion decode, image latents), so it is gone.
 
+        let isInteractiveMainChat =
+            generation.requestSource == .chatUI
+            && !generation.auxiliaryCacheIntent
+            && ChatExecutionContext.currentSessionSource != .delegation
+
         await MainActor.run {
+            ChatWindowManager.shared.syncProtectedDiskCacheChains(
+                including: isInteractiveMainChat ? generation.sessionId : nil
+            )
             if !generation.suppressProgressUI {
                 InferenceProgressManager.shared.prefillWillStart(
                     tokenCount: prepared.promptTokens.count
@@ -2075,13 +2117,16 @@ struct MLXBatchAdapter {
         }
 
         batchAdapterLog.info(
-            "submit: model=\(modelName, privacy: .public) promptTokens=\(prepared.promptTokens.count, privacy: .public) temperature=\(effective.temperature, privacy: .public) topP=\(effective.topP, privacy: .public) topK=\(effective.topK, privacy: .public) minP=\(effective.minP, privacy: .public) maxTokens=\(effective.maxTokens, privacy: .public) draftStrategy=\(effectiveDraftStrategy?.kindName ?? "none", privacy: .public) nativeMTPFallback=\(nativeMTPFallbackReason ?? "none", privacy: .public) compiledBatchDecodeRequested=\(effective.compiledBatchDecode, privacy: .public)"
+            "submit: model=\(modelName, privacy: .public) promptTokens=\(prepared.promptTokens.count, privacy: .public) temperature=\(effective.temperature, privacy: .public) topP=\(effective.topP, privacy: .public) topK=\(effective.topK, privacy: .public) minP=\(effective.minP, privacy: .public) maxTokens=\(effective.maxTokens, privacy: .public) draftStrategy=\(effectiveDraftStrategy?.kindName ?? "none", privacy: .public) nativeMTPFallback=\(nativeMTPFallbackReason ?? "none", privacy: .public) compiledBatchDecodeRequested=\(effective.compiledBatchDecode, privacy: .public) reasoningBudget=\(generation.reasoningBudgetTokens.map(String.init) ?? "none", privacy: .public) reasoningBudgetArmed=\(reasoningBudgetArmed, privacy: .public)"
         )
 
         return PreparedStream(
             stream: outStream,
             promptTokens: prepared.promptTokens,
-            genTask: producerTask
+            genTask: producerTask,
+            reasoningBudget: generation.reasoningBudgetTokens.map {
+                ReasoningBudgetReport(requestedTokens: $0, applied: reasoningBudgetArmed)
+            }
         )
     }
 
@@ -2090,6 +2135,24 @@ struct MLXBatchAdapter {
     private struct PreparedInput: @unchecked Sendable {
         let input: LMInput
         let promptTokens: [Int]
+        /// Whether vmlx can enforce the request's thinking budget on this
+        /// prompt; nil when no budget was requested.
+        var reasoningBudgetArmed: Bool? = nil
+    }
+
+    /// Mirrors the engine's own submit-time resolution (same 64-token prompt
+    /// tail, same `ReasoningBudget.arm`), so the report and the decode-path
+    /// telemetry agree with what vmlx actually enforces.
+    static func reasoningBudgetArms(
+        tokenCount: Int,
+        promptTokens: [Int],
+        tokenizer: any MLXLMCommon.Tokenizer
+    ) -> Bool {
+        let tail = promptTokens.isEmpty
+            ? nil
+            : tokenizer.decode(tokenIds: Array(promptTokens.suffix(64)), skipSpecialTokens: false)
+        return MLXLMCommon.ReasoningBudget.arm(
+            tokenizer: tokenizer, promptTail: tail, tokenCount: tokenCount) != nil
     }
 
     /// Prepare a warm-up prompt as the send-invariant prefix of the NEXT
@@ -2590,7 +2653,12 @@ struct MLXBatchAdapter {
                     throw ChatEngine.EngineError(kind: .invalidStructuredOutput(error.localizedDescription))
                 }
             }
-            box.result = PreparedInput(input: lmInput, promptTokens: tokens)
+            box.result = PreparedInput(
+                input: lmInput,
+                promptTokens: tokens,
+                reasoningBudgetArmed: generation.reasoningBudgetTokens.map {
+                    Self.reasoningBudgetArms(tokenCount: $0, promptTokens: tokens, tokenizer: context.tokenizer)
+                })
         }
 
         let doneAt = CFAbsoluteTimeGetCurrent()

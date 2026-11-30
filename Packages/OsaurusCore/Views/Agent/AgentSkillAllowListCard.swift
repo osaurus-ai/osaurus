@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  The per-agent skill allow-list (`Agent.skillNames`, `agents[].skills`)
-//  in Abilities → Tools. Off: the agent sees every installed skill. On:
+//  as a row of Abilities → Tools → Tool Settings. Off: the agent sees every installed skill. On:
 //  only the ticked ones, in the prompt manifest, `capabilities_load` and
 //  slash commands. Entries for skills not installed here stay on the list
 //  and are flagged, so a bundle's agent picks its skill up once it lands.
@@ -39,75 +39,44 @@ struct AgentSkillAllowListCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "lightbulb")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(isLimited ? theme.accentColor : theme.secondaryText)
-                .frame(width: 26, height: 26)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(
-                        isLimited ? theme.accentColor.opacity(0.12) : theme.inputBackground)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Limit to selected skills", bundle: .module)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.primaryText)
-                Text(summary)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.tertiaryText)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer()
-
-            if isLimited {
-                Button {
-                    showingPicker = true
-                } label: {
-                    Text("Choose Skills…", bundle: .module)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(theme.accentColor)
+        SettingsRow(
+            title: "Limit to selected skills",
+            description: summary,
+            anchorId: "agents.skills",
+            verbatimDescription: true
+        ) {
+            HStack(spacing: theme.space.s10) {
+                if isLimited {
+                    SettingsButton(.tertiary, "Choose Skills…", size: .compact) {
+                        showingPicker = true
+                    }
+                    .popover(isPresented: $showingPicker, arrowEdge: .bottom) {
+                        picker
+                    }
                 }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showingPicker, arrowEdge: .bottom) {
-                    picker
-                }
-            }
 
-            Toggle(
-                "",
-                isOn: Binding(
-                    get: { isLimited },
-                    set: { setLimited($0) }
+                Toggle(
+                    "",
+                    isOn: Binding(
+                        get: { isLimited },
+                        set: { setLimited($0) }
+                    )
                 )
-            )
-            .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-            .labelsHidden()
-            .accessibilityLabel(Text("Limit to selected skills", bundle: .module))
+                .settingsSwitch()
+                .accessibilityLabel(Text("Limit to selected skills", bundle: .module))
+            }
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(theme.cardBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(theme.cardBorder, lineWidth: 1)
-                )
-        )
-        .settingsLandingAnchor("agents.skills")
     }
 
     private var picker: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.space.s0) {
             Text("Skills this agent can use", bundle: .module)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(theme.primaryText)
-                .padding(12)
+                .font(SettingsFont.compactLabel)
+                .foregroundColor(theme.text.primary)
+                .padding(theme.space.s12)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.space.s2) {
                     ForEach(installed) { skill in
                         Toggle(
                             isOn: Binding(
@@ -115,50 +84,45 @@ struct AgentSkillAllowListCard: View {
                                 set: { setSkill(skill, allowed: $0) }
                             )
                         ) {
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: theme.space.s2) {
                                 Text(skill.name)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.primaryText)
+                                    .font(SettingsFont.body)
+                                    .foregroundColor(theme.text.primary)
                                 if !skill.description.isEmpty {
                                     Text(skill.description)
-                                        .font(.system(size: 10))
-                                        .foregroundColor(theme.tertiaryText)
+                                        .textStyle(.footnote)
+                                        .foregroundColor(theme.text.tertiary)
                                         .lineLimit(1)
                                 }
                             }
                         }
-                        .toggleStyle(.checkbox)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
+                        .settingsCheckbox()
+                        .padding(.horizontal, theme.space.s12)
+                        .padding(.vertical, theme.space.s4)
                     }
                     ForEach(agent?.missingAllowListedSkills(in: installed) ?? [], id: \.self) { name in
-                        HStack(spacing: 6) {
+                        HStack(spacing: theme.space.s6) {
                             Image(systemName: "exclamationmark.triangle")
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.warningColor)
+                                .glyphSize(.micro)
+                                .foregroundColor(theme.status.warning.foreground)
                             Text("\(name) — not installed", bundle: .module)
-                                .font(.system(size: 12))
-                                .foregroundColor(theme.secondaryText)
+                                .font(SettingsFont.body)
+                                .foregroundColor(theme.text.secondary)
                             Spacer()
-                            Button {
+                            SettingsIconButton("xmark", help: "Remove from the list", size: .compact) {
                                 removeEntry(name)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(theme.tertiaryText)
                             }
-                            .buttonStyle(.plain)
-                            .localizedHelp("Remove from the list")
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, theme.space.s12)
+                        .padding(.vertical, theme.space.s4)
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, theme.space.s6)
             }
             .frame(maxHeight: 320)
         }
-        .frame(width: 320)
+        .frame(width: SettingsSheetWidth.compact)
+        .background(theme.surface.overlay)
     }
 
     // MARK: - Writes

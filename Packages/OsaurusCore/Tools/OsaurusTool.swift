@@ -33,6 +33,11 @@ protocol OsaurusTool: Sendable {
     /// (alphabetical). See `ToolWirePropertyOrder`.
     var parameterOrder: [String]? { get }
 
+    /// JSON schema for the envelope's `result` payload, when the tool
+    /// declares one (MCP servers may publish `outputSchema`). Workflow tool
+    /// nodes validate against it. Default nil (undeclared).
+    var outputSchema: JSONValue? { get }
+
     /// Optional string arguments where `""` is meaningful (`new_string: ""`
     /// deletes the match). Schema coercion otherwise drops empty optional
     /// strings as placeholders. Default empty.
@@ -129,6 +134,8 @@ extension OsaurusTool {
 
     /// Default: alphabetical wire order (no authored order).
     var parameterOrder: [String]? { nil }
+
+    var outputSchema: JSONValue? { nil }
 
     /// Default: every empty optional string is a droppable placeholder.
     var preservedEmptyStringArguments: Set<String> { [] }
@@ -438,6 +445,19 @@ public enum ArgumentCoercion {
         if let n = (value as? NSNumber)?.intValue { return n }
         if let s = value as? String, let n = Int(s) { return n }
         return nil
+    }
+
+    /// Coerce to a finite `Double`: native number or string-encoded number (`"12.5"`).
+    public static func double(_ value: Any?) -> Double? {
+        let parsed: Double?
+        if let n = value as? NSNumber {
+            parsed = CFGetTypeID(n) == CFBooleanGetTypeID() ? nil : n.doubleValue
+        } else if let s = value as? String {
+            parsed = Double(s.trimmingCharacters(in: .whitespacesAndNewlines))
+        } else {
+            parsed = nil
+        }
+        return parsed.flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// Coerce to `Bool`: native bool, string variants (`"true"`, `"1"`, `"yes"`), or `NSNumber`.

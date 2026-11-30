@@ -77,11 +77,17 @@ public enum EvalHostBootstrap {
         ToolRegistry.shared.unregister(names: [groupedLoadProbeToolName])
     }
 
-    /// True when at least one curated AppleScript bundle is installed and
-    /// ready — the gate the `applescript` / `mac_query` tools use before
-    /// appearing in the composed schema.
-    public static var hasReadyAppleScriptModel: Bool {
-        ModelPickerItemCache.shared.hasReadyAppleScriptModel
+    /// Installed spawn targets the production resolver would not offer, such
+    /// as a worker pinned to a model this host has not installed. Chat
+    /// withholds `spawn_agent` from targets that are not runnable.
+    @MainActor
+    public static func unrunnableSpawnTargets(_ ids: [UUID]) async -> [UUID] {
+        let snapshot = await SpawnDescriptors.resolveForRequest(
+            agentIDs: ids,
+            launcherModelOverride: nil
+        )
+        let runnable = Set(snapshot.runnableAgentIDs)
+        return ids.filter { !runnable.contains($0) }
     }
 
     /// Boot every subsystem the chat path's capability search depends on

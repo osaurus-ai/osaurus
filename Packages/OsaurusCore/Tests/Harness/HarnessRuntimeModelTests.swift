@@ -18,7 +18,8 @@ struct HarnessRuntimeModelTests {
     @Test func newRuntimesGetTheirKindDefaults() {
         let pi = HarnessRuntime(name: "Pi", kind: .piRPC)
         #expect(pi.executable == "pi")
-        #expect(pi.arguments == ["--mode", "rpc"])
+        #expect(pi.arguments == ["--mode", "rpc", "--session-id", "{chat_id}"])
+        #expect(pi.resumesSessions, "a new Pi runtime resumes its chats out of the box")
         let claude = HarnessRuntime(name: "Claude", kind: .claudeCode)
         #expect(claude.executable == "claude")
         #expect(claude.arguments.isEmpty)
@@ -30,7 +31,7 @@ struct HarnessRuntimeModelTests {
         let runtime = try JSONDecoder().decode(HarnessRuntime.self, from: Data(json.utf8))
         #expect(runtime.id == id)
         #expect(runtime.executable == "pi")
-        #expect(runtime.arguments == ["--mode", "rpc"])
+        #expect(runtime.arguments == ["--mode", "rpc", "--session-id", "{chat_id}"])
         #expect(runtime.environment.isEmpty)
         #expect(runtime.displayName == "Pi (RPC)", "a blank name still displays")
     }
@@ -72,7 +73,7 @@ struct HarnessRuntimeModelTests {
 
     @Test func onlyChatKeyedPiRuntimesResume() {
         #expect(HarnessRuntime(name: "C", kind: .claudeCode).resumesSessions)
-        #expect(!HarnessRuntime(name: "P", kind: .piRPC).resumesSessions)
+        #expect(!HarnessRuntime(name: "P", kind: .piRPC, arguments: ["--mode", "rpc"]).resumesSessions)
         #expect(HarnessRuntime(name: "P", kind: .piRPC, arguments: ["--mode", "rpc", "--session-dir", "/x/{chat_id}"]).resumesSessions)
     }
 
@@ -89,6 +90,43 @@ struct HarnessRuntimeModelTests {
         for json in [#"{"kind":"mcpHarness","id":"x"}"#, #"{"kind":"harness","id":"not-a-uuid"}"#, "{}"] {
             #expect(try JSONDecoder().decode(AgentRuntime.self, from: Data(json.utf8)) == .builtIn)
         }
+    }
+
+    /// The Agent-instance overload reads the runtime straight from the value
+    /// (no `agent(for:)` lookup), so per-agent loops like
+    /// `SpawnDescriptors.liveAgentSources` stay cheap on the main thread.
+    @Test @MainActor func effectiveRuntimeForAgentValueReadsItsRuntime() {
+        let harnessId = UUID()
+        let manager = AgentManager.shared
+        #expect(manager.effectiveRuntime(for: Agent(name: "Plain")) == .builtIn)
+        #expect(
+            manager.effectiveRuntime(for: Agent(name: "Harnessed", runtime: .harness(harnessId)))
+                == .harness(harnessId)
+        )
+        // An agent the manager doesn't know still resolves from its own value.
+        let unregistered = Agent(name: "Detached", runtime: .harness(harnessId))
+        #expect(manager.effectiveRuntime(for: unregistered.id) == .builtIn)
+        #expect(manager.effectiveRuntime(for: unregistered).harnessId == harnessId)
+    }
+
+    /// Built-in agents read their runtime from a configuration store, not
+    /// `agent.runtime`. The value overload must give the same answer as the
+    /// id overload even when the Agent value carries a different runtime.
+    @Test @MainActor func builtInAgentRuntimeAgreesAcrossOverloads() {
+        let manager = AgentManager.shared
+        let defaultAgent = Agent(id: Agent.defaultId, name: "Default", runtime: .harness(UUID()))
+        #expect(manager.effectiveRuntime(for: defaultAgent) == manager.effectiveRuntime(for: Agent.defaultId))
+        #expect(
+            manager.effectiveRuntime(for: defaultAgent)
+                == (DefaultAgentConfigurationStore.load().runtime ?? .builtIn)
+        )
+
+        let architect = Agent(id: Agent.architectId, name: "Architect", runtime: .harness(UUID()))
+        #expect(manager.effectiveRuntime(for: architect) == manager.effectiveRuntime(for: Agent.architectId))
+        #expect(
+            manager.effectiveRuntime(for: architect)
+                == (ArchitectConfigurationStore.load().runtime ?? .builtIn)
+        )
     }
 
     @Test func agentsWithoutARuntimeKeyStillDecode() throws {

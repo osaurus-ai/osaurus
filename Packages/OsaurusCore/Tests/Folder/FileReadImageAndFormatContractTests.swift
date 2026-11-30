@@ -149,6 +149,32 @@ struct FileReadImageAndFormatContractTests {
         #expect(message.lowercased().contains("image"))
     }
 
+    /// Vision rejects images of 2 px or less on a side: it calls the
+    /// request's completion handler with the error and `perform` throws too.
+    /// Runs in its own process because resuming the continuation twice traps
+    /// after the first result has already been returned.
+    @Test func imageVisionRejectsReadsAsNoText() async {
+        await #expect(processExitsWith: .success) {
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 2,
+                pixelsHigh: 2,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+            guard let png = rep?.representation(using: .png, properties: [:]) else { exit(2) }
+
+            let lines = await FileReadImageSupport.recognizeTextLines(in: png)
+            try? await Task.sleep(for: .milliseconds(500))
+            exit(lines.isEmpty ? 0 : 1)
+        }
+    }
+
     // MARK: - Unsupported document variants
 
     @Test func legacyXLSIsNamedWithWorkingAlternatives() async throws {
@@ -427,6 +453,92 @@ struct FileReadImageAndFormatContractTests {
         ])
         #expect(known.map(\.path) == ["a.txt"])
         #expect(known.first?.content == "hello")
+    }
+
+    @Test func fileDiffGroundingSkipsOversizedReadsWithoutParsing() {
+        func toolTurn(id: String, result: String) -> ChatTurn {
+            let turn = ChatTurn(role: .assistant, content: "")
+            turn.toolCalls = [
+                ToolCall(
+                    id: id,
+                    type: "function",
+                    function: ToolCallFunction(name: "file_read", arguments: #"{"path":"x"}"#)
+                )
+            ]
+            turn.toolResults = [id: result]
+            return turn
+        }
+        let huge = ToolEnvelope.success(
+            tool: "file_read",
+            result: [
+                "kind": "file", "path": "big.txt",
+                "text": String(repeating: "x", count: ContentBlock.knownFileParseByteLimit + 1),
+            ]
+        )
+        let small = ToolEnvelope.success(
+            tool: "file_read",
+            result: ["kind": "file", "path": "small.txt", "text": "hello"]
+        )
+        let known = ContentBlock.knownFileContents(in: [
+            toolTurn(id: "1", result: huge),
+            toolTurn(id: "2", result: small),
+        ])
+        #expect(known.map(\.path) == ["small.txt"])
+    }
+
+    // MARK: - FileDiff grounding caps huge reads before stripping (APPLE-MACOS-2YA)
+
+    @Test func fileDiffGroundingCapsHugeLineFormattedReads() {
+        // Comfortably past the cap (~560KB of `N|line` rows) so the cut lands
+        // mid-payload; production reads can reach 5MB.
+        let rows = (1...20_000).map { "\($0)|line number \($0) payload" }
+        let text = rows.joined(separator: "\n")
+        #expect(text.count > ContentBlock.knownFileContentCap)
+        let result = ToolEnvelope.success(
+            tool: "file_read",
+            result: ["kind": "file", "path": "big.txt", "source": "raw_text", "text": text, "line_format": "N|"]
+        )
+        let turn = ChatTurn(role: .assistant, content: "")
+        turn.toolCalls = [
+            ToolCall(
+                id: "big",
+                type: "function",
+                function: ToolCallFunction(name: "file_read", arguments: #"{"path":"big.txt"}"#)
+            )
+        ]
+        turn.toolResults = ["big": result]
+
+        let known = ContentBlock.knownFileContents(in: [turn])
+        let content = known.first?.content ?? ""
+        #expect(known.map(\.path) == ["big.txt"])
+        #expect(content.count <= ContentBlock.knownFileContentCap)
+        #expect(content.hasPrefix("line number 1 payload\nline number 2 payload"))
+        // Display prefixes are stripped and no cut-off final row survives.
+        #expect(!content.contains("|"))
+        #expect(content.split(separator: "\n").allSatisfy { $0.hasPrefix("line number ") && $0.hasSuffix(" payload") })
+    }
+
+    @Test func fileDiffGroundingCapsWrittenAndAppendedContent() throws {
+        let big = String(repeating: "x", count: ContentBlock.knownFileContentCap + 10)
+        func writeTurn(id: String, mode: String?) throws -> ChatTurn {
+            var args: [String: Any] = ["path": "w.txt", "content": big]
+            if let mode { args["mode"] = mode }
+            let data = try JSONSerialization.data(withJSONObject: args)
+            let turn = ChatTurn(role: .assistant, content: "")
+            turn.toolCalls = [
+                ToolCall(
+                    id: id,
+                    type: "function",
+                    function: ToolCallFunction(name: "file_write", arguments: String(decoding: data, as: UTF8.self))
+                )
+            ]
+            return turn
+        }
+        let known = ContentBlock.knownFileContents(in: [
+            try writeTurn(id: "1", mode: nil),
+            try writeTurn(id: "2", mode: "append"),
+        ])
+        #expect(known.first?.content.count == ContentBlock.knownFileContentCap)
     }
 }
 

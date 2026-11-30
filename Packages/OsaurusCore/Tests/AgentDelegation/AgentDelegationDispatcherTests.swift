@@ -299,6 +299,38 @@ struct AgentDelegationDispatcherTests {
         }
     }
 
+    /// Sending in a second chat targeting the EXACT SAME resident local model
+    /// must not conflict (BatchEngine shares the loaded model cleanly); only a
+    /// different local model is an eviction conflict.
+    @Test func sameLocalModelDoesNotConflictAcrossWindows() async {
+        await MainActor.run {
+            #expect(
+                ChatWindowManager.localModelConflicts(
+                    streamingModel: "OsaurusAI/ERNIE-5.5-Flash-Preview-JANGHT2.4",
+                    requestedModel: "OsaurusAI/ERNIE-5.5-Flash-Preview-JANGHT2.4"
+                ) == false
+            )
+            #expect(
+                ChatWindowManager.localModelConflicts(
+                    streamingModel: "OsaurusAI/ERNIE-5.5-Flash-Preview-JANGHT2.4",
+                    requestedModel: "osaurusai/ernie-5.5-flash-preview-janght2.4"
+                ) == false
+            )
+            #expect(
+                ChatWindowManager.localModelConflicts(
+                    streamingModel: "OsaurusAI/ERNIE-5.5-Flash-Preview-JANGHT2.4",
+                    requestedModel: "OsaurusAI/Inkling-2-Mini-JANGHT4.2"
+                ) == true
+            )
+            #expect(
+                ChatWindowManager.localModelConflicts(
+                    streamingModel: "OsaurusAI/ERNIE-5.5-Flash-Preview-JANGHT2.4",
+                    requestedModel: nil
+                ) == true
+            )
+        }
+    }
+
     // MARK: - Delegation gating on TextSubagentKind
 
     @Test func agentTargetsDelegateOnlyWithoutTheEvalSeam() {
@@ -367,10 +399,12 @@ struct AgentDelegationDispatcherTests {
                 modelId: worker.defaultModel, isLocal: true, providerName: nil), state: .runnable)
         ])
 
+        // A custom launcher: the Orchestrator itself never holds spawn tools.
         let snapshot = AgentConfigSnapshot(
-            agentId: Agent.defaultId, toolsDisabled: false, memoryDisabled: true,
+            agentId: UUID(), toolsDisabled: false, memoryDisabled: true,
             autonomousConfig: nil, toolMode: .auto, model: nil, manualToolNames: nil,
-            systemPrompt: "", dbEnabled: false
+            systemPrompt: "", dbEnabled: false,
+            spawnDelegationEnabled: true, spawnableAgentIDs: [worker.id]
         )
         let spawnNames = Set(SubagentCapabilityRegistry.spawn.toolNames)
 
@@ -407,9 +441,11 @@ struct AgentDelegationDispatcherTests {
         #expect(!delegatedNames.contains("clarify"), "a delegated child must not carry clarify")
 
         // CAPABILITY SURFACE CONTRACT: exactly the two structural strips
-        // above — everything else the target agent sees in direct chat, the
+        // above, plus the folder picker every windowless source drops —
+        // everything else the target agent sees in direct chat, the
         // delegated child sees too (the child IS the agent).
-        let expected = directNames.subtracting(spawnNames).subtracting(["clarify"])
+        let expected = directNames.subtracting(spawnNames)
+            .subtracting(["clarify", PromptWorkingFolderTool.toolName])
         #expect(
             delegatedNames == expected,
             "delegated surface must be direct-chat minus spawn+clarify; missing: \(expected.subtracting(delegatedNames)), extra: \(delegatedNames.subtracting(expected))"

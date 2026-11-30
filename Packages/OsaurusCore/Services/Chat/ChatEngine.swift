@@ -132,6 +132,14 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             /// Maps to 403.
             case routerSpendNotAuthorized
             case invalidStructuredOutput(String)
+            /// The agent is locked to `model` (`Agent.modelLocked`) and that
+            /// model is not available. Fails closed instead of running the
+            /// agent on another model. Maps to 503.
+            case agentModelUnavailable(agentName: String, model: String)
+            /// The model names a configured remote provider that has no
+            /// live service (still connecting past the wait, failed, off,
+            /// or offline). Maps to 503.
+            case providerUnavailable(RemoteProviderUnavailable)
         }
 
         let kind: Kind
@@ -148,6 +156,11 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             case .routerSpendNotAuthorized:
                 return
                     "This model routes through the Osaurus Router and spends account credits. Include a valid Osaurus access key (Authorization: Bearer <key>), or enable 'Allow local API access without a key' for the Router in Osaurus Credits settings."
+            case .agentModelUnavailable(let agentName, let model):
+                return
+                    "\(agentName) is locked to model '\(model)', which isn't available. Repair the model or its provider in the app that installed this agent, or change the model in the agent's settings."
+            case .providerUnavailable(let unavailable):
+                return [unavailable.errorDescription, unavailable.hint].compactMap { $0 }.joined(separator: " ")
             }
         }
 
@@ -159,6 +172,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             case .remoteAgentUnavailable: return 503
             case .routerSpendNotAuthorized: return 403
             case .invalidStructuredOutput: return 400
+            case .agentModelUnavailable: return 503
+            case .providerUnavailable: return 503
             }
         }
     }
@@ -189,7 +204,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         effectiveModel: String
     ) async throws {
         let defaults = request.context.agentReasoningDefaults
-        guard defaults != nil || request.context.speculativeDecoding != nil else { return }
+        guard defaults != nil || request.context.speculativeDecoding != nil || request.context.keepCacheInRAM != nil else { return }
         guard !request.context.runAsRemoteAgent else {
             throw ChatTurnOverrides.ValidationError.invalid(
                 "Configure saved reasoning defaults on the remote agent's host; its effective model is owned there.")
@@ -197,6 +212,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         if request.context.speculativeDecoding != nil, !(service is MLXService) {
             throw ChatTurnOverrides.ValidationError.invalid(
                 "Saved speculative decoding controls require a local model on this host. Choose Inherit for a remote model.")
+        }
+        if request.context.keepCacheInRAM != nil, !(service is MLXService) {
+            throw ChatTurnOverrides.ValidationError.invalid(
+                "Saved RAM cache controls require a local model on this host. Choose Inherit for a remote model.")
         }
         // Speculation eligibility is re-evaluated by the real load/admission plan. Do not rescan
         // safetensor headers on every tool iteration just to validate saved reasoning values.
@@ -240,13 +259,15 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         let maxTokens = request.generation.maxOutputTokens ?? 16384
         // Multiplicative repetition and additive frequency/presence are
         // independent explicit controls. Nil preserves each bundle default.
-        if let reason = RequestValidator.repetitionPenaltyReason(request.generation.repetitionPenalty) {
+        if let reason = RequestValidator.repetitionPenaltyReason(request.generation.repetitionPenalty)
+            ?? RequestValidator.reasoningBudgetReason(request.generation.reasoningBudgetTokens)
+        {
             throw EngineError(kind: .invalidStructuredOutput(reason))
         }
         let repPenalty = request.generation.repetitionPenalty
         let seedBits: UInt64? = request.generation.seed.map { UInt64(bitPattern: Int64($0)) }
         let isJSONObject = (request.generation.outputFormat?.type == "json_object")
-        // Internal UI-owned agent loops (Computer Use, AppleScript, and
+        // Internal UI-owned agent loops (Computer Use and
         // delegated text agents) construct fresh requests on every step. They
         // do not own a composer-local option snapshot, so resolve the same
         // persisted per-model choice the visible picker writes. Keep this
@@ -314,12 +335,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             request: request,
             modelOptions: modelOptions
         )
-        AppleScriptTraceLog.recordEffectiveDispatch(
-            request: request,
-            modelOptions: modelOptions
-        )
 
-        let params = GenerationParameters(
+        var params = GenerationParameters(
             temperature: temperature,
             maxTokens: maxTokens,
             maxTokensExplicit: request.generation.maxOutputTokens != nil,
@@ -337,6 +354,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             modelOptions: modelOptions,
             templateKwargs: request.generation.templateKwargs,
             speculativeDecoding: request.context.speculativeDecoding,
+            keepCacheInRAM: request.context.keepCacheInRAM,
             sessionId: request.sessionID,
             activitySource: activitySource,
             ttftTrace: trace,
@@ -356,6 +374,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             collectCompleteToolResponse: inferenceSource == .httpAPI && !request.context.isAgentRequest,
             responsesProviderOptions: request.providerOptions
         )
+        if request.context.runAsRemoteAgent { params.remoteAgentCallerId = request.context.remoteAgentCallerId }
+        params.reasoningBudgetTokens = request.generation.reasoningBudgetTokens
 
         // Mode 2 (remote agent run): route to the *selected agent's provider*,
         // never by the model string. A stale `selectedModel` left over from
@@ -413,13 +433,24 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // model. Provider startup can block on Keychain; local MLX requests
         // must not inherit that unrelated startup dependency.
         trace?.mark("fetch_remote_services")
-        let remoteServices = await remoteServicesProvider()
+        var remoteServices = await remoteServicesProvider()
         trace?.mark("route_resolve")
-        let route = ModelServiceRouter.resolve(
+        var route = ModelServiceRouter.resolve(
             requestedModel: request.model,
             services: services,
             remoteServices: remoteServices
         )
+        if case .none = route, !request.model.isEmpty {
+            // A provider still connecting (at launch, or reconnecting) gets
+            // the chance to finish; one that is down says why.
+            trace?.mark("await_provider")
+            if let unavailable = await RemoteProviderManager.shared.awaitService(forModel: request.model) {
+                throw EngineError(kind: .providerUnavailable(unavailable))
+            }
+            remoteServices = await remoteServicesProvider()
+            route = ModelServiceRouter.resolve(
+                requestedModel: request.model, services: services, remoteServices: remoteServices)
+        }
         if case .service(let service, let effectiveModel) = route {
             try await validateAgentReasoningDefaults(
                 request: request, service: service, effectiveModel: effectiveModel)
@@ -500,12 +531,17 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // with a user turn.
         guard !request.context.warmupPrefill else { return }
         guard FeatureTelemetry.isPrimaryUserTurn(request.input) else { return }
+        // Task-locals are read here, at request time; they are not reliable
+        // on the stream's termination path.
         let info = FeatureTelemetry.messageInfo(
             service: service,
             effectiveModel: effectiveModel,
             source: inferenceSource,
             isAgent: request.context.isAgentRequest,
-            stream: stream
+            stream: stream,
+            inWorkflow: ChatExecutionContext.currentWorkflowRunId != nil,
+            isSubagent: activitySource == .agent || ChatExecutionContext.currentSessionSource == .delegation,
+            forSyncedDevice: ChatExecutionContext.syncReviewerScope != nil
         )
         Task { @MainActor in FeatureTelemetry.messageSent(info) }
     }
@@ -702,7 +738,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         return body
     }
 
-    private static func canonicalToolArgumentsJSON(
+    static func canonicalToolArgumentsJSON(
         _ json: String,
         schema: JSONValue? = nil
     ) -> String {
@@ -711,14 +747,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             json.replacingOccurrences(of: #"\""#, with: #"""#),
         ]
         guard
-            let object = candidates.lazy.compactMap({ candidate -> Any? in
-                guard let data = candidate.data(using: .utf8) else { return nil }
-                return try? JSONSerialization.jsonObject(with: data)
+            let matched = candidates.lazy.compactMap({ candidate -> (raw: String, object: Any)? in
+                guard let data = candidate.data(using: .utf8),
+                    let obj = try? JSONSerialization.jsonObject(with: data)
+                else { return nil }
+                return (candidate, obj)
             }).first
         else {
             return json
         }
-        let normalized = normalizeNestedJSONStringValues(object)
+        let normalized = normalizeNestedJSONStringValues(matched.object)
         // Schema-invalid arguments are preserved (coerced but NOT replaced):
         // this string becomes both the assistant's recorded tool call and the
         // executed invocation. Substituting an `_error` sentinel here destroyed
@@ -734,6 +772,17 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             coerced = SchemaValidator.coerceArguments(normalized, against: schema)
         } else {
             coerced = normalized
+        }
+        // Preserve the model's emitted top-level key order so persisted
+        // assistant tool_calls replay into vMLX's `_vmlx_tool_argument_orders`
+        // without invalidating the KV prefix on XML-tool models.
+        if let dict = coerced as? [String: Any],
+            let ordered = GenerationEventMapper.serializeJSONObjectPreservingTopLevelKeyOrder(
+                dict,
+                rawJSON: matched.raw
+            )
+        {
+            return ordered
         }
         guard JSONSerialization.isValidJSONObject(coerced),
             let data = try? JSONSerialization.data(withJSONObject: coerced, options: .osaurusCanonical),
@@ -791,10 +840,11 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         created: Int,
         effectiveModel: String,
         inputTokens: Int,
+        inputTokenSource: RequestLog.TokenCountSource? = nil,
         startTime: Date,
         inferenceSource: InferenceSource,
         temperature: Float?,
-        maxTokens: Int,
+        maxTokens: Int?,
         tokensPerSecond: Double? = nil,
         completionTokens: Int? = nil,
         cachedInputTokens: Int? = nil,
@@ -881,6 +931,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 model: effectiveModel,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
+                inputTokenSource: inputTokenSource,
+                outputTokenSource: completionTokens == nil ? .estimated : .reported,
                 durationMs: durationMs,
                 temperature: temperature,
                 maxTokens: maxTokens,
@@ -900,7 +952,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 path: logPath ?? "/chat/completions",
                 agentId: attribution.agentId,
                 agentName: attribution.agentName,
-                sessionId: attribution.sessionId
+                sessionId: attribution.sessionId,
+                workflowRunId: attribution.workflowRunId,
+                workflowNodeId: attribution.workflowNodeId,
+                taskId: attribution.taskId
             )
         }
 
@@ -951,13 +1006,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         }()
         let loggedModel = connection?.info.mode == .remoteAgentRun
             ? request.context.remoteAgentLogModel?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        // Record caller overrides, not the dispatch placeholder. An omitted
+        // limit is resolved later from runtime/bundle defaults; logging 16K
+        // here would misrepresent that inherited request as an explicit cap.
         return wrapStreamWithLogging(inner, logEvent: Self.responsesLogEvent,
             source: source, turnId: turnID, parentTurnId: parentTurnID,
             requestId: request.context.idempotencyKey,
             model: loggedModel?.isEmpty == false ? loggedModel! : effectiveModel,
             inputTokens: estimateInputTokens(request.input),
             temperature: request.generation.temperature,
-            maxTokens: request.generation.maxOutputTokens ?? 16384,
+            maxTokens: request.generation.maxOutputTokens,
             requestBodyJSON: shouldLog ? Self.serializeResponseRequestForLog(request) : nil,
             connection: connection?.info, logPath: connection?.path ?? "/responses",
             wireProbe: probe,
@@ -1038,7 +1096,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // Pulled out for logging convenience; the actual dispatch values
         // (incl. these two) live on `dispatch.params`.
         let temperature = request.temperature
-        let maxTokens = request.resolvedMaxTokens ?? 16384
+        let maxTokens = request.resolvedMaxTokens
 
         let dispatch = try await prepareDispatch(request: request, trace: trace)
         let params = dispatch.params
@@ -1360,7 +1418,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         model: String,
         inputTokens: Int,
         temperature: Float?,
-        maxTokens: Int,
+        maxTokens: Int?,
         requestBodyJSON: String? = nil,
         connection: RequestConnectionInfo? = nil,
         logPath: String? = nil,
@@ -1665,6 +1723,25 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 finishReason = .toolCalls
                 continuation.finish(throwing: inv)
             } catch {
+                if let usage = ResponsesToolChoiceContract.rejectedCompletionUsage(in: error) {
+                    // Validation withheld the successful completion event, not
+                    // the work already measured by the runtime/provider. Keep
+                    // the error and account for those counts using the same
+                    // monotonic budget rule as an accepted terminal above.
+                    lifecycle.observeTerminalStats()
+                    if let count = usage.inputTokens { recordInputTokens(count) }
+                    if let count = usage.outputTokens {
+                        authoritativeOutputTokens = count
+                        outputTokenCount = count
+                        if let bgId, count > reportedOutputTokens {
+                            let delta = count - reportedOutputTokens
+                            reportedOutputTokens = count
+                            Task { @MainActor in
+                                BackgroundTaskManager.shared.recordUsage(backgroundId: bgId, tokensOutDelta: delta)
+                            }
+                        }
+                    }
+                }
                 // Check if this is a CancellationError (expected when consumer stops)
                 if Task.isCancelled || error is CancellationError {
                     print("[Osaurus][Stream] Stream cancelled after \(deltaCount) deltas")
@@ -1718,6 +1795,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     model: model,
                     inputTokens: authoritativeInputTokens,
                     outputTokens: authoritativeOutputTokens,
+                    inputTokenSource: .reported,
+                    outputTokenSource: .reported,
                     durationMs: durationMs,
                     temperature: temperature,
                     maxTokens: maxTokens,
@@ -1735,12 +1814,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                         parsedToolNames: parsedToolNames,
                         secretToolWasExposed: secretToolWasExposed
                     ),
+                    wireResponseTruncated: wireSnapshot?.truncated,
                     connection: destination.connection,
                     path: destination.path,
                     privacy: wireProbe?.privacyOutcome,
                     agentId: attribution.agentId,
                     agentName: attribution.agentName,
-                    sessionId: attribution.sessionId
+                    sessionId: attribution.sessionId,
+                    workflowRunId: attribution.workflowRunId,
+                    workflowNodeId: attribution.workflowNodeId,
+                    taskId: attribution.taskId
                 )
             }
         }
@@ -1786,7 +1869,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         let messages = request.messages
         let inputTokens = estimateInputTokens(messages)
         let temperature = request.temperature
-        let maxTokens = request.resolvedMaxTokens ?? 16384
+        let maxTokens = request.resolvedMaxTokens
         let shouldLogToInsights = Self.shouldLogInferenceToInsights(
             source: loggedSource,
             warmupPrefill: request.warmupPrefill
@@ -1847,6 +1930,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             // chunk) instead of an empty 200.
             let mlxErrorEpoch = MLXErrorRecovery.errorSequence()
             var resolvedInputTokens = inputTokens
+            var resolvedInputTokenSource: RequestLog.TokenCountSource = .estimated
             // If tools were provided and the service supports them, use the message-based API
             if Self.allowsLocalToolDispatch(request.tool_choice),
                 let tools = request.tools, !tools.isEmpty, let toolSvc = service as? ToolCapableService
@@ -1881,10 +1965,14 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                         try Task.checkCancellation()
                         if let count = StreamingInputTokenHint.decode(delta) {
                             resolvedInputTokens = count
+                            resolvedInputTokenSource = .reported
                             continue
                         }
                         if let stats = StreamingStatsHint.decode(delta) {
-                            resolvedInputTokens = stats.inputTokenCount ?? resolvedInputTokens
+                            if let count = stats.inputTokenCount {
+                                resolvedInputTokens = count
+                                resolvedInputTokenSource = .reported
+                            }
                             toolStepTokensPerSecond = stats.tokensPerSecond
                             toolStepTokenCount = stats.tokenCount
                             toolStepCachedInputTokens =
@@ -1961,6 +2049,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                             model: loggedModel,
                             inputTokens: resolvedInputTokens,
                             outputTokens: outputTokens,
+                            inputTokenSource: resolvedInputTokenSource,
+                            outputTokenSource: toolStepTokenCount == nil ? .estimated : .reported,
                             durationMs: durationMs,
                             temperature: temperature,
                             maxTokens: maxTokens,
@@ -1971,7 +2061,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                             path: loggedPath,
                             agentId: attribution.agentId,
                             agentName: attribution.agentName,
-                            sessionId: attribution.sessionId
+                            sessionId: attribution.sessionId,
+                            workflowRunId: attribution.workflowRunId,
+                            workflowNodeId: attribution.workflowNodeId,
+                            taskId: attribution.taskId
                         )
                     }
 
@@ -1983,6 +2076,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                         created: created,
                         effectiveModel: effectiveModel,
                         inputTokens: resolvedInputTokens,
+                        inputTokenSource: resolvedInputTokenSource,
                         startTime: startTime,
                         inferenceSource: loggedSource,
                         temperature: temperature,
@@ -2009,6 +2103,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                         created: created,
                         effectiveModel: effectiveModel,
                         inputTokens: resolvedInputTokens,
+                        inputTokenSource: resolvedInputTokenSource,
                         startTime: startTime,
                         inferenceSource: loggedSource,
                         temperature: temperature,
@@ -2052,10 +2147,14 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 try Task.checkCancellation()
                 if let count = StreamingInputTokenHint.decode(delta) {
                     resolvedInputTokens = count
+                    resolvedInputTokenSource = .reported
                     continue
                 }
                 if let stats = StreamingStatsHint.decode(delta) {
-                    resolvedInputTokens = stats.inputTokenCount ?? resolvedInputTokens
+                    if let count = stats.inputTokenCount {
+                        resolvedInputTokens = count
+                        resolvedInputTokenSource = .reported
+                    }
                     authoritativeOutputTokens = stats.tokenCount
                     authoritativeTokensPerSecond = stats.tokensPerSecond
                     authoritativeCachedInputTokens =
@@ -2077,7 +2176,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             {
                 throw MLXForwardPassError(message: mlxErr)
             }
-            let outputTokens = authoritativeOutputTokens ?? TokenEstimator.estimate(text)
+            let outputTokens = authoritativeOutputTokens ?? TokenEstimator.estimate(text + reasoning)
             let choice = ChatChoice(
                 index: 0,
                 message: ChatMessage(
@@ -2118,6 +2217,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     model: loggedModel,
                     inputTokens: resolvedInputTokens,
                     outputTokens: outputTokens,
+                    inputTokenSource: resolvedInputTokenSource,
+                    outputTokenSource: authoritativeOutputTokens == nil ? .estimated : .reported,
                     durationMs: durationMs,
                     temperature: temperature,
                     maxTokens: maxTokens,
@@ -2128,7 +2229,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     path: loggedPath,
                     agentId: attribution.agentId,
                     agentName: attribution.agentName,
-                    sessionId: attribution.sessionId
+                    sessionId: attribution.sessionId,
+                    workflowRunId: attribution.workflowRunId,
+                    workflowNodeId: attribution.workflowNodeId,
+                    taskId: attribution.taskId
                 )
             }
 

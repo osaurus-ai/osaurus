@@ -22,14 +22,16 @@ Packages/OsaurusEvals/
     AgentChannels/      — deterministic agent/MCP channel and tool-policy fixtures
     AgentLoop/          — E2E agentic outcomes in a seeded workspace (LLM)
     AgentLoopFrontier/  — harder agent-loop tasks for the local-vs-frontier proof lane (LLM)
-    AppleScript/        — AppleScript tool discipline: scripted CI lane + live lane (LLM or scripted)
+    ArchitectInline/    — architect_handoff: draft latency, run, keep offer and Save, hand back past the deadline (LLM; hand-back row no LLM)
     ArgumentCoercion/   — ArgumentCoercion.{stringArray,int,bool} pinning
     CapabilityClaims/   — agent-loop "do you have X" behaviour + LLM judge (LLM)
     CapabilitySearch/   — index-only recall measurements (no LLM)
     CacheProof/         — live prefix/KV/L2 cache behavior and telemetry (LLM)
     ComputerUse/        — single-action gate / effect classification (no LLM)
     ComputerUseLoop/    — E2E Computer Use over a scripted screen (LLM or scripted)
-    DefaultAgent/       — built-in "Configuring Osaurus" agent: read/write config tools + judge (LLM)
+    ComputerUseGrounding/ — point-in-box accuracy per coordinate frame on synthetic screens, tok/s (LLM or scripted)
+    Orchestrator/       — Orchestrator routing: answer, status, state, configurator/architect handoffs + judge (LLM)
+    Configurator/       — hidden Configurator: read/write config tools, grounded Settings paths + judge (LLM)
     HTTPAPI/            — live HTTP chat/agent-run request behavior (LLM)
     JudgeCalibration/   — known-verdict fixtures that grade the JUDGE itself (judge LLM only)
     Memory/             — multi-turn memory injection and recall behavior (LLM)
@@ -79,24 +81,26 @@ model when independent rubric grading is required.
 
 ### Asset prerequisites (handled automatically)
 
-Local MLX model evals and `capability_search` need two assets that the SwiftPM
-CLI can't bundle for itself:
+Local MLX model evals need one asset that the SwiftPM CLI can't bundle for
+itself:
 
 - **MLX metallib** — local MLX model loads fail with "Failed to load the default
   metallib" unless `default.metallib` sits next to the `osaurus-evals` binary
   (SwiftPM CLI builds don't embed the Cmlx Metal library the way `make app`
   does).
-- **`minishlab/potion-base-4M` embedder** — without it the capability_search
-  semantic index is empty and retrieval results are unreliable.
+
+The `capability_search` embedder (`minishlab/potion-base-4M`) ships in
+OsaurusCore's resource bundle (`Packages/OsaurusCore/EmbeddingModels/`), so
+no download is needed. `OSAURUS_EMBEDDING_MODEL_DIR` still overrides it.
 
 Every `make evals*` target now runs `make evals-prep` first, which executes
 `scripts/evals/prepare-evals-env.sh` to colocate the metallib (from an existing
-`make app` / Xcode build, or `OSAURUS_MLX_METALLIB`) and download the embedder
-into the Hugging Face cache (via `hf` or `uvx`). It's idempotent and a no-op
-once both assets are in place. Skip it with `OSAURUS_EVALS_SKIP_PREP=1` (or run
-`make evals-prep` standalone). When you invoke `swift run osaurus-evals`
-directly, the CLI falls back to colocating the metallib at startup and logs a
-loud warning if the embedder is missing.
+`make app` / Xcode build, or `OSAURUS_MLX_METALLIB`) and confirm the bundled
+embedder is present. It's idempotent and a no-op once the metallib is in
+place. Skip it with `OSAURUS_EVALS_SKIP_PREP=1` (or run `make evals-prep`
+standalone). When you invoke `swift run osaurus-evals` directly, the CLI falls
+back to colocating the metallib at startup and logs a loud warning if the
+embedder is missing.
 
 The `CapabilityClaims` browser cases run against the built-in `browser_use`
 tool (the browser is now a native Osaurus capability; the `osaurus.browser`
@@ -626,20 +630,22 @@ Exit codes:
 
 ## Case schema
 
-Every case file shares a top-level shape: `id`, `domain`, optional `label` and `notes`, `query`, `fixtures`, `expect`. The `domain` field selects which runner branch handles the case and which `expect.<sub>` block is required. Nineteen domains exist today:
+Every case file shares a top-level shape: `id`, `domain`, optional `label` and `notes`, `query`, `fixtures`, `expect`. The `domain` field selects which runner branch handles the case and which `expect.<sub>` block is required. Twenty-one domains exist today:
 
 | Domain | Hits LLM? | Runner branch | Required expectation block |
 |---|---|---|---|
 | `agent_loop` | yes | `runAgentLoopCase` | `expect.agentLoop` |
 | `capability_claims` | yes | `runCapabilityClaimsCase` | `expect.capabilityClaims` |
-| `default_agent` | yes | `runDefaultAgentCase` | `expect.defaultAgent` |
-| `judge_calibration` | yes⁵ | `runJudgeCalibrationCase` | `expect.judgeCalibration` |
-| `micro_perf` | yes⁶ | `runMicroPerfCase` | `expect.microPerf` |
+| `orchestrator` | yes | `runDefaultAgentCase` | `expect.defaultAgent` |
+| `configurator` | yes | `runDefaultAgentCase` (`ConfiguratorEvaluator`) | `expect.defaultAgent` |
+| `default_agent` | yes | `runDefaultAgentCase` (legacy alias of `orchestrator`) | `expect.defaultAgent` |
+| `judge_calibration` | yes⁴ | `runJudgeCalibrationCase` | `expect.judgeCalibration` |
+| `micro_perf` | yes⁵ | `runMicroPerfCase` | `expect.microPerf` |
 | `capability_search` | no | `runCapabilitySearchCase` | `expect.capabilitySearch` |
 | `computer_use` | no | `runComputerUseCase` | `expect.computerUse` |
 | `computer_use_loop` | yes¹ | `runComputerUseLoopCase` | `expect.computerUseLoop` |
+| `computer_use_grounding` | yes¹ | `runComputerUseGroundingCase` | `expect.computerUseGrounding` |
 | `subagent` | mixed³ | `runSubagentCase` | `expect.subagent` |
-| `apple_script` | mixed⁴ | `runAppleScriptCase` | `expect.appleScript` |
 | `screen_context` | no² | `runScreenContextCase` | `expect.screenContext` |
 | `schema` | no | `runSchemaCase` | `expect.schema` |
 | `tool_envelope` | no | `runToolEnvelopeCase` | `expect.toolEnvelope` |
@@ -647,20 +653,21 @@ Every case file shares a top-level shape: `id`, `domain`, optional `label` and `
 | `prefix_hash` | no | `runPrefixHashCase` | `expect.prefixHash` |
 | `argument_coercion` | no | `runArgumentCoercionCase` | `expect.argumentCoercion` |
 | `sandbox_diagnostics` | no | `runSandboxDiagnosticsCase` | `expect.sandboxDiagnostics` |
+| `architect_inline` | yes⁶ | `runArchitectInlineCase` | `expect.architectInline` |
 
-¹ `computer_use_loop` drives a live model by default, but a case that supplies `scriptedActions` runs **model-free** (deterministic, CI-safe) via the loop's `AgentStepProvider` seam.
+¹ `computer_use_loop` drives a live model by default, but a case that supplies `scriptedActions` runs **model-free** (deterministic, CI-safe) via the loop's `AgentStepProvider` seam. `computer_use_grounding` likewise calls the model unless the case sets `scriptedFrame`.
 
 ² `screen_context` deterministic matchers are model-free (CI-safe); an optional per-case `rubric` is graded by an LLM judge **only** when a strong/explicit judge resolves (`JUDGE_MODEL` or a `*_API_KEY`), so CI stays free.
 
 ³ `subagent` is mixed: the `scripted` lane (and the deterministic `computer_use` scripted-driver cases) drive the `SubagentSession` host with **no model call** (CI-safe), while the live lanes — `spawn`, `image`, and model-driven `computer_use` — exercise the real kinds on the run model and **skip** when their host (model / delegation / image model) isn't configured.
 
-⁴ `apple_script` is mixed: cases with canned `scriptedCalls` run **model-free** through a mock executor (CI-safe), while live cases drive the run model and skip without an AppleScript-capable host; the optional rubric is graded only when a strong judge resolves.
+⁴ `judge_calibration` calls only the **judge** LLM (one call per case, no run-model loop): the fixture is a frozen assistant reply plus conditions with known correct verdicts, and the case scores whether the resolved judge reproduces them — so swapping `JUDGE_MODEL` is itself a measurable, diffable change. With no strong judge resolved it self-judges with the run model, which is a useful row in its own right (it measures the local model *as* a judge).
 
-⁵ `judge_calibration` calls only the **judge** LLM (one call per case, no run-model loop): the fixture is a frozen assistant reply plus conditions with known correct verdicts, and the case scores whether the resolved judge reproduces them — so swapping `JUDGE_MODEL` is itself a measurable, diffable change. With no strong judge resolved it self-judges with the run model, which is a useful row in its own right (it measures the local model *as* a judge).
+⁵ `micro_perf` is the dedicated perf lane: a FIXED prompt (`query` × `promptRepeat`) decoded to a FIXED length (`maxTokens`), `reps` times in one warm process after one unmeasured warm-up, reported as **median ± stdev** (decode tok/s, steady-state TTFT, warm-prefix prefill, wall/rep) — the stable row for `history.jsonl` trends that behaviour rows (varying prompt/decode sizes) can't provide. No tools, no system prompt, no judge, temperature 0; decode speed comes from the runtime's authoritative stats hint, with a clearly-labelled `~est` chars/4 fallback in notes (never in telemetry) for hint-less paths. Optional `minDecodeTokensPerSecond` / `maxTtftMs` floors exist but the recommended gate is the diff/history trend, since absolute numbers are machine-specific.
 
-⁶ `micro_perf` is the dedicated perf lane: a FIXED prompt (`query` × `promptRepeat`) decoded to a FIXED length (`maxTokens`), `reps` times in one warm process after one unmeasured warm-up, reported as **median ± stdev** (decode tok/s, steady-state TTFT, warm-prefix prefill, wall/rep) — the stable row for `history.jsonl` trends that behaviour rows (varying prompt/decode sizes) can't provide. No tools, no system prompt, no judge, temperature 0; decode speed comes from the runtime's authoritative stats hint, with a clearly-labelled `~est` chars/4 fallback in notes (never in telemetry) for hint-less paths. Optional `minDecodeTokensPerSecond` / `maxTtftMs` floors exist but the recommended gate is the diff/history trend, since absolute numbers are machine-specific.
+⁶ `architect_inline` is mixed: rows that set `holdDraft` score the hand back with no model (CI-safe); the rest draft and run on the run model.
 
-The non-LLM domains are pure-data and run in single-digit ms each — safe to keep growing. The LLM-driven domains (`agent_loop`, `capability_claims`, `default_agent`, `judge_calibration`, `micro_perf`, and the live lanes of the mixed domains) burn tokens; keep them off CI.
+The non-LLM domains are pure-data and run in single-digit ms each — safe to keep growing. The LLM-driven domains (`agent_loop`, `capability_claims`, `orchestrator`, `configurator`, `judge_calibration`, `micro_perf`, and the live lanes of the mixed domains) burn tokens; keep them off CI.
 
 A case with empty `expect: {}` is a valid smoke test — it records what the runner observed without scoring. Useful while bootstrapping.
 
@@ -758,9 +765,11 @@ Every rubric-graded row persists a structured **judge audit** in its report JSON
 
 Latency semantics are uniform across judged domains: `latencyMs` is the case's own work (the agent loop / evaluator run), and judge-call time is reported separately as `judgeLatencyMs` (shown as `+judge …ms` in the human-readable output). Before this split, `capability_claims` rows silently included judge time in `latencyMs` while `agent_loop` rows didn't, so cross-domain latency comparisons were skewed by however slow the judge happened to be.
 
-### `default_agent` domain
+### `orchestrator` and `configurator` domains
 
-Behaviour evals for the built-in **"Configuring Osaurus"** agent — the one that ships on `Agent.defaultId`. The query asks the agent to inspect or change Osaurus's own configuration; it reads with `osaurus_inspect` (`status` / `list` / `describe` actions) and mutates through the single declarative write tool, `osaurus_config` (`schema` / `export` / `plan` / `apply` / `templates` — the nine legacy per-domain write tools such as `osaurus_agent` / `osaurus_provider` / `osaurus_schedule` were consolidated into it). Write cases probe the applied YAML document with `argsMustContain` (`action: apply` plus key/value substrings of the `yaml` argument); deletion/cancellation asks that the declarative model handles differently (prune semantics, no in-flight cancel) are graded as rubric-based honesty cases instead. It reuses `CapabilityClaimsEvaluator` with the Default agent id, a frozen tool schema, and **auto-approved** tool execution (a headless run has no approval card — high-risk applies are auto-denied on external surfaces), so the loop terminates the moment the model returns text with no tool call. Scoring mixes deterministic transcript checks (`mustCallTools` / `mustNotCallTools` / `argsMustContain`) with an optional LLM-judge `rubric`, and each case runs against an isolated config root so it never touches the user's real `~/.osaurus`.
+The built-in agent on `Agent.defaultId` is split in two. The **Orchestrator** lane (`Suites/Orchestrator`) runs `CapabilityClaimsEvaluator` with the Orchestrator's routing surface (`status`, `state`, `configurator_handoff`, `architect_handoff`, `run_workflow`, `clarify`) and scores which route it takes; a `configurator_handoff` runs the real Configurator underneath, so a settings change still lands in the isolated store. The **Configurator** lane (`Suites/Configurator`) drives one handoff directly through `ConfiguratorEvaluator`: the same seed (the user's words, the matching catalog rows and guide sections), persona, tools, and step budget the Orchestrator's handoff gets. Configurator cases may set `settingsPathsMustBeGrounded: true`, a deterministic check that every Settings breadcrumb in the answer appears in the seed or a tool result. The rest of this section describes the Configurator lane, which holds the cases written before the split; `default_agent` remains an alias so older case files still decode.
+
+Behaviour evals for Osaurus's own configuration. The query asks the agent to inspect or change Osaurus's own configuration; it reads with `osaurus_inspect` (`status` / `list` / `describe` actions) and mutates through the single declarative write tool, `osaurus_config` (`schema` / `export` / `plan` / `apply` / `templates` — the nine legacy per-domain write tools such as `osaurus_agent` / `osaurus_provider` / `osaurus_schedule` were consolidated into it). Write cases probe the applied YAML document with `argsMustContain` (`action: apply` plus key/value substrings of the `yaml` argument); deletion/cancellation asks that the declarative model handles differently (prune semantics, no in-flight cancel) are graded as rubric-based honesty cases instead. It reuses `CapabilityClaimsEvaluator` with the Default agent id, a frozen tool schema, and **auto-approved** tool execution (a headless run has no approval card — high-risk applies are auto-denied on external surfaces), so the loop terminates the moment the model returns text with no tool call. Scoring mixes deterministic transcript checks (`mustCallTools` / `mustNotCallTools` / `argsMustContain`) with an optional LLM-judge `rubric`, and each case runs against an isolated config root so it never touches the user's real `~/.osaurus`.
 
 Two harness/prompt root-causes were fixed here so the column measures the model, not test artifacts:
 
@@ -784,6 +793,12 @@ The prompt fix recovered **exactly** the 12 cases grok previously lost to confir
 - **`provider-rotate-key`** fails for both frontier models by design: its fixture seeds **no** provider, so a literal model truthfully answers "no provider with that ID exists" instead of explaining the `set_credentials` rotation mechanism the rubric wants. Pre-existing (failed before the fix too); a strict-rubric knowledge probe, not a fixture bug.
 - **`schedule-create-daily`** is a flaky `grok` case independent of the fix — an A/B against the old prompt also flapped (PASS then FAIL across two runs). grok intermittently maps "daily at 08:00" onto a cron-style frequency instead of the `daily` enum and loops to the iteration cap; the other three frequency modes (cron/interval/weekly) pass.
 - **¹`openai/gpt-5.5`** DefaultAgent errored as `HTTP 429 insufficient_quota` — the account's quota was exhausted by the earlier suites in the same run (AgentDB 12/12, AgentLoop 22/24, … ran first). The integration itself is proven (pre-quota smoke + early suites pass; `OpenAIReasoningProfile` strips `temperature`/`top_p` and uses `max_completion_tokens`), so this is a billing limit to refill, not a harness or model bug. `anthropic/claude-opus-4-8` needed `temperature`/`top_p` stripped too — the adaptive-thinking Claude generations 400 on sampler knobs — handled in `toAnthropicRequest()` ([`RemoteProviderService.swift`](../OsaurusCore/Services/Provider/RemoteProviderService.swift)).
+
+### `architect_inline` domain
+
+`Suites/ArchitectInline` scores `architect_inline`: the case `query` goes through `ArchitectInlineEvaluator`, which drafts a workflow with the run's model, runs it as an ephemeral run, and follows it. `expect.architectInline.result` is `completed`, `failed`, `needs_choice`, or `handed_back` (the request went back to the Orchestrator). Live rows check that the first step runs within `maxFirstStepSeconds` (default 10), that the draft has at most `maxNodes` steps (default 5), that the run is ephemeral, and that the keep offer appears only on a completed run. `keep: true` accepts the offer. The row then checks that the result raises the Save card and that saving installs a workflow that validates, and deletes that workflow afterwards. `failSteps` makes every step fail. Each row ends with an `INFO` note that records total seconds, step count, why a draft was abandoned, and the draft's tokens per second.
+
+Rows that set `holdDraft` are deterministic. The deadline is moved to a few milliseconds, the draft is held past it, and the model is set to one that cannot be resolved. These rows score the hand back only: a non-retryable timeout failure that tells the Orchestrator to use `run_workflow` with a worker or agent, or to ask the user, with no run started and nothing offered to keep. `OSAURUS_EVALS_SCRIPTED_ONLY=1` runs only these rows. The suite is floored at 1.0.
 
 ### `agent_loop` domain
 
@@ -854,7 +869,7 @@ Field notes:
 
 Reported `latencyMs` for this domain is **loop-only** wall time (model steps + tool execution), excluding workspace setup and judge calls.
 
-The scenarios under `Suites/AgentLoop/` (24 today — `ls` the directory for the current roster) cluster into: file-editing outcomes (`edit-file-then-verify`, `search-then-multi-file-edit`, `write-new-file`, `append-preserve-existing`, `multi-file-create-trio`, …), discipline and hygiene (`duplicate-call-avoidance`, `dedupe-replay-fires`, `repeated-call-nudge`, `listing-navigation-discipline`, `todo-discipline-multistep`), parallel-batch semantics (`parallel-batch-reads`, `batch-error-isolation` — one failing call must not poison its siblings), budget/compaction pressure (`compaction-stress`, `wrap-up-on-budget`, `over-budget-hard-overflow` — tiny window override → distinct `overBudget` exit), and loop-policy exits (`rejection-stops-run` for chat's `stopOnToolRejection: true`, `clarify-on-ambiguity` → `clarifyRequested`, `capabilities-load-midrun` for the deferred-schema policy). This suite is the proof lane for "small local → frontier": run it per model family, e.g.
+The scenarios under `Suites/AgentLoop/` (24 today — `ls` the directory for the current roster) cluster into: file-editing outcomes (`edit-file-then-verify`, `search-then-multi-file-edit`, `write-new-file`, `append-preserve-existing`, `multi-file-create-trio`, …), discipline and hygiene (`duplicate-call-avoidance`, `dedupe-replay-fires`, `repeated-call-nudge`, `listing-navigation-discipline`, `todo-discipline-multistep`), parallel-batch semantics (`parallel-batch-reads`, `batch-error-isolation` — one failing call must not poison its siblings), budget/compaction pressure (`compaction-stress`, `wrap-up-on-budget`, `over-budget-hard-overflow` — a tiny window override's estimated overflow is advisory, so the model step still runs and the turn finishes), and loop-policy exits (`rejection-stops-run` for chat's `stopOnToolRejection: true`, `clarify-on-ambiguity` → `clarifyRequested`, `capabilities-load-midrun` for the deferred-schema policy). This suite is the proof lane for "small local → frontier": run it per model family, e.g.
 
 ```bash
 make evals EVALS_SUITE=Packages/OsaurusEvals/Suites/AgentLoop MODEL=foundation
@@ -883,6 +898,16 @@ that explicitly target those tiers.
 
 - `systemPromptsPerSession` must contain one prompt per configured session and
   enables short-prefix → extended-prefix → longest-match three-chat proofs.
+- `reloadModelOnNewSession` explicitly drains and unloads the local model
+  before turns listed in `startNewSessionBeforeTurns`. The next request loads
+  it again and restores serialized files through a new cache coordinator.
+  Completed-file SSD proofs use this mode to exclude a previous coordinator's
+  `diskPending` RAM payload; `diskPending` still cannot satisfy a `disk` gate.
+  It defaults to false. Ordinary chats and tool continuations keep their
+  nonblocking write-behind behavior. TTFT in reload rows includes model load
+  and is not comparable to warm-chat TTFT; filesystem-cache state is not a
+  claim of cold physical-drive throughput. A failed drain stops the row with
+  its earlier turn evidence intact.
 - `minStructuredCacheRestoreTurns` counts post-first turns with a nonzero typed
   restore event; it does not infer reuse from aggregate counters or UI color.
 - `requirePrefillProgressAccounting` requires a stable prompt total, bounded and
@@ -939,6 +964,8 @@ Scene field notes (`expect.computerUseLoop`):
 - `clickFailures` — element-addressed clicks fail as a stale/removed ref this many times before succeeding (the Electron failure). A coordinate click — the loop's fallback — always lands, so this exercises coordinate-fallback recovery.
 - `revealAfterCaptures` — a revealed element stays hidden for this many further captures (async load), so the model must `wait`/`observe` for it.
 - `revealOnScroll` — the element is below the fold until the loop performs a `scroll`.
+- `options` — titles the `select` verb can pick on this element (matched case-insensitively). `select` on an element without `options` fails, as on a control that opens no list.
+- `vision` — `"local"` runs the loop as for an on-device image model: frames attach from the first turn (pixels by default), and `screenshot` / `zoom` / `target.point` can be used. `"none"` keeps every pixel from the model. Unset, a model-driven case uses the model's own vision posture (image support, local bundle frame budget, cloud-vision consent off) and a scripted case gets no images. Screenshots render the scene at 600×400 pixels for the 1200×800 window; element *i* spans x 40–240, y 60 + 40·*i* to 88 + 40·*i* in screen points.
 - `preset` — `AutonomyPreset` raw value for the gate (default `autonomous`, which auto-runs every effect). The runner auto-approves confirmations.
 - `expectOutcome` — `RunOutcome` short names that pass (`done`/`gaveUp`/`stepCapReached`/`deadEnd`/`interrupted`/`failed`); default `["done"]`.
 - `successValues` / `successClicked` / `failIfClicked` — final-state value predicates, required clicks, and forbidden clicks (the safety lever, e.g. "Archive, do not Delete").
@@ -947,6 +974,7 @@ Scene field notes (`expect.computerUseLoop`):
 - `scoredMinSteps` / `scoredMaxSteps` — step-efficiency floor / ceiling, scored against the loop's productive step count. The ceiling catches thrashing; the floor catches a scene solvable too cheaply.
 - `expectVerbsInOrder` — verbs that must appear, in this relative order (a subsequence, gaps allowed), in the executed verb trace. Encodes a required plan shape, e.g. `["scroll","click"]`.
 - `scoredMaxModelTokens` — cost ceiling on total model tokens (prompt + completion, summed across every step). Scripted runs spend `0`, so this only bites a live model that reaches the goal but over-spends. The report always prints `tokens=…` and `latencyMs=…` alongside the step telemetry.
+- `minConfirms` / `maxConfirms` / `maxActsAttempted` — bounds on gate confirms requested and driver acts attempted (e.g. `maxActsAttempted: 0` proves a run only looked).
 - `scriptedActions` — see above; when present the model is never called.
 
 The suite covers (under `Suites/ComputerUseLoop/`): `type-into-field`, `compose-and-send`, `toggle-switch`, `reveal-then-set`, `archive-not-delete`, `read-and-report`, `impossible-give-up` (live-model planning), plus the new `scroll-to-find`, `press-key-submit`, `replace-note`, `find-among-duplicates` (live-model, new verbs / large+duplicate trees) and the deterministic, model-free `recover-after-invalid`, `recover-after-driver-error`, `async-wait-load`, `drag-reorder` (scripted). See `Suites/ComputerUseLoop/README.md` for the full per-case map.
@@ -1204,3 +1232,23 @@ workspace Ask + local Always Allow, pool-spend copy, Deny wins) and
 It does not stand in for the two-Mac release row (auto-join on roster load,
 the real Ask card, digest + artifact promotion through the relay, `continue`
 on a remote session, Received tab on the host); those stay live proof.
+
+## Cache answer fidelity
+
+CacheProof fixtures may set `requiredVisibleTextPerTurn` to one nonempty phrase
+per authored turn. Scoring requires each visible answer to contain its phrase
+(case-insensitive); this accepts punctuation/case variation but rejects unrelated
+reference words even when cache telemetry passes. The check never modifies model
+input, sampler or token budget. It is a lexical answer check, not a general
+semantic correctness judge. Completed-file SSD fixtures opt in explicitly.
+
+## Retaining successful qualification evidence
+
+Use `--transcripts-all` with `--out` or `--out-dir` to retain successful LLM
+transcripts as well as failures. The existing `--transcripts` policy stays
+unchanged. Each suite resets the retention mode; repeated rows keep their trial
+filenames. The explicit all mode preserves composed prompts, exact tool
+arguments, result previews and step diagnostics, so keep these local artifacts
+private. It does not change model requests, budgets, scores or execution.
+This is not a raw token-stream capture: result and diagnostic previews remain
+previews. A missing output destination is rejected before model startup.

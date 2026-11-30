@@ -198,6 +198,13 @@ enum ExternalModelLocator {
         return url
     }
 
+    /// The registered entry for `id`, whether or not its bundle is still on disk.
+    static func entry(forId id: String) -> Discovered? {
+        lock.lock()
+        defer { lock.unlock() }
+        return loadedLocked()[id.lowercased()]
+    }
+
     /// Memoized result of `models()` for the registry generation it was built
     /// from. `models()` is on the 2s RAM-feasibility tick's call path (via
     /// `ModelManager.localModelsSnapshotNonBlocking`), and rebuilding it reads
@@ -278,7 +285,9 @@ enum ExternalModelLocator {
                 name: ModelMetadataParser.friendlyName(from: entry.id),
                 description: "Found in \(entry.source).",
                 downloadURL: "https://huggingface.co/\(entry.id)",
-                downloadSizeBytes: MLXModel.localBundleWeightSizeBytes(at: bundleDirectory),
+                downloadSizeBytes: MLXModel.localBundleDownloadSizeBytes(at: bundleDirectory)
+                    ?? MLXModel.localBundleWeightSizeBytes(at: bundleDirectory),
+                weightSizeBytes: MLXModel.localBundleWeightSizeBytes(at: bundleDirectory),
                 ssdResidentBytes: ModelSSDResidency.localSSDResidentBytes(at: bundleDirectory),
                 // The persisted external registry intentionally stores only
                 // identity/path/provenance. Rehydrate architecture from the

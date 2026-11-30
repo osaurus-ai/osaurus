@@ -48,6 +48,9 @@ struct AgentSubagentUsage: Sendable {
     /// Completion tokens summed across steps. Authoritative (completion event)
     /// when the runtime reports them, estimator fallback otherwise.
     var completionTokens: Int = 0
+    /// The largest single step's completion tokens: what a per-step
+    /// response ceiling has to leave room for.
+    var maxStepCompletionTokens: Int = 0
     /// Decode speed of the last step that reported one (tok/s).
     var tokensPerSecond: Double?
 }
@@ -169,11 +172,14 @@ enum AgentSubagentRunner {
         generationSettings: AgentGenerationSettings? = nil,
         enableThinking: Bool? = nil,
         reasoningEffort: String? = nil,
+        speculativeDecoding: Bool? = nil,
+        keepCacheInRAM: Bool? = nil,
         isAgentRequest: Bool = true,
         stopOnToolRejection: Bool = false,
         treatEmptyChoicesAsFinal: Bool = false,
         isInterrupted: @escaping @Sendable () -> Bool = { false },
         toolset: AgentSubagentToolset? = nil,
+        endsRun: (@Sendable (ServiceToolInvocation, String) -> Bool)? = nil,
         onProgress: Progress? = nil,
         onChannelDelta: ChannelObserver? = nil,
         streamProvider: StreamProvider? = nil,
@@ -202,21 +208,29 @@ enum AgentSubagentRunner {
         } else {
             toolTokens = 0
         }
+        // History is trimmed to the priced ceiling, so tool results that grow
+        // the transcript never carry a request past it.
         let budgetManager = AgentLoopBudget.makeBudgetManager(
-            contextWindow: contextWindow,
+            contextWindow: min(contextWindow, admissionPositionLimit ?? contextWindow),
             systemPromptChars: messages.first?.content?.count ?? 0,
             toolTokens: toolTokens,
             maxResponseTokens: effectiveMaxTokens
         )
         let watermark = CompactionWatermark()
         let engine = ChatEngine(source: .chatUI, activitySource: .agent)
+        // The wall-clock budget stands still while a person decides on an
+        // approval card one of the child's tools raised.
+        let started = Date()
+        let budget = deadline.timeIntervalSince(started)
+        let clock = DeadlineClock()
+        let approvalWait = clock.observer(chainingTo: ChatExecutionContext.approvalWaitObserver)
 
         /// One probe for all three cancel sources, in specificity order: the
         /// subagent's own stop button first, then its wall-clock budget, then
         /// the surrounding task.
         @Sendable func cancelCause() -> SubagentCancelCause? {
             if isInterrupted() { return .userInterrupt }
-            if Date() >= deadline { return .deadline }
+            if clock.hasElapsed(budget, since: started) { return .deadline }
             if Task.isCancelled { return .parentTask }
             return nil
         }
@@ -259,7 +273,8 @@ enum AgentSubagentRunner {
                 // or the model's native defaults on every tool iteration.
                 generationSettings?.apply(to: &request.generation)
                 request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: generationSettings)
-                request.context.speculativeDecoding = generationSettings?.speculativeDecoding
+                request.context.speculativeDecoding = generationSettings?.speculativeDecoding ?? speculativeDecoding
+                request.context.keepCacheInRAM = generationSettings?.keepCacheInRAM ?? keepCacheInRAM
                 request.context.admissionPositionLimit = admissionPositionLimit ?? contextWindow
                 request.context.samplingParametersAreImplicit = true
                 request.context.isAgentRequest = isAgentRequest
@@ -307,6 +322,7 @@ enum AgentSubagentRunner {
                         + TokenEstimator.estimate(outcome.reasoning)
                 }
                 usage.completionTokens += stepCompletion
+                usage.maxStepCompletionTokens = max(usage.maxStepCompletionTokens, stepCompletion)
                 usage.tokensPerSecond =
                     resolvedTokensPerSecond(
                         reported: outcome.tokensPerSecond,
@@ -407,7 +423,9 @@ enum AgentSubagentRunner {
                 let operation = ChatExecutionContext.$currentSessionId.withValue(sessionId) {
                     ChatExecutionContext.$currentModelName.withValue(modelName) {
                         ChatExecutionContext.$toolResultImagesEnabled.withValue(childAcceptsImages) {
-                            toolset.beginExecution(invocation)
+                            ChatExecutionContext.$approvalWait.withValue(.init(notify: approvalWait)) {
+                                toolset.beginExecution(invocation)
+                            }
                         }
                     }
                 }
@@ -449,7 +467,8 @@ enum AgentSubagentRunner {
                 )
                 return AgentLoopToolExecution(
                     result: result,
-                    isError: ToolEnvelope.isError(result)
+                    isError: ToolEnvelope.isError(result),
+                    endRun: endsRun?(invocation, result) ?? false
                 )
             }
         )

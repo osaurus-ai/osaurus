@@ -19,7 +19,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
     var temperature: Float? = nil
     var topP: Float? = nil
     var topK: Int? = nil
-    /// Agent defaults are frozen with the turn, including an intentionally absent cap.
+    /// Effective agent/chat settings are frozen with the turn, including an intentionally absent cap.
     var agentSettings: AgentGenerationSettings? = nil
     var maxOutputTokens: Int? = nil
     var agentDefaultsCaptured: Bool? = nil
@@ -28,6 +28,10 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
 
     var reasoningEffort: String? {
         overrides.reasoningEffort ?? agentSettings?.reasoningEffort ?? modelOptions?["reasoningEffort"]?.stringValue
+    }
+
+    var effectiveEnableThinking: Bool? {
+        overrides.enableThinking ?? agentSettings?.enableThinking ?? enableThinking
     }
 
     /// Derive the readout from the same frozen generation composition as dispatch.
@@ -126,6 +130,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         request.chat_template_kwargs = overrides.templateKwargs ?? agentSettings?.templateKwargs
         request.inferenceContext.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.inferenceContext.speculativeDecoding = agentSettings?.speculativeDecoding
+        request.inferenceContext.keepCacheInRAM = agentSettings?.keepCacheInRAM
     }
 
     func apply(to request: inout ResponsesInferenceRequest) {
@@ -141,6 +146,7 @@ struct ChatTurnGenerationControls: Sendable, Equatable, Codable {
         overrides.apply(to: &request)
         request.context.agentReasoningDefaults = AgentReasoningDefaults(settings: agentSettings, overrides: overrides)
         request.context.speculativeDecoding = agentSettings?.speculativeDecoding
+        request.context.keepCacheInRAM = agentSettings?.keepCacheInRAM
     }
 }
 

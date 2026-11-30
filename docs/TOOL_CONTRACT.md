@@ -8,8 +8,7 @@ The type lives at [`Tools/ToolEnvelope.swift`](../Packages/OsaurusCore/Tools/Too
 
 > **Plugin authors:** the contract on this page applies to your tools too.
 > The `invoke` callback's return JSON must match the success or failure
-> envelope below. See [`docs/plugins/AUTHORING.md`](plugins/AUTHORING.md#tools)
-> for the plugin-specific manifest declaration.
+> envelope below.
 
 ---
 
@@ -25,7 +24,7 @@ The type lives at [`Tools/ToolEnvelope.swift`](../Packages/OsaurusCore/Tools/Too
 ```
 
 - `ok`: always `true`.
-- `tool`: optional — the tool name. Populated automatically by the helpers.
+- `tool`: optional — the tool name. Set only when the caller passes `tool:` to the helper.
 - `result`: the tool's payload. Object, array, string, number, bool, or null.
 - `warnings`: optional list of non-fatal notes the model should read.
 
@@ -99,8 +98,11 @@ not-found) to drive the agent loop. See `docs/AGENT_LOOP.md`.
 - `message`: human- and model-readable explanation.
 - `field`: optional — the offending argument name when `kind` is `invalid_args`.
 - `expected`: optional — what the argument should look like (example form).
-- `tool`: optional — the tool name. Populated automatically.
-- `retryable`: whether a retry might succeed. Defaulted by kind.
+- `tool`: optional — the tool name. Set only when the caller passes `tool:`.
+- `retryable`: whether a retry might succeed. Defaulted by kind when the caller passes none.
+- Extra top-level keys come from the optional `metadata:` argument. It cannot overwrite the
+  reserved keys `ok`, `kind`, `message`, `retryable`, `field`, `expected` and `tool`; those
+  entries are dropped.
 
 ### Kinds
 
@@ -114,6 +116,11 @@ not-found) to drive the agent loop. See `docs/AGENT_LOOP.md`.
 | `not_found`        | a referenced path (file or directory) does not exist           | `false`             |
 | `unavailable`      | tool exists but can't run right now (sandbox booting, etc.)    | `true`              |
 | `tool_not_found`   | model called a tool the registry doesn't have                  | `false`             |
+| `permission_denied`| a macOS privacy permission the tool needs is not granted       | `false`             |
+
+The registry's schema preflight (see Schema below) always sends `invalid_args`
+with `retryable: false`: the same arguments fail the same way every time, so
+the model must change them rather than resend.
 
 `not_found` is distinct from `execution_error` so the agent loop's task-state
 machine (`AgentTaskState`, see `docs/AGENT_LOOP.md`) can classify a missing
@@ -173,8 +180,12 @@ outside allowed roots, etc.).
 Tool bodies that throw (folder tools, for historical reasons) have the
 exception mapped to the envelope at the catch site via
 `ToolEnvelope.fromError(_:tool:)`. That helper understands
-`FolderToolError`, `ToolRegistry` permission `NSError` codes, and any
-other `Error` (falls through to `execution_error`).
+`FolderToolError`, `MCPProviderError` (an MCP timeout maps to `timeout`
+with `retryable: false`, because the server may still be running the
+call; connection states map to `unavailable`), `SandboxError` (the idle
+timeout maps to `timeout` with `retryable: true`; a sandbox that is not
+ready maps to `unavailable`), `ToolRegistry` permission `NSError` codes,
+and any other `Error` (falls through to `execution_error`).
 
 ### Schema
 
@@ -230,6 +241,9 @@ shape:
   the FS error string (disk full, perms) plus the source path.
 - **Filename rejected** (`destinationRejected`) → `kind: invalid_args`,
   `field: "filename"`, asks for a plain basename.
+
+Every `share_artifact` failure envelope sets `retryable: true` explicitly,
+including a missing file, overriding the kind's default.
 
 Empty-string filler in optional fields (`content: ""`, `filename: ""`) is
 treated as absent on entry — many models pass empty placeholders for
@@ -424,10 +438,19 @@ constrain output:
    [`ToolWirePropertyOrder`](../Packages/OsaurusCore/Tools/ToolWirePropertyOrder.swift)
    rewrites the encoded body just before send so those tools'
    `properties` (top level and nested `items`/branches) follow the
-   authored order while everything else stays sorted. The rewrite is
-   deterministic, so the cache contract still holds. Put the key the
-   model writes first, first: `path`, then `old_string`, then
-   `new_string`.
+   authored order while everything else stays sorted. Local chat
+   templates follow the same contract: `Tool.toTokenizerToolSpec()`
+   attaches the tool's declared order as `_vmlx_tool_property_order`,
+   which vMLX's Jinja bridge strips and applies to `properties` before
+   `tojson` (leaving the outer envelope sorted and tools with no
+   declared order alphabetical). On `mlx-community/Holo-3.1-4B-4bit`
+   (30 samples per arm, bundle sampling defaults), alphabetized keys
+   (`target` before `verb`) produced valid `agent_action` calls in
+   5/30 (16.7%, 21/30 bare array), whereas declared `properties` order
+   (`verb` before `target`) produced 29/30 (96.7%, 0/30 bare array).
+   The rewrite is deterministic, so the cache contract still holds. Put
+   the key the model writes first, first: `path`, then `old_string`,
+   then `new_string`; for `agent_action`, `verb`, then `target`.
 2. **Do not enumerate per-variant keys on a polymorphic array item.**
    `file_edit.operations.items` is a free-form object whose keys are
    documented in the `operations` description. With `properties`

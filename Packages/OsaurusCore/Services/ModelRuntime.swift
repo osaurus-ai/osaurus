@@ -256,6 +256,21 @@ public actor ModelRuntime {
         var errorDescription: String? { message }
     }
 
+    /// The selected Memory Safety mode resolved a load budget this model's
+    /// estimated working set does not fit, so the load stopped before any
+    /// MLX allocation.
+    struct MemorySafetyLoadRefusal: Error, LocalizedError, Sendable, Equatable {
+        let modelName: String
+        let estimatedWorkingSetBytes: UInt64?
+        let loadBudgetBytes: UInt64?
+        let issues: [String]
+
+        var errorDescription: String? {
+            "Memory Safety refused to load \(modelName). \(issues.joined(separator: "; ")) "
+                + "Increase the selected budget or choose Safe Auto / No Automatic Limits in Server Settings, then retry."
+        }
+    }
+
     struct ModelCacheSummary: Sendable {
         let name: String
         let bytes: Int64
@@ -314,17 +329,22 @@ public actor ModelRuntime {
         let isBlocked: Bool
         let measuredFamilyAutoDepth: Int?
         var bundledDFlash2 = false
+        /// Dedicated `dflash2/` directory (distinct from `dspark/`), prioritized over inline/bundled DSpark.
+        var bundledDedicatedDFlash2 = false
         var selectedDFlash2 = false
         /// A `uno/` self-speculation adapter in the bundle that fits it (validated by the engine).
         var bundledUno = false
-        /// DeepSeek V4.1 stores its separate speculative head in `dspark/`.
+        /// DeepSeek V4.1 / ERNIE 5.5 / MiniMax-M3.1 / Inkling store their speculative head in `dspark/` or inline.
         var bundledDSpark = false
-        var hasCompatibleDrafter: Bool { bundledDFlash2 || selectedDFlash2 || bundledUno || bundledDSpark }
+        var hasCompatibleDrafter: Bool {
+            bundledDedicatedDFlash2 || bundledDFlash2 || selectedDFlash2 || bundledUno || bundledDSpark
+        }
         var speculationAvailable: Bool { hasCompatibleDrafter || (bundleHasMTP && isTargetMTPFamily) }
         var speculationBlocked: Bool { !hasCompatibleDrafter && isBlocked }
         var familyDefaultOn: Bool { hasCompatibleDrafter || (bundleHasMTP && measuredFamilyAutoDepth != nil && !isBlocked) }
         var speculationCapabilityDescription: String {
             if selectedDFlash2 { return "Compatible selected DFlash 2 drafter detected" }
+            if bundledDedicatedDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }
             if bundledDSpark { return "Bundled DSpark drafter detected" }
             if bundledUno { return "Bundled Uno self-speculation adapter detected" }
             if bundledDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }
@@ -363,7 +383,9 @@ public actor ModelRuntime {
         guard let status = try? MTPBundleInspector.inspect(modelDirectory: directory)
         else { return nil }
         let config = try? Data(contentsOf: directory.appendingPathComponent("config.json"))
-        let bundledDFlash2 = VMLXServerRuntimeSettings().bundledDFlash2Drafter(
+        let bundledDedicatedDFlash2 = VMLXServerRuntimeSettings().bundledDedicatedDFlash2Drafter(
+            configData: config, bundleDirectory: directory) != nil
+        let bundledDFlash2 = bundledDedicatedDFlash2 || VMLXServerRuntimeSettings().bundledDFlash2Drafter(
             configData: config, bundleDirectory: directory) != nil
         let bundledUno = VMLXServerRuntimeSettings().bundledUnoAdapter(
             configData: config, bundleDirectory: directory) != nil
@@ -386,6 +408,7 @@ public actor ModelRuntime {
                 || status.nativeMTPTuning?.manualBlocked == true,
             measuredFamilyAutoDepth: status.measuredFamilyAutoDepth,
             bundledDFlash2: bundledDFlash2,
+            bundledDedicatedDFlash2: bundledDedicatedDFlash2,
             selectedDFlash2: selectedDFlash2,
             bundledUno: bundledUno,
             bundledDSpark: bundledDSpark,
@@ -431,12 +454,22 @@ public actor ModelRuntime {
         /// entry cannot outlive them. See `weightsFingerprint(for:)`.
         let weightsFingerprint: String
         let isVLM: Bool
-        let draftStrategy: MLXLMCommon.DraftStrategy?
+        /// The loaded speculative strategy. `var` only for compatible speculative-selection changes: a Speculative Decoding
+        /// change the resident graph already serves (a lazily attached DSpark drafter) updates it in place
+        /// instead of reloading the weights. Mutated on the runtime actor only.
+        var draftStrategy: MLXLMCommon.DraftStrategy?
         let dflash2BlockSize: Int?
-        let nativeMTPStatus: String?
-        let nativeMTPReason: String?
-        let nativeMTPAdmission: NativeMTPAdmission
-        let preparedMTP: VMLXServerMTPSettings
+        var nativeMTPStatus: String?
+        var nativeMTPReason: String?
+        var nativeMTPAdmission: NativeMTPAdmission
+        /// The MTP settings this holder's graph serves (`AgentSpeculationPolicy.requiresPreparation` compares a
+        /// request's selection against it). Compatible global and per-request changes record a kept,
+        /// non-Off selection here so the next request does not reload the graph it just kept.
+        var preparedMTP: VMLXServerMTPSettings
+        /// What the load contained (`SpeculativeLoadFacts`) and where from: lets a later Speculative Decoding
+        /// change be judged against this bundle's own launch plan.
+        var speculativeLoadFacts: SpeculativeLoadFacts?
+        let modelDirectory: URL?
         /// Numeric allocator-cache cap resolved from the user-visible
         /// memory-safety plan used for this exact load. `nil` means no numeric
         /// cap; the decode-path-specific admitted-ceiling requirement is
@@ -478,7 +511,9 @@ public actor ModelRuntime {
             admittedWorkingSetBytes: UInt64? = nil,
             admittedLoadBudgetBytes: UInt64? = nil,
             requiresAdmittedMLXAllocatorCeiling: Bool = false,
-            modelVolumeKind: String? = nil
+            modelVolumeKind: String? = nil,
+            speculativeLoadFacts: SpeculativeLoadFacts? = nil,
+            modelDirectory: URL? = nil
         ) {
             self.name = name
             self.container = container
@@ -497,6 +532,8 @@ public actor ModelRuntime {
             self.admittedWorkingSetBytes = admittedWorkingSetBytes
             self.admittedLoadBudgetBytes = admittedLoadBudgetBytes
             self.requiresAdmittedMLXAllocatorCeiling = requiresAdmittedMLXAllocatorCeiling
+            self.speculativeLoadFacts = speculativeLoadFacts
+            self.modelDirectory = modelDirectory
         }
     }
 
@@ -538,6 +575,9 @@ public actor ModelRuntime {
     // MARK: - State
 
     private var modelCache: [String: SessionHolder] = [:]
+    /// Reading MLX's allocator initializes Metal, which aborts the process
+    /// where no metallib is bundled; its cache is empty until a model loads.
+    private var hasLoadedModel = false
     /// Serializes graph preparation, not generation. Same-model batching resumes after lease acquisition.
     private var preparationGates: [String: MLXBatchAdapter.SoloGenerationGate] = [:]
     private struct LoadingTaskRecord {
@@ -560,6 +600,9 @@ public actor ModelRuntime {
     }
     private var residentMetadata: [String: ResidentMetadata] = [:]
     private var parentRetentions = ParentResidencyRetentions()
+    /// Models a running conversation loop generates with (`ConversationResidencyHold`): no idle timer runs for them
+    /// until the loop exits.
+    private var conversationHolds = ConversationResidencyHolds()
     /// Serializes teardown of one exact published generation. Without this,
     /// two actor-reentrant unload calls can both pass an identity check, then
     /// one can remove/reload the name while the other is suspended draining a
@@ -1167,6 +1210,53 @@ public actor ModelRuntime {
         }
     }
 
+    /// Ends a conversation loop's hold (`AgentToolLoop.run` calls it when the loop exits, on every path). Each model
+    /// no live loop holds anymore gets its configured idle policy now, i.e. its idle timer counts from the loop's
+    /// end. A model still generating keeps its lease; that generation's end schedules it as usual.
+    func releaseConversationResidencyHold(_ hold: ConversationResidencyHold) async {
+        let freed = conversationHolds.release(hold)
+        guard !freed.isEmpty else { return }
+        genLog.info(
+            "conversationHold: release id=\(String(hold.id.uuidString.prefix(8)), privacy: .public) models=\(freed.joined(separator: ","), privacy: .public)"
+        )
+        for name in freed {
+            await scheduleIdleResidency(for: name)
+        }
+    }
+
+    /// Registers the current task's conversation loop (`ConversationResidencyHoldContext.current`), if any, as
+    /// holding `modelName` resident. Called at every generation start; returns the hold when one was registered.
+    @discardableResult
+    func registerConversationGeneration(modelName: String) -> ConversationResidencyHold? {
+        guard let hold = ConversationResidencyHoldContext.current,
+            conversationHolds.register(hold, model: modelName)
+        else { return nil }
+        return hold
+    }
+
+    /// Holds a chat turn's local model from the turn's first line. The loop's own hold covers a model only from its
+    /// first generation, and the work before that (reasoning capture, folder restore, prompt and context assembly)
+    /// can outlast the idle timer the previous turn started: the timer then unloaded the model under the new turn,
+    /// which paid a reload and a full re-prefill. Registering the hold re-resolves the idle policy to `.never`, which
+    /// drops that pending timer; an unload already committed is left to finish. Returns nil for a model that is
+    /// neither resident nor installed locally. Release with `releaseConversationResidencyHold` on every exit.
+    func beginTurnResidencyHold(modelName: String) async -> ConversationResidencyHold? {
+        guard let name = residentKey(matching: modelName) ?? ModelManager.findInstalledModel(named: modelName)?.name
+        else { return nil }
+        let hold = ConversationResidencyHold()
+        conversationHolds.register(hold, model: name)
+        genLog.info(
+            "conversationHold: turn id=\(String(hold.id.uuidString.prefix(8)), privacy: .public) model=\(name, privacy: .public)"
+        )
+        await scheduleIdleResidency(for: name)
+        return hold
+    }
+
+    /// Test/diagnostic view: whether a running conversation loop holds `name`.
+    func isHeldByConversation(_ name: String) -> Bool {
+        conversationHolds.holds(name)
+    }
+
     private func validateParentRetention(
         _ lease: ParentResidencyRetention?,
         target: String
@@ -1374,6 +1464,71 @@ public actor ModelRuntime {
     /// retain their nonblocking behavior while generations are active.
     func reclaimMemoryForSubagentAdmission() async -> Bool {
         await trimFreedBufferCache(reason: "subagent-admission", waitForGenerationDrain: true)
+    }
+
+    struct MemoryReclaimResult: Sendable, Equatable {
+        var unloadedModels: [String]
+        /// Host available memory gained, from samples taken before and after.
+        var freedBytes: Int64?
+
+        var summary: String {
+            let freed = freedBytes.flatMap { $0 > 0 ? $0 : nil }.map {
+                ByteCountFormatter.string(fromByteCount: $0, countStyle: .memory)
+            }
+            switch (unloadedModels.isEmpty, freed) {
+            case (false, let freed?):
+                return String(
+                    format: L("Unloaded %@ and freed %@. Trying again…"), unloadedModels.joined(separator: ", "), freed)
+            case (false, nil):
+                return String(format: L("Unloaded %@. Trying again…"), unloadedModels.joined(separator: ", "))
+            case (true, let freed?):
+                return String(format: L("Freed %@ of cached memory. Trying again…"), freed)
+            case (true, nil):
+                return L("Released cached memory. Trying again…")
+            }
+        }
+    }
+
+    /// Resident models no running conversation or lease is using: what Free
+    /// Up Memory would unload, keeping the resident copy of `keeping`.
+    func unusedResidentModelNames(keeping requested: String? = nil) async -> [String] {
+        let kept = requested.flatMap(residentKey(matching:))
+        var names: [String] = []
+        for name in modelCache.keys.sorted() where name != kept {
+            guard !conversationHolds.holds(name), await ModelLease.shared.count(for: name) == 0 else { continue }
+            names.append(name)
+        }
+        return names
+    }
+
+    /// The bytes the allocator holds for reuse that a trim would return.
+    func reclaimableCacheBytes() -> Int {
+        hasLoadedModel ? Memory.cacheMemory : 0
+    }
+
+    /// The person's Free Up Memory action: unload each candidate that is still
+    /// unused, then release cached buffers. Candidates that picked up a lease
+    /// or a conversation since they were offered stay loaded.
+    func freeUpMemory(unloading candidates: [String]) async -> MemoryReclaimResult {
+        let before = ChatResidencyHandoff.sampledAvailableMemoryBytes()
+        let stillUnused = Set(await unusedResidentModelNames())
+        var unloaded: [String] = []
+        for name in candidates where stillUnused.contains(name) {
+            if await unload(name: name, reason: .explicit, leaseDrainTimeoutSeconds: 2) {
+                unloaded.append(name)
+            }
+        }
+        _ = await reclaimMemoryForSubagentAdmission()
+        // host_statistics64 serves third-party callers from a 1 s cache;
+        // an earlier second sample can repeat the pre-unload counters.
+        try? await Task.sleep(for: .milliseconds(1_100))
+        let after = ChatResidencyHandoff.sampledAvailableMemoryBytes()
+        genLog.info(
+            "freeUpMemory: unloaded=\(unloaded.joined(separator: ","), privacy: .public) before=\(before ?? -1) after=\(after ?? -1)"
+        )
+        return MemoryReclaimResult(
+            unloadedModels: unloaded,
+            freedBytes: before.flatMap { b in after.map { $0 - b } })
     }
 
     /// Admission can run out of headroom before macOS sends a pressure
@@ -2273,6 +2428,7 @@ public actor ModelRuntime {
         }
 
         modelCache[name] = holder
+        hasLoadedModel = true
         residentMetadata[name] = ResidentMetadata(
             identity: ModelResidencyIdentity(modelName: name, generation: UUID()),
             childOwnershipToken: loadingRecord.childOwnershipToken
@@ -2578,7 +2734,7 @@ public actor ModelRuntime {
         lastUseSource.removeValue(forKey: name)
         if currentModelName == name { currentModelName = nil }
         // End of the residency episode once nothing is resident.
-        SwapPressureMonitor.shared.endEpisodeIfIdle(residentCount: modelCache.count)
+        SwapPressureMonitor.shared.endEpisodeIfIdle(residentCount: modelCache.count, unloaded: name)
         if didRemove {
             genLog.info("unload: model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public)")
             if let retiredCacheCounters {
@@ -2867,6 +3023,75 @@ public actor ModelRuntime {
         return tailMatches.count == 1 ? tailMatches.first : nil
     }
 
+    /// A Speculative Decoding change that may alter what a load contains (`ServerController.mtpLoadInputsChanged`,
+    /// with every other load input unchanged). Each resident model is judged against its own bundle's launch plan
+    /// under `settings` (`SpeculativeLoadFacts.keepsResidentWeights`): a model whose loaded graph already serves the
+    /// new selection stays resident and its request strategy follows the new setting (Off (AR) <-> On (Adaptive) on
+    /// a DSpark bundle, the untouched default -> an explicit On that loads the same thing); every other model is
+    /// unloaded and reloads on its next request, as before. In-flight cold loads resolved their plan under the old
+    /// settings and are cancelled, as the full clear did. Returns the number of models unloaded.
+    ///
+    /// A DSpark drafter that was attached stays attached after Off: requests under Off name no strategy, so vmlx
+    /// neither drafts nor verifies with it (the GUI proof's Off turns: `draft=none`, no `[dSpark]` lines). Its
+    /// memory (MiniMax-M3.1: ~2.1 GiB) is released with the model; vmlx has no detach call today.
+    func applySpeculativeLoadChange(settings: VMLXServerRuntimeSettings) async -> Int {
+        let loading = loadingTasks.map { ($0.key, $0.value) }
+        if !loading.isEmpty {
+            await cancelAndDrainLoadingTasks(loading)
+        }
+        var unloaded = 0
+        for name in Array(modelCache.keys) {
+            guard let holder = modelCache[name] else { continue }
+            let keep = keepResidentForSpeculativeChange(holder, settings: settings)
+            if !keep, await unload(name: name, reason: .settingsClear) {
+                unloaded += 1
+            }
+        }
+        return unloaded
+    }
+
+    /// Reconcile one holder against the same bundle plan for both global settings changes
+    /// and per-agent request preparation. DSpark can attach to an AR-loaded target lazily;
+    /// native graph upgrades and changes of drafter still require eviction.
+    private func keepResidentForSpeculativeChange(
+        _ holder: SessionHolder, settings: VMLXServerRuntimeSettings
+    ) -> Bool {
+        var keep = false
+        var nextFacts: SpeculativeLoadFacts?
+        if let loadedFacts = holder.speculativeLoadFacts, let directory = holder.modelDirectory,
+            let plan = try? Self.resolveNativeMTPLaunchPlan(
+                modelName: holder.name, modelDirectory: directory, settings: settings)
+        {
+            let facts = SpeculativeLoadFacts(
+                loadConfiguration: plan.loadConfiguration, draftStrategy: plan.draftStrategy)
+            nextFacts = facts
+            keep = SpeculativeLoadFacts.keepsResidentWeights(loaded: loadedFacts, next: facts)
+            if keep {
+                let resident = SpeculativeLoadFacts.residentAfterKeptChange(
+                    resident: .init(
+                        strategy: holder.draftStrategy, admission: holder.nativeMTPAdmission, facts: loadedFacts),
+                    next: .init(strategy: plan.draftStrategy, admission: plan.admission, facts: facts))
+                holder.draftStrategy = resident.strategy
+                holder.nativeMTPAdmission = resident.admission
+                holder.speculativeLoadFacts = resident.facts
+                holder.nativeMTPStatus = plan.statusLine
+                holder.nativeMTPReason = plan.reason
+                holder.preparedMTP = AgentSpeculationPolicy.preparedAfterKeptChange(
+                    previous: holder.preparedMTP, next: settings.mtp)
+            }
+        }
+        genLog.info(
+            "speculativeChange: model=\(holder.name, privacy: .public) decision=\(keep ? "keep" : "reload", privacy: .public) loaded=\(Self.describeSpeculativeLoadFacts(holder.speculativeLoadFacts), privacy: .public) next=\(Self.describeSpeculativeLoadFacts(nextFacts), privacy: .public)"
+        )
+        return keep
+    }
+
+    nonisolated static func describeSpeculativeLoadFacts(_ facts: SpeculativeLoadFacts?) -> String {
+        guard let facts else { return "unknown" }
+        let strategy = facts.strategy.map { $0.kind + ($0.blockSize.map { ":b\($0)" } ?? "") } ?? "none"
+        return "\(strategy)/nativeMTP=\(facts.nativeMTPInGraph)"
+    }
+
     /// Invalidates the cached RuntimeConfig so the next request reads fresh values.
     func invalidateConfig() {
         cachedConfig = nil
@@ -2893,17 +3118,21 @@ public actor ModelRuntime {
     }
 
     /// A generation finishing is not the end of a delegated job. Its owned
-    /// model has no chat window, and may be waiting on a tool or an explicit
-    /// AppleScript warm deadline. The handoff's exact-token cleanup, not the
+    /// model has no chat window, and may be waiting on a tool. The handoff's exact-token cleanup, not the
     /// ordinary chat idle timer, releases it. Sharing the resident with a new
     /// request revokes ownership and restores the configured idle policy.
+    ///
+    /// A model a running conversation loop holds (`ConversationResidencyHold`: mid-turn, waiting on a tool result or
+    /// a permission prompt) is not idle either: no timer runs until the loop exits, and the configured policy then
+    /// counts from the loop's end.
     nonisolated static func resolvedIdleResidencyPolicy(
         configured: ModelIdleResidencyPolicy,
         source: RequestSource?,
         referencedByChat: Bool,
-        hasHandoffOwner: Bool
+        hasHandoffOwner: Bool,
+        heldByConversation: Bool = false
     ) -> ModelIdleResidencyPolicy {
-        if hasHandoffOwner { return .never }
+        if hasHandoffOwner || heldByConversation { return .never }
         if case .afterSeconds = configured, source == .chatUI, !referencedByChat {
             return .immediately
         }
@@ -2954,17 +3183,19 @@ public actor ModelRuntime {
         let hasHandoffOwner =
             residentMetadata[modelName]?.childOwnershipToken != nil
             || parentRetentions.holds(residentMetadata[modelName]?.identity)
+        let heldByConversation = conversationHolds.holds(modelName)
         let resolved = Self.resolvedIdleResidencyPolicy(
             configured: configured,
             source: lastUseSource[modelName],
             referencedByChat: referencedByChat,
-            hasHandoffOwner: hasHandoffOwner
+            hasHandoffOwner: hasHandoffOwner,
+            heldByConversation: heldByConversation
         )
         let policy =
             isOnVoiceCall(modelName)
             ? Self.voiceCallIdleResidency(resolved, configured: configured) : resolved
         genLog.info(
-            "idleResidency: model=\(modelName, privacy: .public) policy=\(String(describing: policy), privacy: .public) handoffOwned=\(hasHandoffOwner, privacy: .public) chatReferenced=\(referencedByChat, privacy: .public)"
+            "idleResidency: model=\(modelName, privacy: .public) policy=\(String(describing: policy), privacy: .public) handoffOwned=\(hasHandoffOwner, privacy: .public) chatReferenced=\(referencedByChat, privacy: .public) conversationHeld=\(heldByConversation, privacy: .public)"
         )
         if case .never = policy {
             pendingIdleResidencyDecisions.removeValue(forKey: modelName)
@@ -3875,12 +4106,19 @@ public actor ModelRuntime {
 
     static func memorySafetyRequestEstimateMessage(
         estimatedWorkingSetBytes: UInt64?,
-        resolvedLoadBudgetBytes: UInt64?
+        resolvedLoadBudgetBytes: UInt64?,
+        sandboxVMBytes: UInt64 = SandboxMemoryReservation.currentBytes
     ) -> String {
-        guard let estimatedWorkingSetBytes, let resolvedLoadBudgetBytes else {
-            return "The request exceeds the selected Memory Safety load budget."
-        }
         let bytesPerGB = Double(1 << 30)
+        let sandboxNote =
+            sandboxVMBytes > 0
+            ? String(
+                format: " The running sandbox VM holds ~%.1f GB of that budget; lower Sandbox → Memory or stop the sandbox to free it.",
+                Double(sandboxVMBytes) / bytesPerGB)
+            : ""
+        guard let estimatedWorkingSetBytes, let resolvedLoadBudgetBytes else {
+            return "The request exceeds the selected Memory Safety load budget." + sandboxNote
+        }
         let estimatedGB = Double(estimatedWorkingSetBytes) / bytesPerGB
         let budgetGB = Double(resolvedLoadBudgetBytes) / bytesPerGB
         return String(
@@ -3888,7 +4126,7 @@ public actor ModelRuntime {
                 "Estimated request working set ~%.1f GB exceeds the selected ~%.1f GB load budget.",
             estimatedGB,
             budgetGB
-        )
+        ) + sandboxNote
     }
 
     /// Shared verdict math for the pre-load advisory gate
@@ -4295,8 +4533,8 @@ public actor ModelRuntime {
 
     /// Price a memory-fitted history window from the SAME recovered sample.
     /// The caller must install the returned ceiling on the child contract
-    /// before using these facts for admission. Unknown/cold/pressured models
-    /// retain the existing refusal policy.
+    /// before using these facts for admission. Unknown, cold and critically
+    /// pressured models retain the existing refusal policy.
     func affordableSubagentContext(
         for modelName: String,
         requested: Int,
@@ -4658,6 +4896,7 @@ public actor ModelRuntime {
         alignmentRepairActivity: UUID? = nil,
         alignmentRepairSession: String? = nil,
         mtp: VMLXServerMTPSettings? = nil,
+        keepCacheInRAM: Bool? = nil,
         pinForGeneration: Bool = false
     ) async throws -> SessionHolder {
         let gate = preparationGates[name] ?? MLXBatchAdapter.SoloGenerationGate()
@@ -4671,14 +4910,33 @@ public actor ModelRuntime {
             {
                 try await ModelLease.shared.waitForZeroCancellable(name)
                 try Task.checkCancellation()
-                try await strictEvict(name)
+                var requestSettings = ServerRuntimeSettingsStore.snapshot()
+                requestSettings.mtp = mtp
+                // A per-agent Off -> On selection reaches this path without a global
+                // settings notification. Resolve its real load facts before evicting
+                // the target, just as applySpeculativeLoadChange does for Server edits.
+                let kept = modelCache[name].map {
+                    keepResidentForSpeculativeChange($0, settings: requestSettings)
+                } ?? false
+                if !kept {
+                    try await strictEvict(name)
+                }
+            }
+            let desiredPagedKV = keepCacheInRAM ?? ServerRuntimeSettingsStore.snapshot().cache.pagedKV.enabled
+            if let existing = modelCache[name], existing.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+                try await ModelLease.shared.waitForZeroCancellable(name)
+                try Task.checkCancellation()
+                if let resident = modelCache[name], resident.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+                    await Self.installCacheCoordinator(on: resident, keepCacheInRAM: keepCacheInRAM)
+                }
             }
             while true {
                 let holder = try await loadContainer(
                     id: id, name: name, intent: intent,
                     restoreOwnershipToken: restoreOwnershipToken,
                     alignmentRepairActivity: alignmentRepairActivity,
-                    alignmentRepairSession: alignmentRepairSession, mtp: mtp)
+                    alignmentRepairSession: alignmentRepairSession, mtp: mtp,
+                    keepCacheInRAM: keepCacheInRAM)
                 // A cancelled warmup can already have published this holder. Return it
                 // leased so generation's post-load cancellation cleanup can unload it;
                 // throwing here would orphan the resident graph before that cleanup.
@@ -4706,7 +4964,8 @@ public actor ModelRuntime {
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
         alignmentRepairActivity: UUID? = nil,
         alignmentRepairSession: String? = nil,
-        mtp: VMLXServerMTPSettings? = nil
+        mtp: VMLXServerMTPSettings? = nil,
+        keepCacheInRAM: Bool? = nil
     ) async throws -> SessionHolder {
         try Task.checkCancellation()
         let parentRetention = ParentResidencyRetentionContext.current
@@ -5141,13 +5400,11 @@ public actor ModelRuntime {
             genLog.error(
                 "loadContainer: memory safety refused \(name, privacy: .public): \(issueSummary, privacy: .public)"
             )
-            throw NSError(
-                domain: "ModelRuntime",
-                code: 507,
-                userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "Memory Safety refused to load \(name). \(issueSummary) Increase the selected budget or choose Safe Auto / No Automatic Limits in Server Settings, then retry."
-                ]
+            throw MemorySafetyLoadRefusal(
+                modelName: name,
+                estimatedWorkingSetBytes: estimatedWorkingSetBytes,
+                loadBudgetBytes: admissionPlan.resolvedLoadBudgetBytes,
+                issues: blockingIssueMessages
             )
         }
 
@@ -5160,6 +5417,10 @@ public actor ModelRuntime {
         // momentarily under-count.
         inflightLoadWeights[name] = loadFootprintBytes
         defer { inflightLoadWeights.removeValue(forKey: name) }
+        let inFlightMarker = InFlightRunMarker.shared.begin(
+            .load, model: name, sessionId: ChatExecutionContext.currentSessionId,
+            footprintBytes: estimatedWorkingSetBytes ?? UInt64(max(0, loadFootprintBytes)))
+        defer { InFlightRunMarker.shared.end(inFlightMarker) }
 
         try Task.checkCancellation()
 
@@ -5353,7 +5614,10 @@ public actor ModelRuntime {
                 requiresAdmittedMLXAllocatorCeiling:
                     loadBundleFacts.isPlainDeepseekV4AffineJANG
                     || loadBundleFacts.isDeepseekV41AffineJANG,
-                modelVolumeKind: HandledGPUFailureReport.volumeKind(of: localURL)
+                modelVolumeKind: HandledGPUFailureReport.volumeKind(of: localURL),
+                speculativeLoadFacts: SpeculativeLoadFacts(
+                    loadConfiguration: mtpPlan.loadConfiguration, draftStrategy: mtpPlan.draftStrategy),
+                modelDirectory: localURL
             )
 
             // Install the cache coordinator before the coalesced load task
@@ -5365,7 +5629,7 @@ public actor ModelRuntime {
             // SSD prefix. Keeping this inside the single shared load task makes
             // "load complete" mean the configured prefix/paged/L2 policy is
             // already attached for every waiter.
-            await Self.installCacheCoordinator(on: holder)
+            await Self.installCacheCoordinator(on: holder, keepCacheInRAM: keepCacheInRAM)
             return holder
         }
 
@@ -5490,12 +5754,12 @@ public actor ModelRuntime {
         // this, the coordinator used the raw cap (nil after the seed change =
         // uncapped) while the UI/displaySummary showed the resolved value, so
         // the two diverged and the slider never reached the coordinator.
+        let resolvedPlan = ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
+            for: settings,
+            host: MemoryStatus.snapshot()
+        )
         var resolvedSettings = settings
-        resolvedSettings.cache =
-            ServerRuntimeSettingsStore.resolvedMemorySafetyPlan(
-                for: settings,
-                host: MemoryStatus.snapshot()
-            ).cache
+        resolvedSettings.cache = resolvedPlan.cache
         let diskCacheDir = Self.cacheDiskDirectoryOverride(for: resolvedSettings.cache)
         if let diskCacheDir {
             OsaurusPaths.ensureExistsSilent(diskCacheDir)
@@ -5568,6 +5832,18 @@ public actor ModelRuntime {
             )
         )
         config.defaultKVMode = effectiveDefaultKVMode
+        if config.residentEntryBytes == 0 {
+            let diskCapBytes =
+                config.enableDiskCache
+                ? DiskCacheCapPolicy.byteLimit(gigabytes: config.diskCacheMaxGB)
+                : nil
+            config.residentEntryBytes = Self.keepCacheInRAMResidentByteBudget(
+                for: resolvedSettings,
+                explicitMemoryLimitMB: settings.cache.prefix.memoryLimitMB,
+                physicalMemoryBytes: resolvedPlan.resolvedPhysicalMemoryBytes,
+                diskCapBytes: diskCapBytes
+            )
+        }
         if diskCacheDir != nil, !diskDirUsable {
             config.enableDiskCache = false
             config.diskCacheDir = nil
@@ -5837,8 +6113,10 @@ public actor ModelRuntime {
             // keep every previous record outside this cache namespace.
             "warmup=recurrent-safe-seed-v2",
             // Optional tied embedding quantization changes both input embeddings
-            // and stored attention state. The source-dtype contract also excludes
-            // entries produced before the loader stopped forcing BF16 outputs.
+            // and stored attention state. Retain the legacy host contract tag
+            // for unrelated-model cache compatibility. Runtime topology now adds
+            // the actual loaded head's materialisation, codec and output dtype;
+            // that identity isolates state affected by the ordering correction.
             tiedHeadCacheIdentity(codec: tiedHeadCodec),
         ]
 
@@ -5865,7 +6143,11 @@ public actor ModelRuntime {
         } else if ModelFamilyNames.isZayaFamily(modelName) {
             tags.append("layers=zayaCCA")
             tags.append("prefix=path-dependent-disk")
-        } else if Self.isKnownHybridModel(name: modelName) {
+        } else if Self.isKnownHybridModel(name: modelName)
+            || cacheTopology?.requiresRecurrentSSMCompanionState == true
+        {
+            // The loaded topology catches hybrids whose bundle id names no
+            // known family (fine-tunes such as Holo4 or NorthCUA on qwen3_5).
             tags.append("layers=hybrid-ssm")
         }
 
@@ -5919,11 +6201,78 @@ public actor ModelRuntime {
         }
     }
 
-    /// Installs the cache coordinator on a freshly-loaded holder.
-    private nonisolated static func installCacheCoordinator(on holder: SessionHolder) async {
+    /// Installs (or reconfigures) the cache coordinator on a loaded holder.
+    /// Per-agent `keepCacheInRAM` overrides `cache.pagedKV.enabled` without mutating the shared
+    /// Server store, keeping ordinary default loads off the paged RAM cache.
+    nonisolated static func effectiveCacheSettings(
+        inheriting base: VMLXServerRuntimeSettings,
+        keepCacheInRAM: Bool?
+    ) -> VMLXServerRuntimeSettings {
+        var resolved = base
+        if let keepCacheInRAM {
+            if keepCacheInRAM {
+                resolved.cache.prefix.enabled = true
+            }
+            resolved.cache.pagedKV.enabled = keepCacheInRAM
+        }
+        return resolved
+    }
+
+    /// Resident RAM budget for DiskCache when Keep Cache in RAM is enabled.
+    /// Paged-incompatible topologies (ERNIE 5.5, DSV4, ZAYA) use DiskCache's resident RAM tier
+    /// instead of paged blocks; paged-compatible models keep `residentByteBudget = 0` inside
+    /// `CacheCoordinator` so RAM is never double-allocated.
+    ///
+    /// Honors an explicit user `memoryLimitMB` when provided; otherwise scales from the
+    /// Memory Safety profile's `prefix.memoryPercent` (10% strict / 15% safeAuto & balanced /
+    /// 20% performance of host RAM), bounded by the SSD disk cap when disk caching is active.
+    nonisolated static func keepCacheInRAMResidentByteBudget(
+        for settings: VMLXServerRuntimeSettings,
+        explicitMemoryLimitMB: Int? = nil,
+        physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory,
+        diskCapBytes: Int? = nil
+    ) -> Int {
+        guard settings.cache.prefix.enabled, settings.cache.pagedKV.enabled else { return 0 }
+        let minimumBytes = 512 * 1_048_576
+        var budgetBytes: Int
+        if let explicitMB = explicitMemoryLimitMB, explicitMB > 0 {
+            budgetBytes = max(minimumBytes, explicitMB * 1_048_576)
+        } else if let pct = settings.cache.prefix.memoryPercent, pct.isFinite, pct > 0 {
+            let clampedPct = min(pct, 50.0)
+            let scaled = UInt64(Double(physicalMemoryBytes) * clampedPct / 100.0)
+            budgetBytes = max(minimumBytes, Int(clamping: scaled))
+        } else {
+            let fallbackMB = max(512, settings.cache.prefix.memoryLimitMB ?? 4096)
+            budgetBytes = fallbackMB * 1_048_576
+        }
+        if let diskCapBytes, diskCapBytes > 0 {
+            budgetBytes = min(budgetBytes, diskCapBytes)
+        }
+        return budgetBytes
+    }
+
+    /// Registers interactive main-chat session IDs so SSD disk-cache eviction
+    /// protects the user's active conversation(s) from displacement by subagents,
+    /// workflows, scheduled jobs, or API traffic.
+    nonisolated static func setProtectedDiskCacheChains(_ chainIds: Set<String>) {
+        CacheCoordinator.setProtectedChains(chainIds)
+    }
+
+    /// Snapshot of currently protected interactive disk-cache chain IDs.
+    nonisolated static var protectedDiskCacheChains: Set<String> {
+        CacheCoordinator.protectedChains
+    }
+
+    private nonisolated static func installCacheCoordinator(
+        on holder: SessionHolder,
+        keepCacheInRAM: Bool? = nil
+    ) async {
         let cacheTopology = await holder.container.cacheTopologySnapshot()
         holder.cacheTopology = cacheTopology
-        let settings = ServerRuntimeSettingsStore.snapshot()
+        let settings = effectiveCacheSettings(
+            inheriting: ServerRuntimeSettingsStore.snapshot(),
+            keepCacheInRAM: keepCacheInRAM
+        )
         let cacheConfig = buildCacheCoordinatorConfig(
             modelName: holder.name,
             weightsFingerprint: holder.weightsFingerprint,
@@ -5935,7 +6284,7 @@ public actor ModelRuntime {
         let topologyTags = cacheTopology.topologyTags.joined(separator: ",")
 
         genLog.info(
-            "installCacheCoordinator: enabled for \(holder.name, privacy: .public) disk=\(cacheConfig.enableDiskCache, privacy: .public) hybrid=\(cacheTopology.requiresSSMCompanionState, privacy: .public) topology=\(topologyTags, privacy: .public) kv_cap=\(cacheConfig.defaultMaxKVSize ?? -1, privacy: .public) long_prompt_mult=\(cacheConfig.longPromptMultiplier, privacy: .public) (slider-resolved from memory-safety plan)"
+            "installCacheCoordinator: enabled for \(holder.name, privacy: .public) paged_ram=\(settings.cache.pagedKV.enabled, privacy: .public) resident_mb=\(cacheConfig.residentEntryBytes / 1_048_576, privacy: .public) disk=\(cacheConfig.enableDiskCache, privacy: .public) hybrid=\(cacheTopology.requiresSSMCompanionState, privacy: .public) topology=\(topologyTags, privacy: .public) kv_cap=\(cacheConfig.defaultMaxKVSize ?? -1, privacy: .public) long_prompt_mult=\(cacheConfig.longPromptMultiplier, privacy: .public) (slider-resolved from memory-safety plan)"
         )
     }
 
@@ -6136,7 +6485,12 @@ public actor ModelRuntime {
             phase: modelCache[modelName] == nil ? .loading : .queued
         )
 
-        genLog.info("generateEventStream: start model=\(modelName, privacy: .public)")
+        // A generation inside a conversation loop keeps its model resident until the loop exits (tool waits,
+        // permission prompts, the next step), not only until this generation ends.
+        let conversationHold = registerConversationGeneration(modelName: modelName)
+        genLog.info(
+            "generateEventStream: start model=\(modelName, privacy: .public) conversationHold=\(conversationHold.map { String($0.id.uuidString.prefix(8)) } ?? "none", privacy: .public)"
+        )
         await markModelActiveForResidency(modelName)
         // Ownership belongs only to the handoff that cold-published this
         // generation. If another surface later reuses it, that surface has
@@ -6178,7 +6532,7 @@ public actor ModelRuntime {
         } ?? true
         let shouldReportModelLoad = needsPreparation && !parameters.suppressProgressUI
         if shouldReportModelLoad {
-            InferenceProgressManager.shared.modelLoadWillStartAsync()
+            InferenceProgressManager.shared.modelLoadWillStartAsync(sessionID: parameters.sessionId)
         }
         // Warm-up requests stay out of the global progress HUD but publish
         // their load phase to the per-model side channel for the chip tooltip.
@@ -6196,6 +6550,7 @@ public actor ModelRuntime {
                     ? activityID : nil,
                 alignmentRepairSession: parameters.sessionId,
                 mtp: cfg.mtp,
+                keepCacheInRAM: parameters.keepCacheInRAM,
                 pinForGeneration: true
             )
             // Settings may change without reloading weights (Auto ↔ manual
@@ -6210,7 +6565,7 @@ public actor ModelRuntime {
         } catch {
             await ModelResidencyManager.shared.cancel(modelName: modelName)
             if shouldReportModelLoad {
-                InferenceProgressManager.shared.modelLoadDidFinishAsync()
+                InferenceProgressManager.shared.modelLoadDidFinishAsync(sessionID: parameters.sessionId)
             }
             if parameters.suppressProgressUI {
                 WarmupProgressHub.shared.finish(model: modelName)
@@ -6220,7 +6575,7 @@ public actor ModelRuntime {
             throw error
         }
         if shouldReportModelLoad {
-            InferenceProgressManager.shared.modelLoadDidFinishAsync()
+            InferenceProgressManager.shared.modelLoadDidFinishAsync(sessionID: parameters.sessionId)
         }
         trace?.mark("load_container_done")
 
@@ -6321,6 +6676,7 @@ public actor ModelRuntime {
             events: prepared.stream,
             modelName: modelName,
             promptTokenCount: prepared.promptTokens.count,
+            reasoningBudget: prepared.reasoningBudget,
             trace: trace,
             suppressProgressUI: parameters.suppressProgressUI,
             // Background housekeeping (follow-up suggestions, titles) must not
@@ -6436,7 +6792,7 @@ public actor ModelRuntime {
         // call, so iterating to natural EOS captures all of them).
         for try await ev in events {
             switch ev {
-            case .inputTokenCount, .cachedInputTokenCount:
+            case .inputTokenCount, .cachedInputTokenCount, .reasoningBudget:
                 break
             case .tokens(let s):
                 accumulated += s
@@ -6708,7 +7064,7 @@ public actor ModelRuntime {
                         }
                     case .completionInfo:
                         continue
-                    case .cachedInputTokenCount:
+                    case .cachedInputTokenCount, .reasoningBudget:
                         continue
                     }
                 }
@@ -6869,6 +7225,7 @@ public actor ModelRuntime {
         topP: Float,
         topK: Int = 0,
         minP: Float = 0,
+        suppressTokens: [Int] = [],
         repetitionPenalty: Float?,
         presencePenalty: Float? = nil,
         frequencyPenalty: Float? = nil,
@@ -6901,7 +7258,8 @@ public actor ModelRuntime {
             minP: minP,
             repetitionPenalty: resolvedRepetitionPenalty,
             repetitionContextSize: resolvedRepetitionContextSize,
-            extraStopStrings: stopSequences
+            extraStopStrings: stopSequences,
+            suppressTokens: suppressTokens
         )
         // OpenAI additive penalties: vmlx implements both natively
         // (PresencePenaltyContext / FrequencyPenaltyContext). 0 is the

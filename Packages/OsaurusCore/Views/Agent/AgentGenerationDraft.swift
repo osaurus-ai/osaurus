@@ -65,6 +65,7 @@ struct AgentGenerationDraft: Equatable {
     var thinking = "inherit"
     var reasoningEffort = ""
     var speculation = "inherit"
+    var keepCacheInRAM = "inherit"
 
     init(temperature: Float? = nil, maxTokens: Int? = nil, settings: AgentGenerationSettings? = nil) {
         self.temperature = .init(temperature.map { String($0) })
@@ -79,6 +80,7 @@ struct AgentGenerationDraft: Equatable {
         thinking = settings?.enableThinking.map { $0 ? "on" : "off" } ?? "inherit"
         reasoningEffort = settings?.reasoningEffort ?? ""
         speculation = settings?.speculativeDecoding.map { $0 ? "on" : "off" } ?? "inherit"
+        keepCacheInRAM = settings?.keepCacheInRAM.map { $0 ? "on" : "off" } ?? "inherit"
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         stop = .init(settings?.stop.flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) })
@@ -89,10 +91,28 @@ struct AgentGenerationDraft: Equatable {
         )
     }
 
+    /// Refresh untouched fields when another surface saves the agent. Keep
+    /// local text, pending chips and reasoning edits until the user saves them.
+    mutating func mergeSavedChanges(from previous: Self, to latest: Self) {
+        for field in AgentGenerationField.allCases {
+            if field == .stop, pendingStopSequence != previous.pendingStopSequence { continue }
+            let path = field.path
+            if self[keyPath: path] == previous[keyPath: path] {
+                self[keyPath: path] = latest[keyPath: path]
+            }
+        }
+        if thinking == previous.thinking, reasoningEffort == previous.reasoningEffort {
+            thinking = latest.thinking
+            reasoningEffort = latest.reasoningEffort
+        }
+        if speculation == previous.speculation { speculation = latest.speculation }
+        if keepCacheInRAM == previous.keepCacheInRAM { keepCacheInRAM = latest.keepCacheInRAM }
+    }
+
     var overrideCount: Int {
         AgentGenerationField.allCases.filter { self[keyPath: $0.path].isCustom }.count
             + (thinking == "inherit" ? 0 : 1) + (reasoningEffort.isEmpty ? 0 : 1)
-            + (speculation == "inherit" ? 0 : 1)
+            + (speculation == "inherit" ? 0 : 1) + (keepCacheInRAM == "inherit" ? 0 : 1)
     }
 
     func stopSequencesIncludingPending() throws -> [String] {
@@ -149,7 +169,8 @@ struct AgentGenerationDraft: Equatable {
             enableThinking: thinking == "inherit" ? nil : thinking == "on",
             reasoningEffort: reasoningEffort.isEmpty ? nil : reasoningEffort,
             templateKwargs: kwargs,
-            speculativeDecoding: speculation == "inherit" ? nil : speculation == "on"
+            speculativeDecoding: speculation == "inherit" ? nil : speculation == "on",
+            keepCacheInRAM: keepCacheInRAM == "inherit" ? nil : keepCacheInRAM == "on"
         )
         try settings.validate()
         return Values(temperature: temperature, maxTokens: maxTokens, settings: settings.isEmpty ? nil : settings)

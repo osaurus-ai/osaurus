@@ -9,11 +9,13 @@ import AppKit
 import SwiftUI
 
 struct RemoteProvidersView: View {
+    @ObservedObject private var badgeStore = ManagementBadgeStore.shared
     @ObservedObject private var manager = RemoteProviderManager.shared
     @ObservedObject private var themeManager = ThemeManager.shared
+    @ObservedObject private var pickerCache = ModelPickerItemCache.shared
 
     /// Use computed property to always get the current theme from ThemeManager
-    private var theme: ThemeProtocol { themeManager.currentTheme }
+    private var theme: any ThemeProtocol { themeManager.currentTheme }
 
     @State private var addSheetConfig: AddSheetConfig?
     @State private var editingProvider: RemoteProvider?
@@ -24,9 +26,13 @@ struct RemoteProvidersView: View {
     @State private var credentialPresence: [UUID: RemoteProviderCredentialPresence] = [:]
     @State private var reconnectingAll = false
     @State private var reconnectingProviderIds: Set<UUID> = []
-    /// Mirrors the sidebar's Developer Tools switch; gates the connectivity
-    /// summary card.
+    @State private var showDiagnostics = false
+    /// Mirrors the sidebar's Developer Tools switch; gates connection
+    /// diagnostics so the everyday page is just the providers.
     @State private var showDeveloperDetail = SidebarSectionExpansion.isDeveloperToolsOn
+
+    /// The connectivity filter only earns its header slot on a long list.
+    private static let filterThreshold = 4
 
     private struct AddSheetConfig: Identifiable {
         let id = UUID()
@@ -37,41 +43,36 @@ struct RemoteProvidersView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Header
+        VStack(spacing: theme.space.s0) {
             headerView
-                .managerHeaderEntrance(hasAppeared: hasAppeared)
+                .settingsHeaderEntrance(hasAppeared: hasAppeared)
 
-            // Content
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                SettingsPageContent {
                     if userConfiguredProviders.isEmpty {
                         emptyStateView
                     } else {
-                        // The connectivity summary card is developer-grade
-                        // detail; it rides the Developer Tools switch so the
-                        // everyday page is just the provider list.
+                        providersSection
+                        addMoreSection
                         if showDeveloperDetail {
-                            connectivityCenterView
+                            diagnosticsDisclosure
                         }
-                        providerListView
                     }
                 }
-                .padding(24)
             }
             .opacity(hasAppeared ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.primaryBackground)
-        .environment(\.theme, themeManager.currentTheme)
+        .background(theme.surface.canvas)
+        .environment(\.theme, theme)
         .onAppear {
-            withAnimation(.easeOut(duration: 0.25).delay(0.05)) {
+            withAnimation(theme.motion.standard.delay(0.05)) {
                 hasAppeared = true
             }
             refreshCredentialPresence()
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarSectionExpansion.changed)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(theme.motion.quick) {
                 showDeveloperDetail = SidebarSectionExpansion.isDeveloperToolsOn
             }
         }
@@ -98,66 +99,48 @@ struct RemoteProvidersView: View {
 
     // MARK: - Header
 
-    @ViewBuilder
     private var headerView: some View {
-        // The connectivity states (All / Attention / Connected / Disabled)
-        // are a status filter, not content categories, so they live behind a
-        // funnel filter button in the header actions rather than a tab bar.
-        ManagerHeaderWithActions(
-            title: L("Providers"),
-            subtitle: subtitleText
-        ) {
-            headerActions
-        }
-    }
-
-    @ViewBuilder
-    private var headerActions: some View {
-        if !userConfiguredProviders.isEmpty {
-            ConnectivityFilterButton(
-                selection: $providerFilter,
-                count: { connectivitySnapshot.filtered(by: $0, issueKind: nil).count }
-            )
-        }
-        if userConfiguredProviders.count > 1 {
-            HeaderIconButton("list.bullet.indent", help: "Reorder providers") {
-                showReorderSheet = true
+        SettingsPageHeader(
+            title: "Providers",
+            subtitle: subtitleText,
+            count: badgeStore.headerCount(for: .providers),
+            utilities: {
+                if userConfiguredProviders.count >= Self.filterThreshold {
+                    ConnectivityFilterButton(
+                        selection: $providerFilter,
+                        count: { connectivitySnapshot.filtered(by: $0, issueKind: nil).count }
+                    )
+                }
+                if userConfiguredProviders.count > 1 {
+                    SettingsIconButton("list.bullet.indent", help: "Reorder providers") {
+                        showReorderSheet = true
+                    }
+                }
+            },
+            primary: {
+                SettingsButton(.primary, "Add Provider", icon: "plus") {
+                    addSheetConfig = AddSheetConfig(preset: nil)
+                }
             }
-        }
-        HeaderPrimaryButton("Add Provider", icon: "plus") {
-            addSheetConfig = AddSheetConfig(preset: nil)
-        }
+        )
     }
 
     private var subtitleText: String {
         let userProviders = userConfiguredProviders
-        let userProviderIds = Set(userProviders.map(\.id))
-        let connectedCount = manager.providerStates
-            .filter { userProviderIds.contains($0.key) }
-            .values
-            .filter { $0.isConnected }.count
-        let totalCount = userProviders.count
-
-        if totalCount == 0 {
-            return L("Connect to remote API providers")
-        } else if connectedCount == 0 {
-            return L("\(totalCount) provider\(totalCount == 1 ? "" : "s") configured")
-        } else {
-            // Count only the providers this list shows, so paired agents with
-            // no shared models (and the managed router) don't inflate the total.
-            let modelCount = manager.providerStates
-                .filter { userProviderIds.contains($0.key) }
-                .values
-                .reduce(0) { $0 + $1.modelCount }
-            return L("\(connectedCount) connected • \(modelCount) model\(modelCount == 1 ? "" : "s") available")
+        guard !userProviders.isEmpty else {
+            return L("Use cloud models from OpenAI, Anthropic, Google and more alongside your local ones.")
         }
+        let userProviderIds = Set(userProviders.map(\.id))
+        let connected = manager.providerStates.filter { userProviderIds.contains($0.key) && $0.value.isConnected }
+        guard !connected.isEmpty else {
+            return userProviders.count == 1 ? L("1 provider, not connected") : L("\(userProviders.count) providers, none connected")
+        }
+        let modelCount = connected.values.reduce(0) { $0 + $1.modelCount }
+        let models = modelCount == 1 ? L("1 model ready to use") : L("\(modelCount) models ready to use")
+        return L("\(connected.count) connected · \(models)")
     }
 
-    // MARK: - Empty State
-
-    private func presentAddSheet(for preset: ProviderPreset) {
-        addSheetConfig = AddSheetConfig(preset: preset)
-    }
+    // MARK: - Data
 
     /// Everything the user manages here: no managed router, and no paired
     /// Osaurus agents whose owner has not shared their models for inference
@@ -165,9 +148,7 @@ struct RemoteProvidersView: View {
     /// reachable for chat/delegation from the Workspaces tab, the Agents tab,
     /// and the chat sidebar.
     private var userConfiguredProviders: [RemoteProvider] {
-        manager.configuration.providers.filter {
-            $0.providerType != .osaurusRouter && manager.exposesModelsForInference($0)
-        }
+        manager.userFacingProviders
     }
 
     private var connectivitySnapshot: ProviderConnectivitySnapshot {
@@ -200,95 +181,87 @@ struct RemoteProvidersView: View {
         }
     }
 
+    /// One-click sign-ins the user hasn't connected yet.
+    private var unaddedSignIns: [ProviderCatalogEntry] {
+        let added = Set(userConfiguredProviders.compactMap { ProviderPreset.matching(provider: $0)?.id })
+        return ProviderCatalog.topLevel.filter { !added.contains($0.preset.id) }
+    }
+
+    // MARK: - Empty State
+
+    private func presentAddSheet(for preset: ProviderPreset) {
+        addSheetConfig = AddSheetConfig(preset: preset)
+    }
+
     private func presentAPIKeyPicker() {
         addSheetConfig = AddSheetConfig(preset: nil, startAtAPIKeyPicker: true)
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 24) {
-            Spacer().frame(height: 20)
-
-            ZStack {
-                Circle()
-                    .fill(theme.accentColor.opacity(0.1))
-                    .frame(width: 72, height: 72)
-
-                Image(systemName: "cloud.fill")
-                    .font(.system(size: 32))
-                    .foregroundColor(theme.accentColor)
-            }
-
-            VStack(spacing: 8) {
-                Text("No Remote Providers", bundle: .module)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(theme.primaryText)
-
-                Text("Connect a provider to access remote models.", bundle: .module)
-                    .font(.system(size: 14))
-                    .foregroundColor(theme.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
-
-            // Quick-add: OAuth providers first-class, everything else behind
-            // a single "Use an API key" entry (mirrors the add-sheet picker).
-            VStack(spacing: 10) {
-                ForEach(ProviderCatalog.topLevel) { entry in
-                    ProviderRowCard(entry: entry) {
-                        presentAddSheet(for: entry.preset)
-                    }
-                }
-
-                ProviderRowCard(
-                    icon: "key.fill",
-                    title: "Use an API key",
-                    subtitle: "Anthropic, Google, Ollama, custom, and more"
-                ) {
-                    presentAPIKeyPicker()
-                }
-            }
-            .padding(.horizontal, 20)
-
-            HStack(spacing: 4) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 10))
-                Text("Your API keys are stored securely in Keychain.", bundle: .module)
-                    .font(.system(size: 12))
-            }
-            .foregroundColor(theme.tertiaryText)
-
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, minHeight: 400)
+        SettingsEmptyState(
+            icon: "cloud.fill",
+            title: "Add Your First Provider",
+            subtitle: "Sign in with a subscription you already have, or paste an API key. Its models show up in chat right away.",
+            content: AnyView(quickAddProviders(ProviderCatalog.topLevel)),
+            compact: true,
+            footnote: L("Sign-ins and API keys are kept in your Mac's Keychain.")
+        )
+        .frame(minHeight: 400)
     }
 
-    // MARK: - Provider List
-
-    private var connectivityCenterView: some View {
-        ProviderConnectivityCenterPanel(
-            snapshot: connectivitySnapshot,
-            statusFilter: providerFilter,
-            selectedIssueKind: activeIssueKind,
-            isReconnecting: reconnectingAll,
-            onReconnectAll: reconnectAllProviders,
-            onCopyReport: copyConnectivityReport,
-            onSelectIssueKind: { selectedIssueKind = $0 }
-        )
+    /// Quick-add: OAuth providers first-class, everything else behind a
+    /// single "Use an API key" entry (mirrors the add-sheet picker).
+    private func quickAddProviders(_ signIns: [ProviderCatalogEntry]) -> some View {
+        SettingsGroup {
+            quickAddRows(signIns)
+        }
+        .frame(maxWidth: 540)
     }
 
     @ViewBuilder
-    private var providerListView: some View {
-        if visibleProviderReports.isEmpty {
-            // Providers exist, but none match the active connectivity filter
-            // (e.g. "Attention" with nothing flagged). Show a placeholder
-            // rather than a blank gap below the filter.
-            filteredEmptyState
-        } else {
-            VStack(spacing: 12) {
+    private func quickAddRows(_ signIns: [ProviderCatalogEntry]) -> some View {
+        ForEach(signIns) { entry in
+            ProviderRowCard(entry: entry) {
+                presentAddSheet(for: entry.preset)
+            }
+        }
+        ProviderRowCard(
+            icon: "key.fill",
+            title: "Use an API Key",
+            subtitle: "Anthropic, Google, Ollama, custom, and more"
+        ) {
+            presentAPIKeyPicker()
+        }
+    }
+
+    // MARK: - Providers
+
+    private var providersSection: some View {
+        SettingsSection(
+            title: "Your Providers",
+            caption: providerFilter == .all ? nil : providerFilter.displayName,
+            layout: .plain
+        ) {
+            if visibleProviderReports.isEmpty {
+                // Providers exist, but none match the active connectivity filter.
+                SettingsGroup {
+                    SettingsEmptyState(
+                        inline: "line.3.horizontal.decrease.circle",
+                        title: "No providers match this filter",
+                        action: SettingsEmptyState.Action(title: L("Show All"), icon: "") {
+                            providerFilter = .all
+                            selectedIssueKind = nil
+                        }
+                    )
+                }
+            } else {
                 ForEach(visibleProviderReports) { report in
                     ProviderCardView(
                         report: report,
                         state: report.state,
+                        models: modelSummaries(for: report.provider, state: report.state),
                         isReconnecting: reconnectingProviderIds.contains(report.id),
+                        showsDeveloperDetail: showDeveloperDetail,
                         onReconnect: { reconnectProvider(report.provider) },
                         onCopyDiagnostics: { copyDiagnostics(report.diagnostics) },
                         onEdit: { editingProvider = report.provider },
@@ -302,21 +275,136 @@ struct RemoteProvidersView: View {
         }
     }
 
-    private var filteredEmptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 26))
-                .foregroundColor(theme.tertiaryText)
-            Text("Nothing to show here", bundle: .module)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(theme.secondaryText)
-            Text("No providers match this filter.", bundle: .module)
-                .font(.system(size: 12))
-                .foregroundColor(theme.tertiaryText)
+    /// The provider's chat models as the model picker knows them (catalog
+    /// names, image input, reasoning, context window), or its bare ids before
+    /// the picker cache has them.
+    private func modelSummaries(for provider: RemoteProvider, state: RemoteProviderState?) -> [ProviderModelSummary] {
+        let items = pickerCache.items.filter { item in
+            guard item.mediaModel == nil, case .remote(_, let providerId) = item.source else { return false }
+            return providerId == provider.id
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        if !items.isEmpty {
+            return items.map {
+                ProviderModelSummary(
+                    id: $0.id,
+                    name: ProviderModelSummary.friendlyName($0.displayName),
+                    seesImages: $0.isVLM,
+                    reasons: $0.reasoningCapabilities != nil,
+                    contextLength: $0.contextLength
+                )
+            }
+        }
+        return (state?.discoveredModels ?? []).map {
+            ProviderModelSummary(
+                id: $0,
+                name: ProviderModelSummary.friendlyName($0),
+                seesImages: false,
+                reasons: false,
+                contextLength: nil
+            )
+        }
     }
+
+    private var addMoreSection: some View {
+        SettingsSection(
+            title: "Add More",
+            subtitle: "Bring in another subscription or API key. Every provider's models appear together in the model picker."
+        ) {
+            quickAddRows(unaddedSignIns)
+        }
+    }
+
+    // MARK: - Diagnostics (Developer Tools)
+
+    private var diagnosticsDisclosure: some View {
+        let snapshot = connectivitySnapshot
+        return SettingsAdvancedDisclosure(
+            title: "Connection Diagnostics",
+            summary: diagnosticsSummary(snapshot),
+            isExpanded: $showDiagnostics
+        ) {
+            SettingsRow(
+                title: "Status",
+                description: L("\(snapshot.connectedCount) of \(snapshot.totalCount) connected · \(snapshot.modelCount) models · \(snapshot.manualModelProviderCount) with manual models"),
+                verbatimDescription: true
+            ) {
+                StatusChip(severityLabel(snapshot), tone: severityTone(snapshot), showsDot: true)
+            }
+            if showsIssueFilters(snapshot) {
+                FilterChipScroller(spacing: theme.settingsControlGap) {
+                    FilterChip(
+                        L("All Issues"),
+                        count: snapshot.issueReportCount(for: providerFilter),
+                        isSelected: activeIssueKind == nil
+                    ) {
+                        selectedIssueKind = nil
+                    }
+                    ForEach(snapshot.sortedIssueKinds(for: providerFilter)) { kind in
+                        FilterChip(
+                            kind.displayName,
+                            count: snapshot.issueKindCounts(for: providerFilter)[kind, default: 0],
+                            isSelected: activeIssueKind == kind
+                        ) {
+                            selectedIssueKind = kind
+                        }
+                    }
+                }
+            }
+            SettingsRow(
+                title: "Reconnect All",
+                description: "Retry every provider that's turned on."
+            ) {
+                SettingsButton(
+                    .secondary,
+                    "Reconnect All",
+                    icon: "arrow.clockwise",
+                    isLoading: reconnectingAll,
+                    size: .compact,
+                    action: reconnectAllProviders
+                )
+                .disabled(reconnectingAll || snapshot.enabledCount == 0)
+            }
+            SettingsRow(
+                title: "Diagnostics Report",
+                description: "Copy a report of every provider's connection checks to share when asking for help."
+            ) {
+                SettingsButton(.secondary, "Copy Report", icon: "doc.on.doc", size: .compact, action: copyConnectivityReport)
+            }
+        }
+    }
+
+    private func diagnosticsSummary(_ snapshot: ProviderConnectivitySnapshot) -> String {
+        snapshot.attentionCount == 0
+            ? severityLabel(snapshot)
+            : (snapshot.attentionCount == 1 ? L("1 needs attention") : L("\(snapshot.attentionCount) need attention"))
+    }
+
+    private func severityLabel(_ snapshot: ProviderConnectivitySnapshot) -> String {
+        switch snapshot.highestSeverity {
+        case .ok, .info: return L("Healthy")
+        case .warning: return L("Needs attention")
+        case .blocked: return L("Blocked")
+        }
+    }
+
+    private func severityTone(_ snapshot: ProviderConnectivitySnapshot) -> StatusChip.Tone {
+        switch snapshot.highestSeverity {
+        case .ok, .info: return .success
+        case .warning: return .warning
+        case .blocked: return .error
+        }
+    }
+
+    private func showsIssueFilters(_ snapshot: ProviderConnectivitySnapshot) -> Bool {
+        switch providerFilter {
+        case .all, .attention:
+            return !snapshot.issueKindCounts(for: providerFilter).isEmpty
+        case .connected, .disabled:
+            return false
+        }
+    }
+
+    // MARK: - Actions
 
     private func refreshCredentialPresence() {
         let providers = userConfiguredProviders
@@ -399,260 +487,79 @@ struct RemoteProvidersView: View {
     }
 }
 
-// MARK: - Provider Connectivity Center Panel
+// MARK: - Provider Model Summary
 
-private struct ProviderConnectivityCenterPanel: View {
-    @Environment(\.theme) private var theme
+/// What a provider's model offers, in the terms the card shows.
+struct ProviderModelSummary: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let seesImages: Bool
+    let reasons: Bool
+    let contextLength: Int?
 
-    let snapshot: ProviderConnectivitySnapshot
-    let statusFilter: ProviderConnectivityFilter
-    let selectedIssueKind: ProviderConnectivityIssueKind?
-    let isReconnecting: Bool
-    let onReconnectAll: () -> Void
-    let onCopyReport: () -> Void
-    let onSelectIssueKind: (ProviderConnectivityIssueKind?) -> Void
+    /// Roughly how many pages of text fit in the context window
+    /// (~0.75 words per token, ~500 words per page), rounded to read as an
+    /// estimate.
+    static func pages(forTokens tokens: Int) -> Int {
+        let raw = Double(tokens) * 0.75 / 500
+        let step: Double = raw < 100 ? 10 : (raw < 1000 ? 50 : 100)
+        return max(Int(step), Int((raw / step).rounded() * step))
+    }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
-                HStack(spacing: 10) {
-                    Image(systemName: iconName)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(statusColor)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(statusColor.opacity(0.12)))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Provider Connectivity", bundle: .module)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-                        Text(summaryText)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
-                    }
-                }
-
-                Spacer()
-
-                Button(action: onReconnectAll) {
-                    if isReconnecting {
-                        ProgressView()
-                            .scaleEffect(0.55)
-                            .frame(width: 28, height: 28)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .semibold))
-                            .frame(width: 28, height: 28)
-                    }
-                }
-                .buttonStyle(PlainButtonStyle())
-                .foregroundColor(theme.secondaryText)
-                .background(Circle().fill(theme.tertiaryBackground))
-                .disabled(isReconnecting || snapshot.enabledCount == 0)
-                .localizedHelp("Reconnect all")
-
-                Button(action: onCopyReport) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .foregroundColor(theme.secondaryText)
-                .background(Circle().fill(theme.tertiaryBackground))
-                .localizedHelp("Copy diagnostics")
+    /// A catalog name stays as is; a bare id ("grok-4-fast", "gpt-5.1-codex")
+    /// reads as words ("Grok 4 Fast", "GPT-5.1 Codex"). Trailing date
+    /// snapshots are dropped.
+    static func friendlyName(_ raw: String) -> String {
+        let bare = raw.split(separator: "/").last.map(String.init) ?? raw
+        guard !bare.contains(" "), bare == bare.lowercased() else { return bare }
+        var words = bare.split(separator: "-").map(String.init)
+        if let last = words.last, last.count >= 6, last.allSatisfy(\.isNumber), words.count > 1 {
+            words.removeLast()
+        }
+        var result: [String] = []
+        var index = 0
+        while index < words.count {
+            let word = words[index]
+            if word == "gpt", index + 1 < words.count {
+                result.append("GPT-" + words[index + 1])
+                index += 2
+                continue
             }
-
-            HStack(spacing: 8) {
-                ProviderConnectivityMetricPill(
-                    title: L("Connected"),
-                    value: "\(snapshot.connectedCount)",
-                    color: theme.successColor
-                )
-                ProviderConnectivityMetricPill(
-                    title: L("Attention"),
-                    value: "\(snapshot.attentionCount)",
-                    color: theme.warningColor
-                )
-                ProviderConnectivityMetricPill(
-                    title: L("Models"),
-                    value: "\(snapshot.modelCount)",
-                    color: theme.accentColor
-                )
-                ProviderConnectivityMetricPill(
-                    title: L("Manual models"),
-                    value: "\(snapshot.manualModelProviderCount)",
-                    color: theme.infoColor
-                )
+            if word.first?.isNumber == true || (word.count <= 3 && word.contains(where: \.isNumber)) {
+                result.append(word)
+            } else {
+                result.append(word.prefix(1).uppercased() + word.dropFirst())
             }
-
-            if showsIssueFilters {
-                Divider()
-                    .background(theme.primaryBorder)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ProviderConnectivityIssueChip(
-                            title: L("All"),
-                            count: snapshot.issueReportCount(for: statusFilter),
-                            color: theme.warningColor,
-                            isSelected: selectedIssueKind == nil
-                        ) {
-                            onSelectIssueKind(nil)
-                        }
-
-                        ForEach(snapshot.sortedIssueKinds(for: statusFilter)) { kind in
-                            ProviderConnectivityIssueChip(
-                                title: kind.displayName,
-                                count: snapshot.issueKindCounts(for: statusFilter)[kind, default: 0],
-                                color: issueColor(kind),
-                                isSelected: selectedIssueKind == kind
-                            ) {
-                                onSelectIssueKind(kind)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 1)
-                }
-            }
+            index += 1
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(theme.secondaryBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(statusColor.opacity(0.35), lineWidth: 1)
-                )
-        )
+        return result.isEmpty ? bare : result.joined(separator: " ")
     }
 
-    private var statusColor: Color {
-        switch snapshot.highestSeverity {
-        case .ok:
-            return theme.successColor
-        case .info:
-            return theme.infoColor
-        case .warning:
-            return theme.warningColor
-        case .blocked:
-            return theme.errorColor
+    var helpText: String {
+        var lines = [id]
+        if seesImages { lines.append(L("Can look at images")) }
+        if reasons { lines.append(L("Can think step by step")) }
+        if let contextLength, contextLength > 0 {
+            lines.append(L("Reads about \(Self.pages(forTokens: contextLength).formatted()) pages at once"))
         }
-    }
-
-    private var iconName: String {
-        switch snapshot.highestSeverity {
-        case .ok:
-            return "checkmark.seal.fill"
-        case .info:
-            return "network"
-        case .warning:
-            return "exclamationmark.triangle.fill"
-        case .blocked:
-            return "xmark.octagon.fill"
-        }
-    }
-
-    private var summaryText: String {
-        let modelLabel = snapshot.modelCount == 1 ? L("1 model") : L("\(snapshot.modelCount) models")
-        return L(
-            "\(snapshot.connectedCount)/\(snapshot.totalCount) connected - \(snapshot.attentionCount) attention - \(modelLabel)"
-        )
-    }
-
-    private var showsIssueFilters: Bool {
-        switch statusFilter {
-        case .all, .attention:
-            return !snapshot.issueKindCounts(for: statusFilter).isEmpty
-        case .connected, .disabled:
-            return false
-        }
-    }
-
-    private func issueColor(_ kind: ProviderConnectivityIssueKind) -> Color {
-        if kind == .authentication || kind == .oauthContext {
-            return theme.errorColor
-        }
-        if kind == .connection || kind == .requestEvidence || kind == .proxy || kind == .repro {
-            return theme.warningColor
-        }
-        if kind == .models {
-            return theme.accentColor
-        }
-        if kind == .format || kind == .transport {
-            return theme.infoColor
-        }
-        return Color.orange
-    }
-}
-
-private struct ProviderConnectivityMetricPill: View {
-    @Environment(\.theme) private var theme
-
-    let title: String
-    let value: String
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(value)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundColor(color)
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(theme.secondaryText)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(color.opacity(0.1)))
-    }
-}
-
-private struct ProviderConnectivityIssueChip: View {
-    @Environment(\.theme) private var theme
-
-    let title: String
-    let count: Int
-    let color: Color
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(isSelected ? color : theme.secondaryText)
-                    .lineLimit(1)
-
-                Text("\(count)")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundColor(color)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(color.opacity(0.12)))
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                Capsule()
-                    .fill(isSelected ? color.opacity(0.12) : theme.tertiaryBackground)
-                    .overlay(
-                        Capsule()
-                            .stroke(isSelected ? color.opacity(0.45) : theme.primaryBorder, lineWidth: 1)
-                    )
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
+        return lines.joined(separator: "\n")
     }
 }
 
 // MARK: - Provider Card View
 
+/// One provider as a card: who it is and how it signs in, what it offers
+/// right now (connection time, model count, what the models can do), the
+/// models themselves, and a plain-language fix when it needs one. Raw
+/// diagnostics ride the Developer Tools switch.
 private struct ProviderCardView: View {
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    private var theme: any ThemeProtocol { inheritedTheme }
     let report: ProviderConnectivityProviderReport
     let state: RemoteProviderState?
+    var models: [ProviderModelSummary] = []
     let isReconnecting: Bool
+    var showsDeveloperDetail: Bool = false
     let onReconnect: () -> Void
     let onCopyDiagnostics: () -> Void
     let onEdit: () -> Void
@@ -660,311 +567,286 @@ private struct ProviderCardView: View {
     let onToggleEnabled: (Bool) -> Void
 
     @State private var showDeleteConfirm = false
-    @State private var isHovered = false
+    @State private var showsAllModels = false
+
+    private static let modelPreviewLimit = 8
 
     private var provider: RemoteProvider { report.provider }
     private var isConnected: Bool { state?.isConnected ?? false }
-    private var isConnecting: Bool { state?.isConnecting ?? false }
+    private var isBusy: Bool { isReconnecting || (state?.isConnecting ?? false) }
+    private var matchedPreset: ProviderPreset? { ProviderPreset.matching(provider: provider) }
+    private var isLive: Bool { provider.enabled && isConnected }
 
-    /// Match to a known preset for icon/color
-    private var matchedPreset: ProviderPreset? {
-        ProviderPreset.matching(provider: provider)
-    }
-
-    private var statusColor: Color {
-        if !provider.enabled {
-            return theme.tertiaryText
-        } else if isConnected {
-            return theme.successColor
-        } else if isConnecting {
-            return theme.accentColor
-        } else if state?.lastError != nil {
-            return theme.errorColor
-        } else {
-            return theme.secondaryText
-        }
+    private var needsFix: Bool {
+        provider.enabled && !isConnected && !isBusy
+            && (state?.requiresAuth == true || state?.lastError != nil || report.isAttentionWorthy)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Main content
-            HStack(spacing: 16) {
-                // Icon
-                ZStack {
-                    iconBackground
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    if let preset = matchedPreset {
-                        ProviderIcon(preset: preset, size: 22, color: iconForeground)
-                    } else {
-                        Image(systemName: "cloud.fill")
-                            .font(.system(size: 22))
-                            .foregroundColor(iconForeground)
-                    }
-                }
-                .frame(width: 52, height: 52)
-
-                // Info
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(provider.name)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(theme.primaryText)
-
-                        statusBadge
-
-                        if let primaryIssueKind = report.primaryIssueKind,
-                            provider.enabled,
-                            report.hasAttention {
-                            issueBadge(primaryIssueKind)
-                        }
-
-                        if provider.providerType == .osaurus {
-                            // Osaurus peers talk through the Secure Channel —
-                            // agent traffic is end-to-end encrypted or refused.
-                            HStack(spacing: 3) {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 8, weight: .semibold))
-                                Text("E2E", bundle: .module)
-                                    .font(.system(size: 10, weight: .semibold))
-                            }
-                            .foregroundColor(theme.successColor)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(theme.successColor.opacity(0.12)))
-                            .help(
-                                L(
-                                    "Agent traffic is protected by the Osaurus Secure Channel: forward-secret, mutually authenticated end-to-end encryption."
-                                )
-                            )
-                        }
-                    }
-
-                    Text(provider.displayEndpoint)
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundColor(theme.tertiaryText)
-
-                    if isConnected, let modelCount = state?.modelCount, modelCount > 0 {
-                        Text("\(modelCount) model\(modelCount == 1 ? "" : "s") available", bundle: .module)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
-                    } else if report.hasAttention {
-                        Text(report.summary)
-                            .font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-
-                Spacer()
-
-                // Actions
-                HStack(spacing: 12) {
-                    Button(action: onReconnect) {
-                        if isReconnecting || isConnecting {
-                            ProgressView()
-                                .scaleEffect(0.55)
-                                .frame(width: 32, height: 32)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 14))
-                                .foregroundColor(theme.secondaryText)
-                                .frame(width: 32, height: 32)
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(theme.tertiaryBackground)
-                    )
-                    .disabled(!provider.enabled || isReconnecting || isConnecting)
-                    .localizedHelp("Reconnect")
-
-                    Button(action: onCopyDiagnostics) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 14))
-                            .foregroundColor(theme.secondaryText)
-                            .frame(width: 32, height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(theme.tertiaryBackground)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .localizedHelp("Copy diagnostics")
-
-                    Button(action: onEdit) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 14))
-                            .foregroundColor(theme.secondaryText)
-                            .frame(width: 32, height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(theme.tertiaryBackground)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-
-                    Button(
-                        action: { showDeleteConfirm = true },
-                        label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 14))
-                                .foregroundColor(theme.errorColor.opacity(0.8))
-                                .frame(width: 32, height: 32)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(theme.errorColor.opacity(0.1))
-                                )
-                        }
-                    )
-                    .buttonStyle(PlainButtonStyle())
-
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { provider.enabled },
-                            set: { onToggleEnabled($0) }
-                        )
-                    )
-                    .toggleStyle(SwitchToggleStyle(tint: theme.accentColor))
-                    .labelsHidden()
+        SettingsGroup {
+            header
+            if isLive {
+                facts
+                if !models.isEmpty {
+                    modelsBlock
                 }
             }
-            .padding(16)
-
-            // Error message
-            if let error = state?.lastError, !isConnected, !isConnecting {
-                Divider()
-                    .background(theme.errorColor.opacity(0.3))
-
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 12))
-                    Text(error)
-                        .font(.system(size: 12))
-                        .lineLimit(2)
-                }
-                .foregroundColor(theme.errorColor)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.errorColor.opacity(0.05))
+            if needsFix {
+                fixBanner
             }
-
-            // Diagnostics only when the provider is enabled AND actually has a
-            // problem (`isAttentionWorthy`), not for merely disabled rows —
-            // a disabled provider's "connection disabled" warning is expected
-            // state, and rendering its full diagnostics block just adds noise.
-            if report.isAttentionWorthy {
-                Divider()
-                    .background(theme.primaryBorder)
+            if showsDeveloperDetail, report.isAttentionWorthy {
                 ProviderDiagnosticsRowsView(report: report.diagnostics, maxRows: 3)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(theme.secondaryBackground)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(
-                            isConnected ? theme.successColor.opacity(0.4) : theme.primaryBorder,
-                            lineWidth: 1
-                        )
-                )
-        )
-        .scaleEffect(isHovered ? 1.005 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
-        .onHover { hovering in
-            isHovered = hovering
-        }
         .themedAlert(
-            L("Delete Provider?"),
+            L("Delete \(provider.name)?"),
             isPresented: $showDeleteConfirm,
-            message: L("This will remove '\(provider.name)' and disconnect any active sessions."),
+            message: L("Its models disappear from the model picker. You can add it again any time."),
             primaryButton: .destructive(L("Delete")) { onDelete() },
             secondaryButton: .cancel(L("Cancel"))
         )
     }
 
-    /// Icon background: use preset gradient if connected, otherwise status-tinted fill
+    // MARK: Header
+
+    private var header: some View {
+        LibraryRow(title: provider.name, subtitle: headerSubtitle, action: onEdit) {
+            ProviderIconTile(
+                preset: matchedPreset,
+                size: 40,
+                isActive: isConnected,
+                inactiveTint: provider.enabled ? theme.text.secondary : theme.text.tertiary
+            )
+        } badges: {
+            statusChip
+            if provider.providerType == .osaurus {
+                // Osaurus peers talk through the Secure Channel —
+                // agent traffic is end-to-end encrypted or refused.
+                StatusChip(
+                    L("Encrypted"),
+                    tone: .success,
+                    icon: "lock.fill",
+                    help: L(
+                        "Agent traffic is protected by the Osaurus Secure Channel: forward-secret, mutually authenticated end-to-end encryption."
+                    )
+                )
+            }
+        } trailing: {
+            Toggle(
+                "",
+                isOn: Binding(
+                    get: { provider.enabled },
+                    set: { onToggleEnabled($0) }
+                )
+            )
+            .settingsSwitch()
+            .help(provider.enabled ? L("Turn off to hide its models") : L("Turn on to use its models"))
+        } menu: {
+            Button(L("Edit…"), action: onEdit)
+            Button(L("Reconnect"), action: onReconnect)
+                .disabled(!provider.enabled || isBusy)
+            if showsDeveloperDetail {
+                Button(L("Copy Diagnostics"), action: onCopyDiagnostics)
+            }
+            Divider()
+            Button(L("Delete…"), role: .destructive) { showDeleteConfirm = true }
+        }
+    }
+
     @ViewBuilder
-    private var iconBackground: some View {
-        if let preset = matchedPreset, isConnected {
-            LinearGradient(
-                colors: preset.gradient,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+    private var statusChip: some View {
+        if !provider.enabled {
+            StatusChip(L("Off"), tone: .neutral)
+        } else if isBusy {
+            StatusChip(L("Connecting…"), tone: .accent)
+        } else if isConnected {
+            StatusChip(L("Connected"), tone: .success, showsDot: true)
+        } else if needsFix {
+            StatusChip(L("Needs Attention"), tone: .warning, showsDot: true)
+        } else {
+            StatusChip(L("Not Connected"), tone: .neutral)
+        }
+    }
+
+    private var headerSubtitle: String {
+        if !provider.enabled {
+            return accountSentence + "\n" + L("Turned off, so its models are hidden in chat.")
+        }
+        if isBusy {
+            return accountSentence + "\n" + L("Connecting and fetching models…")
+        }
+        return accountSentence
+    }
+
+    /// How it signs in, in a sentence.
+    private var accountSentence: String {
+        switch provider.authType {
+        case .openAICodexOAuth: return L("Signed in with your ChatGPT subscription")
+        case .xaiOAuth: return L("Signed in with your Grok subscription")
+        case .apiKey, .none: break
+        }
+        if provider.providerType == .osaurus { return L("Models shared from another Mac running Osaurus") }
+        if Self.isLocalHost(provider.host) { return L("Running on this Mac") }
+        if let preset = matchedPreset, preset != .custom {
+            return provider.authType == .apiKey ? L("Connected with your \(preset.name) API key") : preset.name
+        }
+        return L("Custom server at \(provider.host)")
+    }
+
+    private static func isLocalHost(_ host: String) -> Bool {
+        let lower = host.lowercased()
+        return lower == "localhost" || lower.hasPrefix("localhost:") || lower.hasPrefix("127.0.0.1") || lower == "::1"
+    }
+
+    // MARK: Facts
+
+    private var facts: some View {
+        let visionCount = models.filter(\.seesImages).count
+        let reasoningCount = models.filter(\.reasons).count
+        let longestContext = models.compactMap(\.contextLength).max()
+        return HStack(alignment: .top, spacing: theme.space.s24) {
+            if let since = state?.lastConnectedAt {
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    fact(
+                        icon: "clock",
+                        value: since.formatted(.relative(presentation: .named)),
+                        label: L("Connected")
+                    )
+                }
+            }
+            fact(
+                icon: "square.stack.3d.up",
+                value: models.count == 1 ? L("1 model") : L("\(models.count) models"),
+                label: L("Ready to use in chat")
+            )
+            if visionCount > 0 {
+                fact(icon: "eye", value: "\(visionCount)", label: L("Can look at images"))
+            }
+            if reasoningCount > 0 {
+                fact(icon: "brain", value: "\(reasoningCount)", label: L("Think step by step"))
+            }
+            if let longestContext, longestContext > 0 {
+                fact(
+                    icon: "doc.text",
+                    value: L("~\(ProviderModelSummary.pages(forTokens: longestContext).formatted()) pages"),
+                    label: L("Longest read at once")
+                )
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func fact(icon: String, value: String, label: String) -> some View {
+        HStack(alignment: .top, spacing: theme.space.s8) {
+            Image(systemName: icon)
+                .glyphSize(.footnote, weight: .medium)
+                .foregroundColor(theme.text.tertiary)
+                .padding(.top, theme.space.s2)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: value)
+                    .font(SettingsFont.rowTitle)
+                    .foregroundColor(theme.text.primary)
+                Text(verbatim: label)
+                    .font(SettingsFont.footnote)
+                    .foregroundColor(theme.text.tertiary)
+            }
+        }
+        .fixedSize()
+    }
+
+    // MARK: Models
+
+    private var modelsBlock: some View {
+        let displayed = showsAllModels ? models : Array(models.prefix(Self.modelPreviewLimit))
+        return VStack(alignment: .leading, spacing: theme.space.s8) {
+            HStack {
+                Text("Models", bundle: .module)
+                    .font(SettingsFont.compactLabel)
+                    .foregroundColor(theme.text.secondary)
+                Spacer()
+                if models.count > Self.modelPreviewLimit {
+                    SettingsButton(
+                        .tertiary,
+                        showsAllModels ? L("Show Fewer") : L("Show All \(models.count)"),
+                        size: .compact,
+                        verbatim: true
+                    ) {
+                        withAnimation(theme.motion.quick) { showsAllModels.toggle() }
+                    }
+                }
+            }
+            FlowLayout(spacing: theme.space.s6) {
+                ForEach(displayed) { model in
+                    ProviderModelChip(model: model)
+                }
+            }
+        }
+    }
+
+    // MARK: Fix
+
+    private var fixBanner: some View {
+        let isSignIn = provider.authType == .openAICodexOAuth || provider.authType == .xaiOAuth
+        let kind = report.primaryIssueKind
+        let banner: (title: String, caption: String, action: InlineBanner.Action)
+        if state?.requiresAuth == true || kind == .authentication || kind == .oauthContext {
+            banner = (
+                isSignIn ? L("Sign in again") : L("Check your API key"),
+                isSignIn
+                    ? L("Your sign-in with \(provider.name) has expired.")
+                    : L("\(provider.name) didn't accept the API key."),
+                InlineBanner.Action(title: L("Fix…"), handler: onEdit)
+            )
+        } else if kind == .connection || kind == .proxy || kind == .transport {
+            banner = (
+                L("Couldn't reach \(provider.name)"),
+                L("Check your internet connection, then try again."),
+                InlineBanner.Action(title: L("Try Again"), handler: onReconnect)
+            )
+        } else if kind == .models {
+            banner = (
+                L("No models available"),
+                L("\(provider.name) connected but didn't offer any models."),
+                InlineBanner.Action(title: L("Edit…"), handler: onEdit)
             )
         } else {
-            statusColor.opacity(0.12)
+            banner = (
+                L("Couldn't connect to \(provider.name)"),
+                showsDeveloperDetail ? (state?.lastError ?? report.summary) : L("Try again, or open Edit to check its settings."),
+                InlineBanner.Action(title: L("Try Again"), handler: onReconnect)
+            )
         }
+        return InlineBanner(kind: .warning, title: banner.title, caption: banner.caption, action: banner.action)
     }
+}
 
-    private var iconForeground: Color {
-        if matchedPreset != nil, isConnected {
-            return .white
-        }
-        return statusColor
-    }
+/// One model as a chip: its name, plus small glyphs for image input and
+/// step-by-step reasoning. Hover for the id and what it can do.
+private struct ProviderModelChip: View {
+    @Environment(\.theme) private var theme
+    let model: ProviderModelSummary
 
-    @ViewBuilder
-    private var statusBadge: some View {
-        if !provider.enabled {
-            badge(text: "Disabled", color: theme.tertiaryText)
-        } else if isConnected {
-            badge(text: "Connected", color: theme.successColor)
-        } else if isConnecting {
-            HStack(spacing: 4) {
-                ProgressView()
-                    .scaleEffect(0.5)
-                    .frame(width: 12, height: 12)
-                Text("Connecting...", bundle: .module)
-                    .font(.system(size: 11, weight: .medium))
+    var body: some View {
+        HStack(spacing: theme.space.s4) {
+            Text(verbatim: model.name)
+                .font(SettingsFont.caption)
+                .foregroundColor(theme.text.primary)
+                .lineLimit(1)
+            if model.seesImages {
+                Image(systemName: "eye")
+                    .glyphSize(.micro, weight: .medium)
+                    .foregroundColor(theme.text.tertiary)
             }
-            .foregroundColor(theme.accentColor)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(theme.accentColor.opacity(0.12)))
-        } else if state?.lastError != nil {
-            badge(text: "Error", color: theme.errorColor)
-        } else {
-            badge(text: "Disconnected", color: theme.secondaryText)
+            if model.reasons {
+                Image(systemName: "brain")
+                    .glyphSize(.micro, weight: .medium)
+                    .foregroundColor(theme.text.tertiary)
+            }
         }
-    }
-
-    private func badge(text: String, color: Color) -> some View {
-        Text(LocalizedStringKey(text), bundle: .module)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundColor(color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(color.opacity(0.12)))
-    }
-
-    private func issueBadge(_ kind: ProviderConnectivityIssueKind) -> some View {
-        Text(kind.displayName)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundColor(issueColor(kind))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(issueColor(kind).opacity(0.12)))
-    }
-
-    private func issueColor(_ kind: ProviderConnectivityIssueKind) -> Color {
-        if kind == .authentication || kind == .oauthContext {
-            return theme.errorColor
-        }
-        if kind == .connection || kind == .requestEvidence || kind == .proxy || kind == .repro {
-            return theme.warningColor
-        }
-        if kind == .models {
-            return theme.accentColor
-        }
-        if kind == .format || kind == .transport {
-            return theme.infoColor
-        }
-        return Color.orange
+        .padding(.horizontal, theme.space.s8)
+        .padding(.vertical, theme.space.s4)
+        .settingsChrome(.inset)
+        .help(model.helpText)
     }
 }
 
@@ -979,40 +861,23 @@ private struct ConnectivityFilterButton: View {
     /// Provider count for one filter, shown as the row's trailing figure.
     let count: (ProviderConnectivityFilter) -> Int
 
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
     @State private var showPopover = false
-    @State private var isHovering = false
 
     private var isActive: Bool { selection != .all }
 
     var body: some View {
-        Button(action: { showPopover.toggle() }) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(isActive ? theme.accentColor : theme.secondaryText)
-                .frame(width: 32, height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(isActive ? theme.accentColor.opacity(0.12) : theme.tertiaryBackground)
-                        .opacity(isHovering ? 0.8 : 1)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(
-                            isActive ? theme.accentColor.opacity(0.35) : Color.clear,
-                            lineWidth: 1
-                        )
-                )
-        }
-        .buttonStyle(PlainButtonStyle())
-        .localizedHelp("Filter by connectivity")
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.15)) {
-                isHovering = hovering
-            }
+        SettingsIconButton(
+            "line.3.horizontal.decrease.circle",
+            help: "Filter by connectivity",
+            isActive: isActive
+        ) {
+            showPopover.toggle()
         }
         .popover(isPresented: $showPopover, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: theme.space.s4) {
                 ForEach(ProviderConnectivityFilter.allCases, id: \.self) { filter in
                     FilterOptionRow(
                         title: filter.displayName,
@@ -1024,9 +889,9 @@ private struct ConnectivityFilterButton: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, theme.space.s6)
             .frame(width: 200)
-            .background(theme.primaryBackground)
+            .background(theme.surface.canvas)
             .environment(\.theme, theme)
         }
     }
@@ -1037,56 +902,85 @@ private struct ConnectivityFilterButton: View {
         let badge: Int
         let isSelected: Bool
         let action: () -> Void
-        @Environment(\.theme) private var theme
+        @Environment(\.theme) private var inheritedTheme
+    @Environment(\.isEnabled) private var inspectionEnabled
+    private var theme: any ThemeProtocol { inheritedTheme }
         @State private var isHovering = false
 
         var body: some View {
             Button(action: action) {
-                HStack(spacing: 10) {
+                HStack(spacing: theme.space.s8) {
                     Text(title)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                        .foregroundColor(isSelected ? theme.accentColor : theme.primaryText)
+                        .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
+                        .foregroundColor(isSelected ? theme.text.link : theme.text.primary)
                     Spacer(minLength: 0)
-                    Text("\(badge)")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundColor(theme.tertiaryText)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(theme.secondaryBackground))
+                    CountBadge(badge)
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(theme.accentColor)
+                            .glyphSize(.micro, weight: .bold)
+                            .foregroundColor(theme.text.link)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(
-                            isSelected
-                                ? theme.accentColor.opacity(0.12)
-                                : (isHovering
-                                    ? theme.tertiaryBackground.opacity(0.7)
-                                    : Color.clear)
-                        )
-                )
-                .padding(.horizontal, 6)
+                .padding(.horizontal, theme.space.s12)
+                .padding(.vertical, theme.space.s8)
+                .settingsChrome(isSelected ? .selected : (isHovering ? .hover : nil), radius: theme.radius.small)
+                .padding(.horizontal, theme.space.s6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { hovering in
-                withAnimation(.easeOut(duration: 0.12)) {
+                withAnimation(theme.motion.quick) {
                     isHovering = hovering
                 }
             }
-        }
+    }
     }
 }
 
 #if DEBUG && canImport(PreviewsMacros)
     #Preview {
         RemoteProvidersView()
-            .environment(\.theme, DarkTheme())
+            .environment(\.theme, CustomizableTheme.dark())
     }
+#endif
+
+#if OSAURUS_DESIGN_INSPECTOR
+/// Original provider cards driven by local report/state values. Callbacks only
+/// update local text; no provider manager, keychain or network operation is used.
+struct InspectorProviderStatesVerification: View {
+    @Environment(\.theme) private var theme
+    @State private var mode = "Connected"
+    @State private var callbacks = 0
+    private let modes = ["Connected", "Connecting", "Error", "Disabled"]
+    private var provider: RemoteProvider { RemoteProvider(name: "Local display provider", host: "example.invalid", enabled: mode != "Disabled", autoConnect: false) }
+    private var state: RemoteProviderState {
+        var value = RemoteProviderState(providerId: provider.id)
+        value.isConnected = mode == "Connected"; value.isConnecting = mode == "Connecting"
+        value.discoveredModels = mode == "Connected" ? ["Local model"] : []
+        value.lastError = mode == "Error" ? "Local display error; no connection attempted." : nil
+        return value
+    }
+    private var report: ProviderConnectivityProviderReport {
+        let p = provider, s = state
+        let diagnostics = ProviderDiagnosticReport(title: "Local diagnostics", subtitle: "No network request", rows: [
+            .init(id: "local-connection", title: "Connection", value: mode, severity: mode == "Error" ? .blocked : .ok,
+                detail: "Local detail text with no actual credentials.", action: "Local action hint"),
+            .init(id: "local-models", title: "Models", value: "1 local display model", severity: .info)])
+        return .init(id: p.id, provider: p, state: s, diagnostics: diagnostics,
+            status: mode == "Connected" ? .connected : mode == "Connecting" ? .connecting : mode == "Disabled" ? .disabled : .needsAttention,
+            highestSeverity: mode == "Error" ? .blocked : .ok, summary: "Local display report", recommendedAction: nil,
+            modelCount: s.modelCount, manualModelCount: 0, issueKinds: [], primaryIssueKind: nil)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            Text(verbatim: "Original provider cards · local status data only")
+            SettingsMenuPicker(selection: $mode) { ForEach(modes, id: \.self) { Text(verbatim: $0).tag($0) } }
+                .accessibilityLabel(Text(verbatim: "Local provider status"))
+            ProviderCardView(report: report, state: state, isReconnecting: false,
+                onReconnect: { callbacks += 1 }, onCopyDiagnostics: { callbacks += 1 }, onEdit: { callbacks += 1 },
+                onDelete: { callbacks += 1 }, onToggleEnabled: { _ in callbacks += 1 })
+            InspectorModelStatesVerification()
+        }
+    }
+}
 #endif

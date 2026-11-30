@@ -1,5 +1,9 @@
 // swift-tools-version: 6.2
 import PackageDescription
+import Foundation
+
+// Runtime design library ships in every build; the editor/verification catalog is opt-in.
+let designInspectorBuild = ProcessInfo.processInfo.environment["OSAURUS_DESIGN_INSPECTOR_BUILD"] == "1"
 
 let package = Package(
     name: "OsaurusCore",
@@ -13,15 +17,19 @@ let package = Package(
         // of hanging in-process. See `PluginHost/main.swift` and
         // `Services/Plugin/PluginProcessHost.swift`.
         .executable(name: "osaurus-plugin-host", targets: ["osaurus-plugin-host"]),
+        // Workflow code-node runtime: JavaScriptCore in a fresh, Seatbelt-
+        // confined process per run, killed on timeout or memory breach. See
+        // `JSHost/main.swift` and `Services/Workflow/CodeNodeExecutor.swift`.
+        .executable(name: "osaurus-js-host", targets: ["osaurus-js-host"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.88.0"),
         // Keep this exact pin aligned with SandboxRuntimeAssets.initfsReference.
-        // Containerization 0.41 is the SDK shipped by Apple container 1.3 and
-        // includes restricted OCI capability defaults, vminit secret
-        // redaction, atomic image-store state, and startup cleanup fixes.
+        // 0.54 adds the LinuxPod per-container isolation the sandbox relies
+        // on, opt-in seccomp, unpacker path-escape fixes, and VMResources
+        // (replacing cpuOverhead/memoryOverhead).
         // Keep both app workspace lockfiles in step when bumping.
-        .package(url: "https://github.com/apple/containerization.git", exact: "0.41.0"),
+        .package(url: "https://github.com/apple/containerization.git", exact: "0.54.0"),
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1"),
         // MCP pulls EventSource transitively. Enable its AsyncHTTPClient
         // trait at the root so the target's conditional AsyncHTTPClient
@@ -343,15 +351,66 @@ let package = Package(
         // vmlx-swift#667: SSD restore retries, capacity estimates and nested vision configuration.
         // vmlx-swift#668: DeepSeek-V4.1 split-by-keys decode attention; dSpark governor cost as a ratio of EMAs.
         // vmlx-swift#670: DeepSeek-V4.1 SSD prefix restore past 16,384 prompt tokens.
+        // vmlx-swift#687: MiniMax-M3.1-Flash (JANGT experts, block-sparse MSA, dspark/ drafter, aligned prefix cache,
+        // thinking_mode, image input).
+        // Integration pin (main 9ec1d561 + #687, #689, #699 / #700, #697, #696, #703, #709 / #710, cache-detail fix): MiniMax-M3.1 JANGT
+        // prefill on expert-aligned tiles (bit-identical); prefix cache serves from SSD only by default (RAM tier opt-in
+        // via VMLX_RESIDENT_CACHE_GB), DeepSeek-V4 boundaries captured in prefill (a cold prefill cuts only at stable
+        // boundaries within 512 tokens of the prompt end) and named-tool turns reuse the prefix;
+        // DeepSeek-V4.1 prefill runs only the last KV-source layer's cache writes and its JANGT experts on
+        // expert-aligned tiles (bit-identical; routed sort without integer floorDivide, SwitchGLU too); the residency
+        // budget applies to bundles reached through a symlinked directory; main's Gemma 4 tool transport and Jinja
+        // namespace fixes. A read of a prefix entry whose SSD file is still being written reports diskPending
+        // (memory now means only the opt-in RAM tier).
+        // Gemma unified vision: match reference LayerNorm epsilon and invalidate
+        // old image-conditioned KV under a versioned unified-only cache identity.
+        // Gemma QAT tied heads keep their loaded activation precision, and seeded
+        // DFlash chain sampling is isolated per request.
+        // vmlx-swift#772 keeps a declared string argument's edge whitespace in
+        // GLM4/Spark2.5 tool calls (a `file_write` append lost its blank line).
+        // vmlx-swift#779 adds the Inkling-2-Mini runtime (`inkling2_loop`: fused decode, the
+        // bundled dSpark drafter, channel reasoning and JSON tool parsing); main also carries
+        // #774 (Qwen-VL resizes an image smaller than the patch factor). The Inkling decode
+        // speedups follow: fused loop message gates, relative bias spread over key slices,
+        // cached kernel constants, batch-1 NVFP4 expert kernels, and VMLX_DECODE_CPU_TRACE.
+        // vmlx-swift#781 runs Inkling-2-Mini JANGH bundles (OsaurusAI/Inkling-2-Mini-JANGH2): codebook routed
+        // experts with Inkling's softcapped activation, affine 8-bit projections in the fused decode and verify
+        // steps, dSpark with an affine output head, and fewer graph nodes per token (slice assignment no longer
+        // reshapes a same-shape update, which every model's KV append benefits from). The merge also carries
+        // vmlx-swift#782 (community MLX Inkling bundles load and keep their quantized projections) and Inkling image
+        // input (the in-bundle vision tower, built only for a vision request).
+        // vmlx-swift#783 moves MLX to osaurus-ai/mlx#55 (rcfa's CPU kernels, IO and upstream Metal fixes: column-reduction
+        // offsets, fp8 NaN handling, single-rounding biased GEMV, temp-file + rename saves) and sweeps the save temps
+        // a killed cache store leaves behind.
+        // vmlx-swift#784 keeps Inkling sliding-window KV bounded during decode and in stored prefixes.
+        // vmlx-swift#797: a Qwen3-VL prefix restored from the L2 disk cache prefills its suffix at the cache offset
+        // (it restarted at position 0 and the model recited its prompt), a text prompt after an image no longer
+        // decodes with the image's M-RoPE delta, and each request's delta stays with its own cache.
+        // vmlx-swift#798 loads transformers 5 qwen3_5 exports that declare `Qwen3_5Tokenizer` (Holo-3.1, Holo4)
+        // with the family's Qwen2Tokenizer.
+        // vmlx-swift#799 adds the ERNIE 5.5 Flash runtime with native DSpark speculation.
+        // vmlx-swift#804 adds fused Metal 3/4 kernels for Inkling-2-Mini, DFlash 2, and ERNIE 5.5 decode/verify/prefill.
+        // vmlx-swift#805 updates Cmlx/mlx to e34e19d31 (osaurus-ai/mlx #57-#78) and ports mapped/resident file shims (#800).
+        // vmlx-swift#806 adds training-free Apple LoopCD (default hidden 0.25 on 3-loop Inkling-2-Mini with isolated cacheComputationIdentity; opt-in on 2-loop Nanbeige).
+        // vmlx-swift#807 adds native Hy4-flash (`hy_v4_flash`) MXFP4/FP8/BF16 with zero-RAM SSD Engram, IndexPool MLA, and inline Adaptive DFly2.
+        // vmlx-swift#808 batches DiskCache/SSMCompanionDiskStore SQLite eviction, adds protectedChains quota planning, and wires BlockDiffusion cache intent parity.
+        // vmlx-swift#809 honors declared tool property order in chat templates (_vmlx_tool_property_order) and records XMLFunctionParser argumentOrder.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "8e998aa34a137dbde706260bb830af15d6236512"
+            revision: "4837e76343321ac0c815126fed4a98b42719e178"
         ),
-        // FluidAudio 0.14.3 added a breaking `language:` parameter to TTS
-        // calls that osaurus's `TTSService` doesn't pass. Pinning to the
-        // last working version until osaurus catches up. Bumping requires
-        // a paired osaurus-side TTSService update.
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", "0.14.0" ..< "0.14.2"),
+        // FluidAudio minors break source compatibility (0.14.3 added a
+        // required `language:` to PocketTTS downloads; 0.18.2 moved the
+        // English PocketTTS pack). Stay within one minor so a bump is always
+        // paired with a `Managers/TTS` + `SpeechService` update.
+        // Traits: `TTS` only. `NemoTextProcessing` links a prebuilt Rust
+        // staticlib whose personality routine, on top of the Rust code
+        // already in this graph, exceeds what compact unwind can encode
+        // (ld: "Too many personality routines"). TTS frontends then use
+        // FluidAudio's built-in normalizers. `Diarizer` is unused.
+        .package(
+            url: "https://github.com/FluidInference/FluidAudio.git", "0.18.3" ..< "0.19.0",
+            traits: ["TTS"]),
         // VecturaKit 6.x keeps embedding providers out of the core package.
         // Osaurus supplies its embedder from vmlx-swift so the app graph does
         // not pull a second transformer/embedding stack.
@@ -361,14 +420,25 @@ let package = Package(
         ),
         .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1", exact: "0.23.2"),
         .package(path: "../OsaurusNetworking"),
+        // osaurus-sync's Swift package, vendored by scripts/update-osaurus-sync.sh.
+        .package(path: "../Vendor/OsaurusSync"),
         .package(path: "../OsaurusRepository"),
         .package(url: "https://github.com/mgriebling/SwiftMath", from: "1.7.3"),
         .package(url: "https://github.com/raspu/Highlightr", from: "2.3.0"),
         .package(url: "https://github.com/AAChartModel/AAChartKit-Swift.git", from: "9.5.0"),
-        .package(url: "https://github.com/aptabase/aptabase-swift.git", from: "0.3.11"),
+        // 0.3.11 dequeues mutate a concurrent queue without a barrier. Pin the
+        // upstream race fix until a release containing only this change is available.
+        .package(
+            url: "https://github.com/aptabase/aptabase-swift.git",
+            revision: "a55267506ca9e9413e242cff00309f91bda16679"
+        ),
         // Crash + app-hang reporting (Sentry). Consent-gated through the same
         // `TelemetryService` opt-in as Aptabase — see `CrashReportingService`.
         .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "9.15.0"),
+        // The onboarding dino character (`Resources/Animations/dino.riv`).
+        // 6.29 is the first release whose concurrency API (`Worker`, `File`,
+        // `ViewModelInstance`) is the supported data-binding path.
+        .package(url: "https://github.com/rive-app/rive-ios", from: "6.29.0"),
     ],
     targets: [
         // Vendored SQLCipher 4.6.1 amalgamation (CommonCrypto
@@ -504,20 +574,36 @@ let package = Package(
                 .product(name: "VecturaKit", package: "VecturaKit"),
                 .product(name: "OsaurusNetworking", package: "OsaurusNetworking"),
                 .product(name: "OsaurusRepository", package: "OsaurusRepository"),
+                .product(name: "OsaurusSync", package: "OsaurusSync"),
                 .product(name: "P256K", package: "swift-secp256k1"),
                 .product(name: "libsecp256k1", package: "swift-secp256k1"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
                 .product(name: "Containerization", package: "containerization"),
                 .product(name: "ContainerizationExtras", package: "containerization"),
+                .product(name: "ContainerizationArchive", package: "containerization"),
                 .product(name: "Highlightr", package: "Highlightr"),
                 .product(name: "AAInfographics", package: "AAChartKit-Swift"),
                 .product(name: "Aptabase", package: "aptabase-swift"),
                 .product(name: "Sentry", package: "sentry-cocoa"),
+                .product(name: "RiveRuntime", package: "rive-ios"),
             ],
             path: ".",
-            exclude: ["Tests", "SQLCipher", "ObjCSupport", "PluginHost"],
-            resources: [.process("Resources")],
-            swiftSettings: [
+            exclude: ["Tests", "DesignLibraryTests", "SQLCipher", "ObjCSupport", "PluginHost", "JSHost"]
+                + (designInspectorBuild ? [] : ["DevelopmentDesign"]),
+            // `.copy` keeps the embedding model's folder intact; `.process`
+            // would flatten its config.json/tokenizer.json into the bundle root.
+            resources: [
+                .process("Resources"),
+                .copy("Models/Theme/DesignLibrary/LibraryResources"),
+                .copy("EmbeddingModels/potion-base-4M"),
+            ]
+                + (designInspectorBuild ? [.copy("DevelopmentDesign/DesignInspectorResources")] : []),
+            // This local UI tool uses the Release dependency graph while avoiding
+            // expensive whole-app optimization on every structural inspector edit.
+            // Normal builds retain their existing optimization settings.
+            swiftSettings: (designInspectorBuild ? [
+                .define("OSAURUS_DESIGN_INSPECTOR"), .unsafeFlags(["-Onone"])
+            ] : []) + [
                 // `SystemLanguageModel.contextSize` only exists in the macOS 26.4+
                 // SDK. Enable this flag when building against that SDK (or newer) to
                 // read the real on-device context window; leave it off on older SDKs
@@ -532,6 +618,16 @@ let package = Package(
             name: "osaurus-plugin-host",
             path: "PluginHost"
         ),
+        // Foundation + JavaScriptCore only, for the same reason.
+        .executableTarget(
+            name: "osaurus-js-host",
+            path: "JSHost"
+        ),
+        .testTarget(
+            name: "DesignLibraryTests",
+            dependencies: ["OsaurusCore"],
+            path: "DesignLibraryTests"
+        ),
         .testTarget(
             name: "OsaurusCoreTests",
             dependencies: [
@@ -541,12 +637,16 @@ let package = Package(
                 // directory for every test lane (swift test AND xcodebuild),
                 // so PluginProcessHostTests can spawn the real executable.
                 "osaurus-plugin-host",
+                "osaurus-js-host",
                 .product(name: "VMLXJinja", package: "vmlx-swift"),
                 .product(name: "NIOEmbedded", package: "swift-nio"),
                 .product(name: "VecturaKit", package: "VecturaKit"),
             ],
             path: "Tests",
-            resources: [.process("ComputerUse/Fixtures"), .copy("Identity/Fixtures")]
+            resources: [
+                .process("ComputerUse/Fixtures"), .copy("Identity/Fixtures"), .copy("Workflow/RegistryFixtures"),
+                .copy("Sync/SyncFixtures"),
+            ]
         ),
     ]
 )

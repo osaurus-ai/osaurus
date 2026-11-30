@@ -29,6 +29,9 @@ public struct ImportInvocation: Equatable, Sendable {
     public var names: [String] = []
     public var yes = false
     public var json = false
+    /// `--skip-onboarding` / `--exclude-teammates`, merged over the
+    /// manifest's `onboarding`.
+    public var onboarding = BundleOnboarding()
 }
 
 public struct ImportUsageError: Error, Equatable, CustomStringConvertible {
@@ -74,6 +77,9 @@ public struct ImportReport: Codable, Equatable, Sendable {
     public var cancelledRequests: [String]?
     public var installed: [ImportReceipt]?
     public var queued: [Queued]?
+    /// (`install` / `update`) What the request asks of onboarding: the
+    /// manifest's `onboarding` merged with the command's flags.
+    public var onboarding: BundleOnboarding?
 
     public init(command: String) { self.command = command }
 }
@@ -115,9 +121,9 @@ public struct ImportEnvironment: Sendable {
 
     public static let live = live(accessKey: nil)
 
-    /// `accessKey` is sent as a Bearer token, for when Require Access Key
-    /// for Local Admin Routes is on.
-    public static func live(accessKey: String?) -> ImportEnvironment {
+    /// Requests go through `LocalServerClient`: `accessKey` when given,
+    /// otherwise the token from approving this CLI in the app.
+    public static func live(accessKey: AccessKeyCredential?) -> ImportEnvironment {
         ImportEnvironment(
             userId: { getuid() },
             appVersion: { CLIVersionResolver.resolve().version },
@@ -128,18 +134,23 @@ public struct ImportEnvironment: Sendable {
                 return ImportCommand.keychainItemExists(ref)
             },
             port: { Configuration.resolveConfiguredPort() ?? 1337 },
-            isAppRunning: { await ServerControl.checkHealth(port: $0) },
+            isAppRunning: { port in
+                // A busy app gets time to answer rather than having the
+                // import queued behind its back.
+                switch await ServerControl.probe(port: port) {
+                case .healthy: return true
+                case .appRunningNotAnswering: return await ServerControl.waitForHealth(port: port, seconds: 8)
+                case .appNotRunning: return false
+                }
+            },
             post: { port, path, body in
-                guard let url = URL(string: "http://127.0.0.1:\(port)\(path)") else { return nil }
-                var request = URLRequest(url: url)
-                request.httpMethod = "POST"
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                if let accessKey { request.setValue("Bearer \(accessKey)", forHTTPHeaderField: "Authorization") }
-                request.httpBody = body
+                let client = LocalServerClient(port: port, accessKey: accessKey, commandLabel: "import")
                 // Applying waits for new MCP servers to connect.
-                request.timeoutInterval = 600
-                guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
-                return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+                var request = client.request(path, method: "POST", timeout: 600)
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = body
+                guard let (data, response) = try? await client.data(for: request) else { return nil }
+                return (response.statusCode, data)
             },
             executableOnPath: { ImportCommand.executableOnPath($0) }
         )
@@ -165,7 +176,7 @@ public struct ImportCommand: Command {
             printUsage()
             exit(EXIT_SUCCESS)
         }
-        let report = await run(invocation, environment: .live(accessKey: credential?.token))
+        let report = await run(invocation, environment: .live(accessKey: credential))
         if invocation.json {
             print(renderJSON(report))
         } else {
@@ -199,6 +210,14 @@ public struct ImportCommand: Command {
             }
             return args[index]
         }
+        var onboardingFlags: [String] = []
+        func exclude(_ list: String) throws {
+            let exclusion = TeammateExclusion.normalized(list.split(separator: ",").map(String.init))
+            let problems = exclusion.problems(label: "--exclude-teammates")
+            guard problems.isEmpty else { throw ImportUsageError(message: problems.joined(separator: "\n")) }
+            guard !exclusion.isEmpty else { throw ImportUsageError(message: "--exclude-teammates needs a value.") }
+            invocation.onboarding.excludeTeammates = invocation.onboarding.excludeTeammates.union(exclusion)
+        }
         while index < args.count {
             let arg = args[index]
             switch arg {
@@ -206,12 +225,21 @@ public struct ImportCommand: Command {
             case "--bundle": invocation.bundleId = try value(for: arg)
             case "--yes", "-y": invocation.yes = true
             case "--json": invocation.json = true
+            case "--skip-onboarding":
+                invocation.onboarding.skip = true
+                onboardingFlags.append(arg)
+            case "--exclude-teammates":
+                try exclude(try value(for: arg))
+                onboardingFlags.append(arg)
             case "-h", "--help": return ImportInvocation(subcommand: .help)
             default:
                 if arg.hasPrefix("--from=") {
                     invocation.from = String(arg.dropFirst("--from=".count))
                 } else if arg.hasPrefix("--bundle=") {
                     invocation.bundleId = String(arg.dropFirst("--bundle=".count))
+                } else if arg.hasPrefix("--exclude-teammates=") {
+                    try exclude(String(arg.dropFirst("--exclude-teammates=".count)))
+                    onboardingFlags.append("--exclude-teammates")
                 } else if arg.hasPrefix("-") {
                     throw ImportUsageError(message: "Unknown option: \(arg)")
                 } else {
@@ -226,6 +254,10 @@ public struct ImportCommand: Command {
             positionals.removeFirst()
         }
         invocation.names = positionals
+
+        if let flag = onboardingFlags.first, subcommand != .install && subcommand != .update {
+            throw ImportUsageError(message: "\(flag) only applies to install and update.")
+        }
 
         switch subcommand {
         case .validate:
@@ -411,8 +443,9 @@ public struct ImportCommand: Command {
             let response = await environment.post(port, "/admin/import/plan", data)
             if let response, let refusal = keyRefusal(response) {
                 report.warnings.append(
-                    "\(refusal) Agent and server entries were only checked for shape; pass --access-key KEY "
-                        + "or set OSAURUS_API_KEY for the full check.")
+                    "\(refusal) Agent and server entries were only checked for shape. For the full check, "
+                        + "run `osaurus list` in Terminal once and click Allow in Osaurus, or pass "
+                        + "--access-key KEY (or set OSAURUS_API_KEY).")
             } else if let response,
                 let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
             {
@@ -462,6 +495,8 @@ public struct ImportCommand: Command {
         }
 
         let action: ImportAction = invocation.subcommand == .update ? .update : .install
+        let onboarding = (bundle.manifest.onboarding ?? BundleOnboarding()).merged(with: invocation.onboarding)
+        report.onboarding = onboarding.isEmpty ? nil : onboarding
         let request = ImportRequest(
             bundleId: bundle.id,
             bundleName: bundle.manifest.name,
@@ -469,7 +504,8 @@ public struct ImportCommand: Command {
             operations: items.map {
                 ImportOperation(action: action, kind: $0.kind, name: $0.name, explicit: $0.explicit)
             },
-            confirmHighRisk: invocation.yes)
+            confirmHighRisk: invocation.yes,
+            onboarding: report.onboarding)
         do {
             try ImportQueue.enqueue(request, bundle: bundle)
         } catch {
@@ -528,7 +564,9 @@ public struct ImportCommand: Command {
             report.exitCode = 1
             return report
         }
-        guard !operations.isEmpty else {
+        let forgetsOnboarding =
+            invocation.names.isEmpty && invocation.kind == nil && ImportQueue.loadOnboarding()[bundleId] != nil
+        guard !operations.isEmpty || forgetsOnboarding else {
             report.state = "nothing_to_do"
             report.exitCode = 0
             if report.cancelledRequests == nil {
@@ -542,7 +580,8 @@ public struct ImportCommand: Command {
             bundleName: receipts.first?.bundleName,
             bundleVersion: receipts.first?.bundleVersion,
             operations: operations,
-            confirmHighRisk: false)
+            confirmHighRisk: false,
+            forgetsOnboarding: forgetsOnboarding ? true : nil)
         do {
             try ImportQueue.enqueue(request, bundle: nil)
         } catch {
@@ -605,6 +644,7 @@ public struct ImportCommand: Command {
                     message: $0.message, pendingSecrets: $0.pendingSecrets)
             }
             report.pendingSecrets = Array(Set(result.items.flatMap { $0.pendingSecrets ?? [] })).sorted()
+            report.warnings += result.warnings ?? []
             report.state = result.status.rawValue
             report.exitCode = result.exitCode
             return report
@@ -623,8 +663,9 @@ public struct ImportCommand: Command {
             report.state = "queued"
             report.exitCode = 0
             report.warnings.append(
-                "\(refusal) The import applies the next time Osaurus opens; to apply it now, pass "
-                    + "--access-key KEY or set OSAURUS_API_KEY.")
+                "\(refusal) The import applies the next time Osaurus opens. To apply it now, run "
+                    + "`osaurus list` in Terminal once and click Allow in Osaurus, or pass --access-key KEY "
+                    + "(or set OSAURUS_API_KEY).")
             return report
         }
         let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
@@ -639,13 +680,13 @@ public struct ImportCommand: Command {
 
     // MARK: Helpers
 
-    /// The running app turned the call away for want of an accepted access
-    /// key (Require Access Key for Local Admin Routes is on).
+    /// The running app turned the call away for want of an accepted
+    /// credential (an access key, or approval of this CLI).
     static func keyRefusal(_ response: (status: Int, body: Data)) -> String? {
         guard response.status == 401 || response.status == 403 else { return nil }
         let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any]
         let message = (object?["error"] as? [String: Any])?["message"] as? String
-        return "Osaurus did not accept the access key for /admin/import (HTTP \(response.status)"
+        return "Osaurus did not accept this command-line tool for /admin/import (HTTP \(response.status)"
             + (message.map { ": \($0)" } ?? "") + ")."
     }
 
@@ -702,6 +743,16 @@ public struct ImportCommand: Command {
         if !report.risks.isEmpty {
             print("High-risk changes:")
             for risk in report.risks { print("  ! \(risk)") }
+        }
+        if let onboarding = report.onboarding {
+            var parts: [String] = []
+            if onboarding.skip { parts.append("skip the intro") }
+            switch onboarding.excludeTeammates {
+            case .all: parts.append("no starter teammates")
+            case .names(let names) where !names.isEmpty: parts.append("without " + names.joined(separator: ", "))
+            case .names: break
+            }
+            print("Onboarding: \(parts.joined(separator: "; "))")
         }
         for item in report.items {
             var line = "\(symbol(item.status)) \(item.kind.rawValue)/\(item.name): \(item.status)"
@@ -762,10 +813,12 @@ public struct ImportCommand: Command {
               osaurus import validate --from <bundle> [--json]
                                       Check a bundle without installing anything.
               osaurus import install  --from <bundle> [agent|skill|mcp|runtime|setting] [<name> ...] [--yes] [--json]
+                                      [--skip-onboarding] [--exclude-teammates <names|all>]
                                       Install items (all of them when no names are given).
                                       Installing an agent also installs the skills, MCP
                                       servers and harness runtime it uses from the same bundle.
               osaurus import update   --from <bundle> [agent|skill|mcp|runtime|setting] [<name> ...] [--yes] [--json]
+                                      [--skip-onboarding] [--exclude-teammates <names|all>]
                                       Update items this bundle installed to the bundle's version.
                                       A setting the user changed since is left as it is.
               osaurus import remove   --bundle <id> [agent|skill|mcp|runtime|setting] [<name> ...] [--json]
@@ -774,10 +827,19 @@ public struct ImportCommand: Command {
               osaurus import list     [--bundle <id>] [--json]
                                       Show what bundles installed and what is still queued.
 
+            Onboarding (install and update; merged with the manifest's "onboarding"):
+              --skip-onboarding       Skip the welcome step and the in-chat walkthrough on
+                                      first launch. Choosing a model still runs.
+              --exclude-teammates <names|all>
+                                      Starter teammates not to create on first launch, comma
+                                      separated: planner, courier, keeper, scout, builder,
+                                      or all. Existing teammates are never removed.
+
             Options:
-              --access-key <key>      Access key for a running Osaurus that has Require Access
-                                      Key for Local Admin Routes on (or set OSAURUS_API_KEY).
-                                      Without one the import is queued for the next launch.
+              --access-key <key>      Access key for a running Osaurus that asks for one (or
+                                      set OSAURUS_API_KEY). Not needed once this command-line
+                                      tool is approved in Osaurus; without either, the import
+                                      is queued for the next launch.
 
             A bundle is a folder with osaurus-bundle.json. Changes are queued in
             ~/.osaurus/import/ and applied the next time Osaurus opens, or right away

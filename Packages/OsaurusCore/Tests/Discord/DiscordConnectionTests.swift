@@ -43,6 +43,19 @@ struct DiscordConnectionTests {
         }
     }
 
+    /// Regression for Sentry APPLE-MACOS-38B: the config URL is built on the
+    /// MainActor prompt-preview path, so it must be declared a regular file
+    /// up front instead of letting Foundation stat the disk to infer it.
+    @Test func configurationFileURLIsDeclaredRegularFileWithoutDiskLookup() async throws {
+        try await withIsolatedDiscordStores { _ in
+            let url = DiscordConnectionConfigurationStore.configurationFileURL()
+            #expect(url.lastPathComponent == "discord.json")
+            #expect(!url.hasDirectoryPath)
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+            #expect(DiscordConnectionConfigurationStore.configurationFileURL() == url)
+        }
+    }
+
     @Test func diagnosticsRedactsTokenEchoedByTransportError() async throws {
         try await withIsolatedDiscordStores { credentials in
             let token = "discord-bot-token-super-secret"
@@ -187,7 +200,7 @@ struct DiscordConnectionTests {
             let suppressed = events.first {
                 $0.providerEventId == "discord:90002" && $0.stage == .dispatchSuppressed
             }
-            #expect(suppressed?.reason == "inbound_dispatch_not_configured")
+            #expect(suppressed?.reason == "no_event_configured")
 
             // Unauthorized sender is rejected with the boundary reason.
             let rejectedStages = events
@@ -211,6 +224,13 @@ struct DiscordConnectionTests {
                 client: fake,
                 credentialStore: credentials,
                 inboundAgentAvailability: { $0 == liveAgent },
+                channelListeners: {
+                    EventTestFixtures.listeners(
+                        agents: [(liveAgent, []), (missingAgent, ["222222222222222222"])],
+                        kind: .discord,
+                        connectionId: AgentChannelConnection.nativeDiscordConnectionId
+                    )
+                },
                 runningInstanceCount: { 1 }
             )
             try service.saveBotToken("discord-bot-token-super-secret")
@@ -225,16 +245,7 @@ struct DiscordConnectionTests {
                 DiscordConnectionConfiguration(
                     configuredGuildIds: ["111111111111111111"],
                     readableChannelIds: ["222222222222222222"],
-                    senderAllowlist: ["555555555555555555"],
-                    inboundDispatch: AgentChannelInboundDispatchConfiguration(
-                        enabled: true,
-                        targetAgentId: liveAgent,
-                        routes: [
-                            AgentChannelDispatchRoute(
-                                roomId: "222222222222222222", agentId: missingAgent
-                            )
-                        ]
-                    )
+                    senderAllowlist: ["555555555555555555"]
                 )
             )
             let diagnostics = await service.diagnostics()
@@ -244,7 +255,7 @@ struct DiscordConnectionTests {
 
             let report = AgentChannelLiveProofReadiness.discord(diagnostics)
             #expect(report.status == .blocked)
-            #expect(report.blockers.contains { $0.contains("routed agent no longer exists") })
+            #expect(report.blockers.contains { $0.contains("runs an agent that no longer exists") })
         }
     }
 
@@ -1329,6 +1340,83 @@ struct DiscordConnectionTests {
             let draftPolicy = try #require(policy(named: "draft_message", in: policies))
             #expect(draftPolicy["effect"] as? String == "draft")
             #expect(draftPolicy["requires_confirmation"] as? Bool == false)
+        }
+    }
+
+    /// Trust Allowlisted Senders marks only dispatched messages, only when
+    /// the connection opted in, and never on a kind whose sender id can't
+    /// be verified (custom HTTP here; Email and n8n share the rule).
+    @Test func inboundAuthorizationMarksTrustedSendersOnlyWhenOptedIn() async throws {
+        try await withIsolatedDiscordStores { credentials in
+            let discord = DiscordConnectionService(client: FakeDiscordAPIClient(), credentialStore: credentials)
+            try discord.saveBotToken("discord-bot-token-super-secret")
+            try AgentChannelConfigurationStore.save(
+                AgentChannelConfiguration(connections: [
+                    AgentChannelConnection(
+                        id: "ops-webhook",
+                        name: "Ops Webhook",
+                        kind: .customHTTP,
+                        supportedActions: [.diagnostics],
+                        spaceAllowlist: ["ops"],
+                        customHTTP: AgentChannelCustomHTTPConfiguration(baseURL: "https://hooks.example.test"),
+                        inboundAuthorization: AgentChannelInboundAuthorizationPolicy(
+                            senderAllowlist: ["user-1"],
+                            roomAllowlist: ["alerts"],
+                            trustAllowlistedSenders: true
+                        )
+                    )
+                ])
+            )
+            let service = AgentChannelConnectionService(discordService: discord)
+            let store = AgentChannelMessageStore()
+            try store.openInMemory()
+            defer { store.close() }
+            var eventNumber = 0
+            func authorize(sender: String) throws -> AgentChannelInboundAuthorizationDecision {
+                eventNumber += 1
+                return try service.authorizeInboundMessage(
+                    AgentChannelInboundMessageAuthorizationRequest(
+                        connectionId: "discord",
+                        providerEventId: "discord:trust-\(eventNumber)",
+                        spaceId: "111111111111111111",
+                        roomId: "222222222222222222",
+                        senderId: sender
+                    ),
+                    messageStore: store
+                )
+            }
+
+            for trust in [false, true] {
+                try discord.saveConfiguration(
+                    DiscordConnectionConfiguration(
+                        configuredGuildIds: ["111111111111111111"],
+                        readableChannelIds: ["222222222222222222"],
+                        senderAllowlist: ["555555555555555555"],
+                        trustAllowlistedSenders: trust
+                    )
+                )
+                let allowed = try authorize(sender: "555555555555555555")
+                #expect(allowed.shouldDispatch)
+                #expect(allowed.senderTrusted == trust)
+                #expect((allowed.dictionary["sender_trusted"] as? Bool) == (trust ? true : nil))
+
+                let stranger = try authorize(sender: "999999999999999999")
+                #expect(!stranger.shouldDispatch)
+                #expect(!stranger.senderTrusted)
+            }
+
+            let webhook = try service.authorizeInboundMessage(
+                AgentChannelInboundMessageAuthorizationRequest(
+                    connectionId: "ops-webhook",
+                    providerEventId: "evt-trust",
+                    spaceId: "ops",
+                    roomId: "alerts",
+                    senderId: "user-1"
+                ),
+                messageStore: store
+            )
+            #expect(webhook.shouldDispatch)
+            #expect(!webhook.senderTrusted)
         }
     }
 

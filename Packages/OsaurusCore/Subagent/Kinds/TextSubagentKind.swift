@@ -73,7 +73,7 @@ final class TextSubagentKind:
     /// open. Spawn-relevant launcher, target, and shared residency values stay
     /// in the semantic fingerprint. Scoped configuration revisions catch a
     /// relevant ABA save/restore without treating an unrelated Image or
-    /// AppleScript editor save as a Spawn authority change.
+    /// Video editor save as a Spawn authority change.
     private struct AuthoritySnapshot: Sendable, Equatable {
         let configurationRevision: SpawnConfigurationAuthorityRevision
         let launcher: SpawnLauncherAuthority
@@ -350,7 +350,7 @@ final class TextSubagentKind:
         case .agent:
             return
                 "Delegating to a different local agent requires \"Swap local models for subagents\" "
-                + "enabled in Settings → Subagents (so the chat model can unload to make room)."
+                + "enabled in Settings → Agents → Delegation (so the chat model can unload to make room)."
         case .workspaceAgent:
             // Never thrown: a workspace run touches no local residency.
             return "Workspace agent runs do not use local model residency."
@@ -561,7 +561,8 @@ final class TextSubagentKind:
     /// `spawn_agent`: gate the agent allow-list, resolve the agent (its
     /// system prompt becomes the seed system message), and resolve its model
     /// through the shared precedence (eval seam → per-agent override → the
-    /// target agent's own model) + live residency decision.
+    /// target agent's own model) + live residency decision. A target locked
+    /// to its model skips the per-agent override.
     private func resolveAgentTarget(
         _ agentID: UUID,
         scope: SubagentScope,
@@ -659,6 +660,9 @@ final class TextSubagentKind:
         // is read from the LAUNCHING agent (`scope.agentId`); the default is
         // used only when no override is configured.
         let targetAgentId = agent.id
+        let targetIsLocked = await MainActor.run {
+            AgentManager.shared.lockedModel(for: targetAgentId) != nil
+        }
         let resolved = try await SubagentModelResolution.resolve(
             capabilityId: capability.id,
             agentId: scope.agentId,
@@ -667,9 +671,13 @@ final class TextSubagentKind:
             idleWaitSeconds: self.budgets.maxElapsedSeconds,
             deniedMessage: residencyDeniedMessage,
             unavailableMessage: "Agent '\(agent.name)' has no available model configured.",
+            // A target locked to its model ignores the launcher's override.
+            honorConfiguredOverride: !targetIsLocked,
             // Carry this exact model into the child so admission and execution
-            // both honor the launcher's configured agent-target override.
-            defaultModel: { AgentManager.shared.effectiveModel(for: targetAgentId) }
+            // both honor the launcher's configured agent-target override. A
+            // local model still downloading runs on its Cloud stand-in unless
+            // the target is locked to it.
+            defaultModel: { LocalSetupBridge.runModel(forAgent: targetAgentId) }
         )
         self.residencyPlan = resolved.decision.plan
         if isDelegatedAgentTarget {
@@ -1067,7 +1075,9 @@ final class TextSubagentKind:
                 agentMaxTokens: targetMaxTokens,
                 generationSettings: generationSettings,
                 enableThinking: scope.enableThinking(forDelegatedModel: resolved.name),
-                    reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
+                reasoningEffort: scope.reasoningEffort(forDelegatedModel: resolved.name),
+                speculativeDecoding: scope.speculativeDecoding(forDelegatedModel: resolved.name),
+                keepCacheInRAM: scope.keepCacheInRAM(forDelegatedModel: resolved.name),
                     isInterrupted: { interrupt.isInterrupted },
                 toolset: toolset,
                 onProgress: { [feed] tokens, tokensPerSecond in
@@ -1523,6 +1533,8 @@ final class TextSubagentKind:
         // grounding plus `share_artifact`, the worker's only path for
         // delivering generated files to the user.
         var names: Set<String> = ToolRegistry.spawnedWorkerBaselineToolNames
+        if !caps.calculatorEnabled { names.remove(CalculatorTool.toolName) }
+        if !caps.artifactsEnabled { names.remove("share_artifact") }
         if caps.webSearchEnabled {
             names.formUnion(["web_search", "search_and_extract"])
         }
@@ -1724,8 +1736,8 @@ final class TextSubagentKind:
         isDefault: Bool
     ) -> String {
         isDefault
-            ? "\(kind) '\(name)' is not spawnable. Add it in Settings → Orchestrator → Allowed subagents."
-            : "\(kind) '\(name)' is not spawnable from this agent. Add it in the agent's Subagents tab."
+            ? "\(kind) '\(name)' is not spawnable. Add it in Settings → Agents → Delegation → Allowed subagents."
+            : "\(kind) '\(name)' is not spawnable from this agent. Add it in the agent's Abilities → Subagents → Allowed subagents."
     }
 
     private func seedMessages(

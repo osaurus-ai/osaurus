@@ -27,10 +27,7 @@ struct ConfigAppBehaviorEnumTests {
         // value rename upstream must fail here, not in a live apply.
         #expect(ConfigAppBehaviorEnums.permissionPolicies.contains("always_allow"))
         #expect(!ConfigAppBehaviorEnums.permissionKindIds.isEmpty)
-        #expect(ConfigAppBehaviorEnums.applescriptMode(forKey: "confirm_each") == .confirmEach)
-        #expect(
-            ConfigAppBehaviorEnums.applescriptMode(forKey: "auto_run_with_warning")
-                == .autoRunWithWarning)
+        #expect(!ConfigAppBehaviorEnums.permissionKindIds.contains("applescript"))
     }
 
     @Test
@@ -40,23 +37,29 @@ struct ConfigAppBehaviorEnumTests {
         let sectionNames = Set(ConfigSectionID.allNames)
         for removed in [
             "voice", "computer_use", "sandbox", "privacy_filter", "image_generation",
-            "server", "chat", "app",
+            "server",
         ] {
             #expect(!sectionNames.contains(removed), "`\(removed)` crept back into the schema")
         }
         let schema = ConfigSchemaReference.text
         for removedKey in [
             "toast_position", "font_size_multiplier", "cloud_vision_consent",
-            "expose_to_network", "disk_cache_enabled", "core_model", "hide_dock_icon",
-            "model_exposure",
+            "expose_to_network", "disk_cache_enabled", "hide_dock_icon",
+            "model_exposure", "max_tool_attempts",
         ] {
             #expect(!schema.contains(removedKey), "`\(removedKey)` crept back into the schema")
         }
+        // Sampling stays per agent (`agents[].generation`), never global.
+        let modelDefaults = ConfigManifest.knownKeys["model_defaults"] ?? []
+        #expect(!modelDefaults.contains("top_p"), "`top_p` crept into model_defaults")
         // The per-agent capability toggles stay declarative.
         #expect(schema.contains("computer_use_enabled"))
         #expect(schema.contains("browser_use_enabled"))
-        // The 16-section roster after scope reduction 2, plus harness_runtimes.
-        #expect(ConfigSectionID.allNames.count == 17, "\(ConfigSectionID.allNames)")
+        // The 20-section roster: scope reduction 2, `schedules` and
+        // `watchers` folded into `events`, then the small `model_defaults`,
+        // `chat`, and `app` sections, plus `harness_runtimes` and `configurator`.
+        #expect(ConfigSectionID.allNames.count == 20, "\(ConfigSectionID.allNames)")
+        #expect(!sectionNames.contains("schedules") && !sectionNames.contains("watchers"))
     }
 }
 
@@ -87,11 +90,9 @@ struct ConfigAppCoveragePlannerTests {
     func invalidEnumValues_failWithCanonicalLists() {
         let issues = planIssues { document in
             var delegation = DelegationSection()
-            delegation.applescriptExecutionMode = "just_run_it"
             delegation.permissionDefaults = ["spawn": "maybe"]
             document.delegation = delegation
         }
-        #expect(issues.contains { $0.contains("delegation.applescript_execution_mode") })
         #expect(issues.contains { $0.contains("delegation.permission_defaults") })
     }
 
@@ -157,15 +158,11 @@ struct ConfigAppCoveragePlannerTests {
         let plan = try plan { document in
             var section = DelegationSection()
             section.permissionDefaults = [kind: "always_allow"]
-            section.applescriptExecutionMode = "auto_run_with_warning"
             section.ramSafetyPreflight = false
             document.delegation = section
         }
         if current?.permissionDefaults?[kind] != "always_allow" {
             #expect(plan.risks.contains(ConfigRisk.alwaysAllowSubagent(kind)))
-        }
-        if current?.applescriptExecutionMode != "auto_run_with_warning" {
-            #expect(plan.risks.contains(ConfigRisk.applescriptAutoRun))
         }
         if current?.ramSafetyPreflight != false {
             #expect(plan.risks.contains(ConfigRisk.ramPreflightDisabled))
@@ -174,7 +171,7 @@ struct ConfigAppCoveragePlannerTests {
 
     /// `spawnable_agents` is a replace-list: `[]` wipes the pool. With a
     /// member in the pool the plan must carry a named high-risk line so the
-    /// approval card says the Orchestrator loses `spawn_agent` — the silent
+    /// approval card says the Orchestrator can't hand work to a custom agent — the silent
     /// empty-pool state found live on a 14-agent Mac.
     @Test
     func emptyingTheSpawnPool_isFlaggedHighRisk() async throws {

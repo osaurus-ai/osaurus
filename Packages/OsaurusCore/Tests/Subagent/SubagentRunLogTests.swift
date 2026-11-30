@@ -2,7 +2,7 @@
 //  SubagentRunLogTests.swift
 //  osaurus / Subagent Tests
 //
-//  A finished Computer Use / AppleScript run keeps its step log. Before,
+//  A finished Computer Use run keeps its step log. Before,
 //  the live feed was the only copy: the registry dropped it five seconds
 //  after the run and the row fell back to a one-line summary, so the log
 //  vanished on success and on failure. The log is saved with the turn
@@ -46,7 +46,7 @@ struct SubagentRunLogTests {
 
     @Test func finishedRunLog_nilWhileRunningOrForOtherKinds() {
         let running = SubagentFeed(
-            toolCallId: "c", kindId: SubagentCapabilityRegistry.appleScript.id, title: "t")
+            toolCallId: "c", kindId: SubagentCapabilityRegistry.computerUse.id, title: "t")
         #expect(running.finishedRunLog() == nil)
         let spawn = Self.finishedFeed(kindId: SubagentCapabilityRegistry.spawn.id)
         #expect(spawn.finishedRunLog() == nil)
@@ -86,33 +86,31 @@ struct SubagentRunLogTests {
         #expect(decoded.toolCallLogs == ["call_1": log])
     }
 
-    @Test func database_persistsToolCallLogs() throws {
-        let db = ChatHistoryDatabase()
-        try db.openInMemory()
-        defer { db.close() }
-        #expect(ChatHistoryDatabase.latestSchemaVersion >= 19)
-
+    @MainActor
+    @Test func store_persistsToolCallLogs() async throws {
         let log = try #require(Self.finishedFeed().finishedRunLog())
-        let session = ChatSessionData(
-            id: UUID(),
-            title: "Computer use",
-            createdAt: Date(timeIntervalSince1970: 1),
-            updatedAt: Date(timeIntervalSince1970: 2),
-            selectedModel: "m",
-            turns: [
-                ChatTurnData(role: .user, content: "organize my downloads"),
-                ChatTurnData(role: .assistant, content: "", toolCallLogs: ["call_cu": log]),
-            ],
-            agentId: nil,
-            source: .chat,
-            sourcePluginId: nil,
-            externalSessionKey: nil,
-            dispatchTaskId: nil
-        )
-        try db.saveSession(session)
-        let loaded = try #require(db.loadSession(id: session.id))
-        #expect(loaded.turns.last?.toolCallLogs == ["call_cu": log])
-        #expect(loaded.turns.first?.toolCallLogs.isEmpty == true)
+        try await ChatHistoryTestStorage.run {
+            let session = ChatSessionData(
+                id: UUID(),
+                title: "Computer use",
+                createdAt: Date(timeIntervalSince1970: 1),
+                updatedAt: Date(timeIntervalSince1970: 2),
+                selectedModel: "m",
+                turns: [
+                    ChatTurnData(role: .user, content: "organize my downloads"),
+                    ChatTurnData(role: .assistant, content: "", toolCallLogs: ["call_cu": log]),
+                ],
+                agentId: nil,
+                source: .chat,
+                sourcePluginId: nil,
+                externalSessionKey: nil,
+                dispatchTaskId: nil
+            )
+            ChatSessionStore.save(session)
+            let loaded = try #require(SyncConversationStore.shared.loadSession(id: session.id))
+            #expect(loaded.turns.last?.toolCallLogs == ["call_cu": log])
+            #expect(loaded.turns.first?.toolCallLogs.isEmpty == true)
+        }
     }
 
     @MainActor

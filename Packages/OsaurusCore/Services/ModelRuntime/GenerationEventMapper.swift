@@ -68,6 +68,7 @@ enum GenerationEventMapper {
         events: AsyncStream<Generation>,
         modelName: String = "",
         promptTokenCount: Int? = nil,
+        reasoningBudget: ReasoningBudgetReport? = nil,
         trace: TTFTTrace? = nil,
         suppressProgressUI: Bool = false,
         /// Whether this generation's completion-time MTP stats should become
@@ -106,6 +107,9 @@ enum GenerationEventMapper {
         let task = Task {
             if let promptTokenCount, promptTokenCount >= 0 {
                 continuation.yield(.inputTokenCount(promptTokenCount))
+            }
+            if let reasoningBudget {
+                continuation.yield(.reasoningBudget(reasoningBudget))
             }
             let interval = mapperSignposter.beginInterval(
                 "generation",
@@ -427,6 +431,9 @@ enum GenerationEventMapper {
                 guard let decodeMs, decodeMs > 0 else { return nil }
                 return Double(count) / (Double(decodeMs) / 1000.0)
             }
+            if let decodeTps, let finalTokenCount {
+                ModelThroughputLedger.record(model: modelName, tokensPerSecond: decodeTps, tokens: finalTokenCount)
+            }
             let logicalTotalMs = Int((logicalEnd - startedAt) * 1000)
             let cleanupDrainMs = max(0, Int((nowEnd - logicalEnd) * 1000))
             PrefillDebugLog.shared.log(
@@ -574,6 +581,39 @@ enum GenerationEventMapper {
         case .cancelled:
             return "cancelled"
         }
+    }
+
+    /// Serialize a normalized/coerced tool-argument dictionary while preserving
+    /// the top-level key order recorded in `rawJSON` (via vMLX's
+    /// `ToolCall.Function`). Nested values stay `.osaurusCanonical`; falls back
+    /// to canonical sorted keys whenever the key sets do not match cleanly.
+    static func serializeJSONObjectPreservingTopLevelKeyOrder(
+        _ dictionary: [String: Any],
+        rawJSON: String
+    ) -> String? {
+        guard JSONSerialization.isValidJSONObject(dictionary) else { return nil }
+        if let order = MLXLMCommon.ToolCall.Function(
+            name: "",
+            arguments: [:],
+            rawArgumentsJSON: rawJSON
+        ).argumentOrder,
+            order.count == dictionary.count,
+            Set(order).count == order.count,
+            Set(order) == Set(dictionary.keys),
+            let members = try? order.map({ key -> String in
+                let data = try JSONSerialization.data(
+                    withJSONObject: [key: dictionary[key]!],
+                    options: .osaurusCanonical
+                )
+                let object = String(decoding: data, as: UTF8.self)
+                return String(object.dropFirst().dropLast())
+            })
+        {
+            return "{" + members.joined(separator: ",") + "}"
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: dictionary, options: .osaurusCanonical)
+        else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// Convert vmlx's `[String: JSONValue]` argument map to a compact JSON

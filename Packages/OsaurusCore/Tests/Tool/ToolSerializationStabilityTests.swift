@@ -8,7 +8,9 @@
 //
 
 import Foundation
+import MLXLMCommon
 import Testing
+import VMLXJinja
 
 @testable import OsaurusCore
 
@@ -264,5 +266,74 @@ struct ToolSerializationStabilityTests {
         let bridged = try #require(SwiftTransformersTokenizerLoader.normalizedToolsForChatTemplate([tool.toTokenizerToolSpec()])?.first)
         let bridgedData = try JSONSerialization.data(withJSONObject: bridged, options: [.sortedKeys])
         #expect(bridgedData == expected)
+    }
+
+    @Test
+    func toTokenizerToolSpec_attachesSidecarForDeclaredOrderAndTracksHash() throws {
+        #expect(ToolWirePropertyOrder.localTemplateSidecarKey == MLXLMCommon.toolPropertyOrderSpecKey)
+
+        // AgentAction declares and registers its own parameterOrder on access.
+        let actionTool = AgentAction.toolSpec
+        let specA = actionTool.toTokenizerToolSpec()
+        let specB = actionTool.toTokenizerToolSpec()
+        let sidecar = try #require(specA[ToolWirePropertyOrder.localTemplateSidecarKey] as? [String])
+        #expect(sidecar.prefix(3) == ["verb", "target", "to"])
+        #expect(
+            try JSONSerialization.data(withJSONObject: specA, options: [.sortedKeys])
+                == JSONSerialization.data(withJSONObject: specB, options: [.sortedKeys])
+        )
+
+        // Unordered tool has no sidecar.
+        let plain = Tool(
+            type: "function",
+            function: ToolFunction(
+                name: "unordered_probe_tool",
+                description: "No declared order.",
+                parameters: .object([
+                    "type": .string("object"),
+                    "properties": .object([
+                        "z": .object(["type": .string("string")]),
+                        "a": .object(["type": .string("string")]),
+                    ]),
+                ])
+            )
+        )
+        #expect(plain.toTokenizerToolSpec()[ToolWirePropertyOrder.localTemplateSidecarKey] == nil)
+
+        // Changing a registered order invalidates ToolCanonicalPayloadCache and changes canonicalHashPayload.
+        let beforeHash = plain.canonicalHashPayload()
+        ToolWirePropertyOrder.register(toolName: "unordered_probe_tool", order: ["z", "a"])
+        defer { ToolWirePropertyOrder.register(toolName: "unordered_probe_tool", order: nil) }
+        let afterHash = plain.canonicalHashPayload()
+        #expect(beforeHash != afterHash)
+
+        // CapabilityTools.loadedSchemaBlock strips the sidecar and renders declared order.
+        let loadedBlock = CapabilitiesLoadTool.loadedSchemaBlock(for: actionTool)
+        #expect(!loadedBlock.contains(ToolWirePropertyOrder.localTemplateSidecarKey))
+        let propsStart = try #require(loadedBlock.range(of: #""properties":{"#)?.upperBound)
+        let verbIdx = try #require(loadedBlock.range(of: #""verb""#, range: propsStart ..< loadedBlock.endIndex)?.lowerBound)
+        let targetIdx = try #require(loadedBlock.range(of: #""target""#, range: propsStart ..< loadedBlock.endIndex)?.lowerBound)
+        #expect(verbIdx < targetIdx)
+    }
+
+    @Test
+    func agentActionQwenTemplateRendersVerbBeforeTarget() throws {
+        let qwenTemplate = try VMLXJinja.Template(
+            "<tools>\n{% for tool in tools %}{{ tool | tojson }}\n{% endfor %}</tools>"
+        )
+
+        for tool in [AgentAction.toolSpec, GroundingCalibration.toolSpec] {
+            let value = try VMLXJinja.Value.chatTemplateToolValue(tool.toTokenizerToolSpec())
+            let rendered = try qwenTemplate.render(["tools": .array([value])])
+            #expect(!rendered.contains(ToolWirePropertyOrder.localTemplateSidecarKey))
+            let propsStart = try #require(rendered.range(of: #""properties": {"#)?.upperBound)
+            let verbIdx = try #require(rendered.range(of: #""verb""#, range: propsStart ..< rendered.endIndex)?.lowerBound)
+            let targetIdx = try #require(rendered.range(of: #""target""#, range: propsStart ..< rendered.endIndex)?.lowerBound)
+            #expect(verbIdx < targetIdx)
+            // Outer envelope remains canonically sorted (`function` before `type`).
+            let fnIdx = try #require(rendered.range(of: #""function""#)?.lowerBound)
+            let typeIdx = try #require(rendered.range(of: #""type": "function""#)?.lowerBound)
+            #expect(fnIdx < typeIdx)
+        }
     }
 }

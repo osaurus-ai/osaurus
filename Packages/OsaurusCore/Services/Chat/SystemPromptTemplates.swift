@@ -63,7 +63,7 @@ public enum SystemPromptTemplates {
     public static let agentLoopGuidance = """
         ## Agent loop
 
-        - Always answer the user in plain text once the requested work is complete. Todo is advisory progress metadata and never overrides a final response.
+        - Always answer the user in plain text once the requested work is complete.\(todoAdvisorySentence)
         - `todo(markdown)` — OPTIONAL, multi-step (3+) only: create it before starting, then re-send it only after a task or checkbox actually changes. Never repeat an unchanged checklist or mark verification done before running it. Before the final answer, if task status changed since the last todo call, re-send the full checklist once with every actually finished item checked through the tool, not as prose. Then answer exactly once and stop; unchecked items remain visible but never keep the turn open. Skip direct/single-step work.
         - `complete(summary)` — OPTIONAL early closure for honestly blocked `todo` work. A fully checked todo needs no complete call: answer the user normally and stop. Invoke complete only as a structured tool call; never type `complete(...)` into the answer.
         - `clarify(question)` — pause and ask exactly one concrete question only when guessing wrong would change the result. For minor preferences pick a sensible default and proceed.
@@ -86,32 +86,38 @@ public enum SystemPromptTemplates {
     public static let agentLoopGuidanceCompact = """
         ## Agent loop
 
-        - Answer the user in plain text once the requested work is complete. Todo is advisory and never overrides a final response.
+        - Answer the user in plain text once the requested work is complete.\(todoAdvisorySentenceCompact)
         - `todo(markdown)` — OPTIONAL for 3+ steps: create once and re-send only after an actual task or checkbox change. Never repeat it unchanged or check verification before running it. Before the final answer, send one last tool update if status changed; do not print the checklist as prose. Then answer once and stop. Unchecked items never keep the turn open. Skip direct/single-step work.
         - `complete(summary)` — OPTIONAL early closure for blocked `todo` work. For success, check every box, answer normally, and stop. Invoke it as a tool only; never print `complete(...)` in the answer.
         - `clarify(question)` — last resort; a fully specified task is not ambiguous, just do it. Ask ONE question only when the user asks or a required input is missing/contradictory with no sensible default.
         - `share_artifact(path | content+filename)` — hands the user a file to keep (image, chart, document, code file); a `path` file MUST exist first. Text asked for in chat (answer, poem, message) goes in your reply, never an artifact. Sandbox: save under home, not `/tmp`.
         """
 
-    /// Agent-loop guidance for the resolved schema: the `share_artifact`
-    /// bullet is emitted only when that tool actually resolved — the
-    /// orchestrator surface deliberately excludes it (workers deliver
-    /// artifacts), and a bullet naming an uncallable tool is the
-    /// recitation-loop trap `defaultPersona` documents. Both flags are
+    private static let todoAdvisorySentence =
+        " Todo is advisory progress metadata and never overrides a final response."
+    private static let todoAdvisorySentenceCompact = " Todo is advisory and never overrides a final response."
+
+    /// Agent-loop guidance for the resolved schema: each tool's bullet is
+    /// emitted only when that tool actually resolved. The Orchestrator
+    /// carries `clarify` but not `todo`, `complete` or `share_artifact`
+    /// (workers do that work), and a bullet naming an uncallable tool is the
+    /// recitation-loop trap `defaultPersona` documents. The schema is
     /// session-constant, so the choice is KV-cache safe. Line-filtering the
     /// canonical statics (rather than duplicating them) keeps one source of
     /// truth for the bullet text.
-    public static func agentLoopGuidance(
-        compact: Bool,
-        includeShareArtifact: Bool
-    ) -> String {
+    public static func agentLoopGuidance(compact: Bool, toolNames: Set<String>) -> String {
         let base = compact ? agentLoopGuidanceCompact : agentLoopGuidance
-        guard !includeShareArtifact else { return base }
-        return
+        let missing = ["todo", "complete", "clarify", "share_artifact"].filter { !toolNames.contains($0) }
+        guard !missing.isEmpty else { return base }
+        var text =
             base
             .split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.contains("`share_artifact(") }
+            .filter { line in !missing.contains { line.contains("`\($0)(") } }
             .joined(separator: "\n")
+        if missing.contains("todo") {
+            text = text.replacingOccurrences(of: compact ? todoAdvisorySentenceCompact : todoAdvisorySentence, with: "")
+        }
+        return text
     }
 
     // MARK: - Time Context
@@ -488,7 +494,7 @@ public enum SystemPromptTemplates {
 
         \(pluginDependenciesBullet)
         - `secrets`: names whose values come from Keychain — registration fails up front if a declared secret has no value yet.
-        - `permissions.network`: comma-separated API hostnames the scripts reach (`outbound` / `none` / malformed → `none`). `permissions.inference` is forced to `false`.
+        - `permissions.network`: comma-separated API hostnames the scripts reach (`outbound` / `none` / malformed → `none`). `permissions.inference` is not honored; host inference follows the agent's own setting.
         4. **Write the scripts.** Parameters arrive as `$PARAM_{NAME}` (uppercased) env vars, secrets as `$NAME` env vars; print JSON to stdout, errors to stderr, exit non-zero on failure.
         5. **Register and verify.** Call `sandbox_plugin_register(plugin_id: "{service}")` — it installs deps, runs setup, and makes the tools available immediately (and persists them). Call one to confirm; on failure read stderr, fix, and re-register. Then tell the user what's now available.
 
@@ -964,38 +970,6 @@ public enum SystemPromptTemplates {
         - The result renders inline automatically; don't call `share_artifact`. Confirm briefly.
         """
 
-    /// AppleScript automation grounding. Rendered only when the `applescript`
-    /// tool actually resolves into the schema (per-agent enable + an installed
-    /// AppleScript model), so the prompt never advertises automation the model
-    /// can't invoke. Mirrors the tool's contract: one whole-task `task`, an
-    /// on-device subagent that writes + runs the script, and the user's
-    /// execution-mode gate — stated plainly, not coerced.
-    public static let appleScriptGuidance = """
-        ## Mac automation (AppleScript)
-
-        - Two tools drive this Mac with an on-device AppleScript model (Finder, Safari, Mail, Notes, Music, Calendar, System Events, app + system state). Both write and run the script for you — do NOT write AppleScript yourself from here.
-        - Use `mac_query` ONLY when the current user's requested outcome is read-only (e.g. "the front Safari tab URL", "the selected Finder items", "the current track and volume"). It runs read-only, needs no confirmation, and returns the actual `values` plus a per-step transcript. If the current request asks to change anything, NEVER call `mac_query` first as a preflight; call `applescript` directly because that automation validates its live target before editing. Do not invent a Mac-state question merely to acknowledge feedback or conversation.
-        - To CHANGE something, call `applescript` with the whole task. Depending on the user's setting each script is shown for approval or auto-run with a warning, so write the task plainly and let that gate handle confirmation — don't ask the user for permission yourself first.
-        - When the task must insert EXACT text (a verbatim transcription, quotes, code, or a long note body), pass that text in `applescript`'s `content` argument and keep `task` as the instruction (e.g. task "Set the body of the note 'Quotes' to the provided content", content = the exact text). The subagent inserts it verbatim via a placeholder, so nothing is dropped, reordered, or mis-escaped — never paste large literal text only into `task`.
-        - When the task needs SEVERAL exact blocks (a subject and a body, say), pass them in `applescript`'s `contents` argument as a `{name: text}` map (e.g. contents = {"subject": …, "body": …}); the subagent inserts each verbatim via its own placeholder. This is REQUIRED for text replacement even when both strings are short: use `contents={"oldText": old, "newText": replacement}` and phrase `task` as "replace the provided oldText with the provided newText". Never leave replacement strings only inside `task`. Use `content` for a single block and `contents` for several.
-        - For an existing open document, name the app or exact path already identified by the request or conversation. Explicit `the file` / `the document` wording is working-app anaphora: call `applescript` with that phrase unchanged so its tracked-frontmost context can resolve it; do not ask for a path first. Never invent a file picker, new file, output file, or save step. An edit does not imply saving.
-        - Exact identifiers count as verbatim too: when the task must match an EXISTING thing by its precise name — a note title, file path, mailbox, playlist, contact, or URL — pass that name as a named literal in `contents` alongside any body (e.g. contents = {"target": "Q3 Planning — Notes (v2)", "body": …}) and phrase `task` to use it ("set the body of the provided note to the provided body"). The subagent then references `{{target}}` instead of re-typing the name, so a long or unusual one can't be mistyped into a "not found" error. Names you're only paraphrasing can stay in `task`.
-        - Both return a structured result: `status` (succeeded/partial/failed), the returned `values`, and `steps`/`errors` with the real AppleScript error numbers. Read the `values` to confirm the outcome, and use `errors` to retry or to tell the user exactly what to fix (e.g. grant Automation permission).
-        - Use these for documents open in Mac apps and other AppleScript / Apple Events automation. Use file tools only for path-addressed files in a selected folder/sandbox; use dedicated tools for shell or web requests.
-        """
-
-    /// Compact AppleScript directive for small local models: same behavior at a
-    /// fraction of the tokens (the read-vs-change tool split, the structured
-    /// result, and the not-for-shell/files/web boundary).
-    public static let appleScriptGuidanceCompact = """
-        ## Mac automation (AppleScript)
-        - Use `mac_query(question)` ONLY when the current user's requested outcome is read-only (Finder, Safari, Mail, Music, System Events, volume, …). If the request asks to change anything, NEVER call it first as a preflight; call `applescript` directly because that automation validates its live target before editing. Never invent a state question just to acknowledge feedback/conversation.
-        - To CHANGE something use `applescript(task)`: each script is shown for approval or auto-run per the user's setting. Don't write AppleScript yourself.
-        - To insert EXACT/verbatim text (transcription, quote, code, long body) OR an exact existing identifier that must match precisely (a note title, file path, mailbox, or URL), always include the required instruction as `task` and pass the exact value separately: `applescript(task="Set the document to the provided content", content=…)` or `applescript(task="Use the provided named values", contents={name:text})`. `task` is still required when `content`/`contents` is present. Reference the supplied value by placeholder — it is reproduced verbatim instead of re-typed, so an exact name can't be mistyped. For replacement this is required even for short strings: `contents={oldText:old,newText:new}` and a task referring to the provided old/new values. Use `contents` for several blocks.
-        - Existing-document edits name the app/path from the request or conversation. Preserve explicit `the file`/`the document` working-app wording in `applescript(task)` so tracked-frontmost resolution can handle it; do not ask for a path first. Never invent a picker/new file/output/save step. Editing does not imply saving.
-        - Both return `status` + `values` + `errors` (with AppleScript error numbers) — read `values` to confirm, use `errors` to retry/fix. Use AppleScript for documents open in Mac apps; file tools are only for path-addressed files in a selected folder/sandbox. Not for shell or web.
-        """
-
     // MARK: - Apple apps
 
     /// Grounding for the built-in Apple app tools. Rendered by the composer
@@ -1070,6 +1044,53 @@ public enum SystemPromptTemplates {
     /// own description the affordance. Editing a grant or a collection's
     /// name/summary re-renders the block (a one-time cached-prefix bust),
     /// matching the other config-driven sections.
+    /// Entries the Team section lists before pointing at `status`.
+    static let orchestratorTeamLimit = 12
+    static let orchestratorTeamSummaryLimit = 240
+
+    /// The Orchestrator's Team section: who `run_workflow` can hand a task
+    /// to, the user's agents first. Nil when there is nothing to run.
+    public static func orchestratorTeam(_ team: OrchestratorTeam, canHandOffToConfigurator: Bool = true) -> String? {
+        guard !team.isEmpty else { return nil }
+        var lines: [String] = ["## Team", ""]
+        lines.append(
+            "`run_workflow` runs these by name. Send a request to the one whose description covers it.")
+        var remaining = orchestratorTeamLimit
+        func appendGroup(_ title: String, _ docs: [RoutableWorkflowDoc]) {
+            guard !docs.isEmpty, remaining > 0 else { return }
+            lines.append("")
+            lines.append(title)
+            for doc in docs.prefix(remaining) {
+                let firstLine = doc.summary.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+                var summary = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if summary.count > orchestratorTeamSummaryLimit {
+                    let cut = summary.prefix(orchestratorTeamSummaryLimit - 1)
+                    let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+                    summary = word.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
+                }
+                lines.append(summary.isEmpty ? "- **\(doc.name)**" : "- **\(doc.name)** — \(summary)")
+            }
+            remaining -= min(remaining, docs.count)
+        }
+        appendGroup("The user's agents (input `task`: the user's message):", team.agents)
+        appendGroup("Built-in workers (input `task`: the user's message):", team.workers)
+        appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows)
+        let total = team.agents.count + team.workers.count + team.workflows.count
+        if total > orchestratorTeamLimit {
+            lines.append("")
+            lines.append("…and \(total - orchestratorTeamLimit) more; `status` lists them all.")
+        }
+        if team.agents.isEmpty {
+            lines.append("")
+            lines.append(
+                "The user has no agents of their own yet, so nothing here reads their calendar, reminders, "
+                    + "mail, or notes. For a request that needs one of those, say so: Create starter agents "
+                    + "(Settings → Agents → Delegation) adds them"
+                    + (canHandOffToConfigurator ? ", or `configurator_handoff` can set one up." : "."))
+        }
+        return lines.joined(separator: "\n")
+    }
+
     public static func knowledgeGuidance(
         collections: [KnowledgeGrantDescriptor]
     ) -> String {
@@ -1801,17 +1822,30 @@ public enum SystemPromptTemplates {
     /// Minimum trusted-workspace contract. Tool schemas carry operation detail;
     /// this section only establishes cwd, confinement, and user-authored
     /// project instructions.
-    public static func leanFolderContext(from folder: FolderContext) -> String {
-        var section = """
-            ## Working directory
-            **Path:** \(folder.rootPath.path)
-            \(treeTruncationLine(for: folder).map { $0 + "\n" } ?? "")Native execution is trusted for this workspace. Writes are confined to this folder and temporary directories. Use relative paths.
-            Use the workspace tools to complete requested work now; do not only describe or promise it.
-            After creating or changing runnable code, run an available syntax/build/test/behavior check before saying it works; a successful file mutation proves only that bytes were saved.
-            To append while preserving a file, call file_write with mode append and put only the new bytes in content.
-            file_write content has no length limit; if your own output would be cut short on a very large text file, write it in parts with mode append.
-            \(folderDocumentFormatsLine)
-            """
+    /// `toolNames` is the resolved schema: lines that name an optional tool
+    /// appear only when that tool is callable.
+    public static func leanFolderContext(
+        from folder: FolderContext,
+        toolNames: Set<String> = []
+    ) -> String {
+        var lines = [
+            "## Working directory",
+            "**Path:** \(folder.rootPath.path)",
+        ]
+        if let truncation = treeTruncationLine(for: folder) { lines.append(truncation) }
+        let canChange = !toolNames.isDisjoint(with: ["file_write", "file_edit", "shell_run"])
+        lines += [
+            canChange
+                ? "Native execution is trusted for this workspace. Writes are confined to this folder and temporary directories. Use relative paths."
+                : "This folder is read-only here. Use relative paths.",
+            "Use the workspace tools to complete requested work now; do not only describe or promise it.",
+            batchReadLine,
+        ]
+        if folder.projectType != .unknown, toolNames.contains("shell_run") { lines.append(runnableCodeCheckLine) }
+        lines.append(toolNames.contains("file_write") ? folderDocumentFormatsLine : folderDocumentReadFormatsLine)
+        if toolNames.contains("share_artifact") { lines.append(folderShareArtifactLine) }
+        if toolNames.contains("redact_file") { lines.append(folderRedactionLine) }
+        var section = lines.joined(separator: "\n")
         if let contextFiles = folder.contextFiles, !contextFiles.isEmpty {
             section += """
 
@@ -1825,6 +1859,18 @@ public enum SystemPromptTemplates {
 
     // MARK: - Folder Building Blocks
 
+    static let batchReadLine =
+        "To read several files, use one `file_read` call (the first in `path`, the rest in `paths`) instead of one file per turn."
+
+    static let runnableCodeCheckLine =
+        "After creating or changing runnable code, run an available syntax/build/test/behavior check before saying it works; a successful file mutation proves only that bytes were saved."
+
+    static let folderShareArtifactLine =
+        "Files you write stay in the working folder; call `share_artifact` when the user should see a finished deliverable in the chat."
+
+    static let folderRedactionLine =
+        "To mask names, emails, phone numbers, or other personal data across a file, use `redact_file` (preview matches with `detect_pii`) instead of editing occurrences one by one."
+
     /// One-line format contract for the file tools. Lives in the prompt (not
     /// only in tool descriptions) because models otherwise fall back to
     /// shell converters or "PDF needs a library" priors before reading the
@@ -1834,6 +1880,10 @@ public enum SystemPromptTemplates {
         + "(and lists directories); `file_write` renders `.xlsx` from CSV/JSON rows and `.docx`/`.pdf` from "
         + "Markdown or HTML (passed as `content`, or read from a workspace text file via `source_path`) — "
         + "no converter, library check, or generator script is needed."
+
+    static let folderDocumentReadFormatsLine =
+        "`file_read` opens PDF, Word, PowerPoint, Excel, and images natively (and lists directories); "
+        + "no converter or library check is needed."
 
     /// One-line restatement of the path-arg rule. Each `file_*` tool's
     /// description carries the per-arg detail; this lives in the prompt

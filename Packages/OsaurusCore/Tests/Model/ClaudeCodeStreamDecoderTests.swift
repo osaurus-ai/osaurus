@@ -99,6 +99,38 @@ struct ClaudeCodeStreamDecoderTests {
         #expect(trace.isError)
     }
 
+    /// Captured from CLI 2.1.308 under `--permission-mode dontAsk`.
+    @Test func permissionDenialBecomesADeniedEvent() {
+        let denial =
+            "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools."
+        let events = decode([
+            #"{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_02","name":"Write","input":{}}}}"#,
+            #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","is_error":true,"tool_use_id":"toolu_02","content":"\#(denial)"}]}}"#,
+        ])
+        #expect(events.count == 2)
+        #expect(events.last == .toolDenied(callId: "toolu_02", name: "Write"))
+    }
+
+    @Test func olderDenialWordingAndTextBlockContentAreRecognized() {
+        let events = decode([
+            #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","is_error":true,"tool_use_id":"toolu_03","content":[{"type":"text","text":"Claude requested permissions to use Bash, but you haven't granted it yet."}]}]}}"#
+        ])
+        #expect(events == [.toolDenied(callId: "toolu_03", name: "")])
+    }
+
+    /// Only a failed result is a denial; a successful one quoting the same
+    /// words (a `grep` over a log, say) stays a normal completion.
+    @Test func denialWordingInASuccessfulResultIsNotADenial() {
+        let events = decode([
+            #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","is_error":false,"tool_use_id":"toolu_04","content":"Permission to use Write has been denied"}]}}"#
+        ])
+        guard case .toolTrace(let trace)? = events.first else {
+            Issue.record("expected a tool trace, got \(events)")
+            return
+        }
+        #expect(!trace.isError)
+    }
+
     @Test func resultFrameEmitsStatsAndEndsTheRun() {
         let events = decode([
             #"{"type":"result","subtype":"success","is_error":false,"duration_ms":2000,"stop_reason":"end_turn","usage":{"output_tokens":40}}"#
@@ -111,7 +143,7 @@ struct ClaudeCodeStreamDecoderTests {
         }
         #expect(trace.endRun)
 
-        guard case .stats(let tokens, let tps, let stop) = events[1] else {
+        guard case .stats(let tokens, let tps, let stop, _) = events[1] else {
             Issue.record("expected stats, got \(events[1])")
             return
         }
@@ -128,7 +160,7 @@ struct ClaudeCodeStreamDecoderTests {
             #"{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":9}}}"#,
             #"{"type":"result","subtype":"success","is_error":false,"duration_ms":1000,"usage":{"output_tokens":9}}"#,
         ])
-        guard case .stats(_, _, let stop) = events.last else {
+        guard case .stats(_, _, let stop, _) = events.last else {
             Issue.record("expected stats, got \(String(describing: events.last))")
             return
         }
@@ -139,12 +171,24 @@ struct ClaudeCodeStreamDecoderTests {
         let events = decode([
             #"{"type":"result","subtype":"success","is_error":false,"duration_ms":10000,"duration_api_ms":2000,"usage":{"output_tokens":40}}"#
         ])
-        guard case .stats(let tokens, let tps, _)? = events.last else {
+        guard case .stats(let tokens, let tps, _, _)? = events.last else {
             Issue.record("expected stats, got \(String(describing: events.last))")
             return
         }
         #expect(tokens == 40)
         #expect(abs(tps - 20.0) < 0.001)
+    }
+
+    @Test func statsSumPromptTokensWithCacheReads() {
+        let events = decode([
+            #"{"type":"result","subtype":"success","is_error":false,"duration_ms":1000,"usage":{"input_tokens":12,"cache_creation_input_tokens":300,"cache_read_input_tokens":4000,"output_tokens":9}}"#,
+            #"{"type":"result","subtype":"success","is_error":false,"duration_ms":1000,"usage":{"output_tokens":9}}"#,
+        ])
+        let prompts = events.compactMap { event -> Int?? in
+            guard case .stats(_, _, _, let prompt) = event else { return nil }
+            return prompt
+        }
+        #expect(prompts == [4312, nil])
     }
 
     @Test func errorResultSurfacesFailure() {

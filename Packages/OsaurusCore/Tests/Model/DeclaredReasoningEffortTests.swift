@@ -303,6 +303,31 @@ struct DeclaredReasoningEffortTests {
         }
     }
 
+    @Test("explicit effort tiers plus boolean toggle drive picker and request kwargs")
+    func effortListWithBooleanThinkingToggle() throws {
+        let data = Data(#"{"chat":{"reasoning":{"supported":true,"template_flag":"enable_thinking","effort_flag":"reasoning_effort","modes":["think","no_think"],"efforts":["low","high"],"default_effort":"low","default_enabled":true}}}"#.utf8)
+        let declaration = try #require(DeclaredReasoningEffort.parseJangDeclaration(data: data))
+        guard case .modeKwargs(let levels, let defaultLevel, let kwargs)? = declaration.control else {
+            Issue.record("Explicit effort list was reduced to a boolean toggle")
+            return
+        }
+        #expect(levels == ["low", "high"])
+        #expect(defaultLevel == "low")
+        #expect(kwargs["none"] == ["enable_thinking": .bool(false)])
+        try withOverride(declaration, forModelId: "proof/effort-list-toggle") {
+            let caps = try #require(DeclaredReasoningEffort.capabilities(forModelId: "proof/effort-list-toggle"))
+            #expect(caps.levels.map(\.id) == ["none", "low", "high"])
+            for effort in ["none", "low", "high"] {
+                let context = MLXBatchAdapter.additionalContext(
+                    for: GenerationParameters(temperature: nil, maxTokens: 64,
+                        modelOptions: ["reasoningEffort": .string(effort)]),
+                    modelName: "proof/effort-list-toggle")
+                #expect(context["enable_thinking"] as? Bool == (effort != "none"))
+                #expect(context["reasoning_effort"] as? String == (effort == "none" ? nil : effort))
+            }
+        }
+    }
+
     // MARK: - jang_config parsing
 
     @Test("the full Qwen3.8 stamp parses: levels, default, preserve_thinking")
@@ -415,6 +440,25 @@ struct DeclaredReasoningEffortTests {
             declared?.control
                 == .levels(["low", "medium", "xhigh"], defaultLevel: "xhigh"))
         #expect(declared?.preserveThinking != nil)
+    }
+
+    @Test("an effort_map template (Inkling-2) derives its levels, default and an explicit Off")
+    func effortMapTemplateDerivesModes() {
+        let template = """
+            {%- set effort_map = {"none": 0.0, "minimal": 0.1, "low": 0.2, "medium": 0.7, "high": 0.9, "xhigh": 0.99, "max": 0.99} -%}
+            {%- macro emit_thinking_effort() -%}
+                {%- set eff = reasoning_effort if reasoning_effort is defined and reasoning_effort is not none else 0.9 -%}
+                {%- if eff is string -%}{%- set key = eff | trim -%}{%- if key not in effort_map -%}{{- raise_exception("Unknown reasoning_effort: " ~ eff) -}}{%- endif -%}{%- endif -%}
+            {%- endmacro -%}
+            """
+        let declared = DeclaredReasoningEffort.templateDerivedDeclaration(template: template)
+        let levels = ["minimal", "low", "medium", "high", "xhigh", "max"]
+        var kwargs: [String: [String: DeclaredReasoningEffort.ReasoningModeValue]] = [
+            "none": ["reasoning_effort": .string("none")]
+        ]
+        for level in levels { kwargs[level] = ["reasoning_effort": .string(level)] }
+        #expect(declared?.control == .modeKwargs(levels, defaultLevel: "high", kwargs: kwargs))
+        #expect(declared?.preserveThinking == nil)
     }
 
     @Test("templates that never read the kwarg derive nothing")
@@ -671,5 +715,255 @@ extension DeclaredReasoningEffortTests {
             // No request: nothing is synthesized; the template default applies.
             #expect(context([:]).isEmpty)
         }
+    }
+
+    // MARK: - Background calls turn reasoning off through the declared rail
+
+    @Test("background thinking-off uses an effort ladder's declared off rail (Inkling effort_map)")
+    func backgroundThinkingOffUsesDeclaredRail() {
+        let model = "thinkingmachines/Inkling-2-Mini-proof"
+        var kwargs: [String: [String: DeclaredReasoningEffort.ReasoningModeValue]] = [
+            "none": ["reasoning_effort": .string("none")]
+        ]
+        for level in ["low", "high"] { kwargs[level] = ["reasoning_effort": .string(level)] }
+        withOverride(
+            .init(control: .modeKwargs(["low", "high"], defaultLevel: "high", kwargs: kwargs), preserveThinking: nil),
+            forModelId: model
+        ) {
+            let off = ModelProfileRegistry.thinkingOffStoredOption(for: model)
+            #expect(off?.id == "reasoningEffort")
+            #expect(off?.value == .string("none"))
+            // and the request it produces renders the bundle's own Off kwargs
+            let context = MLXBatchAdapter.additionalContext(
+                for: GenerationParameters(
+                    temperature: nil, maxTokens: 256, modelOptions: [off!.id: off!.value]),
+                modelName: model)
+            #expect(context["reasoning_effort"] as? String == "none")
+        }
+    }
+
+    @Test("background thinking-off invents nothing without a declared off rail")
+    func backgroundThinkingOffNeedsDeclaredRail() {
+        let model = "proof/ladder-without-off"
+        withOverride(
+            .init(control: .modeKwargs(["low", "high"], defaultLevel: "high",
+                kwargs: ["low": ["reasoning_effort": .string("low")], "high": ["reasoning_effort": .string("high")]]),
+                preserveThinking: nil),
+            forModelId: model
+        ) {
+            #expect(ModelProfileRegistry.thinkingOffStoredOption(for: model) == nil)
+        }
+        let plain = "proof/levels-with-none"
+        withOverride(
+            .init(control: .levels(["none", "low", "high"], defaultLevel: "high"), preserveThinking: nil),
+            forModelId: plain
+        ) {
+            #expect(ModelProfileRegistry.thinkingOffStoredOption(for: plain)?.value == .string("none"))
+        }
+        let noOff = "proof/levels-without-none"
+        withOverride(
+            .init(control: .levels(["low", "high"], defaultLevel: "high"), preserveThinking: nil),
+            forModelId: noOff
+        ) {
+            #expect(ModelProfileRegistry.thinkingOffStoredOption(for: noOff) == nil)
+        }
+    }
+
+    @Test("background thinking-off keeps a profile toggle first (Qwen disableThinking)")
+    func backgroundThinkingOffPrefersToggle() {
+        let model = "qwen3.5-35b-a3b-4bit"
+        let toggle = ModelProfileRegistry.thinkingStoredOption(for: model, enabled: false)
+        #expect(toggle != nil)
+        let off = ModelProfileRegistry.thinkingOffStoredOption(for: model)
+        #expect(off?.id == toggle?.id)
+        #expect(off?.value == toggle?.value)
+    }
+
+    @Test("ERNIE 5.5 Flash exposes Off/Low/Medium/High and maps kwargs cleanly")
+    func ernie55ExposesAllFourRails() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-ernie-reasoning-\(UUID().uuidString)", isDirectory: true)
+        let bundle = root.appendingPathComponent("ERNIE-5.5-Flash-Preview-JANGHT2.4", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data(#"{"model_type":"ernie5_5_moe"}"#.utf8).write(
+            to: bundle.appendingPathComponent("config.json"))
+
+        let cap = try #require(LocalReasoningCapability.ernieReasoningCapability(at: bundle))
+        #expect(cap.efforts == ["low", "medium", "high"])
+        let localCap = LocalReasoningCapability.detect(at: bundle)
+        #expect(localCap.supportsThinking)
+        #expect(localCap.defaultThinkingOn)
+
+        var kwargs: [String: [String: DeclaredReasoningEffort.ReasoningModeValue]] = [
+            "none": ["enable_thinking": .bool(false)]
+        ]
+        for effort in cap.efforts {
+            kwargs[effort] = ["enable_thinking": .bool(true), "reasoning_effort": .string(effort)]
+        }
+        let declaration = DeclaredReasoningEffort.Declaration(
+            control: .modeKwargs(cap.efforts, defaultLevel: "high", kwargs: kwargs),
+            preserveThinking: nil)
+        let model = "baidu/ERNIE-5.5-Flash-Preview-JANGHT2.4"
+        try withOverride(declaration, forModelId: model) {
+            let caps = try #require(DeclaredReasoningEffort.capabilities(forModelId: model))
+            #expect(caps.levels.map(\.id) == ["none", "low", "medium", "high"])
+            #expect(caps.defaultLevelId == "high")
+            let offCtx = MLXBatchAdapter.additionalContext(
+                for: GenerationParameters(
+                    temperature: nil, maxTokens: 64,
+                    modelOptions: ["reasoningEffort": .string("none")]),
+                modelName: model)
+            #expect(offCtx["enable_thinking"] as? Bool == false)
+            #expect(offCtx["reasoning_effort"] == nil)
+            for effort in ["low", "medium", "high"] {
+                let ctx = MLXBatchAdapter.additionalContext(
+                    for: GenerationParameters(
+                        temperature: nil, maxTokens: 64,
+                        modelOptions: ["reasoningEffort": .string(effort)]),
+                    modelName: model)
+                #expect(ctx["enable_thinking"] as? Bool == true)
+                #expect(ctx["reasoning_effort"] as? String == effort)
+            }
+            let bgOff = try #require(ModelProfileRegistry.thinkingOffStoredOption(for: model))
+            #expect(bgOff.id == "reasoningEffort")
+            #expect(bgOff.value == .string("none"))
+        }
+    }
+
+    @Test("Holo4-27B exposes None/Low/Medium/XHigh in picker and agent editor even when isLocal starts false")
+    func holo4_27BReasoningEffortsDetectedEndToEnd() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-holo4-27b-\(UUID().uuidString)", isDirectory: true)
+        let bundle = root.appendingPathComponent("OsaurusAI/Holo4-27B-JANG_4D", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Data(#"""
+            {
+              "reasoning": {
+                "supported": true,
+                "parser": "qwen3",
+                "default": "on",
+                "think_in_template": true,
+                "enable_kwarg": "enable_thinking",
+                "off_is_prefilled_closed_block": true,
+                "reasoning_effort_supported": true,
+                "supported_reasoning_efforts": ["low", "medium", "xhigh"],
+                "default_reasoning_effort": "xhigh",
+                "reasoning_effort_transport": "chat_template_kwarg"
+              }
+            }
+            """#.utf8).write(to: bundle.appendingPathComponent("jang_config.json"))
+        try Data(#"""
+            {%- if enable_thinking is undefined or enable_thinking is true %}
+                {%- set resolved_reasoning_effort = reasoning_effort|default('xhigh') %}
+                {%- if resolved_reasoning_effort not in ('xhigh', 'medium', 'low') %}
+                    {{- raise_exception('Unexpected reasoning effort') }}
+                {%- endif %}
+            {%- endif %}
+            {%- if enable_thinking is defined and enable_thinking is false %}<think></think>{%- else %}<think>{%- endif %}
+            """#.utf8).write(to: bundle.appendingPathComponent("chat_template.jinja"))
+
+        for name in ["config.json", "tokenizer.json", "model.safetensors"] {
+            try Data("{}".utf8).write(to: bundle.appendingPathComponent(name))
+        }
+        let modelId = "OsaurusAI/Holo4-27B-JANG_4D"
+        let prevRoots = ExternalModelLocator.testRootsOverride
+        ExternalModelLocator.testRootsOverride = [(root, .customModelFolder)]
+        ExternalModelLocator.invalidateInMemory()
+        _ = ExternalModelLocator.rescan()
+        LocalReasoningCapability.invalidate()
+        defer {
+            ExternalModelLocator.testRootsOverride = prevRoots
+            ExternalModelLocator.invalidateInMemory()
+            _ = ExternalModelLocator.rescan()
+            LocalReasoningCapability.invalidate()
+        }
+
+        // Resolve via AgentGenerationReasoningChoices even when pickerItems didn't pre-identify local.
+        let choices = await AgentGenerationReasoningChoices.resolve(
+            modelID: modelId, isLocal: false, includeSpeculation: false)
+        #expect(choices.efforts?.levels.map(\.id) == ["none", "low", "medium", "xhigh"])
+        #expect(choices.efforts?.defaultLevelId == "xhigh")
+        #expect(choices.supportsThinking)
+        #expect(!choices.showsThinkingControl)
+
+        // Dispatch checks: xhigh/medium/low, high snaps to xhigh, none disables thinking without effort kwarg.
+        let highCtx = MLXBatchAdapter.additionalContext(
+            for: GenerationParameters(temperature: nil, maxTokens: 64,
+                modelOptions: ["reasoningEffort": .string("high")]),
+            modelName: modelId)
+        #expect(highCtx["enable_thinking"] as? Bool == true)
+        #expect(highCtx["reasoning_effort"] as? String == "xhigh")
+
+        let offCtx = MLXBatchAdapter.additionalContext(
+            for: GenerationParameters(temperature: nil, maxTokens: 64,
+                modelOptions: ["reasoningEffort": .string("none")]),
+            modelName: modelId)
+        #expect(offCtx["enable_thinking"] as? Bool == false)
+        #expect(offCtx["reasoning_effort"] == nil)
+    }
+
+    @Test("Holo4-35B-A3B exposes Thinking On/Off without unsupported effort tiers")
+    func holo4_35BThinkingDetectedEndToEnd() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-holo4-35b-\(UUID().uuidString)", isDirectory: true)
+        let bundle = root.appendingPathComponent("OsaurusAI/Holo4-35B-A3B-JANG_4M", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Data(#"""
+            {
+              "reasoning": {
+                "supported": true,
+                "parser": "qwen3",
+                "default": "on",
+                "think_in_template": true,
+                "enable_kwarg": "enable_thinking",
+                "off_is_prefilled_closed_block": true,
+                "reasoning_effort_supported": false,
+                "supported_reasoning_efforts": [],
+                "default_reasoning_effort": null,
+                "reasoning_effort_transport": null
+              }
+            }
+            """#.utf8).write(to: bundle.appendingPathComponent("jang_config.json"))
+        try Data(#"""
+            {%- if enable_thinking is defined and enable_thinking is false %}<think></think>{%- else %}<think>{%- endif %}
+            """#.utf8).write(to: bundle.appendingPathComponent("chat_template.jinja"))
+
+        for name in ["config.json", "tokenizer.json", "model.safetensors"] {
+            try Data("{}".utf8).write(to: bundle.appendingPathComponent(name))
+        }
+        let modelId = "OsaurusAI/Holo4-35B-A3B-JANG_4M"
+        let prevRoots = ExternalModelLocator.testRootsOverride
+        ExternalModelLocator.testRootsOverride = [(root, .customModelFolder)]
+        ExternalModelLocator.invalidateInMemory()
+        _ = ExternalModelLocator.rescan()
+        LocalReasoningCapability.invalidate()
+        defer {
+            ExternalModelLocator.testRootsOverride = prevRoots
+            ExternalModelLocator.invalidateInMemory()
+            _ = ExternalModelLocator.rescan()
+            LocalReasoningCapability.invalidate()
+        }
+
+        let choices = await AgentGenerationReasoningChoices.resolve(
+            modelID: modelId, isLocal: false, includeSpeculation: false)
+        #expect(choices.efforts == nil)
+        #expect(choices.supportsThinking)
+        #expect(choices.showsThinkingControl)
+
+        let cap = LocalReasoningCapability.capability(forModelId: modelId)
+        #expect(cap.defaultThinkingOn)
+
+        // Explicit effort from an API client must NOT send reasoning_effort to 35B's template.
+        let highCtx = MLXBatchAdapter.additionalContext(
+            for: GenerationParameters(temperature: nil, maxTokens: 64,
+                modelOptions: ["reasoningEffort": .string("high")]),
+            modelName: modelId)
+        #expect(highCtx["enable_thinking"] as? Bool == true)
+        #expect(highCtx["reasoning_effort"] == nil)
     }
 }

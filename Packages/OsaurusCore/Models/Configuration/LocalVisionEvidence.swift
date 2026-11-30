@@ -37,6 +37,11 @@ enum LocalVisionEvidence {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var cache: [String: (processorVersion: UInt64, result: Result)] = [:]
     private nonisolated(unsafe) static var generation: UInt64 = 0
+    /// Last `VLMProcessorTypeRegistry.shared.registrationVersion` seen by
+    /// `inspect`. `cachedOrWarm` compares against this snapshot instead of
+    /// touching the registry, whose lazy global initialization (swift_once)
+    /// can block the main thread for seconds on first access (APPLE-MACOS-41J).
+    private nonisolated(unsafe) static var lastProcessorVersion: UInt64?
     private nonisolated(unsafe) static let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
         forName: .localModelsChanged, object: nil, queue: nil
     ) { _ in invalidate() }
@@ -53,6 +58,7 @@ enum LocalVisionEvidence {
         let key = directory.path
         let processorVersion = VLMProcessorTypeRegistry.shared.registrationVersion
         lock.lock()
+        lastProcessorVersion = processorVersion
         let version = generation
         let cached = cache[key]
         lock.unlock()
@@ -84,12 +90,20 @@ enum LocalVisionEvidence {
     /// cache through `inspect`, which keeps the generation check, then posts
     /// `evidenceReady`. Send and load paths keep calling `inspect`, so the
     /// authoritative gate never sees a pending nil.
+    ///
+    /// Must not touch `VLMProcessorTypeRegistry.shared` (or any other lazily
+    /// initialized registry): its first access runs the global initializer
+    /// synchronously on the caller, which hung the main thread. The processor
+    /// version is compared against the snapshot `inspect` records off-main;
+    /// before the first background read there is no snapshot, so this misses
+    /// and the warm read initializes the registry on `warmQueue`.
     static func cachedOrWarm(_ directory: URL) -> Result? {
         _ = observer
         let key = directory.path
-        let processorVersion = VLMProcessorTypeRegistry.shared.registrationVersion
         lock.lock()
-        if let cached = cache[key], cached.processorVersion == processorVersion {
+        if let processorVersion = lastProcessorVersion,
+            let cached = cache[key], cached.processorVersion == processorVersion
+        {
             lock.unlock()
             return cached.result
         }
@@ -117,6 +131,20 @@ enum LocalVisionEvidence {
         let type: Any.Type = DeepseekV4Model.self
         guard type is ModalityBearing.Type else { return false }
         return DeepseekV41VisionConfiguration.enabled()
+    }
+
+    /// True when the linked vMLX builds the MiniMax-M3 / M3.1 vision stack: its `MiniMaxM3Model` reports its lanes
+    /// through `ModalityBearing` (the load-time tower check reads it). Otherwise an M3.1 bundle stays text-only.
+    static var miniMaxM3VisionRuntimeAvailable: Bool {
+        let type: Any.Type = MiniMaxM3Model.self
+        return type is ModalityBearing.Type
+    }
+
+    /// True when the linked vMLX builds the Inkling-2 vision tower: its `Inkling2LoopModel` reports
+    /// its lanes through `ModalityBearing`. Otherwise an Inkling-2 bundle stays text-only.
+    static var inkling2VisionRuntimeAvailable: Bool {
+        let type: Any.Type = Inkling2LoopModel.self
+        return type is ModalityBearing.Type
     }
 
     private static func object(_ url: URL) -> [String: Any]? {
@@ -178,6 +206,92 @@ enum LocalVisionEvidence {
                 return result(false, "The DeepSeek-V4.1 vision tower is missing encoder, aligner or delimiter weights.")
             }
             return result(true, "Image input is backed by the DeepSeek-V4.1 vision tower, aligner and delimiter weights in the bundle.")
+        }
+        if modelType == "inkling2_loop" {
+            guard inkling2VisionRuntimeAvailable else {
+                return result(false, "The linked vMLX runtime has no Inkling-2 vision lane.")
+            }
+            // Inkling-2 loads through vMLX's LLM factory (`Inkling2LoopModel`), which builds the vision
+            // tower from `vision_config` and prepares images itself (40 px tiles, one placeholder per
+            // tile). Bundles store the tower under one of four layouts; require the patch embedding,
+            // both projector layers and every block's attention and MLP in one of them.
+            guard let vision = config["vision_config"] as? [String: Any],
+                let depth = (vision["num_hidden_layers"] as? NSNumber)?.intValue, (1...1024).contains(depth)
+            else {
+                return result(false, "The Inkling-2 bundle has no vision configuration.")
+            }
+            do {
+                names = try tensorNames(directory)
+            } catch {
+                return result(false, "Cannot verify the installed vision weights: \(error.localizedDescription)")
+            }
+            guard ModelFormatDetection.isMLXFormat(at: directory, refresh: true) else {
+                return result(false, "The installed weight format is rejected by the local runtime preflight.")
+            }
+            let layouts: [(tower: String, projIn: String, projOut: String)] = [
+                ("model.visual.backbone.", "model.visual.proj_in.weight", "model.visual.proj_out.weight"),
+                ("model.vision_tower.", "model.vision_tower.merger.linear_1.weight",
+                 "model.vision_tower.merger.linear_2.weight"),
+                ("vision_tower.backbone.", "vision_tower.proj_in.weight", "vision_tower.proj_out.weight"),
+                ("vision_tower.", "vision_tower.proj_in.weight", "vision_tower.proj_out.weight"),
+                ("vision_tower.", "vision_tower.merger.linear_1.weight", "vision_tower.merger.linear_2.weight"),
+            ]
+            let complete = layouts.contains { l in
+                names.contains(l.tower + "embeddings.patch_embedding.weight")
+                    && names.contains(l.projIn) && names.contains(l.projOut)
+                    && (0..<depth).allSatisfy { i in
+                        let layer = l.tower + "layers.\(i)."
+                        return names.contains(layer + "self_attn.q_proj.weight")
+                            && (names.contains(layer + "mlp.c_fc.weight") || names.contains(layer + "mlp.fc1.weight"))
+                    }
+            }
+            guard complete else {
+                return result(false, "The Inkling-2 vision tower is missing patch-embedding, encoder or projector weights.")
+            }
+            return result(true, "Image input is backed by the Inkling-2 vision tower and projector in the bundle.")
+        }
+        if modelType == "minimax_m3_vl" {
+            guard miniMaxM3VisionRuntimeAvailable else {
+                return result(false, "The linked vMLX runtime has no MiniMax-M3 vision lane.")
+            }
+            // MiniMax-M3.1 loads through vMLX's LLM factory (`MiniMaxM3Model`), which builds the vision stack from
+            // `vision_config` and reports `.vision` through `ModalityBearing`; vMLX prepares images the way the
+            // bundle's own processor does (`preprocessor_config.json`). Require the declared encoder depth, the image
+            // token, the processor configuration, the patch embedding, every encoder layer, the projector and the
+            // patch-merge MLP.
+            guard let vision = config["vision_config"] as? [String: Any],
+                let depth = (vision["num_hidden_layers"] as? NSNumber)?.intValue, (1...1024).contains(depth),
+                ((config["image_token_index"] as? NSNumber)?.intValue ?? -1) >= 0
+            else {
+                return result(false, "The MiniMax-M3 bundle has no vision configuration or image token.")
+            }
+            guard let processor = object(directory.appendingPathComponent("preprocessor_config.json")),
+                !processor.isEmpty
+            else {
+                return result(false, "The MiniMax-M3 bundle has no readable preprocessor_config.json, so images cannot be prepared for it.")
+            }
+            do {
+                names = try tensorNames(directory)
+            } catch {
+                return result(false, "Cannot verify the installed vision weights: \(error.localizedDescription)")
+            }
+            guard ModelFormatDetection.isMLXFormat(at: directory, refresh: true) else {
+                return result(false, "The installed weight format is rejected by the local runtime preflight.")
+            }
+            let tower = "vision_tower.vision_model."
+            let required = [tower + "embeddings.patch_embedding.weight", tower + "pre_layrnorm.weight",
+                "multi_modal_projector.linear_1.weight", "multi_modal_projector.linear_2.weight",
+                "patch_merge_mlp.linear_1.weight", "patch_merge_mlp.linear_2.weight"]
+            guard required.allSatisfy(names.contains),
+                (0..<depth).allSatisfy({ i in
+                    let layer = tower + "encoder.layers.\(i)."
+                    return ["self_attn.q_proj.weight", "self_attn.out_proj.weight", "mlp.fc1.weight", "mlp.fc2.weight"]
+                        .allSatisfy { names.contains(layer + $0) }
+                })
+            else {
+                return result(false, "The MiniMax-M3 vision stack is missing encoder, projector or patch-merge weights.")
+            }
+            return result(true, "Image input is backed by the MiniMax-M3 vision tower, projector and patch-merge weights in the bundle.")
         }
         guard VLMTypeRegistry.supportedModelTypes.contains(modelType) else {
             return result(false, "The configured architecture has no local vision runtime.")
@@ -406,15 +520,40 @@ enum LocalVisionEvidence {
         Set(try tensorPayloadSizes(directory).keys)
     }
 
-    private static func tensorPayloadSizes(_ directory: URL) throws -> [String: UInt64] {
+    /// Internal (not private) so tests can exercise the shard/index checks.
+    static func tensorPayloadSizes(_ directory: URL) throws -> [String: UInt64] {
         let indexURL = directory.appendingPathComponent("model.safetensors.index.json")
         let indexExists = FileManager.default.fileExists(atPath: indexURL.path)
-        let index = object(indexURL)?["weight_map"] as? [String: String]
+        var index = object(indexURL)?["weight_map"] as? [String: String]
         if indexExists && (index == nil || index!.isEmpty) {
             throw InvalidWeights(detail: "invalid safetensors index")
         }
+        // URL listing refuses a symlinked bundle directory (ENOTDIR), which is
+        // how model stores mirror bundles; list the target instead.
+        let present = try FileManager.default.contentsOfDirectory(
+            at: directory.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "safetensors" && !$0.lastPathComponent.hasPrefix("jangtq_runtime") }
+        var staleIndexFamily: [URL]? = nil
+        if let named = index.map({ Set($0.values) }),
+            named.isDisjoint(with: present.map(\.lastPathComponent))
+        {
+            // None of the indexed files exist: the index describes another
+            // layout of the bundle (converters often copy the source
+            // model's index). The runtime then loads what is on disk — a
+            // JANG bundle only as one complete numbered shard family, any
+            // other bundle as every safetensors file — so verify the same.
+            if FileManager.default.fileExists(atPath: directory.appendingPathComponent("jang_config.json").path) {
+                guard let family = completeNumberedShardFamily(present) else {
+                    throw InvalidWeights(detail: "index names files that are not in the bundle")
+                }
+                staleIndexFamily = family
+            }
+            index = nil
+        }
         let files: [URL]
-        if let index {
+        if let staleIndexFamily {
+            files = staleIndexFamily
+        } else if let index {
             files = try Set(index.values).sorted().map { name in
                 guard !name.contains("/"), name.hasSuffix(".safetensors") else {
                     throw InvalidWeights(detail: "invalid shard path")
@@ -422,10 +561,18 @@ enum LocalVisionEvidence {
                 return directory.appendingPathComponent(name)
             }
         } else {
-            files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                .filter { $0.pathExtension == "safetensors" && !$0.lastPathComponent.hasPrefix("jangtq_runtime") }
+            files = present
         }
         guard !files.isEmpty else { throw InvalidWeights(detail: "no safetensors weight files") }
+        // Group the index by shard once; filtering the whole weight map per
+        // shard is O(shards x tensors) and hung the main thread on large
+        // bundles (APPLE-MACOS-324).
+        var declaredByShard: [String: Set<String>] = [:]
+        if let index {
+            for (tensor, shard) in index {
+                declaredByShard[shard, default: []].insert(tensor)
+            }
+        }
         var sizes: [String: UInt64] = [:]
         for file in files {
             let handle = try FileHandle(forReadingFrom: file)
@@ -454,8 +601,8 @@ enum LocalVisionEvidence {
                     throw InvalidWeights(detail: "duplicate tensor: \(name)")
                 }
             }
-            if let index {
-                let declared = Set(index.filter { $0.value == file.lastPathComponent }.keys)
+            if index != nil {
+                let declared = declaredByShard[file.lastPathComponent] ?? []
                 guard declared.isSubset(of: fileKeys) else {
                     throw InvalidWeights(detail: "index names tensors absent from \(file.lastPathComponent)")
                 }
@@ -464,5 +611,27 @@ enum LocalVisionEvidence {
             }
         }
         return sizes
+    }
+
+    /// The one complete `model-NNNNN-of-MMMMM.safetensors` family among
+    /// `files` (1…M all present, a single M), in shard order; the same rule
+    /// vMLX's loader applies to a JANG bundle whose index is stale.
+    static func completeNumberedShardFamily(_ files: [URL]) -> [URL]? {
+        var byTotal: [Int: [Int: URL]] = [:]
+        for file in files {
+            let name = file.lastPathComponent
+            guard name.hasPrefix("model-"), name.hasSuffix(".safetensors") else { continue }
+            let numbers = name.dropFirst("model-".count).dropLast(".safetensors".count)
+                .components(separatedBy: "-of-")
+            guard numbers.count == 2,
+                numbers.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+                let index = Int(numbers[0]), let total = Int(numbers[1])
+            else { continue }
+            byTotal[total, default: [:]][index] = file
+        }
+        guard byTotal.count == 1, let (total, family) = byTotal.first, total > 0,
+            Set(family.keys) == Set(1...total)
+        else { return nil }
+        return (1...total).map { family[$0]! }
     }
 }

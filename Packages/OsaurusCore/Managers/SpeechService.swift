@@ -603,6 +603,40 @@ final class SendableAsrManager: @unchecked Sendable {
     init(_ manager: AsrManager) { self.manager = manager }
 }
 
+/// Takes ownership of objects whose deinit is expensive (Core ML / Espresso
+/// model teardown takes seconds) and drops them on a background thread, so
+/// the main actor never pays for the deallocation (APPLE-MACOS-48J).
+///
+/// Callers move the object in with `take(_:)`, clear their own reference,
+/// and only then call `releaseInBackground()`. After that the detached task
+/// holds the last reference, so the deinit runs off the main thread.
+final class DeferredRelease: @unchecked Sendable {
+    private let lock = NSLock()
+    private var payload: [Any] = []
+
+    func take(_ object: Any?) {
+        guard let object else { return }
+        lock.withLock { payload.append(object) }
+    }
+
+    func releaseInBackground(completion: (@Sendable () -> Void)? = nil) {
+        Task.detached(priority: .utility) { [self] in
+            drain()
+            completion?()
+        }
+    }
+
+    private func drain() {
+        let doomed: [Any] = lock.withLock {
+            let objects = payload
+            payload = []
+            return objects
+        }
+        // The last references die here, when this frame ends on the background thread.
+        _ = doomed.count
+    }
+}
+
 /// FluidAudio 0.14 moved the decoder state onto the caller: every
 /// `transcribe(_:decoderState:)` invocation threads a fresh or reused
 /// `TdtDecoderState` so the library doesn't have to stash per-call
@@ -628,7 +662,14 @@ public final class SpeechService: ObservableObject {
     @Published public var isModelLoaded: Bool = false
     @Published public var isLoadingModel: Bool = false
     @Published public var loadedModelId: String?
-    @Published public var lastError: String?
+    /// Shown as a toast when it changes: the mic button otherwise just
+    /// stops, with no reason given.
+    @Published public var lastError: String? {
+        didSet {
+            guard let lastError, lastError != oldValue else { return }
+            _ = ToastManager.shared.error(L("Voice input stopped"), message: lastError)
+        }
+    }
     @Published public var microphonePermissionGranted: Bool = false
     @Published public var isRecording: Bool = false
     @Published public var currentTranscription: String = ""
@@ -735,8 +776,7 @@ public final class SpeechService: ObservableObject {
         isLoadingModel = true
         lastError = nil
 
-        sendableAsrManager = nil
-        vadManager = nil
+        releaseModelsOffMainActor()
         isModelLoaded = false
         loadedModelId = nil
 
@@ -774,11 +814,35 @@ public final class SpeechService: ObservableObject {
 
     /// Unload the current model
     public func unloadModel() {
-        sendableAsrManager = nil
-        vadManager = nil
+        releaseModelsOffMainActor()
         isModelLoaded = false
         loadedModelId = nil
         print("[SpeechService] Model unloaded")
+    }
+
+    /// Clears the ASR and VAD managers without deallocating them on the main
+    /// actor. Dropping the last reference to `AsrManager` tears down its Core ML
+    /// models, which can block for seconds (APPLE-MACOS-48J), so ownership moves
+    /// to a background task before the properties are cleared.
+    private func releaseModelsOffMainActor() {
+        let release = DeferredRelease()
+        release.take(sendableAsrManager)
+        sendableAsrManager = nil
+        release.take(vadManager)
+        vadManager = nil
+        release.releaseInBackground()
+    }
+
+    /// Frees the speech model when no mic session, transcription, or VAD
+    /// listener needs it. The next mic tap loads it again. Called under
+    /// critical memory pressure.
+    public func unloadIfIdle() {
+        guard isModelLoaded, !isRecording, !isTranscribing, !isLoadingModel else { return }
+        switch VADService.shared.state {
+        case .starting, .listening: return
+        case .idle, .error: break
+        }
+        unloadModel()
     }
 
     /// Auto-load the model if a default model is selected
@@ -1114,6 +1178,7 @@ public final class SpeechService: ObservableObject {
                 return finalText
             } catch {
                 print("[SpeechService] Final transcription error: \(error)")
+                await MainActor.run { self.lastError = error.localizedDescription }
                 activity?.finish(
                     transcript: confirmedTranscription, language: nil, error: error.localizedDescription,
                     audioSeconds: sessionSeconds)
@@ -1200,21 +1265,23 @@ public final class SpeechService: ObservableObject {
                 print("[SpeechService] Using system default input device")
             }
 
+            let busFormat = inputNode.outputFormat(forBus: 0)
             let hwFormat = inputNode.inputFormat(forBus: 0)
+            let captureFormat = (busFormat.sampleRate > 0 && busFormat.channelCount > 0) ? busFormat : hwFormat
             print(
-                "[SpeechService] Hardware input format: \(hwFormat.sampleRate)Hz, \(hwFormat.channelCount) channels"
+                "[SpeechService] Hardware input format: \(captureFormat.sampleRate)Hz, \(captureFormat.channelCount) channels"
             )
 
-            guard hwFormat.sampleRate > 0, hwFormat.channelCount > 0 else {
+            guard captureFormat.sampleRate > 0, captureFormat.channelCount > 0 else {
                 throw SpeechError.transcriptionFailed(
                     "Audio input device is not available. Please check your microphone settings."
                 )
             }
 
             guard
-                let tapFormat = AVAudioFormat(
+                let monoFormat = AVAudioFormat(
                     commonFormat: .pcmFormatFloat32,
-                    sampleRate: hwFormat.sampleRate,
+                    sampleRate: captureFormat.sampleRate,
                     channels: 1,
                     interleaved: false
                 )
@@ -1222,23 +1289,21 @@ public final class SpeechService: ObservableObject {
                 throw SpeechError.transcriptionFailed("Failed to create audio format")
             }
 
+            // Pass `format: nil` so AVAudioEngine uses bus 0's native format instead of
+            // raising an uncaught NSException when a multi-channel device doesn't match a
+            // hardcoded 1-channel tap format (APPLE-MACOS-3H4). We mix down to mono in the tap.
             inputNode.removeTap(onBus: 0)
-            inputNode.installTap(onBus: 0, bufferSize: 4096, format: tapFormat) { tapBuffer, _ in
+            inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { tapBuffer, _ in
                 guard buffer.isActive else { return }
-
-                guard let floatData = tapBuffer.floatChannelData?[0] else { return }
-                let frameCount = Int(tapBuffer.frameLength)
-                guard frameCount > 0 else { return }
+                let samples = Self.extractMonoFloatSamples(from: tapBuffer, monoFormat: monoFormat)
+                guard !samples.isEmpty else { return }
 
                 var sum: Float = 0
-                for i in 0 ..< frameCount {
-                    let sample = floatData[i]
+                for sample in samples {
                     sum += sample * sample
                 }
-                let rms = sqrt(sum / Float(frameCount))
+                let rms = sqrt(sum / Float(samples.count))
                 buffer.setLevel(min(1.0, rms * 10))
-
-                let samples = Array(UnsafeBufferPointer(start: floatData, count: frameCount))
                 buffer.append(samples)
             }
 
@@ -1263,8 +1328,69 @@ public final class SpeechService: ObservableObject {
                 throw error
             }
 
-            return (engine, tapFormat)
+            return (engine, monoFormat)
         }.value
+    }
+
+    /// Converts an arbitrary input tap buffer (mono, stereo, multi-channel, or non-Float32)
+    /// into mono Float32 samples at the buffer's sample rate.
+    nonisolated static func extractMonoFloatSamples(
+        from tapBuffer: AVAudioPCMBuffer,
+        monoFormat: AVAudioFormat? = nil
+    ) -> [Float] {
+        let frameCount = Int(tapBuffer.frameLength)
+        guard frameCount > 0 else { return [] }
+        let channelCount = Int(tapBuffer.format.channelCount)
+        guard channelCount > 0 else { return [] }
+
+        if tapBuffer.format.commonFormat == .pcmFormatFloat32,
+            !tapBuffer.format.isInterleaved,
+            let floatChannels = tapBuffer.floatChannelData
+        {
+            if channelCount == 1 {
+                return Array(UnsafeBufferPointer(start: floatChannels[0], count: frameCount))
+            }
+            var mono = [Float](repeating: 0, count: frameCount)
+            let invChannels = 1.0 / Float(channelCount)
+            for ch in 0 ..< channelCount {
+                let ptr = floatChannels[ch]
+                for i in 0 ..< frameCount {
+                    mono[i] += ptr[i] * invChannels
+                }
+            }
+            return mono
+        }
+
+        // Fallback for interleaved or integer PCM input formats.
+        let targetFormat =
+            monoFormat
+            ?? AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: tapBuffer.format.sampleRate,
+                channels: 1,
+                interleaved: false
+            )
+        guard let targetFormat,
+            let converter = AVAudioConverter(from: tapBuffer.format, to: targetFormat),
+            let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: tapBuffer.frameLength)
+        else { return [] }
+
+        var consumed = false
+        var conversionError: NSError?
+        converter.convert(to: outBuffer, error: &conversionError) { _, outStatus in
+            if consumed {
+                outStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            outStatus.pointee = .haveData
+            return tapBuffer
+        }
+        guard conversionError == nil,
+            let outPtr = outBuffer.floatChannelData?[0],
+            outBuffer.frameLength > 0
+        else { return [] }
+        return Array(UnsafeBufferPointer(start: outPtr, count: Int(outBuffer.frameLength)))
     }
 
     private func startAudioLevelMonitoring() {
@@ -1323,7 +1449,7 @@ public final class SpeechService: ObservableObject {
 
         guard recoveryAttempts < maxRecoveryAttempts else {
             print("[SpeechService] Max recovery attempts (\(maxRecoveryAttempts)) reached")
-            lastError = "Audio device changed. Please restart voice input."
+            lastError = L("Audio device changed. Please restart voice input.")
             audioBuffer.setActive(false)
             await transcriptionWorker?.stop()
             transcriptionWorker = nil
@@ -1355,7 +1481,7 @@ public final class SpeechService: ObservableObject {
             print("[SpeechService] Audio engine recovered successfully")
         } catch {
             print("[SpeechService] Audio engine recovery failed: \(error)")
-            lastError = "Audio device changed. Please restart voice input."
+            lastError = L("Audio device changed. Please restart voice input.")
         }
     }
 

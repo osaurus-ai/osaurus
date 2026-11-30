@@ -10,12 +10,13 @@ struct ImageModelRequestPolicy: Sendable {
         canonical == "qwen-image-2.1" || canonical == "qwen-image-2.1-turbo"
     }
     var isFlux3: Bool { canonical == "flux3-image-klein" }
+    var isZImageTurbo: Bool { canonical == "z-image-turbo" }
     var usesBundleParameters: Bool { isQwen21 || isFlux3 }
     static func usesBundleParameters(_ canonical: String?) -> Bool {
         Self(canonical: canonical).usesBundleParameters
     }
     var estimatesAreAdvisory: Bool { isFlux3 }
-    var supportsGuidance: Bool { !isFlux3 }
+    var supportsGuidance: Bool { !isFlux3 && !isZImageTurbo }
     var supportsEditNegativePrompt: Bool { !isQwen21 && !isFlux3 }
     var supportsEditStrength: Bool { !isQwen21 && !isFlux3 }
     var dimensionMultiple: Int { isQwen21 ? 32 : 16 }
@@ -27,13 +28,14 @@ struct ImageModelRequestPolicy: Sendable {
         -> ImageModelCapabilities
     {
         let flux3 = canonical == "flux3-image-klein"
+        let turbo = canonical == "z-image-turbo"
         let dual = isQwen21Family(canonical) || flux3
         return ImageModelCapabilities(
             textToImage: kind == "imageGen" || dual,
             imageEdit: kind == "imageEdit" || dual,
             upscale: kind == "imageUpscale",
-            negativePrompt: !flux3 && (kind == "imageGen" || kind == "imageEdit"),
-            editNegativePrompt: !dual && (kind == "imageGen" || kind == "imageEdit"),
+            negativePrompt: !flux3 && !turbo && (kind == "imageGen" || kind == "imageEdit"),
+            editNegativePrompt: !dual && !turbo && (kind == "imageGen" || kind == "imageEdit"),
             editStrength: !dual,
             dimensionMultiple: isQwen21Family(canonical) ? 32 : 16,
             mask: false,
@@ -114,8 +116,11 @@ struct ImageModelRequestPolicy: Sendable {
         }
     }
 
-    func editStrength(_ explicit: Float?) -> Float {
-        explicit ?? (usesBundleParameters ? 1 : 0.75)
+    func editStrength(_ explicit: Float?, supportsPartialDenoising: Bool? = nil) -> Float {
+        // Reference-conditioning engines can accept an omitted strength but
+        // reject the legacy partial-denoising default. Honor their declared
+        // contract without rewriting an explicit caller value.
+        explicit ?? (supportsPartialDenoising == false || usesBundleParameters ? 1 : 0.75)
     }
 
     /// UI snapping uses declared runtime bounds; it never adds a pixel/RAM cap.
@@ -136,6 +141,11 @@ struct ImageModelRequestPolicy: Sendable {
         case "ideogram": return L("Non-commercial license")
         default: return nil
         }
+    }
+
+    /// Chip-sized form of `licenseLabel`; the full label is its tooltip.
+    static func shortLicenseLabel(canonical: String?) -> String? {
+        licenseLabel(canonical: canonical) == nil ? nil : L("Non-commercial")
     }
 
     /// Display-only catalog identity; actual load routing stays in the engine.

@@ -49,7 +49,8 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
     /// SIP/Library-Validation security warning in the setup UI.
     var advancedActionsEnabled: Bool
     var enabledAdvancedActions: [AdvancedAction]
-    var inboundDispatch: AgentChannelInboundDispatchConfiguration
+    /// Trust Allowlisted Senders: runs from allowlisted senders may use Apple app tools.
+    var trustAllowlistedSenders: Bool
 
     enum CodingKeys: String, CodingKey {
         case readableChatIds
@@ -66,7 +67,7 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
         case maxAttachmentBytes
         case advancedActionsEnabled
         case enabledAdvancedActions
-        case inboundDispatch
+        case trustAllowlistedSenders
     }
 
     static let defaultMaxAttachmentBytes = 25 * 1_024 * 1_024
@@ -99,9 +100,7 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
         maxAttachmentBytes: Int = IMessageConnectionConfiguration.defaultMaxAttachmentBytes,
         advancedActionsEnabled: Bool = false,
         enabledAdvancedActions: [AdvancedAction] = [],
-        inboundDispatch: AgentChannelInboundDispatchConfiguration = AgentChannelInboundDispatchConfiguration(
-            requireMention: false
-        )
+        trustAllowlistedSenders: Bool = false
     ) {
         self.readableChatIds = Self.normalizedIds(readableChatIds)
         self.writableChatIds = Self.normalizedIds(writableChatIds)
@@ -119,7 +118,7 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
         self.maxAttachmentBytes = Self.clampAttachmentBytes(maxAttachmentBytes)
         self.advancedActionsEnabled = advancedActionsEnabled
         self.enabledAdvancedActions = Self.normalizedAdvancedActions(enabledAdvancedActions)
-        self.inboundDispatch = inboundDispatch
+        self.trustAllowlistedSenders = trustAllowlistedSenders
     }
 
     init(from decoder: Decoder) throws {
@@ -160,10 +159,10 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
                 [AdvancedAction].self,
                 forKey: .enabledAdvancedActions
             ) ?? [],
-            inboundDispatch: try container.decodeIfPresent(
-                AgentChannelInboundDispatchConfiguration.self,
-                forKey: .inboundDispatch
-            ) ?? AgentChannelInboundDispatchConfiguration(requireMention: false)
+            trustAllowlistedSenders: try container.decodeIfPresent(
+                Bool.self,
+                forKey: .trustAllowlistedSenders
+            ) ?? false
         )
     }
 
@@ -183,7 +182,7 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
             maxAttachmentBytes: maxAttachmentBytes,
             advancedActionsEnabled: advancedActionsEnabled,
             enabledAdvancedActions: enabledAdvancedActions,
-            inboundDispatch: inboundDispatch
+            trustAllowlistedSenders: trustAllowlistedSenders
         )
     }
 
@@ -321,14 +320,15 @@ enum IMessageConnectionConfigurationStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let normalized = configuration.normalized
-        try encoder.encode(normalized).write(to: url, options: [.atomic])
+        let data = try encoder.encode(normalized)
+        try LegacyInboundDispatchCarryOver.platformFile(data, replacing: url).write(to: url, options: [.atomic])
         cache.store(normalized, for: url)
     }
 
     static func configurationFileURL() -> URL {
         if let overrideDirectory {
-            return overrideDirectory.appendingPathComponent(fileName)
+            return overrideDirectory.appendingPathComponent(fileName, isDirectory: false)
         }
-        return OsaurusPaths.config().appendingPathComponent(fileName)
+        return OsaurusPaths.config().appendingPathComponent(fileName, isDirectory: false)
     }
 }

@@ -128,16 +128,44 @@ public enum ChatExecutionContext {
     /// One logical agent run's interactive approval lease.
     @TaskLocal static var toolPermissionRunScope: ToolPermissionRunScope?
 
+    /// Told `true` when this task starts waiting on a person's approval and
+    /// `false` once it is answered, denied, or cancelled. A workflow step or
+    /// spawned worker binds it so its time budget stands still while the
+    /// person decides (`DeadlineClock`).
+    struct ApprovalWaitObserver: Sendable {
+        let notify: @Sendable (_ waiting: Bool) async -> Void
+    }
+
+    /// Boxed rather than function-typed: binding a function-typed task-local
+    /// with the synchronous `withValue` passes null type metadata to
+    /// `swift_task_localValuePush` in optimized builds (Swift 6.3) and crashes.
+    @TaskLocal static var approvalWait: ApprovalWaitObserver?
+
+    static var approvalWaitObserver: (@Sendable (_ waiting: Bool) async -> Void)? {
+        approvalWait?.notify
+    }
+
     /// The current batch ID for grouped operations (nil for non-batch operations).
     @TaskLocal public static var currentBatchId: UUID?
 
     /// The agent ID whose context is active for the current execution.
     @TaskLocal public static var currentAgentId: UUID?
 
+    /// Set for workflow runs that use no agent's keys (no agent, or the
+    /// Orchestrator or Architect). Keys resolve to the values shared by all
+    /// agents, never the private keys of the agent the run is attributed to
+    /// or the tools happen to be registered for.
+    @TaskLocal public static var usesSharedKeysOnly: Bool = false
+
     /// The agent a verified harness agent token speaks for, bound only by
     /// `/mcp/call` after the token resolved. Module-internal so nothing
     /// outside the server can claim it.
     @TaskLocal static var harnessTokenAgentId: UUID?
+
+    /// The Osaurus chat a verified harness token serves, bound beside
+    /// `harnessTokenAgentId`. The call is still an external surface, but
+    /// the chat it belongs to may be open in a window.
+    @TaskLocal static var harnessChatId: UUID?
 
     /// Insights attribution: which surface owns the current unit of work.
     /// Bound by `HTTPHandler` around media / embedding / transcription
@@ -169,7 +197,7 @@ public enum ChatExecutionContext {
     @TaskLocal public static var toolResultImagesEnabled: Bool = false
 
     /// Explicit Thinking choice frozen for the logical parent turn. Nested
-    /// Computer Use, AppleScript, Browser Use, and spawn loops reconstruct their
+    /// Computer Use, Browser Use, and spawn loops reconstruct their
     /// own requests, so they read this value through `SubagentScope` instead of
     /// falling back to a different bundle default midway through one user turn.
     /// `nil` means the user made no explicit choice and the target bundle keeps
@@ -178,6 +206,13 @@ public enum ChatExecutionContext {
 
     /// Explicit effort frozen alongside the toggle; nil keeps bundle defaults.
     @TaskLocal public static var currentReasoningEffort: String?
+
+    /// Explicit speculative-decoding choice (adaptive MTP/DFlash/DSpark/DFly2 on or off)
+    /// frozen for the parent turn; nil keeps bundle/server defaults.
+    @TaskLocal public static var currentSpeculativeDecoding: Bool?
+
+    /// Explicit keep-cache-in-RAM preference frozen for the parent turn; nil keeps server defaults.
+    @TaskLocal public static var currentKeepCacheInRAM: Bool?
 
     /// Exact user text that owns the scope of the current logical turn. A
     /// parent model may choose and parameterize a tool, but it may not silently
@@ -208,11 +243,63 @@ public enum ChatExecutionContext {
     /// an unexposed tool was actually observed executing — publishes one.
     @TaskLocal static var toolExecutionScope: ToolExecutionScope?
 
-    /// The current `agent_runs.id` row (`SchedulerDatabase`) so every
+    /// Tools a workflow node may run because its installed workflow lists
+    /// them (a tool node's tool, an agentic node's tools). Setup approved
+    /// them at install, so the caller agent's dynamic-tool and Apple-app
+    /// grants do not narrow them; scope, global enablement, permission
+    /// policy, approval, and the external-surface deny list still apply.
+    /// Bound only by the workflow node executor.
+    @TaskLocal static var workflowGrantedToolNames: Set<String>?
+
+    /// The workflow's own sandbox environment when the running workflow
+    /// declares dependencies: `shell_run` executes in the VM as this
+    /// identity (its venv and npm workspace on PATH) with the run
+    /// workspace as cwd, and the sandbox bridge resolves to it instead of
+    /// the caller agent. Bound only by the workflow node executor.
+    @TaskLocal public static var workflowSandbox: WorkflowSandboxContext?
+
+    /// Host folders a workflow run may touch beyond its folder root: the
+    /// run workspace and every folder or file the person picked in the
+    /// input form or a dialog. Host file tools accept absolute paths under
+    /// them, so a step can deliver a result to the folder the person chose.
+    /// Bound only by the workflow node executor.
+    @TaskLocal public static var workflowGrantedPaths: [URL]?
+
+    /// The folders and files under `workflowGrantedPaths` that the run may
+    /// save into: the workspace, each write target its steps declare
+    /// (`WorkflowAccessScope`), and folders allowed for saving. A granted
+    /// path not covered here is read-only. Nil leaves granted paths
+    /// writable. Bound only by the workflow node executor.
+    @TaskLocal public static var workflowWritableRoots: [URL]?
+
+    /// Replace approval and write journaling for files a workflow run
+    /// changes on this Mac outside its workspace. Bound only by the
+    /// workflow node executor.
+    @TaskLocal static var workflowHostFiles: WorkflowHostFileHooks?
+
+    /// The workflow run, and node within it, driving the current execution.
+    /// Bound by the workflow node executor so Insights rows emitted inside
+    /// a node (model calls, MCP calls, web search) carry the run.
+    @TaskLocal public static var currentWorkflowRunId: UUID?
+    /// The outermost run of the chain `currentWorkflowRunId` is in: itself,
+    /// or the run whose `workflow` step started it (and so on up). Attention
+    /// items name this one, the run a person started and follows.
+    @TaskLocal public static var currentRootWorkflowRunId: UUID?
+    @TaskLocal public static var currentWorkflowNodeId: String?
+    /// What the running workflow step is for (its intent, else its name),
+    /// quoted on an approval card the step raises.
+    @TaskLocal static var currentWorkflowStepReason: String?
+
+    /// The task (`TaskStore`) of the run driving this execution, for every
+    /// dispatched agent turn. Spawned helpers and workflow runs started
+    /// inside it record it as their parent; Insights rows carry it.
+    @TaskLocal public static var currentTaskId: UUID?
+
+    /// The current run's task id, for DB-enabled agents, so every
     /// mutation done by `db.*` tools or scheduling tools can stamp its
     /// originating run on the `_changelog` audit trail (spec §1.4,
     /// §8). Bound by `BackgroundTaskManager.dispatchChat` for any
-    /// dispatched chat (chat / schedule / watcher / self-scheduled
+    /// dispatched chat (chat / automation / self-scheduled
     /// triggers). `nil` for paths that didn't go through dispatch
     /// (e.g. direct UI edits via `RowEditorSheet`) — the bridge
     /// stamps `_changelog.run_id` as NULL in that case but actor
@@ -235,6 +322,13 @@ public enum ChatExecutionContext {
     /// enforcement (spec §11.3). Bound by
     /// `BackgroundTaskManager.dispatchChat` alongside `currentRunId`.
     @TaskLocal public static var currentBackgroundId: UUID?
+
+    /// The chat session a person is driving right now: bound by a chat
+    /// turn and not by a dispatched (background) run.
+    public static var interactiveSessionId: UUID? {
+        guard currentBackgroundId == nil else { return nil }
+        return currentSessionId.flatMap(UUID.init(uuidString:))
+    }
 
     /// Root of the working folder owned by the chat session driving the
     /// current execution. Bound by every send/run surface (chat run task,
@@ -296,15 +390,6 @@ public enum ChatExecutionContext {
     /// when `hostReadOnlyScope` is non-nil.
     @TaskLocal public static var allowHostSecretReads: Bool = false
 
-    /// Combined-mode write grant: `true` when the active agent's
-    /// `allowHostFolderWrites` opt-in is on for the current execution.
-    /// Bound by `ToolRegistry.execute` alongside `hostReadOnlyScope` so
-    /// tool BODIES that route by path (`file_copy`) can gate host-bound
-    /// destinations at execute time — schema visibility alone can't,
-    /// because the same tool serves both directions. `false` in every
-    /// other mode (and in read-only combined mode).
-    @TaskLocal public static var allowHostFolderWrites: Bool = false
-
     /// Sandbox identity for combined mode, letting the unified host
     /// `file_*` tools serve an absolute `/workspace/...` path from the
     /// Linux sandbox (path-routed file access). Bound by
@@ -343,14 +428,27 @@ public enum ChatExecutionContext {
     @TaskLocal public static var defaultShellIdleTimeout: TimeInterval?
 
     /// True when the current tool execution was initiated by an EXTERNAL
-    /// surface (the HTTP `/agents/{id}/run` loop or the `/mcp/call`
-    /// bridge) rather than the in-app chat/plugin surfaces. The registry
-    /// refuses workspace-mutating tool classes
-    /// (`ToolRegistry.externallyDeniedToolNames`) under this flag — with
-    /// a folder open those tools are registered process-wide with policy
-    /// `.auto`, and loopback callers skip Bearer auth entirely.
+    /// surface (the HTTP `/agents/{id}/run` loop, the `/mcp/call` bridge,
+    /// or an inbound Agent Channel message) rather than the in-app
+    /// chat/plugin surfaces. Children dispatched from such a run (subagents,
+    /// workflow steps) inherit it. The registry refuses workspace-mutating
+    /// tool classes (`ToolRegistry.externallyDeniedToolNames`) under this
+    /// flag — with a folder open those tools are registered process-wide
+    /// with policy `.auto`, and loopback callers skip Bearer auth entirely.
     /// Module-internal so out-of-module callers cannot unbind it.
     @TaskLocal static var isExternalSurface: Bool = false
+
+    /// True when an external run came from an Agent Channel message whose
+    /// sender is on the connection's sender allowlist AND the connection has
+    /// Trust Allowlisted Senders on. Only the native channels whose provider
+    /// authenticates the sender id offer that setting (Telegram, Slack,
+    /// Discord, iMessage, WhatsApp). Under it `isDeniedForCurrentSurface`
+    /// lets Apple app tools through to their ordinary gates (the agent's
+    /// Apple Apps switch, then the per-tool policy); every other externally
+    /// denied tool stays denied. Bound by `BackgroundTaskManager` only, and
+    /// narrow-only: inside an external context a child can inherit it but
+    /// never gain it. Module-internal so out-of-module callers cannot bind it.
+    @TaskLocal static var isTrustedChannelSender: Bool = false
 
     /// Root of a host folder an AUTHENTICATED remote agent run (Secure
     /// Channel, agent-scoped) is permitted to read/write inside. Bound by
@@ -407,12 +505,61 @@ public enum ChatExecutionContext {
     /// out-of-module callers cannot bind it.
     @TaskLocal static var hasRemoteReviewer: Bool = false
 
+    /// The sync conversation of a run this Mac hosts for another of the
+    /// user's devices. Its tool approvals go to that conversation for the
+    /// device the user is chatting on, instead of a panel here. Bound by
+    /// `BackgroundTaskManager.dispatchChat` from `SyncHostRunner`'s request
+    /// only. Module-internal so out-of-module callers cannot bind it.
+    @TaskLocal static var syncReviewerScope: String? = nil
+
+    /// The approval session of an `osaurus agent run` in a terminal: the
+    /// approved CLI (valid `X-Osaurus-CLI-Token` over physical loopback)
+    /// said someone is at the keyboard. Its `.ask` tool cards show on this
+    /// Mac as usual instead of being refused as an external surface, and the
+    /// same terminal may answer them through `GET /approvals?session=`.
+    /// Nothing else the phone's standing unlocks follows: the external deny
+    /// list, config and workflow gates still treat the run as external.
+    /// Bound by `handleAgentRunEndpoint` only. Module-internal so
+    /// out-of-module callers cannot bind it.
+    @TaskLocal static var terminalReviewerSession: String? = nil
+
+    /// Someone can answer this run's `.ask` tool cards: the paired phone, or
+    /// the terminal that started it.
+    static var hasInteractiveToolReviewer: Bool { hasRemoteReviewer || terminalReviewerSession != nil }
+
+    /// The person answering this run's reviews is on another of their
+    /// devices: the paired phone, or the device a hosted run is for.
+    static var reviewsElsewhere: Bool { hasRemoteReviewer || syncReviewerScope != nil }
+
     /// The owner's choice for the Privacy Filter on a turn of their phone's
     /// voice call: sent as written, or every detection redacted without a
     /// review. `nil` everywhere else. Bound by `handleAgentRunEndpoint` only
     /// alongside `hasRemoteReviewer`, so no other caller can switch the
     /// filter off.
     @TaskLocal static var voiceCallPrivacy: VoiceCallPrivacy? = nil
+
+    /// The conversation whose Privacy Filter state (redaction map, policy,
+    /// review queue) every cloud request in this task tree shares. Bound
+    /// once per chat turn to the root chat session id and inherited by the
+    /// subagents, browser runs and hand-offs its tools start, which mint
+    /// their own session ids. An already-bound value is kept, so a nested
+    /// delegate stays in the root conversation's scope.
+    @TaskLocal static var privacyScopeId: String? = nil
+
+    /// The person (or remote agent) whose message drives this run when it is
+    /// not the owner at this Mac: a workspace teammate, an invite-link peer,
+    /// another person's agent, or a channel sender. Bound by
+    /// `/agents/{id}/run` from the authenticated caller and by channel
+    /// dispatch. Feeds approval items, Insights attribution and per-turn
+    /// authorship. `nil` means the owner (or no person). Module-internal so
+    /// out-of-module callers cannot claim an identity.
+    @TaskLocal static var currentParticipant: Participant? = nil
+
+    /// How an `.ask` tool call is settled when this run's caller cannot
+    /// answer the approval card (a teammate or remote caller on a shared
+    /// agent). Bound by `/agents/{id}/run` from the agent's
+    /// `sharedToolApproval` policy; nil keeps the external-surface denial.
+    @TaskLocal static var ownerApprovalRoute: OwnerApprovalRoute? = nil
 
     /// A turn of the owner's phone call (`osaurus_voice_call`, §6.5): the
     /// reply is spoken, and a local model reads every token a tool returns
