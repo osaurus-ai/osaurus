@@ -11996,7 +11996,8 @@ struct ChatView: View {
             onSelectHostedAgent: { device, agentId in
                 windowState.switchToHostedAgent(device: device, agentId: agentId)
                 closeCompactDrawer()
-            }
+            },
+            searchFocusRequest: windowState.navigatorSearchFocusRequestID
         )
     }
 
@@ -12515,7 +12516,8 @@ struct ChatView: View {
                                 isSidebarCollapsed: windowState.isSettingsSidebarCollapsed,
                                 sidebarWidthRange: Self.sidebarWidthRange,
                                 storedSidebarWidth: $storedSidebarWidth,
-                                liveSidebarWidth: $liveSidebarWidth
+                                liveSidebarWidth: $liveSidebarWidth,
+                                searchFocusRequest: windowState.settingsSearchFocusRequestID
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -12672,6 +12674,13 @@ struct ChatView: View {
             // Lightweight state updates only - refreshAll() removed to prevent excessive re-renders
             focusTrigger &+= 1
             isPinnedToBottom = true
+        }
+        .onChange(of: windowState.composerFocusRequestID) { _, _ in
+            focusTrigger &+= 1
+        }
+        .onChange(of: windowState.findStepRequest) { _, request in
+            guard let request else { return }
+            advanceFindMatch(by: request.delta)
         }
         .onChange(of: windowState.pendingRelayConnect) { _, _ in
             consumePendingRelayConnect()
@@ -13964,22 +13973,6 @@ extension ChatView {
                 event.charactersIgnoringModifiers?.lowercased() == "c",
                 ChatCrossSelection.shared.copyIfActive(window: event.window)
             {
-                return nil
-            }
-
-            // Cmd+F opens the in-conversation find bar.
-            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-                event.charactersIgnoringModifiers?.lowercased() == "f"
-            {
-                guard let ourWindow = ChatWindowManager.shared.getNSWindow(id: capturedWindowId),
-                    event.window === ourWindow,
-                    let windowState,
-                    !windowState.showsPageSurface
-                else { return event }
-                windowState.isFindBarVisible = true
-                // Also fires when the bar is already open so Cmd+F always
-                // returns keyboard focus to the search field.
-                windowState.findBarFocusRequestID &+= 1
                 return nil
             }
 

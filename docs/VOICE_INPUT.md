@@ -82,7 +82,7 @@ Models are stored at: `~/Library/Application Support/FluidAudio/Models/`
 
 ### Using Voice Input
 
-1. Open the chat overlay (`⌘;`)
+1. Open the chat overlay (the global hotkey, `⌘⌥;` by default)
 2. Click the microphone button or use the keyboard shortcut
 3. Speak naturally — you'll see real-time transcription
 4. Click send or wait for auto-send (if enabled)

@@ -39,7 +39,7 @@
     "clipboard_monitoring": true,
     "keep_mac_awake": true
   },
-  "app": { "hotkey": "cmd+;", "start_at_login": false, "show_notifications": true },
+  "app": { "hotkey": "cmd+option+;", "start_at_login": false, "show_notifications": true },
   "agents": [
     {
       "name": "Research Agent",

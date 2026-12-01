@@ -2327,10 +2327,7 @@ extension FloatingInputCard {
                 )
             }
         case "help":
-            ToastManager.shared.infoLocalized(
-                "Slash Commands",
-                message: "Type / to open commands. ↑↓ to navigate, ↵ to select, Esc to dismiss."
-            )
+            AppDelegate.shared?.showKeyboardShortcuts()
         default:
             break
         }

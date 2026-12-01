@@ -90,6 +90,17 @@ Template parameters (JSON) passes an object to a supporting model's own chat tem
 - Clipboard monitoring (Settings → Chat → Behavior) offers recently copied text as context.
 - Context window cap (how much history fits) is Settings… (⌘,) → Server → Server Settings → Cache → Context Window Cap, not the Chat page (Chat → Advanced has a link that jumps there). The same global cap is `chat.context_length_cap`. A custom agent can set a lower cap with `agents[].generation_settings.context_length_cap`; that agent runs at the tighter of the two, and the composer Context Budget popover names which one decided. The popover is read-only.
 
+## Keyboard shortcuts
+
+Every shortcut is in the menu bar, and Help ▸ Keyboard Shortcuts (⌘/, or `/help` in chat) lists them all with a search field.
+
+- Tabs and windows: **New Chat** ⌘N (with **⌘+N Starts a New Chat in the Current Window** off, ⌘N is **New Window** and New Chat has no key), **New Tab** ⌘T, **New Window** ⇧⌘N, **Reopen Closed Tab** ⇧⌘T, **Close Tab** ⌘W, **Show Next Tab** / **Show Previous Tab** ⌃⇥ / ⌃⇧⇥ (⇧⌘] / ⇧⌘[ also work), ⌘1…⌘8 for that tab and ⌘9 for the last one.
+- Edit ▸ Find: **Find…** ⌘F (on the Settings page it jumps to Search Settings), **Find Next** ⌘G, **Find Previous** ⇧⌘G, **Search Chats** ⌥⌘F (opens the sidebar on its search field).
+- View: **Toggle Sidebar** ⌃⌘S (⌘B still works), **Toggle Context Panel** ⌃⌘I, **Back** ⌘[, **Zoom In** / **Zoom Out** / **Actual Size** ⌘= / ⌘- / ⌘0.
+- Chat menu: **Stop Generating** ⌘., **Focus Message Field** ⌘L, **Next Agent** / **Previous Agent** ⌥⌘↓ / ⌥⌘↑, **Toggle Voice Detection** ⌃⌘V.
+- Message field: Return sends, Shift-Return adds a line, ↑ / ↓ recall sent messages, `/` opens commands and `@` mentions a file. Escape closes the open menu, prompt or panel first, then the window.
+- Workflows: **New Workflow** ⌘N in the Workflows library, **Run Workflow** ⌘Return on a workflow's page.
+
 ## Tips
 
 - Be specific; let the todo list show progress on long tasks.
