@@ -2858,6 +2858,26 @@ struct SystemPromptComposerToolResolutionTests {
                 #expect(listed.contains("tool/\(name)"), "\(name) missing from list: \(listed)")
             }
 
+            // Live Raptor run: the id `tool/web_search` came back as the
+            // function name `tool_web_search`. It must get the load hint, not
+            // an opaque "not available".
+            for guessed in ["tool_web_search", "tool/web_search"] {
+                let refusal =
+                    (try? await ChatExecutionContext.$currentAgentId.withValue(agentId) {
+                        try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                            try await ChatExecutionContext.$toolExecutionScope.withValue(scope) {
+                                try await ToolRegistry.shared.execute(name: guessed, argumentsJSON: #"{"query":"x"}"#)
+                            }
+                        }
+                    }) ?? ""
+                let object =
+                    refusal.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+                    as? [String: Any]
+                let message = object?["message"] as? String ?? ""
+                #expect(message.contains(#"ids: ["tool/web_search"]"#), "\(guessed) got: \(refusal)")
+                #expect(object?["retryable"] as? Bool == true, "\(guessed) got: \(refusal)")
+            }
+
             await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
                 await ChatExecutionContext.$currentFolderRoot.withValue(root) {
                     await MainActor.run {

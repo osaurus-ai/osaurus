@@ -950,16 +950,21 @@ public final class ToolRegistry: ObservableObject {
     }
 
     /// Parse the capability-manifest alias syntax shared by permission
-    /// resolution, execution, and secret-recording classification.
+    /// resolution, execution, and secret-recording classification. Function
+    /// names cannot carry `/`, so a model copying the id `tool/web_search`
+    /// into a call often emits `tool_web_search`; both spellings name the
+    /// same capability id.
     nonisolated static func deferredToolAliasTarget(_ rawName: String) -> String? {
-        guard rawName.hasPrefix("tool/") else { return nil }
-        let target = String(rawName.dropFirst("tool/".count))
-        return target.isEmpty ? nil : target
+        for prefix in ["tool/", "tool_"] where rawName.hasPrefix(prefix) {
+            let target = String(rawName.dropFirst(prefix.count))
+            return target.isEmpty ? nil : target
+        }
+        return nil
     }
 
     /// Resolve an alias only when the raw name is not itself registered and
     /// the bare target is. This preserves the (unusual but valid) possibility
-    /// of a plugin whose literal registered name starts with `tool/`.
+    /// of a plugin whose literal registered name starts with `tool/` or `tool_`.
     private func resolvedRegisteredName(for rawName: String) -> String {
         guard toolsByName[rawName] == nil else { return rawName }
         if let target = Self.deferredToolAliasTarget(rawName), toolsByName[target] != nil {
