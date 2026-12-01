@@ -401,7 +401,7 @@ let package = Package(
         // vmlx-swift#813 adds Ling-3.2-Air (bailing_moe_v3_vl) MXFP4/FP8 VL, staged-verify Native MTP, and hybrid cache support.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "182a8aae8221e942506360ab61461935d3303553"
+            revision: "a1dbf79882e93ab8eafb1eb8ada97349fd3c0e0e"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
