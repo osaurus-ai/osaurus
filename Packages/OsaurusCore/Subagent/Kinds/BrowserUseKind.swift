@@ -304,13 +304,20 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             }
         )
 
-        let visited = await MainActor.run { executor?.visited ?? [] }
+        let (visited, titles) = await MainActor.run { () -> ([String], [String: String]) in
+            let pages = executor?.presence?.visited ?? []
+            let titles = Dictionary(pages.map { ($0.url, $0.title) }, uniquingKeysWith: { _, last in last })
+            return (executor?.visited ?? [], titles)
+        }
         if !visited.isEmpty {
             feed.emit(
                 SubagentActivityEvent(
                     kind: .outcome,
                     title: Self.visitedEventTitle,
-                    detail: visited.joined(separator: "\n")
+                    detail: visited.map { url in
+                        guard let title = titles[url], !title.isEmpty else { return url }
+                        return "\(url)\t\(title)"
+                    }.joined(separator: "\n")
                 )
             )
         }
@@ -496,9 +503,9 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         return result
     }
 
-    /// Title of the feed event that lists the pages a run visited, one URL
-    /// per line. Saved with the run log, so the card can list them after a
-    /// relaunch.
+    /// Title of the feed event that lists the pages a run visited, one page
+    /// per line as the URL, then a tab and the page title when it had one.
+    /// Saved with the run log, so the card can list them after a relaunch.
     static let visitedEventTitle = "Pages visited"
 
     private func seedMessages() -> [ChatMessage] {

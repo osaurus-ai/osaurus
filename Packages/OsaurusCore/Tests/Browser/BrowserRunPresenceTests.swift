@@ -155,7 +155,7 @@ struct BrowserRunLogTests {
             SubagentActivityEvent(
                 kind: .outcome,
                 title: BrowserUseKind.visitedEventTitle,
-                detail: "https://example.com/\nhttps://example.com/pricing"
+                detail: "https://example.com/\nhttps://example.com/pricing\tPricing"
             )
         )
         #expect(feed.finishedRunLog() == nil, "nothing is saved while the run is going")
@@ -166,7 +166,10 @@ struct BrowserRunLogTests {
         let restored = SubagentFeed.restored(toolCallId: "call-1", log: log)
         #expect(
             BrowserRunCard.savedVisited(restored.currentEvents())
-                == ["https://example.com/", "https://example.com/pricing"]
+                == [
+                    .init(url: "https://example.com/", title: ""),
+                    .init(url: "https://example.com/pricing", title: "Pricing"),
+                ]
         )
     }
 

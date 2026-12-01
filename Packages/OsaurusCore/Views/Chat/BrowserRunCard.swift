@@ -26,7 +26,7 @@ struct BrowserRunCard: View {
         if let presence = registry.presence(hostedBy: hostToolCallId) {
             BrowserRunPresenceView(presence: presence, compact: compact)
         } else if !compact, let saved = Self.savedVisited(events), !saved.isEmpty {
-            BrowserVisitedPagesList(pages: saved.map { .init(url: $0, title: "") })
+            BrowserVisitedPagesList(pages: saved)
         }
     }
 
@@ -41,8 +41,11 @@ struct BrowserRunCard: View {
         event.kind == .outcome && event.title == BrowserUseKind.visitedEventTitle
     }
 
-    static func savedVisited(_ events: [SubagentActivityEvent]) -> [String]? {
-        events.last(where: isVisitedEvent)?.detail?.split(separator: "\n").map(String.init)
+    static func savedVisited(_ events: [SubagentActivityEvent]) -> [BrowserRunPresence.Page]? {
+        events.last(where: isVisitedEvent)?.detail?.split(separator: "\n").map { line in
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            return .init(url: String(parts[0]), title: parts.count > 1 ? String(parts[1]) : "")
+        }
     }
 }
 
