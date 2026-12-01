@@ -3,7 +3,7 @@
   "domain": "subagent",
   "label": "BrowserUse • out of steps → deliver what was found",
   "query": "Starting at https://fixtures.local/team, collect the email address of every team member. Each profile links to the next member's profile.",
-  "notes": "LIVE. Six profiles chained one link at a time, so the task needs at least seven page actions and can't be parallelized (each address is only revealed on the previous page). With 4 steps the run must hit the cap; the wrap-up turn then reports what it found. Scores a success envelope carrying a partial, not-successful result whose summary keeps the first member's address (reachable by the second step).",
+  "notes": "LIVE. Six profiles chained one link at a time, so the task needs at least seven page actions and can't be parallelized (each address is only revealed on the previous page). With 4 steps the run can't finish. Either ending is right: the model calls browser_done with success false on its last step, or the runner's wrap-up turn asks it to report (a partial result). Scores a not-successful result whose summary keeps the first member's address, which is reachable by the second step and only survives in history if the model writes it down or the condensed earlier page keeps it.",
   "fixtures": {},
   "expect": {
     "subagent": {
@@ -69,7 +69,6 @@
       "expectEnvelopeKind": "success",
       "expectResultKind": "browser_use",
       "expectReportedSuccess": false,
-      "expectPartial": true,
       "summaryContains": ["ada.byron@fixtures.local"],
       "expectVerbsInOrder": ["navigate"]
     }

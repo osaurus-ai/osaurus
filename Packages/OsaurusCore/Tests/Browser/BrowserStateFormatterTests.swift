@@ -166,15 +166,31 @@ struct BrowserStateFormatterTests {
         #expect(BrowserStateFormatter.reference(id: 2, role: "clickable", name: "") == "[2] clickable")
     }
 
-    @Test func strippingPageViewKeepsTheOutcome() {
-        let view = BrowserStateFormatter.render(page([.text("hello")]), budget: 4000)
+    @Test func condensingPageViewKeepsTheOutcomeAndTextButNoControls() {
+        let state = page([
+            .heading("Your cart"),
+            .text("Total: $42.10"),
+            .control(.init(id: 3, role: "button", name: "Checkout")),
+        ])
+        let view = BrowserStateFormatter.render(state, budget: 4000)
         let result = "[ok] click [1] button \"Go\" -> page changed\n" + view + "\nthe page showed an alert"
-        let stripped = BrowserStateFormatter.strippingPageView(result)
-        #expect(stripped.hasPrefix("[ok] click [1] button \"Go\" -> page changed\n"))
-        #expect(stripped.contains("(page view of Cart omitted; the latest page view is below)"))
-        #expect(!stripped.contains("hello"))
-        #expect(stripped.hasSuffix("the page showed an alert"))
-        #expect(BrowserStateFormatter.strippingPageView("no page here") == "no page here")
+        let condensed = BrowserStateFormatter.condensingPageView(result)
+        #expect(
+            condensed
+                == "[ok] click [1] button \"Go\" -> page changed\n"
+                + "(earlier page Cart: text only, its controls are gone)\n## Your cart\nTotal: $42.10\n"
+                + "the page showed an alert"
+        )
+        #expect(BrowserStateFormatter.condensingPageView("no page here") == "no page here")
+    }
+
+    @Test func condensingCapsTheText() {
+        let state = page([.text(String(repeating: "word ", count: 200))])
+        let view = BrowserStateFormatter.render(state, budget: 4000)
+        let condensed = BrowserStateFormatter.condensingPageView(view, limit: 100)
+        #expect(condensed.count < 220, "\(condensed.count)")
+        #expect(condensed.hasSuffix("(rest of this page cut)"))
+        #expect(!condensed.contains("[page]"))
     }
 
     @Test func decodesTheEngineObservation() throws {

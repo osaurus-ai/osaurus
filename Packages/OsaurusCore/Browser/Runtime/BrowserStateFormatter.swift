@@ -310,16 +310,38 @@ public enum BrowserStateFormatter {
             || ToolEnvelope.isError(result)
     }
 
-    /// Removes the `[page] ... [/page]` block from a tool result, keeping the
-    /// outcome line, so older page views don't crowd the model's history.
-    public static func strippingPageView(_ text: String) -> String {
+    /// Text kept from each earlier page view in the model's history.
+    public static let earlierPageTextLimit = 400
+
+    /// Cuts the `[page] ... [/page]` block of an earlier tool result down to
+    /// its text: the numbered controls go (their numbers belong to a page
+    /// that is gone) and the text is capped at `limit` characters, so facts
+    /// read on earlier pages stay in the history without crowding it.
+    public static func condensingPageView(_ text: String, limit: Int = earlierPageTextLimit) -> String {
         guard let open = text.range(of: openTag + " "),
             let close = text.range(of: closeTag, range: open.upperBound ..< text.endIndex)
         else { return text }
         let headerEnd = text[open.lowerBound...].firstIndex(of: "\n") ?? close.lowerBound
-        let header = text[open.upperBound ..< headerEnd]
-        let note =
-            "(page view of \(header.split(separator: "|").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "the page") omitted; the latest page view is below)"
-        return String(text[..<open.lowerBound]) + note + String(text[close.upperBound...])
+        let title =
+            text[open.upperBound ..< headerEnd].split(separator: "|").first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? "the page"
+        let body = headerEnd < close.lowerBound ? text[text.index(after: headerEnd) ..< close.lowerBound] : ""
+        var kept: [String] = []
+        var used = 0
+        for line in body.split(separator: "\n") {
+            let line = line.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("[") || line.hasPrefix("*[") || line.hasPrefix("(") { continue }
+            if used + line.count > limit {
+                let room = limit - used
+                if room > 20 { kept.append(String(line.prefix(room)) + "…") }
+                kept.append("(rest of this page cut)")
+                break
+            }
+            kept.append(line)
+            used += line.count + 1
+        }
+        var condensed = "(earlier page \(title): text only, its controls are gone)"
+        if !kept.isEmpty { condensed += "\n" + kept.joined(separator: "\n") }
+        return String(text[..<open.lowerBound]) + condensed + String(text[close.upperBound...])
     }
 }

@@ -137,9 +137,11 @@ page changed:
 
 - **Finish.** The run ends when `browser_done` succeeds. A plain-text final
   answer is still accepted.
-- **Old pages are dropped.** Before each model turn, the page view is
-  stripped from every tool result except the latest (`historyShaper`), so
-  the model reads one current page instead of a pile of stale ones.
+- **Old pages shrink.** Before each model turn, every tool result except
+  the latest loses its controls and keeps only the first 400 characters of
+  its page text (`historyShaper`). The model reads one current page with
+  live control numbers, and facts it read on earlier pages stay in view.
+  The prompt tells it to write down what the goal needs as it goes.
 - **Announced actions are recovered.** A turn that says "I'll click Next"
   without calling a tool gets a nudge to make the call instead of ending
   the run (`recoverAnnouncedToolCalls`).

@@ -151,15 +151,18 @@ struct SubagentRunOptionsTests {
 
     // MARK: - historyShaper
 
-    @Test func theBrowserShaperKeepsOnlyTheLatestPageView() async throws {
+    @Test func theBrowserShaperKeepsOnlyTheLatestPageViewWhole() async throws {
         let model = ScriptedModel([.call("browser_click", "{}"), .call("browser_click", "{}"), .text("Done.")])
         _ = try await run(model, options: BrowserUseKind.runOptions)
         let last = try #require(await model.requests.last)
         let tools = last.input.filter { $0.role == "tool" }.compactMap(\.content)
         #expect(tools.count == 2)
-        #expect(tools[0].hasPrefix("[ok] click [1] button \"Next\" -> page changed"))
-        #expect(!tools[0].contains("[page]"), "older page views are dropped: \(tools[0])")
-        #expect(tools[0].contains("omitted"))
+        #expect(
+            tools[0]
+                == "[ok] click [1] button \"Next\" -> page changed\n"
+                + "(earlier page Step 1: text only, its controls are gone)\n## Page 1",
+            "older page views keep their text only"
+        )
         #expect(tools[1] == ScriptedModel.result(for: 2), "the latest page view is intact")
     }
 

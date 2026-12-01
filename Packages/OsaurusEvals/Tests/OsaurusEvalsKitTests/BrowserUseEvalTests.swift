@@ -345,7 +345,7 @@ struct BrowserUseEvalTests {
         }
         let last = try #require(pages.last?.url)
         #expect((depth[last] ?? 0) > (exp.maxSteps ?? 16))
-        #expect(exp.expectPartial == true && exp.expectReportedSuccess == false)
+        #expect(exp.expectReportedSuccess == false)
     }
 
     @Test func webKitSuiteDecodesAndPointsAtRealFixtures() throws {

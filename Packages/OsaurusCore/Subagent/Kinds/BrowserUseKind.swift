@@ -404,7 +404,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
     }
 
     /// Runner behavior for the browser child: only the latest page view stays
-    /// in the history, announced-but-not-made calls get a retry, and the step
+    /// whole in the history, announced-but-not-made calls get a retry, and the step
     /// cap ends with a written account instead of an error.
     static let runOptions = AgentSubagentRunOptions(
         historyShaper: { messages in shapeHistory(messages) },
@@ -415,8 +415,8 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             + "what is left to do."
     )
 
-    /// Strips the page view from every tool result except the latest, so the
-    /// model reads one current page instead of a pile of stale ones.
+    /// Cuts every page view except the latest down to its text, so the model
+    /// reads one current page instead of a pile of stale controls.
     static func shapeHistory(_ messages: [ChatMessage]) -> [ChatMessage] {
         guard let latest = messages.lastIndex(where: { $0.role == "tool" }) else { return messages }
         var shaped = messages
@@ -426,7 +426,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             }
             shaped[index] = ChatMessage(
                 role: "tool",
-                content: BrowserStateFormatter.strippingPageView(content),
+                content: BrowserStateFormatter.condensingPageView(content),
                 tool_calls: nil,
                 tool_call_id: shaped[index].tool_call_id
             )
@@ -534,6 +534,8 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             CAPTCHAs or choices the goal leaves open, call browser_ask_user.
             - Some actions wait for the user's approval. If they decline, don't retry it.
             - To read a long page, use browser_look with find or offset instead of scrolling.
+            - Only the latest page stays whole; earlier pages shrink to their first lines. Write \
+            down facts the goal needs as you find them.
             - Finish with browser_done: what you did and found, with the facts the goal asked \
             for. Set success to false if you could not do it.
             """
