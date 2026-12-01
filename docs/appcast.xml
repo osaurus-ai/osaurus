@@ -3,21 +3,54 @@
   <channel>
     <title>Osaurus</title>
         <item>
-            <title>1.0.15</title>
-            <pubDate>Sun, 29 Nov 2026 08:31:56 +0000</pubDate>
-            <sparkle:version>1.0.15</sparkle:version>
-            <sparkle:shortVersionString>1.0.15</sparkle:shortVersionString>
+            <title>1.0.16</title>
+            <pubDate>Tue, 01 Dec 2026 12:02:52 +0000</pubDate>
+            <sparkle:version>1.0.16</sparkle:version>
+            <sparkle:shortVersionString>1.0.16</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.15/Osaurus-1.0.15.dmg" length="126869104" type="application/octet-stream" sparkle:edSignature="GiuCrdU5nmvcaPFz6fH5Gkttksxu5Q1IJ9J7Xn+86MbF/J34m5564OZs/hYz2hs3nS24H0rZMEtcWlxzvcSCDw=="/>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.16/Osaurus-1.0.16.dmg" length="127211698" type="application/octet-stream" sparkle:edSignature="Eg0+miSHgxbS8+9UscmpCPFY+i5A2hqLCN/7cF8YGqbjbOJa4Xf3f3VIeCdjAwtCwE2XtexlE7otWdaB0FVcCw=="/>
             <description sparkle:format="markdown"><![CDATA[
 ## What's Changed
-* Pin vmlx-swift 758a7680: Phase 4 kernels, mlx #57-#78, Sentry crash/hang fixes & subagent parity by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3562
-* feat(runtime): pin vmlx-swift 0d9a359b2 (LoopCD, Hy4-flash, SSD cache fixes) + ChatPanel crash & hang fixes by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3565
-* chore(runtime): pin vmlx-swift 4837e7634 (tool property order & XML argumentOrder) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3567
+* feat(computer-use): preserve tool property & argument order, classify AXCloseButton, update catalog proof by @tpae in https://github.com/osaurus-ai/osaurus/pull/3568
+* fix(speech): release ASR and VAD model weights on background thread to prevent main-thread hang by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3569
+* Release retired Insights pagedLogs off MainActor to prevent app hang by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3563
+* Use LCached for ManagementTab labels to prevent main thread hangs by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3556
+* Persist sandbox startup metrics off the main thread to prevent UI hangs by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3554
+* Write relay configuration off the main thread to prevent UI hangs by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3551
+* i18n(ja): continue Japanese localization (Settings labels, batch 3) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3561
+* i18n(ja): continue Japanese localization (Chat labels, batch 4) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3566
+* i18n(ja): continue Japanese localization (Workflow and Agent labels, batch 5) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3570
+* docs: fix stale undo-log references (FileOperationLog, ShellMutationLog) by @tonydzi in https://github.com/osaurus-ai/osaurus/pull/3552
+* Hold sleep via IOKit power gate instead of blocking main thread in willSleepNotification by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3560
+* Add a regression test for expression-index schema reads (APPLE-MACOS-46J) by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3557
+* Add a per-agent context window cap by @fuadsn in https://github.com/osaurus-ai/osaurus/pull/3550
+* evals: coding parity suite, Pi harness fixes, matrix time-budget scoring, and timeout attribution by @tpae in https://github.com/osaurus-ai/osaurus/pull/3571
+* file_search: retry grep syntax as a regex when literal search finds nothing by @tpae in https://github.com/osaurus-ai/osaurus/pull/3572
+* runtime: remaining-context output cap, reasoning-only cutoff resample, adaptive disk cache, Qwen3.8 hybrid detection, and vmlx-swift 399d5ee3 by @tpae in https://github.com/osaurus-ai/osaurus/pull/3573
+* chat: slim code-only workspace tool surface and deduplicate post-edit notices by @tpae in https://github.com/osaurus-ai/osaurus/pull/3574
+* fix(chat): avoid main-thread font and style rebuilds on RAM monitor ticks in typing indicator by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3575
+* harden image input decoding: reject file:// and remote urls by @Svector-anu in https://github.com/osaurus-ai/osaurus/pull/3577
+* Show where a model download comes from and what it is doing by @tpae in https://github.com/osaurus-ai/osaurus/pull/3578
+* docs: document code-only working folder tool surface, KV-cache contract, and chat guide by @tpae in https://github.com/osaurus-ai/osaurus/pull/3579
+* sync: vendor osaurus-sync 0.1.0-beta.9 by @tpae in https://github.com/osaurus-ai/osaurus/pull/3580
+* feat(delegation): add explicit code mode and fix working-folder pass-through by @tpae in https://github.com/osaurus-ai/osaurus/pull/3582
+* feat(privacy): fix Chinese over-redaction and add AIguard Chinese PII MLX backend by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3581
+* i18n(zh-Hant): fill the remaining Traditional Chinese gap (2,205 strings, needs review) by @yatping in https://github.com/osaurus-ai/osaurus/pull/3231
+* feat(menubar): turn the menu bar popover into a notifications inbox by @tpae in https://github.com/osaurus-ai/osaurus/pull/3583
+* feat(runtime): wire Ling-3.2-Air VL/MTP, FP8 NAX, and DFly 2 detection (vmlx-swift@182a8aa) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3585
+* i18n(ja): continue Japanese localization (Settings labels, batch 6) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3584
+* perf(runtime): bump vmlx-swift to a1dbf79 (FastGPUSampler + O(V) topKFilteredLogprobs + mlx#86) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3586
+* runtime: record Sentry breadcrumbs when memory pressure unloads or keeps models by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3576
+* i18n: prune dead catalog entries and refresh translation status and leaderboard by @tpae in https://github.com/osaurus-ai/osaurus/pull/3589
+* Lean code-only workspace follow-ups, durable delegation code mode, and clean Stop results by @tpae in https://github.com/osaurus-ai/osaurus/pull/3590
 
+## New Contributors
+* @fuadsn made their first contribution in https://github.com/osaurus-ai/osaurus/pull/3550
+* @Svector-anu made their first contribution in https://github.com/osaurus-ai/osaurus/pull/3577
+* @yatping made their first contribution in https://github.com/osaurus-ai/osaurus/pull/3231
 
-**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.14...1.0.15
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.15...1.0.16
 ]]></description>
             <sparkle:channel>beta</sparkle:channel>
             <sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>
