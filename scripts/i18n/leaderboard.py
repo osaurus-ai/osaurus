@@ -15,7 +15,7 @@ auto-added passthrough stubs that the catalog editor injects.
 
 Per contributor, the translated keys are unioned across their PRs and measured
 as a percentage of the app's current translatable strings (coverage). A language
-is shown only when coverage meets the minimum threshold (default 10%), and the
+is shown only when coverage meets the minimum threshold (default 4%), and the
 coverage is displayed in the table to keep credit fair.
 
 Usage:
@@ -49,7 +49,7 @@ CATALOG_PATHS = (
 
 # A language is shown only when a contributor's coverage meets this share of the
 # app's translatable strings. Overridable via --min-coverage.
-DEFAULT_MIN_COVERAGE = 10.0
+DEFAULT_MIN_COVERAGE = 4.0
 
 # Locale code -> display name. Keep the four "help wanted" languages and the
 # maintained ones aligned with docs/LOCALIZATION.md; extras cover any other
@@ -113,22 +113,66 @@ def run_gh(args: list[str], *, allow_failure: bool = False) -> str | None:
     return result.stdout
 
 
+MERGED_PRS_QUERY = """
+query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: MERGED, first: 50, after: $endCursor,
+                 orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number
+        title
+        mergedAt
+        author { __typename login ... on User { name } }
+        files(first: 100) { nodes { path } }
+      }
+    }
+  }
+}
+"""
+
+
 def list_merged_prs(limit: int) -> list[dict]:
+    # `gh pr list --json files` asks for every PR's file list in one GraphQL
+    # request, which GitHub times out (502) once the history passes ~2,000 PRs.
+    owner, name = REPO.split("/")
     raw = run_gh(
         [
-            "pr",
-            "list",
-            "--repo",
-            REPO,
-            "--state",
-            "merged",
-            "--limit",
-            str(limit),
-            "--json",
-            "number,title,author,mergedAt,files",
+            "api",
+            "graphql",
+            "--paginate",
+            "-f",
+            f"query={MERGED_PRS_QUERY}",
+            "-F",
+            f"owner={owner}",
+            "-F",
+            f"name={name}",
+            "--jq",
+            ".data.repository.pullRequests.nodes[]",
         ]
     )
-    return json.loads(raw)
+    prs: list[dict] = []
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        node = json.loads(line)
+        author = node.get("author") or {}
+        prs.append(
+            {
+                "number": node["number"],
+                "title": node.get("title", ""),
+                "mergedAt": node.get("mergedAt"),
+                "author": {
+                    "login": author.get("login"),
+                    "name": author.get("name") or "",
+                    "is_bot": author.get("__typename") == "Bot",
+                },
+                "files": (node.get("files") or {}).get("nodes") or [],
+            }
+        )
+        if len(prs) >= limit:
+            break
+    return prs
 
 
 def has_letter(value: str) -> bool:
@@ -186,21 +230,29 @@ def fetch_catalog_at(path: str, ref: str) -> dict | None:
     cache_key = (path, ref)
     if cache_key in _catalog_cache:
         return _catalog_cache[cache_key]
-    raw = run_gh(
-        [
-            "api",
-            f"repos/{REPO}/contents/{path}?ref={ref}",
-            "-H",
-            "Accept: application/vnd.github.raw",
-        ],
-        allow_failure=True,
-    )
     catalog: dict | None = None
-    if raw:
+    # Multi-megabyte catalogs occasionally arrive truncated; a silent miss
+    # would drop a contributor's credit, so retry and say so.
+    for attempt in range(3):
+        raw = run_gh(
+            [
+                "api",
+                f"repos/{REPO}/contents/{path}?ref={ref}",
+                "-H",
+                "Accept: application/vnd.github.raw",
+            ],
+            allow_failure=True,
+        )
+        if not raw:
+            break
         try:
             catalog = json.loads(raw)
+            break
         except json.JSONDecodeError:
-            catalog = None
+            print(
+                f"warning: {path}@{ref[:9]} was not valid JSON (attempt {attempt + 1}/3)",
+                file=sys.stderr,
+            )
     _catalog_cache[cache_key] = catalog
     return catalog
 
@@ -225,7 +277,9 @@ def resolve_base_sha(refs: dict) -> str | None:
     return refs.get("base")
 
 
-def pr_refs(pr_number: int) -> tuple[str | None, str | None]:
+def pr_refs(pr_number: int) -> tuple[str | None, str | None, str | None]:
+    """(base, head, merge) SHAs. A fork's head commit can be gone once the
+    contributor deletes the branch; the merge commit on main never is."""
     detail = run_gh(
         [
             "api",
@@ -236,12 +290,12 @@ def pr_refs(pr_number: int) -> tuple[str | None, str | None]:
         allow_failure=True,
     )
     if not detail:
-        return None, None
+        return None, None, None
     try:
         refs = json.loads(detail)
     except json.JSONDecodeError:
-        return None, None
-    return resolve_base_sha(refs), refs.get("head")
+        return None, None, None
+    return resolve_base_sha(refs), refs.get("head"), refs.get("merge")
 
 
 def pr_translated_keys(pr: dict) -> dict[str, set[str]]:
@@ -254,13 +308,15 @@ def pr_translated_keys(pr: dict) -> dict[str, set[str]]:
     paths = changed_catalog_paths(pr)
     if not paths:
         return {}
-    base_sha, head_sha = pr_refs(pr["number"])
-    if not head_sha:
+    base_sha, head_sha, merge_sha = pr_refs(pr["number"])
+    if not head_sha and not merge_sha:
         return {}
 
     result: dict[str, set[str]] = {}
     for path in paths:
-        head_cat = fetch_catalog_at(path, head_sha)
+        head_cat = fetch_catalog_at(path, head_sha) if head_sha else None
+        if not head_cat and merge_sha:
+            head_cat = fetch_catalog_at(path, merge_sha)
         if not head_cat:
             continue
         base_cat = fetch_catalog_at(path, base_sha) if base_sha else None

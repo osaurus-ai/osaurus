@@ -3,8 +3,8 @@
 Osaurus is built by the community, and so are its translations. Most of the
 app has been translated by volunteers, and we need more of you: every language
 we ship still has untranslated screens, a lot of existing translations are
-machine-assisted and waiting for a native speaker to check them, and Spanish
-and Japanese haven't been started yet.
+machine-assisted and waiting for a native speaker to check them, Japanese has
+only just started, and Spanish hasn't been started yet.
 
 You don't need to know Swift. If you can read English and write your language
 well, you can help, starting with a single string.
@@ -13,33 +13,33 @@ well, you can help, starting with a single string.
 
 <!-- COVERAGE:START -->
 
-_Last generated 2026-11-15 by `scripts/i18n/coverage.py`, over the 7,814 UI strings the app's code references._
+_Last generated 2026-12-01 by `scripts/i18n/coverage.py`, over the 8,748 UI strings the app's code references._
 
 | Language | Code | Status | Translated | Awaiting native review | Still in English |
 | -------- | ---- | ------ | ---------: | ---------------------: | ---------------: |
-| German | `de` | Maintained | 73% | 1,992 | 2,132 |
-| Simplified Chinese | `zh-Hans` | Maintained | 73% | 355 | 2,132 |
-| Korean | `ko` | Maintained | 73% | 1,209 | 2,132 |
-| Russian | `ru` | Maintained | 73% | 1,127 | 2,132 |
-| Traditional Chinese | `zh-Hant` | Community-maintained | 52% | 236 | 3,739 |
-| Spanish | `es` | **Help wanted** | 0% | 0 | 7,814 |
-| Japanese | `ja` | **Help wanted** | 0% | 0 | 7,814 |
+| German | `de` | Maintained | 68% | 2,063 | 2,816 |
+| Simplified Chinese | `zh-Hans` | Maintained | 68% | 449 | 2,816 |
+| Korean | `ko` | Maintained | 68% | 1,283 | 2,816 |
+| Russian | `ru` | Maintained | 68% | 1,209 | 2,816 |
+| Traditional Chinese | `zh-Hant` | Community-maintained | 68% | 1,967 | 2,823 |
+| Spanish | `es` | **Help wanted** | 0% | 0 | 8,748 |
+| Japanese | `ja` | **Help wanted** | 8% | 708 | 8,040 |
 
-Where the maintained languages fall back to English (2,132 strings, largest areas first):
+Where the maintained languages fall back to English (2,816 strings, largest areas first):
 
 | App area (`Packages/OsaurusCore/…`) | Strings |
 | ----------------------------------- | ------: |
-| `Views/Workflow` | 490 |
-| `Services/Workflow` | 244 |
-| `Views/Agent` | 171 |
-| `Views/Template` | 163 |
-| `Services/Template` | 132 |
-| `Views/Settings` | 132 |
-| `Views/Chat` | 110 |
-| `Views/Insights` | 94 |
+| `Views/Workflow` | 697 |
+| `Services/Workflow` | 285 |
+| `Views/Agent` | 173 |
+| `Views/Settings` | 168 |
+| `Views/Template` | 166 |
+| `Views/Chat` | 143 |
+| `Services/Template` | 141 |
+| `Views/Insights` | 92 |
 | `Views/Credentials` | 83 |
-| `Models/Workflow` | 58 |
-| Everything else | 455 |
+| `Services/Event` | 63 |
+| Everything else | 805 |
 
 macOS permission prompts (`App/osaurus/InfoPlist.xcstrings`) still in English: `de` 3/14, `zh-Hans` 3/14, `ko` 3/14, `ru` 3/14, `zh-Hant` 3/14, `es` 14/14, `ja` 14/14.
 
@@ -61,11 +61,12 @@ Pick whichever fits the time you have.
 2. **Fill the gaps in a maintained language.** Newer features (Workflows,
    Templates, Agents, Insights, Credentials) shipped after the last big
    translation pass. Choose an area from the table above and translate it.
-3. **Start Spanish or Japanese.** Both are already set up in the Xcode
-   project with empty columns. The first few hundred strings (menus,
-   Settings, Chat) do the most good.
-4. **Finish Traditional Chinese.** It is community-maintained and about half
-   done.
+3. **Start Spanish or continue Japanese.** Spanish is set up in the Xcode
+   project with an empty column; Japanese is under way in Settings. The
+   first few hundred strings (menus, Settings, Chat) do the most good.
+4. **Review Traditional Chinese.** It is community-maintained and caught up
+   with the maintained languages, but most of it was converted from
+   Simplified Chinese and is waiting for a native reader.
 5. **Propose a new language.** Open an issue saying which language and that
    you (or a group) plan to keep it up. We enable a new locale once someone
    commits to it, so it doesn't ship as a nearly empty column.
@@ -173,26 +174,28 @@ translated (the value differs from English and isn't just punctuation or a forma
 specifier), so reformatting and auto-added stubs don't earn credit. Each
 language shows the contributor's **coverage** -- the share of the app's
 translatable strings they've translated -- and a language is listed once coverage
-reaches **10%**.
+reaches **4%**.
 
 Maintainers regenerate both generated sections with:
 
 ```bash
 python3 scripts/i18n/coverage.py               # language status table
-python3 scripts/i18n/leaderboard.py            # leaderboard (needs gh), default 10% threshold
+python3 scripts/i18n/leaderboard.py            # leaderboard (needs gh), default 4% threshold
 python3 scripts/i18n/leaderboard.py --min-coverage 15
 ```
 
 <!-- LEADERBOARD:START -->
 
-_Last generated 2026-07-10 17:58 UTC by `scripts/i18n/leaderboard.py`. Coverage is the share of the app's translatable strings a contributor has translated; a language is listed at ≥10% coverage._
+_Last generated 2026-12-01 03:43 UTC by `scripts/i18n/leaderboard.py`. Coverage is the share of the app's translatable strings a contributor has translated; a language is listed at ≥4% coverage._
 
 | Contributor | Languages (coverage) | PRs |
 | ----------- | -------------------- | --- |
-| [@ftzahao](https://github.com/ftzahao) (师梦豪) | Simplified Chinese (`zh-Hans`) 94%, Traditional Chinese (`zh-Hant`) 92%, German (`de`) 67% | [#1354](https://github.com/osaurus-ai/osaurus/pull/1354) [#1373](https://github.com/osaurus-ai/osaurus/pull/1373) [#1380](https://github.com/osaurus-ai/osaurus/pull/1380) [#1414](https://github.com/osaurus-ai/osaurus/pull/1414) [#1437](https://github.com/osaurus-ai/osaurus/pull/1437) [#1466](https://github.com/osaurus-ai/osaurus/pull/1466) [#1470](https://github.com/osaurus-ai/osaurus/pull/1470) [#1491](https://github.com/osaurus-ai/osaurus/pull/1491) [#1520](https://github.com/osaurus-ai/osaurus/pull/1520) [#1553](https://github.com/osaurus-ai/osaurus/pull/1553) [#1579](https://github.com/osaurus-ai/osaurus/pull/1579) [#1596](https://github.com/osaurus-ai/osaurus/pull/1596) [#1607](https://github.com/osaurus-ai/osaurus/pull/1607) [#1633](https://github.com/osaurus-ai/osaurus/pull/1633) [#1659](https://github.com/osaurus-ai/osaurus/pull/1659) [#1720](https://github.com/osaurus-ai/osaurus/pull/1720) [#1762](https://github.com/osaurus-ai/osaurus/pull/1762) [#1820](https://github.com/osaurus-ai/osaurus/pull/1820) [#1858](https://github.com/osaurus-ai/osaurus/pull/1858) [#1909](https://github.com/osaurus-ai/osaurus/pull/1909) [#1947](https://github.com/osaurus-ai/osaurus/pull/1947) |
-| [@DrMaks22](https://github.com/DrMaks22) | Russian (`ru`) 86% | [#1782](https://github.com/osaurus-ai/osaurus/pull/1782) [#1822](https://github.com/osaurus-ai/osaurus/pull/1822) |
-| [@mimeding](https://github.com/mimeding) (Michael Meding) | Simplified Chinese (`zh-Hans`) 83%, Korean (`ko`) 81%, German (`de`) 67% | [#1304](https://github.com/osaurus-ai/osaurus/pull/1304) [#1372](https://github.com/osaurus-ai/osaurus/pull/1372) [#1477](https://github.com/osaurus-ai/osaurus/pull/1477) [#1518](https://github.com/osaurus-ai/osaurus/pull/1518) [#1529](https://github.com/osaurus-ai/osaurus/pull/1529) [#1531](https://github.com/osaurus-ai/osaurus/pull/1531) [#1559](https://github.com/osaurus-ai/osaurus/pull/1559) [#1565](https://github.com/osaurus-ai/osaurus/pull/1565) [#1570](https://github.com/osaurus-ai/osaurus/pull/1570) [#1572](https://github.com/osaurus-ai/osaurus/pull/1572) [#1586](https://github.com/osaurus-ai/osaurus/pull/1586) [#1588](https://github.com/osaurus-ai/osaurus/pull/1588) [#1616](https://github.com/osaurus-ai/osaurus/pull/1616) [#1739](https://github.com/osaurus-ai/osaurus/pull/1739) [#1743](https://github.com/osaurus-ai/osaurus/pull/1743) [#1931](https://github.com/osaurus-ai/osaurus/pull/1931) |
-| [@jiajun-dev](https://github.com/jiajun-dev) (zhuangjiajun) | Simplified Chinese (`zh-Hans`) 20% | [#857](https://github.com/osaurus-ai/osaurus/pull/857) [#1612](https://github.com/osaurus-ai/osaurus/pull/1612) |
-| [@HolliOnRoad](https://github.com/HolliOnRoad) | German (`de`) 17% | [#785](https://github.com/osaurus-ai/osaurus/pull/785) [#837](https://github.com/osaurus-ai/osaurus/pull/837) |
+| [@ftzahao](https://github.com/ftzahao) (AHAO) | Traditional Chinese (`zh-Hant`) 31%, Simplified Chinese (`zh-Hans`) 19%, German (`de`) 6% | [#1354](https://github.com/osaurus-ai/osaurus/pull/1354) [#1373](https://github.com/osaurus-ai/osaurus/pull/1373) [#1380](https://github.com/osaurus-ai/osaurus/pull/1380) [#1414](https://github.com/osaurus-ai/osaurus/pull/1414) [#1437](https://github.com/osaurus-ai/osaurus/pull/1437) [#1466](https://github.com/osaurus-ai/osaurus/pull/1466) [#1470](https://github.com/osaurus-ai/osaurus/pull/1470) [#1491](https://github.com/osaurus-ai/osaurus/pull/1491) [#1520](https://github.com/osaurus-ai/osaurus/pull/1520) [#1553](https://github.com/osaurus-ai/osaurus/pull/1553) [#1579](https://github.com/osaurus-ai/osaurus/pull/1579) [#1596](https://github.com/osaurus-ai/osaurus/pull/1596) [#1607](https://github.com/osaurus-ai/osaurus/pull/1607) [#1633](https://github.com/osaurus-ai/osaurus/pull/1633) [#1659](https://github.com/osaurus-ai/osaurus/pull/1659) [#1720](https://github.com/osaurus-ai/osaurus/pull/1720) [#1762](https://github.com/osaurus-ai/osaurus/pull/1762) [#1820](https://github.com/osaurus-ai/osaurus/pull/1820) [#1858](https://github.com/osaurus-ai/osaurus/pull/1858) [#1909](https://github.com/osaurus-ai/osaurus/pull/1909) [#1947](https://github.com/osaurus-ai/osaurus/pull/1947) [#2034](https://github.com/osaurus-ai/osaurus/pull/2034) [#2076](https://github.com/osaurus-ai/osaurus/pull/2076) [#2141](https://github.com/osaurus-ai/osaurus/pull/2141) [#2172](https://github.com/osaurus-ai/osaurus/pull/2172) [#2178](https://github.com/osaurus-ai/osaurus/pull/2178) |
+| [@DrMaks22](https://github.com/DrMaks22) | Russian (`ru`) 23% | [#1782](https://github.com/osaurus-ai/osaurus/pull/1782) [#1822](https://github.com/osaurus-ai/osaurus/pull/1822) |
+| [@yatping](https://github.com/yatping) (Patrick Ng) | Traditional Chinese (`zh-Hant`) 19% | [#3231](https://github.com/osaurus-ai/osaurus/pull/3231) |
+| [@YspritanHyzygy](https://github.com/YspritanHyzygy) (Yspritan) | Simplified Chinese (`zh-Hans`) 7% | [#2176](https://github.com/osaurus-ai/osaurus/pull/2176) [#2188](https://github.com/osaurus-ai/osaurus/pull/2188) [#2193](https://github.com/osaurus-ai/osaurus/pull/2193) [#2195](https://github.com/osaurus-ai/osaurus/pull/2195) [#2207](https://github.com/osaurus-ai/osaurus/pull/2207) [#2209](https://github.com/osaurus-ai/osaurus/pull/2209) [#2213](https://github.com/osaurus-ai/osaurus/pull/2213) [#2215](https://github.com/osaurus-ai/osaurus/pull/2215) [#2218](https://github.com/osaurus-ai/osaurus/pull/2218) [#2223](https://github.com/osaurus-ai/osaurus/pull/2223) [#2224](https://github.com/osaurus-ai/osaurus/pull/2224) [#2225](https://github.com/osaurus-ai/osaurus/pull/2225) [#2230](https://github.com/osaurus-ai/osaurus/pull/2230) [#2243](https://github.com/osaurus-ai/osaurus/pull/2243) [#2246](https://github.com/osaurus-ai/osaurus/pull/2246) [#2329](https://github.com/osaurus-ai/osaurus/pull/2329) [#2330](https://github.com/osaurus-ai/osaurus/pull/2330) |
+| [@eightman999](https://github.com/eightman999) (eightman) | Japanese (`ja`) 6% | [#3523](https://github.com/osaurus-ai/osaurus/pull/3523) [#3549](https://github.com/osaurus-ai/osaurus/pull/3549) [#3561](https://github.com/osaurus-ai/osaurus/pull/3561) [#3566](https://github.com/osaurus-ai/osaurus/pull/3566) [#3570](https://github.com/osaurus-ai/osaurus/pull/3570) [#3584](https://github.com/osaurus-ai/osaurus/pull/3584) |
+| [@jiajun-dev](https://github.com/jiajun-dev) (zhuangjiajun) | Simplified Chinese (`zh-Hans`) 5% | [#857](https://github.com/osaurus-ai/osaurus/pull/857) [#1612](https://github.com/osaurus-ai/osaurus/pull/1612) |
+| [@HolliOnRoad](https://github.com/HolliOnRoad) | German (`de`) 4% | [#785](https://github.com/osaurus-ai/osaurus/pull/785) [#837](https://github.com/osaurus-ai/osaurus/pull/837) |
 
 <!-- LEADERBOARD:END -->
