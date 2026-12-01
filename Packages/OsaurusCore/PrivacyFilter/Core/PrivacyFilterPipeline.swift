@@ -456,7 +456,18 @@ enum PrivacyFilterPipeline {
                         loadError = error.localizedDescription
                     }
                 } else {
-                    loadError = "no privacy model installed (looked for Rampart and OpenAI Privacy Filter)"
+                    loadError = "no privacy model installed (looked for Rampart, AIguard Chinese PII, and OpenAI Privacy Filter)"
+                }
+            case .aiguard:
+                if AIguardModelManager.bundleExists() {
+                    do {
+                        try await AIguardModelManager.shared.loadIfNeeded()
+                        ready = true
+                    } catch {
+                        loadError = error.localizedDescription
+                    }
+                } else {
+                    loadError = "no privacy model installed (looked for AIguard Chinese PII, Rampart, and OpenAI Privacy Filter)"
                 }
             }
             // Fail-CLOSED: the user enabled AI detection expecting their

@@ -396,9 +396,12 @@ let package = Package(
         // vmlx-swift#808 batches DiskCache/SSMCompanionDiskStore SQLite eviction, adds protectedChains quota planning, and wires BlockDiffusion cache intent parity.
         // vmlx-swift#809 honors declared tool property order in chat templates (_vmlx_tool_property_order) and records XMLFunctionParser argumentOrder.
         // vmlx-swift#810 skips absent companion sidecar lookups on native v2 hybrid disk hits (fixing false ssmCompanionMisses on qwen3_5).
+        // vmlx-swift#811 adds AIguardPII (Qwen3-0.6B Chinese PII token classifier) and exposes RampartPII token UNK fraction.
+        // vmlx-swift#812 refreshes Cmlx/mlx + mlx-c with native M5 NAX block-scaled FP8 and mixed FP8+MXFP4/NVFP4 kernels.
+        // vmlx-swift#813 adds Ling-3.2-Air (bailing_moe_v3_vl) MXFP4/FP8 VL, staged-verify Native MTP, and hybrid cache support.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "399d5ee38b4f1596c0dd2da18f3117288e388c59"
+            revision: "a1dbf79882e93ab8eafb1eb8ada97349fd3c0e0e"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
@@ -565,6 +568,7 @@ let package = Package(
                 .product(name: "MLXLMCommon", package: "vmlx-swift"),
                 .product(name: "MLXEmbedders", package: "vmlx-swift"),
                 .product(name: "RampartPII", package: "vmlx-swift"),
+                .product(name: "AIguardPII", package: "vmlx-swift"),
                 .product(name: "VMLXTokenizers", package: "vmlx-swift"),
                 // Native on-device image generation (mFLUX). Umbrella import
                 // `import vMLXFlux`; shares the one MLX runtime above and is

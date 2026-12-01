@@ -95,10 +95,14 @@ struct MoETransformer {
     /// Training-time context length, before YARN scaling.
     private let ropeInitialContextLength: Float = 4096.0
 
-    /// Pre-computed YARN-modified inverse frequencies of length
-    /// `head_dim / 2`. Built once at init and reused for every RoPE
-    /// call (positions ride the `offset:` parameter into MLXFast.RoPE).
-    private let yarnInvFreq: MLXArray
+    /// Pre-computed YARN-modified frequencies (`1 / inv_freq`, i.e., period
+    /// denominators `base^(2i/d)` adjusted by YARN NTK-by-parts) of length
+    /// `head_dim / 2`. `MLXFast.RoPE` divides positions by `freqs`, so passing
+    /// `1 / inv_freq` matches the reference `pos * inv_freq` angles.
+    private let yarnFreqs: MLXArray
+    /// Bidirectional sliding-window half-width from `config.json:sliding_window`
+    /// (`|q - k| <= 128`, total band 257 incl. self).
+    private let slidingWindow: Int = 128
     /// YARN concentration scalar applied to cos/sin (cos/sin in the
     /// reference are multiplied by this). Since MLX's RoPE doesn't
     /// expose a concentration knob, we equivalently multiply Q and K
@@ -137,8 +141,8 @@ struct MoETransformer {
         self.ropeBase = 150_000
         self.rmsEps = 1e-5
 
-        // Precompute YARN-NTK inv_freq and concentration once. These
-        // depend only on architecture constants, never on input.
+        // Precompute YARN-NTK frequencies (`1 / inv_freq`) and concentration
+        // once. These depend only on architecture constants, never on input.
         let (invFreq, concentration) = Self.computeYarnInvFreq(
             headDim: self.headDim,
             base: self.ropeBase,
@@ -147,7 +151,7 @@ struct MoETransformer {
             ntkAlpha: 1.0,
             ntkBeta: 32.0
         )
-        self.yarnInvFreq = invFreq
+        self.yarnFreqs = 1.0 / invFreq
         self.yarnConcentration = concentration
 
         // Pre-transpose expert weights for gatherMM. We cache them by
@@ -305,7 +309,7 @@ struct MoETransformer {
             base: nil,
             scale: 1.0,
             offset: 0,
-            freqs: yarnInvFreq
+            freqs: yarnFreqs
         )
         let kRopeRaw = MLXFast.RoPE(
             kH,
@@ -314,7 +318,7 @@ struct MoETransformer {
             base: nil,
             scale: 1.0,
             offset: 0,
-            freqs: yarnInvFreq
+            freqs: yarnFreqs
         )
         let qR = yarnConcentration == 1.0 ? qRopeRaw : qRopeRaw * yarnConcentration
         let kR = yarnConcentration == 1.0 ? kRopeRaw : kRopeRaw * yarnConcentration
@@ -335,7 +339,18 @@ struct MoETransformer {
         // softmax for numerical stability.
         let scale: Float = 1.0 / Float(headDim).squareRoot()
         let scoresRaw = matmul(qR, kRepeated.transposed(axes: [0, 2, 1])) * scale
-        let scores = scoresRaw.asType(DType.float32)
+        var scores = scoresRaw.asType(DType.float32)
+
+        // Apply the trained bidirectional sliding window (`|q - k| <= 128`)
+        // whenever the sequence exceeds the half-window so long inputs match
+        // training-time attention instead of attending globally.
+        if seqLen > slidingWindow {
+            let pos = MLXArray.arange(seqLen)
+            let dist = abs(pos.reshaped([seqLen, 1]) - pos.reshaped([1, seqLen]))
+            let inBand = dist .<= slidingWindow
+            let negInf = MLXArray(-Float(1e9), dtype: .float32)
+            scores = which(inBand.reshaped([1, seqLen, seqLen]), scores, negInf)
+        }
 
         // Append sink logit as an extra column per head: shape
         // [nH, seq, seq+1]. On-disk sinks are stored as [nH] in

@@ -71,7 +71,6 @@ struct SkillsView: View {
         VStack(spacing: theme.space.s0) {
             // Header
             headerView
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
 
             // Progress bar
             if showProgress {

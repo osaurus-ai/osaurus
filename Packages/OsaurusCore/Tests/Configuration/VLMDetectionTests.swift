@@ -137,6 +137,58 @@ import Testing
         #expect(!VLMDetection.isVLM(at: tmp))
     }
 
+    @Test func isVLMAtDirectory_bailingMoeV3VLRequiresCompleteVisionWeights() throws {
+        let tmp = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try writeConfig(
+            at: tmp,
+            json: """
+            {
+              "model_type": "bailing_moe_v3_vl",
+              "vision_config": {"depth": 2},
+              "quantization_config": {"quant_method": "compressed-tensors", "format": "mixed-precision"}
+            }
+            """
+        )
+        try Data(#"{"processor_class": "BailingMM2Processor", "image_processor_type": "BailingMM2ImageProcessor"}"#.utf8)
+            .write(to: tmp.appendingPathComponent("preprocessor_config.json"))
+
+        func writeShard(tensors: [String]) throws {
+            var header: [String: Any] = ["__metadata__": ["format": "pt"]]
+            for (idx, name) in tensors.enumerated() {
+                header[name] = ["dtype": "F32", "shape": [1], "data_offsets": [idx * 4, (idx + 1) * 4]]
+            }
+            let json = try JSONSerialization.data(withJSONObject: header)
+            var length = UInt64(json.count).littleEndian
+            var data = withUnsafeBytes(of: &length) { Data($0) }
+            data.append(json)
+            data.append(Data(repeating: 0, count: tensors.count * 4))
+            try data.write(to: tmp.appendingPathComponent("model.safetensors"))
+        }
+
+        // Complete Ling-3.2 vision tower + linear_proj -> VLM detected (even with pt-tagged MXFP4 shard).
+        try writeShard(tensors: [
+            "model.visual.patch_embed.proj.weight",
+            "model.visual.merger.norm.weight",
+            "linear_proj.0.weight",
+            "linear_proj.2.weight",
+            "model.visual.blocks.0.attn.qkv.weight",
+            "model.visual.blocks.1.attn.qkv.weight",
+        ])
+        #expect(VLMDetection.isVLM(modelType: "bailing_moe_v3_vl"))
+        #expect(LocalVisionEvidence.inspect(tmp, refresh: true).hasVision)
+
+        // Missing linear_proj.2 -> rejected cleanly.
+        try writeShard(tensors: [
+            "model.visual.patch_embed.proj.weight",
+            "model.visual.merger.norm.weight",
+            "linear_proj.0.weight",
+            "model.visual.blocks.0.attn.qkv.weight",
+            "model.visual.blocks.1.attn.qkv.weight",
+        ])
+        #expect(!LocalVisionEvidence.inspect(tmp, refresh: true).hasVision)
+    }
+
     @Test func isVLMAtDirectory_falseOnMalformedJSON() throws {
         let tmp = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: tmp) }

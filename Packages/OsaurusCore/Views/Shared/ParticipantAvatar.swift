@@ -17,6 +17,8 @@ struct ParticipantAvatar: View {
     /// Identity the color is derived from; `name` when nil.
     var seed: String? = nil
     var diameter: CGFloat = 28
+    /// False keeps `diameter` over the library's avatar size.
+    var followsLibrarySize = true
 
     var body: some View {
         AgentAvatarView(
@@ -25,7 +27,8 @@ struct ParticipantAvatar: View {
             tint: theme.dataInk(seed: seed ?? name),
             diameter: diameter,
             monogramFontSize: diameter * 0.43,
-            borderWidth: theme.stroke.default
+            borderWidth: theme.stroke.default,
+            followsLibrarySize: followsLibrarySize
         )
         .accessibilityHidden(true)
     }
@@ -41,12 +44,13 @@ struct ParticipantAvatar: View {
 }
 
 extension ParticipantAvatar {
-    init(_ participant: Participant, diameter: CGFloat = 28) {
+    init(_ participant: Participant, diameter: CGFloat = 28, followsLibrarySize: Bool = true) {
         self.init(
             name: ParticipantFormatter.compact(participant),
             seed: participant.wallet ?? participant.handle ?? participant.channelSenderId
                 ?? participant.agentAddress ?? participant.displayName,
-            diameter: diameter
+            diameter: diameter,
+            followsLibrarySize: followsLibrarySize
         )
     }
 

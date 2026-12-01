@@ -98,6 +98,29 @@ struct ChatWindowStateSettingsSurfaceTests {
         }
     }
 
+    @Test("the toolbar's Help offers the way back, and clicked again goes back")
+    func toolbarHelpOffersBack() async throws {
+        try await ChatHistoryTestStorage.run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            let chatTab = window.activeTabId
+
+            window.toggleHelp()
+            #expect(window.mainSurface == .help)
+            #expect(window.surfaceBack?.surface == .chat)
+            #expect(window.surfaceBack?.title == "Chat")
+
+            window.toggleHelp()
+            #expect(window.mainSurface == .chat)
+            #expect(window.activeTabId == chatTab)
+            #expect(window.surfaceBack == nil)
+
+            window.showMainSurfaceFromRail(.help)
+            window.toggleHelp()
+            #expect(window.mainSurface == .chat, "Help opened elsewhere closes to Chat")
+        }
+    }
+
     @Test("a link to another surface offers the way back, one jump at a time")
     func linkedSurfaceOffersBack() async throws {
         try await ChatHistoryTestStorage.run {

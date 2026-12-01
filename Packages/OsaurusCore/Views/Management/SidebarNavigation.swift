@@ -431,12 +431,12 @@ private extension SidebarNavigation {
     var contentArea: some View {
         ZStack {
             content(selection)
+                .pageArrival()
                 .id(selection)
-                .transition(.opacity.animation(theme.motion.quick))
+                .transition(.identity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.top, column?.topInset ?? 0)
-        .animation(theme.motion.quick, value: selection)
     }
 }
 

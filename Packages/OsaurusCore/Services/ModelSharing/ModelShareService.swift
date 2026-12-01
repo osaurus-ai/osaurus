@@ -348,6 +348,9 @@ final class ModelShareService: ObservableObject {
         if case .downloading = RampartModelManager.shared.state {
             busy.insert(ShareableModel.id(kind: .privacy, localId: RampartModelManager.version))
         }
+        if case .downloading = AIguardModelManager.shared.state {
+            busy.insert(ShareableModel.id(kind: .privacy, localId: AIguardModelManager.version))
+        }
         return busy
     }
 }

@@ -13,8 +13,8 @@ import SwiftUI
 // MARK: - Page
 
 /// Standard scaffold for a Management page: a `SettingsPageHeader` above a
-/// scrolling column of `SettingsSection`s. Owns the entrance animation and
-/// the settings-search landing scroll.
+/// scrolling column of `SettingsSection`s. Owns the settings-search landing
+/// scroll.
 ///
 /// Landing is anchor-agnostic: any control tagged `settingsLandingAnchor`
 /// inside `content` registers itself via `SettingsLandingAnchorsKey`, and the
@@ -25,8 +25,6 @@ struct SettingsPage<Header: View, Content: View>: View {
     @ViewBuilder let header: Header
     @ViewBuilder let content: Content
 
-    @State private var hasAppeared = false
-
     init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
         self.header = header()
         self.content = content()
@@ -35,23 +33,16 @@ struct SettingsPage<Header: View, Content: View>: View {
     var body: some View {
         VStack(spacing: theme.space.s0) {
             header
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
 
             ScrollViewReader { proxy in
                 ScrollView {
                     SettingsPageContent { content }
                 }
-                .opacity(hasAppeared ? 1 : 0)
                 .settingsLandingScroll(proxy)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
-        .onAppear {
-            withAnimation(theme.motion.standard.delay(0.05)) {
-                hasAppeared = true
-            }
-        }
     }
 }
 
@@ -94,26 +85,49 @@ private struct SettingsPageInsetsModifier: ViewModifier {
     }
 }
 
-// MARK: - Header Entrance
+// MARK: - Page Arrival
 
 extension View {
-    /// The page-header entrance: fade + small downward settle, collapsing to
-    /// an opacity-only fade under Reduce Motion.
-    func settingsHeaderEntrance(hasAppeared: Bool) -> some View {
-        modifier(SettingsHeaderEntranceModifier(hasAppeared: hasAppeared))
+    /// A page or Settings tab fades in whole. Pages fade and settle their
+    /// own parts in on appear; that motion is dropped for a moment after
+    /// this view mounts, so the page never shows half drawn or staggered.
+    /// Apply it to the page itself, inside any titlebar padding: with
+    /// `backdrop`, the page fades in over the canvas so nothing behind it
+    /// shows through. A page with its own sidebar passes `false` so the
+    /// sidebar column isn't washed with canvas.
+    func pageArrival(backdrop: Bool = true) -> some View {
+        modifier(PageArrivalModifier(backdrop: backdrop))
     }
 }
 
-private struct SettingsHeaderEntranceModifier: ViewModifier {
+private struct PageArrivalModifier: ViewModifier {
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let hasAppeared: Bool
+    let backdrop: Bool
+
+    /// Longer than the latest entrance a page starts after appearing.
+    private static let window: Duration = .milliseconds(500)
+
+    @State private var isShown = false
+    @State private var hasArrived = false
 
     func body(content: Content) -> some View {
         content
-            .opacity(hasAppeared ? 1 : 0)
-            .offset(y: hasAppeared || reduceMotion ? 0 : -10)
-            .animation(theme.motion.springAnimation, value: hasAppeared)
+            .transaction { transaction in
+                guard !hasArrived else { return }
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+            .opacity(isShown ? 1 : 0)
+            .background {
+                if backdrop && !hasArrived { theme.surface.canvas }
+            }
+            .onAppear {
+                withAnimation(theme.motion.quick) { isShown = true }
+            }
+            .task {
+                try? await Task.sleep(for: Self.window)
+                hasArrived = true
+            }
     }
 }
 

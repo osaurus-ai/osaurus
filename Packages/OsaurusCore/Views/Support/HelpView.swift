@@ -3,15 +3,16 @@
 //  osaurus
 //
 //  Help, a page of the main window (`ChatWindowState.MainSurface.help`),
-//  opened from the rail. On one page:
+//  opened from the toolbar's corner button. On one page:
 //
 //  - "Announcements": what the Osaurus team is announcing right now, still
 //    here after its dialog was dismissed (`HelpAnnouncementCard`).
+//  - "Your Reports", once there are any: the reports still in progress,
+//    with the team's replies. A row opens the conversation
+//    (`HelpThreadView`); "All Reports" opens every report, open and
+//    resolved (`HelpReportsListView`).
 //  - "Report a Problem": pick what it is about, fill in the details, describe
 //    it, review exactly what is sent, send (`HelpReportForm`).
-//  - "Your Reports": the reports still in progress, with the team's replies.
-//    A row opens the conversation (`HelpThreadView`); "All Reports" opens
-//    every report, open and resolved (`HelpReportsListView`).
 //  - "Other Ways to Get Help": the docs, Discord and GitHub issues.
 //
 //  Reports are tied to the Osaurus ID, so without one the page explains that
@@ -73,8 +74,10 @@ struct HelpView: View {
                     announcementsSection
                 }
                 if hasIdentity {
+                    if showsReports {
+                        reportsSection
+                    }
                     HelpReportForm(onOpenThread: { push(.thread($0)) })
-                    reportsSection
                 } else {
                     identityRequiredSection
                 }
@@ -122,6 +125,12 @@ struct HelpView: View {
         Array(threads.filter { $0.isOpen || $0.unread }.prefix(homeReportLimit))
     }
 
+    /// Reports lead the page once there are any, so a reply is the first
+    /// thing seen; with none there is nothing to show above the form.
+    private var showsReports: Bool {
+        !support.threads.isEmpty || (support.refreshError != nil && !support.hasLoaded)
+    }
+
     private var reportsSection: some View {
         let shown = Self.homeThreads(support.threads)
         return SettingsSection(
@@ -130,33 +139,16 @@ struct HelpView: View {
                 ? nil
                 : "Replies show up here, and a dot on the Help icon means one is waiting."
         ) {
-            if support.threads.isEmpty {
-                if let error = support.refreshError, !support.hasLoaded {
-                    SettingsEmptyState(
-                        inline: "exclamationmark.triangle",
-                        title: "Could not load your reports",
-                        hint: error,
-                        action: .init(title: L("Try Again"), icon: "arrow.clockwise") {
-                            Task { await support.refreshIfDue(trigger: .helpOpened) }
-                        }
-                    )
-                } else if !support.hasLoaded {
-                    SettingsEmptyState(loading: "Loading your reports…")
-                } else {
-                    SettingsEmptyState(
-                        inline: "tray",
-                        title: "No reports yet",
-                        hint: "Reports you send show up here, along with our replies."
-                    )
-                }
+            if support.threads.isEmpty, let error = support.refreshError {
+                SettingsEmptyState(
+                    inline: "exclamationmark.triangle",
+                    title: "Could not load your reports",
+                    hint: error,
+                    action: .init(title: L("Try Again"), icon: "arrow.clockwise") {
+                        Task { await support.refreshIfDue(trigger: .helpOpened) }
+                    }
+                )
             } else {
-                if shown.isEmpty {
-                    SettingsEmptyState(
-                        inline: "checkmark.circle",
-                        title: "Nothing in progress",
-                        hint: "Your resolved reports are under All Reports."
-                    )
-                }
                 ForEach(shown) { thread in
                     HelpThreadRow(thread: thread) { push(.thread(thread.id)) }
                 }

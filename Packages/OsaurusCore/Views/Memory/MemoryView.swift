@@ -219,7 +219,6 @@ struct MemoryView: View {
             VStack(spacing: theme.space.s0) {
                 if selectedTab == nil {
                     headerView
-                        .settingsHeaderEntrance(hasAppeared: hasAppeared)
                 }
 
                 Group {

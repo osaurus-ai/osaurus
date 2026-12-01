@@ -191,6 +191,10 @@ public final class PrivacyFilterEngine {
                 guard RampartModelManager.bundleExists() else {
                     throw PrivacyFilterEngineError.notLoaded
                 }
+            case .aiguard:
+                guard AIguardModelManager.bundleExists() else {
+                    throw PrivacyFilterEngineError.notLoaded
+                }
             }
         }
 
@@ -244,6 +248,20 @@ public final class PrivacyFilterEngine {
                 }
             case .rampart:
                 let spans = await RampartModelManager.shared.modelSpans(in: scanText)
+                modelRawCount = spans.count
+                for span in spans {
+                    modelPending.append(
+                        PendingMatch(
+                            category: span.category,
+                            original: String(scanText[span.range]),
+                            range: span.range,
+                            source: .model,
+                            label: nil
+                        )
+                    )
+                }
+            case .aiguard:
+                let spans = await AIguardModelManager.shared.modelSpans(in: scanText)
                 modelRawCount = spans.count
                 for span in spans {
                     modelPending.append(
@@ -388,6 +406,9 @@ public final class PrivacyFilterEngine {
             ?? config.aiDetectionBackend
         if backend == .rampart {
             return await RampartModelManager.shared.modelSpans(in: text)
+        }
+        if backend == .aiguard {
+            return await AIguardModelManager.shared.modelSpans(in: text)
         }
 
         if kit == nil {

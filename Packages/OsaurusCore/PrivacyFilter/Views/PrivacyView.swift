@@ -76,6 +76,7 @@ struct PrivacyView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var downloader = PrivacyFilterModelDownloader.shared
     @ObservedObject private var rampartManager = RampartModelManager.shared
+    @ObservedObject private var aiguardManager = AIguardModelManager.shared
     @ObservedObject private var providerManager = RemoteProviderManager.shared
     @StateObject private var saveDebouncer = PrivacyViewSaveDebouncer()
     @ObservedObject private var managementState = ManagementStateManager.shared
@@ -106,6 +107,9 @@ struct PrivacyView: View {
         case .rampart:
             if case .ready = rampartManager.state { return true }
             return RampartModelManager.bundleExists()
+        case .aiguard:
+            if case .ready = aiguardManager.state { return true }
+            return AIguardModelManager.bundleExists()
         }
     }
 
@@ -1132,18 +1136,44 @@ private struct PrivacyDryRunTester: View {
         Task { @MainActor in
             let map = RedactionMap(conversationID: UUID())
             let ruleset = RegexEntityDetector.EffectiveRuleSet.build(from: configuration)
-            // Only ask for the model when it's actually loaded so the
-            // tester never triggers a 2.8 GB download or throws
-            // `.notLoaded`; otherwise preview the regex layer alone.
-            let modelLoaded = PrivacyFilterEngine.shared.isLoaded
-            let useModel = configuration.aiDetectionEnabled && isModelReady && modelLoaded
+            // Resolve the user's active installed backend (honoring Rampart,
+            // AIguard Chinese PII, or OpenAI Privacy Filter) and warm it if
+            // needed — never triggering a download.
+            let resolvedBackend = configuration.resolvedAIBackend(
+                isInstalled: PrivacyAIBackend.isBundleInstalled
+            )
+            var useModel = false
+            let activeBackend = resolvedBackend ?? configuration.aiDetectionBackend
+            if configuration.aiDetectionEnabled, isModelReady, let resolvedBackend {
+                switch resolvedBackend {
+                case .openai:
+                    if !PrivacyFilterEngine.shared.isLoaded {
+                        let bundleDir = PrivacyFilterModelBundle.directoryURL()
+                        if PrivacyFilterModelBundle.exists(at: bundleDir) {
+                            try? await PrivacyFilterEngine.shared.loadIfNeeded(bundle: bundleDir)
+                        }
+                    }
+                    useModel = PrivacyFilterEngine.shared.isLoaded
+                case .rampart:
+                    if RampartModelManager.bundleExists() {
+                        try? await RampartModelManager.shared.loadIfNeeded()
+                        useModel = true
+                    }
+                case .aiguard:
+                    if AIguardModelManager.bundleExists() {
+                        try? await AIguardModelManager.shared.loadIfNeeded()
+                        useModel = true
+                    }
+                }
+            }
             let detected =
                 (try? await PrivacyFilterEngine.shared.detect(
                     in: text,
                     map: map,
                     skipCodeBlocks: configuration.skipCodeBlocks,
                     ruleset: ruleset,
-                    useModel: useModel
+                    useModel: useModel,
+                    backend: activeBackend
                 )) ?? []
             results = detected
             didRun = true

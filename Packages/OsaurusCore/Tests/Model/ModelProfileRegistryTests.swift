@@ -244,6 +244,9 @@ struct ModelProfileRegistryTests {
             "OsaurusAI/Ling-2.6-flash-JANGTQ",
             "ling-2.6-flash-jangtq",  // case-folded picker form
             "JANGQ-AI/Ling-2.6-flash-JANGTQ",  // forward-compat source org
+            "dealignai/Ling-3.2-Air-UNCENSORED-MXFP4",
+            "dealignai/Ling-3.2-Air-UNCENSORED-FP8",
+            "inclusionai/Ling-3.2-air",
         ] {
             let profile = ModelProfileRegistry.profile(for: id)
             #expect(

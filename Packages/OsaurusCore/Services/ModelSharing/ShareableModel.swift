@@ -82,6 +82,7 @@ enum ShareableModelInventory {
             SpeechModelShareProvider.self,
             PrivacyFilterShareProvider.self,
             RampartShareProvider.self,
+            AIguardShareProvider.self,
         ]
     }
 
@@ -299,6 +300,33 @@ enum RampartShareProvider: ShareableModelProvider {
                 localId: RampartModelManager.version,
                 name: displayName,
                 repoId: RampartModelManager.repoId,
+                revision: nil,
+                files: files
+            )
+        ]
+    }
+}
+
+/// The AIguard Chinese PII bundle, limited to the files its installer fetches.
+enum AIguardShareProvider: ShareableModelProvider {
+    static let displayName = "AIguard Chinese PII"
+
+    static func shareableModels() -> [ShareableModel] {
+        shareableModels(in: AIguardModelManager.directoryURL())
+    }
+
+    static func shareableModels(in directory: URL) -> [ShareableModel] {
+        guard AIguardModelManager.bundleExists(at: directory),
+            let files = ShareableFiles.list(root: directory)?.filter({
+                AIguardModelManager.requiredFiles.contains($0.path)
+            })
+        else { return [] }
+        return [
+            ShareableModel(
+                kind: .privacy,
+                localId: AIguardModelManager.version,
+                name: displayName,
+                repoId: AIguardModelManager.repoId,
                 revision: nil,
                 files: files
             )

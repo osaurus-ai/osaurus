@@ -5,7 +5,7 @@
 //  "Report a Problem" on the Help page, one step after another on the same
 //  page:
 //
-//  1. What it is about: seven kinds of report as cards.
+//  1. What it is about: seven kinds of report as chips.
 //  2. Details for that kind, picked from this Mac's own agents, workflows,
 //     models, Osaurus Cloud connection, paired iPhone and Store listings,
 //     plus what went wrong and an
@@ -97,48 +97,41 @@ struct HelpReportForm: View {
 
     // MARK: - 1. Category
 
+    /// The kinds as one wrapping row of chips, so the page leads with the
+    /// form rather than a wall of cards. Each chip's tooltip, and the line
+    /// under the row once one is picked, says what the kind covers.
     private var categorySection: some View {
         SettingsSection(
             title: "Report a Problem",
-            subtitle: "What is it about? Pick the closest one.",
-            layout: .plain
+            subtitle: "What is it about? Pick the closest one."
         ) {
-            Grid(horizontalSpacing: theme.space.s12, verticalSpacing: theme.space.s12) {
-                ForEach(Self.categoryRows, id: \.first) { row in
-                    GridRow {
-                        ForEach(row) { category in
-                            categoryCard(category)
+            VStack(alignment: .leading, spacing: theme.space.s10) {
+                ChipFlowLayout(spacing: theme.space.s6, lineSpacing: theme.space.s6) {
+                    ForEach(SupportCategory.allCases) { category in
+                        FilterChip(
+                            category.title,
+                            icon: category.symbol,
+                            isSelected: draft.category == category,
+                            help: category.subtitle
+                        ) {
+                            withAnimation(theme.motion.quick) { draft.select(category: category) }
                         }
+                        .accessibilityHint(Text(verbatim: category.subtitle))
+                        .accessibilityAddTraits(draft.category == category ? .isSelected : [])
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let category = draft.category {
+                    Text(verbatim: category.subtitle)
+                        .font(SettingsFont.caption)
+                        .foregroundColor(theme.text.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                }
             }
+            .disabled(isSending)
+            .settingsRowChrome()
         }
-    }
-
-    /// Two per row: the Help column is narrow, and a `Grid` (unlike
-    /// `LazyVGrid`) gives both cards in a row the taller one's height.
-    private static let categoryRows: [[SupportCategory]] = stride(
-        from: 0,
-        to: SupportCategory.allCases.count,
-        by: 2
-    ).map { Array(SupportCategory.allCases[$0 ..< min($0 + 2, SupportCategory.allCases.count)]) }
-
-    private func categoryCard(_ category: SupportCategory) -> some View {
-        LibraryCard(
-            title: category.title,
-            subtitle: category.subtitle,
-            isSelected: draft.category == category,
-            minHeight: 0,
-            wrapsText: true,
-            action: {
-                withAnimation(theme.motion.quick) { draft.select(category: category) }
-            },
-            leading: {
-                LibraryIcon(symbol: category.symbol, tint: theme.action.primary.default.background)
-            }
-        )
-        .disabled(isSending)
-        .accessibilityAddTraits(draft.category == category ? .isSelected : [])
     }
 
     // MARK: - 2. Details

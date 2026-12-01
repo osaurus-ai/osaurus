@@ -465,7 +465,6 @@ struct PluginsView: View {
     private var gridContent: some View {
         VStack(spacing: theme.space.s0) {
             headerBar
-                .settingsHeaderEntrance(hasAppeared: hasAppeared)
 
             Group {
                 switch selectedTab {
