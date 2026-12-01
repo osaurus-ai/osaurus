@@ -28,7 +28,7 @@ Rules that follow from this:
   (`WorkflowsSidebar`) in the same column, at the same width and with the
   same breakpoints (`ChatShellLayout.workflows`): docked in regular and
   wide windows, a drawer in compact ones, hidden by the toolbar's sidebar
-  button or ⌘B, and absent on Workflows' first run. The context panel
+  button or ⌃⌘S (⌘B still works), and absent on Workflows' first run. The context panel
   belongs to Chat; Workflows has none.
 - The sidebar navigates. Opening a chat, starting one, or switching agents
   from it is navigation, so in a compact window the drawer closes on those
@@ -239,7 +239,8 @@ blocks (Todo / Done) and prompt cards share one column:
   space, and one trailing item holding Inbox (only while something waits)
   and the context panel toggle (only while the chat has file changes).
   Find has no toolbar button; it opens with
-  ⌘F. Every toolbar button is a
+  ⌘F (Edit ▸ Find, with ⌘G / ⇧⌘G stepping matches). The context panel
+  toggle is also View ▸ Toggle Context Panel (⌃⌘I). Every toolbar button is a
   `HeaderActionButton`: same size, same hover, same active state.
 - The context toggle mirrors the sidebar toggle. It reads active while the
   panel is open and carries the changed-files badge while it is closed (local

@@ -25,12 +25,19 @@ public struct ChatWindowInfo: Identifiable, Sendable {
     }
 }
 
-/// Behavior of the ⌘N shortcut in the File menu. Off (default) keeps ⌘N on
-/// "New Window". On, ⌘N starts a new chat in the frontmost chat window (the
-/// sidebar "New Chat" action) and "New Window" moves to ⇧⌘N. Toggled in
+/// Behavior of the ⌘N shortcut in the File menu. On (default), ⌘N opens a
+/// new chat tab in the frontmost chat window, staying in its project, and
+/// "New Window" moves to ⇧⌘N. Off keeps ⌘N on "New Window". Toggled in
 /// Chat settings, read by the app's File menu commands.
 public enum NewChatShortcutSetting {
     public static let defaultsKey = "chatCmdNStartsNewChatInCurrentWindow"
+    public static let defaultValue = true
+
+    public static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: defaultsKey) == nil
+            ? defaultValue
+            : UserDefaults.standard.bool(forKey: defaultsKey)
+    }
 }
 
 /// Settings ▸ Chat ▸ "Check Spelling While Typing": run the macOS spell
@@ -520,7 +527,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         showWindow(id: state.windowId)
     }
 
-    /// ⌘B: hide/show the focused chat window's session sidebar, mirroring
+    /// ⌃⌘S (and ⌘B): hide/show the focused chat window's session sidebar, mirroring
     /// the toolbar's sidebar button.
     public func toggleSidebarInFocusedWindow() {
         guard let state = shortcutTargetState else { return }
@@ -534,11 +541,95 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         }
     }
 
-    /// ⇧⌘.: switch the focused chat window to the next agent, wrapping at the
-    /// end of the list. Mirrors picking the next entry in the toolbar's agent
-    /// pill, so it is a no-op while a remote agent is selected (cycling
-    /// covers local agents only, matching what `agentId` points at).
-    public func cycleAgentInFocusedWindow() {
+    /// The key chat window only. Find, Focus Message Field and Stop act on
+    /// text and runs the person is looking at, so a sheet or another app
+    /// window in front makes them no-ops.
+    private var keyChatWindowState: ChatWindowState? {
+        guard let keyId = nsWindows.first(where: { $0.value.isKeyWindow })?.key else { return nil }
+        return windowStates[keyId]
+    }
+
+    /// The last-focused chat window brought forward, else a new window.
+    private func frontmostOrNewWindowState() -> ChatWindowState? {
+        let targetId: UUID? =
+            if let lastId = lastFocusedWindowId, windowStates[lastId] != nil {
+                lastId
+            } else {
+                windowStates.keys.first
+            }
+        if let targetId, let state = windowStates[targetId] {
+            showWindow(id: targetId)
+            return state
+        }
+        createWindow()
+        return nil
+    }
+
+    /// File ▸ New Chat (⌘N): a new tab in the frontmost chat window, staying
+    /// in the current project. Opens a window when there is none.
+    public func newChatTabInFrontmostWindow() {
+        frontmostOrNewWindowState()?.newTabInCurrentProject()
+    }
+
+    /// File ▸ New Tab (⌘T).
+    public func newTabInFrontmostWindow() {
+        frontmostOrNewWindowState()?.newTab()
+    }
+
+    /// File ▸ Reopen Closed Tab (⇧⌘T).
+    public func reopenLastClosedTabInFocusedWindow() {
+        shortcutTargetState?.reopenLastClosedTab()
+    }
+
+    /// Window ▸ Show Next Tab (+1) / Show Previous Tab (-1).
+    public func selectAdjacentTabInFocusedWindow(offset: Int) {
+        shortcutTargetState?.selectAdjacentTab(offset: offset)
+    }
+
+    /// Edit ▸ Find ▸ Find… (⌘F).
+    public func showFindInFocusedWindow() {
+        keyChatWindowState?.showFindBar()
+    }
+
+    /// Edit ▸ Find ▸ Find Next (+1) / Find Previous (-1).
+    public func stepFindInFocusedWindow(by delta: Int) {
+        keyChatWindowState?.stepFindMatch(by: delta)
+    }
+
+    /// Edit ▸ Find ▸ Search Chats (⌥⌘F).
+    public func searchChatsInFocusedWindow() {
+        shortcutTargetState?.focusNavigatorSearch()
+    }
+
+    /// View ▸ Toggle Context Panel (⌃⌘I): the toolbar's context button,
+    /// which only exists on a chat that has a context panel.
+    public func toggleContextPanelInFocusedWindow() {
+        guard let state = shortcutTargetState, state.mainSurface == .chat, state.hasContextPanel else { return }
+        withAnimation(state.theme.motion.quick) { state.toggleContextPanel() }
+    }
+
+    /// View ▸ Back (⌘[), when no back button on screen took the key.
+    public func goBackInFocusedWindow() {
+        guard let state = shortcutTargetState else { return }
+        withAnimation(state.theme.motion.quick) { state.goBackFromMenu() }
+    }
+
+    /// Chat ▸ Stop Generating (⌘.).
+    public func stopGeneratingInFocusedWindow() {
+        keyChatWindowState?.stopActiveRun()
+    }
+
+    /// Chat ▸ Focus Message Field (⌘L).
+    public func focusMessageFieldInFocusedWindow() {
+        keyChatWindowState?.focusComposer()
+    }
+
+    /// Next Agent (+1) / Previous Agent (-1): switch the focused chat window
+    /// to the adjacent agent, wrapping at both ends. Mirrors picking that
+    /// entry in the toolbar's agent pill, so it is a no-op while a remote
+    /// agent is selected (cycling covers local agents only, matching what
+    /// `agentId` points at).
+    public func cycleAgentInFocusedWindow(offset: Int = 1) {
         guard let state = shortcutTargetState else { return }
         // Legacy (non-workspace) Mode 2 selections aren't part of the cycle;
         // team-agent tabs are, in sidebar order after the local agents.
@@ -564,8 +655,14 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         guard entries.count > 1 else { return }
         let current: Entry =
             state.workspaceAgentAddress.map { .workspace($0, state.session.workspaceContext?.workspaceId ?? "") } ?? .local(state.agentId)
-        let index = entries.firstIndex(of: current) ?? -1
-        switch entries[(index + 1) % entries.count] {
+        let count = entries.count
+        let target: Int =
+            if let index = entries.firstIndex(of: current) {
+                ((index + offset) % count + count) % count
+            } else {
+                offset > 0 ? 0 : count - 1
+            }
+        switch entries[target] {
         case .local(let id): state.switchAgent(to: id)
         case .workspace(let address, let workspaceId): state.switchToWorkspaceAgent(address: address, workspaceId: workspaceId)
         }
@@ -1851,46 +1948,54 @@ private final class ChatPanel: NSPanel {
         super.performClose(sender)
     }
 
-    /// Browser-style tab shortcuts, handled as KEY EQUIVALENTS so they win
-    /// over menu items and over views that swallow key-downs: ⌘N new tab
-    /// (overrides File ▸ New Window), ⌘T new tab, ⇧⌘T reopen the
-    /// last closed tab, ⌃Tab / ⌃⇧Tab and ⇧⌘] / ⇧⌘[ cycle tabs. AppKit
-    /// asks the key window before the menu bar, so returning true here is
-    /// what keeps New Window from firing.
+    /// The keys the menu bar cannot own (every other shortcut is a menu
+    /// item, see `AppShortcut`). AppKit asks the key window before the menu
+    /// bar, so returning true here keeps the menu item from firing.
+    ///
+    /// Before the views: ⌘N is New Workflow in the Workflows library, and
+    /// ⌃⇥ / ⌃⇧⇥ cycle tabs (⌃⇧⇥ arrives as a back-tab, which the menu's ⇥
+    /// item never matches). After the views, so a view's own shortcut still
+    /// wins: ⌘1…⌘9 pick a tab, and the hidden aliases ⌘B (sidebar) and
+    /// ⇧⌘] / ⇧⌘[ (tabs).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let state = chatWindowState, handleTabShortcut(event, state: state) {
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
+        guard let state = chatWindowState else { return super.performKeyEquivalent(with: event) }
+        if handleShortcutBeforeViews(event, state: state) { return true }
+        if super.performKeyEquivalent(with: event) { return true }
+        return handleShortcutAfterViews(event, state: state)
     }
 
-    private func handleTabShortcut(_ event: NSEvent, state: ChatWindowState) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        // Tab key (keyCode 48) with ⌃: next / previous tab.
-        if event.keyCode == 48, flags.contains(.control) {
-            state.selectAdjacentTab(offset: flags.contains(.shift) ? -1 : 1)
-            return true
-        }
+    private func handleShortcutBeforeViews(_ event: NSEvent, state: ChatWindowState) -> Bool {
         let inWorkflowsLibrary = state.mainSurface == .workflows && state.showsWorkflowLibrary
-        switch (flags, key) {
-        case (.command, "n") where inWorkflowsLibrary:
+        switch AppShortcut.matching(event, among: [.newWorkflow, .showNextTab, .showPreviousTab]) {
+        case .newWorkflow? where inWorkflowsLibrary:
             withAnimation(state.theme.motion.quick) { state.showNewWorkflow() }
             return true
-        case (.command, "n"):
-            // Always a NEW tab (like ⌘T), staying in the current project.
-            state.newTabInCurrentProject()
-            return true
-        case (.command, "t"):
-            state.newTab()
-            return true
-        case ([.command, .shift], "t"):
-            state.reopenLastClosedTab()
-            return true
-        case ([.command, .shift], "]"), ([.command, .shift], "}"):
+        case .showNextTab? where AppShortcut.showNextTab.keys.matches(event):
             state.selectAdjacentTab(offset: 1)
             return true
-        case ([.command, .shift], "["), ([.command, .shift], "{"):
+        case .showPreviousTab? where AppShortcut.showPreviousTab.keys.matches(event):
+            state.selectAdjacentTab(offset: -1)
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func handleShortcutAfterViews(_ event: NSEvent, state: ChatWindowState) -> Bool {
+        if AppShortcut.matching(event, among: [.selectTabByNumber]) != nil {
+            if let index = AppShortcut.tabIndex(for: event, tabCount: state.scopedTabs.count) {
+                state.selectTab(atScopedIndex: index)
+            }
+            return true
+        }
+        switch AppShortcut.matchingAlias(event, among: [.toggleSidebar, .showNextTab, .showPreviousTab]) {
+        case .toggleSidebar?:
+            ChatWindowManager.shared.toggleSidebarInFocusedWindow()
+            return true
+        case .showNextTab?:
+            state.selectAdjacentTab(offset: 1)
+            return true
+        case .showPreviousTab?:
             state.selectAdjacentTab(offset: -1)
             return true
         default:

@@ -107,7 +107,7 @@ Or download a `.dmg` from [Releases](https://github.com/osaurus-ai/osaurus/relea
 
 > Requires macOS 15.5+ and Apple Silicon. The sandbox VM and Apple Foundation Models need macOS 26+.
 
-Open the chat window with the global hotkey (default `⌘;`) or from Spotlight. Settings… (`⌘,`) holds everything else. Homebrew installs the CLI; otherwise use Settings → Server → Overview → Command Line Tool → **Install CLI**:
+Open the chat window with the global hotkey (default `⌘⌥;`; installs from before 1.x keep `⌘;`) or from Spotlight. Settings… (`⌘,`) holds everything else. Homebrew installs the CLI; otherwise use Settings → Server → Overview → Command Line Tool → **Install CLI**:
 
 ```bash
 osaurus ui       # Open the chat UI

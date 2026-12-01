@@ -40,7 +40,7 @@ extension WorkflowsView {
             homeTitle(L("Workflows")) {
                 SettingsButton(
                     .primary, "New Workflow", icon: "plus",
-                    help: "Describe a task and Osaurus builds it (⌘N)"
+                    help: AppShortcut.newWorkflow.help(L("Describe a task and Osaurus builds it"))
                 ) {
                     withAnimation(theme.motion.quick) { windowState.showNewWorkflow() }
                 }

@@ -57,7 +57,7 @@ struct ChatSettingsView: View {
     /// Make ⌘N start a new chat in the frontmost chat window instead of
     /// opening a new window; "New Window" then moves to ⇧⌘N.
     @AppStorage(NewChatShortcutSetting.defaultsKey)
-    private var cmdNStartsNewChatInCurrentWindow: Bool = true
+    private var cmdNStartsNewChatInCurrentWindow: Bool = NewChatShortcutSetting.defaultValue
     /// Run the macOS spell checker in the chat composer.
     @AppStorage(ComposerSpellCheckSetting.defaultsKey)
     private var composerSpellCheckEnabled: Bool = ComposerSpellCheckSetting.defaultValue

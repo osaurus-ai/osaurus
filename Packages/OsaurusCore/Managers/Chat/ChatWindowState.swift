@@ -368,7 +368,7 @@ final class ChatWindowState: ObservableObject {
         return showSidebar && !isSidebarAutoHidden
     }
 
-    /// Toolbar button / ⌘B. When the sidebar is stepping aside for the
+    /// Toolbar button / ⌃⌘S. When the sidebar is stepping aside for the
     /// inspector, the user asking for it wins: the inspector closes and the
     /// sidebar (still "shown") comes back — a plain flip would hide nothing
     /// visible and leave the button looking broken. In a compact window it
@@ -422,9 +422,9 @@ final class ChatWindowState: ObservableObject {
     /// item (was local state inside the old PinButton).
     @Published var isWindowPinned: Bool = false
 
-    /// Drives the in-conversation find bar (Cmd+F). Set by the window-level
-    /// key monitor (which cannot touch `ChatView`'s `@State`) and cleared by
-    /// the bar's close button or the Esc dismissal chain.
+    /// Drives the in-conversation find bar (Cmd+F). Set by Edit ▸ Find
+    /// (`showFindBar`, which cannot touch `ChatView`'s `@State`) and cleared
+    /// by the bar's close button or the Esc dismissal chain.
     @Published var isFindBarVisible: Bool = false
 
     /// Main navigation is independent of the live chat/session lifecycle.
@@ -978,6 +978,110 @@ final class ChatWindowState: ObservableObject {
     /// when the bar is already visible (e.g. focus wandered back to the
     /// composer). Monotonic counter; the value itself is meaningless.
     @Published var findBarFocusRequestID: Int = 0
+
+    /// Find Next / Find Previous from the menu: ChatView steps the find
+    /// bar's current match by `delta`. `id` makes repeats distinct.
+    struct FindStepRequest: Equatable {
+        let id: Int
+        let delta: Int
+    }
+    @Published var findStepRequest: FindStepRequest?
+
+    /// Bumped by Focus Message Field; ChatView focuses the composer.
+    @Published var composerFocusRequestID: Int = 0
+    /// Bumped by Search Chats; the sidebar focuses its search field.
+    @Published var navigatorSearchFocusRequestID: Int = 0
+    /// Bumped by Find on the Settings page; its sidebar focuses Search Settings.
+    @Published var settingsSearchFocusRequestID: Int = 0
+
+    /// Find (⌘F): the conversation's find bar, or Search Settings on the
+    /// Settings page. Other full-window pages have nothing to find in.
+    func showFindBar() {
+        if mainSurface == .settings {
+            focusSettingsSearch()
+            return
+        }
+        guard !showsPageSurface else { return }
+        isFindBarVisible = true
+        // Also when the bar is already open, so Find always returns
+        // keyboard focus to the search field.
+        findBarFocusRequestID &+= 1
+    }
+
+    /// Find Next (+1) / Find Previous (-1). Opens the bar first when it is
+    /// closed, the way Find Next does in a document.
+    func stepFindMatch(by delta: Int) {
+        guard !showsPageSurface else { return }
+        guard isFindBarVisible else {
+            showFindBar()
+            return
+        }
+        findStepRequest = FindStepRequest(id: (findStepRequest?.id ?? 0) &+ 1, delta: delta)
+    }
+
+    func focusComposer() {
+        guard !showsPageSurface else { return }
+        composerFocusRequestID &+= 1
+    }
+
+    /// Search Chats: back to the chat list with the sidebar on screen, then
+    /// its search field focused. A sidebar that has to appear first gets
+    /// the request once it is in the window.
+    func focusNavigatorSearch() {
+        var revealed = false
+        if mainSurface != .chat {
+            showMainSurface(.chat)
+            revealed = true
+        }
+        if !isSidebarVisible {
+            toggleSidebar()
+            revealed = true
+        }
+        requestFocus(revealed: revealed) { $0.navigatorSearchFocusRequestID &+= 1 }
+    }
+
+    func focusSettingsSearch() {
+        let revealed = isSettingsSidebarCollapsed
+        if revealed { isSettingsSidebarCollapsed = false }
+        requestFocus(revealed: revealed) { $0.settingsSearchFocusRequestID &+= 1 }
+    }
+
+    private func requestFocus(revealed: Bool, _ bump: @escaping (ChatWindowState) -> Void) {
+        guard revealed else {
+            bump(self)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            bump(self)
+        }
+    }
+
+    /// Stop Generating (⌘.): what the composer's Stop button does, for the
+    /// chat on screen. False when nothing is running.
+    @discardableResult
+    func stopActiveRun() -> Bool {
+        guard !showsPageSurface else { return false }
+        if session.isWaitingOnHost {
+            session.stopHostedRun()
+            return true
+        }
+        guard session.isSendActiveForComposer else { return false }
+        session.stop()
+        return true
+    }
+
+    /// Back from the menu: one level back, else out of a page a link opened.
+    func goBackFromMenu() {
+        if !goBack() { returnToPreviousSurface() }
+    }
+
+    /// ⌘1…⌘8 select that tab of the strip, ⌘9 the last one.
+    func selectTab(atScopedIndex index: Int) {
+        let scoped = scopedTabs
+        guard scoped.indices.contains(index) else { return }
+        selectTab(id: scoped[index].id)
+    }
 
     // MARK: - Agent State
 

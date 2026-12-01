@@ -476,15 +476,19 @@ struct WorkflowRunPage: View {
         case .awaitingUser:
             EmptyView()
         case .failed, .needsSetup:
-            SettingsButton(.primary, "Try Again", icon: "arrow.clockwise", help: "Try again (⌘Return)") {
+            SettingsButton(
+                .primary, "Try Again", icon: "arrow.clockwise", help: AppShortcut.runWorkflow.help(L("Try again"))
+            ) {
                 tryAgain(run, workflow: workflow)
             }
-            .keyboardShortcut(.return, modifiers: .command)
+            .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
         case .completed, .cancelled:
-            SettingsButton(.primary, "Run Again", icon: "arrow.clockwise", help: "Run again (⌘Return)") {
+            SettingsButton(
+                .primary, "Run Again", icon: "arrow.clockwise", help: AppShortcut.runWorkflow.help(L("Run again"))
+            ) {
                 runAgain(run, workflow: workflow)
             }
-            .keyboardShortcut(.return, modifiers: .command)
+            .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
         }
     }
 
@@ -673,8 +677,8 @@ struct WorkflowRunPage: View {
                     Spacer()
                     WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)
                     SettingsButton(.primary, "Run", icon: "play.fill") { start(workflow) }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .help(L("Run (⌘Return)"))
+                        .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
+                        .help(Text(verbatim: AppShortcut.runWorkflow.help(L("Run"))))
                 }
                 .frame(maxWidth: WorkflowLibraryLayout.columnWidth)
                 .padding(.horizontal, theme.space.s24)

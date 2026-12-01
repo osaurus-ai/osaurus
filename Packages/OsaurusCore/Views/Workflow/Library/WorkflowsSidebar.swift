@@ -165,7 +165,9 @@ struct WorkflowsSidebar: View {
                 sortMenu
                     .opacity(isHovered ? 1 : 0)
                     .allowsHitTesting(isHovered)
-                SettingsIconButton("plus", help: "New Workflow (⌘N)", size: .extraSmall, role: .tertiary) {
+                SettingsIconButton(
+                    "plus", help: AppShortcut.newWorkflow.help(L("New Workflow")), size: .extraSmall, role: .tertiary
+                ) {
                     windowState.isWorkflowsDrawerPresented = false
                     windowState.showNewWorkflow()
                 }

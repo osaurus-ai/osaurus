@@ -157,8 +157,10 @@ struct WorkflowDetailPage<Actions: View>: View {
                     onSetUp(workflow)
                 }
             } else {
-                SettingsButton(.primary, "Run Now", icon: "play.fill", help: "Run now (⌘Return)") { onRun(workflow) }
-                    .keyboardShortcut(.return, modifiers: .command)
+                SettingsButton(
+                    .primary, "Run Now", icon: "play.fill", help: AppShortcut.runWorkflow.help(L("Run now"))
+                ) { onRun(workflow) }
+                    .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
             }
             HStack(spacing: theme.space.s0) {
                 actionMenu(workflow)
