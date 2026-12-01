@@ -1603,6 +1603,12 @@ public actor ModelRuntime {
             genLog.info(
                 "memory pressure: idle residency policy is 'never' — keeping resident models"
             )
+            // Timeline marker so hang reports show pressure arrived while the
+            // user's explicit residency setting kept weights loaded.
+            CrashReportingService.recordBreadcrumb(
+                category: "model.unload",
+                message: "memoryPressure skipped policy=never resident=\(modelCache.count)"
+            )
             return []
         }
         var unloaded: [String] = []
@@ -1610,6 +1616,10 @@ public actor ModelRuntime {
             guard await ModelLease.shared.count(for: name) == 0 else { continue }
             genLog.info(
                 "memory pressure: unloading idle model \(name, privacy: .public)"
+            )
+            CrashReportingService.recordBreadcrumb(
+                category: "model.unload",
+                message: "memoryPressure model=\(name)"
             )
             await unload(name: name, reason: .memoryPressure)
             unloaded.append(name)
