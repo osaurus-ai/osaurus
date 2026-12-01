@@ -608,6 +608,16 @@ struct AgentWrapperVisibilityTests {
         }
     }
 
+    @Test func runWorkflowRefusesATopLevelModeForAWorker() async throws {
+        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+            try await RunWorkflowTool().execute(
+                argumentsJSON: #"{"workflow":"Browser","mode":"code","input":{"task":"Find sources"}}"#)
+        }
+        #expect(ToolEnvelope.isError(result))
+        #expect(EnvelopeAssertions.failureField(result) == "mode")
+        #expect(EnvelopeAssertions.failureMessage(result)?.contains("takes no `mode`") == true)
+    }
+
     @Test func aSingleStepToolAskShowsAStepFeedInChat() async throws {
         let latch = Latch()
         try await WorkflowExecutorOverride.with({

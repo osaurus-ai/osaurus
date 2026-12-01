@@ -207,6 +207,16 @@ struct ToolEnvelopeTests {
 
     // MARK: - fromError mapping
 
+    @Test func fromErrorMapsCancellationToNonRetryableCancelled() throws {
+        let env = ToolEnvelope.fromError(CancellationError(), tool: "spawn_agent")
+        let dict = try parse(env)
+        #expect(dict["kind"] as? String == "execution_error")
+        #expect(dict["retryable"] as? Bool == false)
+        #expect(dict["message"] as? String == "Tool 'spawn_agent' was cancelled.")
+        #expect(dict["cancelled"] as? Bool == true)
+        #expect(!env.contains("Swift.CancellationError"))
+    }
+
     @Test func fromErrorMapsFolderInvalidArgs() throws {
         let env = ToolEnvelope.fromError(
             FolderToolError.invalidArguments("missing `path`"),

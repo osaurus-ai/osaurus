@@ -678,6 +678,18 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
                 return ToolEnvelope.failure(
                     kind: .invalidArgs, message: "`input` must be a JSON object.", field: "input", tool: name)
             }
+            if args[AgentWrapperCatalog.modeInput] != nil {
+                let mode = AgentWrapperCatalog.modeInput
+                let message =
+                    wrapper.worker == nil
+                    ? "`\(mode)` goes inside `input`, next to `\(AgentWrapperCatalog.taskInput)`: "
+                        + "{\"workflow\": \"\(wrapper.name)\", \"input\": {\"\(AgentWrapperCatalog.taskInput)\": "
+                        + "\"...\", \"\(mode)\": \"code\"}}."
+                    : "\(wrapper.name) takes no `\(mode)`; pass only `input.\(AgentWrapperCatalog.taskInput)`."
+                return ToolEnvelope.failure(
+                    kind: .invalidArgs, message: message, field: wrapper.worker == nil ? "input.\(mode)" : mode,
+                    tool: name)
+            }
             let caller = await WorkflowToolCall.caller(kind: .orchestrator)
             return await WorkflowToolCall.runWrapper(wrapper, input: input, caller: caller, tool: name)
         }

@@ -620,6 +620,7 @@ struct AgentTaskStateTests {
         #expect(bias.contains("Do not rewrite the whole file"))
         #expect(bias.contains("proves persistence, not that runnable code works"))
         #expect(bias.contains("shell_run"))
+        state.biasDelivered()
 
         // A second edit to the same path with the same truncation state does
         // not re-emit the identical ~70-token reminder.
@@ -647,6 +648,7 @@ struct AgentTaskStateTests {
             result: otherResult
         )
         #expect(state.nextStepBias()?.contains("solver.py") == true)
+        state.biasDelivered()
 
         // After beginMessage, the first file can emit again.
         state.beginMessage()
@@ -656,6 +658,39 @@ struct AgentTaskStateTests {
             result: result
         )
         #expect(state.nextStepBias()?.contains("minesweeper.html") == true)
+    }
+
+    /// F7: two edits in one batch used to keep only the last reminder and
+    /// spend the first file's key unseen. Each now reaches the model once.
+    @Test func bias_batchOfRunnableEditsDeliversEachReminderOnce() {
+        let state = AgentTaskState()
+        func edit(_ path: String) {
+            state.record(
+                name: "file_edit",
+                argsJSON: #"{"path":"\#(path)","old_string":"a","new_string":"b"}"#,
+                result: ToolEnvelope.success(
+                    tool: "file_edit",
+                    result: [
+                        "kind": "workspace_write_result", "path": path, "applied": true,
+                        "dry_run": false, "verification": ["status": "not_run"],
+                    ] as [String: Any]
+                )
+            )
+        }
+        edit("a.py")
+        edit("b.py")
+
+        // The surface stages one bias per step; an undelivered one is offered again.
+        #expect(state.nextStepBias()?.contains("`a.py`") == true)
+        #expect(state.nextStepBias()?.contains("`a.py`") == true)
+        state.biasDelivered()
+        #expect(state.nextStepBias()?.contains("`b.py`") == true)
+        state.biasDelivered()
+        #expect(state.nextStepBias() == nil)
+
+        // A later edit to an already-reminded file stays quiet.
+        edit("a.py")
+        #expect(state.nextStepBias() == nil)
     }
 
     @Test func bias_plainTextWriteWithoutVerificationMetadataHasNoNudge() {

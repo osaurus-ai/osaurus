@@ -268,6 +268,34 @@ public final class ChatFolderState: ObservableObject {
         return nil
     }
 
+    /// `contextWaitingForRestore()` with a deadline, for the send path: a
+    /// folder on an unreachable volume can block bookmark resolution or the
+    /// tree scan for minutes. `timedOut` is true when the restore was still
+    /// running at the deadline; it keeps running and applies when done, so
+    /// only the waiting send goes without the folder.
+    public func contextWaitingForRestore(timeout: Duration) async -> (context: FolderContext?, timedOut: Bool) {
+        if let context { return (context, false) }
+        guard let restore = pendingRestore else { return (nil, false) }
+        return await Self.waitForRestore(restore, timeout: timeout)
+    }
+
+    static func waitForRestore(
+        _ restore: Task<FolderContext?, Never>, timeout: Duration
+    ) async -> (context: FolderContext?, timedOut: Bool) {
+        await withCheckedContinuation { continuation in
+            let once = ResumeOnce(continuation)
+            let timer = Task { @MainActor in
+                try? await Task.sleep(for: timeout)
+                if !Task.isCancelled { once.resume((nil, true)) }
+            }
+            Task { @MainActor in
+                let restored = await restore.value
+                timer.cancel()
+                once.resume((restored, false))
+            }
+        }
+    }
+
     /// Shared restore body. `generation` was claimed by the caller at
     /// request time; if a newer set/clear/restore claimed the counter since,
     /// this restore is stale and must not touch any state.
@@ -421,6 +449,21 @@ public final class ChatFolderState: ObservableObject {
         } else {
             liveRoots.removeValue(forKey: key)
         }
+    }
+}
+
+/// Resumes a continuation with whichever result arrives first.
+@MainActor
+private final class ResumeOnce<Value: Sendable> {
+    private var continuation: CheckedContinuation<Value, Never>?
+
+    init(_ continuation: CheckedContinuation<Value, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ value: Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }
 

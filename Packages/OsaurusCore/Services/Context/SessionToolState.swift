@@ -68,8 +68,10 @@ struct SessionToolState: Sendable {
     /// directly on its own `ChatTurn`s.
     var frozenUserPrefixes: [String: String] = [:]
     /// Frozen explicit workspace mode from a delegated dispatch (e.g. `.code`)
-    /// so `spawn_agent(continue:)` reattaches preserve the turn-1 prompt prefix
-    /// even when the session is reloaded from disk.
+    /// so `continue:` reattaches in this process keep the turn-1 tool surface
+    /// and prompt prefix. Survives fingerprint flips (it belongs to the
+    /// session, not to an execution mode); across relaunches the persisted
+    /// `ChatSessionData.delegationWorkspaceMode` carries it.
     var delegationWorkspaceMode: DelegationWorkspaceMode? = nil
 
     init(
@@ -118,16 +120,26 @@ struct SessionToolState: Sendable {
     /// configuration generation, the workflow-routing setting, and the latest
     /// configuration-history sequence, so a reloaded `default-agent.json`, a
     /// routing flip, or any recorded configuration change re-freezes the schema.
+    ///
+    /// The host-folder component also carries the effective code-only
+    /// classification (`+code`): the lean surface defers tools that only the
+    /// frozen baseline re-adds, so a Refresh that turns a code-only folder
+    /// into a mixed one (or back) must re-freeze once instead of keeping the
+    /// turn-1 surface. `forceCodeOnly` is the session-sticky delegated
+    /// `mode: "code"`, so a forced worker does not re-freeze when its own
+    /// scaffold makes the folder look like code.
     static func fingerprint(
         executionMode: ExecutionMode,
         toolMode: ToolSelectionMode,
         agentId: UUID? = nil,
-        orchestratorConfig: String? = nil
+        orchestratorConfig: String? = nil,
+        forceCodeOnly: Bool = false
     ) -> String {
         let modeTag: String
         switch executionMode {
         case .hostFolder(let context):
-            modeTag = "host@\(folderIdentity(context))"
+            let codeOnly = context.isCodeOnlyWorkspace || forceCodeOnly
+            modeTag = "host@\(folderIdentity(context))" + (codeOnly ? "+code" : "")
         case .sandbox:
             modeTag = "sandbox"
         case .none: modeTag = "none"

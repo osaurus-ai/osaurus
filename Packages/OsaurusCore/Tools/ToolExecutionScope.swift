@@ -29,14 +29,18 @@ final class ToolExecutionScope: @unchecked Sendable {
     private let lock = NSLock()
     private var allowed: Set<String>
     private var specs: [Tool]
+    /// The exposed file tools are the compact code-only workspace schemas
+    /// (`ComposedContext.codeOnlyWorkspace`).
+    let codeOnlyWorkspace: Bool
 
     /// Seed from the FINAL model-visible schema — the specs that survived every agent, mode and
     /// composer gate. Not from the registry, not from `builtInToolNames`, not from
     /// `runtimeManagedToolNames`: those are supersets of what this request was allowed to see, and
     /// unioning them back in would re-open the hole this exists to close.
-    init(exposed specs: [Tool]) {
+    init(exposed specs: [Tool], codeOnlyWorkspace: Bool = false) {
         self.allowed = Set(specs.map { $0.function.name })
         self.specs = specs
+        self.codeOnlyWorkspace = codeOnlyWorkspace
     }
 
     /// Is this tool authorized for this request?

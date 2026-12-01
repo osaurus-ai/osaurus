@@ -235,10 +235,11 @@ actor SessionToolStateStore {
         states.removeValue(forKey: sessionId)
         lastSendCacheHint.removeValue(forKey: sessionId)
         lastConversationSend.removeValue(forKey: sessionId)
-        if !carried.isEmpty {
+        if !carried.isEmpty || entry.delegationWorkspaceMode != nil {
             states[sessionId] = SessionToolState(
                 loadedToolNames: carried,
-                sessionFingerprint: liveFingerprint
+                sessionFingerprint: liveFingerprint,
+                delegationWorkspaceMode: entry.delegationWorkspaceMode
             )
         }
         return true

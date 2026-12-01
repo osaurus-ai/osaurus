@@ -137,7 +137,8 @@ struct ToolExecutionScopeWiringTests {
     func chatLoopPublishesTheScope() throws {
         // A guard the system never reaches is not a guard. We have shipped that twice.
         let src = try Self.source("Views/Chat/ChatView.swift")
-        #expect(src.contains("let toolScope = ToolExecutionScope(exposed: toolSpecs)"))
+        #expect(src.contains("let toolScope = ToolExecutionScope("))
+        #expect(src.contains("exposed: toolSpecs, codeOnlyWorkspace:"))
         #expect(src.contains("$toolExecutionScope"))
         // …and both authorization and the next request schema must grow.
         #expect(src.contains("toolScope.activate(newTools)"))

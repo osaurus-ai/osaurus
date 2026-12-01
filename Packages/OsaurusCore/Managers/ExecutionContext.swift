@@ -184,13 +184,16 @@ public final class ExecutionContext: ObservableObject {
         // priced exactly like the first one.
         session.delegationBudget = delegationBudget
         session.delegationModel = existing.source == .delegation ? delegationModel : nil
-        if existing.source == .delegation {
-            session.delegationWorkspaceMode = delegationWorkspaceMode ?? session.delegationWorkspaceMode
-        }
         // Apply identity + history immediately so observers (e.g. the
         // BackgroundTaskState activity feed) see the existing turns from
-        // the very first publish.
+        // the very first publish. `load` restores the persisted delegation
+        // workspace mode: the first turn's mode is the conversation's
+        // contract, so a `continue:` passing another mode (or none) keeps it
+        // and the tool surface and cached prefix stay the same.
         if liveSession == nil { session.load(from: existing) }
+        if existing.source == .delegation, session.delegationWorkspaceMode == nil, existing.turns.isEmpty {
+            session.delegationWorkspaceMode = delegationWorkspaceMode
+        }
         if let prepared {
             // Reattaching to a shared-agent conversation: re-install the
             // Mode 2 binding (a fresh provider id after a re-pair is fine —
@@ -236,10 +239,10 @@ public final class ExecutionContext: ObservableObject {
     /// Load picker items. Call before `start(prompt:)`.
     public func prepare() async {
         if chatSession.source == .delegation {
-            if let mode = chatSession.delegationWorkspaceMode {
-                await SessionToolStateStore.shared.setDelegationWorkspaceMode(mode, for: id.uuidString)
-            } else if let sticky = await SessionToolStateStore.shared.delegationWorkspaceMode(for: id.uuidString) {
+            if let sticky = await SessionToolStateStore.shared.delegationWorkspaceMode(for: id.uuidString) {
                 chatSession.delegationWorkspaceMode = sticky
+            } else if let mode = chatSession.delegationWorkspaceMode {
+                await SessionToolStateStore.shared.setDelegationWorkspaceMode(mode, for: id.uuidString)
             }
         }
         await chatSession.refreshPickerItems()
