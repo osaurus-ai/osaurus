@@ -172,6 +172,27 @@ import Testing
             Issue.record("expected SubagentError.denied, got \(error)")
         }
     }
+
+    @Test func resultCarriesTheChildsUsage() throws {
+        var usage = AgentSubagentUsage()
+        usage.promptTokens = 1_200
+        usage.completionTokens = 340
+        usage.tokensPerSecond = 41.26
+        let result = BrowserUseKind.result(
+            model: "m",
+            summary: "Found it.",
+            success: true,
+            steps: 3,
+            partial: false,
+            visited: [],
+            usage: usage
+        )
+        let reported = try #require(result.payload["usage"] as? [String: Any])
+        #expect(reported["prompt_tokens"] as? Int == 1_200)
+        #expect(reported["completion_tokens"] as? Int == 340)
+        #expect(reported["total_tokens"] as? Int == 1_540)
+        #expect(reported["tokens_per_second"] as? Double == 41.3)
+    }
 }
 
 // MARK: - Child operating instructions

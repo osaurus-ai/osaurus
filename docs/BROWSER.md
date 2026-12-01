@@ -70,7 +70,8 @@ flowchart TD
 - **Model.** The parent chat model by default, with the standard per-agent
   model override and the single-residency handoff rules for local models.
 - **Result.** `summary`, `success`, `partial`, `steps`, `visited` (the pages
-  the run landed on) and `content_origin: web_content_untrusted`. The
+  the run landed on), `usage` (the child's token counts and token/s) and
+  `content_origin: web_content_untrusted`. The
   summary is prefixed with a note that it was derived from web content.
 
 ## The child's tools

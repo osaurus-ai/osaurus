@@ -1225,6 +1225,9 @@ extension EvalRunner {
                 + "phases=[\(t.feedPhases.joined(separator: ","))] "
                 + "latencyMs=\(Int(t.latencyMs))"
         )
+        if !t.succeeded, let error = t.error, !error.isEmpty {
+            notes.append("error: \(error.prefix(300))")
+        }
         if let usage = t.usage, !usage.isEmpty {
             let tps = usage["tokens_per_second"].map { String(format: " tok/s=%.1f", $0) } ?? ""
             notes.append(

@@ -67,6 +67,7 @@ extension SubagentJobEvaluator {
             await executor.finish()
             BrowserSessionManager.shared.endRun(for: agentId)
             await BrowserSessionManager.shared.resetSession(for: agentId)
+            BrowserSessionCatalog.flushWritesForTests()
             BrowserSessionCatalog.overrideDirectory = previousCatalog
             BrowserSessionCatalog.resetCacheForTests()
             try? FileManager.default.removeItem(at: catalogDir)
