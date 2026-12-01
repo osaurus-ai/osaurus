@@ -291,7 +291,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "画像を表示できます"
+            "value" : "画像を認識できます"
           }
         },
         "ko" : {
