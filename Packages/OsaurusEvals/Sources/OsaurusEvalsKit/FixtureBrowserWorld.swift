@@ -380,6 +380,9 @@ actor FixtureBrowserWorld {
         let result = navigated ? "navigated to \(state.url)" : changed ? "page changed" : "no visible change"
         var lines = [BrowserStateFormatter.success(action: action, target: target, result: result)]
         if let note { lines.append(note) }
+        if changed, let host = BrowserHumanCheckDetector.host(of: state) {
+            lines.append(BrowserStateFormatter.humanCheckNote(host: host))
+        }
         if !changed {
             let count = lastNoChange?.action == action ? (lastNoChange?.count ?? 0) + 1 : 1
             lastNoChange = (action, count)

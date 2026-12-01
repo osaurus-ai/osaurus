@@ -272,6 +272,11 @@ public enum BrowserStateFormatter {
             + "browser_ask_user(reason: \"Sign in to \(host)\"). Never type passwords yourself."
     }
 
+    public static func humanCheckNote(host: String) -> String {
+        "This page is a human check (CAPTCHA) on \(host). Proving you are a person is the user's job: call "
+            + "browser_ask_user(reason: \"Complete the check on \(host)\"). Don't click it yourself."
+    }
+
     /// What to do about an engine refusal (`disabled`, `covered`, ...).
     public static func refusalHint(
         _ reason: String,

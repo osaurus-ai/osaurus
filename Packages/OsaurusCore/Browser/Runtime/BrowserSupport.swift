@@ -75,3 +75,35 @@ public enum BrowserLoginDetector {
         return host
     }
 }
+
+// MARK: - Human check detection
+
+/// "Is this page a human check (a CAPTCHA or bot challenge)?" Same trade-off
+/// as `BrowserLoginDetector`: narrow needles, false negatives are fine.
+public enum BrowserHumanCheckDetector {
+    static let frameHints = [
+        "/recaptcha/", "hcaptcha.com", "challenges.cloudflare.com", "arkoselabs.com", "funcaptcha.com",
+    ]
+    static let headingPattern =
+        #"^(just a moment|attention required|checking your browser|verify you are (a )?human|security check)\b"#
+    static let controlPattern = #"^(i['’]?m not a robot|i am not a robot|verify you are (a )?human|i am human)\b"#
+
+    /// The page's host when it looks like a human check, else `nil`.
+    public static func host(of state: BrowserPageState) -> String? {
+        let matches = { (text: String, pattern: String) in
+            text.trimmingCharacters(in: .whitespaces)
+                .range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        var found = matches(state.title, headingPattern)
+        for item in state.items where !found {
+            switch item {
+            case .heading(let text): found = matches(text, headingPattern)
+            case .control(let control): found = matches(control.name, controlPattern)
+            case .frame(let src): found = frameHints.contains { src.lowercased().contains($0) }
+            case .text: break
+            }
+        }
+        guard found else { return nil }
+        return URL(string: state.url)?.host ?? state.url
+    }
+}

@@ -368,6 +368,9 @@ final class BrowserToolExecutor {
         }
         var lines = [BrowserStateFormatter.success(action: action, target: target, result: result)]
         lines += notes
+        if changed, let host = BrowserHumanCheckDetector.host(of: state) {
+            lines.append(BrowserStateFormatter.humanCheckNote(host: host))
+        }
         if !changed {
             let count = lastNoChange?.action == action ? (lastNoChange?.count ?? 0) + 1 : 1
             lastNoChange = (action, count)

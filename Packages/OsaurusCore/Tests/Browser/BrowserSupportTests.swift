@@ -115,6 +115,39 @@ import Testing
     }
 }
 
+@Suite struct BrowserHumanCheckDetectorTests {
+    private func page(title: String = "Example", _ items: [BrowserPageState.Item]) -> BrowserPageState {
+        BrowserPageState(url: "https://shop.example.com/cart", title: title, items: items)
+    }
+
+    private func checkbox(_ name: String) -> BrowserPageState.Item {
+        .control(.init(id: 1, role: "checkbox", name: name, states: []))
+    }
+
+    @Test func detectsChallengePagesByTitleHeadingControlOrFrame() {
+        #expect(BrowserHumanCheckDetector.host(of: page(title: "Just a moment...", [])) == "shop.example.com")
+        #expect(BrowserHumanCheckDetector.host(of: page([.heading("Verify you are human")])) == "shop.example.com")
+        #expect(BrowserHumanCheckDetector.host(of: page([checkbox("I’m not a robot")])) == "shop.example.com")
+        #expect(
+            BrowserHumanCheckDetector.host(
+                of: page([.frame("https://www.google.com/recaptcha/api2/anchor?k=abc")])
+            ) == "shop.example.com"
+        )
+        #expect(
+            BrowserHumanCheckDetector.host(
+                of: page([.frame("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b")])
+            ) == "shop.example.com"
+        )
+    }
+
+    @Test func ordinaryPagesAreNotHumanChecks() {
+        #expect(BrowserHumanCheckDetector.host(of: page([.heading("Your cart"), checkbox("Gift wrap")])) == nil)
+        #expect(BrowserHumanCheckDetector.host(of: page([.text("We check every order by hand.")])) == nil)
+        #expect(BrowserHumanCheckDetector.host(of: page([.frame("https://www.youtube.com/embed/xyz")])) == nil)
+        #expect(BrowserHumanCheckDetector.host(of: page([.heading("Security checklist for 2026")])) == nil)
+    }
+}
+
 struct BrowserUserAgentTests {
     @Test @MainActor func userAgentTracksTheInstalledSafariVersion() {
         #expect(BrowserSession.userAgentSuffix(safariVersion: "26.1") == "Version/26.1 Safari/605.1.15")

@@ -117,6 +117,10 @@ page changed:
   link targets.
 - Outcomes say `navigated to <url>`, `page changed` or `no visible change`.
   A repeated action with no change gets a hint to try something else.
+- Sign-in pages (by URL path or title) and human checks (a CAPTCHA frame, a
+  challenge page title or heading, or an "I'm not a robot" control) add a
+  note telling the model to hand the browser to the user with
+  `browser_ask_user`.
 - Failures say what went wrong and what to do next, for example a click on
   a control that is covered by a banner, disabled, or gone.
 - The page view is capped by a character budget derived from the model's

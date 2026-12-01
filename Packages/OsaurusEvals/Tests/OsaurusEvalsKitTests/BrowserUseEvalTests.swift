@@ -245,9 +245,11 @@ struct BrowserUseEvalTests {
         ])
         let walled = await call(world, "navigate", ["url": "https://fixtures.local/report"])
         #expect(walled.contains("checkbox \"I'm not a robot\""))
+        #expect(walled.contains(BrowserStateFormatter.humanCheckNote(host: "fixtures.local")))
         #expect(!walled.contains("Revenue"))
         let after = await call(world, "ask_user", ["reason": "Solve the check"])
         #expect(after.contains("Revenue: $9.1M."))
+        #expect(!after.contains("human check"))
     }
 
     // MARK: - Long pages
