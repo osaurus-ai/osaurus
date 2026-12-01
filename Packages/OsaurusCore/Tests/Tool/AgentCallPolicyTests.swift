@@ -46,7 +46,7 @@ struct AgentCallPolicyTests {
         #expect(Self.isRefused(Self.decide(state)))
     }
 
-    @Test("call_user is needed only in a chat with a call waiting")
+    @Test("a waiting call brings call_user only in a chat with a call waiting")
     func arrangedNeedsTool() {
         func has(_ grants: [AgentCallPolicy.Grant]) -> Bool {
             var state = AgentCallPolicy.State()
@@ -57,6 +57,31 @@ struct AgentCallPolicyTests {
         #expect(!has([]))
         #expect(!has([Self.grant(session: UUID())]))
         #expect(!has([Self.grant(expiresMs: Self.now)]))
+    }
+
+    @Test("asking for a call brings both call tools; otherwise only a waiting call brings call_user")
+    func neededTools() {
+        #expect(AgentCallPolicy.neededToolNames(arranged: false, asked: false).isEmpty)
+        #expect(AgentCallPolicy.neededToolNames(arranged: true, asked: false) == [CallUserTool.toolName])
+        #expect(AgentCallPolicy.neededToolNames(arranged: false, asked: true) == SyncAgentCalls.toolNames)
+        #expect(AgentCallPolicy.neededToolNames(arranged: true, asked: true) == SyncAgentCalls.toolNames)
+    }
+
+    @Test("a message that asks for a call is recognised", arguments: [
+        "Call me when I say the build is finished", "call me now", "can you CALL  ME?", "ring me at 5",
+        "Phone me once it's done", "give me a call when ready", "give me a quick ring", "call my iPhone",
+        "I'd like a callback", "Call back when the tests pass",
+    ])
+    func asksForCall(_ text: String) {
+        #expect(AgentCallPolicy.asksForCall(text))
+    }
+
+    @Test("a message that doesn't ask for a call isn't", arguments: [
+        "", "Place a phone call to my dentist", "what does this function call mean", "he called me yesterday",
+        "recall memories", "string methods", "when the build is finished, tell me", "callbacks in JavaScript",
+    ])
+    func doesNotAskForCall(_ text: String) {
+        #expect(!AgentCallPolicy.asksForCall(text))
     }
 
     @Test("a state saved before Phone Calls still reads, with calls on")

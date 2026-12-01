@@ -1473,9 +1473,11 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 : (toolId == ArrangeCallbackTool.toolName ? CallUserTool.toolName : nil))
         if let companionId,
             await MainActor.run(body: {
-                SyncAgentCalls.toolNames.contains(companionId) || ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn(
-                    companionId, agentId: ChatExecutionContext.currentAgentId
-                )
+                SyncAgentCalls.toolNames.contains(companionId)
+                    || ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn(
+                        companionId,
+                        agentId: ChatExecutionContext.currentAgentId
+                    )
             }),
             !(await isAlreadyLoadedInSession(companionId)),
             let companionSpec = await MainActor.run(body: {

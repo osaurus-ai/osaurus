@@ -8360,6 +8360,7 @@ final class ChatSession: ObservableObject {
                                         : AgentCallPolicy.shared.neededToolNames(
                                             sessionId: sessionId,
                                             agentId: effectiveAgentId,
+                                            userTexts: priorUserMessages.compactMap(\.content),
                                             nowMs: SyncHostedRunContract.nowMs()
                                         )
                                 ),

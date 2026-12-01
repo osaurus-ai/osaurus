@@ -13,7 +13,8 @@
 //  - or always, with "Call You" in the agent's settings, for calls it makes
 //    on its own. Those are spaced out and capped (`AgentCallPolicy`).
 //
-//  Both tools are in the schema only while a device can ring.
+//  Both tools are in the schema only while a device can ring, and only in a
+//  chat that needs them (`neededToolNames`) or loaded them.
 //
 //  Every arranged call is kept until it ends, and for a week after
 //  (`history`), so the Inbox on the Mac and the iPhone can show whether it
@@ -191,12 +192,31 @@ final class AgentCallPolicy: ObservableObject {
         return agentId.map(callsEnabled) ?? true
     }
 
-    /// Call tools a chat needs without loading them first: `call_user` while a call arranged in it
-    /// waits. The load that arranged it is lost on a relaunch.
-    func neededToolNames(sessionId: UUID?, agentId: UUID, nowMs: Int64) -> Set<String> {
+    /// Call tools a chat needs without loading them first: both once the user asks for a call in it
+    /// (nothing else tells the model they exist), and `call_user` while a call arranged in it waits.
+    /// Read from the chat each time, so a relaunch doesn't lose them.
+    func neededToolNames(sessionId: UUID?, agentId: UUID, userTexts: [String], nowMs: Int64) -> Set<String> {
         guard let sessionId, offersTools(to: agentId) else { return [] }
-        return Self.hasArranged(state, sessionId: sessionId, agentId: agentId, nowMs: nowMs)
-            ? [CallUserTool.toolName] : []
+        let arranged = Self.hasArranged(state, sessionId: sessionId, agentId: agentId, nowMs: nowMs)
+        let builtIn = [Agent.defaultId, Agent.architectId, Agent.configuratorId].contains(agentId)
+        let asked = !builtIn && userTexts.contains(where: Self.asksForCall)
+        return Self.neededToolNames(arranged: arranged, asked: asked)
+    }
+
+    nonisolated static func neededToolNames(arranged: Bool, asked: Bool) -> Set<String> {
+        if asked { return SyncAgentCalls.toolNames }
+        return arranged ? [CallUserTool.toolName] : []
+    }
+
+    /// Whether `text` asks for a phone call to the user. Generous: a wrong match only adds the tools
+    /// to that chat, and arranging a call still needs the user's approval. English only; other
+    /// languages reach the tools through `capabilities`.
+    nonisolated static func asksForCall(_ text: String) -> Bool {
+        text.range(
+            of: #"\b(?:(?:call|ring|phone)\s+me|(?:call|ring)\s+my\s+(?:i?phone|mobile|cell)"#
+                + #"|give\s+me\s+a\s+(?:(?:quick|phone)\s+)?(?:call|ring|buzz)|call\s?back)\b"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
     }
 
     nonisolated static func hasArranged(_ state: State, sessionId: UUID, agentId: UUID, nowMs: Int64) -> Bool {
