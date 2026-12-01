@@ -86,6 +86,8 @@ final class AgentCallPolicy: ObservableObject {
         /// Ringing arranged calls the user called off: they end `cancelled` however the ring ends, and stay
         /// called off if Osaurus quits first. Saved for that.
         var cancelling: [UUID]?
+        /// Agents with "Phone Calls" off: they get no call tools. Optional so an older state still reads.
+        var turnedOff: Set<UUID>?
 
         func dailyCap(for agentId: UUID) -> Int {
             dailyCaps?[agentId] ?? AgentCallPolicy.defaultDailyCap
@@ -164,6 +166,41 @@ final class AgentCallPolicy: ObservableObject {
         if allowed { state.allowed.insert(agentId) } else { state.allowed.remove(agentId) }
         state.missedInRow[agentId] = nil
         save()
+    }
+
+    // MARK: "Phone Calls"
+
+    /// Whether the agent may have the call tools at all.
+    func callsEnabled(_ agentId: UUID) -> Bool { state.turnedOff?.contains(agentId) != true }
+
+    /// Turning calls off also calls off the ones still arranged with this agent.
+    func setCallsEnabled(_ enabled: Bool, agentId: UUID, nowMs: Int64) {
+        var off = state.turnedOff ?? []
+        if enabled { off.remove(agentId) } else { off.insert(agentId) }
+        state.turnedOff = off
+        save()
+        guard !enabled else { return }
+        let arranged = (state.grants + (state.ringing ?? [])).filter { $0.agentId == agentId }
+        for grant in arranged { cancel(grant.id, nowMs: nowMs) }
+    }
+
+    /// Whether the call tools may reach this agent: a device rings, and its calls aren't off. Holds
+    /// for loading them on demand too.
+    func offersTools(to agentId: UUID?) -> Bool {
+        guard SyncAgentCalls.ringAvailable else { return false }
+        return agentId.map(callsEnabled) ?? true
+    }
+
+    /// Call tools a chat needs without loading them first: `call_user` while a call arranged in it
+    /// waits. The load that arranged it is lost on a relaunch.
+    func neededToolNames(sessionId: UUID?, agentId: UUID, nowMs: Int64) -> Set<String> {
+        guard let sessionId, offersTools(to: agentId) else { return [] }
+        return Self.hasArranged(state, sessionId: sessionId, agentId: agentId, nowMs: nowMs)
+            ? [CallUserTool.toolName] : []
+    }
+
+    nonisolated static func hasArranged(_ state: State, sessionId: UUID, agentId: UUID, nowMs: Int64) -> Bool {
+        state.grants.contains { $0.sessionId == sessionId && $0.agentId == agentId && $0.expiresMs > nowMs }
     }
 
     func dailyCap(for agentId: UUID) -> Int { state.dailyCap(for: agentId) }
@@ -304,6 +341,9 @@ final class AgentCallPolicy: ObservableObject {
     }
 
     nonisolated static func decide(_ state: State, agentId: UUID, sessionId: UUID, nowMs: Int64) -> Decision {
+        if state.turnedOff?.contains(agentId) == true {
+            return .refused("The user turned phone calls off for this agent. Use `notify` instead.")
+        }
         let recent = (state.calls[agentId] ?? []).filter { $0 > nowMs - dayMs }
         let cap = state.dailyCap(for: agentId)
         if recent.count >= cap {
@@ -689,6 +729,14 @@ final class ArrangeCallbackTool: OsaurusTool, PermissionedTool, PerCallApprovalT
             return ToolEnvelope.failure(
                 kind: .rejected,
                 message: "A call can be arranged only in a chat.",
+                tool: name,
+                retryable: false
+            )
+        }
+        guard await MainActor.run(body: { AgentCallPolicy.shared.callsEnabled(agentId) }) else {
+            return ToolEnvelope.failure(
+                kind: .rejected,
+                message: "The user turned phone calls off for this agent.",
                 tool: name,
                 retryable: false
             )

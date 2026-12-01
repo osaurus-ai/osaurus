@@ -37,6 +37,43 @@ struct AgentCallPolicyTests {
         #expect(Self.isRefused(Self.decide(AgentCallPolicy.State())))
     }
 
+    @Test("with Phone Calls off, neither an arranged call nor Call You rings")
+    func turnedOff() {
+        var state = AgentCallPolicy.State()
+        state.grants = [Self.grant()]
+        state.allowed = [Self.agent]
+        state.turnedOff = [Self.agent]
+        #expect(Self.isRefused(Self.decide(state)))
+    }
+
+    @Test("call_user is needed only in a chat with a call waiting")
+    func arrangedNeedsTool() {
+        func has(_ grants: [AgentCallPolicy.Grant]) -> Bool {
+            var state = AgentCallPolicy.State()
+            state.grants = grants
+            return AgentCallPolicy.hasArranged(state, sessionId: Self.chat, agentId: Self.agent, nowMs: Self.now)
+        }
+        #expect(has([Self.grant()]))
+        #expect(!has([]))
+        #expect(!has([Self.grant(session: UUID())]))
+        #expect(!has([Self.grant(expiresMs: Self.now)]))
+    }
+
+    @Test("a state saved before Phone Calls still reads, with calls on")
+    func olderState() throws {
+        let data = try JSONEncoder().encode(AgentCallPolicy.State())
+        let state = try JSONDecoder().decode(AgentCallPolicy.State.self, from: data)
+        #expect(state.turnedOff == nil)
+    }
+
+    @Test("the call tools are never always loaded")
+    @MainActor
+    func neverAlwaysLoaded() {
+        let loaded = Set(ToolRegistry.shared.alwaysLoadedSpecs(mode: .none).map(\.function.name))
+        #expect(loaded.isDisjoint(with: SyncAgentCalls.toolNames))
+        #expect(ToolRegistry.onDemandBuiltInToolNames.isSuperset(of: SyncAgentCalls.toolNames))
+    }
+
     @Test("a call arranged in this chat is allowed, and names its grant")
     func arranged() {
         let grant = Self.grant()
