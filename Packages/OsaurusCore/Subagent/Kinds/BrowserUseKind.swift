@@ -198,8 +198,20 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                 throw SubagentError.unavailable("Browser Use could not resolve its run configuration.")
             }
             let gate = BrowserGate(policy: config.policy, ceiling: config.ceiling)
+            let hostToolCallId = BrowserRunHost.toolCallId ?? toolCallId
             let live = await MainActor.run {
-                BrowserToolExecutor(agentId: agentId, toolCallId: toolCallId, gate: gate, pageBudget: pageBudget)
+                let presence = BrowserRunPresenceRegistry.shared.begin(
+                    id: toolCallId,
+                    hostToolCallId: hostToolCallId,
+                    agentId: agentId
+                )
+                return BrowserToolExecutor(
+                    agentId: agentId,
+                    toolCallId: toolCallId,
+                    gate: gate,
+                    pageBudget: pageBudget,
+                    presence: presence
+                )
             }
             executor = live
             dispatch = { invocation in
@@ -210,7 +222,12 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             }
         }
         defer {
-            if let executor { Task { @MainActor in await executor.finish() } }
+            if let executor {
+                Task { @MainActor in
+                    await executor.finish()
+                    if let presence = executor.presence { BrowserRunPresenceRegistry.shared.end(presence) }
+                }
+            }
         }
 
         feed.emitPhase("running", detail: resolved.name)
@@ -232,15 +249,20 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                     )
                 }
                 let step = stepCounter.increment()
-                feed?.emit(
-                    SubagentActivityEvent(
-                        step: step,
-                        kind: .act,
-                        title: invocation.toolName,
-                        detail: Self.toolCallDetail(invocation)
+                let label: String
+                if let executor {
+                    label = await executor.stepLabel(
+                        name: invocation.toolName,
+                        argumentsJSON: invocation.jsonArguments
                     )
-                )
-                let result = await dispatch(invocation)
+                } else {
+                    label = BrowserStepLabel.describe(
+                        tool: invocation.toolName,
+                        args: BrowserToolExecutor.parseArgs(invocation.jsonArguments),
+                        target: nil
+                    )
+                }
+                let result = await Self.logStep(step, label: label, in: feed) { await dispatch(invocation) }
                 if invocation.toolName == BrowserChildTools.doneToolName, result.hasPrefix("[ok]") {
                     finish.record(arguments: invocation.jsonArguments)
                 }
@@ -281,6 +303,15 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         )
 
         let visited = await MainActor.run { executor?.visited ?? [] }
+        if !visited.isEmpty {
+            feed.emit(
+                SubagentActivityEvent(
+                    kind: .outcome,
+                    title: Self.visitedEventTitle,
+                    detail: visited.joined(separator: "\n")
+                )
+            )
+        }
 
         switch result.exit {
         case .finalResponse, .endedBySurface:
@@ -425,15 +456,36 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         )
     }
 
-    /// Compact one-line feed detail for a child tool call: the URL, control
-    /// number, key or text argument when present (never the raw JSON).
-    private static func toolCallDetail(_ invocation: ServiceToolInvocation) -> String? {
-        let obj = BrowserToolExecutor.parseArgs(invocation.jsonArguments)
-        let keys = ["url", "reason", "key", "text", "option", "find", "summary", "direction"]
-        let named = keys.lazy.compactMap { obj[$0].map { "\($0)" } }.first
-        guard let value = named ?? obj["id"].map({ "[\($0)]" }), !value.isEmpty else { return nil }
-        return value.count > 80 ? String(value.prefix(80)) + "…" : value
+    /// One row in the step log: the step's name while it runs, then what
+    /// happened and whether it worked.
+    static func logStep(
+        _ step: Int,
+        label: String,
+        in feed: SubagentFeed?,
+        run: @Sendable () async -> String
+    ) async -> String {
+        let started = SubagentActivityEvent(step: step, kind: .act, title: label)
+        feed?.emit(started)
+        let result = await run()
+        let outcome = BrowserStepLabel.outcome(result)
+        feed?.upsert(
+            SubagentActivityEvent(
+                id: started.id,
+                timestamp: started.timestamp,
+                step: step,
+                kind: .act,
+                title: label,
+                detail: outcome.detail,
+                success: outcome.success
+            )
+        )
+        return result
     }
+
+    /// Title of the feed event that lists the pages a run visited, one URL
+    /// per line. Saved with the run log, so the card can list them after a
+    /// relaunch.
+    static let visitedEventTitle = "Pages visited"
 
     private func seedMessages() -> [ChatMessage] {
         [

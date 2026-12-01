@@ -42,6 +42,7 @@ struct BrowserWebKitSmokeTests {
         let agentId: UUID
         let base: URL
         let approvals: Approvals
+        let presence: BrowserRunPresence
 
         func call(_ name: String, _ args: [String: Any] = [:]) async -> String {
             let data = try! JSONSerialization.data(withJSONObject: args)
@@ -85,10 +86,13 @@ struct BrowserWebKitSmokeTests {
         BrowserSessionCatalog.resetCacheForTests()
         let agentId = UUID()
         let approvals = Approvals()
+        let toolCallId = "smoke-\(UUID().uuidString)"
+        let presence = BrowserRunPresence(id: toolCallId, hostToolCallId: toolCallId, agentId: agentId)
         let executor = BrowserToolExecutor(
             agentId: agentId,
-            toolCallId: "smoke-\(UUID().uuidString)",
+            toolCallId: toolCallId,
             gate: BrowserGate(policy: .defaultPolicy),
+            presence: presence,
             confirm: { preview in
                 approvals.shown.append(preview)
                 return approvals.answer(preview)
@@ -98,7 +102,14 @@ struct BrowserWebKitSmokeTests {
         let session = BrowserSessionManager.shared.session(for: agentId)
         // Pinned like a live run, so another suite's idle reap can't close it.
         BrowserSessionManager.shared.beginRun(for: agentId)
-        let harness = Harness(executor: executor, session: session, agentId: agentId, base: base, approvals: approvals)
+        let harness = Harness(
+            executor: executor,
+            session: session,
+            agentId: agentId,
+            base: base,
+            approvals: approvals,
+            presence: presence
+        )
         do {
             try await body(harness)
         } catch {
@@ -270,6 +281,35 @@ struct BrowserWebKitSmokeTests {
         }
     }
 
+    // MARK: - What the user sees
+
+    @Test func theRunCardFollowsThePageAndTheStep() async throws {
+        try await withHarness { h in
+            _ = await h.executor.stepLabel(name: "browser_navigate", argumentsJSON: #"{"url":"example.com"}"#)
+            #expect(h.presence.step == "Opening example.com")
+            let view = await h.open("confirm-delete.html")
+            #expect(h.presence.title == "Files")
+            #expect(h.presence.url.hasSuffix("/confirm-delete.html"))
+            #expect(h.presence.visited.map(\.url) == [h.presence.url])
+            let thumbnail = try #require(h.presence.thumbnail, "a thumbnail after the page settles")
+            #expect(thumbnail.size.width > 0)
+
+            let remove = try h.id(view, "Remove file")
+            let label = await h.executor.stepLabel(name: "browser_click", argumentsJSON: "{\"id\":\(remove)}")
+            #expect(label == "Clicking “Remove file”")
+            #expect(h.presence.stepCount == 2)
+
+            var stateDuringApproval: BrowserRunPresence.State?
+            h.approvals.answer = { _ in
+                stateDuringApproval = h.presence.state
+                return false
+            }
+            _ = await h.call("click", ["id": remove])
+            #expect(stateDuringApproval == .waitingForApproval)
+            #expect(h.presence.state == .running)
+        }
+    }
+
     // MARK: - Handing the browser to the user
 
     @Test func askUserHandsOverAndContinuesOnTheSamePage() async throws {
@@ -283,6 +323,24 @@ struct BrowserWebKitSmokeTests {
             #expect(reasons == ["Sign in to example"])
             #expect(result.contains("The user is done."))
             #expect(result.contains("[page] Sign in"))
+        }
+    }
+
+    @Test func theCardShowsTheReasonWhileTheUserHasTheBrowser() async throws {
+        @MainActor final class Seen {
+            var presence: BrowserRunPresence?
+            var state: BrowserRunPresence.State?
+        }
+        let seen = Seen()
+        try await withHarness(askUser: { _ in
+            seen.state = seen.presence?.state
+            return .completed
+        }) { h in
+            seen.presence = h.presence
+            _ = await h.open("login.html")
+            _ = await h.call("ask_user", ["reason": "Sign in to example"])
+            #expect(seen.state == .waitingForUser(reason: "Sign in to example"))
+            #expect(h.presence.state == .running)
         }
     }
 

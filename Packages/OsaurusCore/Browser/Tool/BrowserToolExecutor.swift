@@ -90,12 +90,15 @@ final class BrowserToolExecutor {
     private var lastNoChange: (action: String, count: Int)?
     /// Pages the run landed on, in order, without repeats.
     private(set) var visited: [String] = []
+    /// What the chat card and preview window show for this run.
+    let presence: BrowserRunPresence?
 
     init(
         agentId: UUID,
         toolCallId: String,
         gate: BrowserGate,
         pageBudget: Int = BrowserStateFormatter.budget(forContextWindow: 32_768),
+        presence: BrowserRunPresence? = nil,
         confirm: (@MainActor (ActionPreview) async -> Bool)? = nil,
         askUser: (@MainActor (String) async -> BrowserUserHandoffResult)? = nil
     ) {
@@ -103,6 +106,7 @@ final class BrowserToolExecutor {
         self.toolCallId = toolCallId
         self.gate = gate
         self.pageBudget = pageBudget
+        self.presence = presence
         let capturedToolCallId = toolCallId
         self.confirm =
             confirm
@@ -129,6 +133,19 @@ final class BrowserToolExecutor {
     }
 
     // MARK: - Entry point
+
+    /// Names the step about to run in plain words, from the control it
+    /// targets, and shows it as the run's current step.
+    func stepLabel(name: String, argumentsJSON: String) async -> String {
+        let args = Self.parseArgs(argumentsJSON)
+        var target: BrowserStepLabel.Target?
+        if let id = Self.controlId(args["id"]), let element = await describe(id) {
+            target = .init(role: element.role, name: element.name)
+        }
+        let label = BrowserStepLabel.describe(tool: name, args: args, target: target)
+        presence?.beginStep(label)
+        return label
+    }
 
     func execute(name: String, argumentsJSON: String) async -> String {
         let args = Self.parseArgs(argumentsJSON)
@@ -170,7 +187,9 @@ final class BrowserToolExecutor {
         guard manager.isHeldByUser(agentId) else { return false }
         let observer = ChatExecutionContext.approvalWaitObserver
         await observer?(true)
+        presence?.setState(.userInControl)
         let waited = await manager.waitWhileHeldByUser(agentId: agentId)
+        presence?.setState(.running)
         await observer?(false)
         return waited && !Task.isCancelled
     }
@@ -231,7 +250,10 @@ final class BrowserToolExecutor {
         case .run:
             return nil
         case .confirm(let preview):
-            if let id { await session.highlight(id: id, milliseconds: 0) }
+            if let id {
+                await session.highlight(id: id, milliseconds: 0)
+                await showCurrentPage()
+            }
             let approved = await confirmWaitingForPerson(preview)
             if id != nil { await session.highlight(id: nil) }
             if approved { return nil }
@@ -246,7 +268,9 @@ final class BrowserToolExecutor {
     private func confirmWaitingForPerson(_ preview: ActionPreview) async -> Bool {
         let observer = ChatExecutionContext.approvalWaitObserver
         await observer?(true)
+        presence?.setState(.waitingForApproval)
         let approved = await confirm(preview)
+        presence?.setState(.running)
         await observer?(false)
         return approved
     }
@@ -303,6 +327,7 @@ final class BrowserToolExecutor {
         await session.settle()
         let observed = await session.observe()
         recordCurrentPage()
+        await showCurrentPage()
         let notes = session.drainDialogNotes() + (note.map { [$0] } ?? [])
         guard let state = observed.state else {
             return BrowserStateFormatter.failure(
@@ -348,6 +373,15 @@ final class BrowserToolExecutor {
             agentId: agentId,
             url: session.currentURL,
             title: session.currentTitle
+        )
+    }
+
+    private func showCurrentPage() async {
+        guard let presence else { return }
+        presence.showPage(
+            url: session.currentURL,
+            title: session.currentTitle,
+            thumbnail: await session.thumbnail()
         )
     }
 
@@ -648,7 +682,9 @@ final class BrowserToolExecutor {
         let start = before()
         let observer = ChatExecutionContext.approvalWaitObserver
         await observer?(true)
+        presence?.setState(.waitingForUser(reason: reason))
         let result = await askUser(reason)
+        presence?.setState(.running)
         await observer?(false)
         switch result {
         case .completed:

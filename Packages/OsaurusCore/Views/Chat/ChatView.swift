@@ -409,6 +409,11 @@ final class ChatSession: ObservableObject {
     /// mid-stream sticks, and collapsed exactly once when the thinking
     /// phase ends.
     private var streamingAutoExpandedThinkingBlockIds: Set<String> = []
+
+    /// Rows already opened for a live browser run. Each opens once, so a
+    /// manual collapse during the run sticks.
+    private var autoExpandedBrowserRunIds: Set<String> = []
+    nonisolated(unsafe) private var browserRunExpansionCancellable: AnyCancellable?
     @Published var input: String = ""
     /// Mirror of what the composer currently shows. The card keeps
     /// keystrokes local and only writes `input` on send, so this is the
@@ -1140,6 +1145,11 @@ final class ChatSession: ObservableObject {
             .sink { [weak self] _ in
                 self?.syncWorkflowDialogs()
             }
+        browserRunExpansionCancellable = BrowserRunPresenceRegistry.shared.$liveHostToolCallIds
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] ids in
+                MainActor.assumeIsolated { self?.expandLiveBrowserRuns(ids) }
+            }
 
         // Mirror live activity into the shared sidebar monitor. `@Published`
         // publishers emit the NEW value on willSet, so the closure computes
@@ -1628,6 +1638,7 @@ final class ChatSession: ObservableObject {
         agentAutoSpeakCancellable = nil
         promptQueueCancellable = nil
         workflowDialogCancellable = nil
+        browserRunExpansionCancellable = nil
         runProgressCancellable = nil
         activityMonitorCancellable = nil
         modelLoadCancellable = nil
@@ -2668,6 +2679,20 @@ final class ChatSession: ObservableObject {
         for blockId in activeIds where !streamingAutoExpandedThinkingBlockIds.contains(blockId) {
             streamingAutoExpandedThinkingBlockIds.insert(blockId)
             expandedBlocksStore.expand(blockId)
+        }
+    }
+
+    /// Opens the chat row of a browser run while it is live, and the
+    /// activity rollup around it, so the user sees the page as it browses.
+    /// The row is a `browser_use` call, or the `run_workflow` call whose
+    /// Browser worker is browsing.
+    private func expandLiveBrowserRuns(_ hostIds: Set<String>) {
+        let blocks = visibleBlocksStore.blocks
+        for id in hostIds where !autoExpandedBrowserRunIds.contains(id) {
+            guard let block = blocks.first(where: { $0.rendersToggleId(id) }) else { continue }
+            autoExpandedBrowserRunIds.insert(id)
+            if case .activityGroup = block.kind { expandedBlocksStore.expand(block.id) }
+            expandedBlocksStore.expand(id)
         }
     }
 
