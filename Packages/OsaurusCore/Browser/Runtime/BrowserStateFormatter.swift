@@ -1,0 +1,224 @@
+//
+//  BrowserStateFormatter.swift
+//  OsaurusCore — Native Browser Use
+//
+//  Renders a `BrowserPageState` into the one page view the Browser Use
+//  child reads, and builds the one-line action outcomes. Production and the
+//  eval fixture world both go through here, so what a model is scored on is
+//  byte-for-byte what it sees in the app.
+//
+
+import Foundation
+
+public enum BrowserStateFormatter {
+    public static let openTag = "[page]"
+    public static let closeTag = "[/page]"
+
+    /// Character budget for one page view, derived from the model's context
+    /// window: about a quarter of it, at ~3.5 characters per token.
+    public static func budget(forContextWindow tokens: Int) -> Int {
+        let chars = Double(max(tokens, 1)) * 0.25 * 3.5
+        return min(24_000, max(4_000, Int(chars)))
+    }
+
+    /// `[9] button "Send"` — how an outcome names its target.
+    public static func reference(_ control: BrowserPageState.Control) -> String {
+        reference(id: control.id, role: control.role, name: control.name)
+    }
+
+    public static func reference(id: Int, role: String, name: String) -> String {
+        name.isEmpty ? "[\(id)] \(role)" : "[\(id)] \(role) \"\(name)\""
+    }
+
+    /// One control as a page-view line.
+    public static func line(for control: BrowserPageState.Control) -> String {
+        var line = (control.isNew ? "*" : "") + reference(control)
+        if let value = control.value {
+            line += " = \"\(value)\""
+        }
+        if !control.states.isEmpty {
+            line += " " + control.states.joined(separator: " ")
+        }
+        if !control.options.isEmpty {
+            line += "  options: " + control.options.joined(separator: " | ")
+            if control.moreOptions > 0 { line += " | ... \(control.moreOptions) more" }
+        }
+        if let href = control.href, !href.isEmpty {
+            line += " -> \(href)"
+        }
+        return line
+    }
+
+    public static func bodyLines(_ state: BrowserPageState) -> [String] {
+        var lines: [String] = []
+        for item in state.items {
+            switch item {
+            case .heading(let text): lines.append("## \(text)")
+            case .text(let text): lines.append(text)
+            case .control(let control): lines.append(line(for: control))
+            case .frame(let src): lines.append("(embedded frame from \(src); its content can't be read)")
+            }
+        }
+        if lines.isEmpty { lines.append("(the page is empty)") }
+        if state.truncated { lines.append("(very long page: only the first part was read)") }
+        return lines
+    }
+
+    public static func header(_ state: BrowserPageState) -> String {
+        let title = state.title.isEmpty ? "(untitled)" : state.title
+        return "\(openTag) \(title) | \(state.url) | screen \(state.screen) of \(max(state.screens, state.screen))"
+    }
+
+    /// The page view. `offset` continues a cut view from a character
+    /// position in the body; `find` keeps only lines containing the text.
+    public static func render(
+        _ state: BrowserPageState, budget: Int, offset: Int = 0, find: String? = nil
+    ) -> String {
+        let lines = bodyLines(state)
+        var out = [header(state)]
+        if let find = find?.trimmingCharacters(in: .whitespacesAndNewlines), !find.isEmpty {
+            out += findLines(lines, needle: find, budget: budget)
+        } else if offset > 0 {
+            out += window(lines, from: offset, budget: budget)
+        } else {
+            out += headAndTail(lines, budget: budget)
+        }
+        out.append(closeTag)
+        return out.joined(separator: "\n")
+    }
+
+    /// Start offset of each line in the body joined by newlines.
+    private static func offsets(_ lines: [String]) -> [Int] {
+        var result: [Int] = []
+        result.reserveCapacity(lines.count)
+        var position = 0
+        for line in lines {
+            result.append(position)
+            position += line.count + 1
+        }
+        return result
+    }
+
+    private static func headAndTail(_ lines: [String], budget: Int) -> [String] {
+        let total = lines.reduce(0) { $0 + $1.count + 1 }
+        guard total > budget else { return lines }
+        let starts = offsets(lines)
+        let headBudget = budget * 4 / 5
+        let tailBudget = budget - headBudget
+        var head: [String] = []
+        var used = 0
+        var headEnd = 0
+        for (index, line) in lines.enumerated() {
+            if used + line.count + 1 > headBudget, !head.isEmpty { break }
+            head.append(clip(line, headBudget))
+            used += line.count + 1
+            headEnd = index + 1
+        }
+        var tail: [String] = []
+        used = 0
+        var tailStart = lines.count
+        for index in stride(from: lines.count - 1, through: headEnd, by: -1) {
+            let line = lines[index]
+            if used + line.count + 1 > tailBudget { break }
+            tail.insert(line, at: 0)
+            used += line.count + 1
+            tailStart = index
+        }
+        let resume = headEnd < starts.count ? starts[headEnd] : total
+        let omitted = (tailStart < starts.count ? starts[tailStart] : total) - resume
+        guard omitted > 0 else { return head + tail }
+        return head
+            + [
+                "... \(omitted) characters not shown. browser_look(offset: \(resume)) continues here; "
+                    + "browser_look(find: \"text\") searches the whole page ..."
+            ] + tail
+    }
+
+    private static func window(_ lines: [String], from offset: Int, budget: Int) -> [String] {
+        let starts = offsets(lines)
+        guard let first = starts.firstIndex(where: { $0 >= offset }) else {
+            return ["(offset \(offset) is past the end of the page)"]
+        }
+        var out: [String] = ["... continuing from offset \(starts[first]) ..."]
+        var used = 0
+        var next = lines.count
+        for index in first ..< lines.count {
+            let line = lines[index]
+            if used + line.count + 1 > budget, used > 0 {
+                next = index
+                break
+            }
+            out.append(clip(line, budget))
+            used += line.count + 1
+        }
+        if next < lines.count {
+            out.append("... more below: browser_look(offset: \(starts[next])) ...")
+        }
+        return out
+    }
+
+    private static func findLines(_ lines: [String], needle: String, budget: Int) -> [String] {
+        let lowered = needle.lowercased()
+        var keep = IndexSet()
+        for (index, line) in lines.enumerated() where line.lowercased().contains(lowered) {
+            keep.insert(index)
+            if index > 0 { keep.insert(index - 1) }
+            if index + 1 < lines.count { keep.insert(index + 1) }
+        }
+        let matches = lines.filter { $0.lowercased().contains(lowered) }.count
+        guard matches > 0 else { return ["find \"\(needle)\": no matches on this page"] }
+        var out = ["find \"\(needle)\": \(matches) match\(matches == 1 ? "" : "es")"]
+        var used = 0
+        var previous: Int?
+        for index in keep {
+            if let previous, index > previous + 1 { out.append("...") }
+            let line = clip(lines[index], budget)
+            if used + line.count + 1 > budget {
+                out.append("... more matches not shown; search for something more specific ...")
+                break
+            }
+            out.append(line)
+            used += line.count + 1
+            previous = index
+        }
+        return out
+    }
+
+    private static func clip(_ line: String, _ budget: Int) -> String {
+        line.count > budget ? String(line.prefix(max(budget - 1, 1))) + "…" : line
+    }
+
+    // MARK: - Outcomes
+
+    /// `[ok] click [9] button "Send" -> page changed`
+    public static func success(action: String, target: String?, result: String) -> String {
+        "[ok] " + ([action, target].compactMap { $0 }.joined(separator: " ")) + " -> " + result
+    }
+
+    /// `click [9] button "Send" failed: disabled. <hint>`
+    public static func failure(action: String, target: String?, reason: String, hint: String? = nil) -> String {
+        var line = [action, target].compactMap { $0 }.joined(separator: " ") + " failed: " + reason
+        if let hint, !hint.isEmpty { line += ". " + hint }
+        return line
+    }
+
+    /// Whether a tool result is a failed action line or refusal.
+    public static func isFailure(_ result: String) -> Bool {
+        let head = result.prefix(200)
+        if head.hasPrefix("[ok]") { return false }
+        return head.contains(" failed: ") || head.hasPrefix("[denied]") || head.hasPrefix("[blocked]")
+            || ToolEnvelope.isError(result)
+    }
+
+    /// Removes the `[page] ... [/page]` block from a tool result, keeping the
+    /// outcome line, so older page views don't crowd the model's history.
+    public static func strippingPageView(_ text: String) -> String {
+        guard let open = text.range(of: openTag + " "),
+            let close = text.range(of: closeTag, range: open.upperBound ..< text.endIndex)
+        else { return text }
+        let headerEnd = text[open.lowerBound...].firstIndex(of: "\n") ?? close.lowerBound
+        let header = text[open.upperBound ..< headerEnd]
+        let note = "(page view of \(header.split(separator: "|").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "the page") omitted; the latest page view is below)"
+        return String(text[..<open.lowerBound]) + note + String(text[close.upperBound...])
+    }
+}

@@ -471,3 +471,10 @@ import Testing
                 == nil)
     }
 }
+
+struct BrowserUserAgentTests {
+    @Test func userAgentTracksTheInstalledSafariVersion() {
+        #expect(BrowserSession.userAgentSuffix(safariVersion: "26.1") == "Version/26.1 Safari/605.1.15")
+        #expect(BrowserSession.userAgentSuffix(safariVersion: nil) == "Version/18.0 Safari/605.1.15")
+    }
+}

@@ -301,6 +301,7 @@ final class BrowserWindowController: NSObject, NSWindowDelegate {
         // Detach (never tear down) a borrowed live-session webview.
         if borrowedWebView != nil {
             webView?.removeFromSuperview()
+            BrowserSessionManager.shared.rehost(agentId: agentId)
         }
         webView = nil
 

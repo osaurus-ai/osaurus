@@ -35,6 +35,7 @@ public final class BrowserSessionManager {
     /// use). Var so tests can shrink it.
     var idleCloseSeconds: TimeInterval = 15 * 60
     private var reaper: Task<Void, Never>?
+    private lazy var hostWindow = BrowserHostWindow()
 
     private init() {}
 
@@ -47,6 +48,7 @@ public final class BrowserSessionManager {
         let profileId = BrowserSessionCatalog.profileId(for: agentId)
         let session = BrowserSession(profileId: profileId)
         pool[agentId] = session
+        if let webView = session.liveWebView { hostWindow.adopt(webView) }
         BrowserSessionCatalog.update(agentId: agentId) { record in
             record.isActive = true
             record.lastActivity = Date()
@@ -102,6 +104,17 @@ public final class BrowserSessionManager {
             guard now.timeIntervalSince(last) >= idleCloseSeconds else { continue }
             closeSession(for: agentId)
         }
+    }
+
+    /// Puts a live session's view back in the hidden host window after a
+    /// visible window that borrowed it closes.
+    func rehost(agentId: UUID) {
+        guard let webView = pool[agentId]?.liveWebView else { return }
+        hostWindow.adopt(webView)
+    }
+
+    private func unhost(_ session: BrowserSession) {
+        if let webView = session.liveWebView { hostWindow.release(webView) }
     }
 
     /// The agent's live session if one exists in this run, else nil.
@@ -200,6 +213,7 @@ public final class BrowserSessionManager {
     public func closeSession(for agentId: UUID) {
         lastUsed.removeValue(forKey: agentId)
         guard let session = pool.removeValue(forKey: agentId) else { return }
+        unhost(session)
         session.tearDown()
         BrowserWindowController.closeSessionWindow(for: agentId)
         BrowserSessionCatalog.update(agentId: agentId) { $0.isActive = false }
@@ -209,6 +223,7 @@ public final class BrowserSessionManager {
     /// catalog records survive for the next run.
     public func shutdownAll() {
         for (agentId, session) in pool {
+            unhost(session)
             session.tearDown()
             BrowserWindowController.closeSessionWindow(for: agentId)
             BrowserSessionCatalog.update(agentId: agentId) { $0.isActive = false }
@@ -238,6 +253,7 @@ public final class BrowserSessionManager {
         } else {
             store = nil
         }
+        if let removed { unhost(removed) }
         removed?.tearDown()
 
         if let store {

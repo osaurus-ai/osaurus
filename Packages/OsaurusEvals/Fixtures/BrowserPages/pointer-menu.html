@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Account menu</title>
+<style>#menu { display: none; border: 1px solid #ccc; padding: 4px; } #menu.open { display: block; } [role=menuitem] { padding: 6px; cursor: pointer; }</style>
+</head><body>
+<h1>Dashboard</h1>
+<button id="toggle" aria-haspopup="menu" aria-expanded="false">Account</button>
+<div id="menu" role="menu">
+  <div role="menuitem" id="settings">Settings</div>
+  <div role="menuitem" id="billing">Billing</div>
+</div>
+<p id="result">Nothing chosen</p>
+<script>
+  // Opens on pointerdown, like many menu libraries; a bare el.click() never opens it.
+  const toggle = document.getElementById('toggle');
+  const menu = document.getElementById('menu');
+  toggle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const open = !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+  });
+  for (const item of menu.querySelectorAll('[role=menuitem]')) {
+    item.addEventListener('click', () => {
+      document.getElementById('result').textContent = 'Opened ' + item.textContent;
+      menu.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    });
+  }
+</script>
+</body></html>

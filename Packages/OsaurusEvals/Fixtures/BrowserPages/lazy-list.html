@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Feed</title>
+<style>.item { height: 80px; border-bottom: 1px solid #eee; } #sentinel { height: 10px; }</style>
+</head><body>
+<h1>Feed</h1>
+<div id="list"></div>
+<div id="sentinel"></div>
+<script>
+  const list = document.getElementById('list');
+  let next = 1;
+  let loading = false;
+  function add(items) { for (const t of items) { const d = document.createElement('div'); d.className = 'item'; d.textContent = t; list.appendChild(d); } }
+  add(Array.from({ length: 20 }, () => 'Item ' + next++));
+  new IntersectionObserver(async (entries) => {
+    if (!entries.some((e) => e.isIntersecting) || loading || next > 60) return;
+    loading = true;
+    const r = await fetch('/api/items?delay=300&count=20&label=Item&start=' + next);
+    add(await r.json());
+    next += 20;
+    loading = false;
+  }).observe(document.getElementById('sentinel'));
+</script>
+</body></html>
