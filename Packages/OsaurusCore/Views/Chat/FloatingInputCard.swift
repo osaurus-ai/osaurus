@@ -3249,10 +3249,10 @@ extension FloatingInputCard {
     private var harnessChipHelp: String? {
         guard isHarnessAgent else { return nil }
         guard let runtime = harnessRuntime else {
-            return L("This agent's runtime was deleted. Pick another runtime or a model.")
+            return LCached("This agent's runtime was deleted. Pick another runtime or a model.")
         }
         return String(
-            format: L("This agent runs on %@, which uses its own tools. Click to switch runtimes or models."),
+            format: LCached("This agent runs on %@, which uses its own tools. Click to switch runtimes or models."),
             runtime.displayName
         )
     }
@@ -3353,27 +3353,33 @@ extension FloatingInputCard {
 
     /// Keep the pill visually simple while retaining the removed badges'
     /// thinking and input-capability information for hover and VoiceOver.
+    /// Evaluated on every chip render (per keystroke via
+    /// `ChipObservationScope`), so the fixed keys go through the memoized
+    /// `LCached` (production hang APPLE-MACOS-2Z9).
     private var modelSelectorDetails: String {
         guard !isHarnessAgent else { return "" }
         var details: [String] = []
         if let thinkingOn = inlineThinkingEnabled {
             if inlineThinkingUsesNativeDefault {
-                details.append([L("thinking.mode.label"), L("Default")].joined(separator: ": "))
+                details.append([LCached("thinking.mode.label"), LCached("Default")].joined(separator: ": "))
             } else {
-                details.append(thinkingOn ? L("Thinking on") : L("Thinking off"))
+                details.append(thinkingOn ? LCached("Thinking on") : LCached("Thinking off"))
             }
         }
         if selectedPickerItem?.isVLM == true {
-            details.append(L("Vision"))
+            details.append(LCached("Vision"))
         }
         if mediaCapabilities.supportsAudio {
-            details.append(L("Audio Input"))
+            details.append(LCached("Audio Input"))
         }
         return details.joined(separator: "\n")
     }
 
     private var interactiveModelSelectorChip: some View {
-        SelectorChip(isActive: showModelPicker, quiet: true) {
+        // Read once per render: it feeds both the VoiceOver value and the
+        // hover help below.
+        let details = modelSelectorDetails
+        return SelectorChip(isActive: showModelPicker, quiet: true) {
             if showModelPicker { dismissModelPicker() }
             else { openModelPicker() }
         } content: {
@@ -3386,13 +3392,13 @@ extension FloatingInputCard {
         .task(id: "\(selectedModel ?? "")|\(hasEffectiveReasoningOverride)") {
             await refreshReasoningSelectionCapability()
         }
-        .accessibilityValue(Text(verbatim: modelSelectorDetails))
+        .accessibilityValue(Text(verbatim: details))
         // Chip-wide hover target: the 6px dot alone is too small to hover.
         .modifier(
             ModelWarmupHelp(
                 isLocalModelRun: isSelectedModelLocal && !isRemoteAgentRun,
                 selectedModel: selectedModel,
-                modelDetails: modelSelectorDetails,
+                modelDetails: details,
                 harnessHelp: harnessChipHelp,
                 warmupController: warmupController
             )
