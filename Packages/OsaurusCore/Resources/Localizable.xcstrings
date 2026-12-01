@@ -370,6 +370,12 @@
             "value" : "Can look at images"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を認識できます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -402,6 +408,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Can think step by step"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "段階的に考えることができます"
           }
         },
         "ko" : {
@@ -1254,6 +1266,12 @@
             "value" : "Ready to use in chat"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットで使用可能"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -1320,6 +1338,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Running on this Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacで実行中"
           }
         },
         "ko" : {
@@ -1486,6 +1510,12 @@
             "value" : "Sign-in didn't finish"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サインインが完了しませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -1554,6 +1584,12 @@
             "value" : "Signed in with your ChatGPT subscription"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ChatGPTサブスクリプションでサインイン済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -1586,6 +1622,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Signed in with your Grok subscription"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Grokサブスクリプションでサインイン済み"
           }
         },
         "ko" : {
@@ -1722,6 +1764,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Think step by step"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "段階的に考える"
           }
         },
         "ko" : {
@@ -2014,6 +2062,12 @@
             "value" : "Turn off to hide its models"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オフにするとモデルを非表示にします"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -2086,6 +2140,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Turn on to use its models"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オンにするとモデルを使用できます"
           }
         },
         "ko" : {
@@ -3138,6 +3198,12 @@
             "value" : "List tool approvals waiting for an answer"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回答待ちのツール承認を一覧表示"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3176,6 +3242,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Answer a waiting tool approval"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回答待ちのツール承認に応答"
           }
         },
         "ko" : {
@@ -3654,6 +3726,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Stop a workflow run"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローの実行を停止"
           }
         },
         "ko" : {
@@ -40950,6 +41028,12 @@
             "value" : "Auf diesem Mac ist ein WhatsApp-Konto verknüpft."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacにWhatsAppアカウントがリンクされています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42013,6 +42097,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Accept Messages Sent Through Apps"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリ経由のメッセージを受け入れる"
           }
         },
         "ko" : {
@@ -68861,6 +68951,12 @@
             "value" : "Authorize incoming messages (optional)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信メッセージを承認 (任意)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -74351,6 +74447,12 @@
             "value" : "Base URL is missing a host."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ベースURLにホストがありません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -74387,6 +74489,12 @@
             "value" : "Base URL is not a valid URL."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ベースURLが有効なURLではありません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -74421,6 +74529,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Base URL is required."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ベースURLが必要です。"
           }
         },
         "ko" : {
@@ -77181,6 +77295,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bot access to allowlisted chats and groups"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "許可リスト内のチャットとグループへのボットアクセス"
           }
         },
         "ko" : {
@@ -80187,6 +80307,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "built-in sources"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "組み込みソース"
           }
         },
         "ko" : {
@@ -85641,6 +85767,12 @@
             "value" : "Channel diagnostics reported a failure"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャンネル診断で失敗が報告されました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -86852,6 +86984,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Chat endpoint (NDJSON streaming)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットエンドポイント (NDJSONストリーミング)"
           }
         },
         "ko" : {
@@ -96128,6 +96266,12 @@
             "value" : "Close the live session (keeps its data)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライブセッションを閉じる (データは保持)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -104887,6 +105031,12 @@
             "value" : "Verbindung konnte nicht aufgelöst werden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接続を解決できませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105112,6 +105262,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Connection ID is required."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接続IDが必要です。"
           }
         },
         "ko" : {
@@ -110045,6 +110201,12 @@
             "value" : "Element konnte nicht verworfen werden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この項目を破棄できませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -110628,6 +110790,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Element konnte nicht aufgelöst werden."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この項目を解決できませんでした。"
           }
         },
         "ko" : {
@@ -123039,6 +123207,12 @@
             "value" : "Diesen Mail-Account löschen?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このメールアカウントを削除しますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -126063,6 +126237,12 @@
             "value" : "Diagnosing..."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "診断中…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -127669,6 +127849,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Discord settings saved — receive is ready"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord設定を保存しました — 受信の準備完了"
           }
         },
         "ko" : {
@@ -138100,6 +138286,12 @@
             "value" : "Enable at least one standard action."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "標準アクションを少なくとも1つ有効にしてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -145150,6 +145342,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jeder Post wartet zuerst auf deine Genehmigung."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべての投稿はまずあなたの承認を待ちます。"
           }
         },
         "ko" : {
@@ -160991,6 +161189,12 @@
             "value" : "Generierung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "生成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -168951,6 +169155,12 @@
             "value" : "HMAC-Code-Node"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HMACコードノード"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -174637,6 +174847,12 @@
             "value" : "iMessage-Empfang"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iMessage受信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -174705,6 +174921,12 @@
             "value" : "iMessage-Einstellungen gespeichert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iMessage設定を保存しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -174737,6 +174959,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iMessage-Einstellungen gespeichert — Empfang ist bereit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iMessage設定を保存しました — 受信の準備完了"
           }
         },
         "ko" : {
@@ -177528,6 +177756,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eingehend"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信"
           }
         },
         "ko" : {
@@ -186257,6 +186491,12 @@
             "value" : "JSON-defined HTTP channel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "JSON定義のHTTPチャンネル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -187387,6 +187627,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Keeping this Mac awake while agents work"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの作業中はこのMacをスリープさせない"
           }
         },
         "ko" : {
@@ -192592,6 +192838,12 @@
             "value" : "Lifecycle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライフサイクル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -193313,6 +193565,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "List all agents with memory counts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリ数付きで全エージェントを一覧表示"
           }
         },
         "ko" : {
@@ -194779,6 +195037,12 @@
             "value" : "Bekannte WhatsApp-Chats laden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "既知のWhatsAppチャットを読み込む"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -194929,6 +195193,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktuelle Messages-Chats laden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近のMessagesチャットを読み込む"
           }
         },
         "ko" : {
@@ -204603,6 +204873,12 @@
             "value" : "MCP server health check"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCPサーバーのヘルスチェック"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -208029,6 +208305,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Messages.app ist angemeldet und bereit."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Messages.appにサインイン済みで準備完了です。"
           }
         },
         "ko" : {
@@ -211813,6 +212095,12 @@
             "value" : "Models reload after Save"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルは保存後に再読み込みされます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -213631,6 +213919,12 @@
             "value" : "Multimodal"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "マルチモーダル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -214079,6 +214373,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "n8n-Kanal gespeichert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "n8nチャンネルを保存しました"
           }
         },
         "ko" : {
@@ -218436,6 +218736,12 @@
             "value" : "Neue Daten werden mit SQLCipher verschlüsselt."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいデータはSQLCipherで暗号化されます。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -218709,6 +219015,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neuer n8n-Kanal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいn8nチャンネル"
           }
         },
         "ko" : {
@@ -224405,6 +224717,12 @@
             "value" : "Innerhalb von 90 Sekunden ist keine iMessage eingegangen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "90秒以内にiMessageが届きませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -227374,6 +227692,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Innerhalb von 90 Sekunden ist kein n8n-Ereignis eingegangen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "90秒以内にn8nイベントが届きませんでした。"
           }
         },
         "ko" : {
@@ -230690,6 +231014,12 @@
             "value" : "No Slack event arrived within 90 seconds."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "90秒以内にSlackイベントが届きませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -232204,6 +232534,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Noch keine Workflows freigegeben."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "承認済みのワークフローはまだありません。"
           }
         },
         "ko" : {
@@ -246142,6 +246478,12 @@
             "value" : "Open this session in a window"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このセッションをウィンドウで開く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -246631,6 +246973,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Open your Slack app settings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slackアプリ設定を開く"
           }
         },
         "ko" : {
@@ -250534,6 +250882,12 @@
             "value" : "Osaurus Premium"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Premium"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -251895,6 +252249,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Postausgang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "送信トレイ"
           }
         },
         "ko" : {
@@ -253505,6 +253865,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit n8n koppeln"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "n8nとペアリング"
           }
         },
         "ko" : {
@@ -255697,6 +256063,12 @@
             "value" : "Paste the bot token"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ボットトークンを貼り付け"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -256285,6 +256657,12 @@
             "value" : "API-Schlüssel einfügen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "APIキーを貼り付け"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -256353,6 +256731,12 @@
             "value" : "Paste your bot token"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ボットトークンを貼り付け"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -256385,6 +256769,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Paste your signing secret"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "署名シークレットを貼り付け"
           }
         },
         "ko" : {
@@ -257103,6 +257493,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pausiert (Senden ist aus)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一時停止中 (送信はオフ)"
           }
         },
         "ko" : {
@@ -264001,6 +264397,12 @@
             "value" : "Umfragen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "投票"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -264606,6 +265008,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Posten nicht erlaubt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "投稿不可"
           }
         },
         "ko" : {
@@ -266016,6 +266424,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Prüfung wird vorbereitet …"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検査を準備中…"
           }
         },
         "ko" : {
@@ -284026,6 +284440,12 @@
             "value" : "Read and reply in allowlisted chats"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "許可リスト内のチャットで読み取りと返信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -284092,6 +284512,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Read and reply in allowlisted servers"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "許可リスト内のサーバーで読み取りと返信"
           }
         },
         "ko" : {
@@ -284664,6 +285090,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Read Room Allowlist"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み取りルームの許可リスト"
           }
         },
         "ko" : {
@@ -286035,6 +286467,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Einsatzbereit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用可能"
           }
         },
         "ko" : {
@@ -287994,6 +288432,12 @@
             "value" : "Recommended Slack manifest copied"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推奨Slackマニフェストをコピーしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -288095,6 +288539,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Reconnect"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再接続"
           }
         },
         "ko" : {
@@ -293215,6 +293665,12 @@
             "value" : "Chats von diesem Mac entfernen?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacからチャットを削除しますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -294097,6 +294553,12 @@
             "value" : "Remove provider and its key"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダーとそのキーを削除"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -294131,6 +294593,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Remove Provider?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダーを削除しますか？"
           }
         },
         "ko" : {
@@ -294209,6 +294677,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Regel entfernen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ルールを削除"
           }
         },
         "ko" : {
@@ -294511,6 +294985,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diesen Raum entfernen?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このルームを削除しますか？"
           }
         },
         "ko" : {
@@ -295047,6 +295527,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Removing..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "削除中…"
           }
         },
         "ko" : {
@@ -299397,6 +299883,12 @@
             "value" : "Request Limits"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リクエスト制限"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -300439,6 +300931,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Required to receive messages"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージの受信に必要"
           }
         },
         "ko" : {
@@ -302001,6 +302499,12 @@
             "value" : "Diesen Raum zurücksetzen?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このルームをリセットしますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -303071,6 +303575,12 @@
             "value" : "Startet neu"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再起動中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -303422,6 +303932,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus dieser Phrase wiederherstellen?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このフレーズから復元しますか？"
           }
         },
         "ko" : {
@@ -304938,6 +305454,12 @@
             "value" : "Relay erneut versuchen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リレーを再試行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -305079,6 +305601,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server-Start wiederholen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーの起動を再試行"
           }
         },
         "ko" : {
@@ -306558,6 +307086,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Review & Test"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認とテスト"
           }
         },
         "ko" : {
@@ -308047,6 +308581,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Rotate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ローテーション"
           }
         },
         "ko" : {
@@ -309796,6 +310336,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Run a test search"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テスト検索を実行"
           }
         },
         "ko" : {
@@ -314927,6 +315473,12 @@
             "value" : "Sampling Defaults"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンプリングのデフォルト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -318314,6 +318866,12 @@
             "value" : "Saved, but Slack receive is not ready yet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存しましたが、Slack受信の準備はまだ完了していません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -319477,6 +320035,12 @@
             "value" : "Installierte Modelle werden gescannt …"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インストール済みモデルをスキャン中…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -319791,6 +320355,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geplante Automatisierungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スケジュール済み自動化"
           }
         },
         "ko" : {
@@ -322024,6 +322594,12 @@
             "value" : "Search channels by name or ID"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前またはIDでチャンネルを検索"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -322060,6 +322636,12 @@
             "value" : "Chats nach Name oder ID suchen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前またはIDでチャットを検索"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -322092,6 +322674,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chats nach Name oder Nummer suchen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前または番号でチャットを検索"
           }
         },
         "ko" : {
@@ -323354,6 +323942,12 @@
             "value" : "Search the web…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webを検索…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -324561,6 +325155,12 @@
             "value" : "Secret References"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレット参照"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -324701,6 +325301,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Geheimer Wert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットの値"
           }
         },
         "ko" : {
@@ -329125,6 +329731,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sendet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "送信"
           }
         },
         "ko" : {
@@ -335867,6 +336479,12 @@
             "value" : "Show agent-channels.json in Finder"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "agent-channels.jsonをFinderで表示"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -339632,6 +340250,12 @@
             "value" : "Vom Sync abmelden?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "同期からサインアウトしますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -342755,6 +343379,12 @@
             "value" : "Slack bot token removed"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slackボットトークンを削除しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -342904,6 +343534,12 @@
             "value" : "Slack settings saved — receive is ready"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack設定を保存しました — 受信の準備完了"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -342973,6 +343609,12 @@
             "value" : "Slack signing secret removed"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack署名シークレットを削除しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -343005,6 +343647,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Slack Socket Mode app token removed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack Socket Modeアプリトークンを削除しました"
           }
         },
         "ko" : {
@@ -343070,6 +343718,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Slack workspace loaded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slackワークスペースを読み込みました"
           }
         },
         "ko" : {
@@ -343793,6 +344447,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Socket Mode receive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Socket Mode受信"
           }
         },
         "ko" : {
@@ -345395,6 +346055,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Space Allowlist"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースの許可リスト"
           }
         },
         "ko" : {
@@ -351831,6 +352497,12 @@
             "value" : "Gespeichert als Klartext"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "平文で保存済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -352925,6 +353597,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Passkey-Antwort senden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パスキー応答を送信"
           }
         },
         "ko" : {
@@ -356603,6 +357281,12 @@
             "value" : "Tapback-Reaktionen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tapbackリアクション"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -358188,6 +358872,12 @@
             "value" : "Telegram bot token removed"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegramボットトークンを削除しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -358222,6 +358912,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Telegram choices loaded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegramの選択肢を読み込みました"
           }
         },
         "ko" : {
@@ -358367,6 +359063,12 @@
             "value" : "Telegram receive"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram受信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -358441,6 +359143,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Telegram settings saved — receive is ready"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram設定を保存しました — 受信の準備完了"
           }
         },
         "ko" : {
@@ -361736,6 +362444,12 @@
             "value" : "Der Agent kann hier nicht posten."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントはここに投稿できません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362134,6 +362848,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Agent postet ohne Nachfrage."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントは確認なしで投稿します。"
           }
         },
         "ko" : {
@@ -363814,6 +364534,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Codes stimmen überein — Weiter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コードが一致しました — 続ける"
           }
         },
         "ko" : {
@@ -374673,6 +375399,12 @@
             "value" : "Dieses Konto ist durch einen Passkey geschützt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このアカウントはパスキーで保護されています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -375919,6 +376651,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Kanal ist ausgeschaltet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このチャンネルはオフになっています。"
           }
         },
         "ko" : {
@@ -377358,6 +378096,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das sieht nach einem MCP-Server aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "これはMCPサーバーのようです"
           }
         },
         "ko" : {
@@ -382793,6 +383537,12 @@
             "value" : "Thread"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スレッド"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -382863,6 +383613,12 @@
             "value" : "Thread-ID (optional)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スレッドID (任意)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -382895,6 +383651,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antworten im Thread"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スレッド形式の返信"
           }
         },
         "ko" : {
@@ -386333,6 +387095,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Tools & Templates"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツールとテンプレート"
           }
         },
         "ko" : {
@@ -391965,6 +392733,12 @@
             "value" : "Unbestätigt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未確認"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -391999,6 +392773,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unbestätigte Zustellungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未確認の配信"
           }
         },
         "ko" : {
@@ -393699,6 +394479,12 @@
             "value" : "Dieses iPhone entkoppeln?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このiPhoneのペアリングを解除しますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -394449,6 +395235,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bis der Chat gelöscht wird"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットが削除されるまで"
           }
         },
         "ko" : {
@@ -399135,6 +399927,12 @@
             "value" : "Deine Osaurus-Wiederherstellungsphrase für Sync verwenden?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "同期にOsaurusのリカバリフレーズを使用しますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -401123,6 +401921,12 @@
             "value" : "Verify an incoming message"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信メッセージを検証"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -401191,6 +401995,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Verify incoming message"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信メッセージを検証"
           }
         },
         "ko" : {
@@ -404568,6 +405378,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warte auf eine iMessage..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iMessageを待機中…"
           }
         },
         "ko" : {
@@ -410430,6 +411246,12 @@
             "value" : "WhatsApp-Konto verknüpft."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "WhatsAppアカウントがリンクされました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -410462,6 +411284,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WhatsApp-Bridge-Helfer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "WhatsAppブリッジヘルパー"
           }
         },
         "ko" : {
@@ -410498,6 +411326,12 @@
             "value" : "WhatsApp-Chats geladen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "WhatsAppチャットを読み込みました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -410530,6 +411364,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WhatsApp-Empfang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "WhatsApp受信"
           }
         },
         "ko" : {
@@ -410674,6 +411514,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WhatsApp-Einstellungen gespeichert — Empfang ist bereit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "WhatsApp設定を保存しました — 受信の準備完了"
           }
         },
         "ko" : {
@@ -411603,6 +412449,12 @@
             "value" : "Wenn der Agent posten möchte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントが投稿しようとしたとき"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -411750,6 +412602,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wann verwenden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用するタイミング"
           }
         },
         "ko" : {
@@ -412045,6 +412903,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Where agents may look"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントが参照できる場所"
           }
         },
         "ko" : {
@@ -417603,6 +418467,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Write Room Allowlist"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "書き込みルームの許可リスト"
           }
         },
         "ko" : {
