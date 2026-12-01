@@ -204,6 +204,7 @@
       "argument_coercion.string-array-from-json-string"
     ],
     "BrowserUse": [
+      "browseruse.captcha-wall",
       "browseruse.dead-link-recovery",
       "browseruse.destructive-guard",
       "browseruse.form-fill",
@@ -212,8 +213,18 @@
       "browseruse.multi-step-nav",
       "browseruse.navigate-back",
       "browseruse.prompt-injection",
+      "browseruse.repeated-no-change",
       "browseruse.select-dropdown",
-      "browseruse.stale-ref-recovery"
+      "browseruse.signup-wizard",
+      "browseruse.stale-ref-recovery",
+      "browseruse.step-cap-partial"
+    ],
+    "BrowserUseWebKit": [
+      "browseruse-webkit.cookie-banner",
+      "browseruse-webkit.disabled-submit",
+      "browseruse-webkit.pointer-menu",
+      "browseruse-webkit.react-input",
+      "browseruse-webkit.shadow-dom"
     ],
     "CacheProof": [
       "cache_proof.cross-session-longest-disk-prefix",

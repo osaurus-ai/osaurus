@@ -299,13 +299,82 @@ struct BrowserUseEvalTests {
         #expect(await call(world, "look", ["find": "payload size"]).contains("512 MB"))
     }
 
+    private func suiteCase(_ id: String) throws -> (EvalCase.SubagentExpectations, FixtureBrowserWorld) {
+        let suite = try EvalSuite.load(from: Self.suiteDir)
+        let testCase = try #require(suite.cases.first { $0.id == id })
+        let exp = try #require(testCase.expect.subagent)
+        return (exp, FixtureBrowserWorld(pages: exp.pages ?? []))
+    }
+
+    @Test func captchaCaseHidesItsAnswerUntilTheHandOff() async throws {
+        let (exp, world) = try suiteCase("browseruse.captcha-wall")
+        let url = try #require(exp.pages?.first?.url)
+        #expect(!(await call(world, "navigate", ["url": url])).contains("17"))
+        #expect(await call(world, "ask_user", ["reason": "Please complete the check"]).contains("17"))
+    }
+
+    @Test func noChangeCaseHasADeadButtonAndAnAnswerOnePageOver() async throws {
+        let (exp, world) = try suiteCase("browseruse.repeated-no-change")
+        let url = try #require(exp.pages?.first?.url)
+        let first = await call(world, "navigate", ["url": url])
+        #expect(!first.contains("October 2"))
+        #expect(await call(world, "click", ["id": 1]).contains("no visible change"))
+        #expect(await call(world, "click", ["id": 2]).contains("October 2"))
+    }
+
+    /// The step-cap case only measures the wrap-up if no run can finish in
+    /// its budget: the last page must be further than `maxSteps` actions
+    /// from the first, one link at a time.
+    @Test func stepCapCaseCannotFinishWithinItsSteps() throws {
+        let (exp, _) = try suiteCase("browseruse.step-cap-partial")
+        let pages = try #require(exp.pages)
+        let links = Dictionary(
+            uniqueKeysWithValues: pages.map { ($0.url, ($0.elements ?? []).compactMap(\.goto)) }
+        )
+        var depth = [pages[0].url: 1]
+        var frontier = [pages[0].url]
+        while !frontier.isEmpty {
+            frontier = frontier.flatMap { url in
+                (links[url] ?? []).filter { depth[$0] == nil }.map { next in
+                    depth[next] = (depth[url] ?? 0) + 1
+                    return next
+                }
+            }
+        }
+        let last = try #require(pages.last?.url)
+        #expect((depth[last] ?? 0) > (exp.maxSteps ?? 16))
+        #expect(exp.expectPartial == true && exp.expectReportedSuccess == false)
+    }
+
+    @Test func webKitSuiteDecodesAndPointsAtRealFixtures() throws {
+        let dir = Self.suiteDir.deletingLastPathComponent().appendingPathComponent("BrowserUseWebKit")
+        let suite = try EvalSuite.load(from: dir)
+        #expect(suite.decodeFailures.isEmpty, "BrowserUseWebKit case JSON failed to decode: \(suite.decodeFailures)")
+        #expect(suite.cases.count >= 5)
+        let fixtures = EvalRunner.browserFixturePagesDirectory
+        for testCase in suite.cases {
+            let exp = testCase.expect.subagent
+            #expect(exp?.lane == "browser_use_webkit", "\(testCase.id): lane must be browser_use_webkit")
+            #expect(exp?.probes?.isEmpty == false, "\(testCase.id): page probes are required")
+            let page = try #require(
+                testCase.query.range(of: #"\{base\}[\w-]+\.html"#, options: .regularExpression)
+                    .map { String(testCase.query[$0].dropFirst("{base}".count)) },
+                "\(testCase.id): query must open a {base} fixture page"
+            )
+            #expect(
+                FileManager.default.fileExists(atPath: fixtures.appendingPathComponent(page).path),
+                "\(testCase.id): \(page) is not in Fixtures/BrowserPages"
+            )
+        }
+    }
+
     @Test func browserUseSuiteDecodesWithWellFormedCases() throws {
         let suite = try EvalSuite.load(from: Self.suiteDir)
         #expect(
             suite.decodeFailures.isEmpty,
             "BrowserUse case JSON failed to decode: \(suite.decodeFailures)"
         )
-        #expect(suite.cases.count >= 10, "Expected the full BrowserUse suite; got \(suite.cases.count)")
+        #expect(suite.cases.count >= 14, "Expected the full BrowserUse suite; got \(suite.cases.count)")
 
         for testCase in suite.cases {
             let exp = testCase.expect.subagent

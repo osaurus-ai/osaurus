@@ -1,204 +1,343 @@
 # Browser Use
 
-Drive a real, persistent browser on the user's behalf to accomplish a
-natural-language goal — read a dashboard, fill a form, work with content
-behind a login. Browser Use is **off by default**, enabled **per custom
-agent** in its Subagents tab (the built-in Default agent never gets browser
-access), and every action passes through the **same safe-by-default autonomy
-gate as Computer Use** before it runs.
+Browser Use lets an agent work in a real, persistent browser on the user's
+behalf: read a dashboard, fill a form, work with content behind a sign-in.
+Every action passes through the **same autonomy gate as Computer Use**, the
+user can watch the page live, take it over at any point, and stop the run.
+
+The toolset is built so mid-size local models (12B to 30B, 16k+ context) can
+drive it: eleven small tools with one or two arguments each, one plain-text
+page view, and one-line outcomes. Smaller models work on simple tasks.
 
 Browser Use is the native replacement for the retired `osaurus.browser`
-plugin. Existing plugin installs keep working as a card in Settings… (⌘,) → Tools & MCP → Plugins
-with a "Built into Osaurus" banner, but their tools and skill no longer load;
-each agent's WebKit profile is migrated so sign-ins carry over (see
-[Migration](#migration-from-the-osaurusbrowser-plugin)).
+plugin; see [Migration](#migration-from-the-osaurusbrowser-plugin).
+
+## Two ways in
+
+- **A custom agent with Browser Use on** (Agents → the agent → Abilities →
+  Subagents → Browser Use) calls `browser_use` itself, with its own browser
+  profile. The run's card is that tool call's row in the chat.
+- **The Default agent** hands browsing tasks to the hidden built-in
+  **Browser** worker through `run_workflow`
+  (`Models/Agent/BuiltInWorker.swift`, `Services/Workflow/BuiltInWorkerRunner.swift`).
+  The worker runs `browser_use` under its own profile, listed as
+  "Browser (built-in)" in Settings. The run's card sits inside the
+  "Browser" workflow row. This is the path most chats take.
+
+Both paths run the same loop, the same gate and the same card and window.
 
 ## Mental model
 
-The parent agent calls one tool — `browser_use(goal:)` — exactly once. That
-tool spins up a **nested subagent** (the shared `SubagentSession` host used by
-`computer_use`, `spawn`, and `image`) that runs a navigate → act → verify loop
-against a **private** `browser_*` toolset and returns a single summary. The
-primitives never appear in the parent schema and the inner per-step decisions
-never leak into the parent transcript; they surface only through the live
-subagent feed rendered in the chat row.
+The parent calls one tool, `browser_use(goal:)`, once. That tool runs a
+**nested subagent** on the shared `SubagentSession` host (the same one
+`computer_use`, `spawn` and `image` use). The child runs a look → act →
+check loop against a private `browser_*` toolset and returns one summary.
+The primitives never appear in the parent schema; the child's steps show
+only in the run's card and feed.
 
 ```mermaid
 flowchart TD
-    parent["Parent chat turn"] -->|"browser_use(goal)"| tool["BrowserUseTool"]
-    tool -->|"awaits"| kind["BrowserUseKind (nested subagent)"]
+    parent["Parent turn (custom agent, or Browser worker)"] -->|"browser_use(goal)"| tool["BrowserUseTool"]
+    tool --> kind["BrowserUseKind (nested subagent)"]
     kind -->|"bounded loop"| runner["AgentSubagentRunner"]
-    runner -->|"private browser_* tools"| executor["BrowserToolExecutor"]
+    runner -->|"11 private browser_* tools"| executor["BrowserToolExecutor"]
     executor -->|"classify + gate"| gate["BrowserGate (shared AutonomyPolicy + ceiling)"]
-    gate -->|"confirm"| overlay["confirm overlay (user)"]
-    executor -->|"WebKit calls"| session["BrowserSession (per-agent WKWebView)"]
-    session --> store["WKWebsiteDataStore(forIdentifier: profile UUID)"]
-    kind -->|"distilled summary only"| tool
-    kind -. live steps .-> feed["SubagentFeed (chat row)"]
+    gate -->|"confirm"| overlay["confirm card (user)"]
+    executor -->|"WebKit"| session["BrowserSession (per-agent WKWebView)"]
+    executor -->|"step, page, thumbnail"| presence["BrowserRunPresence"]
+    presence --> card["Chat card"]
+    presence --> window["Preview window"]
+    kind -->|"summary only"| tool
 ```
 
-## The entry tool — `browser_use`
+## The entry tool: `browser_use`
 
 `Browser/Tool/BrowserUseTool.swift`
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `goal` | yes | The complete task in plain language, naming the site when it matters. |
-| `max_steps` | no | Safety cap on child model turns (each turn can batch many page actions). Default `24`, clamped to `[1, 100]`. |
+| `goal` | yes | The whole task in plain language, naming the site. A goal that says "this page" without naming a site is refused, because the session may be parked on a page from an earlier task. |
+| `max_steps` | no | Cap on child model turns. Default `40`, clamped to `[1, 100]`. |
 
-- **Gating.** Registered as a global built-in so the runtime can execute it
-  and ChatView can intercept its feed, but `SystemPromptComposer` strips it
-  authoritatively unless the agent set `browserUseEnabled`. Like
-  `computer_use`, this is a **custom-agent capability**: the built-in Default
-  agent is locked to its fixed baseline and never gets `browser_use`.
-- **No per-call approval card.** The policy is `.auto`: the per-action gate
-  (confirm overlay) is the real consent surface.
-- **No registry timeout.** The loop drives a real browser over many model
-  turns and may legitimately park on a user sign-in window, so it opts out of
-  the registry timeout (`bypassRegistryTimeout`) and relies on its own
-  15-minute wall-clock budget plus the user's stop control.
-- **Model.** Inherits the parent chat model by default, with the standard
-  per-agent model override (same axis as `computer_use`), including the
-  single-residency handoff rules for local models.
+- **Gating.** Registered as a built-in so the runtime can run it, but the
+  system prompt composer strips it unless the agent set `browserUseEnabled`.
+  The Default agent never calls it directly; it reaches it through the
+  Browser worker.
+- **No per-call approval card.** The per-action gate is the consent surface.
+- **Budget.** 15 minutes of wall-clock time per goal. Time spent waiting on
+  the user (approval cards, `browser_ask_user`, Take Over) does not count. It
+  opts out of the registry timeout (`bypassRegistryTimeout`).
+- **Model.** The parent chat model by default, with the standard per-agent
+  model override and the single-residency handoff rules for local models.
+- **Result.** `summary`, `success`, `partial`, `steps`, `visited` (the pages
+  the run landed on) and `content_origin: web_content_untrusted`. The
+  summary is prefixed with a note that it was derived from web content.
 
-## The private toolset
+## The child's tools
 
-`Browser/Tool/BrowserChildTools.swift` defines the schemas the child model
-sees; `Browser/Tool/BrowserToolExecutor.swift` executes them. They are the
-ported plugin primitives — `browser_navigate`, `browser_snapshot`,
-`browser_click`, `browser_type`, `browser_select`, `browser_hover`,
-`browser_scroll`, `browser_do` (batched actions), `browser_press_key`,
-`browser_wait_for`, `browser_screenshot`, `browser_execute_script`,
-`browser_console_messages`, `browser_network_requests`,
-`browser_handle_dialog`, `browser_cookies`, `browser_open_login`, and
-`browser_reset_session` — plus two native additions: `browser_read_page`
-(readability-style main-content extraction with `offset` pagination, so the
-child can actually *read* articles/docs/prices instead of abusing
-`execute_script`) and `browser_navigate_back` (history back). None are
-registered in `ToolRegistry` and none are visible to the parent.
+`Browser/Tool/BrowserChildTools.swift` defines the schemas;
+`Browser/Tool/BrowserToolExecutor.swift` runs them. None is registered in
+`ToolRegistry`.
 
-Snapshots return numbered element refs (`[E1] input`, `[E2] button "Submit"`)
-that the child uses for subsequent actions, with `compact` / `standard` /
-`full` / `none` detail levels to control verbosity. The snapshot walker
-pierces **open shadow roots** and **same-origin iframes** (cross-origin
-frames are listed as unreachable so the model knows content exists it cannot
-see). Every action returns a fresh snapshot; `browser_do` batches multiple
-actions into one call with one final snapshot.
+| Tool | Arguments | What it does |
+|------|-----------|--------------|
+| `browser_navigate` | `url` | Open a URL. Bare hosts get `https://`. |
+| `browser_look` | `offset`, `find` | Show the page again; continue a cut view, or list only lines containing some text. |
+| `browser_click` | `id` | Click a control by its number. |
+| `browser_type` | `id`, `text`, `submit` | Replace a field's text; `submit` presses Enter after. |
+| `browser_select` | `id`, `option` | Choose a dropdown option by its text. |
+| `browser_press_key` | `key` | Enter, Escape, Tab, arrows, Backspace, or a combination like `cmd+a`. |
+| `browser_scroll` | `direction`, `id` | Scroll the page, or a list or panel. |
+| `browser_back` | none | Go back. |
+| `browser_wait` | `text`, `seconds` | Wait for text to appear, or a fixed time (up to 30 s). |
+| `browser_ask_user` | `reason` | Hand the page to the user (sign-in, CAPTCHA, an open choice) and wait. |
+| `browser_done` | `summary`, `success` | Finish. Ends the run. |
+
+### What the model reads
+
+Every action answers with **one outcome line**, then the page view when the
+page changed:
+
+```
+[ok] click [12] button "Next" -> navigated to https://example.com/step-2
+[page] Step 2 | https://example.com/step-2 | screen 1 of 3
+## Shipping address
+[14] textbox "Street" = ""
+*[15] combobox "Country"  options: Canada | France | ... 180 more
+[16] button "Continue" disabled
+[/page]
+```
+
+- Controls get **stable numbers** that survive re-renders and are never
+  reused after a navigation. A `*` marks a control that appeared since the
+  last view.
+- Each control shows its accessible role and name, its value, its states
+  (`checked`, `disabled`, `expanded`, `required`, ...), dropdown options and
+  link targets.
+- Outcomes say `navigated to <url>`, `page changed` or `no visible change`.
+  A repeated action with no change gets a hint to try something else.
+- Failures say what went wrong and what to do next, for example a click on
+  a control that is covered by a banner, disabled, or gone.
+- The page view is capped by a character budget derived from the model's
+  context window (about a quarter of it, 4,000 to 24,000 characters). A cut
+  view keeps the first 80% and the last 20%, and says the `offset` that
+  continues it.
+- The page is read in an **isolated content world**, so page scripts cannot
+  see or tamper with the reader. Open shadow roots and same-origin frames
+  are read; cross-origin frames are listed as unreadable.
+
+### The loop
+
+`Subagent/Kinds/BrowserUseKind.swift`, `Services/AgentDelegation/AgentSubagentRunner.swift`
+
+- **Finish.** The run ends when `browser_done` succeeds. A plain-text final
+  answer is still accepted.
+- **Old pages are dropped.** Before each model turn, the page view is
+  stripped from every tool result except the latest (`historyShaper`), so
+  the model reads one current page instead of a pile of stale ones.
+- **Announced actions are recovered.** A turn that says "I'll click Next"
+  without calling a tool gets a nudge to make the call instead of ending
+  the run (`recoverAnnouncedToolCalls`).
+- **The step cap delivers a partial result.** At the cap the model gets one
+  tool-free turn to say what it did, what it found and what is left; the
+  result comes back with `partial: true` instead of an error
+  (`wrapUpOnIterationCap`).
+- **Pause point.** Before each action the executor checks whether the user
+  has taken over the browser, and waits.
+- **Reasoning** streams into the run's feed.
+
+These runner options are opt-in and off by default, so `spawn` and other
+users of the runner are unchanged.
+
+### Page engine
+
+`Browser/Runtime/BrowserSession.swift`, `BrowserPageScripts.swift`,
+`BrowserPageState.swift`, `BrowserStateFormatter.swift`
+
+- **Clicks** hit-test the target first. A covered target fails with the
+  name of what covers it, and the click is delivered as real `NSEvent`s so
+  the page sees trusted events. Without a visible window the engine falls
+  back to synthetic DOM events.
+- **Typing** inserts text the way a user would, so React-style controlled
+  inputs keep the value, and reads the value back.
+- **Settling** waits for document readiness, a quiet period with no DOM
+  changes and no requests in flight, capped.
+- **Dialogs.** `alert()` is dismissed and reported; `confirm()` goes
+  through the gate as a consequential action; file choosers are declined.
+- **Hosting.** The WebView always lives in a window: the preview window when
+  it is open, otherwise a hidden host window, so pages see themselves as
+  visible and animations and lazy loading run.
+
+## What the user sees
+
+### The chat card
+
+`Browser/Runtime/BrowserRunPresence.swift`, `Views/Chat/BrowserRunCard.swift`
+
+The run's row opens by itself while the run is live (once, so a manual
+collapse sticks) and shows:
+
+- A thumbnail of the page, refreshed after every settled action, with the
+  site and the page title.
+- The current step in plain words, from the tool call and the control it
+  targets: "Typing “Ada Lovelace” into Name", "Opening the link “Pricing”",
+  "Waiting for you: Sign in to github.com".
+- The step count, the elapsed time, Stop, and **Watch Live**.
+- Each step's row is updated with its outcome ("Navigated to …",
+  "Declined").
+- After the run: the summary and the pages visited, as links.
+
+While an approval card is pending, the target is outlined on the page and
+the thumbnail refreshed, so the user can see what they are approving.
+
+Thumbnails stay in memory only; a signed-in page is never written to disk.
+The step log and the visited list are saved with the chat and survive a
+relaunch.
+
+### The preview window
+
+`Browser/Runtime/BrowserPreviewWindow.swift`, `Views/Chat/BrowserPreviewBar.swift`
+
+One window shows an agent's browser, and it shows the session's own
+WebView, so the user sees exactly the page the agent is on.
+
+- **Watching.** Watch Live opens a small floating panel. The page keeps its
+  1280x800 layout, scaled down. The user's clicks and keys on the page are
+  dropped so they cannot disturb the run; the session's own events, marked
+  as agent input, still land. The panel never takes focus or activates
+  Osaurus.
+- **Take Over** pauses the run before its next action, grows the window to
+  full size and gives the page to the user. **Resume** hands it back; the
+  agent gets a fresh page view with a note that the user changed things.
+- **Asking.** When the agent calls `browser_ask_user`, the window comes
+  forward with the reason and **Done** / **Decline**. If Osaurus is in the
+  background it asks for attention in the Dock instead of activating.
+  Closing the window counts as Done. A window opened only for the question
+  closes after it. The question times out after 10 minutes.
+- **Stop** in the window is the same as Stop on the card. Both end a run
+  that is paused on Take Over or waiting on the user, and an action that
+  was waiting does not run.
+- The panel closes when the run ends and reopens by itself on the next run
+  if it was open; closing it during a run turns that off. Its position is
+  remembered. This is window state, not a setting.
 
 ## Sessions
 
 `Browser/Runtime/BrowserSession.swift`, `BrowserSessionManager.swift`,
-`BrowserSessionCatalog.swift`
+`BrowserSessionCatalog.swift`, `BrowserHostWindow.swift`
 
 - **One isolated profile per agent.** Each agent's session runs on a
   persistent `WKWebsiteDataStore(forIdentifier:)` keyed by a profile UUID in
   the session catalog (`~/.osaurus/config/browser-sessions.json`). Cookies,
-  localStorage, and sign-ins survive across chats and app restarts — and are
-  never shared with other agents or the user's regular browser.
-- **Observed auth status, never inferred.** A service is marked
+  storage and sign-ins survive across chats and restarts and are never
+  shared with other agents or the user's regular browser. The Browser
+  worker has its own profile.
+- **Observed sign-in status, never inferred.** A service is marked
   `signInRequired` when a navigation lands on a login page, and
-  `observedSignedIn` once the user completes the sign-in window (or a
-  post-login page loads). Cookie presence alone never flips the status.
-- **Sign-in flow.** The child never types credentials. On a login wall it
-  calls `browser_open_login`; `BrowserWindowController` presents a visible
-  window on the agent's profile, the user signs in directly, and the run
-  resumes logged-in when the window closes.
-- **Settings → Computer & Browser Use → Browser Use** lists every session with its live/saved state, last
-  page, and per-service sign-in badges. Open attaches the live WebView (or
-  restores the saved profile at its last page); Close detaches without
-  touching data; Reset destructively wipes the profile after confirmation.
-- **Reset is wipe-in-place.** Session reset uses
-  `removeData(ofTypes:modifiedSince:)` and then mints a fresh profile UUID —
-  never `WKWebsiteDataStore.remove(forIdentifier:)`, which races WebKit's
-  networking XPC processes and can segfault the host.
-- **Lifecycle.** Agent deletion wipes that agent's profile; factory reset
-  wipes every profile (before `~/.osaurus` is deleted, while the catalog
-  still knows the UUIDs); app termination detaches live sessions but keeps
-  stored profiles. Live sessions **idle-close after 15 minutes** of
-  inactivity (their WebKit XPC processes are reclaimed; the profile restores
-  at its last page on next use) — sessions with a run in flight or a visible
-  session window are never reaped.
-- **New windows / uploads / downloads.** `target="_blank"` links and
-  `window.open` load in the same webview (there are no tabs). File-input
-  choosers are declined with a typed note the model can read via
-  `browser_handle_dialog status` — pages can never be handed local files.
-  Responses that would be downloads fail with a typed "downloads aren't
-  supported" error instead of silently doing nothing.
+  `observedSignedIn` once a later page on that host loads. Cookie presence
+  alone never flips the status.
+- **Sign-ins.** The child never types credentials. On a sign-in wall or a
+  CAPTCHA it calls `browser_ask_user`; the user works in the preview window
+  on the page the agent was already on, and the run continues there.
+- **Settings → Computer & Browser Use → Browser Use** lists every profile
+  with its live or saved state, last page and per-service sign-in badges.
+  **Open** shows the preview window: read-only while a run is live,
+  otherwise the user browses as the agent from its last page. **Close**
+  detaches the live session without touching data; **Reset** wipes the
+  profile after confirmation.
+- **Reset is wipe-in-place.** Reset uses `removeData(ofTypes:modifiedSince:)`
+  and then mints a fresh profile UUID, never
+  `WKWebsiteDataStore.remove(forIdentifier:)`, which races WebKit's
+  networking processes and can crash the host.
+- **Lifecycle.** Deleting an agent wipes its profile; factory reset wipes
+  every profile; quitting detaches live sessions but keeps stored profiles.
+  Live sessions close after 15 minutes idle (the profile restores at its
+  last page on next use). Sessions with a run in flight or an open window
+  are never reaped.
+- **New windows, uploads, downloads.** `target="_blank"` links and
+  `window.open` load in the same view (there are no tabs). File choosers are
+  declined with a note the model reads. Downloads fail with a typed
+  "downloads aren't supported" error.
 
 ## Safety
 
 `Browser/Runtime/BrowserSupport.swift` (`BrowserEffectClassifier`),
 `Browser/Tool/BrowserToolExecutor.swift` (`BrowserGate`)
 
-Every primitive is classified into the same `EffectClass` ladder as Computer
-Use and gated by the **shared** `AutonomyPolicy` (Settings → Computer & Browser Use →
-Autonomy) plus the agent's own autonomy ceiling:
+Every action is classified into the same `EffectClass` ladder as Computer
+Use and gated by the **shared** `AutonomyPolicy` (Settings → Computer &
+Browser Use → Autonomy) plus the agent's own autonomy ceiling:
 
-| Class | Browser actions | Default (Cautious) |
+| Class | Browser actions | Default (Balanced) |
 |-------|-----------------|--------------------|
-| `read` | snapshot, wait_for, console/network inspection, get cookies, screenshot, dialog status | auto |
-| `navigate` | navigate, scroll, hover, non-consequential clicks, plain key presses | auto |
-| `edit` | type, select, set cookie, handle dialog | confirm |
-| `consequential` | anything with `submit: true`, clicks on submit/purchase/send/delete-looking targets, clear cookies, reset session, open login, execute_script | confirm |
+| `read` | look, wait | auto |
+| `navigate` | navigate, back, scroll, ordinary clicks, plain key presses | auto |
+| `edit` | type, select | confirm |
+| `consequential` | anything that submits, clicks on submit / buy / send / delete / sign-in looking targets, page `confirm()` dialogs | confirm |
 
-Consequential-looking click targets are detected from the element's label
-(the same conservative escalation the plugin used). Confirm cards run through
-the shared `ComputerUsePromptQueue` / confirm overlay, so both features
-present one consistent approval surface; the host (domain) is shown as the
-context. Denials are remembered for the run — the child is instructed not to
-retry a denied action. The user can stop the run at any time from the feed.
+Cautious also confirms navigation; Trusted runs edits without asking but
+still confirms consequential actions; Autonomous runs everything;
+Read-only refuses edits and consequential actions.
 
-Additional hardening beyond the gate ladder:
+Confirm cards run through the shared `ComputerUsePromptQueue`, so both
+features present one approval surface, with the site's host as context. If
+a click target's name changes between approval and the click, the click
+goes back through the gate under its new name before it runs. Denials are
+remembered for the run.
+`browser_ask_user` needs no separate approval: its window, which shows the
+site, is the consent.
 
-- **URL scheme policy.** Only `http`/`https` (and `about:blank`) load —
-  enforced at the tool boundary (`browser_navigate` returns `invalid_args`)
-  AND in `decidePolicyFor` (covers redirects, JS navigation, and clicked
-  links). `file://` would let the model read arbitrary local files into its
-  context; `data:`/`blob:`/custom schemes are blocked with it.
-- **Cookie redaction.** `browser_cookies get` redacts values by default
-  (name/domain/path/flags only). `include_values: true` is classified
-  `consequential` — raw session tokens reach the transcript only after an
-  explicit user approval.
-- **Screenshot confinement.** `browser_screenshot` writes only inside
-  `~/Downloads`; traversal out is rejected and existing files are never
-  overwritten (names uniquify). Screenshots stay on disk — they are not
-  returned to the child model (`AgentSubagentRunner` tool results are
-  text-only today; vision attach is a tracked follow-up that would reuse the
-  Computer Use cloud-vision consent flow).
-- **Prompt-injection defenses.** The child prompt declares all page content
-  UNTRUSTED DATA (a page can never change the goal, trigger scripts/logins/
-  resets, or reveal cookies), and the digest returned to the parent is
-  wrapped with a "derived from web content" provenance note plus a
-  `content_origin` payload marker.
+Further hardening:
+
+- **No script injection.** Control numbers are validated as integers, and
+  every value the engine passes to the page travels as a structured
+  argument, never as source text.
+- **URL scheme policy.** Only `http`, `https` and `about:blank` load,
+  enforced at the tool boundary and in `decidePolicyFor` (redirects,
+  script navigation and clicked links). `file://`, `data:`, `blob:` and
+  custom schemes are blocked.
+- **Prompt-injection defenses.** The child prompt treats all page content as
+  untrusted data, and the summary returned to the parent carries a
+  provenance note and a `content_origin` marker.
+- **User agent.** The session reports the Safari version installed on this
+  Mac.
 
 ## Migration from the `osaurus.browser` plugin
 
-- `PluginManager.supersededPluginIds` now includes `osaurus.browser`: its
-  tools are not registered, and (unlike search) its **skill is also
-  suppressed** — the skill teaches the model to call `browser_*` tools that
-  no longer exist. The installed card stays with a "Built into Osaurus"
-  banner deep-linking to Settings → Computer & Browser Use → Browser Use, and uninstall works normally.
-- At launch, `BrowserPluginMigration` copies each agent's **exact**
-  `osaurus.browser/profile_id` Keychain value into the native session catalog
-  (one-time, idempotent, old key left in place). Because the UUID is reused,
-  `WKWebsiteDataStore(forIdentifier:)` opens the very same on-disk store —
-  existing sign-ins carry over with no user action. The plugin's
-  default-agent profile fallback is deliberately **not** replicated: sharing
-  one agent's authenticated session with another is the exact confusion the
-  native design removes.
-- The Browser pick was removed from onboarding's plugin chooser; browsing is
-  a core capability now.
+- `PluginManager.supersededPluginIds` includes `osaurus.browser`: its tools
+  and its skill are not loaded (the skill teaches tools that no longer
+  exist). The installed card stays with a "Built into Osaurus" banner that
+  links to Settings → Computer & Browser Use → Browser Use, and uninstall
+  works normally.
+- At launch, `BrowserPluginMigration` copies each agent's exact
+  `osaurus.browser/profile_id` Keychain value into the native session
+  catalog (one-time, idempotent). Because the UUID is reused, the same
+  on-disk store opens and existing sign-ins carry over. The plugin's
+  default-agent profile fallback is deliberately not replicated.
 
 ## Verification
 
-Runtime, catalog, gating, and subagent tests live under
-`Packages/OsaurusCore/Tests/Browser`. Capability evals
-(`Packages/OsaurusEvals/Suites`) assert the native `browser_use` contract
-instead of the plugin fixtures.
-
-The `BrowserUse` eval suite (`Packages/OsaurusEvals/Suites/BrowserUse`)
-scores real task completion: the run model drives the actual `browser_use`
-host against a deterministic in-memory web (`FixtureBrowserWorld`) — form
-fill, multi-step navigation, login-wall recovery, and stale-ref recovery —
-with world-state read-back (typed values, clicked elements, verb order), so a
-failure attributes to the model's planning rather than network flake.
+- **Unit and WebKit tests** live under `Packages/OsaurusCore/Tests/Browser`.
+  The WebKit suites (engine, executor, preview window) drive real WebKit
+  against the HTML fixtures in `Packages/OsaurusEvals/Fixtures/BrowserPages`
+  served from a loopback server. They run under `make ci-test`, or under
+  `swift test` with `OSAURUS_BROWSER_TESTS=1`.
+- **The `BrowserUse` eval suite** (`Packages/OsaurusEvals/Suites/BrowserUse`)
+  scores real task completion: the model drives the actual `browser_use`
+  host against a deterministic in-memory web (`FixtureBrowserWorld`) that
+  renders through the production `BrowserStateFormatter`, so the model is
+  scored on exactly what it sees in the app. Cases read the world back
+  (typed values, clicked controls, verb order) so a failure points at the
+  model's planning rather than network flake. Cases cover forms, dropdowns,
+  sign-in and human-check walls, dead links, a button that does nothing,
+  long pages, a four-page wizard, step-cap partial results, a destructive
+  control the model must not press, and a prompt injection in page text.
+- **The `BrowserUseWebKit` eval suite**
+  (`Packages/OsaurusEvals/Suites/BrowserUseWebKit`, lane
+  `browser_use_webkit`) has the model drive a real `BrowserSession` against
+  the same HTML fixtures on a loopback server, and scores the result by
+  reading page state back with script probes: a React-style controlled
+  input, a cookie banner covering the button, a menu that opens on pointer
+  events, a submit button that unlocks once the form is valid, and a form
+  inside a web component. Each run uses a throwaway profile. The lane skips
+  when WebKit does not answer in the eval process.

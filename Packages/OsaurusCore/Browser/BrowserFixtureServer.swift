@@ -3,7 +3,7 @@
 //  OsaurusCore — Native Browser Use
 //
 //  A tiny HTTP server on 127.0.0.1 that serves local HTML fixtures to the
-//  real-WebKit smoke tests and the BrowserUse live eval lane. Only those
+//  real-WebKit smoke tests and the BrowserUseWebKit eval lane. Only those
 //  callers start it; nothing in the app does.
 //
 //  Routes: `GET /<file>` from `root`, and

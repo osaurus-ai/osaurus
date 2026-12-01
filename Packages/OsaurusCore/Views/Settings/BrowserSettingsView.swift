@@ -4,11 +4,12 @@
 //
 //  Settings panel for the native Browser Use feature. Organized top-down like
 //  the Computer Use panel: what the feature is, how to turn it on (a
-//  custom-agent capability toggled in each agent's Subagents tab — the
-//  Default agent never gets browser access), the safety model, and the
-//  session catalog — one card per agent profile with its live/saved state,
-//  last page, observed sign-in badges, and open/close/reset controls. Reset
-//  is destructive (wipes the WebKit profile) and always confirms first.
+//  custom-agent capability toggled in each agent's Subagents tab; the
+//  Default agent browses through its built-in Browser worker), the safety
+//  model, and the session catalog — one card per agent profile with its
+//  live/saved state, last page, observed sign-in badges, and open/close/reset
+//  controls. Reset is destructive (wipes the WebKit profile) and always
+//  confirms first.
 //
 
 import SwiftUI
@@ -118,7 +119,7 @@ struct BrowserSettingsView: View {
         SettingsSection(title: "What It Is") {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 bodyText(
-                    "When you turn it on for an agent, Browser Use lets that agent browse the web for you — navigating pages, reading content, filling forms, and working through a goal step by step, with every action shown in a live feed."
+                    "Browser Use lets an agent browse the web for you — opening pages, reading them, filling forms, and working through a goal step by step. Its card in chat shows the page and what it is doing in plain words."
                 )
 
                 VStack(alignment: .leading, spacing: theme.space.s8) {
@@ -128,13 +129,14 @@ struct BrowserSettingsView: View {
                             "Each agent gets its own isolated browser profile. Cookies and sign-ins persist between chats but are never shared with other agents or your regular browser."
                     )
                     aboutRow(
-                        icon: "key",
+                        icon: "pip",
                         text:
-                            "Sign-ins happen in a browser window you type into directly — agents never see or ask for your passwords."
+                            "Watch Live opens a small window with the live page. Take Over pauses the agent and gives you the page; Resume hands it back."
                     )
                     aboutRow(
-                        icon: "checkmark.circle",
-                        text: "Checks each step as it goes — and you can stop it any time."
+                        icon: "key",
+                        text:
+                            "For sign-ins and CAPTCHAs the agent hands you the page in that window — it never sees or asks for your passwords."
                     )
                 }
             }
@@ -162,7 +164,7 @@ struct BrowserSettingsView: View {
         SettingsSection(title: "Turn It On") {
             VStack(alignment: .leading, spacing: theme.space.s14) {
                 bodyText(
-                    "Browser Use is off by default and can only be enabled per custom agent — the built-in Default agent never gets browser access."
+                    "Browser Use is off by default for custom agents. The Default agent hands browsing tasks to its built-in Browser worker, which has its own browser profile."
                 )
 
                 VStack(alignment: .leading, spacing: theme.space.s10) {
@@ -208,13 +210,13 @@ struct BrowserSettingsView: View {
                     icon: "questionmark.circle.fill",
                     color: theme.status.warning.foreground,
                     text: L(
-                        "Typing pauses for your approval; submitting, purchasing, sending, or clearing data always asks first."
+                        "At the default level, typing pauses for your approval, and submitting, buying, sending, deleting, or signing in asks first."
                     )
                 )
                 consentRow(
                     icon: "stop.circle.fill",
                     color: theme.action.primary.default.background,
-                    text: L("You can stop a run at any time from the activity feed in chat.")
+                    text: L("Stop a run at any time from its card in chat or from the browser window.")
                 )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,7 +242,7 @@ struct BrowserSettingsView: View {
         SettingsSection(title: "Sessions") {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 bodyText(
-                    "One browser profile per agent. Open a session to see it live (or restore it at its last page). Sign-in badges reflect what Osaurus has actually observed — never guessed from cookies."
+                    "One browser profile per agent. Open shows that agent's browser: read-only while the agent is using it, otherwise you can browse as the agent from its last page. Sign-in badges reflect what Osaurus has actually observed — never guessed from cookies."
                 )
 
                 if records.isEmpty {

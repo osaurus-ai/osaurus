@@ -72,6 +72,10 @@ public struct SubagentJobTranscript: Sendable, Codable {
     public let summary: String
     /// Image lane only: number of images in the result payload.
     public let imageCount: Int?
+    /// browser_use lane: the result payload's `success` (the run's own
+    /// verdict) and `partial` (delivered at the step cap).
+    public let reportedSuccess: Bool?
+    public let partial: Bool?
     /// Feed event kinds in emit order — the live-progress proof (a text
     /// spawn used to render a "frozen turn"; the unified feed fixes that).
     public let feedEventKinds: [String]
@@ -154,8 +158,12 @@ public struct SubagentJobTranscript: Sendable, Codable {
         runEnvelopeKinds: [String]? = nil,
         waveAggregateStatus: String? = nil,
         waveJobs: [SubagentWaveJobTranscript]? = nil,
-        restoredResident: Bool? = nil
+        restoredResident: Bool? = nil,
+        reportedSuccess: Bool? = nil,
+        partial: Bool? = nil
     ) {
+        self.reportedSuccess = reportedSuccess
+        self.partial = partial
         self.tool = tool
         self.kindId = kindId
         self.succeeded = succeeded
@@ -1126,7 +1134,9 @@ public enum SubagentJobEvaluator {
             runEnvelopeKinds: waveJobs?.map(\.envelopeKind),
             waveAggregateStatus: payload["aggregate_status"] as? String,
             waveJobs: waveJobs,
-            restoredResident: restoredResident
+            restoredResident: restoredResident,
+            reportedSuccess: payload["success"] as? Bool,
+            partial: payload["partial"] as? Bool
         )
     }
 

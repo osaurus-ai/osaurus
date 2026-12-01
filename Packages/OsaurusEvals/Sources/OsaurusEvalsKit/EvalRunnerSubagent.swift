@@ -110,6 +110,8 @@ extension EvalRunner {
             return await scoreComputerUseLane(testCase, exp: exp, modelId: modelId, label: label)
         case "browser_use":
             return await scoreBrowserUseLane(testCase, exp: exp, modelId: modelId, label: label)
+        case "browser_use_webkit":
+            return await scoreBrowserUseWebKitLane(testCase, exp: exp, modelId: modelId, label: label)
         default:
             return .terminal(
                 id: testCase.id,
@@ -119,7 +121,7 @@ extension EvalRunner {
                 notes: [
                     "unknown subagent lane '\(exp.lane)' "
                         + "(expected scripted|workspace|ram_admission|spawn|spawn_residency|image|"
-                        + "computer_use|browser_use)"
+                        + "computer_use|browser_use|browser_use_webkit)"
                 ],
                 modelId: modelId
             )
@@ -808,6 +810,130 @@ extension EvalRunner {
         )
     }
 
+    // MARK: - Live browser_use lane (host + real WebKit)
+
+    /// `Fixtures/BrowserPages`, found from this source file in a checkout
+    /// build, else relative to the working directory.
+    nonisolated static var browserFixturePagesDirectory: URL {
+        let fromSource = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // OsaurusEvalsKit/
+            .deletingLastPathComponent()  // Sources/
+            .deletingLastPathComponent()  // <package>/
+            .appendingPathComponent("Fixtures/BrowserPages", isDirectory: true)
+        if FileManager.default.fileExists(atPath: fromSource.path) { return fromSource }
+        return URL(fileURLWithPath: "Packages/OsaurusEvals/Fixtures/BrowserPages", isDirectory: true)
+    }
+
+    /// Drive the real `browser_use` host against a real `BrowserSession` on
+    /// local HTML fixtures, then score the transcript and the page state the
+    /// `probes` read back. Skips where WebKit can't run in this process and,
+    /// like the fixture lane, for tiny-context models.
+    private static func scoreBrowserUseWebKitLane(
+        _ testCase: EvalCase,
+        exp: EvalCase.SubagentExpectations,
+        modelId: String,
+        label: String
+    ) async -> EvalCaseReport {
+        let window = ContextSizeResolver.resolve(modelId: modelId)
+        if window.sizeClass.disablesTools {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: [
+                    "tools auto-disabled for '\(modelId)': context size class "
+                        + "\(window.sizeClass) can't drive the browser_use child toolset; live case skipped"
+                ],
+                modelId: modelId
+            )
+        }
+
+        let probes = exp.probes ?? []
+        let run: BrowserWebKitEvalRun
+        do {
+            run = try await SubagentJobEvaluator.runBrowserUseWebKit(
+                goal: testCase.query,
+                modelId: modelId,
+                maxSteps: exp.maxSteps ?? 16,
+                fixturesRoot: browserFixturePagesDirectory,
+                probes: probes.map(\.expression)
+            )
+        } catch {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: ["real-WebKit browser_use lane unavailable on this host: \(error)"],
+                modelId: modelId
+            )
+        }
+
+        let transcript = run.transcript
+        let availabilitySkipKinds: Set<String> = ["rejected", "unavailable", "user_denied"]
+        if !transcript.succeeded,
+            availabilitySkipKinds.contains(transcript.envelopeKind),
+            exp.expectEnvelopeKind != transcript.envelopeKind
+        {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .skipped,
+                notes: [
+                    "real-WebKit browser_use lane unavailable on this host: "
+                        + (transcript.error ?? transcript.envelopeKind)
+                ],
+                modelId: modelId
+            )
+        }
+
+        var (passed, notes) = score(transcript, against: exp)
+        func check(_ ok: Bool, pass: String, fail: String) {
+            passed = passed && ok
+            notes.append(ok ? pass : fail)
+        }
+        for probe in probes {
+            let value = (run.probes[probe.expression] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let exact = probe.equals {
+                check(
+                    value == exact,
+                    pass: "page[\(probe.expression)] == '\(exact)'",
+                    fail: "page[\(probe.expression)] = '\(value)' != '\(exact)'"
+                )
+            }
+            if let needle = probe.contains {
+                check(
+                    value.localizedCaseInsensitiveContains(needle),
+                    pass: "page[\(probe.expression)] contains '\(needle)'",
+                    fail: "page[\(probe.expression)] = '\(value)' missing '\(needle)'"
+                )
+            }
+        }
+        if let order = exp.expectVerbsInOrder, !order.isEmpty {
+            check(
+                containsSubsequence(run.verbs, order),
+                pass: "verb order ok: \(order) ⊑ [\(run.verbs.joined(separator: ","))]",
+                fail: "verb order \(order) not a subsequence of [\(run.verbs.joined(separator: ","))]"
+            )
+        }
+        notes.append("verbs: [\(run.verbs.joined(separator: ","))]")
+        if let finalURL = run.finalURL { notes.append("final page: \(finalURL)") }
+
+        return EvalCaseReport(
+            id: testCase.id,
+            label: label,
+            domain: testCase.domain,
+            query: testCase.query,
+            outcome: passed ? .passed : .failed,
+            notes: notes,
+            modelId: modelId,
+            latencyMs: transcript.latencyMs,
+            toolUsage: verbUsageStats(run.verbs)
+        )
+    }
+
     // MARK: - Shared scoring
 
     /// Convert a live-lane transcript into a report, applying the
@@ -899,6 +1025,20 @@ extension EvalRunner {
                 haystack.localizedCaseInsensitiveContains(needle),
                 pass: "summary contains '\(needle)'",
                 fail: "summary missing '\(needle)' (got: \(haystack.prefix(160)))"
+            )
+        }
+        if let want = exp.expectReportedSuccess {
+            check(
+                t.reportedSuccess == want,
+                pass: "reported success ok: \(want)",
+                fail: "reported success \(t.reportedSuccess.map(String.init) ?? "nil") != \(want)"
+            )
+        }
+        if let want = exp.expectPartial {
+            check(
+                (t.partial ?? false) == want,
+                pass: "partial ok: \(want)",
+                fail: "partial \(t.partial.map(String.init) ?? "nil") != \(want)"
             )
         }
         if let kinds = exp.expectFeedKinds {

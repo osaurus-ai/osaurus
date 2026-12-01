@@ -1,0 +1,21 @@
+{
+  "id": "browseruse-webkit.pointer-menu",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • open a menu that listens for pointer events",
+  "query": "Open {base}pointer-menu.html and open Billing from the Account menu.",
+  "notes": "LIVE, real WebKit. The menu opens on pointerdown, as many menu libraries do, so a bare element.click() never opens it. Needs the real pointer sequence, then a second click on the revealed item. Scored by the page's result line.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 10,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "document.getElementById('result').textContent", "equals": "Opened Billing" }
+      ],
+      "expectVerbsInOrder": ["navigate", "click", "click"]
+    }
+  }
+}

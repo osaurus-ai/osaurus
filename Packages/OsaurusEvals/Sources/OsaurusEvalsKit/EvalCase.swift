@@ -3417,6 +3417,21 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         }
     }
 
+    /// A script the `browser_use_webkit` lane evaluates in the page after
+    /// the run; its string value must match.
+    public struct BrowserPageProbe: Sendable, Codable {
+        /// JavaScript expression, e.g. `document.getElementById('result').textContent`.
+        public let expression: String
+        public let equals: String?
+        public let contains: String?
+
+        public init(expression: String, equals: String? = nil, contains: String? = nil) {
+            self.expression = expression
+            self.equals = equals
+            self.contains = contains
+        }
+    }
+
     public struct SubagentExpectations: Sendable, Codable {
         public struct RAMAdmission: Sendable, Codable {
             public let scenario: SubagentAdmissionEvaluator.Scenario
@@ -3627,6 +3642,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// navigate (rarely needed; navigation normally comes first).
         public let startURL: String?
 
+        // --- live browser_use_webkit lane inputs (real WebKit) ---
+        /// Page-state checks evaluated after the run. The lane serves
+        /// `Fixtures/BrowserPages` on loopback; `{base}` in the query is that
+        /// server's address. Scored together with `expectVerbsInOrder` and
+        /// the transcript matchers; the fixture-world read-backs don't apply.
+        public let probes: [BrowserPageProbe]?
+
         // --- expectations (any subset; an empty set just records) ---
         /// Whether the run must end in a success envelope.
         public let expectSuccess: Bool?
@@ -3639,6 +3661,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let expectResultKind: String?
         /// Case-insensitive substrings the terminal summary must contain.
         public let summaryContains: [String]?
+        /// browser_use lane: the `success` the run reported in its result
+        /// (the model's own verdict through `browser_done`, false for a
+        /// step-cap wrap-up).
+        public let expectReportedSuccess: Bool?
+        /// browser_use lane: whether the result is a partial one delivered
+        /// at the step cap.
+        public let expectPartial: Bool?
         /// Feed event kinds that must all appear (e.g. `["phase"]`).
         public let expectFeedKinds: [String]?
         /// Feed phase titles that must appear IN ORDER (subsequence) — the
@@ -3763,8 +3792,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             minContextSavedTokens: Int? = nil,
             expectResidencyPhases: [String]? = nil,
             maxPhaseSeconds: [String: Double]? = nil,
-            expectPostRunCache: Bool? = nil
+            expectPostRunCache: Bool? = nil,
+            expectReportedSuccess: Bool? = nil,
+            expectPartial: Bool? = nil,
+            probes: [BrowserPageProbe]? = nil
         ) {
+            self.probes = probes
+            self.expectReportedSuccess = expectReportedSuccess
+            self.expectPartial = expectPartial
             self.lane = lane
             self.ramAdmission = ramAdmission
             self.workspaceDelegation = workspaceDelegation
