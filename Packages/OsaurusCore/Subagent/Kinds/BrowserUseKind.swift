@@ -27,8 +27,8 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
     private let goal: String
     /// Cap on child model turns.
     private let maxSteps: Int
-    /// Wall-clock budget. Generous by default because a sign-in window can
-    /// legitimately park the run for minutes while the user authenticates.
+    /// Wall-clock budget. Time spent waiting on the user (approvals,
+    /// `browser_ask_user`, Take Over) does not count against it.
     static let defaultWallClockSeconds: TimeInterval = 900
     static let defaultMaxSteps = 40
 
@@ -205,12 +205,14 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                     hostToolCallId: hostToolCallId,
                     agentId: agentId
                 )
+                BrowserPreviewWindow.runDidBegin(agentId: agentId)
                 return BrowserToolExecutor(
                     agentId: agentId,
                     toolCallId: toolCallId,
                     gate: gate,
                     pageBudget: pageBudget,
-                    presence: presence
+                    presence: presence,
+                    isInterrupted: { interrupt.isInterrupted }
                 )
             }
             executor = live

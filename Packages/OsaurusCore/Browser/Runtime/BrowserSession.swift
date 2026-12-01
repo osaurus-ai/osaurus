@@ -20,9 +20,7 @@ import WebKit
 
 @MainActor
 final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
-    /// Per-agent WebKit profile identifier. The `WKWebsiteDataStore` and the
-    /// sign-in `BrowserLoginWindow` share this UUID so credentials entered in
-    /// the visible window flow straight back into the headless session.
+    /// Per-agent WebKit profile identifier backing the `WKWebsiteDataStore`.
     let profileId: UUID
 
     private var webView: WKWebView!
@@ -161,9 +159,9 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView?.configuration.websiteDataStore
     }
 
-    /// The live WebView, exposed so the settings-tab session window can attach
-    /// it directly (the delegate stays with this session; the window observes
-    /// URL/title via KVO instead).
+    /// The live WebView, exposed so the preview window can show it. The
+    /// delegates stay with this session; the window observes URL and title
+    /// through KVO.
     var liveWebView: WKWebView? {
         webView
     }
@@ -413,6 +411,16 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         return NSPoint(x: x, y: webView.isFlipped ? y : webView.bounds.height - y)
     }
 
+    /// True while the session delivers its own native events, so a window
+    /// that blocks the user's input while the agent drives lets these in.
+    private(set) static var isSendingAgentInput = false
+
+    private static func sendAgentEvent(_ event: NSEvent, to window: NSWindow) {
+        isSendingAgentInput = true
+        defer { isSendingAgentInput = false }
+        window.sendEvent(event)
+    }
+
     private func sendClick(atViewport point: CGPoint) {
         guard let webView, let window = webView.window, let local = viewPoint(fromViewport: point) else { return }
         let location = webView.convert(local, to: nil)
@@ -431,7 +439,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
                     pressure: type == .leftMouseDown ? 1 : 0
                 )
             else { continue }
-            window.sendEvent(event)
+            Self.sendAgentEvent(event, to: window)
         }
     }
 
@@ -508,7 +516,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
                     keyCode: keyCode
                 )
             else { continue }
-            window.sendEvent(event)
+            Self.sendAgentEvent(event, to: window)
         }
     }
 

@@ -100,7 +100,7 @@ public final class BrowserSessionManager {
     func reapIdleSessions(now: Date = Date()) {
         for agentId in Array(pool.keys) {
             guard activeRunCounts[agentId] == nil else { continue }
-            guard !BrowserWindowController.hasOpenSessionWindow(for: agentId) else { continue }
+            guard !BrowserPreviewWindow.isOpen(for: agentId) else { continue }
             let last = lastUsed[agentId] ?? .distantPast
             guard now.timeIntervalSince(last) >= idleCloseSeconds else { continue }
             closeSession(for: agentId)
@@ -153,8 +153,7 @@ public final class BrowserSessionManager {
         }
     }
 
-    /// Record that the user completed a sign-in for a host (login window
-    /// closed on a non-login page).
+    /// Record that the user completed a sign-in for a host.
     func recordObservedSignIn(agentId: UUID, host: String) {
         guard !host.isEmpty else { return }
         BrowserSessionCatalog.update(agentId: agentId) { record in
@@ -183,10 +182,10 @@ public final class BrowserSessionManager {
 
     /// The pause point before each agent action. Returns true when it waited
     /// for the user, so the caller knows the page may have changed under it.
-    /// Ends early when the run is cancelled.
-    func waitWhileHeldByUser(agentId: UUID) async -> Bool {
+    /// Ends early when the run is cancelled or stopped.
+    func waitWhileHeldByUser(agentId: UUID, isInterrupted: @Sendable () -> Bool = { false }) async -> Bool {
         guard heldByUser.contains(agentId) else { return false }
-        while heldByUser.contains(agentId), !Task.isCancelled {
+        while heldByUser.contains(agentId), !Task.isCancelled, !isInterrupted() {
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
         return true
@@ -198,36 +197,49 @@ public final class BrowserSessionManager {
     static let handoffTimeoutSeconds: TimeInterval = 600
 
     /// Show the agent's live page to the user for something only they can do
-    /// (sign in, a CAPTCHA, a choice) and wait until they close the window.
-    /// The run continues on the same page afterwards.
-    func handToUser(agentId: UUID, reason: String) async -> BrowserUserHandoffResult {
+    /// (sign in, a CAPTCHA, a choice) and wait for Done or Decline. The run
+    /// continues on the same page afterwards.
+    func handToUser(
+        agentId: UUID,
+        reason: String,
+        timeout: TimeInterval = handoffTimeoutSeconds,
+        isInterrupted: @Sendable () -> Bool = { false }
+    ) async -> BrowserUserHandoffResult {
         let session = session(for: agentId)
-        let controller = BrowserWindowController(
-            agentId: agentId,
-            profileId: session.profileId,
-            purpose: .login,
-            liveWebView: session.liveWebView,
-            initialURL: nil
-        )
-        let result = await controller.presentAndWait(timeoutSeconds: Self.handoffTimeoutSeconds)
+        let handoff = BrowserPreviewWindow.beginHandoff(agentId: agentId, reason: reason)
+        let deadline = Date().addingTimeInterval(timeout)
+        while handoff.result == nil {
+            if Task.isCancelled || isInterrupted() {
+                handoff.resolve(.declined)
+            } else if Date() >= deadline {
+                handoff.resolve(.timedOut)
+            } else {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+        BrowserPreviewWindow.endHandoff(handoff, agentId: agentId)
         recordNavigation(agentId: agentId, url: session.currentURL, title: session.currentTitle)
-        return result.timedOut ? .timedOut : .completed
+        return handoff.result ?? .declined
     }
 
-    /// Open (or focus) the settings-tab session window for an agent. When the
-    /// session is live its actual WebView is attached; otherwise the saved
-    /// profile is restored at its last page.
+    /// Show an agent's browser from the settings tab. A live run shows
+    /// read-only; otherwise the user browses as the agent, starting from the
+    /// page the profile was last on.
     public func openSessionWindow(for agentId: UUID) {
-        let record = BrowserSessionCatalog.record(for: agentId)
-        let profileId = record?.profileId ?? BrowserSessionCatalog.profileId(for: agentId)
-        let live = pool[agentId]?.liveWebView
-        let restoreURL = record?.lastURL.flatMap(URL.init(string:))
-        BrowserWindowController.showSessionWindow(
-            agentId: agentId,
-            profileId: profileId,
-            liveWebView: live,
-            initialURL: live == nil ? restoreURL : nil
-        )
+        let session = session(for: agentId)
+        if !session.isPageLoaded,
+            let url = BrowserSessionCatalog.record(for: agentId)?.lastURL.flatMap({ URL(string: $0) })
+        {
+            session.liveWebView?.load(URLRequest(url: url))
+        }
+        BrowserPreviewWindow.show(agentId: agentId)
+    }
+
+    /// The agent's name as the browser surfaces show it.
+    static func agentName(for agentId: UUID) -> String {
+        if agentId == Agent.defaultId { return "Osaurus" }
+        if let worker = BuiltInWorker.worker(for: agentId) { return L("\(worker.displayName) (built-in)") }
+        return AgentManager.shared.agent(for: agentId)?.name ?? L("Deleted agent")
     }
 
     // MARK: - Lifecycle / cleanup
@@ -239,7 +251,7 @@ public final class BrowserSessionManager {
         guard let session = pool.removeValue(forKey: agentId) else { return }
         unhost(session)
         session.tearDown()
-        BrowserWindowController.closeSessionWindow(for: agentId)
+        BrowserPreviewWindow.close(for: agentId)
         BrowserSessionCatalog.update(agentId: agentId) { $0.isActive = false }
     }
 
@@ -249,7 +261,7 @@ public final class BrowserSessionManager {
         for (agentId, session) in pool {
             unhost(session)
             session.tearDown()
-            BrowserWindowController.closeSessionWindow(for: agentId)
+            BrowserPreviewWindow.close(for: agentId)
             BrowserSessionCatalog.update(agentId: agentId) { $0.isActive = false }
         }
         pool.removeAll()
@@ -266,7 +278,7 @@ public final class BrowserSessionManager {
         let record = BrowserSessionCatalog.record(for: agentId)
         let removed = pool.removeValue(forKey: agentId)
         lastUsed.removeValue(forKey: agentId)
-        BrowserWindowController.closeSessionWindow(for: agentId)
+        BrowserPreviewWindow.close(for: agentId)
 
         // Grab a strong data-store reference before tearing down the webview.
         let store: WKWebsiteDataStore?

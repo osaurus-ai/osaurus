@@ -66,8 +66,8 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
     // on top.
     let defaultPermissionPolicy: ToolPermissionPolicy = .auto
 
-    // The loop drives a real browser over many model turns (and may park on a
-    // user sign-in window); like `computer_use` it opts out of the registry's
+    // The loop drives a real browser over many model turns (and may wait on
+    // the user to sign in); like `computer_use` it opts out of the registry's
     // timeout and relies on its own wall-clock budget + the stop control.
     var bypassRegistryTimeout: Bool { true }
 

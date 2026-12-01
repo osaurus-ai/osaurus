@@ -305,7 +305,7 @@ struct BrowserSettingsView: View {
                     Label(L("Open"), systemImage: "macwindow")
                 }
                 .assignedSettingsButtonStyle(.secondary, size: .compact)
-                .localizedHelp("Open this session in a window")
+                .localizedHelp("Show this agent's browser. Read-only while the agent is using it.")
 
                 if record.isActive {
                     Button {
@@ -394,9 +394,7 @@ struct BrowserSettingsView: View {
     // MARK: - Row copy helpers
 
     private func agentDisplayName(for agentId: UUID) -> String {
-        if agentId == Agent.defaultId { return "Osaurus" }
-        if let agent = agentManager.agent(for: agentId) { return agent.name }
-        return L("Deleted agent")
+        BrowserSessionManager.agentName(for: agentId)
     }
 
     private func sessionSubtitle(_ record: BrowserSessionRecord) -> String {

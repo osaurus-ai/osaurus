@@ -81,8 +81,10 @@ final class BrowserToolExecutor {
     private let pageBudget: Int
     /// Confirm seam — production wires `ComputerUsePromptQueue`; tests inject.
     private let confirm: @MainActor (ActionPreview) async -> Bool
-    /// Hands the live browser to the user; production shows the browser window.
+    /// Hands the live browser to the user; production shows the preview window.
     private let askUser: @MainActor (_ reason: String) async -> BrowserUserHandoffResult
+    /// The run's Stop. Waits on the user end early when it trips.
+    private let isInterrupted: @Sendable () -> Bool
 
     /// The last full page view the model saw, with new-control markers
     /// removed, to tell "page changed" from "no visible change".
@@ -99,6 +101,7 @@ final class BrowserToolExecutor {
         gate: BrowserGate,
         pageBudget: Int = BrowserStateFormatter.budget(forContextWindow: 32_768),
         presence: BrowserRunPresence? = nil,
+        isInterrupted: @escaping @Sendable () -> Bool = { false },
         confirm: (@MainActor (ActionPreview) async -> Bool)? = nil,
         askUser: (@MainActor (String) async -> BrowserUserHandoffResult)? = nil
     ) {
@@ -107,6 +110,7 @@ final class BrowserToolExecutor {
         self.gate = gate
         self.pageBudget = pageBudget
         self.presence = presence
+        self.isInterrupted = isInterrupted
         let capturedToolCallId = toolCallId
         self.confirm =
             confirm
@@ -120,7 +124,11 @@ final class BrowserToolExecutor {
         self.askUser =
             askUser
             ?? { reason in
-                await BrowserSessionManager.shared.handToUser(agentId: capturedAgentId, reason: reason)
+                await BrowserSessionManager.shared.handToUser(
+                    agentId: capturedAgentId,
+                    reason: reason,
+                    isInterrupted: isInterrupted
+                )
             }
     }
 
@@ -150,7 +158,15 @@ final class BrowserToolExecutor {
     func execute(name: String, argumentsJSON: String) async -> String {
         let args = Self.parseArgs(argumentsJSON)
         installDialogApprover()
-        if name != BrowserChildTools.doneToolName, await pauseWhileUserHasControl() {
+        let paused = name != BrowserChildTools.doneToolName ? await pauseWhileUserHasControl() : false
+        if isInterrupted() {
+            return BrowserStateFormatter.failure(
+                action: String(name.dropFirst("browser_".count)),
+                target: nil,
+                reason: "the user stopped the run"
+            )
+        }
+        if paused {
             let start = before()
             lastViewSignature = nil
             return await outcome(
@@ -188,7 +204,7 @@ final class BrowserToolExecutor {
         let observer = ChatExecutionContext.approvalWaitObserver
         await observer?(true)
         presence?.setState(.userInControl)
-        let waited = await manager.waitWhileHeldByUser(agentId: agentId)
+        let waited = await manager.waitWhileHeldByUser(agentId: agentId, isInterrupted: isInterrupted)
         presence?.setState(.running)
         await observer?(false)
         return waited && !Task.isCancelled

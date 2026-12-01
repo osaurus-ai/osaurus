@@ -76,6 +76,17 @@ private struct BrowserRunPresenceView: View {
                         .foregroundColor(theme.text.tertiary)
                 }
                 Spacer(minLength: 0)
+                if presence.isLive {
+                    SettingsButton(
+                        .secondary,
+                        "Watch Live",
+                        icon: "pip",
+                        size: .compact,
+                        help: "Show the page in a small window while the agent works"
+                    ) {
+                        BrowserPreviewWindow.show(agentId: presence.agentId)
+                    }
+                }
             }
             if !presence.isLive, !compact, !presence.visited.isEmpty {
                 BrowserVisitedPagesList(pages: presence.visited)
