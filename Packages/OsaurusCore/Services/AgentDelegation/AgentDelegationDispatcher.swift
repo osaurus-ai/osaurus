@@ -249,14 +249,24 @@ enum AgentDelegationDispatcher {
     /// REQUESTER should receive as a card. If the folder failed to mount,
     /// `ExecutionContext` already prefixed the prompt with an explicit
     /// folder-unreadable preamble, so this text never asks the child to
-    /// invent a location. The code-mode contract asks for in-place edits, so
-    /// a read-only folder (whose write tools are removed) gets the standard one.
+    /// invent a location. A read-only folder has its write, edit, and shell
+    /// tools removed, so it gets a contract that never asks for writes, in
+    /// either workspace mode.
     static func workingFolderDeliveryContract(
         folderPath: String,
         workspaceMode: DelegationWorkspaceMode? = nil,
         folderReadOnly: Bool = false
     ) -> String {
-        if workspaceMode == .code, !folderReadOnly {
+        if folderReadOnly {
+            return requesterFraming
+                + "Your working folder is `\(folderPath)` (read only). Your file tools can read and "
+                + "search it with paths relative to that folder; nothing there can be written, "
+                + "edited, or run. Do the work by reading, and end with a SHORT result that names "
+                + "the exact relative paths involved plus your findings — when a change is needed, "
+                + "state the exact lines to change instead of trying to apply it.\n"
+                + delegatedTaskClose
+        }
+        if workspaceMode == .code {
             return requesterFraming
                 + "Your working folder is `\(folderPath)` (code mode). Your file and shell tools "
                 + "operate on it with paths relative to that folder. Create or edit code directly "

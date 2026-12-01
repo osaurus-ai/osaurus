@@ -544,15 +544,22 @@ struct DelegatedWorkingFolderTests {
         }
     }
 
-    @Test("a read-only working folder gets the standard contract, not the code-mode one")
-    func readOnlyFolderSkipsCodeModeContract() {
-        let readOnly = AgentDelegationDispatcher.workingFolderDeliveryContract(
+    @Test("a read-only working folder gets a contract that never asks for writes, in either mode")
+    func readOnlyFolderGetsReadOnlyContract() {
+        let codeMode = AgentDelegationDispatcher.workingFolderDeliveryContract(
             folderPath: "/tmp/proj", workspaceMode: .code, folderReadOnly: true)
-        #expect(!readOnly.contains("(code mode)"))
-        #expect(readOnly == AgentDelegationDispatcher.workingFolderDeliveryContract(folderPath: "/tmp/proj"))
+        let standard = AgentDelegationDispatcher.workingFolderDeliveryContract(
+            folderPath: "/tmp/proj", folderReadOnly: true)
+        #expect(codeMode == standard)
+        #expect(codeMode.contains("`/tmp/proj` (read only)"))
+        #expect(!codeMode.contains("(code mode)"))
+        for writer in ["file_write", "file_edit", "shell_run", "share_artifact"] {
+            #expect(!codeMode.contains(writer))
+        }
 
         let prompt = AgentDelegationDispatcher.delegatedPrompt(
             input: "Review the parser", workingFolderPath: "/tmp/proj", workspaceMode: .code, folderReadOnly: true)
+        #expect(prompt.contains("(read only)"))
         #expect(!prompt.contains("(code mode)"))
     }
 
