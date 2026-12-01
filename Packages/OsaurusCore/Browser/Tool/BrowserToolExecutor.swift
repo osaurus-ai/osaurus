@@ -101,6 +101,7 @@ final class BrowserToolExecutor {
 
     func execute(name: String, argumentsJSON: String) async -> String {
         let args = Self.parseArgs(argumentsJSON)
+        if let refusal = Self.malformedRefRefusal(args, tool: name) { return refusal }
         switch name {
         case "browser_navigate": return await navigate(args)
         case "browser_navigate_back": return await navigateBack(args)
@@ -129,6 +130,25 @@ final class BrowserToolExecutor {
                 tool: name
             )
         }
+    }
+
+    /// Refs are only ever `E` + digits; anything else is refused before it
+    /// can reach injected script. Covers top-level args and `browser_do` items.
+    static func malformedRefRefusal(_ args: [String: Any], tool: String) -> String? {
+        var refs: [Any] = []
+        if let ref = args["ref"] { refs.append(ref) }
+        for item in (args["actions"] as? [[String: Any]]) ?? [] {
+            if let ref = item["ref"] { refs.append(ref) }
+        }
+        for ref in refs {
+            guard let ref = ref as? String, browserIsValidRef(ref) else {
+                return ToolEnvelope.failure(
+                    kind: .invalidArgs,
+                    message: "`ref` must be an element ref from the latest snapshot, like E12.",
+                    field: "ref", expected: "E<number>", tool: tool, retryable: true)
+            }
+        }
+        return nil
     }
 
     private static func parseArgs(_ json: String) -> [String: Any] {

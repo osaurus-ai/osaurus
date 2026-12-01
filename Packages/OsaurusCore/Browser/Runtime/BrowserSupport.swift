@@ -43,6 +43,28 @@ public func browserEscapeSelector(_ selector: String) -> String {
         .replacingOccurrences(of: "\t", with: "\\t")
 }
 
+/// A complete, quoted JavaScript string literal for `s`. Every model- or
+/// page-controlled string that reaches injected script goes through this, so
+/// no input can close the literal and run code in the page.
+public func browserJSLiteral(_ s: String) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: s, options: [.fragmentsAllowed]),
+        let literal = String(data: data, encoding: .utf8)
+    else { return "\"\"" }
+    return literal
+        .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+        .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+}
+
+/// A JavaScript array literal of strings, each encoded by `browserJSLiteral`.
+public func browserJSLiteral(_ values: [String]) -> String {
+    "[" + values.map { browserJSLiteral($0) }.joined(separator: ",") + "]"
+}
+
+/// Whether `ref` has the shape snapshots hand out (`E` + digits).
+public func browserIsValidRef(_ ref: String) -> Bool {
+    ref.range(of: #"^E[0-9]{1,6}$"#, options: .regularExpression) != nil
+}
+
 /// Escape a string for interpolation inside a double-quoted JSON literal.
 public func browserEscapeJSON(_ s: String) -> String {
     s

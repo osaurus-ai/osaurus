@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import JavaScriptCore
 import Testing
 
 @testable import OsaurusCore
@@ -54,6 +55,68 @@ import Testing
         #expect(browserEscapeJSON(#"say "hi""#) == #"say \"hi\""#)
         #expect(browserEscapeJSON("a\\b") == #"a\\b"#)
         #expect(browserEscapeJSON("line1\nline2") == "line1\\nline2")
+    }
+}
+
+// MARK: - Injection hardening
+
+@Suite struct BrowserJSLiteralTests {
+
+    static let payloads = [
+        "E1')); window.pwned = 1; ((",
+        #"x\'); window.pwned = 1; //"#,
+        "a\"b'c`d${window.pwned = 1}",
+        "line1\nline2\r\n\tend",
+        "trail\\",
+        "sep\u{2028}para\u{2029}end",
+        "</script><script>window.pwned = 1</script>",
+        "",
+    ]
+
+    /// Evaluates each literal in a real JavaScript engine: it must come back
+    /// as the exact input string and must never run the payload.
+    @Test func literalsEvaluateToTheInputAndNeverExecute() throws {
+        let context = try #require(JSContext())
+        for payload in Self.payloads {
+            let script = "window = this; window.pwned = 0; [\(browserJSLiteral(payload)), window.pwned]"
+            let result = try #require(context.evaluateScript(script)?.toArray())
+            #expect(result.first as? String == payload, "round trip of \(payload.debugDescription)")
+            #expect((result.last as? NSNumber)?.intValue == 0, "payload executed: \(payload.debugDescription)")
+            #expect(context.exception == nil)
+        }
+    }
+
+    @Test func arrayLiteralsEncodeEveryElement() throws {
+        let context = try #require(JSContext())
+        let values = Self.payloads
+        let result = try #require(context.evaluateScript(browserJSLiteral(values))?.toArray() as? [String])
+        #expect(result == values)
+    }
+
+    @Test func onlySnapshotShapedRefsAreValid() {
+        #expect(browserIsValidRef("E1"))
+        #expect(browserIsValidRef("E123456"))
+        for bad in ["", "E", "e1", "1", "E1'", "E1 ", " E1", "E1\n", "E-1", "E1234567", "E1')); alert(1); (('"] {
+            #expect(!browserIsValidRef(bad), "\(bad.debugDescription) must be refused")
+        }
+    }
+
+    @Test @MainActor func executorRefusesMalformedRefsBeforeTouchingThePage() throws {
+        let topLevel = BrowserToolExecutor.malformedRefRefusal(
+            ["ref": "E1')); window.pwned = 1; (('"], tool: "browser_click")
+        #expect(topLevel.map { ToolEnvelope.isSuccess($0) } == false)
+        #expect(topLevel?.contains("E<number>") == true)
+
+        let batched = BrowserToolExecutor.malformedRefRefusal(
+            ["actions": [["action": "click", "ref": "E2"], ["action": "click", "ref": "E3'); x(); //"]]],
+            tool: "browser_do")
+        #expect(batched != nil, "a malformed ref inside browser_do must be refused")
+
+        let numeric = BrowserToolExecutor.malformedRefRefusal(["ref": 5], tool: "browser_click")
+        #expect(numeric != nil, "a non-string ref must be refused")
+
+        #expect(BrowserToolExecutor.malformedRefRefusal(["ref": "E7"], tool: "browser_click") == nil)
+        #expect(BrowserToolExecutor.malformedRefRefusal(["selector": "#a"], tool: "browser_click") == nil)
     }
 }
 

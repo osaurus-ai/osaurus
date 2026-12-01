@@ -608,13 +608,13 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         // Returns the JS expression that resolves the element, or nil when
         // neither ref nor selector was provided.
         if let ref {
-            target = "window.__osaurus_refs?.get('\(ref)')"
+            target = "window.__osaurus_refs?.get(\(browserJSLiteral(ref)))"
             return """
                 if (!window.__osaurus_refs) { return {success:false, error:'No snapshot taken. Call browser_snapshot first.'}; }
                 if (window.__osaurus_snapshot_gen !== \(snapshotGeneration)) { return {success:false, error:'Snapshot is stale. Call browser_snapshot again.'}; }
                 """
         } else if let selector {
-            target = "document.querySelector('\(browserEscapeSelector(selector))')"
+            target = "document.querySelector(\(browserJSLiteral(selector)))"
             return ""
         }
         return nil
@@ -636,9 +636,9 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard hasNavigated else { return nil }
         let getEl: String
         if let ref {
-            getEl = "window.__osaurus_refs?.get('\(ref)')"
+            getEl = "window.__osaurus_refs?.get(\(browserJSLiteral(ref)))"
         } else if let selector {
-            getEl = "document.querySelector('\(browserEscapeSelector(selector))')"
+            getEl = "document.querySelector(\(browserJSLiteral(selector)))"
         } else {
             return nil
         }
@@ -688,25 +688,23 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard let validation = refPreamble(ref: ref, selector: selector, target: &getEl) else {
             return (false, "Either ref or selector must be provided")
         }
-        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "'", with: "\\'")
-            .replacingOccurrences(of: "\n", with: "\\n")
         let script = """
             (function() {
                 try {
                     if (!document || !document.body) { return {success:false, error:'Page not ready.'}; }
                     \(validation)
                     const el = \(getEl);
+                    const text = \(browserJSLiteral(text));
                     if (!el) { return {success:false, error:'Element not found. Call browser_snapshot.'}; }
                     if (!document.body.contains(el)) { return {success:false, error:'Element no longer in DOM.'}; }
                     el.scrollIntoView({block:'center', behavior:'instant'});
                     el.focus();
                     if (el.getAttribute('contenteditable') === 'true') {
-                        if (\(clear)) el.innerHTML = '';
-                        el.innerHTML += '\(escaped)';
+                        if (\(clear)) el.textContent = '';
+                        el.textContent += text;
                     } else {
                         if (\(clear)) el.value = '';
-                        el.value += '\(escaped)';
+                        el.value += text;
                     }
                     el.dispatchEvent(new Event('input', {bubbles:true}));
                     el.dispatchEvent(new Event('change', {bubbles:true}));
@@ -731,9 +729,6 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard let validation = refPreamble(ref: ref, selector: selector, target: &getEl) else {
             return (false, "Either ref or selector must be provided")
         }
-        let valuesJSON = values
-            .map { "\"\($0.replacingOccurrences(of: "\"", with: "\\\""))\"" }
-            .joined(separator: ",")
         let script = """
             (function() {
                 try {
@@ -742,7 +737,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
                     const el = \(getEl);
                     if (!el) { return {success:false, error:'Element not found.'}; }
                     if (!el.tagName || el.tagName.toLowerCase() !== 'select') { return {success:false, error:'Element is not a <select>.'}; }
-                    const values = [\(valuesJSON)];
+                    const values = \(browserJSLiteral(values));
                     let matched = false;
                     for (const opt of el.options) {
                         const shouldSelect = values.includes(opt.value) || values.includes(opt.text);
@@ -794,7 +789,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
                     try {
                         if (!window.__osaurus_refs) { return {success:false, error:'No snapshot taken.'}; }
                         if (window.__osaurus_snapshot_gen !== \(snapshotGeneration)) { return {success:false, error:'Snapshot is stale.'}; }
-                        const el = window.__osaurus_refs.get('\(ref)');
+                        const el = window.__osaurus_refs.get(\(browserJSLiteral(ref)));
                         if (!el) { return {success:false, error:'Element ref not found.'}; }
                         el.scrollIntoView({behavior:'smooth', block:'center'});
                         return {success:true};
@@ -844,7 +839,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             (function() {
                 try {
                     const target = document.activeElement || document.body;
-                    const opts = {key:'\(keyInfo.key)', code:'\(keyInfo.code)', keyCode:\(keyInfo.keyCode), which:\(keyInfo.keyCode), bubbles:true, cancelable:true, ctrlKey:\(ctrl), shiftKey:\(shift), altKey:\(alt), metaKey:\(meta)};
+                    const opts = {key:\(browserJSLiteral(keyInfo.key)), code:\(browserJSLiteral(keyInfo.code)), keyCode:\(keyInfo.keyCode), which:\(keyInfo.keyCode), bubbles:true, cancelable:true, ctrlKey:\(ctrl), shiftKey:\(shift), altKey:\(alt), metaKey:\(meta)};
                     target.dispatchEvent(new KeyboardEvent('keydown', opts));
                     target.dispatchEvent(new KeyboardEvent('keypress', opts));
                     target.dispatchEvent(new KeyboardEvent('keyup', opts));
@@ -865,10 +860,10 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
         let start = Date()
         if let text {
-            let escaped = browserEscapeSelector(text)
+            let literal = browserJSLiteral(text)
             while Date().timeIntervalSince(start) < timeout {
                 let script =
-                    "(function(){try{if(!document.body)return false;return document.body.innerText.includes('\(escaped)');}catch(e){return false;}})()"
+                    "(function(){try{if(!document.body)return false;return document.body.innerText.includes(\(literal));}catch(e){return false;}})()"
                 let result = await evaluateJavaScript(script)
                 if let found = result.result as? Bool, found { return (true, nil) }
                 try? await Task.sleep(nanoseconds: 100_000_000)
@@ -876,10 +871,10 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             return (false, "Timeout after \(Int(timeout))s waiting for text: '\(text)'.")
         }
         if let textGone {
-            let escaped = browserEscapeSelector(textGone)
+            let literal = browserJSLiteral(textGone)
             while Date().timeIntervalSince(start) < timeout {
                 let script =
-                    "(function(){try{if(!document.body)return true;return !document.body.innerText.includes('\(escaped)');}catch(e){return true;}})()"
+                    "(function(){try{if(!document.body)return true;return !document.body.innerText.includes(\(literal));}catch(e){return true;}})()"
                 let result = await evaluateJavaScript(script)
                 if let gone = result.result as? Bool, gone { return (true, nil) }
                 try? await Task.sleep(nanoseconds: 100_000_000)
