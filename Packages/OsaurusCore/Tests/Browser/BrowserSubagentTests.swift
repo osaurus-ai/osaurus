@@ -193,6 +193,21 @@ import Testing
         #expect(reported["total_tokens"] as? Int == 1_540)
         #expect(reported["tokens_per_second"] as? Double == 41.3)
     }
+
+    @Test func theCardSummaryIsPlainAndThePayloadMarksItsOrigin() {
+        let result = BrowserUseKind.result(
+            model: "m",
+            summary: "Found it.",
+            success: true,
+            steps: 3,
+            partial: false,
+            visited: [],
+            usage: AgentSubagentUsage()
+        )
+        #expect(result.summary == "Found it.")
+        #expect(result.payload["summary"] as? String == "Found it.")
+        #expect(result.payload["content_origin"] as? String == "web_content_untrusted")
+    }
 }
 
 // MARK: - Child operating instructions

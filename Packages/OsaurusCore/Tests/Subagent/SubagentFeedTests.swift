@@ -132,6 +132,19 @@ struct SubagentFeedTests {
         #expect(events.last?.id != firstReasoningID)
     }
 
+    @Test("a progress tick between deltas keeps the stream in one row")
+    func progressTickDoesNotSplitTheStream() {
+        let feed = SubagentFeed(toolCallId: "call-tick", kindId: "spawn", title: "worker")
+        feed.emitStreamDelta(kind: .reasoning, title: "reasoning", delta: "I need ")
+        feed.emitProgress("generating", step: 3, detail: "3 tokens")
+        feed.emitStreamDelta(kind: .reasoning, title: "reasoning", delta: "the fields first.")
+        feed.emitProgress("generating", step: 6, detail: "6 tokens")
+
+        let events = feed.currentEvents()
+        #expect(events.map(\.kind) == [.reasoning, .progress])
+        #expect(events.map(\.detail) == ["I need the fields first.", "6 tokens"])
+    }
+
     @Test("relayed event snapshots update by stable identity")
     func upsertReplacesInsteadOfDuplicating() {
         let feed = SubagentFeed(toolCallId: "call-upsert", kindId: "spawn", title: "batch")

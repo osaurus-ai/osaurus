@@ -206,6 +206,10 @@ struct SubagentFeedView: View {
             }
         }
         .frame(minHeight: AgentProgressInspectionStyle.metric("height", 0, theme))
+        // The host gives the pane a fixed height; content taller than that
+        // is cut at the bottom instead of centring over the row above.
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium))
         .environment(\.theme, theme)
         .background(
             RoundedRectangle(cornerRadius: theme.radius.medium)

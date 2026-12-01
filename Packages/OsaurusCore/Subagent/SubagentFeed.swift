@@ -330,7 +330,9 @@ public final class SubagentFeed: @unchecked Sendable {
     /// Consecutive deltas on the same channel coalesce into one row. A channel
     /// transition (reasoning → response), a tool event, or any lifecycle event
     /// starts a new row, preserving the actual streamed order without
-    /// inventing `<think>` markers or moving text between channels.
+    /// inventing `<think>` markers or moving text between channels. A
+    /// progress tick ("generating") between two deltas does not split the
+    /// row: token counts arrive interleaved with the text they count.
     public func emitStreamDelta(
         kind: SubagentActivityEvent.Kind,
         title: String,
@@ -340,13 +342,13 @@ public final class SubagentFeed: @unchecked Sendable {
             return
         }
         mutateEvents { events in
+            var target = events.count - 1
+            if target > 0, events[target].kind == .progress { target -= 1 }
             let coalesce =
-                events.last.map {
-                    $0.kind == kind && $0.title == title
-                } ?? false
+                target >= 0 && events[target].kind == kind && events[target].title == title
             if coalesce {
-                let previous = events[events.count - 1]
-                events[events.count - 1] = SubagentActivityEvent(
+                let previous = events[target]
+                events[target] = SubagentActivityEvent(
                     id: previous.id,
                     timestamp: previous.timestamp,
                     step: previous.step,

@@ -143,16 +143,31 @@ private struct BrowserRunPresenceView: View {
 }
 
 /// The pages a run visited, as links that open in the default browser.
+/// A long run lists its last few pages until the user asks for all of them.
 private struct BrowserVisitedPagesList: View {
     @Environment(\.theme) private var theme
+    @State private var showsAll = false
     let pages: [BrowserRunPresence.Page]
+
+    static let collapsedCount = 3
+
+    private var shown: [BrowserRunPresence.Page] {
+        showsAll || pages.count <= Self.collapsedCount + 1
+            ? pages : Array(pages.suffix(Self.collapsedCount))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s2) {
             Text(pages.count == 1 ? L("1 page visited") : L("\(pages.count) pages visited"))
                 .textStyle(.micro, weight: 600, theme: theme)
                 .foregroundColor(theme.text.tertiary)
-            ForEach(pages) { page in
+            if shown.count < pages.count {
+                Button(L("Show all \(pages.count)")) { showsAll = true }
+                    .buttonStyle(.plain)
+                    .textStyle(.micro, theme: theme)
+                    .foregroundColor(theme.text.secondary)
+            }
+            ForEach(shown) { page in
                 Button {
                     if let url = URL(string: page.url) { NSWorkspace.shared.open(url) }
                 } label: {
