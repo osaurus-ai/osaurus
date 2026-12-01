@@ -53,8 +53,11 @@ struct BrowserEngineSmokeTests {
             -> BrowserPageState.Control
         {
             try #require(
-                state.controls.first { $0.name.localizedCaseInsensitiveContains(name) && (role == nil || $0.role == role) },
-                "no control named \(name) in:\n\(BrowserStateFormatter.render(state, budget: 8000))")
+                state.controls.first {
+                    $0.name.localizedCaseInsensitiveContains(name) && (role == nil || $0.role == role)
+                },
+                "no control named \(name) in:\n\(BrowserStateFormatter.render(state, budget: 8000))"
+            )
         }
 
         func text(_ state: BrowserPageState) -> String {
@@ -63,7 +66,8 @@ struct BrowserEngineSmokeTests {
     }
 
     private func withHarness(
-        _ mode: BrowserSession.InputMode = .native, _ body: (Harness) async throws -> Void
+        _ mode: BrowserSession.InputMode = .native,
+        _ body: (Harness) async throws -> Void
     ) async throws {
         let previousMode = BrowserSession.inputMode
         BrowserSession.inputMode = mode
@@ -77,6 +81,8 @@ struct BrowserEngineSmokeTests {
         BrowserSessionCatalog.resetCacheForTests()
         let agentId = UUID()
         let session = BrowserSessionManager.shared.session(for: agentId)
+        // Pinned like a live run, so another suite's idle reap can't close it.
+        BrowserSessionManager.shared.beginRun(for: agentId)
         do {
             try await body(Harness(session: session, base: base))
         } catch {
@@ -87,6 +93,7 @@ struct BrowserEngineSmokeTests {
 
         func cleanup() async {
             server.stop()
+            BrowserSessionManager.shared.endRun(for: agentId)
             await BrowserSessionManager.shared.resetSession(for: agentId)
             BrowserSessionCatalog.overrideDirectory = previousCatalogDir
             BrowserSessionCatalog.resetCacheForTests()
@@ -263,7 +270,10 @@ struct BrowserEngineSmokeTests {
             let started = Date()
             await h.session.settle()
             let view = h.text(try await h.look())
-            #expect(view.contains("Result 1") && view.contains("Result 3"), "settle returned before the fetch landed:\n\(view)")
+            #expect(
+                view.contains("Result 1") && view.contains("Result 3"),
+                "settle returned before the fetch landed:\n\(view)"
+            )
             #expect(Date().timeIntervalSince(started) < 4)
         }
     }
@@ -400,8 +410,14 @@ struct BrowserEngineSmokeTests {
                 return await new Promise(r => { let done = false;
                   requestAnimationFrame(() => { done = true; r(document.visibilityState + '|raf'); });
                   setTimeout(() => { if (!done) r(document.visibilityState + '|noraf'); }, 600); });
-                """, arguments: [:], in: nil, contentWorld: .page)
-            print("HOST-VISIBILITY \(probe as? String ?? "error") occlusion=\(window.occlusionState.contains(.visible))")
+                """,
+                arguments: [:],
+                in: nil,
+                contentWorld: .page
+            )
+            print(
+                "HOST-VISIBILITY \(probe as? String ?? "error") occlusion=\(window.occlusionState.contains(.visible))"
+            )
         }
     }
 
@@ -422,7 +438,8 @@ struct BrowserEngineSmokeTests {
         try await withHarness(.native) { h in
             let state = try await h.open("div-button.html")
             _ = await h.session.evaluateJavaScript(
-                "window.__trust = []; document.addEventListener('click', e => __trust.push(e.isTrusted), true);")
+                "window.__trust = []; document.addEventListener('click', e => __trust.push(e.isTrusted), true);"
+            )
             let save = try h.control(state, named: "Save draft")
             _ = await h.session.click(id: save.id, expect: save.name)
             await h.session.settle()
@@ -456,7 +473,10 @@ struct BrowserEngineSmokeTests {
             let webView = try #require(h.session.liveWebView)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 480, height: 300),
-                styleMask: [.borderless], backing: .buffered, defer: false)
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 300))
             container.setBoundsSize(BrowserSession.viewportSize)

@@ -68,6 +68,7 @@ public final class BrowserSessionManager {
         let next = (activeRunCounts[agentId] ?? 1) - 1
         if next <= 0 {
             activeRunCounts.removeValue(forKey: agentId)
+            heldByUser.remove(agentId)
             touch(agentId)
         } else {
             activeRunCounts[agentId] = next
@@ -162,32 +163,55 @@ public final class BrowserSessionManager {
         }
     }
 
-    // MARK: - Login window
+    // MARK: - Take over
 
-    /// Present the visible sign-in window on the agent's profile and wait for
-    /// the user to close it (or the timeout). Observed sign-in status is
-    /// updated from the window's final page.
-    func presentLoginWindow(
-        agentId: UUID,
-        initialURL: URL?,
-        timeoutSeconds: TimeInterval
-    ) async -> BrowserWindowController.CloseResult {
-        let profileId = BrowserSessionCatalog.profileId(for: agentId)
+    /// Agents whose browser the user has taken over. The agent's next action
+    /// waits until the user hands the page back.
+    private var heldByUser: Set<UUID> = []
+
+    func takeOver(agentId: UUID) {
+        heldByUser.insert(agentId)
+    }
+
+    func handBack(agentId: UUID) {
+        heldByUser.remove(agentId)
+    }
+
+    func isHeldByUser(_ agentId: UUID) -> Bool {
+        heldByUser.contains(agentId)
+    }
+
+    /// The pause point before each agent action. Returns true when it waited
+    /// for the user, so the caller knows the page may have changed under it.
+    /// Ends early when the run is cancelled.
+    func waitWhileHeldByUser(agentId: UUID) async -> Bool {
+        guard heldByUser.contains(agentId) else { return false }
+        while heldByUser.contains(agentId), !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        return true
+    }
+
+    // MARK: - Handing the browser to the user
+
+    /// How long a `browser_ask_user` handoff waits before the run moves on.
+    static let handoffTimeoutSeconds: TimeInterval = 600
+
+    /// Show the agent's live page to the user for something only they can do
+    /// (sign in, a CAPTCHA, a choice) and wait until they close the window.
+    /// The run continues on the same page afterwards.
+    func handToUser(agentId: UUID, reason: String) async -> BrowserUserHandoffResult {
+        let session = session(for: agentId)
         let controller = BrowserWindowController(
             agentId: agentId,
-            profileId: profileId,
+            profileId: session.profileId,
             purpose: .login,
-            liveWebView: nil,
-            initialURL: initialURL
+            liveWebView: session.liveWebView,
+            initialURL: nil
         )
-        let result = await controller.presentAndWait(timeoutSeconds: timeoutSeconds)
-        if let finalURL = result.finalURL,
-            let host = URL(string: finalURL)?.host,
-            BrowserLoginDetector.loginHost(finalURL: finalURL, title: "") == nil
-        {
-            recordObservedSignIn(agentId: agentId, host: host)
-        }
-        return result
+        let result = await controller.presentAndWait(timeoutSeconds: Self.handoffTimeoutSeconds)
+        recordNavigation(agentId: agentId, url: session.currentURL, title: session.currentTitle)
+        return result.timedOut ? .timedOut : .completed
     }
 
     /// Open (or focus) the settings-tab session window for an agent. When the

@@ -54,7 +54,7 @@ public enum BrowserStateFormatter {
         for item in state.items {
             switch item {
             case .heading(let text): lines.append("## \(text)")
-            case .text(let text): lines.append(text)
+            case .text(let text): lines += wrap(text)
             case .control(let control): lines.append(line(for: control))
             case .frame(let src): lines.append("(embedded frame from \(src); its content can't be read)")
             }
@@ -72,7 +72,10 @@ public enum BrowserStateFormatter {
     /// The page view. `offset` continues a cut view from a character
     /// position in the body; `find` keeps only lines containing the text.
     public static func render(
-        _ state: BrowserPageState, budget: Int, offset: Int = 0, find: String? = nil
+        _ state: BrowserPageState,
+        budget: Int,
+        offset: Int = 0,
+        find: String? = nil
     ) -> String {
         let lines = bodyLines(state)
         var out = [header(state)]
@@ -184,6 +187,31 @@ public enum BrowserStateFormatter {
         return out
     }
 
+    /// Longest text line in a page view. Longer text is split so `offset`
+    /// can resume inside it and `find` shows the part that matched.
+    static let maxTextLine = 500
+
+    /// Splits text at sentence ends, else spaces, into lines of at most
+    /// `maxTextLine` characters.
+    static func wrap(_ text: String) -> [String] {
+        guard text.count > maxTextLine else { return [text] }
+        var lines: [String] = []
+        var rest = Substring(text)
+        while rest.count > maxTextLine {
+            let window = rest.prefix(maxTextLine)
+            let cut =
+                window.range(of: ". ", options: .backwards).map(\.upperBound)
+                ?? window.lastIndex(of: " ").map { rest.index(after: $0) }
+                ?? window.endIndex
+            let chunk = rest[..<cut].trimmingCharacters(in: .whitespaces)
+            if !chunk.isEmpty { lines.append(chunk) }
+            rest = rest[cut...]
+        }
+        let last = rest.trimmingCharacters(in: .whitespaces)
+        if !last.isEmpty { lines.append(last) }
+        return lines
+    }
+
     private static func clip(_ line: String, _ budget: Int) -> String {
         line.count > budget ? String(line.prefix(max(budget - 1, 1))) + "…" : line
     }
@@ -202,6 +230,73 @@ public enum BrowserStateFormatter {
         return line
     }
 
+    /// A control number from the model: 3, 3.0, "3" or "[3]".
+    public static func controlId(_ raw: Any?) -> Int? {
+        switch raw {
+        case let n as Int: return n > 0 ? n : nil
+        case let d as Double where d.isFinite && d == d.rounded() && d > 0: return Int(d)
+        case let s as String:
+            let digits = s.trimmingCharacters(in: CharacterSet(charactersIn: "[] \n*"))
+            guard let n = Int(digits), n > 0 else { return nil }
+            return n
+        default: return nil
+        }
+    }
+
+    public static func idRequired(action: String) -> String {
+        failure(
+            action: action,
+            target: nil,
+            reason: "`id` must be a control number from the page view",
+            hint: "For [3] button \"Send\" pass id 3. Call browser_look to see the numbers."
+        )
+    }
+
+    /// The failure line for an id that is not on the page; the caller
+    /// appends the current page view.
+    public static func missingControl(action: String, id: Int) -> String {
+        failure(
+            action: action,
+            target: "[\(id)]",
+            reason: "there is no control [\(id)] on this page",
+            hint: "Use a number from the current page:"
+        )
+    }
+
+    public static let repeatedNoChangeHint =
+        "This has changed nothing twice in a row. Try a different control, "
+        + "browser_look(find: \"...\") to search the page, scroll, or finish with browser_done."
+
+    public static func signInNote(host: String) -> String {
+        "This is a sign-in page for \(host). If the goal needs the account, call "
+            + "browser_ask_user(reason: \"Sign in to \(host)\"). Never type passwords yourself."
+    }
+
+    /// What to do about an engine refusal (`disabled`, `covered`, ...).
+    public static func refusalHint(
+        _ reason: String,
+        role: String? = nil,
+        coveredBy: String? = nil,
+        options: [String] = []
+    ) -> String? {
+        switch reason {
+        case "disabled": return "Something on the page probably has to be filled in or chosen first."
+        case "hidden": return "It is not visible. Open the menu or section that contains it, or scroll."
+        case "outside viewport": return "Scroll to it first."
+        case "covered":
+            return "\(coveredBy ?? "something") is on top of it. Deal with that first, for example close or accept it."
+        case "password": return "Never type passwords. Call browser_ask_user so the user can sign in."
+        case "read-only", "not a text field":
+            return "This control does not take typing; use browser_click or browser_select."
+        case "not a select":
+            return "It is a \(role ?? "control"), not a dropdown. Click it to open it, then click the option."
+        case "no such option", "option disabled":
+            return options.isEmpty ? nil : "The options are: " + options.joined(separator: " | ")
+        case "not focusable": return "Click it first, then type."
+        default: return nil
+        }
+    }
+
     /// Whether a tool result is a failed action line or refusal.
     public static func isFailure(_ result: String) -> Bool {
         let head = result.prefix(200)
@@ -218,7 +313,8 @@ public enum BrowserStateFormatter {
         else { return text }
         let headerEnd = text[open.lowerBound...].firstIndex(of: "\n") ?? close.lowerBound
         let header = text[open.upperBound ..< headerEnd]
-        let note = "(page view of \(header.split(separator: "|").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "the page") omitted; the latest page view is below)"
+        let note =
+            "(page view of \(header.split(separator: "|").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "the page") omitted; the latest page view is below)"
         return String(text[..<open.lowerBound]) + note + String(text[close.upperBound...])
     }
 }

@@ -11,34 +11,25 @@
 //  scripts/live-proof/browser-host-visibility-probe.swift) and is invisible
 //  and unclickable for the user.
 //
+//  Each view gets its own window. Native input is hit-tested by the window,
+//  so two sessions stacked in one window would receive each other's clicks.
+//
 
 import AppKit
 import WebKit
 
 @MainActor
 final class BrowserHostWindow {
-    private let window: NSWindow
-    private let container: NSView
+    private var windows: [ObjectIdentifier: NSWindow] = [:]
 
-    init() {
-        let frame = NSRect(origin: .zero, size: BrowserSession.viewportSize)
-        window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.alphaValue = 0
-        window.isOpaque = false
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
-        window.isExcludedFromWindowsMenu = true
-        window.sharingType = .none
-        window.collectionBehavior = [.transient, .ignoresCycle, .stationary, .canJoinAllSpaces]
-        container = NSView(frame: frame)
-        window.contentView = container
-    }
-
-    /// Parents the view here unless something else on screen already shows it.
+    /// Parents the view in its own hidden window unless something else on
+    /// screen already shows it.
     func adopt(_ webView: WKWebView) {
+        let key = ObjectIdentifier(webView)
+        let window = windows[key] ?? Self.makeWindow()
+        windows[key] = window
         if let current = webView.window, current !== window { return }
-        if webView.superview !== container {
+        if let container = window.contentView, webView.superview !== container {
             webView.removeFromSuperview()
             webView.frame = container.bounds
             container.addSubview(webView)
@@ -50,7 +41,23 @@ final class BrowserHostWindow {
     }
 
     func release(_ webView: WKWebView) {
-        if webView.superview === container { webView.removeFromSuperview() }
-        if container.subviews.isEmpty { window.orderOut(nil) }
+        guard let window = windows.removeValue(forKey: ObjectIdentifier(webView)) else { return }
+        if webView.window === window { webView.removeFromSuperview() }
+        window.orderOut(nil)
+    }
+
+    private static func makeWindow() -> NSWindow {
+        let frame = NSRect(origin: .zero, size: BrowserSession.viewportSize)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.isOpaque = false
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.isExcludedFromWindowsMenu = true
+        window.sharingType = .none
+        window.collectionBehavior = [.transient, .ignoresCycle, .stationary, .canJoinAllSpaces]
+        window.contentView = NSView(frame: frame)
+        return window
     }
 }

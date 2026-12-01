@@ -35,17 +35,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// WebKit fires when a new load replaces a provisional one) carry the OLD
     /// navigation object and must not resume the new continuation.
     private var currentNavigation: WKNavigation?
-    private var refCounter = 0
     private var hasNavigated = false
-    private var snapshotGeneration = 0
-
-    // Dialog handling — a pre-registered policy applied to the next dialog.
-    struct DialogPolicy {
-        var accept: Bool
-        var promptText: String?
-    }
-    private var pendingDialogPolicy = DialogPolicy(accept: true, promptText: nil)
-    private(set) var lastDialog: [String: Any]?
 
     init(profileId: UUID) {
         self.profileId = profileId
@@ -59,19 +49,19 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: profileId)
         config.applicationNameForUserAgent = Self.desktopSafariUA
 
-        let captureScript = WKUserScript(
-            source: Self.captureScriptSource,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: false
-        )
-        config.userContentController.addUserScript(captureScript)
         config.userContentController.addUserScript(
             WKUserScript(
-                source: BrowserPageScripts.activityScript, injectionTime: .atDocumentStart,
-                forMainFrameOnly: false, in: .page))
+                source: BrowserPageScripts.activityScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false,
+                in: .page
+            )
+        )
         config.userContentController.add(
-            BrowserActivityRelay(session: self), contentWorld: .page,
-            name: BrowserPageScripts.activityHandlerName)
+            BrowserActivityRelay(session: self),
+            contentWorld: .page,
+            name: BrowserPageScripts.activityHandlerName
+        )
 
         webView = WKWebView(
             frame: NSRect(origin: .zero, size: Self.viewportSize),
@@ -203,12 +193,19 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         args["base"] = idHighWater
         do {
             let raw = try await webView.callAsyncJavaScript(
-                body, arguments: ["args": args], in: nil, contentWorld: Self.world)
+                body,
+                arguments: ["args": args],
+                in: nil,
+                contentWorld: Self.world
+            )
             let dict = raw as? [String: Any]
             if let next = BrowserPageState.int(dict?["nextId"]) { idHighWater = max(idHighWater, next) }
             return (dict, nil)
         } catch {
-            return (nil, (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)
+            return (
+                nil,
+                (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
+            )
         }
     }
 
@@ -240,8 +237,12 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         if let error = dict["error"] as? String { return (nil, error) }
         return (
             ElementDescription(
-                id: id, role: dict["role"] as? String ?? "element", name: dict["name"] as? String ?? "",
-                value: dict["value"] as? String, states: dict["states"] as? [String] ?? []),
+                id: id,
+                role: dict["role"] as? String ?? "element",
+                name: dict["name"] as? String ?? "",
+                value: dict["value"] as? String,
+                states: dict["states"] as? [String] ?? []
+            ),
             nil
         )
     }
@@ -324,8 +325,11 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     func type(id: Int, text: String, clear: Bool = true, submit: Bool) async -> ActionReport {
         var result = await report(
             BrowserPageScripts.type,
-            ["id": id, "text": text, "clear": clear, "submit": submit, "native": usesNativeInput])
+            ["id": id, "text": text, "clear": clear, "submit": submit, "native": usesNativeInput]
+        )
         guard result.ok, result.nativeTyping else { return result }
+        beginLiteralTyping()
+        defer { endLiteralTyping() }
         let typedText = result.multiline ? text : text.replacingOccurrences(of: "\n", with: " ")
         if typedText.isEmpty {
             if clear { sendKey("Backspace") }
@@ -348,6 +352,43 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             result.submitted = true
         }
         return result
+    }
+
+    /// WebKit rewrites typed keystrokes with the system text substitutions
+    /// (smart quotes and dashes, autocorrect, text replacement), so an agent
+    /// typing `"x"` would enter `“x”`. They are switched off while the agent
+    /// types and restored afterwards. The setting is app-wide in WebKit, so
+    /// nested or concurrent typing restores only when the last one ends.
+    private static let substitutionKeys = [
+        "automaticQuoteSubstitutionEnabled", "automaticDashSubstitutionEnabled",
+        "automaticTextReplacementEnabled", "automaticSpellingCorrectionEnabled",
+    ]
+    private static var literalTypingDepth = 0
+    private static var restoredSubstitutions: [String] = []
+
+    private static func supportsSubstitutionKey(_ key: String, on view: NSView) -> Bool {
+        let capitalized = key.prefix(1).uppercased() + key.dropFirst()
+        return view.responds(to: NSSelectorFromString("is\(capitalized)"))
+            && view.responds(to: NSSelectorFromString("set\(capitalized):"))
+    }
+
+    private func beginLiteralTyping() {
+        Self.literalTypingDepth += 1
+        guard Self.literalTypingDepth == 1, let webView else { return }
+        for key in Self.substitutionKeys where Self.supportsSubstitutionKey(key, on: webView) {
+            guard webView.value(forKey: key) as? Bool == true else { continue }
+            webView.setValue(false, forKey: key)
+            Self.restoredSubstitutions.append(key)
+        }
+    }
+
+    private func endLiteralTyping() {
+        Self.literalTypingDepth = max(0, Self.literalTypingDepth - 1)
+        guard Self.literalTypingDepth == 0 else { return }
+        if let webView {
+            for key in Self.restoredSubstitutions { webView.setValue(true, forKey: key) }
+        }
+        Self.restoredSubstitutions = []
     }
 
     func select(id: Int, option: String) async -> ActionReport {
@@ -379,10 +420,16 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             eventNumber += 1
             guard
                 let event = NSEvent.mouseEvent(
-                    with: type, location: location, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: eventNumber, clickCount: type == .mouseMoved ? 0 : 1,
-                    pressure: type == .leftMouseDown ? 1 : 0)
+                    with: type,
+                    location: location,
+                    modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    eventNumber: eventNumber,
+                    clickCount: type == .mouseMoved ? 0 : 1,
+                    pressure: type == .leftMouseDown ? 1 : 0
+                )
             else { continue }
             window.sendEvent(event)
         }
@@ -449,10 +496,17 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard
                 let event = NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: flags,
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, characters: characters, charactersIgnoringModifiers: unmodified,
-                    isARepeat: false, keyCode: keyCode)
+                    with: type,
+                    location: .zero,
+                    modifierFlags: flags,
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    characters: characters,
+                    charactersIgnoringModifiers: unmodified,
+                    isARepeat: false,
+                    keyCode: keyCode
+                )
             else { continue }
             window.sendEvent(event)
         }
@@ -530,75 +584,6 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         return try? await webView.takeSnapshot(configuration: config)
     }
 
-    // MARK: - Capture script (console + network instrumentation)
-
-    static let captureScriptSource: String = """
-        (function() {
-          if (window.__osaurus_capture_installed) return;
-          window.__osaurus_capture_installed = true;
-          window.__osaurus_console = [];
-          window.__osaurus_network = [];
-          var origConsole = {};
-          ['log', 'info', 'warn', 'error', 'debug'].forEach(function(level) {
-            origConsole[level] = (console[level] || console.log).bind(console);
-            console[level] = function() {
-              var args = Array.prototype.slice.call(arguments).map(function(a) {
-                try { return typeof a === 'string' ? a : JSON.stringify(a); }
-                catch (e) { return String(a); }
-              });
-              window.__osaurus_console.push({
-                level: level,
-                message: args.join(' '),
-                timestamp: Date.now()
-              });
-              if (window.__osaurus_console.length > 500) window.__osaurus_console.shift();
-              try { origConsole[level].apply(null, arguments); } catch (e) {}
-            };
-          });
-          var origFetch = window.fetch;
-          if (origFetch) {
-            window.fetch = function(input, init) {
-              var url = typeof input === 'string' ? input : (input && input.url) || '';
-              var method = (init && init.method) || (typeof input === 'object' && input.method) || 'GET';
-              var entry = { url: url, method: method.toUpperCase(), kind: 'fetch', start: Date.now() };
-              window.__osaurus_network.push(entry);
-              if (window.__osaurus_network.length > 500) window.__osaurus_network.shift();
-              return origFetch.apply(this, arguments).then(function(resp) {
-                entry.status = resp.status; entry.ok = resp.ok;
-                entry.duration_ms = Date.now() - entry.start;
-                return resp;
-              }).catch(function(err) {
-                entry.status = 0; entry.error = String(err);
-                entry.duration_ms = Date.now() - entry.start;
-                throw err;
-              });
-            };
-          }
-          var XHR = window.XMLHttpRequest;
-          if (XHR) {
-            var origOpen = XHR.prototype.open;
-            var origSend = XHR.prototype.send;
-            XHR.prototype.open = function(method, url) {
-              this.__osaurus_entry = { url: url, method: method.toUpperCase(), kind: 'xhr', start: Date.now() };
-              window.__osaurus_network.push(this.__osaurus_entry);
-              if (window.__osaurus_network.length > 500) window.__osaurus_network.shift();
-              return origOpen.apply(this, arguments);
-            };
-            XHR.prototype.send = function() {
-              var self = this;
-              this.addEventListener('loadend', function() {
-                if (self.__osaurus_entry) {
-                  self.__osaurus_entry.status = self.status;
-                  self.__osaurus_entry.ok = self.status >= 200 && self.status < 400;
-                  self.__osaurus_entry.duration_ms = Date.now() - self.__osaurus_entry.start;
-                }
-              });
-              return origSend.apply(this, arguments);
-            };
-          }
-        })();
-        """
-
     // MARK: - JavaScript evaluation
 
     /// Box for the non-Sendable JS result crossing the continuation. Both the
@@ -620,7 +605,8 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         let box: JSResultBox = await withCheckedContinuation { continuation in
             webView.evaluateJavaScript(script) { result, error in
                 continuation.resume(
-                    returning: JSResultBox(result: result, error: error?.localizedDescription))
+                    returning: JSResultBox(result: result, error: error?.localizedDescription)
+                )
             }
         }
         return (box.result, box.error)
@@ -628,16 +614,9 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     // MARK: - Navigation
 
-    enum WaitUntil: String {
-        case load
-        case networkidle
-        case domstable
-    }
-
     func navigate(
         to urlString: String,
-        timeout: TimeInterval = 30,
-        waitUntil: WaitUntil = .load
+        timeout: TimeInterval = 30
     ) async -> (success: Bool, error: String?) {
         guard let webView else { return (false, "Browser session was torn down.") }
         guard let url = URL(string: urlString) else { return (false, "Invalid URL: \(urlString)") }
@@ -677,12 +656,6 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         if let navError { return (false, navError.localizedDescription) }
 
-        switch waitUntil {
-        case .load: break
-        case .networkidle: await waitForNetworkIdle(timeout: timeout)
-        case .domstable: await waitForDOMStable(timeout: timeout)
-        }
-
         hasNavigated = true
         return (true, nil)
     }
@@ -694,7 +667,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard webView.canGoBack else { return (false, "No back history in this session.") }
         webView.goBack()
         try? await Task.sleep(nanoseconds: 300_000_000)
-        await waitForDOMStable(timeout: 10)
+        await settle(maxWait: 10)
         return (true, nil)
     }
 
@@ -702,731 +675,6 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     private struct BrowserNavigationSuperseded: Error {}
     struct BrowserNavigationBlocked: Error {
         let reason: String
-    }
-
-    func waitForNetworkIdle(timeout: TimeInterval) async {
-        try? await Task.sleep(nanoseconds: 500_000_000)
-        let script = """
-            (function() {
-                return window.performance.getEntriesByType('resource')
-                    .filter(r => r.initiatorType === 'fetch' || r.initiatorType === 'xmlhttprequest')
-                    .filter(r => r.responseEnd === 0).length;
-            })()
-            """
-        let start = Date()
-        while Date().timeIntervalSince(start) < timeout {
-            let result = await evaluateJavaScript(script)
-            if let pending = result.result as? Int, pending == 0 {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                return
-            }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-    }
-
-    func waitForDOMStable(timeout: TimeInterval) async {
-        let readyScript = "(function(){try{return document.readyState==='complete';}catch(e){return false;}})()"
-        let start = Date()
-        while Date().timeIntervalSince(start) < timeout {
-            let result = await evaluateJavaScript(readyScript)
-            if result.result as? Bool == true { break }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        let countScript =
-            "(function(){try{if(!document.body)return -1;return document.body.getElementsByTagName('*').length;}catch(e){return -1;}})()"
-        var lastCount = -1
-        var stableIterations = 0
-        while Date().timeIntervalSince(start) < timeout {
-            let result = await evaluateJavaScript(countScript)
-            if let count = result.result as? Int {
-                if count == lastCount && count >= 0 {
-                    stableIterations += 1
-                    if stableIterations >= 3 { return }
-                } else {
-                    stableIterations = 0
-                    lastCount = count
-                }
-            }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-    }
-
-    // MARK: - Snapshot
-
-    struct SnapshotOptions {
-        var filter: String = "all"
-        var maxElements: Int = 100
-        var visibleOnly: Bool = true
-    }
-
-    func takeSnapshot(
-        options: SnapshotOptions = SnapshotOptions(),
-        detail: BrowserDetailLevel = .standard
-    ) async -> String {
-        guard hasNavigated else {
-            return "Error: No page loaded. Call browser_navigate first to load a page."
-        }
-        refCounter = 0
-        snapshotGeneration += 1
-        let currentGeneration = snapshotGeneration
-
-        let filterCondition: String
-        switch options.filter {
-        case "inputs":
-            filterCondition = "el.matches('input, textarea, select, [contenteditable=\"true\"]')"
-        case "buttons":
-            filterCondition =
-                "el.matches('button, input[type=\"button\"], input[type=\"submit\"], [role=\"button\"]')"
-        case "links":
-            filterCondition = "el.matches('a[href]')"
-        case "forms":
-            filterCondition = "el.matches('form, input, textarea, select, button')"
-        default:
-            filterCondition = "true"
-        }
-
-        let visibilityCheck = options.visibleOnly
-            ? """
-                try {
-                    const rect = el.getBoundingClientRect();
-                    // Elements inside same-origin iframes must be styled by THEIR window.
-                    const win = (el.ownerDocument && el.ownerDocument.defaultView) || window;
-                    const style = win.getComputedStyle(el);
-                    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-                    if (rect.width === 0 && rect.height === 0) return false;
-                    return true;
-                } catch (e) { return false; }
-            """ : "return true;"
-
-        let script = """
-            (function() {
-                try {
-                    if (!document || !document.body) {
-                        return {error: 'Page not ready - document.body is null.'};
-                    }
-                    if (document.readyState === 'loading') {
-                        return {error: 'Page still loading. Wait and try again.'};
-                    }
-                    const maxElements = \(options.maxElements);
-                    const results = [];
-                    let refId = 0;
-                    window.__osaurus_refs = new Map();
-                    window.__osaurus_snapshot_gen = \(currentGeneration);
-                    function isVisible(el) { \(visibilityCheck) }
-                    function isInteractive(el) {
-                        try {
-                            const tag = el.tagName ? el.tagName.toLowerCase() : '';
-                            if (!tag) return false;
-                            const role = el.getAttribute ? el.getAttribute('role') : null;
-                            const tabIndex = el.getAttribute ? el.getAttribute('tabindex') : null;
-                            if (['a','button','input','textarea','select','details','summary'].includes(tag)) return true;
-                            if (['button','link','menuitem','option','radio','checkbox','tab','textbox','combobox','listbox','menu','menubar','slider','spinbutton','switch'].includes(role)) return true;
-                            if (el.onclick || (el.getAttribute && el.getAttribute('onclick'))) return true;
-                            if (tabIndex && tabIndex !== '-1') return true;
-                            if (el.getAttribute && el.getAttribute('contenteditable') === 'true') return true;
-                            return false;
-                        } catch (e) { return false; }
-                    }
-                    function getElementType(el) {
-                        try {
-                            const tag = el.tagName ? el.tagName.toLowerCase() : 'unknown';
-                            const type = el.getAttribute ? el.getAttribute('type') : null;
-                            const role = el.getAttribute ? el.getAttribute('role') : null;
-                            if (tag === 'a') return 'link';
-                            if (tag === 'button' || role === 'button') return 'button';
-                            if (tag === 'input') {
-                                if (type === 'checkbox') return 'checkbox';
-                                if (type === 'radio') return 'radio';
-                                if (type === 'submit') return 'submit';
-                                if (type === 'file') return 'file';
-                                return 'input';
-                            }
-                            if (tag === 'textarea') return 'textarea';
-                            if (tag === 'select') return 'select';
-                            if (tag === 'img') return 'img';
-                            if (role) return role;
-                            return tag;
-                        } catch (e) { return 'unknown'; }
-                    }
-                    function truncate(str, len) {
-                        if (!str) return '';
-                        try { str = String(str).trim().replace(/\\s+/g, ' ');
-                            return str.length > len ? str.substring(0, len) + '...' : str;
-                        } catch (e) { return ''; }
-                    }
-                    function getElementText(el) {
-                        try {
-                            const tag = el.tagName ? el.tagName.toLowerCase() : '';
-                            if (tag === 'input' || tag === 'textarea') {
-                                return el.placeholder || (el.getAttribute && el.getAttribute('aria-label')) || el.name || '';
-                            }
-                            if (tag === 'img') return el.alt || el.title || '';
-                            return el.innerText || el.textContent || '';
-                        } catch (e) { return ''; }
-                    }
-                    function getElementInfo(el) {
-                        try {
-                            const ref = 'E' + (++refId);
-                            window.__osaurus_refs.set(ref, el);
-                            const type = getElementType(el);
-                            const text = truncate(getElementText(el), 50);
-                            let info = { ref, type, text };
-                            try {
-                                if (el.name) info.name = el.name;
-                                if (el.id) info.id = truncate(el.id, 30);
-                                if (el.value && el.tagName && el.tagName.toLowerCase() !== 'textarea') info.value = truncate(el.value, 30);
-                                if (el.placeholder) info.placeholder = truncate(el.placeholder, 30);
-                                if (el.href) info.href = truncate(el.href, 50);
-                                if (el.checked) info.checked = true;
-                                if (el.disabled) info.disabled = true;
-                                if (el.required) info.required = true;
-                                if (el.getAttribute && el.getAttribute('aria-label')) info.ariaLabel = truncate(el.getAttribute('aria-label'), 30);
-                            } catch (attrError) {}
-                            return info;
-                        } catch (e) { return null; }
-                    }
-                    function matchesFilter(node) {
-                        try {
-                            if (!node || !node.tagName) return false;
-                            if (!isInteractive(node)) return false;
-                            if (!isVisible(node)) return false;
-                            // The filter condition references `el` (plugin parity).
-                            const el = node;
-                            return !!(\(filterCondition));
-                        } catch (e) { return false; }
-                    }
-                    // Recursive collector instead of a TreeWalker: descends
-                    // into OPEN shadow roots and same-origin iframes (a
-                    // TreeWalker sees neither). Cross-origin frames are
-                    // listed so the model knows content exists it cannot reach.
-                    const crossOriginFrames = [];
-                    let hasMore = false;
-                    let iterations = 0;
-                    function collect(node) {
-                        if (iterations++ > 10000) { hasMore = true; return; }
-                        try {
-                            if (matchesFilter(node)) {
-                                if (results.length >= maxElements) { hasMore = true; return; }
-                                const info = getElementInfo(node);
-                                if (info) results.push(info);
-                            }
-                            if (node.shadowRoot) {
-                                const kids = node.shadowRoot.children;
-                                for (let i = 0; i < kids.length; i++) { collect(kids[i]); if (hasMore) return; }
-                            }
-                            if (node.tagName && node.tagName.toLowerCase() === 'iframe') {
-                                let idoc = null;
-                                try { idoc = node.contentDocument; } catch (e) { idoc = null; }
-                                if (idoc && idoc.body) {
-                                    collect(idoc.body);
-                                    if (hasMore) return;
-                                } else if (node.src) {
-                                    crossOriginFrames.push(String(node.src).substring(0, 200));
-                                }
-                            }
-                            const children = node.children;
-                            if (children) {
-                                for (let i = 0; i < children.length; i++) { collect(children[i]); if (hasMore) return; }
-                            }
-                        } catch (e) {}
-                    }
-                    collect(document.body);
-                    return {
-                        url: window.location.href || '',
-                        title: document.title || '',
-                        elementCount: results.length,
-                        hasMore: hasMore,
-                        elements: results,
-                        crossOriginFrames: crossOriginFrames,
-                        generation: \(currentGeneration),
-                        bodyText: (function(){ try { return (document.body.innerText || '').substring(0, 500); } catch(e) { return ''; } })()
-                    };
-                } catch (e) {
-                    return {error: 'Snapshot failed: ' + (e.message || String(e))};
-                }
-            })()
-            """
-
-        let result = await evaluateJavaScript(script)
-        if let error = result.error { return "Error: \(error)" }
-        if let dict = result.result as? [String: Any], let errorMsg = dict["error"] as? String {
-            return "Error: \(errorMsg)"
-        }
-        guard let data = result.result as? [String: Any] else {
-            return "Error: Failed to parse snapshot"
-        }
-        return BrowserSnapshotFormatter.format(data, detail: detail)
-    }
-
-    // MARK: - Page text
-
-    /// Readability-style main-content extraction: the layout-aware text of
-    /// `<main>` / `<article>` (falling back to `<body>`), full length — the
-    /// executor paginates. Snapshots only show interactive elements; this is
-    /// how the child actually READS a page.
-    func readPageText() async -> (text: String?, error: String?) {
-        guard hasNavigated else {
-            return (nil, "No page loaded. Call browser_navigate first to load a page.")
-        }
-        let script = """
-            (function() {
-                try {
-                    if (!document || !document.body) {
-                        return {error: 'Page not ready - document.body is null.'};
-                    }
-                    const root = document.querySelector('main, article, [role="main"]') || document.body;
-                    // innerText is layout-aware: skips display:none content and
-                    // preserves visual line structure.
-                    const text = (root.innerText || root.textContent || '')
-                        .replace(/\\n{3,}/g, '\\n\\n')
-                        .trim();
-                    return {text: text};
-                } catch (e) {
-                    return {error: 'Read failed: ' + (e.message || String(e))};
-                }
-            })()
-            """
-        let result = await evaluateJavaScript(script)
-        if let error = result.error { return (nil, "JavaScript error: \(error)") }
-        guard let dict = result.result as? [String: Any] else {
-            return (nil, "Failed to read page text.")
-        }
-        if let error = dict["error"] as? String { return (nil, error) }
-        return (dict["text"] as? String ?? "", nil)
-    }
-
-    // MARK: - Element interactions
-
-    private func refPreamble(ref: String?, selector: String?, target: inout String) -> String? {
-        // Returns the JS expression that resolves the element, or nil when
-        // neither ref nor selector was provided.
-        if let ref {
-            target = "window.__osaurus_refs?.get(\(browserJSLiteral(ref)))"
-            return """
-                if (!window.__osaurus_refs) { return {success:false, error:'No snapshot taken. Call browser_snapshot first.'}; }
-                if (window.__osaurus_snapshot_gen !== \(snapshotGeneration)) { return {success:false, error:'Snapshot is stale. Call browser_snapshot again.'}; }
-                """
-        } else if let selector {
-            target = "document.querySelector(\(browserJSLiteral(selector)))"
-            return ""
-        }
-        return nil
-    }
-
-    private func decode(_ result: (result: Any?, error: String?)) -> (success: Bool, error: String?) {
-        if let error = result.error { return (false, "JavaScript error: \(error)") }
-        if let dict = result.result as? [String: Any] {
-            if let success = dict["success"] as? Bool, success { return (true, nil) }
-            if let error = dict["error"] as? String { return (false, error) }
-        }
-        return (false, "Unknown error. Call browser_snapshot to refresh element refs.")
-    }
-
-    /// Best-effort human label for an element (text / value / aria-label),
-    /// used to classify click targets ("Submit", "Buy now") BEFORE gating and
-    /// to render the confirm card. Read-only; returns nil when unresolvable.
-    func elementLabel(ref: String?, selector: String?) async -> String? {
-        guard hasNavigated else { return nil }
-        let getEl: String
-        if let ref {
-            getEl = "window.__osaurus_refs?.get(\(browserJSLiteral(ref)))"
-        } else if let selector {
-            getEl = "document.querySelector(\(browserJSLiteral(selector)))"
-        } else {
-            return nil
-        }
-        let script = """
-            (function() {
-                try {
-                    const el = \(getEl);
-                    if (!el) return null;
-                    const text = el.innerText || el.value || (el.getAttribute && el.getAttribute('aria-label')) || '';
-                    return String(text).trim().replace(/\\s+/g, ' ').substring(0, 80);
-                } catch (e) { return null; }
-            })()
-            """
-        let result = await evaluateJavaScript(script)
-        let label = (result.result as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (label?.isEmpty ?? true) ? nil : label
-    }
-
-    func clickElement(ref: String?, selector: String?) async -> (success: Bool, error: String?) {
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        var getEl = ""
-        guard let validation = refPreamble(ref: ref, selector: selector, target: &getEl) else {
-            return (false, "Either ref or selector must be provided")
-        }
-        let script = """
-            (function() {
-                try {
-                    if (!document || !document.body) { return {success:false, error:'Page not ready.'}; }
-                    \(validation)
-                    const el = \(getEl);
-                    if (!el) { return {success:false, error:'Element not found. Call browser_snapshot for refs.'}; }
-                    if (!document.body.contains(el)) { return {success:false, error:'Element no longer in DOM. Call browser_snapshot.'}; }
-                    el.scrollIntoView({block:'center', behavior:'instant'});
-                    el.click();
-                    return {success:true};
-                } catch (e) { return {success:false, error:'Click failed: ' + (e.message || String(e))}; }
-            })()
-            """
-        return decode(await evaluateJavaScript(script))
-    }
-
-    func typeText(
-        ref: String?, selector: String?, text: String, clear: Bool, submit: Bool
-    ) async -> (success: Bool, error: String?) {
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        var getEl = ""
-        guard let validation = refPreamble(ref: ref, selector: selector, target: &getEl) else {
-            return (false, "Either ref or selector must be provided")
-        }
-        let script = """
-            (function() {
-                try {
-                    if (!document || !document.body) { return {success:false, error:'Page not ready.'}; }
-                    \(validation)
-                    const el = \(getEl);
-                    const text = \(browserJSLiteral(text));
-                    if (!el) { return {success:false, error:'Element not found. Call browser_snapshot.'}; }
-                    if (!document.body.contains(el)) { return {success:false, error:'Element no longer in DOM.'}; }
-                    el.scrollIntoView({block:'center', behavior:'instant'});
-                    el.focus();
-                    if (el.getAttribute('contenteditable') === 'true') {
-                        if (\(clear)) el.textContent = '';
-                        el.textContent += text;
-                    } else {
-                        if (\(clear)) el.value = '';
-                        el.value += text;
-                    }
-                    el.dispatchEvent(new Event('input', {bubbles:true}));
-                    el.dispatchEvent(new Event('change', {bubbles:true}));
-                    if (\(submit)) {
-                        const form = el.closest('form');
-                        if (form) { form.submit(); }
-                        else {
-                            el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', code:'Enter', bubbles:true}));
-                            el.dispatchEvent(new KeyboardEvent('keyup', {key:'Enter', code:'Enter', bubbles:true}));
-                        }
-                    }
-                    return {success:true};
-                } catch (e) { return {success:false, error:'Type failed: ' + (e.message || String(e))}; }
-            })()
-            """
-        return decode(await evaluateJavaScript(script))
-    }
-
-    func selectOption(ref: String?, selector: String?, values: [String]) async -> (success: Bool, error: String?) {
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        var getEl = ""
-        guard let validation = refPreamble(ref: ref, selector: selector, target: &getEl) else {
-            return (false, "Either ref or selector must be provided")
-        }
-        let script = """
-            (function() {
-                try {
-                    if (!document || !document.body) { return {success:false, error:'Page not ready.'}; }
-                    \(validation)
-                    const el = \(getEl);
-                    if (!el) { return {success:false, error:'Element not found.'}; }
-                    if (!el.tagName || el.tagName.toLowerCase() !== 'select') { return {success:false, error:'Element is not a <select>.'}; }
-                    const values = \(browserJSLiteral(values));
-                    let matched = false;
-                    for (const opt of el.options) {
-                        const shouldSelect = values.includes(opt.value) || values.includes(opt.text);
-                        opt.selected = shouldSelect;
-                        if (shouldSelect) matched = true;
-                    }
-                    if (!matched && values.length > 0) { return {success:false, error:'No matching options for: ' + values.join(', ')}; }
-                    el.dispatchEvent(new Event('change', {bubbles:true}));
-                    return {success:true};
-                } catch (e) { return {success:false, error:'Select failed: ' + (e.message || String(e))}; }
-            })()
-            """
-        return decode(await evaluateJavaScript(script))
-    }
-
-    func hoverElement(ref: String?, selector: String?) async -> (success: Bool, error: String?) {
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        var getEl = ""
-        guard let validation = refPreamble(ref: ref, selector: selector, target: &getEl) else {
-            return (false, "Either ref or selector must be provided")
-        }
-        let script = """
-            (function() {
-                try {
-                    if (!document || !document.body) { return {success:false, error:'Page not ready.'}; }
-                    \(validation)
-                    const el = \(getEl);
-                    if (!el) { return {success:false, error:'Element not found.'}; }
-                    if (!document.body.contains(el)) { return {success:false, error:'Element no longer in DOM.'}; }
-                    el.scrollIntoView({block:'center', behavior:'instant'});
-                    const rect = el.getBoundingClientRect();
-                    const x = rect.left + rect.width/2, y = rect.top + rect.height/2;
-                    el.dispatchEvent(new MouseEvent('mouseenter', {bubbles:true, clientX:x, clientY:y}));
-                    el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true, clientX:x, clientY:y}));
-                    el.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX:x, clientY:y}));
-                    return {success:true};
-                } catch (e) { return {success:false, error:'Hover failed: ' + (e.message || String(e))}; }
-            })()
-            """
-        return decode(await evaluateJavaScript(script))
-    }
-
-    func scroll(direction: String?, ref: String?, x: Int?, y: Int?) async -> (success: Bool, error: String?) {
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        let script: String
-        if let ref {
-            script = """
-                (function() {
-                    try {
-                        if (!window.__osaurus_refs) { return {success:false, error:'No snapshot taken.'}; }
-                        if (window.__osaurus_snapshot_gen !== \(snapshotGeneration)) { return {success:false, error:'Snapshot is stale.'}; }
-                        const el = window.__osaurus_refs.get(\(browserJSLiteral(ref)));
-                        if (!el) { return {success:false, error:'Element ref not found.'}; }
-                        el.scrollIntoView({behavior:'smooth', block:'center'});
-                        return {success:true};
-                    } catch (e) { return {success:false, error:'Scroll failed: ' + (e.message || String(e))}; }
-                })()
-                """
-        } else if let direction {
-            let amount: (x: Int, y: Int)
-            switch direction.lowercased() {
-            case "up": amount = (0, -400)
-            case "down": amount = (0, 400)
-            case "left": amount = (-400, 0)
-            case "right": amount = (400, 0)
-            default: amount = (0, 400)
-            }
-            script =
-                "(function(){try{window.scrollBy({left:\(amount.x), top:\(amount.y), behavior:'smooth'});return {success:true};}catch(e){return {success:false, error:String(e)};}})()"
-        } else if let x, let y {
-            script =
-                "(function(){try{window.scrollTo({left:\(x), top:\(y), behavior:'smooth'});return {success:true};}catch(e){return {success:false, error:String(e)};}})()"
-        } else {
-            return (false, "Provide direction, ref, or x/y coordinates")
-        }
-        let decoded = decode(await evaluateJavaScript(script))
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        return decoded
-    }
-
-    func pressKey(key: String, modifiers: [String]) async -> (success: Bool, error: String?) {
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        let keyMap: [String: (key: String, code: String, keyCode: Int)] = [
-            "enter": ("Enter", "Enter", 13), "escape": ("Escape", "Escape", 27),
-            "tab": ("Tab", "Tab", 9), "backspace": ("Backspace", "Backspace", 8),
-            "delete": ("Delete", "Delete", 46), "arrowup": ("ArrowUp", "ArrowUp", 38),
-            "arrowdown": ("ArrowDown", "ArrowDown", 40), "arrowleft": ("ArrowLeft", "ArrowLeft", 37),
-            "arrowright": ("ArrowRight", "ArrowRight", 39), "home": ("Home", "Home", 36),
-            "end": ("End", "End", 35), "pageup": ("PageUp", "PageUp", 33),
-            "pagedown": ("PageDown", "PageDown", 34), "space": (" ", "Space", 32),
-        ]
-        let keyInfo = keyMap[key.lowercased()]
-            ?? (key, "Key\(key.uppercased())", Int(key.unicodeScalars.first?.value ?? 0))
-        let ctrl = modifiers.contains("ctrl") || modifiers.contains("control")
-        let shift = modifiers.contains("shift")
-        let alt = modifiers.contains("alt") || modifiers.contains("option")
-        let meta = modifiers.contains("meta") || modifiers.contains("cmd") || modifiers.contains("command")
-        let script = """
-            (function() {
-                try {
-                    const target = document.activeElement || document.body;
-                    const opts = {key:\(browserJSLiteral(keyInfo.key)), code:\(browserJSLiteral(keyInfo.code)), keyCode:\(keyInfo.keyCode), which:\(keyInfo.keyCode), bubbles:true, cancelable:true, ctrlKey:\(ctrl), shiftKey:\(shift), altKey:\(alt), metaKey:\(meta)};
-                    target.dispatchEvent(new KeyboardEvent('keydown', opts));
-                    target.dispatchEvent(new KeyboardEvent('keypress', opts));
-                    target.dispatchEvent(new KeyboardEvent('keyup', opts));
-                    return {success:true};
-                } catch (e) { return {success:false, error:'Key press failed: ' + (e.message || String(e))}; }
-            })()
-            """
-        return decode(await evaluateJavaScript(script))
-    }
-
-    func waitFor(
-        text: String?, textGone: String?, time: TimeInterval?, timeout: TimeInterval
-    ) async -> (success: Bool, error: String?) {
-        if let time {
-            try? await Task.sleep(nanoseconds: UInt64(time * 1_000_000_000))
-            return (true, nil)
-        }
-        guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
-        let start = Date()
-        if let text {
-            let literal = browserJSLiteral(text)
-            while Date().timeIntervalSince(start) < timeout {
-                let script =
-                    "(function(){try{if(!document.body)return false;return document.body.innerText.includes(\(literal));}catch(e){return false;}})()"
-                let result = await evaluateJavaScript(script)
-                if let found = result.result as? Bool, found { return (true, nil) }
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
-            return (false, "Timeout after \(Int(timeout))s waiting for text: '\(text)'.")
-        }
-        if let textGone {
-            let literal = browserJSLiteral(textGone)
-            while Date().timeIntervalSince(start) < timeout {
-                let script =
-                    "(function(){try{if(!document.body)return true;return !document.body.innerText.includes(\(literal));}catch(e){return true;}})()"
-                let result = await evaluateJavaScript(script)
-                if let gone = result.result as? Bool, gone { return (true, nil) }
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
-            return (false, "Timeout after \(Int(timeout))s waiting for text to disappear: '\(textGone)'")
-        }
-        return (false, "Provide text, text_gone, or time parameter")
-    }
-
-    // MARK: - Inspection
-
-    func consoleMessages(level: String?, since: Double?, clear: Bool) async -> [[String: Any]] {
-        let result = await evaluateJavaScript("(function(){try{return window.__osaurus_console||[];}catch(e){return [];}})()")
-        var messages = (result.result as? [[String: Any]]) ?? []
-        let levelFilter = level?.lowercased() ?? "all"
-        if levelFilter != "all" {
-            messages = messages.filter { (($0["level"] as? String)?.lowercased() ?? "") == levelFilter }
-        }
-        if let since {
-            let cutoff = since * 1000
-            messages = messages.filter { (($0["timestamp"] as? Double) ?? 0) >= cutoff }
-        }
-        if clear { _ = await evaluateJavaScript("window.__osaurus_console = [];") }
-        return messages
-    }
-
-    func networkRequests(
-        failedOnly: Bool, methodFilter: String?, urlContains: String?, clear: Bool
-    ) async -> [[String: Any]] {
-        let result = await evaluateJavaScript("(function(){try{return window.__osaurus_network||[];}catch(e){return [];}})()")
-        var requests = (result.result as? [[String: Any]]) ?? []
-        if failedOnly {
-            requests = requests.filter {
-                let status = $0["status"] as? Int ?? 0
-                return status == 0 || !(200...399 ~= status)
-            }
-        }
-        if let m = methodFilter?.uppercased() { requests = requests.filter { ($0["method"] as? String) == m } }
-        if let needle = urlContains?.lowercased() {
-            requests = requests.filter { ($0["url"] as? String)?.lowercased().contains(needle) ?? false }
-        }
-        if clear { _ = await evaluateJavaScript("window.__osaurus_network = [];") }
-        return requests
-    }
-
-    // MARK: - Cookies
-
-    private func cookieStore() -> WKHTTPCookieStore? {
-        webView?.configuration.websiteDataStore.httpCookieStore
-    }
-
-    func getCookies(domain: String?) async -> [[String: Any]] {
-        guard let store = cookieStore() else { return [] }
-        let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
-            store.getAllCookies { continuation.resume(returning: $0) }
-        }
-        let filtered = domain.map { d in cookies.filter { $0.domain.contains(d) } } ?? cookies
-        return filtered.map { c in
-            [
-                "name": c.name, "value": c.value, "domain": c.domain, "path": c.path,
-                "secure": c.isSecure, "http_only": c.isHTTPOnly,
-                "expires": c.expiresDate?.timeIntervalSince1970 as Any? ?? NSNull(),
-            ]
-        }
-    }
-
-    func setCookie(_ props: [String: Any]) async -> (ok: Bool, error: String?) {
-        guard let store = cookieStore() else { return (false, "Browser session was torn down.") }
-        guard let name = props["name"] as? String,
-            let value = props["value"] as? String,
-            let domain = props["domain"] as? String
-        else { return (false, "name, value, and domain are required") }
-        var attrs: [HTTPCookiePropertyKey: Any] = [
-            .name: name, .value: value, .domain: domain,
-            .path: (props["path"] as? String) ?? "/",
-        ]
-        if let secure = props["secure"] as? Bool, secure { attrs[.secure] = "TRUE" }
-        if let expires = props["expires"] as? Double { attrs[.expires] = Date(timeIntervalSince1970: expires) }
-        guard let cookie = HTTPCookie(properties: attrs) else {
-            return (false, "Failed to construct cookie from properties")
-        }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            store.setCookie(cookie) { continuation.resume() }
-        }
-        return (true, nil)
-    }
-
-    func clearCookies(domain: String?) async {
-        guard let store = cookieStore() else { return }
-        let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
-            store.getAllCookies { all in
-                let filtered = domain.map { d in all.filter { $0.domain.contains(d) } } ?? all
-                continuation.resume(returning: filtered)
-            }
-        }
-        for cookie in cookies {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                store.delete(cookie) { continuation.resume() }
-            }
-        }
-    }
-
-    // MARK: - Screenshot
-
-    func takeScreenshot(fullPage: Bool) async -> Data? {
-        guard hasNavigated, let webView else { return nil }
-        let config = WKSnapshotConfiguration()
-        if fullPage {
-            let dimensionScript = """
-                (function() {
-                    try {
-                        if (!document || !document.body) { return JSON.stringify({width: 1280, height: 800}); }
-                        return JSON.stringify({
-                            width: Math.max(document.body.scrollWidth || 1280, 1280),
-                            height: Math.max(document.body.scrollHeight || 800, 800)
-                        });
-                    } catch (e) { return JSON.stringify({width: 1280, height: 800}); }
-                })()
-                """
-            let result = await evaluateJavaScript(dimensionScript)
-            if let jsonString = result.result as? String,
-                let data = jsonString.data(using: .utf8),
-                let dimensions = try? JSONSerialization.jsonObject(with: data) as? [String: CGFloat],
-                let width = dimensions["width"],
-                let height = dimensions["height"]
-            {
-                // Cap dimensions to prevent memory issues.
-                config.rect = CGRect(x: 0, y: 0, width: min(width, 8000), height: min(height, 8000))
-            }
-        }
-        let image: NSImage? = await withCheckedContinuation { continuation in
-            webView.takeSnapshot(with: config) { image, _ in
-                continuation.resume(returning: image)
-            }
-        }
-        guard let image,
-            let tiff = image.tiffRepresentation,
-            let rep = NSBitmapImageRep(data: tiff),
-            let png = rep.representation(using: .png, properties: [:])
-        else { return nil }
-        return png
-    }
-
-    // MARK: - Arbitrary script
-
-    func executeScript(_ userScript: String) async -> (result: Any?, error: String?) {
-        let safe = """
-            (function() {
-                try { return {result: (function() { \(userScript) })()}; }
-                catch (e) { return {error: e.message || String(e)}; }
-            })()
-            """
-        let out = await evaluateJavaScript(safe)
-        if let error = out.error { return (nil, error) }
-        if let dict = out.result as? [String: Any] {
-            if let errorMsg = dict["error"] as? String { return (nil, errorMsg) }
-            return (dict["result"], nil)
-        }
-        return (out.result, nil)
     }
 
     // MARK: - Properties
@@ -1463,13 +711,15 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard navigationResponse.canShowMIMEType else {
             decisionHandler(.cancel)
             if navigationResponse.isForMainFrame {
-                let mime = (navigationResponse.response as? HTTPURLResponse)?
+                let mime =
+                    (navigationResponse.response as? HTTPURLResponse)?
                     .value(forHTTPHeaderField: "Content-Type") ?? "unknown type"
                 resumeNavigation(
                     with: BrowserNavigationBlocked(
                         reason:
                             "The page responded with a file download (\(mime)). Downloads aren't supported in the agent browser."
-                    ))
+                    )
+                )
             }
             return
         }
@@ -1493,7 +743,9 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(
-        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: Error
     ) {
         guard belongsToPendingNavigate(navigation) else { return }
         resumeNavigation(with: error)
@@ -1537,7 +789,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// File inputs can't hand the page local files (that would be a local-file
     /// exfiltration channel); decline the chooser but record it so the model
-    /// sees WHY the upload did nothing via `browser_handle_dialog status`.
+    /// sees why the upload did nothing.
     func webView(
         _ webView: WKWebView,
         runOpenPanelWith parameters: WKOpenPanelParameters,
@@ -1545,27 +797,17 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
     ) {
         dialogNotes.append("the page opened a file picker; uploads aren't supported, so it was closed")
-        lastDialog = [
-            "kind": "file_chooser",
-            "message":
-                "The page opened a file chooser. File uploads aren't supported in the agent browser; the chooser was dismissed.",
-            "timestamp": Date().timeIntervalSince1970,
-        ]
         completionHandler(nil)
     }
 
     // MARK: - Dialogs
 
-    func setDialogPolicy(accept: Bool, promptText: String?) {
-        pendingDialogPolicy = DialogPolicy(accept: accept, promptText: promptText)
-    }
-
     func webView(
-        _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping @MainActor @Sendable () -> Void
     ) {
-        lastDialog = ["kind": "alert", "message": message, "timestamp": Date().timeIntervalSince1970]
         dialogNotes.append("the page showed an alert, which was dismissed: \"\(Self.clip(message))\"")
         completionHandler()
     }
@@ -1576,7 +818,8 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(
-        _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping @MainActor @Sendable (Bool) -> Void
     ) {
@@ -1584,37 +827,25 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             Task { @MainActor [weak self] in
                 let accepted = await approver(message)
                 self?.dialogNotes.append(
-                    "the page asked \"\(Self.clip(message))\" and it was \(accepted ? "confirmed" : "cancelled")")
+                    "the page asked \"\(Self.clip(message))\" and it was \(accepted ? "confirmed" : "cancelled")"
+                )
                 completionHandler(accepted)
             }
             return
         }
-        let accept = pendingDialogPolicy.accept
-        lastDialog = [
-            "kind": "confirm", "message": message,
-            "timestamp": Date().timeIntervalSince1970, "accepted": accept,
-        ]
-        pendingDialogPolicy = DialogPolicy(accept: true, promptText: nil)
-        completionHandler(accept)
+        dialogNotes.append("the page asked \"\(Self.clip(message))\" and it was confirmed")
+        completionHandler(true)
     }
 
     func webView(
-        _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
-        defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping @MainActor @Sendable (String?) -> Void
     ) {
-        if dialogApprover != nil {
-            dialogNotes.append("the page asked for text input (\"\(Self.clip(prompt))\"), which was dismissed")
-            completionHandler(nil)
-            return
-        }
-        let text = pendingDialogPolicy.accept ? (pendingDialogPolicy.promptText ?? defaultText ?? "") : nil
-        lastDialog = [
-            "kind": "prompt", "message": prompt, "default_text": defaultText ?? "",
-            "response": text as Any? ?? NSNull(), "timestamp": Date().timeIntervalSince1970,
-        ]
-        pendingDialogPolicy = DialogPolicy(accept: true, promptText: nil)
-        completionHandler(text)
+        dialogNotes.append("the page asked for text input (\"\(Self.clip(prompt))\"), which was dismissed")
+        completionHandler(nil)
     }
 }
 

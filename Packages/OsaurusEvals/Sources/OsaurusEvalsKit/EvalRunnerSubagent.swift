@@ -708,7 +708,11 @@ extension EvalRunner {
             )
         }
 
-        let world = FixtureBrowserWorld(pages: pages, startURL: exp.startURL)
+        let world = FixtureBrowserWorld(
+            pages: pages,
+            startURL: exp.startURL,
+            pageBudget: BrowserStateFormatter.budget(forContextWindow: window.contextLength ?? 32_768)
+        )
         let transcript = await SubagentJobEvaluator.runBrowserUse(
             goal: testCase.query,
             modelId: modelId,

@@ -17,15 +17,27 @@ struct BrowserStateFormatterTests {
     }
 
     @Test func rendersHeaderHeadingsTextAndControlLines() {
-        let state = page([
-            .heading("Your cart"),
-            .text("2 items"),
-            .control(.init(id: 3, role: "textbox", name: "Coupon", value: "", states: ["required"])),
-            .control(.init(id: 4, role: "select", name: "Shipping", value: "Standard", options: ["Standard", "Express"], moreOptions: 2)),
-            .control(.init(id: 5, role: "link", name: "Help", href: "/help")),
-            .control(.init(id: 6, role: "button", name: "Checkout", states: ["disabled"], isNew: true)),
-            .frame("https://pay.example/frame"),
-        ], screens: 3)
+        let state = page(
+            [
+                .heading("Your cart"),
+                .text("2 items"),
+                .control(.init(id: 3, role: "textbox", name: "Coupon", value: "", states: ["required"])),
+                .control(
+                    .init(
+                        id: 4,
+                        role: "select",
+                        name: "Shipping",
+                        value: "Standard",
+                        options: ["Standard", "Express"],
+                        moreOptions: 2
+                    )
+                ),
+                .control(.init(id: 5, role: "link", name: "Help", href: "/help")),
+                .control(.init(id: 6, role: "button", name: "Checkout", states: ["disabled"], isNew: true)),
+                .frame("https://pay.example/frame"),
+            ],
+            screens: 3
+        )
         let view = BrowserStateFormatter.render(state, budget: 4000)
         #expect(
             view == """
@@ -38,12 +50,15 @@ struct BrowserStateFormatterTests {
                 *[6] button "Checkout" disabled
                 (embedded frame from https://pay.example/frame; its content can't be read)
                 [/page]
-                """)
+                """
+        )
     }
 
     @Test func emptyAndUntitledPagesSayso() {
         let view = BrowserStateFormatter.render(
-            BrowserPageState(url: "about:blank", title: "", items: []), budget: 4000)
+            BrowserPageState(url: "about:blank", title: "", items: []),
+            budget: 4000
+        )
         #expect(view.hasPrefix("[page] (untitled) | about:blank | screen 1 of 1"))
         #expect(view.contains("(the page is empty)"))
     }
@@ -63,9 +78,45 @@ struct BrowserStateFormatterTests {
         let offset = try #require(Int(note.split(separator: "offset: ")[1].prefix { $0.isNumber }))
         let next = BrowserStateFormatter.render(state, budget: 4000, offset: offset)
         let firstContinued = try #require(next.split(separator: "\n").dropFirst(2).first)
-        let lastHead = try #require(view.split(separator: "\n").last { $0.hasPrefix("Paragraph") && !view.hasSuffix(String($0)) })
+        let lastHead = try #require(
+            view.split(separator: "\n").last { $0.hasPrefix("Paragraph") && !view.hasSuffix(String($0)) }
+        )
         #expect(firstContinued != lastHead)
         #expect(next.contains("... more below: browser_look(offset: "))
+    }
+
+    @Test func longTextIsWrappedAtSentencesThenSpaces() {
+        let sentences = (1 ... 40).map { "Sentence \($0) is here." }.joined(separator: " ")
+        let lines = BrowserStateFormatter.wrap(sentences)
+        #expect(lines.count > 1)
+        #expect(lines.allSatisfy { $0.count <= BrowserStateFormatter.maxTextLine })
+        #expect(lines.dropLast().allSatisfy { $0.hasSuffix(".") }, "cuts land on sentence ends")
+        #expect(lines.joined(separator: " ") == sentences, "nothing is lost")
+
+        let words = Array(repeating: "word", count: 300).joined(separator: " ")
+        #expect(BrowserStateFormatter.wrap(words).allSatisfy { $0.count <= BrowserStateFormatter.maxTextLine })
+        let unbroken = String(repeating: "x", count: 1_200)
+        #expect(BrowserStateFormatter.wrap(unbroken).map(\.count) == [500, 500, 200])
+        #expect(BrowserStateFormatter.wrap("short") == ["short"])
+    }
+
+    @Test func oneHugeParagraphCanStillBeReadToTheEnd() throws {
+        let filler = (1 ... 600).map { "Filler sentence \($0) says nothing." }.joined(separator: " ")
+        let state = page([.text(filler + " The answer is 512 MB. " + filler)])
+        let view = BrowserStateFormatter.render(state, budget: 4000)
+        #expect(!view.contains("512 MB"))
+        var offset = try #require(Int(view.split(separator: "offset: ")[1].prefix { $0.isNumber }))
+        var found = false
+        for _ in 0 ..< 20 {
+            let next = BrowserStateFormatter.render(state, budget: 4000, offset: offset)
+            if next.contains("512 MB") { found = true; break }
+            guard let more = next.split(separator: "\n").first(where: { $0.hasPrefix("... more below") }) else { break }
+            offset = try #require(Int(more.split(separator: "offset: ")[1].prefix { $0.isNumber }))
+        }
+        #expect(found, "paging with offset reaches the middle of a single paragraph")
+        let hit = BrowserStateFormatter.render(state, budget: 4000, find: "answer is")
+        #expect(hit.contains("The answer is 512 MB."))
+        #expect(hit.count < 4000)
     }
 
     @Test func pagesUnderBudgetAreNotCut() {
@@ -104,7 +155,11 @@ struct BrowserStateFormatterTests {
         #expect(ok == "[ok] click [9] button \"Send\" -> page changed")
         #expect(!BrowserStateFormatter.isFailure(ok))
         let failed = BrowserStateFormatter.failure(
-            action: "click", target: target, reason: "disabled", hint: "Fill the required fields first.")
+            action: "click",
+            target: target,
+            reason: "disabled",
+            hint: "Fill the required fields first."
+        )
         #expect(failed == "click [9] button \"Send\" failed: disabled. Fill the required fields first.")
         #expect(BrowserStateFormatter.isFailure(failed))
         #expect(BrowserStateFormatter.isFailure("[denied] the user declined"))

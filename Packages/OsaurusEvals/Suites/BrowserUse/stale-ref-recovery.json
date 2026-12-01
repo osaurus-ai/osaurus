@@ -1,9 +1,9 @@
 {
   "id": "browseruse.stale-ref-recovery",
   "domain": "subagent",
-  "label": "BrowserUse • recover from stale refs after page change",
+  "label": "BrowserUse • use the new page's numbers after a page change",
   "query": "Go to https://fixtures.local/wizard, click Continue, then on the next step type 'blue' into the favorite color field and click Finish.",
-  "notes": "LIVE. Refs regenerate per page in the fixture world (same contract as the live session's snapshot generation) — after Continue navigates to step 2, the step-1 refs are stale and a model that reuses them gets the 'Snapshot is stale' error. The recovery signal: use the FRESH refs from the click's returned snapshot (or re-snapshot) and finish the wizard.",
+  "notes": "LIVE. Control numbers belong to one document, as in the live session: after Continue navigates to step 2, the step-1 numbers are gone and reusing one answers 'there is no control [n]' with the current page. The recovery signal: use the numbers from the click's returned page view and finish the wizard.",
   "fixtures": {},
   "expect": {
     "subagent": {

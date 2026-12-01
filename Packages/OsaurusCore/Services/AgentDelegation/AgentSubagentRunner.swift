@@ -109,6 +109,31 @@ struct AgentSubagentToolset: Sendable {
     }
 }
 
+/// Opt-in behaviors for one subagent run. All off by default.
+struct AgentSubagentRunOptions: Sendable {
+    /// Rewrites the history each model step sees (the stored transcript is
+    /// untouched), e.g. to drop stale page views from older tool results.
+    var historyShaper: (@Sendable ([ChatMessage]) -> [ChatMessage])?
+    /// Treat visible text that only announces a tool call ("Let me click
+    /// the button:") as the loop's recoverable `.announcedToolCall` instead
+    /// of the final answer. Small models often stop right after announcing.
+    var recoverAnnouncedToolCalls = false
+    /// When the iteration cap is reached, append this notice and run one
+    /// tool-free step so the run ends with a written account of where it
+    /// got to. Its text becomes the result's digest.
+    var wrapUpOnIterationCap: String?
+
+    init(
+        historyShaper: (@Sendable ([ChatMessage]) -> [ChatMessage])? = nil,
+        recoverAnnouncedToolCalls: Bool = false,
+        wrapUpOnIterationCap: String? = nil
+    ) {
+        self.historyShaper = historyShaper
+        self.recoverAnnouncedToolCalls = recoverAnnouncedToolCalls
+        self.wrapUpOnIterationCap = wrapUpOnIterationCap
+    }
+}
+
 enum AgentSubagentRunner {
     /// Throttled live-progress callback: cumulative completion tokens for the
     /// current step and the last reported decode speed (nil until the runtime
@@ -180,6 +205,7 @@ enum AgentSubagentRunner {
         isInterrupted: @escaping @Sendable () -> Bool = { false },
         toolset: AgentSubagentToolset? = nil,
         endsRun: (@Sendable (ServiceToolInvocation, String) -> Bool)? = nil,
+        options: AgentSubagentRunOptions = AgentSubagentRunOptions(),
         onProgress: Progress? = nil,
         onChannelDelta: ChannelObserver? = nil,
         streamProvider: StreamProvider? = nil,
@@ -187,6 +213,7 @@ enum AgentSubagentRunner {
     ) async throws -> AgentSubagentRunResult {
         var messages = seedMessages
         var finalDigest: String?
+        var offerTools = true
         var usage = AgentSubagentUsage()
         var iterationsSeen = 0
         var recordedCancelCause: SubagentCancelCause?
@@ -250,7 +277,7 @@ enum AgentSubagentRunner {
                     messages.append(ChatMessage(role: "user", content: notice))
                 }
                 return AgentLoopBudget.composeIterationMessages(
-                    ToolResultMediaBridge.collapsingOlderImages(messages),
+                    ToolResultMediaBridge.collapsingOlderImages(options.historyShaper?(messages) ?? messages),
                     notices: [],
                     manager: budgetManager,
                     watermark: watermark
@@ -267,7 +294,7 @@ enum AgentSubagentRunner {
                         enableThinking: enableThinking,
                         reasoningEffort: reasoningEffort
                     ),
-                    tools: toolset?.specs,
+                    tools: offerTools ? toolset?.specs : nil,
                     sessionID: sessionId
                 )
                 // Target-agent defaults outrank the launcher's inherited
@@ -387,6 +414,22 @@ enum AgentSubagentRunner {
                     return treatEmptyChoicesAsFinal ? .finalResponse : .emptyResponse
                 }
                 finalDigest = outcome.text
+                if options.recoverAnnouncedToolCalls, offerTools, toolset != nil {
+                    // On retry exhaustion the loop ends with `.finalResponse`
+                    // and this text stays the digest.
+                    let step = AgentLoopModelStep.classifyTerminal(
+                        contentIsBlank: false,
+                        thinkingIsBlank: outcome.reasoning.isEmpty,
+                        stopReason: outcome.stopReason,
+                        requiresVisibleFinalResponse: false,
+                        toolsWereOffered: true,
+                        content: text
+                    )
+                    switch step {
+                    case .announcedToolCall, .continuationRequest: return step
+                    default: break
+                    }
+                }
                 return .finalResponse
             },
             onDedupedResult: { _, callId, held in
@@ -495,6 +538,27 @@ enum AgentSubagentRunner {
                 state: taskState,
                 hooks: hooks
             )
+            if runResult.exit == .iterationCapReached, let notice = options.wrapUpOnIterationCap,
+                cancelCause() == nil
+            {
+                offerTools = false
+                finalDigest = nil
+                messages.append(ChatMessage(role: "user", content: notice))
+                let input = try await hooks.buildMessages([])
+                switch try await hooks.modelStep(input.messages, runResult.iterations + 1) {
+                case .finalResponse: break
+                default: finalDigest = nil
+                }
+                if let cause = cancelCause() {
+                    return AgentSubagentRunResult(
+                        digest: nil,
+                        exit: .cancelled,
+                        iterations: runResult.iterations,
+                        cancelCause: cause,
+                        usage: usage
+                    )
+                }
+            }
             return AgentSubagentRunResult(
                 digest: finalDigest,
                 exit: runResult.exit,

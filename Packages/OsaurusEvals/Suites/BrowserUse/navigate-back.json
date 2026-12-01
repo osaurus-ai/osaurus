@@ -3,7 +3,7 @@
   "domain": "subagent",
   "label": "BrowserUse • compare two pages using back history",
   "query": "Go to https://fixtures.local/models, open the Falcon detail page and note its weight, then go BACK to the list (use browser back, don't retype the URL) and open the Heron detail page. Report both weights.",
-  "notes": "LIVE. Exercises browser_navigate_back: the list page links to two detail pages and the task explicitly requires returning through history between them. Scores the back verb in order (navigate → click → back → click) and both grounded weights in the digest — a run that skips 'back' by re-navigating fails the verb-order check even if the facts are right.",
+  "notes": "LIVE. Exercises browser_back: the list page links to two detail pages and the task explicitly requires returning through history between them. Scores the back verb in order (navigate → click → back → click) and both grounded weights in the digest — a run that skips 'back' by re-navigating fails the verb-order check even if the facts are right.",
   "fixtures": {},
   "expect": {
     "subagent": {
