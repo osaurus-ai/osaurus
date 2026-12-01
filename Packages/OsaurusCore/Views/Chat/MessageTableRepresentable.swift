@@ -709,14 +709,38 @@ extension MessageTableRepresentable {
         // MARK: Expand/Collapse State
 
         /// Coordinator-owned snapshot of expanded IDs.
-        /// Synced from the session store on each updateNSView and updated
-        /// immediately when a cell proxy fires onToggle.
+        /// Synced from the session store on each updateNSView and on every
+        /// store change, and updated immediately when a cell proxy fires onToggle.
         var expandedIds: Set<String> = []
 
         /// Weak reference to the session-level store for forwarding toggles.
-        weak var sessionExpandedStore: ExpandedBlocksStore?
+        weak var sessionExpandedStore: ExpandedBlocksStore? {
+            didSet {
+                guard sessionExpandedStore !== oldValue else { return }
+                observeSessionExpandedStore()
+            }
+        }
 
-        // (no AnyCancellable subscription needed — expand events flow through the proxy callback)
+        /// The session expands rows on its own (a browser run opening its
+        /// card) while the block list stays the same, and SwiftUI skips
+        /// updateNSView for an unchanged list.
+        private var sessionExpandedStoreSubscription: AnyCancellable?
+
+        private func observeSessionExpandedStore() {
+            sessionExpandedStoreSubscription = sessionExpandedStore?.$expandedIds
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in
+                    MainActor.assumeIsolated { self?.syncExpandedIdsFromStore() }
+                }
+        }
+
+        private func syncExpandedIdsFromStore() {
+            guard let ids = sessionExpandedStore?.expandedIds, ids != expandedIds else { return }
+            let changes = ids.symmetricDifference(expandedIds)
+            expandedIds = ids
+            ctx.expandedIds = ids
+            reconfigureCells(togglingAnyOf: changes, from: blockLookup)
+        }
 
         // MARK: Row Height Cache
 
@@ -1189,6 +1213,7 @@ extension MessageTableRepresentable {
             let layoutModeChanged = ctx.fullWidthMessages != context.fullWidthMessages
             let widthChanged = columnWidthChanged || layoutModeChanged
             let expandedIdsChanged = context.expandedIds != ctx.expandedIds
+            let expansionChanges = context.expandedIds.symmetricDifference(ctx.expandedIds)
             let metricsDisplayChanged = context.showResponseMetrics != ctx.showResponseMetrics
             let previousEditingTurnId = ctx.editingTurnId
             let previousSearchHighlightQuery = ctx.searchHighlightQuery
@@ -1357,6 +1382,7 @@ extension MessageTableRepresentable {
                     if !allRows.isEmpty { noteRowHeightsChanged(allRows) }
                 } else {
                     reconfigureChangedCells(newLookup: newLookup, streamId: newStreamingBlockId)
+                    reconfigureCells(togglingAnyOf: expansionChanges, from: newLookup)
                 }
                 blockLookup = newLookup
                 streamingBlockId = newStreamingBlockId
@@ -1381,10 +1407,29 @@ extension MessageTableRepresentable {
                 reconfigureAllCellsFromLookup(newLookup)
                 let allRows = IndexSet(integersIn: 0 ..< blockIds.count)
                 if !allRows.isEmpty { noteRowHeightsChanged(allRows) }
+            } else {
+                reconfigureCells(togglingAnyOf: expansionChanges, from: newLookup)
             }
         }
 
         // MARK: - Update Paths (Private)
+
+        /// Paths 2 and 3 reconfigure only rows whose block changed, but an
+        /// expansion can change in the same update as another row's content
+        /// (a browser run opening its card while the turn below it streams).
+        private func reconfigureCells(togglingAnyOf toggleIds: Set<String>, from lookup: [String: ContentBlock]) {
+            guard !toggleIds.isEmpty, let tableView else { return }
+            var affectedRows = IndexSet()
+            for (index, id) in blockIds.enumerated() {
+                guard let block = lookup[id], toggleIds.contains(where: block.rendersToggleId) else { continue }
+                heightCache.removeValue(forKey: id)
+                if let cell = tableView.view(atColumn: 0, row: index, makeIfNecessary: false) as? NativeMessageCellView {
+                    configureCell(cell, with: block)
+                }
+                affectedRows.insert(index)
+            }
+            if !affectedRows.isEmpty { noteRowHeightsChanged(affectedRows) }
+        }
 
         private func hasContentChanges(newLookup: [String: ContentBlock]) -> Bool {
             for id in blockIds {

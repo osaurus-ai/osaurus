@@ -139,6 +139,40 @@ struct BrowserRunPresenceTests {
         #expect(registry.presence(id: "run-0") == nil)
         #expect(registry.presence(id: "run-\(BrowserRunPresenceRegistry.maxFinished + 2)") != nil)
     }
+
+    @Test func aLiveRunOpensItsRowAndTheActivityGroupAroundIt() async throws {
+        try await ChatHistoryTestStorage.run {
+            let session = ChatSession()
+            let assistant = ChatTurn(role: .assistant, content: "")
+            assistant.thinking = "I will open the page first."
+            assistant.toolCalls = [
+                ToolCall(
+                    id: "call_browser",
+                    type: "function",
+                    function: ToolCallFunction(name: "browser_use", arguments: #"{"goal":"Read the page"}"#)
+                )
+            ]
+            session.turns = [ChatTurn(role: .user, content: "Read the page"), assistant]
+            session.rebuildVisibleBlocks()
+            let group = try #require(
+                session.visibleBlocks.first {
+                    if case .activityGroup = $0.kind { return $0.rendersToggleId("call_browser") }
+                    return false
+                }
+            )
+            #expect(!session.expandedBlocksStore.isExpanded(group.id))
+
+            let presence = BrowserRunPresenceRegistry.shared.begin(
+                id: "call_browser", hostToolCallId: "call_browser", agentId: UUID())
+            defer { BrowserRunPresenceRegistry.shared.end(presence) }
+            let deadline = ContinuousClock.now + .seconds(5)
+            while !session.expandedBlocksStore.isExpanded(group.id), ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(session.expandedBlocksStore.isExpanded(group.id))
+            #expect(session.expandedBlocksStore.isExpanded("call_browser"))
+        }
+    }
 }
 
 @MainActor
