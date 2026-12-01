@@ -2193,9 +2193,10 @@ public final class ToolRegistry: ObservableObject {
     /// Capture request identity before leaving actor/task-local context. The
     /// transform and bounded SSD retention run off the UI actor. No read tool
     /// is added or granted: recovery is advertised only when already exposed.
-    nonisolated static func normalizeExecutedToolResult(_ raw: String, tool: String) async throws -> String {
-        try Task.checkCancellation()
-        if raw.utf8.count <= ToolOutputCaps.universalResult {
+    /// The body has already returned, so a Stop never discards its result
+    /// (often the tool's own cancelled envelope); it only skips retention.
+    nonisolated static func normalizeExecutedToolResult(_ raw: String, tool: String) async -> String {
+        if raw.utf8.count <= ToolOutputCaps.universalResult || Task.isCancelled {
             return normalizeToolResult(raw, tool: tool)
         }
         let owner = ChatExecutionContext.toolExecutionScope?.permits("file_read") == true
@@ -2209,7 +2210,6 @@ public final class ToolRegistry: ObservableObject {
         } onCancel: {
             work.cancel()
         }
-        try Task.checkCancellation()
         return result
     }
 
