@@ -2796,7 +2796,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 Mac 上的一個終端命令（%@）請求使用 Osaurus。如果允許，在開啓 Expose to Network 或 Require Access Key for Local Admin Routes 時，osaurus 命令也能訪問此服務器、啓動你的工作流，並回應它們啓動的代理運行中的工具審批。你可以在設定 → Server → 概覽 → Command-Line Tool Access 中撤銷。"
+            "value" : "此 Mac 上的一個終端命令（%@）請求使用 Osaurus。如果允許，在開啓 Expose to Network 或 Require Access Key for Local Admin Routes 時，osaurus 命令也能訪問此伺服器、啓動你的工作流，並回應它們啓動的代理運行中的工具審批。你可以在設定 → Server → 概覽 → Command-Line Tool Access 中撤銷。"
           }
         }
       }
@@ -3006,7 +3006,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "透過電腦操作在螢幕上控制 Mac 應用"
+            "value" : "透過電腦操作在螢幕上控制 Mac 應用程式"
           }
         }
       }
@@ -3878,7 +3878,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "關閉則僅綁定到 127.0.0.1（僅此 Mac）。開啓則綁定到 0.0.0.0，這樣手機、iPad 和其他網絡設備就可以連接。開啓期間，此 Mac 上的應用也需要訪問密鑰；osaurus 命令會改為請求你允許。"
+            "value" : "關閉則僅綁定到 127.0.0.1（僅此 Mac）。開啓則綁定到 0.0.0.0，這樣手機、iPad 和其他網絡設備就可以連接。開啓期間，此 Mac 上的應用程式也需要訪問密鑰；osaurus 命令會改為請求你允許。"
           }
         }
       }
@@ -4226,7 +4226,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當 Osaurus 要求訪問密鑰時，osaurus 命令會先在這裡請求你允許。批准後，它無需密鑰即可呼叫此服務器。"
+            "value" : "當 Osaurus 要求訪問密鑰時，osaurus 命令會先在這裡請求你允許。批准後，它無需密鑰即可呼叫此伺服器。"
           }
         }
       }
@@ -4500,7 +4500,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設置將重新開始。你 iCloud 鑰匙串中的備份也將被移除。"
+            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設定將重新開始。你 iCloud 鑰匙串中的備份也將被移除。"
           }
         }
       }
@@ -6172,7 +6172,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設置將重新開始。你 iCloud 鑰匙串中的備份也將被移除。副本會保留在這台 Mac 的「以前的身份」中。"
+            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設定將重新開始。你 iCloud 鑰匙串中的備份也將被移除。副本會保留在這台 Mac 的「以前的身份」中。"
           }
         }
       }
@@ -6525,7 +6525,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在 Osaurus 積分設置中允許此調用方使用 Osaurus 積分，或選擇不經過路由器的模型。"
+            "value" : "請在 Osaurus 積分設定中允許此調用方使用 Osaurus 積分，或選擇不經過路由器的模型。"
           }
         }
       }
@@ -6568,7 +6568,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請更改該步驟的輸入或設置；提供商會說明它無法接受的內容。"
+            "value" : "請更改該步驟的輸入或設定；提供商會說明它無法接受的內容。"
           }
         }
       }
@@ -6623,7 +6623,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「設置 → 提供商」中連接 %@，或選擇此處可用的模型。"
+            "value" : "請在「設定 → 提供商」中連接 %@，或選擇此處可用的模型。"
           }
         }
       }
@@ -6776,7 +6776,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「設置 → 提供商」中修正該提供商的地址。"
+            "value" : "請在「設定 → 提供商」中修正該提供商的地址。"
           }
         }
       }
@@ -6892,7 +6892,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請打開「設置 → 提供商」查看 %@ 未能連接的原因，然後重試。"
+            "value" : "請打開「設定 → 提供商」查看 %@ 未能連接的原因，然後重試。"
           }
         }
       }
@@ -7042,7 +7042,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待 %@ 在「設置 → 提供商」中顯示為已連接後重試。"
+            "value" : "待 %@ 在「設定 → 提供商」中顯示為已連接後重試。"
           }
         }
       }
@@ -7091,7 +7091,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請設置你的 Osaurus 身份，然後重試。"
+            "value" : "請設定你的 Osaurus 身份，然後重試。"
           }
         }
       }
@@ -7125,7 +7125,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「設置 → 提供商」中重新登入 %@。"
+            "value" : "請在「設定 → 提供商」中重新登入 %@。"
           }
         }
       }
@@ -7230,7 +7230,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提供商斷開了連接。待其在「設置 → 提供商」中顯示為已連接後重試。"
+            "value" : "提供商斷開了連接。待其在「設定 → 提供商」中顯示為已連接後重試。"
           }
         }
       }
@@ -7332,7 +7332,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "該提供商沒有列出任何模型。請在「設置 → 提供商」中檢查，或選擇其他模型。"
+            "value" : "該提供商沒有列出任何模型。請在「設定 → 提供商」中檢查，或選擇其他模型。"
           }
         }
       }
@@ -7366,7 +7366,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提供商拒絕了憑據。請在「設置 → 提供商」中檢查其密鑰或登入狀態。"
+            "value" : "提供商拒絕了憑據。請在「設定 → 提供商」中檢查其密鑰或登入狀態。"
           }
         }
       }
@@ -7495,7 +7495,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除你的籤名、每個代理地址和每個訪問密鑰，包括你 iCloud 鑰匙串中的備份。副本會保留在這台 Mac 的「以前的身份」中。初始設置將重新開始。"
+            "value" : "清除你的籤名、每個代理地址和每個訪問密鑰，包括你 iCloud 鑰匙串中的備份。副本會保留在這台 Mac 的「以前的身份」中。初始設定將重新開始。"
           }
         }
       }
@@ -7634,7 +7634,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已在「設置 → 提供商」中關閉。"
+            "value" : "%@ 已在「設定 → 提供商」中關閉。"
           }
         }
       }
@@ -27743,7 +27743,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 個設置匹配\"%@\""
+            "value" : "%lld 個設定匹配\"%@\""
           }
         }
       }
@@ -35818,7 +35818,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "發送時，%@ 的只讀快照將與此聊天共享。可在電腦操作設置中管理。"
+            "value" : "發送時，%@ 的只讀快照將與此聊天共享。可在電腦操作設定中管理。"
           }
         }
       }
@@ -38770,7 +38770,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "感知和控制應用程序需要輔助功能權限。"
+            "value" : "感知和控制應用程式需要輔助功能權限。"
           }
         }
       }
@@ -41133,7 +41133,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「高級」設置中添加至少一個部署/模型 ID。"
+            "value" : "請在「高級」設定中添加至少一個部署/模型 ID。"
           }
         }
       }
@@ -44348,7 +44348,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "高級設置"
+            "value" : "高級設定"
           }
         }
       }
@@ -45258,7 +45258,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "代理委託已在設置中禁用"
+            "value" : "代理委託已在設定中禁用"
           }
         }
       }
@@ -47155,7 +47155,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器向 OpenAI / Ollama / Anthropic 客戶端報告的別名。"
+            "value" : "伺服器向 OpenAI / Ollama / Anthropic 客戶端報告的別名。"
           }
         }
       }
@@ -54242,7 +54242,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的服務器接受的任意密鑰。請在下方設置主機。"
+            "value" : "你的伺服器接受的任意密鑰。請在下方設定主機。"
           }
         }
       }
@@ -54316,7 +54316,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "任何 REST 搜尋 API（Perplexity、SearXNG、自架設等）都可以作為 JSON 定義新增 — 無需更新應用。"
+            "value" : "任何 REST 搜尋 API（Perplexity、SearXNG、自架設等）都可以作為 JSON 定義新增 — 無需更新應用程式。"
           }
         }
       }
@@ -55296,7 +55296,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API 請求活動將顯示在此處。\n你可以在「服務器」標籤頁測試端點，或通過 API 連接應用。"
+            "value" : "API 請求活動將顯示在此處。\n你可以在「伺服器」標籤頁測試端點，或通過 API 連接應用程式。"
           }
         }
       }
@@ -55403,7 +55403,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用"
+            "value" : "應用程式"
           }
         }
       }
@@ -55445,7 +55445,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用白名單"
+            "value" : "應用程式允許清單"
           }
         }
       }
@@ -55600,7 +55600,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用名稱（例如郵件）"
+            "value" : "應用程式名稱（例如郵件）"
           }
         }
       }
@@ -55642,7 +55642,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要允許的應用名稱"
+            "value" : "要允許的應用程式名稱"
           }
         }
       }
@@ -56032,7 +56032,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "找不到應用程序：%@"
+            "value" : "找不到應用程式：%@"
           }
         }
       }
@@ -56077,7 +56077,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已應用「%@」"
+            "value" : "已套用「%@」"
           }
         }
       }
@@ -56111,7 +56111,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在本地模型加載時由 vmlx 應用。已知名稱包括：qwen3_6、dsml、minimax_m2。"
+            "value" : "在本地模型加載時由 vmlx 套用。已知名稱包括：qwen3_6、dsml、minimax_m2。"
           }
         }
       }
@@ -56145,7 +56145,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在本地模型加載時由 vmlx 應用。使用 off 可禁用推理解析。"
+            "value" : "在本地模型加載時由 vmlx 套用。使用 off 可禁用推理解析。"
           }
         }
       }
@@ -56184,7 +56184,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用於新的出站會話。"
+            "value" : "套用於新的出站會話。"
           }
         }
       }
@@ -57809,7 +57809,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提出一個真實的任務。它會使用網絡、你的文件和你的應用來完成工作，並在回答前再次核對。"
+            "value" : "提出一個真實的任務。它會使用網絡、你的文件和你的應用程式來完成工作，並在回答前再次核對。"
           }
         }
       }
@@ -61715,7 +61715,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用自定義日程自動執行重複性 AI 任務"
+            "value" : "使用自定義排程自動執行重複性 AI 任務"
           }
         }
       }
@@ -62116,7 +62116,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動檢測來自任意應用的文本並將其作爲上下文提供。包括在喚起 Osaurus 時的「抓取選中內容」功能。"
+            "value" : "自動檢測來自任意應用程式的文本並將其作爲上下文提供。包括在喚起 Osaurus 時的「抓取選中內容」功能。"
           }
         }
       }
@@ -63159,7 +63159,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 Osaurus 服務器上的可用端點。展開即可直接測試。"
+            "value" : "你的 Osaurus 伺服器上的可用端點。展開即可直接測試。"
           }
         }
       }
@@ -64553,7 +64553,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "適合普通對話的均衡設置"
+            "value" : "適合普通對話的均衡設定"
           }
         }
       }
@@ -67578,7 +67578,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將其他 AI 應用中的對話導入 Osaurus，並可使用任意模型繼續。請先導出您的聊天記錄："
+            "value" : "將其他 AI 應用程式中的對話導入 Osaurus，並可使用任意模型繼續。請先導出您的聊天記錄："
           }
         }
       }
@@ -68392,7 +68392,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "僅限瀏覽器應用。迴環地址始終允許。使用 * 可允許任何來源；否則請用逗號分隔。"
+            "value" : "僅限瀏覽器應用程式。迴環地址始終允許。使用 * 可允許任何來源；否則請用逗號分隔。"
           }
         }
       }
@@ -71610,7 +71610,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已取消計劃運行"
+            "value" : "已取消排程運行"
           }
         }
       }
@@ -71644,7 +71644,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在取消計劃運行"
+            "value" : "正在取消排程運行"
           }
         }
       }
@@ -73332,7 +73332,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在設置中變更"
+            "value" : "在設定中變更"
           }
         }
       }
@@ -76521,7 +76521,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "檢查應用更新"
+            "value" : "檢查應用程式更新"
           }
         }
       }
@@ -79202,7 +79202,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇代理可以自主執行多少操作。按應用規則和每個代理自身的上限只能使此變得更嚴格——絕不會降低安全性。"
+            "value" : "選擇代理可以自主執行多少操作。依應用程式規則和每個代理自身的上限只能使此變得更嚴格——絕不會降低安全性。"
           }
         }
       }
@@ -82363,7 +82363,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點擊鏈接、滾動、切換應用程序"
+            "value" : "點擊鏈接、滾動、切換應用程式"
           }
         }
       }
@@ -85205,7 +85205,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成設置以開始"
+            "value" : "完成設定以開始"
           }
         }
       }
@@ -85239,7 +85239,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成設置以啓用語音"
+            "value" : "完成設定以啓用語音"
           }
         }
       }
@@ -85880,7 +85880,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲代理啓用電腦操作後，它可以控制應用程序。"
+            "value" : "爲代理啓用電腦操作後，它可以控制應用程式。"
           }
         }
       }
@@ -86781,7 +86781,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲此代理配置 %@ 設置。"
+            "value" : "爲此代理配置 %@ 設定。"
           }
         }
       }
@@ -86887,7 +86887,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配置設置…"
+            "value" : "配置設定…"
           }
         }
       }
@@ -88552,7 +88552,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用程序啓動時自動連接"
+            "value" : "應用程式啓動時自動連接"
           }
         }
       }
@@ -89120,7 +89120,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到遠程 MCP 服務器，爲 Osaurus 提供更多工具。"
+            "value" : "連接到遠程 MCP 伺服器，爲 Osaurus 提供更多工具。"
           }
         }
       }
@@ -89154,7 +89154,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到任意兼容 MCP 的服務器"
+            "value" : "連接到任意兼容 MCP 的伺服器"
           }
         }
       }
@@ -89189,7 +89189,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到任何其他兼容MCP的服務器"
+            "value" : "連接到任何其他兼容MCP的伺服器"
           }
         }
       }
@@ -89296,7 +89296,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到遠程MCP服務器以訪問其他工具"
+            "value" : "連接到遠程MCP伺服器以訪問其他工具"
           }
         }
       }
@@ -95141,7 +95141,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法打開瀏覽器進行ChatGPT登錄。請檢查macOS默認瀏覽器設置，然後重試。"
+            "value" : "無法打開瀏覽器進行ChatGPT登錄。請檢查macOS默認瀏覽器設定，然後重試。"
           }
         }
       }
@@ -95175,7 +95175,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法打開瀏覽器進行Grok登錄。請檢查macOS默認瀏覽器設置，然後重試。"
+            "value" : "無法打開瀏覽器進行Grok登錄。請檢查macOS默認瀏覽器設定，然後重試。"
           }
         }
       }
@@ -95452,7 +95452,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法在localhost:1455上啓動ChatGPT登錄回調服務器。使用該端口關閉任何其他正在進行的登錄或應用程序，然後重試。細節：%@"
+            "value" : "無法在localhost:1455上啓動ChatGPT登錄回調伺服器。使用該端口關閉任何其他正在進行的登錄或應用程式，然後重試。細節：%@"
           }
         }
       }
@@ -95492,7 +95492,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法在127.0.0.1:%1$u上啓動Grok登錄回調服務器。使用該端口關閉任何其他正在進行的登錄或應用程序，然後重試。詳細信息：%2$@"
+            "value" : "無法在127.0.0.1:%1$u上啓動Grok登錄回調伺服器。使用該端口關閉任何其他正在進行的登錄或應用程式，然後重試。詳細信息：%2$@"
           }
         }
       }
@@ -96737,7 +96737,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法保存默認代理設置"
+            "value" : "無法保存默認代理設定"
           }
         }
       }
@@ -98272,7 +98272,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %@ 開發者門戶中創建 OAuth 應用。"
+            "value" : "在 %@ 開發者門戶中創建 OAuth 應用程式。"
           }
         }
       }
@@ -98911,7 +98911,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "創建目錄使用 mkdir -p \"%@\" 或運行設置沙盒讓 Osaurus 創建它。"
+            "value" : "創建目錄使用 mkdir -p \"%@\" 或運行設定沙盒讓 Osaurus 創建它。"
           }
         }
       }
@@ -101441,7 +101441,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自定義服務器"
+            "value" : "自定義伺服器"
           }
         }
       }
@@ -101921,7 +101921,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日計劃"
+            "value" : "每日計畫"
           }
         }
       }
@@ -102601,7 +102601,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日程, 行事曆, 安排, 會議, 提醒事項, 議程, 計畫, 本週"
+            "value" : "行程, 行事曆, 安排, 會議, 提醒事項, 議程, 計畫, 本週"
           }
         }
       }
@@ -103353,7 +103353,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默認（來自全局設置）"
+            "value" : "默認（來自全局設定）"
           }
         }
       }
@@ -103562,7 +103562,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法讀取默認代理設置"
+            "value" : "無法讀取默認代理設定"
           }
         }
       }
@@ -106978,7 +106978,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在刪除數據和偏好設置。請稍候…"
+            "value" : "正在刪除數據和偏好設定。請稍候…"
           }
         }
       }
@@ -110442,7 +110442,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器"
+            "value" : "伺服器"
           }
         }
       }
@@ -110581,7 +110581,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "發現與工具調用均使用應用了全局代理策略的 URLSession。"
+            "value" : "發現與工具調用均使用套用了全局代理策略的 URLSession。"
           }
         }
       }
@@ -114419,7 +114419,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖動以設置在整個應用中顯示的順序。"
+            "value" : "拖動以設定在整個應用程式中顯示的順序。"
           }
         }
       }
@@ -115427,7 +115427,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "例如：阿波羅計劃"
+            "value" : "例如：阿波羅計畫"
           }
         }
       }
@@ -117747,7 +117747,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "編輯計劃"
+            "value" : "編輯排程"
           }
         }
       }
@@ -118557,7 +118557,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "編輯喚醒簡報會將該行標記爲用戶計劃，以便代理知道你進行了幹預。"
+            "value" : "編輯喚醒簡報會將該行標記爲用戶排程，以便代理知道你進行了幹預。"
           }
         }
       }
@@ -119162,7 +119162,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "空 — 任何應用中都允許使用計算機。"
+            "value" : "空 — 任何應用程式中都允許使用計算機。"
           }
         }
       }
@@ -124639,7 +124639,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "錯誤：此進程未被信任用於輔助功能。如果在系統設置中已啓用，請嘗試將Osaurus從列表中移除並重新添加。"
+            "value" : "錯誤：此進程未被信任用於輔助功能。如果在系統設定中已啓用，請嘗試將Osaurus從列表中移除並重新添加。"
           }
         }
       }
@@ -124900,7 +124900,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %2$.0f GB 的 Mac 上預估爲 %1$@ —— 關閉其他應用以獲得最佳效果"
+            "value" : "在 %2$.0f GB 的 Mac 上預估爲 %1$@ —— 關閉其他應用程式以獲得最佳效果"
           }
         }
       }
@@ -130435,7 +130435,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢復 Osaurus 出廠設置？"
+            "value" : "恢復 Osaurus 出廠設定？"
           }
         }
       }
@@ -130469,7 +130469,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢復出廠設置…"
+            "value" : "恢復出廠設定…"
           }
         }
       }
@@ -130504,7 +130504,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢復出廠設置…"
+            "value" : "恢復出廠設定…"
           }
         }
       }
@@ -133039,7 +133039,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件保險箱已關閉——明文存儲在靜態時不會加密。在「系統設置」→「隱私和安全」中保持SQLCipher打開或打開文件保險箱。"
+            "value" : "文件保險箱已關閉——明文存儲在靜態時不會加密。在「系統設定」→「隱私和安全」中保持SQLCipher打開或打開文件保險箱。"
           }
         }
       }
@@ -133254,7 +133254,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "僅爲不公佈 OAuth 元數據的服務器填寫這些內容。必須同時設置授權 URL 和令牌 URL 才能跳過發現過程。"
+            "value" : "僅爲不公佈 OAuth 元數據的伺服器填寫這些內容。必須同時設定授權 URL 和令牌 URL 才能跳過發現過程。"
           }
         }
       }
@@ -134264,7 +134264,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成設置"
+            "value" : "完成設定"
           }
         }
       }
@@ -134975,7 +134975,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修復或清除服務器設置中的代理URL。"
+            "value" : "修復或清除伺服器設定中的代理URL。"
           }
         }
       }
@@ -135009,7 +135009,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修復或刪除%@，然後再次保存沙盒設置。"
+            "value" : "修復或刪除%@，然後再次保存沙盒設定。"
           }
         }
       }
@@ -138423,7 +138423,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將每標記的解碼圖與 MLX 編譯融合（在 Gemma 4 QAT 上測量提升 +25%）。在重啓 Osaurus 後生效——MLX 在進程首次加載模型時會修復其編譯狀態，因此在會話中途切換此選項無法實時開啓或關閉（設置會被保存並在下次啓動時應用）。實驗性功能：默認關閉，直到歷史模型切換損壞問題（PR #1173）得到根本原因分析。如果在開啓此功能時模型切換出現問題，請關閉並重啓。"
+            "value" : "將每標記的解碼圖與 MLX 編譯融合（在 Gemma 4 QAT 上測量提升 +25%）。在重啓 Osaurus 後生效——MLX 在進程首次加載模型時會修復其編譯狀態，因此在會話中途切換此選項無法實時開啓或關閉（設定會被保存並在下次啓動時應用程式）。實驗性功能：默認關閉，直到歷史模型切換損壞問題（PR #1173）得到根本原因分析。如果在開啓此功能時模型切換出現問題，請關閉並重啓。"
           }
         }
       }
@@ -139338,7 +139338,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按日程生成洞察"
+            "value" : "按排程生成洞察"
           }
         }
       }
@@ -140813,7 +140813,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲代理提供專用的設備端模型，用於編寫和運行 AppleScript 來自動化此 Mac——控制 Finder、Safari、郵件、備忘錄和系統事件等應用。在「代理」標籤頁中按代理啓用；在下方下載模型以使其可用。"
+            "value" : "爲代理提供專用的設備端模型，用於編寫和運行 AppleScript 來自動化此 Mac——控制 Finder、Safari、郵件、備忘錄和系統事件等應用程式。在「代理」標籤頁中按代理啓用；在下方下載模型以使其可用。"
           }
         }
       }
@@ -140927,7 +140927,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "賦予代理 spawn / local_delegate / image_generate / image_edit 工具——它可以將有界任務卸載給子代理角色或本地模型，並生成或編輯圖片。默認模型、內存安全和權限在“設置 → 生成”中配置。"
+            "value" : "賦予代理 spawn / local_delegate / image_generate / image_edit 工具——它可以將有界任務卸載給子代理角色或本地模型，並生成或編輯圖片。默認模型、內存安全和權限在“設定 → 生成”中配置。"
           }
         }
       }
@@ -141958,7 +141958,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往Venice AI設置頁面"
+            "value" : "前往Venice AI設定頁面"
           }
         }
       }
@@ -142687,7 +142687,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在下方授予輔助功能權限，以便代理可以讀取和控制應用程序。"
+            "value" : "在下方授予輔助功能權限，以便代理可以讀取和控制應用程式。"
           }
         }
       }
@@ -145722,7 +145722,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隱藏高級設置"
+            "value" : "隱藏高級設定"
           }
         }
       }
@@ -146923,7 +146923,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "對特定應用設置比默認更嚴格的策略。規則只能增加謹慎程度，絕不能降低。"
+            "value" : "對特定應用程式設定比默認更嚴格的策略。規則只能增加謹慎程度，絕不能降低。"
           }
         }
       }
@@ -150941,7 +150941,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "圖像生成和編輯模型位於「圖像」設置中。"
+            "value" : "圖像生成和編輯模型位於「圖像」設定中。"
           }
         }
       }
@@ -151232,7 +151232,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "圖片加載策略是「圖片」標籤頁中的一個系統設置。"
+            "value" : "圖片加載策略是「圖片」標籤頁中的一個系統設定。"
           }
         }
       }
@@ -153474,7 +153474,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "導入的 stdio MCP 服務器運行在 Osaurus 沙盒內，而本機不提供該沙盒。以下服務器未被安裝："
+            "value" : "導入的 stdio MCP 伺服器運行在 Osaurus 沙盒內，而本機不提供該沙盒。以下伺服器未被安裝："
           }
         }
       }
@@ -154995,7 +154995,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "增加發現超時時間，或檢查 MCP 服務器是否響應 listTools。"
+            "value" : "增加發現超時時間，或檢查 MCP 伺服器是否響應 listTools。"
           }
         }
       }
@@ -155029,7 +155029,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "增加發現超時時間，或驗證服務器是否可訪問。"
+            "value" : "增加發現超時時間，或驗證伺服器是否可訪問。"
           }
         }
       }
@@ -155539,7 +155539,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "繼承自「設置 → 聊天」中的全局個性。可編輯以賦予此代理獨有的風格。"
+            "value" : "繼承自「設定 → 聊天」中的全局個性。可編輯以賦予此代理獨有的風格。"
           }
         }
       }
@@ -156114,7 +156114,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的應用發送給 Osaurus 的內容（未脫敏）"
+            "value" : "你的應用程式發送給 Osaurus 的內容（未脫敏）"
           }
         }
       }
@@ -156155,7 +156155,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 返回給你應用的內容（已還原 PII）"
+            "value" : "Osaurus 返回給你應用程式的內容（已還原 PII）"
           }
         }
       }
@@ -156319,7 +156319,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "複製服務器內容"
+            "value" : "複製伺服器內容"
           }
         }
       }
@@ -156442,7 +156442,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本地應用"
+            "value" : "本地應用程式"
           }
         }
       }
@@ -156483,7 +156483,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器"
+            "value" : "伺服器"
           }
         }
       }
@@ -157563,7 +157563,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安裝插件或連線 MCP 服務器以新增工具。"
+            "value" : "安裝插件或連線 MCP 伺服器以新增工具。"
           }
         }
       }
@@ -159132,7 +159132,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "定義此代理行爲的指令。留空則使用全局設置。"
+            "value" : "定義此代理行爲的指令。留空則使用全局設定。"
           }
         }
       }
@@ -164942,7 +164942,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "瞭解如何將 Osaurus 集成到你的應用中。"
+            "value" : "瞭解如何將 Osaurus 集成到你的應用程式中。"
           }
         }
       }
@@ -165205,7 +165205,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空則允許在任何應用中使用電腦操作。添加應用則限制爲僅允許這些——其他所有應用在執行任何操作前都會被阻止。"
+            "value" : "留空則允許在任何應用程式中使用電腦操作。添加應用程式則限制爲僅允許這些——其他所有應用程式在執行任何操作前都會被阻止。"
           }
         }
       }
@@ -165410,7 +165410,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空則使用全局設置中的默認值。"
+            "value" : "留空則使用全局設定中的默認值。"
           }
         }
       }
@@ -166619,7 +166619,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許代理爲您控制 macOS 應用 — 點擊、輸入與讀取屏幕內容。讀取與導航操作自動執行；編輯及其它有後果的操作將暫停並等待您批准。"
+            "value" : "允許代理爲您控制 macOS 應用程式 — 點擊、輸入與讀取屏幕內容。讀取與導航操作自動執行；編輯及其它有後果的操作將暫停並等待您批准。"
           }
         }
       }
@@ -166735,7 +166735,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "讓代理以分離的方式運行長期進程（服務器、監視器）並管理它們。默認關閉以保持工具界面簡潔。"
+            "value" : "讓代理以分離的方式運行長期進程（伺服器、監視器）並管理它們。默認關閉以保持工具界面簡潔。"
           }
         }
       }
@@ -167020,7 +167020,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許服務器在沒有正在處理的請求時釋放內存。"
+            "value" : "允許伺服器在沒有正在處理的請求時釋放內存。"
           }
         }
       }
@@ -168873,7 +168873,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LM Studio（本地模型應用）"
+            "value" : "LM Studio（本地模型應用程式）"
           }
         }
       },
@@ -171582,7 +171582,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本地編排移交已關閉（設置 → 子代理）。嘗試生成/啓動模型與當前對話模型不同的本地代理或模型將被拒絕 — 僅允許運行遠程目標和已加載的模型。"
+            "value" : "本地編排移交已關閉（設定 → 子代理）。嘗試生成/啓動模型與當前對話模型不同的本地代理或模型將被拒絕 — 僅允許運行遠程目標和已加載的模型。"
           }
         }
       }
@@ -174496,7 +174496,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在「服務器 → 概覽」標籤頁中管理密鑰。它們存儲在 macOS 鑰匙串中，絕不會離開此設備。"
+            "value" : "在「伺服器 → 概覽」標籤頁中管理密鑰。它們存儲在 macOS 鑰匙串中，絕不會離開此設備。"
           }
         }
       }
@@ -174743,7 +174743,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "管理你的日程"
+            "value" : "管理你的行程"
           }
         }
       }
@@ -175350,7 +175350,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "手動模式永遠不會自動蒸餾。請使用「待蒸餾」或設置爲會話結束。"
+            "value" : "手動模式永遠不會自動蒸餾。請使用「待蒸餾」或設定爲會話結束。"
           }
         }
       }
@@ -177399,7 +177399,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器"
+            "value" : "MCP 伺服器"
           }
         }
       }
@@ -177445,7 +177445,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器健康檢查"
+            "value" : "MCP 伺服器健康檢查"
           }
         }
       }
@@ -177482,7 +177482,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器中心"
+            "value" : "MCP 伺服器中心"
           }
         }
       }
@@ -177566,7 +177566,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器需要手動設置"
+            "value" : "MCP 伺服器需要手動設定"
           }
         }
       }
@@ -177606,7 +177606,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器需要 OAuth 登錄"
+            "value" : "MCP 伺服器需要 OAuth 登錄"
           }
         }
       }
@@ -177646,7 +177646,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器需要令牌"
+            "value" : "MCP 伺服器需要令牌"
           }
         }
       }
@@ -185303,7 +185303,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移動或刪除%@目錄，然後重新運行沙盒設置。"
+            "value" : "移動或刪除%@目錄，然後重新運行沙盒設定。"
           }
         }
       }
@@ -185794,7 +185794,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我的MCP服務器"
+            "value" : "我的MCP伺服器"
           }
         }
       }
@@ -187980,7 +187980,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要設置"
+            "value" : "需要設定"
           }
         }
       }
@@ -189926,7 +189926,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已生成新密鑰。保存以應用。"
+            "value" : "已生成新密鑰。保存以套用。"
           }
         }
       }
@@ -197388,7 +197388,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未設置任何覆蓋項。請添加應始終包含在你身份中的明確事實。"
+            "value" : "未設定任何覆蓋項。請添加應始終包含在你身份中的明確事實。"
           }
         }
       }
@@ -198724,7 +198724,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暫無規則——每個應用都使用您的默認設置。"
+            "value" : "暫無規則——每個應用程式都使用您的默認設定。"
           }
         }
       }
@@ -198801,7 +198801,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暫無運行誌錄。當代理按計劃或自動運行時，每次運行都會顯示在此處。"
+            "value" : "暫無運行誌錄。當代理按排程或自動運行時，每次運行都會顯示在此處。"
           }
         }
       }
@@ -198940,7 +198940,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未導入日程；%lld 已聲明。"
+            "value" : "未導入排程；%lld 已聲明。"
           }
         }
       }
@@ -198976,7 +198976,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此插件未附帶任何計劃。"
+            "value" : "此插件未附帶任何排程。"
           }
         }
       }
@@ -199148,7 +199148,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有與「%@」相符的服務。請嘗試其他名稱，或選擇上方的自定義服務器。"
+            "value" : "沒有與「%@」相符的服務。請嘗試其他名稱，或選擇上方的自定義伺服器。"
           }
         }
       }
@@ -199321,7 +199321,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有設置匹配「%@」"
+            "value" : "沒有設定匹配「%@」"
           }
         }
       }
@@ -203435,7 +203435,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未設置"
+            "value" : "未設定"
           }
         }
       }
@@ -205854,7 +205854,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默認關閉。沒有此設置和本地脫敏處理，任何數據都不會被發送。"
+            "value" : "默認關閉。沒有此設定和本地脫敏處理，任何數據都不會被發送。"
           }
         }
       }
@@ -206790,7 +206790,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "批准後，你的設備將從代理的服務器獲取一個私有訪問密鑰。代理的所有者可隨時撤銷此密鑰。"
+            "value" : "批准後，你的設備將從代理的伺服器獲取一個私有訪問密鑰。代理的所有者可隨時撤銷此密鑰。"
           }
         }
       }
@@ -212689,7 +212689,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開沙盒設置"
+            "value" : "打開沙盒設定"
           }
         }
       }
@@ -212723,7 +212723,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開沙盒設置或運行設置以寫入%@。"
+            "value" : "打開沙盒設定或運行設定以寫入%@。"
           }
         }
       }
@@ -212948,7 +212948,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開服務器管理"
+            "value" : "打開伺服器管理"
           }
         }
       }
@@ -212992,7 +212992,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開設置"
+            "value" : "打開設定"
           }
         }
       }
@@ -213379,7 +213379,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開設置中的圖片面板"
+            "value" : "打開設定中的圖片面板"
           }
         }
       }
@@ -213644,7 +213644,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開語音設置"
+            "value" : "打開語音設定"
           }
         }
       }
@@ -214271,7 +214271,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "兼容 OpenAI 的服務器"
+            "value" : "兼容 OpenAI 的伺服器"
           }
         }
       }
@@ -215225,7 +215225,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可選地設置該代理的自主性上限，以限制其行動範圍。"
+            "value" : "可選地設定該代理的自主性上限，以限制其行動範圍。"
           }
         }
       }
@@ -215924,7 +215924,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 可以發送匿名使用數據，幫助我們瞭解應用的使用方式並加以改進。"
+            "value" : "Osaurus 可以發送匿名使用數據，幫助我們瞭解應用程式的使用方式並加以改進。"
           }
         }
       }
@@ -216999,7 +216999,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 可導入技能、代理、命令和 MCP 服務器。此插件不附帶其中任何一項。"
+            "value" : "Osaurus 可導入技能、代理、命令和 MCP 伺服器。此插件不附帶其中任何一項。"
           }
         }
       }
@@ -217108,7 +217108,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 完全本地運行且免費。通過 Osaurus 路由的雲模型是隱藏的，不會向 Osaurus 服務器發送任何請求。隨時在下方將其重新開啓。"
+            "value" : "Osaurus 完全本地運行且免費。通過 Osaurus 路由的雲模型是隱藏的，不會向 Osaurus 伺服器發送任何請求。隨時在下方將其重新開啓。"
           }
         }
       }
@@ -217959,7 +217959,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 服務器"
+            "value" : "Osaurus 伺服器"
           }
         }
       }
@@ -218383,7 +218383,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 將使用存儲在 macOS Keychain 中的密鑰，用 SQLCipher 重新加密您的數據庫和附件。如果該密鑰丟失（例如清除 Keychain、重新籤名應用程序或在不使用 iCloud Keychain 的情況下遷移 Mac），則加密數據將無法恢復。如果您依賴這些數據，請保留明文備份。"
+            "value" : "Osaurus 將使用存儲在 macOS Keychain 中的密鑰，用 SQLCipher 重新加密您的數據庫和附件。如果該密鑰丟失（例如清除 Keychain、重新籤名應用程式或在不使用 iCloud Keychain 的情況下遷移 Mac），則加密數據將無法恢復。如果您依賴這些數據，請保留明文備份。"
           }
         }
       }
@@ -218451,7 +218451,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus將使用默認的沙盒設置，直到保存配置文件。"
+            "value" : "Osaurus將使用默認的沙盒設定，直到保存配置文件。"
           }
         }
       }
@@ -220805,7 +220805,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "解析器覆蓋會在模型加載時應用。工具提供商與模板控制會先持久化在此，直到其宿主橋接完成。"
+            "value" : "解析器覆蓋會在模型加載時套用。工具提供商與模板控制會先持久化在此，直到其宿主橋接完成。"
           }
         }
       }
@@ -221975,7 +221975,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "粘貼你在初始設置時保存的 24 個詞恢復助記詞。我們將恢復原始主密鑰，你現有的代理和訪問密鑰將重新開始工作。"
+            "value" : "粘貼你在初始設定時保存的 24 個詞恢復助記詞。我們將恢復原始主密鑰，你現有的代理和訪問密鑰將重新開始工作。"
           }
         }
       }
@@ -224235,7 +224235,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按應用規則"
+            "value" : "依應用程式規則"
           }
         }
       }
@@ -224271,7 +224271,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按應用規則、應用白名單和雲端視覺。"
+            "value" : "依應用程式規則、應用程式允許清單和雲端視覺。"
           }
         }
       }
@@ -224923,7 +224923,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前僅做持久化；緩存協調器尚未消費這些設置。將在後續版本提供。"
+            "value" : "目前僅做持久化；緩存協調器尚未消費這些設定。將在後續版本提供。"
           }
         }
       }
@@ -225886,7 +225886,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇此代理何時應恢復觸發計劃運行和自我計劃運行。可選的原因會記錄在審計日誌中。"
+            "value" : "選擇此代理何時應恢復觸發排程運行和自我排程運行。可選的原因會記錄在審計日誌中。"
           }
         }
       }
@@ -227117,7 +227117,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃中"
+            "value" : "計畫中"
           }
         }
       }
@@ -227220,7 +227220,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃批處理控制"
+            "value" : "計畫中的批處理控制"
           }
         }
       }
@@ -227254,7 +227254,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃中的緩存控制"
+            "value" : "計畫中的緩存控制"
           }
         }
       }
@@ -227293,7 +227293,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃控制"
+            "value" : "計畫中的控制"
           }
         }
       }
@@ -236215,7 +236215,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "個人訪問 / 細粒度 / 服務器令牌（ghp_、gho_、ghs_、…）。"
+            "value" : "個人訪問 / 細粒度 / 伺服器令牌（ghp_、gho_、ghs_、…）。"
           }
         }
       }
@@ -243353,7 +243353,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "量化一個在否則量化的捆綁包內未量化的綁定輸出頭（例如，Gemma 4 QAT的fp16 262k詞彙頭，E2B上每個解碼標記約1GB讀取）。q6與llama.cpp的GGUF Q6_K輸出頭的精度類別相匹配。從不改變捆綁包中預先量化的頭，也不應用於全精度捆綁包。"
+            "value" : "量化一個在否則量化的捆綁包內未量化的綁定輸出頭（例如，Gemma 4 QAT的fp16 262k詞彙頭，E2B上每個解碼標記約1GB讀取）。q6與llama.cpp的GGUF Q6_K輸出頭的精度類別相匹配。從不改變捆綁包中預先量化的頭，也不套用於全精度捆綁包。"
           }
         }
       }
@@ -247992,7 +247992,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "讀取屏幕上的內容以理解每個應用。"
+            "value" : "讀取屏幕上的內容以理解每個應用程式。"
           }
         }
       }
@@ -249686,7 +249686,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器空閒時回收 GPU 和磁盤資源。今日已持久化；主機生命週期橋接器將在後續版本中推出。"
+            "value" : "伺服器空閒時回收 GPU 和磁盤資源。今日已持久化；主機生命週期橋接器將在後續版本中推出。"
           }
         }
       }
@@ -251828,7 +251828,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在應用的設置中註冊這個完全相同的重定向 URI："
+            "value" : "在應用程式的設定中註冊這個完全相同的重定向 URI："
           }
         }
       }
@@ -253682,7 +253682,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刪除%@並重新運行沙盒設置，以便Osaurus可以下載新的資源。"
+            "value" : "刪除%@並重新運行沙盒設定，以便Osaurus可以下載新的資源。"
           }
         }
       }
@@ -253716,7 +253716,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刪除%@並重新運行設置。"
+            "value" : "刪除%@並重新運行設定。"
           }
         }
       }
@@ -254714,7 +254714,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刪除或移動%@，然後重新運行沙盒設置。"
+            "value" : "刪除或移動%@，然後重新運行沙盒設定。"
           }
         }
       }
@@ -260404,7 +260404,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要輸入到其他應用程序中"
+            "value" : "需要輸入到其他應用程式中"
           }
         }
       }
@@ -262149,7 +262149,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已解決的計劃"
+            "value" : "已解析的計畫"
           }
         }
       }
@@ -262540,7 +262540,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新啓動沙盒以應用按代理的橋接令牌。在運行中的容器採用新的 shim 之前，插件調用將返回 401。"
+            "value" : "重新啓動沙盒以套用按代理的橋接令牌。在運行中的容器採用新的 shim 之前，插件調用將返回 401。"
           }
         }
       }
@@ -262654,7 +262654,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在重啓服務器..."
+            "value" : "正在重啓伺服器..."
           }
         }
       }
@@ -262833,7 +262833,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將聊天設置恢復爲推薦默認值（自動保存，如同任何更改）"
+            "value" : "將聊天設定恢復爲推薦默認值（自動保存，如同任何更改）"
           }
         }
       }
@@ -263186,7 +263186,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將視圖設置恢復爲推薦默認值（自動保存，與任何更改一樣）"
+            "value" : "將視圖設定恢復爲推薦默認值（自動保存，與任何更改一樣）"
           }
         }
       }
@@ -264508,7 +264508,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重試啓動服務器"
+            "value" : "重試啓動伺服器"
           }
         }
       }
@@ -267012,7 +267012,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "根端點 - 服務器狀態消息"
+            "value" : "根端點 - 伺服器狀態消息"
           }
         }
       }
@@ -268443,7 +268443,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "運行 `ollama serve`（或啓動應用程序）"
+            "value" : "運行 `ollama serve`（或啓動應用程式）"
           }
         }
       }
@@ -269881,7 +269881,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "運行設置沙盒以便 Osaurus 可以創建或下載%@。"
+            "value" : "運行設定沙盒以便 Osaurus 可以創建或下載%@。"
           }
         }
       }
@@ -269972,7 +269972,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在服務端運行完整代理聊天循環，並以 SSE 流式推送文本增量"
+            "value" : "在伺服器運行完整代理聊天循環，並以 SSE 流式推送文本增量"
           }
         }
       }
@@ -271410,7 +271410,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "直接在 macOS 主機上運行。建議爲 GUI 啓動的應用程序使用完整的可執行路徑。"
+            "value" : "直接在 macOS 主機上運行。建議爲 GUI 啓動的應用程式使用完整的可執行路徑。"
           }
         }
       }
@@ -271557,7 +271557,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在隔離的 Linux 虛擬機中運行，無法訪問主機文件或憑據。出站網絡默認開啓，可在代理的沙盒設置中按代理關閉。"
+            "value" : "在隔離的 Linux 虛擬機中運行，無法訪問主機文件或憑據。出站網絡默認開啓，可在代理的沙盒設定中按代理關閉。"
           }
         }
       }
@@ -272785,7 +272785,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安全自動模式爲默認設置。嚴格模式會在加載前拒絕無法滿足所選預算的請求。"
+            "value" : "安全自動模式爲默認設定。嚴格模式會在加載前拒絕無法滿足所選預算的請求。"
           }
         }
       }
@@ -274158,7 +274158,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沙盒設置未完成"
+            "value" : "沙盒設定未完成"
           }
         }
       }
@@ -275156,7 +275156,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存Discord設置"
+            "value" : "保存Discord設定"
           }
         }
       }
@@ -276264,7 +276264,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "今日已保存；請求管道將在後續步驟中開始強制執行這些設置。"
+            "value" : "今日已保存；請求管道將在後續步驟中開始強制執行這些設定。"
           }
         }
       }
@@ -276912,7 +276912,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存這些更改將重新啓動 NIO 服務器，以綁定新的套接字並刷新中間件。"
+            "value" : "保存這些更改將重新啓動 NIO 伺服器，以綁定新的套接字並刷新中間件。"
           }
         }
       }
@@ -277484,7 +277484,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃"
+            "value" : "排程"
           }
         }
       }
@@ -277519,7 +277519,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃處於活動狀態"
+            "value" : "排程處於活動狀態"
           }
         }
       }
@@ -277593,7 +277593,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已計劃的代理"
+            "value" : "已排程的代理"
           }
         }
       }
@@ -277701,7 +277701,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃於"
+            "value" : "排程於"
           }
         }
       }
@@ -277907,7 +277907,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日程"
+            "value" : "排程"
           }
         }
       }
@@ -280566,7 +280566,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "搜索設置"
+            "value" : "搜索設定"
           }
         }
       }
@@ -283647,7 +283647,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自我計劃"
+            "value" : "自我排程"
           }
         }
       }
@@ -283683,7 +283683,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在自我計劃"
+            "value" : "正在自我排程"
           }
         }
       }
@@ -286172,7 +286172,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器"
+            "value" : "伺服器"
           }
         }
       }
@@ -286209,7 +286209,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器錯誤"
+            "value" : "伺服器錯誤"
           }
         }
       }
@@ -286311,7 +286311,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器已鎖定"
+            "value" : "伺服器已鎖定"
           }
         }
       }
@@ -286345,7 +286345,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器未運行"
+            "value" : "伺服器未運行"
           }
         }
       }
@@ -286385,7 +286385,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器正在運行"
+            "value" : "伺服器正在運行"
           }
         }
       }
@@ -286419,7 +286419,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器正在運行"
+            "value" : "伺服器正在運行"
           }
         }
       }
@@ -286596,7 +286596,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器已停止"
+            "value" : "伺服器已停止"
           }
         }
       }
@@ -286630,7 +286630,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器 URL"
+            "value" : "伺服器 URL"
           }
         }
       }
@@ -287008,7 +287008,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置快捷鍵以啓用轉寫模式"
+            "value" : "設定快捷鍵以啓用轉寫模式"
           }
         }
       }
@@ -287489,7 +287489,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置沙盒"
+            "value" : "設定沙盒"
           }
         }
       }
@@ -287527,7 +287527,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置沙盒以啓用工作區。"
+            "value" : "設定沙盒以啓用工作區。"
           }
         }
       }
@@ -287730,7 +287730,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置你的 Osaurus 身份"
+            "value" : "設定你的 Osaurus 身份"
           }
         }
       }
@@ -287866,7 +287866,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "請先設定你的 Osaurus 身份（設置 → 身份）。"
+            "value" : "請先設定你的 Osaurus 身份（設定 → 身份）。"
           }
         }
       }
@@ -287942,7 +287942,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在設置沙盒"
+            "value" : "正在設定沙盒"
           }
         }
       }
@@ -287980,7 +287980,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置"
+            "value" : "設定"
           }
         }
       }
@@ -288201,7 +288201,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置已保存"
+            "value" : "設定已保存"
           }
         }
       }
@@ -288305,7 +288305,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置…"
+            "value" : "設定…"
           }
         }
       }
@@ -288345,7 +288345,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置"
+            "value" : "設定"
           }
         }
       }
@@ -288420,7 +288420,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置命令"
+            "value" : "設定命令"
           }
         }
       }
@@ -288495,7 +288495,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要設置"
+            "value" : "需要設定"
           }
         }
       }
@@ -291485,7 +291485,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "顯示高級設置"
+            "value" : "顯示高級設定"
           }
         }
       }
@@ -293991,7 +293991,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通過服務器的 OAuth 登錄流程登錄"
+            "value" : "通過伺服器的 OAuth 登錄流程登錄"
           }
         }
       }
@@ -298395,7 +298395,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "部分已聲明的組件需要進行設置、登錄，或在導入時被跳過。"
+            "value" : "部分已聲明的組件需要進行設定、登錄，或在導入時被跳過。"
           }
         }
       }
@@ -301580,7 +301580,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "啓動服務器"
+            "value" : "啓動伺服器"
           }
         }
       }
@@ -301934,7 +301934,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "從「概覽」標籤頁啓動服務器以測試端點。"
+            "value" : "從「概覽」標籤頁啓動伺服器以測試端點。"
           }
         }
       }
@@ -302555,7 +302555,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在啓動服務器..."
+            "value" : "正在啓動伺服器..."
           }
         }
       }
@@ -303044,7 +303044,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "stdio（命令未設置）"
+            "value" : "stdio（命令未設定）"
           }
         }
       }
@@ -303152,7 +303152,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stdio MCP 服務器需要環境變量"
+            "value" : "Stdio MCP 伺服器需要環境變量"
           }
         }
       }
@@ -304699,7 +304699,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在停止服務器..."
+            "value" : "正在停止伺服器..."
           }
         }
       }
@@ -308525,7 +308525,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "系統設置"
+            "value" : "系統設定"
           }
         }
       }
@@ -310373,7 +310373,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "隊友、訪客和你網路中的對等裝置可以列出你在 服務端 → 模型 中公開的模型，並透過此 Mac 執行它們。關閉後：他們看不到任何模型，相關請求會被拒絕。與你共享的代理聊天不受影響。"
+            "value" : "隊友、訪客和你網路中的對等裝置可以列出你在 伺服器 → 模型 中公開的模型，並透過此 Mac 執行它們。關閉後：他們看不到任何模型，相關請求會被拒絕。與你共享的代理聊天不受影響。"
           }
         }
       }
@@ -312073,7 +312073,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通過實時語音轉寫測試你的音頻設置"
+            "value" : "通過實時語音轉寫測試你的音頻設定"
           }
         }
       }
@@ -314357,7 +314357,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當代理有工作要做時，它會自行安排計劃。"
+            "value" : "當代理有工作要做時，它會自行排程。"
           }
         }
       }
@@ -316077,7 +316077,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "對話資料庫已損毀。請在「設置 → 存儲」中重置「已同步的對話」，然後重新配對這台 Mac，從你的其他裝置下載對話。"
+            "value" : "對話資料庫已損毀。請在「設定 → 存儲」中重置「已同步的對話」，然後重新配對這台 Mac，從你的其他裝置下載對話。"
           }
         }
       }
@@ -321795,7 +321795,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置完成標誌爲false，因此工具和代理啓動仍需要配置。"
+            "value" : "設定完成標誌爲false，因此工具和代理啓動仍需要配置。"
           }
         }
       }
@@ -322186,7 +322186,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此Mac上的存儲加密密鑰不可用（鑰匙串重置、應用程序重新籤名或未使用iCloud鑰匙串進行遷移）。無法使用當前密鑰解密您的加密內存。"
+            "value" : "此Mac上的存儲加密密鑰不可用（鑰匙串重置、應用程式重新籤名或未使用iCloud鑰匙串進行遷移）。無法使用當前密鑰解密您的加密內存。"
           }
         }
       }
@@ -322673,7 +322673,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "權衡在於可靠性：如果鑰匙串密鑰丟失（如鑰匙串被清除、應用程序重新籤名或在未使用iCloud鑰匙串的情況下遷移Mac），則無法打開加密數據。而明文數據則永遠不會面臨這種風險。"
+            "value" : "權衡在於可靠性：如果鑰匙串密鑰丟失（如鑰匙串被清除、應用程式重新籤名或在未使用iCloud鑰匙串的情況下遷移Mac），則無法打開加密數據。而明文數據則永遠不會面臨這種風險。"
           }
         }
       }
@@ -324015,7 +324015,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這些代理沒有機器可讀的計劃，創建時爲禁用狀態。點擊其中一個以設置 cron 表達式："
+            "value" : "這些代理沒有機器可讀的排程，創建時爲禁用狀態。點擊其中一個以設定 cron 表達式："
           }
         }
       }
@@ -324227,7 +324227,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日程運行時會將這些指令發送給 AI。"
+            "value" : "排程運行時會將這些指令發送給 AI。"
           }
         }
       }
@@ -324374,7 +324374,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這些服務器附帶的是佔位憑據。點擊其中一個以打開其編輯器並粘貼真實令牌："
+            "value" : "這些伺服器附帶的是佔位憑據。點擊其中一個以打開其編輯器並粘貼真實令牌："
           }
         }
       }
@@ -324408,7 +324408,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這些 stdio MCP 服務器已導入 Osaurus 沙盒，但其敏感環境變量帶有 `${VAR}` 佔位符。點擊其中一個以打開其編輯器："
+            "value" : "這些 stdio MCP 伺服器已導入 Osaurus 沙盒，但其敏感環境變量帶有 `${VAR}` 佔位符。點擊其中一個以打開其編輯器："
           }
         }
       }
@@ -325308,7 +325308,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此代理的模型（%@）不可用。請在安裝它的應用中修復，或在代理設定中更改模型。"
+            "value" : "此代理的模型（%@）不可用。請在安裝它的應用程式中修復，或在代理設定中更改模型。"
           }
         }
       }
@@ -326038,7 +326038,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此聊天運行在遠程代理自帶的模型上，由該代理的所有者設置。"
+            "value" : "此聊天運行在遠程代理自帶的模型上，由該代理的所有者設定。"
           }
         }
       }
@@ -328033,7 +328033,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "載入此模型需要約 %1$@ GB，目前記憶體已使用 %3$@ GB 的 %2$@%%。關閉其他應用可獲得最佳效能。"
+            "value" : "載入此模型需要約 %1$@ GB，目前記憶體已使用 %3$@ GB 的 %2$@%%。關閉其他應用程式可獲得最佳效能。"
           }
         }
       }
@@ -328698,7 +328698,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此插件尚未收錄在內置目錄中。安裝即可導入其技能、代理、命令和 MCP 服務器，或打開主頁以瞭解更多。"
+            "value" : "此插件尚未收錄在內置目錄中。安裝即可導入其技能、代理、命令和 MCP 伺服器，或打開主頁以瞭解更多。"
           }
         }
       }
@@ -329627,7 +329627,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此服務器不需要身份驗證。"
+            "value" : "此伺服器不需要身份驗證。"
           }
         }
       }
@@ -329704,7 +329704,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此服務器以未授權爲由拒絕了該請求。請粘貼 API 令牌以重試。"
+            "value" : "此伺服器以未授權爲由拒絕了該請求。請粘貼 API 令牌以重試。"
           }
         }
       }
@@ -329738,7 +329738,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此服務器需要 OAuth 登錄才能提供工具。"
+            "value" : "此伺服器需要 OAuth 登錄才能提供工具。"
           }
         }
       }
@@ -330392,7 +330392,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工具將在未來自動允許運行而不提示。您可以在工具設置中更改此設置。"
+            "value" : "此工具將在未來自動允許運行而不提示。您可以在工具設定中更改此設定。"
           }
         }
       }
@@ -330833,7 +330833,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將永久刪除你的所有數據，包括聊天歷史、代理、記憶和身份密鑰。此操作無法撤銷，應用將會關閉。"
+            "value" : "這將永久刪除你的所有數據，包括聊天歷史、代理、記憶和身份密鑰。此操作無法撤銷，應用程式將會關閉。"
           }
         }
       }
@@ -331209,7 +331209,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工作流程會執行 Shell 指令，這些指令在沙盒中執行。請在「設置 → 沙盒」中進行設定。"
+            "value" : "此工作流程會執行 Shell 指令，這些指令在沙盒中執行。請在「設定 → 沙盒」中進行設定。"
           }
         }
       }
@@ -335256,7 +335256,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工具是你的小恐龍可以使用的小本領，比如閱讀網絡或獲取文件。現在就添加幾個，隨時可以從「設置」中增減它們。"
+            "value" : "工具是你的小恐龍可以使用的小本領，比如閱讀網絡或獲取文件。現在就添加幾個，隨時可以從「設定」中增減它們。"
           }
         }
       }
@@ -336993,7 +336993,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通過 Zapier 操作觸發 9,000 多個應用"
+            "value" : "通過 Zapier 操作觸發 9,000 多個應用程式"
           }
         }
       }
@@ -337582,7 +337582,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請嘗試其他名稱，或選擇上方的「自定義服務器」。"
+            "value" : "請嘗試其他名稱，或選擇上方的「自定義伺服器」。"
           }
         }
       }
@@ -338685,7 +338685,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在設置中開啓此插件的捕獲訪問權限。"
+            "value" : "在設定中開啓此插件的捕獲訪問權限。"
           }
         }
       }
@@ -341922,7 +341922,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未設置"
+            "value" : "未設定"
           }
         }
       }
@@ -341956,7 +341956,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取消設置 OSAURUS_TEST_ROOT 或清除 OsaurusPaths.overrideRoot 以恢復默認根路徑。"
+            "value" : "取消設定 OSAURUS_TEST_ROOT 或清除 OsaurusPaths.overrideRoot 以恢復默認根路徑。"
           }
         }
       }
@@ -345660,7 +345660,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用「沙盒」選項卡中的「設置沙盒」，並在完成後重新運行此預檢。"
+            "value" : "使用「沙盒」選項卡中的「設定沙盒」，並在完成後重新運行此預檢。"
           }
         }
       }
@@ -346556,7 +346556,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當請求中未指定這些參數時使用。留空以遵循模型自身的默認設置。"
+            "value" : "當請求中未指定這些參數時使用。留空以遵循模型自身的默認設定。"
           }
         }
       }
@@ -347115,7 +347115,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用你的全局記憶設置"
+            "value" : "使用你的全局記憶設定"
           }
         }
       }
@@ -347871,7 +347871,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器端請求日誌的詳細程度。"
+            "value" : "伺服器端請求日誌的詳細程度。"
           }
         }
       }
@@ -349918,7 +349918,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "語音檢測：未配置（請在設置中選擇代理）"
+            "value" : "語音檢測：未配置（請在設定中選擇代理）"
           }
         }
       }
@@ -350201,7 +350201,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "語音輸出位於「語音」部分；問候文本和個性設置在「自定義」>「空狀態」。"
+            "value" : "語音輸出位於「語音」部分；問候文本和個性設定在「自定義」>「空狀態」。"
           }
         }
       }
@@ -350372,7 +350372,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "適用於任意應用的語音轉文字輸入"
+            "value" : "適用於任意應用程式的語音轉文字輸入"
           }
         }
       }
@@ -352578,7 +352578,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "喚醒詞設置"
+            "value" : "喚醒詞設定"
           }
         }
       }
@@ -353596,7 +353596,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我們會繼續嘗試。你也可以稍後從「設置」中添加工具。"
+            "value" : "我們會繼續嘗試。你也可以稍後從「設定」中添加工具。"
           }
         }
       }
@@ -353770,7 +353770,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "網頁應用"
+            "value" : "網頁應用程式"
           }
         }
       }
@@ -357125,7 +357125,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "啓用後，按下熱鍵即可開始轉錄。你的語音將被直接輸入到任意應用中處於焦點的文本框內。"
+            "value" : "啓用後，按下熱鍵即可開始轉錄。你的語音將被直接輸入到任意應用程式中處於焦點的文本框內。"
           }
         }
       }
@@ -357370,7 +357370,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當此選項關閉時，即使並發會話數設置得更高，Osaurus 也會將批量引擎固定爲一個活動槽位。"
+            "value" : "當此選項關閉時，即使並發會話數設定得更高，Osaurus 也會將批量引擎固定爲一個活動槽位。"
           }
         }
       }
@@ -357856,7 +357856,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲代理開啓此功能後，電腦操作即可讓該代理替您操作 macOS 應用程序——它會分步驟完成目標，並在實時動態中展示每一個動作。"
+            "value" : "爲代理開啓此功能後，電腦操作即可讓該代理替您操作 macOS 應用程式——它會分步驟完成目標，並在實時動態中展示每一個動作。"
           }
         }
       }
@@ -358258,7 +358258,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus監聽客戶端請求的地方。更改後需要重啓服務器。"
+            "value" : "Osaurus監聽客戶端請求的地方。更改後需要重啓伺服器。"
           }
         }
       }
@@ -363956,7 +363956,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你可以隨時在「設置 → 隱私」中更改此設置。"
+            "value" : "你可以隨時在「設定 → 隱私」中更改此設定。"
           }
         }
       }
@@ -367157,7 +367157,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你當前的主密鑰不再與你的代理和訪問密鑰所派生的地址相匹配。這通常意味著在現有主密鑰之上又創建了一個主密鑰——例如，由於重新執行了初始設置。"
+            "value" : "你當前的主密鑰不再與你的代理和訪問密鑰所派生的地址相匹配。這通常意味著在現有主密鑰之上又創建了一個主密鑰——例如，由於重新執行了初始設定。"
           }
         }
       }
