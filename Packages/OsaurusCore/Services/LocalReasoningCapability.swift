@@ -335,6 +335,15 @@ enum LocalReasoningCapability {
         ) {
             return lower[match].contains("true")
         }
+        // Negated-defined normalization (Ling-3.2-Air / Bailing V3 VL):
+        //   `{%- if enable_thinking is not defined %}{%- set enable_thinking = true %}{%- endif %}`
+        // The body of the `is not defined` guard IS the default when the kwarg is absent.
+        if let match = lower.range(
+            of: #"if\s+\(?enable_thinking\s+is\s+not\s+defined\)?\s*-?%\}\s*\{%-?\s*set\s+enable_thinking\s*=\s*(true|false)"#,
+            options: .regularExpression
+        ) {
+            return lower[match].hasSuffix("true")
+        }
         // Normalisation block (Bailing V3 / Raptor / Ling 3): the template
         // branches on `enable_thinking is defined` and the SAME-DEPTH
         // `else` / `elif` branch is what runs when the kwarg is absent, e.g.

@@ -107,14 +107,25 @@ struct ModelRuntimeIsHybridTests {
         for id in [
             "OsaurusAI/Ling-2.6-flash-MXFP4",
             "OsaurusAI/Ling-2.6-flash-JANGTQ",
+            "dealignai/Ling-3.2-Air-UNCENSORED-MXFP4",
+            "dealignai/Ling-3.2-Air-UNCENSORED-FP8",
             "bailing_hybrid",
             "bailing_moe_v2_5",
+            "bailing_moe_v3_vl",
         ] {
             #expect(
                 ModelRuntime.isKnownHybridModel(name: id),
                 "Bailing/Ling hybrid family must flip setHybrid eagerly: \(id)"
             )
         }
+
+        let mix = ModelRuntime.attentionLayerMix(in: [
+            "model_type": "bailing_moe_v3_vl",
+            "num_hidden_layers": 42,
+            "layer_group_size": 6,
+        ])
+        #expect(mix.fullAttention == 7)
+        #expect(mix.linearState == 35)
     }
 
     /// Zyphra ZAYA1 CCA-attention hybrid: per-layer cache list contains

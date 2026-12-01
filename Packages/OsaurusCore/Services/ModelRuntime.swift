@@ -336,8 +336,10 @@ public actor ModelRuntime {
         var bundledUno = false
         /// DeepSeek V4.1 / ERNIE 5.5 / MiniMax-M3.1 / Inkling store their speculative head in `dspark/` or inline.
         var bundledDSpark = false
+        /// Hy4-flash ships its inline DFly 2 drafter under `model.dfly_layers.*` in the main shards.
+        var bundledDFly2 = false
         var hasCompatibleDrafter: Bool {
-            bundledDedicatedDFlash2 || bundledDFlash2 || selectedDFlash2 || bundledUno || bundledDSpark
+            bundledDedicatedDFlash2 || bundledDFlash2 || selectedDFlash2 || bundledUno || bundledDSpark || bundledDFly2
         }
         var speculationAvailable: Bool { hasCompatibleDrafter || (bundleHasMTP && isTargetMTPFamily) }
         var speculationBlocked: Bool { !hasCompatibleDrafter && isBlocked }
@@ -345,6 +347,7 @@ public actor ModelRuntime {
         var speculationCapabilityDescription: String {
             if selectedDFlash2 { return "Compatible selected DFlash 2 drafter detected" }
             if bundledDedicatedDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }
+            if bundledDFly2 { return "Bundled DFly 2 drafter detected" }
             if bundledDSpark { return "Bundled DSpark drafter detected" }
             if bundledUno { return "Bundled Uno self-speculation adapter detected" }
             if bundledDFlash2 { return "Compatible bundled DFlash 2 drafter detected" }
@@ -393,8 +396,11 @@ public actor ModelRuntime {
         // Capability stays visible under Off; execution still follows the saved mode.
         var availabilitySettings = VMLXServerRuntimeSettings()
         availabilitySettings.mtp.mode = .familyDefault
-        let bundledDSpark = availabilitySettings.bundledDSparkDrafter(
-            configData: config, bundleDirectory: directory) != nil
+        let bundledDSparkURL = availabilitySettings.bundledDSparkDrafter(
+            configData: config, bundleDirectory: directory)
+        let bundledDFly2 = bundledDSparkURL != nil
+            && VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(directory)
+        let bundledDSpark = bundledDSparkURL != nil && !bundledDFly2
         // Availability remains discoverable under Off, so re-enabling never
         // requires loading weights. The selected mode controls execution/display.
         var selectedSettings = ServerRuntimeSettingsStore.snapshot()
@@ -412,6 +418,7 @@ public actor ModelRuntime {
             selectedDFlash2: selectedDFlash2,
             bundledUno: bundledUno,
             bundledDSpark: bundledDSpark,
+            bundledDFly2: bundledDFly2,
             statusLine: status.statusLine
         )
     }
@@ -4035,7 +4042,7 @@ public actor ModelRuntime {
         // MLA attention, trailing partial-group layers are global too, and
         // everything else is KDA linear state. Counting all 24 layers as MHA
         // priced Raptor's KV 3.2x over what its 6 MLA layers can ever hold.
-        if modelType == "bailing_hybrid",
+        if ["bailing_hybrid", "bailing_moe_v3", "bailing_moe_v3_vl"].contains(modelType),
             let groupSize = intValue(config["layer_group_size"]), groupSize > 1,
             hiddenLayers > 0
         {
@@ -7626,6 +7633,9 @@ public actor ModelRuntime {
             return "none"
         case .some(.nativeMTP(depth: let depth, verifierMode: _)):
             return "native_mtp:d\(depth)"
+        case .some(.dspark(let path)):
+            return VMLXServerRuntimeSettings.declaresHyV4FlashInlineDFly2Drafter(path)
+                ? "dfly2" : "dspark"
         case .some(let strategy):
             return strategy.kindName
         }

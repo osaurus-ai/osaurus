@@ -408,6 +408,22 @@ enum LocalVisionEvidence {
             }
             return result(true, "Image input is backed by the installed unified vision configuration and embedder weights.")
         }
+        if modelType == "bailing_moe_v3_vl" {
+            guard let depth = (vision["depth"] as? NSNumber)?.intValue, (1...1024).contains(depth),
+                names.contains("model.visual.patch_embed.proj.weight")
+                    || names.contains("model.visual.patch_embed.proj.weights"),
+                names.contains("model.visual.merger.norm.weight"),
+                names.contains("linear_proj.0.weight") || names.contains("linear_proj.0.weights"),
+                names.contains("linear_proj.2.weight") || names.contains("linear_proj.2.weights"),
+                (0..<depth).allSatisfy({ i in
+                    names.contains("model.visual.blocks.\(i).attn.qkv.weight")
+                        || names.contains("model.visual.blocks.\(i).attn.qkv.weights")
+                })
+            else {
+                return result(false, "The Ling-3.2 vision encoder is missing patch, block, merger or projector weights.")
+            }
+            return result(true, "Image input is backed by the installed Ling-3.2 vision encoder and projector weights.")
+        }
         if modelType == "lfm3_vl" || modelType == "lfm3_omni" {
             // LFM3's tower embeds patches with `patchifier` (no patch_embed), which the generic
             // input check below does not recognise: require the patch embedding, every declared
