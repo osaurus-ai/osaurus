@@ -63,6 +63,8 @@ struct HomeView: View {
         }
         .scrollIndicators(.automatic)
         .background(theme.surface.canvas)
+        // Same 30-minute throttle as activation, like Help.
+        .task { await AnnouncementsService.shared.refreshIfDue(trigger: .activation) }
     }
 
     @ViewBuilder
@@ -92,7 +94,7 @@ struct HomeView: View {
 
     private var rightLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
-            EmptyView()
+            HomeTeamSection(windowState: windowState)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }

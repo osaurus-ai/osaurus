@@ -359,7 +359,7 @@ struct OsaurusRouterRedeemCodeResponse: Decodable, Equatable, Sendable {
 /// `GET /announcements` — the router-served community announcements that
 /// are live right now (the router already filtered on status, schedule and
 /// app-version bounds against its own clock). Unauthenticated.
-struct OsaurusRouterAnnouncementsResponse: Decodable, Equatable, Sendable {
+struct OsaurusRouterAnnouncementsResponse: Codable, Equatable, Sendable {
     /// Informational database clock at response time (ISO-8601). Never used
     /// to re-evaluate the window locally; handy for "N hours left" copy.
     let serverTime: String?
@@ -405,11 +405,11 @@ struct OsaurusRouterLenientJSONValue: Decodable {
     }
 }
 
-struct OsaurusRouterAnnouncement: Decodable, Identifiable, Equatable, Sendable {
+struct OsaurusRouterAnnouncement: Codable, Identifiable, Equatable, Sendable {
     /// One call-to-action button. `kind` and `style` stay raw strings so an
     /// unknown future kind is dropped at selection time instead of failing
     /// the decode of the whole announcement.
-    struct CTA: Decodable, Equatable, Sendable {
+    struct CTA: Codable, Equatable, Sendable {
         let label: String
         let kind: String
         let url: String

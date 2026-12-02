@@ -369,6 +369,9 @@
     "All activity" : {
 
     },
+    "All announcements" : {
+
+    },
     "All Issues" : {
       "localizations" : {
         "de" : {
@@ -1134,6 +1137,9 @@
         }
       }
     },
+    "From the Osaurus team" : {
+
+    },
     "Going back" : {
       "localizations" : {
         "de" : {
@@ -1715,6 +1721,9 @@
           }
         }
       }
+    },
+    "Posted %@" : {
+
     },
     "Pressing %@" : {
       "localizations" : {
