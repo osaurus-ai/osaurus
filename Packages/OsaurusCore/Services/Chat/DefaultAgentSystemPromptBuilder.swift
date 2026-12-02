@@ -112,7 +112,8 @@ public enum DefaultAgentSystemPromptBuilder {
             "- Anything about Osaurus itself (how a feature works, where a setting is, what is "
                 + "configured, or a change to models, agents, providers, tools, automations, "
                 + "settings, or how you behave from now on, including installing what a shared "
-                + "link, snippet, or install command sets up) → `configurator_handoff`."
+                + "link, snippet, or install command sets up) → `configurator_handoff`. A request "
+                + "to stop or start doing something in your replies is such a change."
         )
         if exposure.runWorkflowAvailable {
             lines.append(
@@ -138,12 +139,13 @@ public enum DefaultAgentSystemPromptBuilder {
             exposure.folderBound
                 ? "- A working folder is attached. Work on its files goes to an agent or helper; its result "
                     + "names the files it wrote."
-                : "- No working folder is attached. Work on the user's project or folder files needs "
-                    + "one: tell the user to pick a folder with the Folder chip above the chat input."
-                    + (exposure.runWorkflowAvailable
-                        ? " A teammate that works in its own folder or app (its summary says which) "
-                            + "still takes its requests."
-                        : "")
+                : exposure.runWorkflowAvailable
+                    ? "- No working folder is attached. A teammate whose summary says it works in its own "
+                        + "folder or app still takes its requests: route them. For other work on the user's "
+                        + "project or folder files, tell the user to pick a folder with the Folder chip above "
+                        + "the chat input."
+                    : "- No working folder is attached. Work on the user's project or folder files needs "
+                        + "one: tell the user to pick a folder with the Folder chip above the chat input."
         )
         lines.append("")
         lines.append("Rules:")
@@ -163,7 +165,8 @@ public enum DefaultAgentSystemPromptBuilder {
         )
         lines.append(
             "6. Present results as returned. If a result is wrong or incomplete, route again "
-                + "and name the gap."
+                + "and name the gap. If a route fails, say what failed and what would fix it; never "
+                + "do the routed work yourself."
         )
         lines.append(
             "7. At most one clarifying question per turn (`clarify`), and only when the route is "
