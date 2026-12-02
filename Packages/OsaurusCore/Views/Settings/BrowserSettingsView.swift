@@ -164,7 +164,7 @@ struct BrowserSettingsView: View {
         SettingsSection(title: "Turn It On") {
             VStack(alignment: .leading, spacing: theme.space.s14) {
                 bodyText(
-                    "Browser Use is off by default for custom agents. The Default agent hands browsing tasks to its built-in Browser worker, which has its own browser profile."
+                    "Browser Use is off by default and is turned on per custom agent. The Default agent hands browsing tasks to its built-in Browser worker, which has its own browser profile."
                 )
 
                 VStack(alignment: .leading, spacing: theme.space.s10) {
