@@ -210,6 +210,47 @@ import Testing
     }
 }
 
+// MARK: - Context admission
+
+@Suite struct BrowserUseContextAdmissionTests {
+    private let goal = "Find the latest order on example.com."
+
+    @Test func unresolvedKindFailsClosedToModelWindowPricing() {
+        let kind = BrowserUseKind(goal: goal)
+        #expect(kind.admissionRequestEstimate() == nil)
+        #expect(kind.minimumAdmissionContextPositions == nil)
+        #expect(!kind.tightenAdmissionContextPositions(to: 16_384))
+        #expect(!kind.admissionContextWasMemoryFitted)
+    }
+
+    @Test func minimumIsTheOneStepComposition() {
+        let textTokens = ((BrowserUseKind.childSystemPrompt(policySummary: "").count + goal.count) * 3 + 7) / 8
+        #expect(
+            BrowserUseKind.minimumStepPositions(goal: goal, policySummary: "", toolSchemaTokens: 900)
+                == textTokens + 900 + DelegatedRunContract.toolResultAllowancePerTurn
+                + AgentLoopBudget.defaultResponseReservation
+        )
+    }
+
+    @Test func resolvedKindPricesItsWindowAndFitsItToMemory() async throws {
+        let kind = BrowserUseKind(goal: goal, evalModel: "remote/test")
+        let scope = SubagentScope(sessionId: "browser-admission", toolCallId: "browser-admission", agentId: UUID())
+        _ = try await kind.resolveModel(scope)
+        let window = try #require(kind.admissionRequestEstimate()?.enforcedPositionCeiling)
+        let minimum = try #require(kind.minimumAdmissionContextPositions)
+        #expect(minimum < window)
+
+        #expect(!kind.tightenAdmissionContextPositions(to: minimum - 1))
+        #expect(!kind.tightenAdmissionContextPositions(to: window))
+        #expect(!kind.admissionContextWasMemoryFitted)
+
+        #expect(kind.tightenAdmissionContextPositions(to: minimum))
+        #expect(kind.admissionRequestEstimate()?.enforcedPositionCeiling == minimum)
+        #expect(kind.admissionContextWasMemoryFitted)
+        #expect(!kind.tightenAdmissionContextPositions(to: minimum + 1))
+    }
+}
+
 // MARK: - Child operating instructions
 
 @Suite struct BrowserUseChildPromptTests {

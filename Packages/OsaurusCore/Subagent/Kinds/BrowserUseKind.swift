@@ -21,7 +21,9 @@
 
 import Foundation
 
-final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning, @unchecked Sendable {
+final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning, SubagentContextAdmission,
+    @unchecked Sendable
+{
     let capability = SubagentCapabilityRegistry.browserUse
 
     private let goal: String
@@ -49,6 +51,12 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
     private var config: RunConfig?
     private var residencyPlan: ResidencyPlan = .none
     private var invokingParentModelName: String?
+    /// The history-window ceiling the loop enforces and admission prices:
+    /// the resolved model window, or less when admission fitted it to the
+    /// memory left. `nil` until `resolveModel`.
+    private var contextPositions: Int?
+    private(set) var minimumAdmissionContextPositions: Int?
+    private(set) var admissionContextWasMemoryFitted = false
 
     private static let residencyIdleWaitSeconds = 120
 
@@ -109,11 +117,56 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             )
         )
         self.residencyPlan = resolved.decision.plan
+        let contextLengthCap = await MainActor.run {
+            AgentManager.shared.effectiveGenerationSettings(for: agentId)?.contextLengthCap
+        }
+        let window = await AgentLoopBudget.resolveContextWindow(
+            modelId: resolved.model,
+            agentContextLengthCap: contextLengthCap
+        )
+        let schemaTokens = await MainActor.run {
+            ToolRegistry.shared.totalEstimatedTokens(for: BrowserChildTools.all)
+        }
+        contextPositions = window
+        minimumAdmissionContextPositions = min(
+            window,
+            Self.minimumStepPositions(
+                goal: goal,
+                policySummary: config?.policySummary ?? "",
+                toolSchemaTokens: schemaTokens
+            )
+        )
+        admissionContextWasMemoryFitted = false
         return ResolvedModel(
             name: resolved.model,
             id: resolved.installedModelID,
             isLocal: resolved.decision.isLocal
         )
+    }
+
+    /// The smallest window one browser step needs: the prompt and goal, the
+    /// tool schemas, one page view and the model's reply.
+    static func minimumStepPositions(goal: String, policySummary: String, toolSchemaTokens: Int) -> Int {
+        let characters = childSystemPrompt(policySummary: policySummary).count + goal.count
+        let textTokens = (characters * 3 + 7) / 8
+        return textTokens + toolSchemaTokens
+            + DelegatedRunContract.toolResultAllowancePerTurn
+            + AgentLoopBudget.defaultResponseReservation
+    }
+
+    func admissionRequestEstimate() -> SubagentChildRequestEstimate? {
+        contextPositions.map {
+            SubagentChildRequestEstimate(seedCharacters: nil, maxOutputTokens: nil, enforcedPositionCeiling: $0)
+        }
+    }
+
+    func tightenAdmissionContextPositions(to limit: Int) -> Bool {
+        guard let current = contextPositions, let minimum = minimumAdmissionContextPositions,
+            limit >= minimum, limit < current
+        else { return false }
+        contextPositions = limit
+        admissionContextWasMemoryFitted = true
+        return true
     }
 
     func refreshedResidencyPlanAfterAdmission(for resolved: ResolvedModel) async throws -> ResidencyPlan {
@@ -182,10 +235,11 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         let generationSettings = await MainActor.run {
             AgentManager.shared.effectiveGenerationSettings(for: agentId)
         }
-        let contextWindow = await AgentLoopBudget.resolveContextWindow(
+        let resolvedWindow = await AgentLoopBudget.resolveContextWindow(
             modelId: resolved.name,
             agentContextLengthCap: generationSettings?.contextLengthCap
         )
+        let contextWindow = min(resolvedWindow, contextPositions ?? resolvedWindow)
         let pageBudget = BrowserStateFormatter.budget(forContextWindow: contextWindow)
 
         let dispatch: @Sendable (ServiceToolInvocation) async -> String
@@ -278,6 +332,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             modelName: resolved.name,
             seedMessages: seedMessages(),
             maxTokens: nil,
+            admissionPositionLimit: contextPositions,
             maxIterations: maxSteps,
             deadline: deadline,
             sessionId: sessionId,
