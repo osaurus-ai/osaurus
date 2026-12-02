@@ -706,6 +706,15 @@ struct SettingsSearchSelfFindProbe {
             ("Allow shell commands", "settings.orchestrator.claudeCode"),
             ("Use Osaurus Tools", "settings.orchestrator.claudeCode.osaurusTools"),
             ("Allow Osaurus configuration changes", "settings.orchestrator.claudeCode.configWrites"),
+            ("Built-in Helpers", "settings.orchestrator.helpers"),
+            ("research helper", "settings.orchestrator.helpers.research"),
+            ("files helper", "settings.orchestrator.helpers.files"),
+            ("browser helper", "settings.orchestrator.helpers.browser"),
+            ("code helper", "settings.orchestrator.helpers.code"),
+            ("computer helper", "settings.orchestrator.helpers.computer"),
+            ("Confirm Before Delegating", "settings.orchestrator.review.confirm"),
+            ("Save My Decisions", "settings.orchestrator.review.save"),
+            ("Saved Decisions", "settings.orchestrator.review.saved"),
             // Settings → Agents → Delegation controls.
             ("allowed subagents", "settings.agents.delegation.mainChat"),
             ("allowed agents", "settings.agents.delegation.mainChat"),
@@ -778,6 +787,7 @@ struct SettingsSearchSelfFindProbe {
             // Agents → Abilities → Overview: optional built-in tool cards.
             ("Calculator", "agents.calculator"),
             ("Redaction Tools", "agents.redactionTools"),
+            ("Code Mode", "agents.codeMode"),
             ("Task Checklist", "agents.taskChecklist"),
             ("Clarifying Questions", "agents.clarify"),
             ("Share Artifacts", "agents.artifacts"),

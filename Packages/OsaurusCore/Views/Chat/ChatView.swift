@@ -8293,6 +8293,7 @@ final class ChatSession: ObservableObject {
                         orchestratorConfig: effectiveAgentId == Agent.defaultId
                             ? SessionToolState.orchestratorConfigComponent() : nil,
                         forceCodeOnly: self.delegationWorkspaceMode == .code
+                            || AgentManager.shared.effectiveCodeMode(for: effectiveAgentId)
                     )
                     let cachedSession: SessionToolState?
                     if let sid = sessionId {
@@ -11728,6 +11729,10 @@ struct ChatView: View {
                     }
                 case .ownerApproval(let o):
                     OwnerApprovalPromptOverlay(state: o) {
+                        session.promptQueue.advance()
+                    }
+                case .delegationReview(let d):
+                    DelegationReviewPromptOverlay(state: d) {
                         session.promptQueue.advance()
                     }
                 case .none:

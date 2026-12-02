@@ -1047,8 +1047,8 @@ final class PluginHostContext: @unchecked Sendable {
             return (session?.folderState.context, session?.folderContextFromDispatchBookmark ?? false)
         }
         let sessionFolderContext = sessionFolder.context
-        let (execMode, agentModel, toolMode) = await MainActor.run {
-            () -> (ExecutionMode, String?, ToolSelectionMode) in
+        let (execMode, agentModel, toolMode, codeMode) = await MainActor.run {
+            () -> (ExecutionMode, String?, ToolSelectionMode, Bool) in
             // Mirror the driving session's own folder-vs-sandbox decision so a
             // plugin inference sees the SAME tool surface the dispatched run
             // resolved — a dispatch-supplied folder wins for both.
@@ -1061,7 +1061,10 @@ final class PluginHostContext: @unchecked Sendable {
             // `composeChatContext` as the chat-model fallback
             // (GitHub issue #823).
             let model = AgentManager.shared.effectiveModel(for: agentId)
-            return (mode, model, AgentManager.shared.effectiveToolSelectionMode(for: agentId))
+            return (
+                mode, model, AgentManager.shared.effectiveToolSelectionMode(for: agentId),
+                AgentManager.shared.effectiveCodeMode(for: agentId)
+            )
         }
         // Session-frozen compose inputs (parity with the chat send path):
         // the first compose for a `session_id` snapshots the manifest /
@@ -1076,7 +1079,8 @@ final class PluginHostContext: @unchecked Sendable {
             let liveFp = SessionToolState.fingerprint(
                 executionMode: execMode,
                 toolMode: toolMode,
-                agentId: agentId
+                agentId: agentId,
+                forceCodeOnly: codeMode
             )
             await SessionToolStateStore.shared.invalidateIfFingerprintChanged(
                 sid,
@@ -1108,7 +1112,8 @@ final class PluginHostContext: @unchecked Sendable {
                 fingerprint: SessionToolState.fingerprint(
                     executionMode: execMode,
                     toolMode: toolMode,
-                    agentId: agentId
+                    agentId: agentId,
+                    forceCodeOnly: codeMode
                 ),
                 manifest: composed.enabledManifest,
                 soul: composed.soul
@@ -1254,8 +1259,11 @@ final class PluginHostContext: @unchecked Sendable {
         if agentId == Agent.defaultId {
             return inference
         }
-        let toolMode = await MainActor.run {
-            AgentManager.shared.effectiveToolSelectionMode(for: agentId)
+        let (toolMode, codeMode) = await MainActor.run {
+            (
+                AgentManager.shared.effectiveToolSelectionMode(for: agentId),
+                AgentManager.shared.effectiveCodeMode(for: agentId)
+            )
         }
         let isManualTools = toolMode == .manual
 
@@ -1279,7 +1287,8 @@ final class PluginHostContext: @unchecked Sendable {
             let liveFp = SessionToolState.fingerprint(
                 executionMode: executionMode,
                 toolMode: toolMode,
-                agentId: agentId
+                agentId: agentId,
+                forceCodeOnly: codeMode
             )
             await SessionToolStateStore.shared.invalidateIfFingerprintChanged(sid, liveFingerprint: liveFp)
             let cached = await SessionToolStateStore.shared.get(sid)
@@ -1335,7 +1344,8 @@ final class PluginHostContext: @unchecked Sendable {
             let fp = SessionToolState.fingerprint(
                 executionMode: executionMode,
                 toolMode: toolMode,
-                agentId: agentId
+                agentId: agentId,
+                forceCodeOnly: codeMode
             )
             await SessionToolStateStore.shared.setInitial(
                 sid,

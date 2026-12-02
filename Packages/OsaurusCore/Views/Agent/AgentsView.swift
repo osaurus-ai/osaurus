@@ -1349,6 +1349,8 @@ struct AgentDetailView: View {
     /// Specialist (`calculate`, redaction pair) and agent-loop
     /// (`todo`+`complete`, `clarify`, `share_artifact`) tool gates.
     @State private var calculatorEnabled: Bool = false
+    /// Code Mode as the user set it; nil until they choose (`Agent.codeModeOn`).
+    @State private var codeModeChoice: Bool?
     @State private var redactionToolsEnabled: Bool = false
     @State private var taskChecklistEnabled: Bool = true
     @State private var clarifyEnabled: Bool = true
@@ -3139,6 +3141,7 @@ struct AgentDetailView: View {
             taskChecklistEnabled: taskChecklistEnabled,
             clarifyEnabled: clarifyEnabled,
             artifactsEnabled: artifactsEnabled,
+            codeModeEnabled: codeModeOn,
             autonomousConfig: autonomous,
             knowledgeCollections: collections,
             workflowToolNames: WorkflowTool.toolNames(enabled: currentAgent.settings.enabledWorkflowIDs),
@@ -3193,6 +3196,9 @@ struct AgentDetailView: View {
                 clarifyEnabled,
                 calculatorEnabled,
                 redactionToolsEnabled,
+            ]
+            if selectedHarness == nil { flags.append(codeModeOn) }
+            flags += [
                 searchMemoryEnabled,
                 knowledgeEnabled,
                 webSearchEnabled,
@@ -3302,6 +3308,11 @@ struct AgentDetailView: View {
                 AgentCallPolicy.shared.setAllowed(newValue, agentId: agent.id)
             }
         )
+    }
+
+    /// Effective Code Mode for the editor, matching `Agent.codeModeOn`.
+    private var codeModeOn: Bool {
+        codeModeChoice ?? (currentAgent.teammate == .builder)
     }
 
     private func toolBackedSaveBinding(_ source: Binding<Bool>) -> Binding<Bool> {
@@ -3471,6 +3482,21 @@ struct AgentDetailView: View {
                     onPausedNoteTap: flashToolsToggle
                 )
                 .settingsLandingAnchor("agents.redactionTools")
+                // A harness agent brings its own coding loop and tools.
+                if selectedHarness == nil {
+                    SettingsAbilityRow(
+                        title: "Code Mode",
+                        description:
+                            "Start every chat on a lean coding setup: write, edit, and run code in the working folder, or in the sandbox when there is none. Web search loads only when a task asks for it.",
+                        icon: "chevron.left.forwardslash.chevron.right",
+                        isOn: toolBackedSaveBinding(
+                            Binding(get: { codeModeOn }, set: { codeModeChoice = $0 })
+                        ),
+                        pausedNote: toolsPausedNote,
+                        onPausedNoteTap: flashToolsToggle
+                    )
+                    .settingsLandingAnchor("agents.codeMode")
+                }
             }
 
             SettingsSection(title: "Information", subtitle: "What the agent can look up and keep.") {
@@ -5872,6 +5898,7 @@ struct AgentDetailView: View {
         dbEnabled = agent.settings.dbEnabled
         renderChartEnabled = agent.settings.renderChartEnabled
         calculatorEnabled = agent.settings.calculatorEnabled
+        codeModeChoice = agent.settings.codeModeEnabled
         redactionToolsEnabled = agent.settings.redactionToolsEnabled
         taskChecklistEnabled = agent.settings.taskChecklistEnabled
         clarifyEnabled = agent.settings.clarifyEnabled
@@ -5969,13 +5996,18 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Preserve fields saved directly by pickers. Only the generation editor's
-    /// explicit Save may replace live generation defaults; a rename must not
-    /// write a stale snapshot back over a newer chat-picker choice.
+    /// Preserve fields saved directly by pickers, and the template the agent
+    /// came from, which the form never edits (a teammate is its template:
+    /// helper coverage and Builder's Code Mode default read it). Only the
+    /// generation editor's explicit Save may replace live generation
+    /// defaults; a rename must not write a stale snapshot back over a newer
+    /// chat-picker choice.
     static func carryDirectlySavedFields(
         from current: Agent, into updated: inout Agent,
         generationValues: AgentGenerationDraft.Values? = nil
     ) {
+        updated.sourceTemplateID = current.sourceTemplateID
+        updated.sourceTemplateName = current.sourceTemplateName
         updated.workingFolderBookmark = current.workingFolderBookmark
         updated.workingFolderPath = current.workingFolderPath
         updated.defaultModel = current.defaultModel
@@ -6123,6 +6155,7 @@ struct AgentDetailView: View {
             order: current.order
         )
 
+        updated.settings.codeModeEnabled = codeModeChoice
         Self.carryDirectlySavedFields(from: current, into: &updated, generationValues: generationValues)
         agentManager.update(updated)
         // Advance both editor and baseline to the exact state just persisted.

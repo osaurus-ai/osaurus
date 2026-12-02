@@ -230,6 +230,7 @@ public struct SystemPromptComposer: Sendable {
         recallsMemory: Bool = true,
         forceCodeOnlyWorkspace: Bool = false
     ) async -> ComposedContext {
+        let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
         var comp = composer
         // Memory and SOUL are independent — overlap their reads. Memory
         // does DB work; SOUL is a tiny file read; running them in
@@ -359,7 +360,7 @@ public struct SystemPromptComposer: Sendable {
 
     /// True when a request composes the lean code-only workspace surface:
     /// auto tool mode, a host folder, and a code-only classification (or
-    /// the session's forced delegated `mode: "code"`).
+    /// the agent's Code Mode).
     static func isCodeOnlyAutoWorkspace(
         toolMode: ToolSelectionMode,
         executionMode: ExecutionMode,
@@ -367,6 +368,18 @@ public struct SystemPromptComposer: Sendable {
     ) -> Bool {
         guard toolMode != .manual, case .hostFolder(let folder) = executionMode else { return false }
         return folder.isCodeOnlyWorkspace || force
+    }
+
+    /// True when a sandbox run is in Code Mode (auto tool mode only). There
+    /// is no folder to classify, so only the agent's setting or a forced
+    /// delegation turns it on, and only the web tools are deferred:
+    /// `share_artifact` is how a sandbox deliverable reaches the user.
+    static func isCodeModeSandbox(
+        toolMode: ToolSelectionMode,
+        executionMode: ExecutionMode,
+        force: Bool
+    ) -> Bool {
+        force && toolMode != .manual && executionMode.usesSandboxTools
     }
 
     /// Per-turn memory snippet, or nil when memory is disabled (either
@@ -1002,6 +1015,7 @@ public struct SystemPromptComposer: Sendable {
         allowBlockingDBOpen: Bool = true,
         forceCodeOnlyWorkspace: Bool = false
     ) {
+        let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
         let tools = toolset.tools
         let effectiveToolsOff = toolset.effectiveToolsOff
         let resolvedNames = Set(tools.map { $0.function.name })
@@ -1064,6 +1078,17 @@ public struct SystemPromptComposer: Sendable {
                 let home = OsaurusPaths.inContainerAgentHome(
                     SandboxAgentProvisioner.linuxName(for: agentId.uuidString)
                 )
+                let codeMode = Self.isCodeModeSandbox(
+                    toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
+                let deferredWeb: Set<String> =
+                    codeMode && snapshot.webSearchEnabled && !baselineNames.contains("web_search")
+                    ? ["web_search"] : []
+                let closingLine =
+                    codeMode
+                    ? "Code mode: scaffold and change code here, and share each file the user needs "
+                        + "with `share_artifact`; the sandbox is not visible to them."
+                        + (SystemPromptTemplates.deferredWorkspaceToolsLine(deferredWeb).map { " " + $0 } ?? "")
+                    : SystemPromptTemplates.folderDocumentFormatsLine
                 composer.append(
                     .static(
                         id: "sandbox",
@@ -1081,7 +1106,7 @@ public struct SystemPromptComposer: Sendable {
                             + "syntax/build/test/behavior check before saying it works; a successful "
                             + "file mutation proves only that bytes were saved. "
                             + SystemPromptTemplates.batchReadLine + " "
-                            + SystemPromptTemplates.folderDocumentFormatsLine
+                            + closingLine
                     )
                 )
                 let state = SystemPromptTemplates.sandboxState(
@@ -2843,6 +2868,7 @@ public struct SystemPromptComposer: Sendable {
         forceCodeOnlyWorkspace: Bool = false
     ) -> [Tool] {
         guard !toolsDisabled else { return [] }
+        let forceCodeOnlyWorkspace = forceCodeOnlyWorkspace || snapshot.codeModeEnabled
 
         let isManual = snapshot.toolMode == .manual
         let visibleSandboxControlPlane = visibleSandboxControlPlaneToolNames(
@@ -2928,15 +2954,20 @@ public struct SystemPromptComposer: Sendable {
         // every capability discoverable and loadable on demand.
         let isCodeOnlyAutoWorkspace = Self.isCodeOnlyAutoWorkspace(
             toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
+        let defersWebTools =
+            isCodeOnlyAutoWorkspace
+            || Self.isCodeModeSandbox(
+                toolMode: snapshot.toolMode, executionMode: executionMode, force: forceCodeOnlyWorkspace)
         let webToolsRequestedInSession = !additionalToolNames.isDisjoint(with: ["web_search", "search_and_extract"])
 
         // Web search enabled means BOTH halves of the web pipeline are in the
         // schema together: discovery (`web_search`) and retrieval
-        // (`search_and_extract`). In code-only auto workspaces they stay
-        // deferred until either half is loaded via `capabilities` (which pulls
-        // both in). Everywhere else they load eagerly on turn 1.
+        // (`search_and_extract`). In code-only auto workspaces and Code Mode
+        // sandbox runs they stay deferred until either half is loaded via
+        // `capabilities` (which pulls both in). Everywhere else they load
+        // eagerly on turn 1.
         if !isManual, snapshot.webSearchEnabled,
-            !isCodeOnlyAutoWorkspace || webToolsRequestedInSession
+            !defersWebTools || webToolsRequestedInSession
         {
             add(
                 ToolRegistry.shared.specs(forTools: ["web_search", "search_and_extract"]),
@@ -3382,7 +3413,7 @@ public struct SystemPromptComposer: Sendable {
             if snapshot.speakEnabled { allowed.insert("speak") }
             if snapshot.searchMemoryEnabled { allowed.insert("search_memory") }
             if snapshot.webSearchEnabled,
-                !isCodeOnlyAutoWorkspace || webToolsRequestedInSession
+                !defersWebTools || webToolsRequestedInSession
             {
                 allowed.formUnion(["web_search", "search_and_extract"])
             }
@@ -4075,7 +4106,8 @@ public struct SystemPromptComposer: Sendable {
     ) -> DefaultAgentSystemPromptBuilder.Exposure {
         DefaultAgentSystemPromptBuilder.Exposure(
             folderBound: orchestratorFolderBound(executionMode),
-            runWorkflowAvailable: snapshot.hasOrchestratorWorkflows
+            runWorkflowAvailable: snapshot.hasOrchestratorWorkflows,
+            ownFolderAgents: snapshot.orchestratorTeam.ownFolderAgents
         )
     }
 
@@ -4100,7 +4132,8 @@ public struct SystemPromptComposer: Sendable {
         let names = Set(toolset.tools.map(\.function.name))
         let actual = DefaultAgentSystemPromptBuilder.Exposure.from(
             toolNames: names,
-            folderBound: orchestratorFolderBound(executionMode)
+            folderBound: orchestratorFolderBound(executionMode),
+            ownFolderAgents: snapshot.orchestratorTeam.ownFolderAgents
         )
         let basePrompt = orchestratorBasePrompt(
             snapshot: snapshot,

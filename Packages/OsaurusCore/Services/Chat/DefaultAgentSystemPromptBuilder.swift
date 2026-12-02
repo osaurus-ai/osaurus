@@ -44,10 +44,15 @@ public enum DefaultAgentSystemPromptBuilder {
         /// `run_workflow` is in the request schema; it also runs the agent
         /// wrappers and built-in workers.
         public var runWorkflowAvailable: Bool
+        /// Agents on the team with their own working folder
+        /// (`OrchestratorTeam.ownFolderAgents`); they still take work on
+        /// that folder when the chat has none.
+        public var ownFolderAgents: [String]
 
-        public init(folderBound: Bool, runWorkflowAvailable: Bool = true) {
+        public init(folderBound: Bool, runWorkflowAvailable: Bool = true, ownFolderAgents: [String] = []) {
             self.folderBound = folderBound
             self.runWorkflowAvailable = runWorkflowAvailable
+            self.ownFolderAgents = ownFolderAgents
         }
 
         /// Every conditional tool present.
@@ -55,8 +60,12 @@ public enum DefaultAgentSystemPromptBuilder {
 
         /// Derive the exposure from a resolved request schema's tool names.
         /// The folder is not visible in the schema, so the caller passes it.
-        public static func from(toolNames: Set<String>, folderBound: Bool) -> Exposure {
-            Exposure(folderBound: folderBound, runWorkflowAvailable: toolNames.contains(RunWorkflowTool.toolName))
+        public static func from(toolNames: Set<String>, folderBound: Bool, ownFolderAgents: [String] = [])
+            -> Exposure
+        {
+            Exposure(
+                folderBound: folderBound, runWorkflowAvailable: toolNames.contains(RunWorkflowTool.toolName),
+                ownFolderAgents: ownFolderAgents)
         }
     }
 
@@ -77,7 +86,8 @@ public enum DefaultAgentSystemPromptBuilder {
                 """
         }
         let key =
-            "\(compact)|\(exposure.folderBound)|\(exposure.runWorkflowAvailable)"
+            "\(compact)|\(exposure.folderBound)|\(exposure.runWorkflowAvailable)|"
+            + exposure.ownFolderAgents.joined(separator: "\u{1F}")
         if let cached = cache[key] { return cached }
         let rendered = build(compact: compact, exposure: exposure)
         cache[key] = rendered
@@ -121,7 +131,7 @@ public enum DefaultAgentSystemPromptBuilder {
             )
             lines.append(
                 "- Other tool work (web research, files, a website, code, or a task for one of the "
-                    + "user's agents) → `run_workflow` with that worker or agent's name and "
+                    + "user's agents) → `run_workflow` with that agent or helper's name and "
                     + "`{\"task\": the user's message}`."
             )
         }
@@ -136,14 +146,9 @@ public enum DefaultAgentSystemPromptBuilder {
         )
         lines.append(
             exposure.folderBound
-                ? "- A working folder is attached. Work on its files goes to a worker; its result "
+                ? "- A working folder is attached. Work on its files goes to an agent or helper; its result "
                     + "names the files it wrote."
-                : "- No working folder is attached. Work on the user's project or folder files needs "
-                    + "one: tell the user to pick a folder with the Folder chip above the chat input."
-                    + (exposure.runWorkflowAvailable
-                        ? " A teammate that works in its own folder or app (its summary says which) "
-                            + "still takes its requests."
-                        : "")
+                : noFolderLine(ownFolderAgents: exposure.runWorkflowAvailable ? exposure.ownFolderAgents : [])
         )
         lines.append("")
         lines.append("Rules:")
@@ -163,7 +168,8 @@ public enum DefaultAgentSystemPromptBuilder {
         )
         lines.append(
             "6. Present results as returned. If a result is wrong or incomplete, route again "
-                + "and name the gap."
+                + "and name the gap. If a route fails, tell the user what failed; never do the "
+                + "routed work yourself."
         )
         lines.append(
             "7. At most one clarifying question per turn (`clarify`), and only when the route is "
@@ -177,6 +183,26 @@ public enum DefaultAgentSystemPromptBuilder {
             )
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The routes line for a chat with no folder. Agents with their own
+    /// folder are named, since a small model does not reliably pick them out
+    /// of the Team section on its own.
+    static func noFolderLine(ownFolderAgents names: [String]) -> String {
+        let pick = "tell the user to pick a folder with the Folder chip above the chat input."
+        guard let last = names.last else {
+            return "- No working folder is attached. Work on the user's project or folder files needs one: " + pick
+        }
+        let named: String
+        switch names.count {
+        case 1: named = last
+        case 2: named = "\(names[0]) and \(last)"
+        default: named = names.dropLast().joined(separator: ", ") + ", and " + last
+        }
+        let owner = names.count == 1 ? "\(named) has its own" : "\(named) have their own"
+        let target = names.count == 1 ? "it" : "the one it belongs to"
+        return "- No working folder is attached, but \(owner): send requests about the project or files there "
+            + "to \(target). Other work on the user's project or folder files needs a folder: " + pick
     }
 
     /// Backticked tool names the rendered persona tells the model to call,

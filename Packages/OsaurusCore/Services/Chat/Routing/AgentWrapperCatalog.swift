@@ -25,45 +25,32 @@ struct AgentWrapper: Sendable, Equatable {
     let agentID: UUID
     let name: String
     let summary: String
+    /// The agent has its own working folder.
+    var ownsFolder = false
 
     var worker: BuiltInWorker? { BuiltInWorker.worker(for: agentID) }
 
+    /// Agents and helpers take the same one input, so the Orchestrator's
+    /// model learns one call shape. Code Mode is the target agent's setting,
+    /// not an argument.
     var doc: RoutableWorkflowDoc {
-        var inputs: [RoutableWorkflowDoc.Input] = [
-            .init(name: AgentWrapperCatalog.taskInput, type: "string", required: true)
-        ]
-        if worker == nil {
-            inputs.append(.init(name: AgentWrapperCatalog.modeInput, type: "string", required: false))
-        }
-        return RoutableWorkflowDoc(
+        RoutableWorkflowDoc(
             id: id.uuidString, name: name, summary: summary,
-            inputs: inputs, kind: .wrapper)
+            inputs: [.init(name: AgentWrapperCatalog.taskInput, type: "string", required: true)],
+            kind: .wrapper, ownsFolder: ownsFolder)
     }
 
     /// The wrapper as an in-memory install, the shape `WorkflowRunService`
     /// starts. A custom agent's step is bound to the agent by id, so a
     /// rename or a second agent with the same name can't redirect it.
     var installed: InstalledWorkflow {
-        let spec = AgentNodeSpec(
-            agent: name,
-            task: "{{input.\(AgentWrapperCatalog.taskInput)}}",
-            workspaceMode: worker == nil ? "{{input.\(AgentWrapperCatalog.modeInput)}}" : nil
-        )
-        var properties: [String: JSONValue] = [
+        let spec = AgentNodeSpec(agent: name, task: "{{input.\(AgentWrapperCatalog.taskInput)}}")
+        let properties: [String: JSONValue] = [
             AgentWrapperCatalog.taskInput: .object([
                 "type": .string("string"),
                 "description": .string("What to ask \(name), in the user's words."),
             ])
         ]
-        if worker == nil {
-            properties[AgentWrapperCatalog.modeInput] = .object([
-                "type": .string("string"),
-                "enum": .array([.string(DelegationWorkspaceMode.code.rawValue)]),
-                "description": .string(
-                    "Optional. Pass \"code\" for coding or new-project tasks so the agent starts with a lean coding tool surface even in an empty folder."
-                ),
-            ])
-        }
         let definition = WorkflowDefinition(
             inputSchema: .object([
                 "type": .string("object"),
@@ -94,7 +81,6 @@ struct AgentWrapper: Sendable, Equatable {
 
 enum AgentWrapperCatalog {
     static let taskInput = "task"
-    static let modeInput = "mode"
     static let nodeID = "agent"
 
     private static let namespace = UUID(uuidString: "6f1c2a8e-3d4b-5e6f-8a9b-0c1d2e3f4a5b")!
@@ -142,6 +128,19 @@ enum AgentWrapperCatalog {
     struct Listing: Sendable {
         var wrappers: [AgentWrapper]
         var shadowed: [Shadowed]
+        /// Why each helper is or is not offered.
+        var helperStatus: [BuiltInWorker: HelperStatus] = [:]
+    }
+
+    /// Whether the Orchestrator offers a built-in helper, and if not, why.
+    enum HelperStatus: Sendable, Equatable {
+        case offered
+        /// Switched off in Settings → Orchestrator → Built-in Helpers.
+        case off
+        /// A teammate on the Allowed subagents list takes its asks.
+        case covered(by: String)
+        /// A custom agent with the same name answers to it.
+        case shadowed(by: String)
     }
 
     /// Wrappers for `agents` that the Orchestrator's pool allows, then the
@@ -149,14 +148,14 @@ enum AgentWrapperCatalog {
     /// that worker is left out. So is a worker whose teammate is wrapped
     /// (Scout for Research, Builder for Code): the teammate takes its asks,
     /// and the worker returns once the teammate is gone, or, for Research,
-    /// once Scout cannot search.
+    /// once Scout cannot search. A worker the user switched off is left out.
     static func wrappers(agents: [Agent], config: SubagentConfiguration) -> [AgentWrapper] {
         listing(agents: agents, config: config).wrappers
     }
 
     /// `wrappers(agents:config:)` plus the workers a custom agent shadows.
     static func listing(agents: [Agent], config: SubagentConfiguration) -> Listing {
-        var superseded = Set<BuiltInWorker>()
+        var superseded: [BuiltInWorker: String] = [:]
         var team = Set<Teammate>()
         var out: [AgentWrapper] = agents.compactMap { agent in
             guard !agent.isBuiltIn, !Agent.isHiddenBuiltIn(agent.id),
@@ -166,24 +165,35 @@ enum AgentWrapperCatalog {
             let name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { return nil }
             if let teammate = agent.teammate { team.insert(teammate) }
-            if let worker = agent.supersededWorker { superseded.insert(worker) }
+            if let worker = agent.supersededWorker, superseded[worker] == nil { superseded[worker] = name }
             return AgentWrapper(
-                id: id(forAgent: agent.id), agentID: agent.id, name: name, summary: agent.description)
+                id: id(forAgent: agent.id), agentID: agent.id, name: name, summary: agent.description,
+                ownsFolder: agent.workingFolderPath?.isEmpty == false)
         }
         let taken = Dictionary(out.map { ($0.name.lowercased(), $0.name) }, uniquingKeysWith: { first, _ in first })
         var shadowed: [Shadowed] = []
+        var status: [BuiltInWorker: HelperStatus] = [:]
         for worker in BuiltInWorker.allCases {
-            if let name = taken[worker.displayName.lowercased()] {
-                shadowed.append(Shadowed(name: name, by: .agent, worker: worker))
+            guard config.isWorkerEnabled(worker) else {
+                status[worker] = .off
                 continue
             }
-            if superseded.contains(worker) { continue }
+            if let name = taken[worker.displayName.lowercased()] {
+                shadowed.append(Shadowed(name: name, by: .agent, worker: worker))
+                status[worker] = .shadowed(by: name)
+                continue
+            }
+            if let teammate = superseded[worker] {
+                status[worker] = .covered(by: teammate)
+                continue
+            }
+            status[worker] = .offered
             out.append(
                 AgentWrapper(
                     id: id(forAgent: worker.agentId), agentID: worker.agentId, name: worker.displayName,
                     summary: worker.summary(beside: team)))
         }
-        return Listing(wrappers: out, shadowed: shadowed)
+        return Listing(wrappers: out, shadowed: shadowed, helperStatus: status)
     }
 
     /// The live wrappers.

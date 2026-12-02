@@ -678,20 +678,14 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
                 return ToolEnvelope.failure(
                     kind: .invalidArgs, message: "`input` must be a JSON object.", field: "input", tool: name)
             }
-            if args[AgentWrapperCatalog.modeInput] != nil {
-                let mode = AgentWrapperCatalog.modeInput
-                let message =
-                    wrapper.worker == nil
-                    ? "`\(mode)` goes inside `input`, next to `\(AgentWrapperCatalog.taskInput)`: "
-                        + "{\"workflow\": \"\(wrapper.name)\", \"input\": {\"\(AgentWrapperCatalog.taskInput)\": "
-                        + "\"...\", \"\(mode)\": \"code\"}}."
-                    : "\(wrapper.name) takes no `\(mode)`; pass only `input.\(AgentWrapperCatalog.taskInput)`."
-                return ToolEnvelope.failure(
-                    kind: .invalidArgs, message: message, field: wrapper.worker == nil ? "input.\(mode)" : mode,
-                    tool: name)
-            }
             let caller = await WorkflowToolCall.caller(kind: .orchestrator)
-            return await WorkflowToolCall.runWrapper(wrapper, input: input, caller: caller, tool: name)
+            guard JSONSchemaValidator.validate(input, against: wrapper.installed.definition.inputSchema).isEmpty else {
+                return await WorkflowToolCall.runWrapper(wrapper, input: input, caller: caller, tool: name)
+            }
+            let proposal = DelegationReview.Proposal(workflow: wrapper.name, input: input)
+            return await runReviewed(proposal, kind: wrapper.worker == nil ? .agent : .helper, caller: caller) {
+                await WorkflowToolCall.runWrapper(wrapper, input: $0, caller: caller, tool: self.name)
+            }
         }
         if let link = resolved.link {
             let input = args["input"] ?? .object([:])
@@ -740,8 +734,44 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
                 kind: .invalidArgs, message: "`input` must be a JSON object.", field: "input", tool: name)
         }
         let caller = await WorkflowToolCall.caller(kind: .orchestrator)
-        return await WorkflowToolCall.run(
-            workflowID: workflowID, input: input, caller: caller, tool: name, routed: true)
+        let schema = await MainActor.run { InstalledWorkflowStore.shared.workflow(id: workflowID)?.definition.inputSchema }
+        guard let schema, JSONSchemaValidator.validate(input, against: schema).isEmpty else {
+            return await WorkflowToolCall.run(
+                workflowID: workflowID, input: input, caller: caller, tool: name, routed: true)
+        }
+        return await runReviewed(
+            DelegationReview.Proposal(workflow: key, input: input), kind: .workflow, caller: caller
+        ) {
+            await WorkflowToolCall.run(
+                workflowID: workflowID, input: $0, caller: caller, tool: self.name, routed: true)
+        }
+    }
+
+    /// Confirm Before Delegating (`DelegationReview`): run the call as
+    /// proposed, run the user's edit, or return the refusal. `runProposed`
+    /// runs the proposed target with an input; an edit that picks another
+    /// target runs the agent or helper the user chose.
+    private func runReviewed(
+        _ proposal: DelegationReview.Proposal, kind: DelegationReview.TargetKind, caller: WorkflowCaller,
+        runProposed: (JSONValue) async -> String
+    ) async -> String {
+        switch await DelegationReview.gate(proposal, kind: kind, tool: name) {
+        case .stop(let envelope):
+            return envelope
+        case .proceed(let final, let note):
+            if final.workflow == proposal.workflow {
+                return DelegationReview.annotate(await runProposed(final.input), note: note)
+            }
+            let target = await MainActor.run { AgentWrapperCatalog.wrapper(named: final.workflow) }
+            guard let target else {
+                return ToolEnvelope.failure(
+                    kind: .unavailable,
+                    message: "\(final.workflow), the agent the user picked, is no longer available; nothing ran.",
+                    tool: name, retryable: false)
+            }
+            let result = await WorkflowToolCall.runWrapper(target, input: final.input, caller: caller, tool: name)
+            return DelegationReview.annotate(result, note: note)
+        }
     }
 }
 

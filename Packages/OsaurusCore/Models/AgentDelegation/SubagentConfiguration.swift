@@ -476,6 +476,19 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
     /// workspace; turning it off prunes that workspace's refs from the pool
     /// and stops auto-joining them.
     var workspaceAutoJoinDisabledIds: [String]
+    /// The user's on/off choice per built-in helper, keyed by
+    /// `BuiltInWorker.rawValue`. A helper absent from the map uses
+    /// `BuiltInWorker.enabledByDefault`. Settings → Orchestrator → Built-in
+    /// Helpers.
+    var builtInWorkerOverrides: [String: Bool]
+    /// When true, the Orchestrator's `run_workflow` call in a chat window
+    /// waits on a card where the user runs, edits, or declines it
+    /// (`DelegationReview`). Off by default.
+    var reviewDelegations: Bool
+    /// When true, each answered review card appends one line to the local
+    /// decision log (`DelegationDecisionLog`). Only read while
+    /// `reviewDelegations` is on.
+    var saveDelegationDecisions: Bool
 
     init(
         localTextDelegationEnabled: Bool = true,
@@ -498,8 +511,14 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
         subagentModelOverrides: [String: String] = [:],
         spawnableWorkspaceAgents: [WorkspaceAgentRef] = [],
         removedWorkspaceAgents: [WorkspaceAgentRef] = [],
-        workspaceAutoJoinDisabledIds: [String] = []
+        workspaceAutoJoinDisabledIds: [String] = [],
+        builtInWorkerOverrides: [String: Bool] = [:],
+        reviewDelegations: Bool = false,
+        saveDelegationDecisions: Bool = true
     ) {
+        self.builtInWorkerOverrides = builtInWorkerOverrides
+        self.reviewDelegations = reviewDelegations
+        self.saveDelegationDecisions = saveDelegationDecisions
         self.localTextDelegationEnabled = localTextDelegationEnabled
         self.spawnableAgentIDs = SpawnableAgentIdentity.normalizedIDs(spawnableAgentIDs)
         self.spawnableWorkspaceAgents = Self.normalizedWorkspaceAgents(spawnableWorkspaceAgents)
@@ -663,6 +682,27 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
             live: live,
             into: &merged
         )
+        mergeEditorField(
+            \.builtInWorkerOverrides,
+            editor: editor,
+            loadedBaseline: loadedBaseline,
+            live: live,
+            into: &merged
+        )
+        mergeEditorField(
+            \.reviewDelegations,
+            editor: editor,
+            loadedBaseline: loadedBaseline,
+            live: live,
+            into: &merged
+        )
+        mergeEditorField(
+            \.saveDelegationDecisions,
+            editor: editor,
+            loadedBaseline: loadedBaseline,
+            live: live,
+            into: &merged
+        )
         return merged.normalized
     }
 
@@ -712,6 +752,17 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
         !workspaceAutoJoinDisabledIds.contains(workspaceId.lowercased())
     }
 
+    /// Whether the Orchestrator may offer and run this built-in helper.
+    func isWorkerEnabled(_ worker: BuiltInWorker) -> Bool {
+        builtInWorkerOverrides[worker.rawValue] ?? worker.enabledByDefault
+    }
+
+    /// Stores the user's choice; a choice equal to the default is dropped so
+    /// an untouched config keeps its bytes.
+    mutating func setWorkerEnabled(_ enabled: Bool, _ worker: BuiltInWorker) {
+        builtInWorkerOverrides[worker.rawValue] = enabled == worker.enabledByDefault ? nil : enabled
+    }
+
     /// Shared parent policy, independent of the image's post-job cleanup
     /// preference. Exact-parent ownership is checked by SubagentResidency.
     var imageJobUnloadsChatModels: Bool {
@@ -742,7 +793,10 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
             subagentModelOverrides: subagentModelOverrides,
             spawnableWorkspaceAgents: spawnableWorkspaceAgents,
             removedWorkspaceAgents: removedWorkspaceAgents,
-            workspaceAutoJoinDisabledIds: workspaceAutoJoinDisabledIds
+            workspaceAutoJoinDisabledIds: workspaceAutoJoinDisabledIds,
+            builtInWorkerOverrides: builtInWorkerOverrides,
+            reviewDelegations: reviewDelegations,
+            saveDelegationDecisions: saveDelegationDecisions
         )
     }
 
@@ -877,6 +931,9 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
         case spawnableWorkspaceAgents
         case removedWorkspaceAgents
         case workspaceAutoJoinDisabledIds
+        case builtInWorkerOverrides
+        case reviewDelegations
+        case saveDelegationDecisions
     }
 
     init(from decoder: Decoder) throws {
@@ -980,7 +1037,16 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
             workspaceAutoJoinDisabledIds: (try? container.decodeIfPresent(
                 [String].self,
                 forKey: .workspaceAutoJoinDisabledIds
-            )) ?? []
+            )) ?? [],
+            builtInWorkerOverrides: (try? container.decodeIfPresent(
+                [String: Bool].self,
+                forKey: .builtInWorkerOverrides
+            )) ?? [:],
+            reviewDelegations: (try? container.decodeIfPresent(Bool.self, forKey: .reviewDelegations)) ?? false,
+            saveDelegationDecisions: (try? container.decodeIfPresent(
+                Bool.self,
+                forKey: .saveDelegationDecisions
+            )) ?? true
         )
     }
 
@@ -1037,6 +1103,15 @@ struct SubagentConfiguration: Codable, Equatable, Sendable {
                 value.workspaceAutoJoinDisabledIds,
                 forKey: .workspaceAutoJoinDisabledIds
             )
+        }
+        if !value.builtInWorkerOverrides.isEmpty {
+            try container.encode(value.builtInWorkerOverrides, forKey: .builtInWorkerOverrides)
+        }
+        if value.reviewDelegations {
+            try container.encode(true, forKey: .reviewDelegations)
+        }
+        if !value.saveDelegationDecisions {
+            try container.encode(false, forKey: .saveDelegationDecisions)
         }
     }
 

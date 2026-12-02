@@ -91,6 +91,9 @@
         }
       }
     },
+    "%lld decisions saved" : {
+
+    },
     "%lld waiting on you" : {
       "localizations" : {
         "de" : {
@@ -118,6 +121,9 @@
           }
         }
       }
+    },
+    "1 decision saved" : {
+
     },
     "1 model ready to use" : {
       "localizations" : {
@@ -820,6 +826,9 @@
         }
       }
     },
+    "Covered by %@" : {
+
+    },
     "Custom server at %@" : {
       "localizations" : {
         "de" : {
@@ -853,6 +862,15 @@
           }
         }
       }
+    },
+    "Delete All" : {
+
+    },
+    "Delete all saved decisions?" : {
+
+    },
+    "Don't Run" : {
+
     },
     "Download %@ Instead" : {
       "localizations" : {
@@ -1017,6 +1035,12 @@
           }
         }
       }
+    },
+    "Hand this to %@?" : {
+
+    },
+    "Hidden by agent %@" : {
+
     },
     "Inherited from %@: %@" : {
       "localizations" : {
@@ -1312,6 +1336,12 @@
         }
       }
     },
+    "No decisions saved yet" : {
+
+    },
+    "No inputs" : {
+
+    },
     "Not Asking" : {
       "localizations" : {
         "de" : {
@@ -1379,6 +1409,9 @@
           }
         }
       }
+    },
+    "Nothing runs until you choose. Pick who runs it or change the task first." : {
+
     },
     "Open Osaurus" : {
       "localizations" : {
@@ -2401,6 +2434,9 @@
           }
         }
       }
+    },
+    "The file of saved decisions is removed from this Mac." : {
+
     },
     "Think step by step" : {
       "localizations" : {

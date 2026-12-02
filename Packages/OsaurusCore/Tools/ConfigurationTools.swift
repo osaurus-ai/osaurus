@@ -65,6 +65,7 @@ enum AgentCapabilitiesPayload {
             "task_checklist_enabled": agent.settings.taskChecklistEnabled,
             "clarify_enabled": agent.settings.clarifyEnabled,
             "artifacts_enabled": agent.settings.artifactsEnabled,
+            "code_mode_enabled": agent.codeModeOn,
         ]
     }
 }
