@@ -3442,6 +3442,7 @@ struct AgentDetailView: View {
                     pausedNote: toolsPausedNote,
                     onPausedNoteTap: flashToolsToggle
                 )
+                .settingsLandingAnchor("agents.phoneCalls")
                 if phoneCallsEnabled {
                     SettingsAbilityRow(
                         title: "Call You",
@@ -3452,6 +3453,7 @@ struct AgentDetailView: View {
                         pausedNote: toolsPausedNote,
                         onPausedNoteTap: flashToolsToggle
                     )
+                    .settingsLandingAnchor("agents.callYou")
                     SettingsStepperRow(
                         label: "Calls a Day",
                         help: "The most times the agent can call you in any 24 hours, calls you ask for included.",
@@ -3464,6 +3466,7 @@ struct AgentDetailView: View {
                         ),
                         range: AgentCallPolicy.dailyCapRange
                     )
+                    .settingsLandingAnchor("agents.callsPerDay")
                 }
                 SettingsAbilityRow(
                     title: "Share Artifacts",

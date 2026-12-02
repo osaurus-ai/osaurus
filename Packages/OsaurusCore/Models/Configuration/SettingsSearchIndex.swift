@@ -4387,6 +4387,43 @@ public enum SettingsSearchIndex {
                 "Per-custom-agent card, on by default. On: the agent can post finished files, images, and reports as cards in the chat. Files it writes still land in the working folder either way. Declarative: capabilities.artifacts_enabled.",
             declarativeSection: "agents"
         ),
+        .init(
+            id: "agents.phoneCalls",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Phone Calls",
+            keywords: [
+                "phone call", "call me", "call my iphone", "ring my phone", "agent calls", "call_user",
+                "arrange_callback", "turn off calls", "stop calling",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card, on by default. On: the agent can call your iPhone when you ask it to in a chat (\"call me when the build finishes\"); its call tools join a chat only once a call is needed. Off: the agent gets no call tools and its arranged calls are cancelled. Needs an iPhone set to ring in Sharing → Devices. Settings only, not osaurus_config."
+        ),
+        .init(
+            id: "agents.callYou",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Call You",
+            keywords: [
+                "call on its own", "agent calls me", "urgent call", "ring me when urgent", "call_user",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card, off by default, shown while Phone Calls is on. On: the agent may ring your iPhone on its own when something can't wait, capped by Calls a Day. A call you ask for in a chat doesn't need this. Settings only, not osaurus_config."
+        ),
+        .init(
+            id: "agents.callsPerDay",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Calls a Day",
+            keywords: [
+                "call limit", "daily call cap", "how many calls", "too many calls", "calls per day",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent stepper, shown while Phone Calls is on: the most times the agent can call you in any 24 hours, calls you ask for included. Settings only, not osaurus_config."
+        ),
 
         // MARK: Search
         .init(

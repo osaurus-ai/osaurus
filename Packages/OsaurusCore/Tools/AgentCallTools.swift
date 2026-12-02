@@ -213,8 +213,10 @@ final class AgentCallPolicy: ObservableObject {
     /// languages reach the tools through `capabilities`.
     nonisolated static func asksForCall(_ text: String) -> Bool {
         text.range(
+            // "callback" alone is a programming word, so it counts only when asked for.
             of: #"\b(?:(?:call|ring|phone)\s+me|(?:call|ring)\s+my\s+(?:i?phone|mobile|cell)"#
-                + #"|give\s+me\s+a\s+(?:(?:quick|phone)\s+)?(?:call|ring|buzz)|call\s?back)\b"#,
+                + #"|give\s+me\s+a\s+(?:(?:quick|phone)\s+)?(?:call|ring|buzz)|call\s+back"#
+                + #"|(?:like|want|need|get|arrange|schedule|request)\s+a\s+callback)\b"#,
             options: [.regularExpression, .caseInsensitive]
         ) != nil
     }

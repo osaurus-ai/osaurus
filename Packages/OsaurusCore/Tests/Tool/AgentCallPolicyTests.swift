@@ -79,6 +79,7 @@ struct AgentCallPolicyTests {
     @Test("a message that doesn't ask for a call isn't", arguments: [
         "", "Place a phone call to my dentist", "what does this function call mean", "he called me yesterday",
         "recall memories", "string methods", "when the build is finished, tell me", "callbacks in JavaScript",
+        "write a callback that logs errors", "the onComplete callback never fires", "use the Callback API",
     ])
     func doesNotAskForCall(_ text: String) {
         #expect(!AgentCallPolicy.asksForCall(text))
