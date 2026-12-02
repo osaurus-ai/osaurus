@@ -815,6 +815,12 @@ jobs:
         if: ${{ steps.spm-build-cache.outputs.cache-hit != 'true' }}
         run: rm -f "$SPM_BUILD/workspace-state.json"
 
+      # Packages/**/Package.resolved is gitignored, so an unseeded resolve
+      # takes the newest release of every dependency. StatsPack builds
+      # OsaurusCore; resolve against OsaurusCore's committed pins.
+      - name: Seed pins from OsaurusCore
+        run: cp Packages/OsaurusCore/Package.resolved Packages/OsaurusPlugins/StatsPack/Package.resolved
+
       - name: Run StatsPack tests
         env:
           DEVELOPER_DIR: /Applications/Xcode_${{ env.XCODE_VERSION }}.app/Contents/Developer
@@ -877,6 +883,10 @@ jobs:
       - name: Drop stale SwiftPM resolution state
         if: ${{ steps.spm-build-cache.outputs.cache-hit != 'true' }}
         run: rm -f "$SPM_BUILD/workspace-state.json"
+
+      # Same unpinned-resolve hazard as test-statspack.
+      - name: Seed pins from OsaurusCore
+        run: cp Packages/OsaurusCore/Package.resolved Packages/OsaurusEvals/Package.resolved
 
       - name: Run evals harness tests
         env:
