@@ -663,6 +663,11 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             return (false, blocked.reason)
         }
         if let navError { return (false, navError.localizedDescription) }
+        // WebKit can report a finished load while the view is still on the
+        // blank initial document (seen when the host refuses the connection).
+        if url.scheme != "about", webView.url.map({ $0.scheme == "about" }) ?? true {
+            return (false, "The page did not load (\(urlString)).")
+        }
 
         hasNavigated = true
         return (true, nil)
