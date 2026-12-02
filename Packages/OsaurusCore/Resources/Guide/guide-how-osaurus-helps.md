@@ -32,13 +32,13 @@ Helpers come with Osaurus for the jobs none of your agents covers. Each does one
 - **Code** writes and runs code. When the chat has a working folder it works there on this Mac, reading files before it changes them and running commands inside the folder. With no folder it works in an isolated sandbox as its own sandbox user, so it needs no custom agent with the sandbox turned on, and starts the Sandbox the first time it's used (macOS 26+); there it can write files, run commands, and install packages, but can't create plugins, run background processes, or call back into Osaurus.
 - **Computer** clicks and types in Mac apps with Computer Use. It is off until you turn it on, needs Accessibility, and runs only from a chat open on this Mac.
 
-When one of your agents does the same job (Builder for code, for example), that agent is offered instead and the helper steps aside. Turn helpers on or off in Settings → Orchestrator → **Built-in Helpers**.
+When one of your agents does the same job (Builder for code, for example), that agent is offered instead and the helper steps aside. Turn helpers on or off under **Built-in Helpers** (search Settings for it).
 
 A helper's work shows as a card in the chat, and its result comes back into the conversation.
 
 ## Checking before it hands off
 
-Turn on **Confirm Before Delegating** (Settings → Orchestrator → **Review**) to see each hand-off before it runs. A **Confirm** card names who will run it and the task: **Run** it, pick another agent or helper or change the task first, or **Don't Run**. With **Save My Decisions** on, your answers are kept in a file on this Mac so a model can be trained on them later.
+Turn on **Confirm Before Delegating** (search Settings for it) to see each hand-off before it runs. A **Confirm** card names who will run it and the task: **Run** it, pick another agent or helper or change the task first, or **Don't Run**. With **Save My Decisions** on, your answers are kept in a file on this Mac so a model can be trained on them later.
 
 ## Something new that takes several steps
 
