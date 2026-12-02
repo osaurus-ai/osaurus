@@ -32,7 +32,11 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
         )
         if resolvedLocal && includeSpeculation {
             choices.speculation = await Task.detached(priority: .utility) {
-                ModelRuntime.inspectLoadingModelMTP(name: modelID)
+                if let directory = LocalReasoningCapability.localDirectory(forModelId: modelID) {
+                    return ModelRuntime.inspectLoadingModelMTP(name: modelID, directory: directory)
+                        ?? ModelRuntime.inspectLoadingModelMTP(name: modelID)
+                }
+                return ModelRuntime.inspectLoadingModelMTP(name: modelID)
             }.value
         }
         return choices

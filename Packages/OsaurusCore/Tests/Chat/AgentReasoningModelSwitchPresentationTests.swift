@@ -91,4 +91,66 @@ struct AgentReasoningModelSwitchPresentationTests {
         #expect(inherited.isEmpty)
         #expect(ChatPickerOptionsSnapshot.make(modelID: "no-reasoning", control: inherited) == nil)
     }
+
+    @Test("chat picker shows reasoning effort or thinking alongside speculative decoding without bogus default reset")
+    func reasoningAndSpeculativeDecodingPickerProjection() throws {
+        let mtpOption = ModelOptionDefinition(
+            id: FloatingInputCard.nativeMTPOptionID,
+            label: "Speculative Decoding",
+            kind: .segmented([
+                .init(id: "off", label: "Off (AR)"),
+                .init(id: "auto", label: "On (Adaptive)"),
+            ])
+        )
+
+        // 1. Boolean thinking (Ling-3.2-Air default On) + inherited Adaptive MTP -> NO reset row on either.
+        let thinking = ModelPickerThinkingControl(
+            isEnabled: true, isExplicit: false, onSetEnabled: { _ in })
+        let inheritedControl = ModelPickerOptionsControl(
+            capabilities: nil,
+            thinking: thinking,
+            options: [mtpOption],
+            values: [:],
+            defaults: [FloatingInputCard.nativeMTPOptionID: .string("auto")],
+            onChange: { _, _ in }
+        )
+        let inheritedSnapshot = try #require(
+            ChatPickerOptionsSnapshot.make(modelID: "osaurusai/Ling-3.2-Air-JANGHT2.5", control: inheritedControl))
+        let thinkingSection = try #require(
+            inheritedSnapshot.sections.first { $0.id == ChatPickerOptionsSnapshot.thinkingSectionID })
+        #expect(thinkingSection.rows.first { $0.selected }?.action == .thinking(true))
+        #expect(thinkingSection.reset == nil)
+        let inheritedMTPSection = try #require(
+            inheritedSnapshot.sections.first { $0.id == FloatingInputCard.nativeMTPOptionID })
+        #expect(
+            inheritedMTPSection.rows.first { $0.selected }?.action
+                == .segment(optionID: FloatingInputCard.nativeMTPOptionID, segmentID: "auto"))
+        #expect(inheritedMTPSection.reset == nil)
+
+        // 2. Explicit per-chat override to Off (AR) -> selects Off and surfaces Reset to default.
+        let overrideControl = ModelPickerOptionsControl(
+            capabilities: efforts,
+            thinking: nil,
+            options: [efforts.reasoningOptionDefinition, mtpOption],
+            values: [FloatingInputCard.nativeMTPOptionID: .string("off")],
+            defaults: [
+                "reasoningEffort": .string("xhigh"),
+                FloatingInputCard.nativeMTPOptionID: .string("auto"),
+            ],
+            onChange: { _, _ in }
+        )
+        let overrideSnapshot = try #require(
+            ChatPickerOptionsSnapshot.make(modelID: "JANGQ-AI/Qwen3.8-27B-JANG_4D", control: overrideControl))
+        let effortSection = try #require(overrideSnapshot.sections.first { $0.id == "reasoningEffort" })
+        #expect(
+            effortSection.rows.first { $0.selected }?.action
+                == .segment(optionID: "reasoningEffort", segmentID: "xhigh"))
+        #expect(effortSection.reset == nil)
+        let overrideMTPSection = try #require(
+            overrideSnapshot.sections.first { $0.id == FloatingInputCard.nativeMTPOptionID })
+        #expect(
+            overrideMTPSection.rows.first { $0.selected }?.action
+                == .segment(optionID: FloatingInputCard.nativeMTPOptionID, segmentID: "off"))
+        #expect(overrideMTPSection.reset?.action == .reset(optionID: FloatingInputCard.nativeMTPOptionID))
+    }
 }

@@ -246,6 +246,7 @@ struct ModelProfileRegistryTests {
             "JANGQ-AI/Ling-2.6-flash-JANGTQ",  // forward-compat source org
             "dealignai/Ling-3.2-Air-UNCENSORED-MXFP4",
             "dealignai/Ling-3.2-Air-UNCENSORED-FP8",
+            "OsaurusAI/Ling-3.2-Air-JANGHT2.5",
             "inclusionai/Ling-3.2-air",
         ] {
             let profile = ModelProfileRegistry.profile(for: id)
