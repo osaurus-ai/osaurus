@@ -12532,6 +12532,15 @@ struct ChatView: View {
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(pageTransition)
+                        } else if windowState.mainSurface == .home {
+                            VStack(spacing: theme.space.s0) {
+                                HomeTitleStrip()
+                                    .frame(height: Self.headerHeight(theme))
+                                HomeView(windowState: windowState)
+                                    .pageArrival()
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(pageTransition)
                         } else if windowState.mainSurface == .insights {
                             InsightsView()
                                 .pageArrival()
@@ -14225,10 +14234,12 @@ extension ChatView {
 /// Main destinations stay separate from the agent/conversation navigator.
 private struct MainNavigationRail: View {
     @ObservedObject var windowState: ChatWindowState
+    @ObservedObject private var needsYou = HomeNeedsYouModel.shared
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(spacing: theme.space.s8) {
+            homeDestination
             destination(.chat, symbol: "message", label: "Chat")
             destination(.workflows, symbol: "point.forward.to.point.capsulepath", label: "Workflows")
             Spacer(minLength: 8)
@@ -14249,5 +14260,26 @@ private struct MainNavigationRail: View {
         }
         .frame(width: 32, height: 32)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Home, with a dot while something waits on the person. The dot never
+    /// carries the meaning alone: VoiceOver reads the count.
+    private var homeDestination: some View {
+        let count = needsYou.rows.count
+        return destination(.home, symbol: "house", label: "Home")
+            .overlay(alignment: .topTrailing) {
+                if count > 0 {
+                    Circle()
+                        .fill(theme.action.primary.default.background)
+                        .frame(width: theme.space.s8, height: theme.space.s8)
+                        .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+                        .padding(theme.space.s2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+            }
+            .animation(theme.motion.quick, value: count > 0)
+            .accessibilityValue(count > 0 ? Text(L("\(count) need you")) : Text(verbatim: ""))
     }
 }

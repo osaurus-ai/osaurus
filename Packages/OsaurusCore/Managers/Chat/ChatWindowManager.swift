@@ -512,6 +512,21 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         showWindow(id: state.windowId)
     }
 
+    /// Home in the window the person is in (else a new one): the
+    /// `osaurus://home` deep link and settings search.
+    func showHomeSurface() {
+        let state: ChatWindowState
+        if let current = shortcutTargetState {
+            state = current
+        } else {
+            let id = createWindow()
+            guard let created = windowStates[id] else { return }
+            state = created
+        }
+        state.showMainSurface(.home)
+        showWindow(id: state.windowId)
+    }
+
     /// The New Agent creator in the window the person is in (else a new
     /// one). `AgentCreatorController` holds the chat and its draft.
     func showNewAgentSurface() {
@@ -535,7 +550,11 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             withAnimation(state.theme.motion.springAnimation) { state.isSettingsSidebarCollapsed.toggle() }
             return
         }
-        if state.mainSurface == .insights || state.mainSurface == .help || state.mainSurface == .newAgent { return }
+        if state.mainSurface == .home || state.mainSurface == .insights || state.mainSurface == .help
+            || state.mainSurface == .newAgent
+        {
+            return
+        }
         withAnimation(state.theme.motion.quick) {
             state.toggleSidebar()
         }

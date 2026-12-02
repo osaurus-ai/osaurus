@@ -29,6 +29,21 @@
         }
       }
     },
+    "%@ needs an answer to continue" : {
+
+    },
+    "%@ is waiting on a question" : {
+
+    },
+    "%@." : {
+
+    },
+    "%@, in the chat “%@”." : {
+
+    },
+    "%@ wants to %@" : {
+
+    },
     "%d stayed on this Mac, %d left this Mac" : {
       "localizations" : {
         "de" : {
@@ -63,6 +78,28 @@
         }
       }
     },
+    "%lld need you" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld needs you"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld need you"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld pages visited" : {
       "localizations" : {
         "de" : {
@@ -93,6 +130,28 @@
     },
     "%lld decisions saved" : {
 
+    },
+    "%lld things need you." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thing needs you."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld things need you."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld waiting on you" : {
       "localizations" : {
@@ -255,6 +314,9 @@
         }
       }
     },
+    "A workflow" : {
+
+    },
     "Agent context limit" : {
 
     },
@@ -298,6 +360,9 @@
         }
       }
     },
+    "All quiet. Nothing needs you." : {
+
+    },
     "All skills" : {
       "localizations" : {
         "de" : {
@@ -338,6 +403,9 @@
         }
       }
     },
+    "Answer" : {
+
+    },
     "Approvals: %@" : {
       "localizations" : {
         "de" : {
@@ -371,6 +439,15 @@
           }
         }
       }
+    },
+    "Asked just now" : {
+
+    },
+    "Asked %@" : {
+
+    },
+    "Ask Osaurus" : {
+
     },
     "Auto-discover off" : {
       "localizations" : {
@@ -1308,6 +1385,9 @@
         }
       }
     },
+    "Needs you" : {
+
+    },
     "No page open yet" : {
       "localizations" : {
         "de" : {
@@ -1409,6 +1489,9 @@
           }
         }
       }
+    },
+    "Nothing right now" : {
+
     },
     "Nothing runs until you choose. Pick who runs it or change the task first." : {
 
@@ -1970,6 +2053,9 @@
           }
         }
       }
+    },
+    "See what happened" : {
+
     },
     "Show %lld More" : {
       "localizations" : {
@@ -3182,6 +3268,9 @@
           }
         }
       }
+    },
+    "When an agent or workflow needs a decision from you, it shows up here first." : {
+
     },
     "You have the browser" : {
       "localizations" : {
@@ -12875,6 +12964,9 @@
           }
         }
       }
+    },
+    "“%@” %@." : {
+
     },
     "… %lld lines omitted …" : {
       "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",

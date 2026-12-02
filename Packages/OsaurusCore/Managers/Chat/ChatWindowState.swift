@@ -430,14 +430,15 @@ final class ChatWindowState: ObservableObject {
     /// Main navigation is independent of the live chat/session lifecycle.
     /// `newAgent` is the New Agent creator: no rail entry, reached from New
     /// Agent buttons, with the way back in the title bar.
-    enum MainSurface: String { case chat, workflows, insights, help, newAgent, settings }
+    enum MainSurface: String { case home, chat, workflows, insights, help, newAgent, settings }
     @Published var mainSurface: MainSurface = .chat {
         willSet { recordSurfaceReturn(to: newValue) }
     }
-    /// Insights, Help, New Agent and Settings are full-window pages over the
-    /// window's chat: Cmd+F and Esc belong to the page, not that chat.
+    /// Home, Insights, Help, New Agent and Settings are full-window pages
+    /// over the window's chat: Cmd+F and Esc belong to the page, not that chat.
     var showsPageSurface: Bool {
-        mainSurface == .insights || mainSurface == .help || mainSurface == .newAgent || mainSurface == .settings
+        mainSurface == .home || mainSurface == .insights || mainSurface == .help || mainSurface == .newAgent
+            || mainSurface == .settings
     }
     @Published var showsWorkflowLibrary = true
     /// Retain the unsent workflow brief when switching between main destinations.
@@ -784,6 +785,10 @@ final class ChatWindowState: ObservableObject {
             if mainSurface != .help {
                 CrashReportingService.recordBreadcrumb(category: "navigation", message: "help.window")
             }
+        } else if surface == .home {
+            if mainSurface != .home {
+                CrashReportingService.recordBreadcrumb(category: "navigation", message: "home.window")
+            }
         } else if surface == .chat, activeTab?.workflowID != nil || agentId == Agent.architectId {
             if let recent = tabs.filter({ $0.workflowID == nil && $0.session.agentId != Agent.architectId })
                 .max(by: { $0.lastActivatedAt < $1.lastActivatedAt }) {
@@ -840,6 +845,7 @@ final class ChatWindowState: ObservableObject {
 
         @MainActor var title: String {
             switch surface {
+            case .home: L("Home")
             case .chat: L("Chat")
             case .insights: L("Insights")
             case .help: L("Help")
@@ -920,7 +926,7 @@ final class ChatWindowState: ObservableObject {
         switch back.surface {
         case .settings:
             showSettings(tab: back.settingsTab)
-        case .insights, .help, .newAgent:
+        case .home, .insights, .help, .newAgent:
             showMainSurface(back.surface)
         case .workflows:
             workflowsPath = back.workflowsPath

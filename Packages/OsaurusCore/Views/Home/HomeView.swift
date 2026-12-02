@@ -1,0 +1,195 @@
+//
+//  HomeView.swift
+//  osaurus
+//
+//  Main window → Home: what needs the person, what their workflows did,
+//  and what is new. A centered column under a header, with a wide left
+//  lane and a narrow right lane that stack in a narrow window.
+//
+
+import SwiftUI
+
+enum HomeLayout {
+    /// The left lane at its widest.
+    static let leftLaneWidth: CGFloat = WorkflowLibraryLayout.columnWidth
+    /// The left lane never narrows past this beside the right lane.
+    static let leftLaneMinimumWidth: CGFloat = 420
+    static let rightLaneWidth: CGFloat = 280
+
+    /// Whether the lanes stack in a column `width` wide (insets removed).
+    static func stacksLanes(width: CGFloat, gap: CGFloat) -> Bool {
+        width < leftLaneMinimumWidth + gap + rightLaneWidth
+    }
+
+    static func columnWidth(gap: CGFloat) -> CGFloat {
+        leftLaneWidth + gap + rightLaneWidth
+    }
+}
+
+/// The titlebar strip over Home. Not hit-testable, so the strip still
+/// drags the window.
+struct HomeTitleStrip: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text("Home", bundle: .module)
+            .textStyle(.label, weight: 600)
+            .foregroundStyle(theme.text.primary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct HomeView: View {
+    @Environment(\.theme) private var theme
+    let windowState: ChatWindowState
+
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.space.s32) {
+                HomeHeader(windowState: windowState)
+                lanes
+            }
+            .frame(maxWidth: HomeLayout.columnWidth(gap: theme.space.s32), alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .padding(.horizontal, theme.space.s32)
+            .padding(.top, theme.space.s24)
+            .padding(.bottom, theme.space.s64)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.automatic)
+        .background(theme.surface.canvas)
+    }
+
+    @ViewBuilder
+    private var lanes: some View {
+        if HomeLayout.stacksLanes(width: width, gap: theme.space.s32) {
+            VStack(alignment: .leading, spacing: theme.space.s32) {
+                leftLane
+                rightLane
+            }
+        } else {
+            HStack(alignment: .top, spacing: theme.space.s32) {
+                leftLane
+                    .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
+                rightLane
+                    .frame(width: HomeLayout.rightLaneWidth, alignment: .topLeading)
+            }
+        }
+    }
+
+    private var leftLane: some View {
+        VStack(alignment: .leading, spacing: theme.space.s32) {
+            HomeNeedsYouSection(windowState: windowState)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var rightLane: some View {
+        VStack(alignment: .leading, spacing: theme.space.s32) {
+            EmptyView()
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: - Header
+
+struct HomeHeader: View {
+    @Environment(\.theme) private var theme
+    let windowState: ChatWindowState
+    @ObservedObject private var needsYou = HomeNeedsYouModel.shared
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: theme.space.s16) {
+            TimelineView(.everyMinute) { context in
+                VStack(alignment: .leading, spacing: theme.space.s4) {
+                    Text(verbatim: Self.dateLine(context.date))
+                        .font(SettingsFont.rowDescription)
+                        .foregroundStyle(theme.text.secondary)
+                    Text(verbatim: Self.greeting(context.date))
+                        .font(SettingsFont.pageTitle)
+                        .foregroundStyle(theme.text.primary)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: HomeNeedsYouModel.statusLine(needsYou: needsYou.rows.count))
+                        .font(SettingsFont.body)
+                        .foregroundStyle(theme.text.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: theme.space.s16)
+            SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
+                windowState.showMainSurface(.chat)
+                windowState.startNewChat(with: Agent.defaultId)
+            }
+        }
+    }
+
+    /// "Wednesday, December 2", in the person's locale.
+    static func dateLine(_ date: Date, locale: Locale = .current) -> String {
+        date.formatted(.dateTime.weekday(.wide).month(.wide).day().locale(locale))
+    }
+
+    /// "Good morning" / "Good afternoon" / "Good evening", by the hour.
+    static func greeting(_ date: Date, calendar: Calendar = .current) -> String {
+        OnboardingScene.forHour(calendar.component(.hour, from: date)).salutation
+    }
+}
+
+// MARK: - Section header
+
+/// A Home section's title, an optional count and label beside it, and a
+/// trailing link.
+struct HomeSectionHeader<Trailing: View>: View {
+    @Environment(\.theme) private var theme
+    /// Already localized.
+    let title: String
+    var count: Int = 0
+    /// Already localized.
+    var label: String?
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(alignment: .center, spacing: theme.space.s8) {
+            Text(verbatim: title)
+                .font(SettingsFont.sectionTitle)
+                .foregroundStyle(theme.text.primary)
+                .accessibilityAddTraits(.isHeader)
+            if count > 0 {
+                CountBadge(count, prominence: .attention)
+            }
+            if let label {
+                StatusChip(label, tone: .neutral)
+            }
+            Spacer(minLength: theme.space.s8)
+            trailing()
+        }
+    }
+}
+
+extension HomeSectionHeader where Trailing == EmptyView {
+    init(title: String, count: Int = 0, label: String? = nil) {
+        self.init(title: title, count: count, label: label, trailing: { EmptyView() })
+    }
+}
+
+/// One card that says a section has nothing to show, and why.
+struct HomeEmptyCard: View {
+    @Environment(\.theme) private var theme
+    /// Catalog keys.
+    let title: String
+    let message: String
+
+    var body: some View {
+        SettingsRowText(title, description: message, compact: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, theme.space.s16)
+            .padding(.vertical, theme.space.s12)
+            .settingsChrome(.card)
+            .accessibilityElement(children: .combine)
+    }
+}

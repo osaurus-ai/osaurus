@@ -2704,6 +2704,7 @@ extension AppDelegate {
     /// `osaurus://themes-install?hash=<sha256>` — retired theme share link; opens General → Themes.
     /// `osaurus://templates-import?url=<registry template URL>` — download a workflow from the
     /// store registry (no other host) and open its import review.
+    /// `osaurus://home` — Home: what needs you, and what your workflows did.
     /// `osaurus://workflows[/<tab>[/<workspace id>]]` — the Workflows window on a tab
     /// (`osaurus://workflows/workspaces` for what your workspaces share).
     /// `osaurus://chats/all[?agent=<agent id>]` — the All chats page, optionally
@@ -2730,6 +2731,11 @@ extension AppDelegate {
 
             if url.host?.lowercased() == "plugins-install" {
                 handlePluginsInstallDeepLink(url)
+                return
+            }
+
+            if url.host?.lowercased() == "home" {
+                ChatWindowManager.shared.showHomeSurface()
                 return
             }
 
