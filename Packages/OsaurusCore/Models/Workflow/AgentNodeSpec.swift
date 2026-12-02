@@ -23,17 +23,22 @@ public struct AgentNodeSpec: Codable, Equatable, Sendable {
     /// Optional workspace mode hint (`"code"` or template like `{{input.mode}}`).
     /// Nil leaves folder auto-detection in charge.
     public var workspaceMode: String?
+    /// Optional `session_id` of the agent's earlier session to reattach to
+    /// (a template like `{{input.continue}}`). Blank starts a new session.
+    public var continueSession: String?
 
     public init(
         agent: String,
         workspace: WorkspaceAgentRef? = nil,
         task: String = "",
-        workspaceMode: String? = nil
+        workspaceMode: String? = nil,
+        continueSession: String? = nil
     ) {
         self.agent = agent
         self.workspace = workspace
         self.task = task
         self.workspaceMode = workspaceMode
+        self.continueSession = continueSession
     }
 
     public init(from decoder: Decoder) throws {
@@ -42,6 +47,7 @@ public struct AgentNodeSpec: Codable, Equatable, Sendable {
         workspace = try c.decodeIfPresent(WorkspaceAgentRef.self, forKey: .workspace)
         task = try c.decodeIfPresent(String.self, forKey: .task) ?? ""
         workspaceMode = try c.decodeIfPresent(String.self, forKey: .workspaceMode)
+        continueSession = try c.decodeIfPresent(String.self, forKey: .continueSession)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -50,9 +56,10 @@ public struct AgentNodeSpec: Codable, Equatable, Sendable {
         try c.encodeIfPresent(workspace, forKey: .workspace)
         try c.encode(task, forKey: .task)
         try c.encodeIfPresent(workspaceMode, forKey: .workspaceMode)
+        try c.encodeIfPresent(continueSession, forKey: .continueSession)
     }
 
-    enum CodingKeys: String, CodingKey { case agent, workspace, task, workspaceMode }
+    enum CodingKeys: String, CodingKey { case agent, workspace, task, workspaceMode, continueSession }
 
     public var requirement: AgentRequirement { AgentRequirement(name: agent, workspace: workspace) }
 

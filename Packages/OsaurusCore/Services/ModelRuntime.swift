@@ -4580,8 +4580,9 @@ public actor ModelRuntime {
 
     /// Price a memory-fitted history window from the SAME recovered sample.
     /// The caller must install the returned ceiling on the child contract
-    /// before using these facts for admission. Unknown, cold and critically
-    /// pressured models retain the existing refusal policy.
+    /// before using these facts for admission. Unknown and critically
+    /// pressured models retain the existing refusal policy; a cold model is
+    /// fitted with its weights and the full cold-load reserve charged.
     func affordableSubagentContext(
         for modelName: String,
         requested: Int,

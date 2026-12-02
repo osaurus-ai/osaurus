@@ -527,6 +527,41 @@ struct SubagentResidencyTests {
         )
         #expect(plan.shouldUnload == false)
     }
+
+    // A workflow agent step with no chat behind it (an automation, a
+    // schedule) has no invoking parent: nothing is unloaded or restored for
+    // it, and a model it does not own is never evicted to make room.
+    @Test("a run with no invoking parent loads in place and never evicts another resident")
+    func noInvokingParentNeverUnloads() throws {
+        let plan = try SubagentResidency.decidePlan(
+            isLocal: true,
+            modelName: "local-b",
+            residentChatModels: [],
+            handoffEnabled: true,
+            ramSafetyEnabled: true,
+            requiredBytes: 4096,
+            idleWaitSeconds: 90,
+            deniedMessage: denied,
+            invokingParentModelName: nil
+        )
+        #expect(!plan.shouldUnload)
+        #expect(!plan.coexists)
+        #expect(plan.ramSafetyEnabled)
+        #expect(throws: SubagentError.self) {
+            try SubagentResidency.decidePlan(
+                isLocal: true,
+                modelName: "local-b",
+                residentChatModels: [],
+                protectedResidentModels: ["local-a"],
+                handoffEnabled: true,
+                ramSafetyEnabled: true,
+                requiredBytes: 4096,
+                idleWaitSeconds: 90,
+                deniedMessage: denied,
+                invokingParentModelName: nil
+            )
+        }
+    }
 }
 
 /// Tiny thread-safe flag for the handoff body probe.
