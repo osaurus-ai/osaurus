@@ -422,6 +422,32 @@ struct PerChatFolderIsolationTests {
         #expect(state.persistedBookmark == nil)
     }
 
+    /// The send path's bounded wait: a restore stuck on an unreachable
+    /// volume gives up at the deadline and keeps running; a quick one
+    /// returns its result.
+    @Test @MainActor func boundedRestoreWaitTimesOutAndLeavesTheRestoreRunning() async throws {
+        let stuck = Task<FolderContext?, Never> {
+            try? await Task.sleep(for: .seconds(30))
+            return nil
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        let late = await ChatFolderState.waitForRestore(stuck, timeout: .milliseconds(100))
+        #expect(late.timedOut)
+        #expect(late.context == nil)
+        #expect(clock.now - started < .seconds(5))
+        #expect(!stuck.isCancelled)
+        stuck.cancel()
+
+        let quick = Task<FolderContext?, Never> { nil }
+        let done = await ChatFolderState.waitForRestore(quick, timeout: .seconds(30))
+        #expect(!done.timedOut)
+
+        let state = ChatFolderState()
+        let idle = await state.contextWaitingForRestore(timeout: .milliseconds(100))
+        #expect(idle.context == nil && !idle.timedOut)
+    }
+
     /// End-to-end readiness with a REAL security-scoped bookmark: a send
     /// arriving while the restore is still resolving picks up the built
     /// folder context.

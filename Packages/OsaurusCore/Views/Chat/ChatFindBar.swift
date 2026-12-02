@@ -31,7 +31,10 @@ struct ChatFindBar: View {
     let onNext: () -> Void
     let onClose: () -> Void
 
-    @FocusState private var isFieldFocused: Bool
+    /// Plain state, not `@FocusState`: no SwiftUI view binds it with
+    /// `.focused`, so SwiftUI would drop every write. The native field
+    /// reads it as a focus request and reports focus changes back.
+    @State private var isFieldFocused = false
 
     var body: some View {
         HStack(spacing: theme.catalogLayoutMetric("component.library.44.elements.layout.chatFindBar.body.horizontalGap", inheriting: NativeComponentInspectionStyle.metric(44, "gap", theme.space.s8, theme))) {
@@ -99,14 +102,17 @@ struct ChatFindBar: View {
         )
         .nativeCatalogTarget(["background", "border", "borderWidth", "radius", "padding", "gap"].map { NativeCatalogAssignment.key("component.library.44." + $0, theme: theme) }, "Conversation search bar")
         .onAppear {
-            // Setting @FocusState synchronously in onAppear races the
+            // Requesting focus synchronously in onAppear races the
             // overlay's insertion into the window's responder chain and
             // silently loses (issue #1964) — the field appeared unfocused.
             // Deferring one runloop turn lets the hosting view attach first.
             DispatchQueue.main.async { isFieldFocused = true }
         }
         .onChange(of: focusTrigger) { _, _ in
-            isFieldFocused = true
+            // Deferred too: the composer re-asserts its own focus
+            // asynchronously on every update and would take it back.
+            isFieldFocused = false
+            DispatchQueue.main.async { isFieldFocused = true }
         }
     }
 

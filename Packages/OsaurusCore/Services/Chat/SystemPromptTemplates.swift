@@ -1847,11 +1847,15 @@ public enum SystemPromptTemplates {
     /// this section only establishes cwd, confinement, and user-authored
     /// project instructions.
     /// `toolNames` is the resolved schema: lines that name an optional tool
-    /// appear only when that tool is callable.
+    /// appear only when that tool is callable. `deferredLoadableNames` are
+    /// the code-only workspace tools held back from the baseline but loadable
+    /// through `capabilities`; they are named once so the model knows they
+    /// exist.
     public static func leanFolderContext(
         from folder: FolderContext,
         toolNames: Set<String> = [],
-        forceCodeOnly: Bool = false
+        forceCodeOnly: Bool = false,
+        deferredLoadableNames: Set<String> = []
     ) -> String {
         var lines = [
             "## Working directory",
@@ -1874,6 +1878,7 @@ public enum SystemPromptTemplates {
         }
         if toolNames.contains("share_artifact") { lines.append(folderShareArtifactLine) }
         if toolNames.contains("redact_file") { lines.append(folderRedactionLine) }
+        if let deferred = deferredWorkspaceToolsLine(deferredLoadableNames) { lines.append(deferred) }
         var section = lines.joined(separator: "\n")
         if let contextFiles = folder.contextFiles, !contextFiles.isEmpty {
             section += """
@@ -1896,6 +1901,24 @@ public enum SystemPromptTemplates {
 
     static let folderShareArtifactLine =
         "Files you write stay in the working folder; call `share_artifact` when the user should see a finished deliverable in the chat."
+
+    /// Deferred code-workspace tools in the fixed order the line names them.
+    static let deferredWorkspaceTools: [(name: String, purpose: String)] = [
+        ("web_search", "web search"),
+        ("share_artifact", "show a file in chat"),
+        ("file_undo", "undo this chat's file changes"),
+        ("file_operation_history", "review this chat's file changes"),
+        ("file_copy", "copy a file"),
+    ]
+
+    /// One line naming the deferred tools that `capabilities` can load here,
+    /// or nil when none are loadable. Byte-stable for a given set.
+    static func deferredWorkspaceToolsLine(_ names: Set<String>) -> String? {
+        let items = deferredWorkspaceTools.filter { names.contains($0.name) }
+        guard !items.isEmpty else { return nil }
+        let list = items.map { "`tool/\($0.name)` (\($0.purpose))" }.joined(separator: ", ")
+        return "Not loaded yet, available through `capabilities` `ids` when needed: \(list)."
+    }
 
     static let folderRedactionLine =
         "To mask names, emails, phone numbers, or other personal data across a file, use `redact_file` (preview matches with `detect_pii`) instead of editing occurrences one by one."

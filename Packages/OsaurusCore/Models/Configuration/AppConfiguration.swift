@@ -123,6 +123,14 @@ public final class AppConfiguration: ObservableObject {
 
     // MARK: - Load / save
 
+    /// The defaults for an install with no saved chat configuration. An
+    /// install that predates the ⌘⌥; default keeps ⌘;.
+    private static func unsavedDefault() -> ChatConfiguration {
+        var config = ChatConfiguration.default
+        config.hotkey = DefaultChatHotkeyPolicy.hotkey()
+        return config
+    }
+
     private static func loadFromDisk() -> ChatConfiguration {
         let url = configFileURL()
         // CRITICAL: see RemoteProviderConfigurationStore.load — never
@@ -132,7 +140,7 @@ public final class AppConfiguration: ObservableObject {
         guard FileManager.default.fileExists(atPath: url.path),
             let data = try? Data(contentsOf: url)
         else {
-            return ChatConfiguration.default
+            return unsavedDefault()
         }
 
         let config: ChatConfiguration
@@ -140,7 +148,7 @@ public final class AppConfiguration: ObservableObject {
             config = try JSONDecoder().decode(ChatConfiguration.self, from: data)
         } catch {
             print("[Osaurus] Failed to load ChatConfiguration: \(error)")
-            return ChatConfiguration.default
+            return unsavedDefault()
         }
 
         let migrated = applyChatConfigMigrations(initial: config, rawData: data)

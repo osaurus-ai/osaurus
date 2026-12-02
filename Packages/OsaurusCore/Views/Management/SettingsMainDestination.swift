@@ -17,12 +17,14 @@ struct SettingsMainDestination: View, Equatable {
     let sidebarWidthRange: ClosedRange<Double>
     @Binding var storedSidebarWidth: Double
     @Binding var liveSidebarWidth: Double?
+    var searchFocusRequest: Int = 0
 
     /// The chat view re-renders on every streamed token; the settings
     /// shell only needs to when its column changes.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.topInset == rhs.topInset && lhs.sidebarWidth == rhs.sidebarWidth
             && lhs.isSidebarCollapsed == rhs.isSidebarCollapsed
+            && lhs.searchFocusRequest == rhs.searchFocusRequest
     }
 
     var body: some View {
@@ -39,7 +41,8 @@ struct SettingsMainDestination: View, Equatable {
                             storedWidth: $storedSidebarWidth,
                             liveWidth: $liveSidebarWidth
                         )
-                    )
+                    ),
+                    searchFocusRequest: searchFocusRequest
                 )
             )
             .environmentObject(app.serverController)

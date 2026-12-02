@@ -4334,6 +4334,7 @@ final class ChatSession: ObservableObject {
             modelControls: modelControls.isEmpty ? nil : modelControls
         )
         data.servedBy = servedBy
+        data.delegationWorkspaceMode = source == .delegation ? delegationWorkspaceMode : nil
         return data
     }
 
@@ -4437,6 +4438,7 @@ final class ChatSession: ObservableObject {
         modelControls = data.modelControls ?? [:]
         hostDevice = data.hostDevice
         servedBy = data.servedBy
+        delegationWorkspaceMode = data.source == .delegation ? data.delegationWorkspaceMode : nil
         hostRunState = nil
         hostApprovals = []
         hostPrompts = []
@@ -6360,6 +6362,11 @@ final class ChatSession: ObservableObject {
         )
     }
 
+    /// How long a send waits for an in-flight folder restore before it
+    /// composes without the folder. A large local tree (a whole `~/dev`)
+    /// takes about 10 s to scan, so the bound only catches stuck volumes.
+    static let folderRestoreSendTimeout: Duration = .seconds(30)
+
     /// The folder root bound as `ChatExecutionContext.currentFolderRoot` for
     /// one turn. A selected folder is suspended while VM execution is
     /// enabled — EXCEPT when a background dispatch supplied it: that folder
@@ -8082,9 +8089,20 @@ final class ChatSession: ObservableObject {
             // race the fire-and-forget bookmark restore; wait for it so this
             // turn composes WITH the folder (and binds `currentFolderRoot` for
             // Orchestrator delegations) instead of silently folder-less.
-            // Instant when no restore is pending.
-            _ = await self.folderState.contextWaitingForRestore()
+            // Instant when no restore is pending; bounded so a folder on an
+            // unreachable volume can't stall the send.
+            let restoreWait = await self.folderState.contextWaitingForRestore(
+                timeout: Self.folderRestoreSendTimeout)
             guard self.isRunActive(runId) else { return }
+            if restoreWait.timedOut {
+                let folderName = self.folderState.persistedPath
+                    .map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+                debugLog("[Folder] restore of '\(folderName)' still running at send; composing without it")
+                _ = ToastManager.shared.info(
+                    L("Working folder is still loading"),
+                    message: L("This message was sent without it. The folder is used once it finishes loading.")
+                )
+            }
             // Bind THIS session's trusted root for the whole turn. A selected
             // folder is intentionally suspended while VM execution is enabled,
             // so sandbox tools cannot inherit a host path even if the user
@@ -8273,7 +8291,8 @@ final class ChatSession: ObservableObject {
                         toolMode: liveToolMode,
                         agentId: effectiveAgentId,
                         orchestratorConfig: effectiveAgentId == Agent.defaultId
-                            ? SessionToolState.orchestratorConfigComponent() : nil
+                            ? SessionToolState.orchestratorConfigComponent() : nil,
+                        forceCodeOnly: self.delegationWorkspaceMode == .code
                     )
                     let cachedSession: SessionToolState?
                     if let sid = sessionId {
@@ -8480,7 +8499,8 @@ final class ChatSession: ObservableObject {
                     // once a schema exists) and the registry used to run it. One object for the
                     // whole run: `capabilities_load` legitimately GROWS this set mid-run while
                     // `toolSpecs` stays frozen, so an immutable snapshot would kill that feature.
-                    let toolScope = ToolExecutionScope(exposed: toolSpecs)
+                    let toolScope = ToolExecutionScope(
+                        exposed: toolSpecs, codeOnlyWorkspace: !isRemoteAgentTarget && context.codeOnlyWorkspace)
                     if !isRemoteAgentTarget {
                         Self.logOrchestratorScopeDisagreement(agentId: effectiveAgentId, scope: toolScope)
                     }
@@ -12012,7 +12032,8 @@ struct ChatView: View {
             onSelectHostedAgent: { device, agentId in
                 windowState.switchToHostedAgent(device: device, agentId: agentId)
                 closeCompactDrawer()
-            }
+            },
+            searchFocusRequest: windowState.navigatorSearchFocusRequestID
         )
     }
 
@@ -12531,7 +12552,8 @@ struct ChatView: View {
                                 isSidebarCollapsed: windowState.isSettingsSidebarCollapsed,
                                 sidebarWidthRange: Self.sidebarWidthRange,
                                 storedSidebarWidth: $storedSidebarWidth,
-                                liveSidebarWidth: $liveSidebarWidth
+                                liveSidebarWidth: $liveSidebarWidth,
+                                searchFocusRequest: windowState.settingsSearchFocusRequestID
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -12688,6 +12710,13 @@ struct ChatView: View {
             // Lightweight state updates only - refreshAll() removed to prevent excessive re-renders
             focusTrigger &+= 1
             isPinnedToBottom = true
+        }
+        .onChange(of: windowState.composerFocusRequestID) { _, _ in
+            focusTrigger &+= 1
+        }
+        .onChange(of: windowState.findStepRequest) { _, request in
+            guard let request else { return }
+            advanceFindMatch(by: request.delta)
         }
         .onChange(of: windowState.pendingRelayConnect) { _, _ in
             consumePendingRelayConnect()
@@ -13980,22 +14009,6 @@ extension ChatView {
                 event.charactersIgnoringModifiers?.lowercased() == "c",
                 ChatCrossSelection.shared.copyIfActive(window: event.window)
             {
-                return nil
-            }
-
-            // Cmd+F opens the in-conversation find bar.
-            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-                event.charactersIgnoringModifiers?.lowercased() == "f"
-            {
-                guard let ourWindow = ChatWindowManager.shared.getNSWindow(id: capturedWindowId),
-                    event.window === ourWindow,
-                    let windowState,
-                    !windowState.showsPageSurface
-                else { return event }
-                windowState.isFindBarVisible = true
-                // Also fires when the bar is already open so Cmd+F always
-                // returns keyboard focus to the search field.
-                windowState.findBarFocusRequestID &+= 1
                 return nil
             }
 

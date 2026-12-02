@@ -3016,6 +3016,44 @@ extension AppDelegate {
     }
 }
 
+// MARK: - Keyboard Shortcuts Window
+extension AppDelegate {
+    private static var keyboardShortcutsWindow: NSWindow?
+
+    /// Help ▸ Keyboard Shortcuts and /help.
+    @MainActor public func showKeyboardShortcuts() {
+        closePopoverAndPerform {
+            if let existingWindow = Self.keyboardShortcutsWindow, existingWindow.isVisible {
+                existingWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                return
+            }
+
+            let contentView = KeyboardShortcutsView()
+                .environment(\.theme, ThemeManager.shared.currentTheme)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 600, height: 640),
+                styleMask: [.titled, .closable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = AppShortcut.keyboardShortcuts.title
+            window.contentViewController = NSHostingController(rootView: contentView)
+            // The hosting controller shrinks the window to the view's minimum.
+            window.setContentSize(NSSize(width: 600, height: 640))
+            window.center()
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
+            Self.keyboardShortcutsWindow = window
+
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+}
+
 // MARK: - Onboarding Window
 extension AppDelegate {
     private static var onboardingWindow: NSWindow?

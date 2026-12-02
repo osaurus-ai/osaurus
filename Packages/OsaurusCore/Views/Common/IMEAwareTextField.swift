@@ -36,8 +36,12 @@ struct IMEAwareTextField: NSViewRepresentable {
     /// False leaves the field out of Tab order and out of the window's own
     /// pick of what to focus first; a click or `focusOnAppear` still focuses it.
     var joinsKeyLoop: Bool = true
+    /// Each change takes keyboard focus. The value the field is created
+    /// with does not, so a counter can outlive the field.
+    var focusRequest: Int = 0
 
     func makeNSView(context: Context) -> IMETrackingTextView {
+        context.coordinator.lastFocusRequest = focusRequest
         let textView = IMETrackingTextView()
         textView.focusOnAppear = focusOnAppear
         textView.joinsKeyLoop = joinsKeyLoop
@@ -91,6 +95,19 @@ struct IMEAwareTextField: NSViewRepresentable {
         if textView.textColor != textColor { textView.textColor = textColor }
         textView.insertionPointColor = textColor
         textView.isEditable = editable
+        if focusRequest != context.coordinator.lastFocusRequest {
+            context.coordinator.lastFocusRequest = focusRequest
+            // A turn later than the rest of this update: the chat composer
+            // re-asserts its focus asynchronously on every update, and
+            // would otherwise take it straight back.
+            DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak textView] in
+                    guard let textView, let window = textView.window else { return }
+                    window.makeFirstResponder(textView)
+                    textView.selectAll(nil)
+                }
+            }
+        }
         if let tracking, !textView.hasMarkedText() {
             textView.typingAttributes[.kern] = tracking
             textView.textStorage?.addAttribute(.kern, value: tracking, range: NSRange(location: 0, length: textView.textStorage?.length ?? 0))
@@ -101,6 +118,7 @@ struct IMEAwareTextField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: IMEAwareTextField
+        var lastFocusRequest = 0
         init(_ parent: IMEAwareTextField) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {

@@ -64,7 +64,7 @@ chat: # everyday Chat page switches
   keep_mac_awake: true
 
 app: # app basics from Settings → General
-  hotkey: "cmd+;" # cmd/shift/option/ctrl + one key; null = no hotkey
+  hotkey: "cmd+option+;" # cmd/shift/option/ctrl + one key; null = no hotkey
   start_at_login: false
   show_notifications: true
 

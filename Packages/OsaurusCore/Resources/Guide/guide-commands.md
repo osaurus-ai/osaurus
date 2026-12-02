@@ -16,7 +16,7 @@ Type `/` in the chat input to open the command popup. Commands are named shortcu
 - `/screenshot` — capture the current screen as a chat artifact.
 - `/title` — generate a title for this chat.
 - `/compact` — summarize older messages now to free up context (same as **Compact conversation** in the context budget popover). Useful right before sending something large into an already-full chat.
-- `/help` — show available commands and shortcuts.
+- `/help` — open the Keyboard Shortcuts window (also Help ▸ Keyboard Shortcuts, ⌘/).
 
 Built-ins are fixed and cannot be edited or deleted.
 

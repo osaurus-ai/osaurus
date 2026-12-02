@@ -826,7 +826,7 @@ public enum AgentLoopEvaluator {
         )
         let systemPrompt = composed.prompt
         let toolSpecs = composed.tools
-        let toolScope = ToolExecutionScope(exposed: toolSpecs)
+        let toolScope = ToolExecutionScope(exposed: toolSpecs, codeOnlyWorkspace: composed.codeOnlyWorkspace)
 
         // Shared loop budget wiring (same as chat/HTTP/plugin) with a
         // run-scoped sticky watermark.
