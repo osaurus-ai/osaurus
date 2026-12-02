@@ -297,6 +297,240 @@ struct OrchestratorWorkingFolderSection: View {
     }
 }
 
+// MARK: - Built-in helpers
+
+/// One switch per built-in helper (`BuiltInWorker`), with why it is or is
+/// not offered to the Orchestrator right now. Saves to the delegation
+/// configuration (`builtInWorkerOverrides`).
+struct OrchestratorHelpersSection: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
+    @ObservedObject private var agentManager = AgentManager.shared
+    @ObservedObject private var managementState = ManagementStateManager.shared
+
+    @State private var baseline: SubagentConfiguration = SubagentConfigurationStore.snapshot()
+    @State private var editor: SubagentConfiguration = SubagentConfigurationStore.snapshot()
+
+    private var theme: ThemeProtocol { themeManager.currentTheme }
+
+    static func anchorId(for worker: BuiltInWorker) -> String { "settings.orchestrator.helpers.\(worker.rawValue)" }
+
+    var body: some View {
+        let statuses = AgentWrapperCatalog.listing(agents: agentManager.agents, config: editor).helperStatus
+        SettingsSection(
+            title: "Built-in Helpers",
+            subtitle:
+                "Helpers the Orchestrator hands work to when none of your agents covers the job. Each starts fresh with only the task, so the chat stays small.",
+            anchorId: "settings.orchestrator.helpers"
+        ) {
+            ForEach(BuiltInWorker.allCases, id: \.self) { worker in
+                helperRow(worker, status: statuses[worker] ?? .off)
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .subagentConfigurationChanged).receive(on: RunLoop.main)
+        ) { _ in reload() }
+    }
+
+    private func helperRow(_ worker: BuiltInWorker, status: AgentWrapperCatalog.HelperStatus) -> some View {
+        SettingsRow(
+            title: worker.displayName,
+            description: worker.summary,
+            anchorId: Self.anchorId(for: worker),
+            verbatimDescription: true,
+            leading: { SettingsIconTile(icon: worker.iconName) }
+        ) {
+            HStack(spacing: theme.space.s8) {
+                let chip = Self.chip(status: status, needsSetup: worker == .computer && computerNeedsSetup)
+                if worker == .computer, status == .offered, computerNeedsSetup {
+                    Button {
+                        withAnimation(theme.motion.quick) { managementState.selectedTab = .computerUse }
+                    } label: {
+                        StatusChip(chip.text, tone: chip.tone)
+                    }
+                    .buttonStyle(.plain)
+                    .help(Text("Open Computer Use settings", bundle: .module))
+                } else {
+                    StatusChip(chip.text, tone: chip.tone)
+                }
+                Toggle("", isOn: binding(for: worker))
+                    .settingsSwitch()
+                    .accessibilityLabel(Text(verbatim: worker.displayName))
+                    .accessibilityIdentifier("orchestrator.helpers.\(worker.rawValue)")
+            }
+        }
+    }
+
+    /// The chip text and tone for a helper's status. Pure, for tests.
+    static func chip(status: AgentWrapperCatalog.HelperStatus, needsSetup: Bool) -> (
+        text: String, tone: StatusChip.Tone
+    ) {
+        switch status {
+        case .off: return (L("Off"), .neutral)
+        case .covered(let name): return (L("Covered by \(name)"), .info)
+        case .shadowed(let name): return (L("Hidden by agent \(name)"), .warning)
+        case .offered: return needsSetup ? (L("Needs setup"), .warning) : (L("On"), .success)
+        }
+    }
+
+    /// Computer drives apps through Accessibility, on the Computer Use
+    /// model or the Orchestrator's own.
+    private var computerNeedsSetup: Bool {
+        if !SystemPermissionService.shared.isGranted(.accessibility) { return true }
+        let model =
+            SubagentToolVisibility.effectiveSubagentModel(
+                capabilityId: SubagentCapabilityRegistry.computerUse.id, isDefault: false, config: editor,
+                settings: nil)
+            ?? agentManager.effectiveModel(for: Agent.defaultId)
+        return (model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+    }
+
+    private func binding(for worker: BuiltInWorker) -> Binding<Bool> {
+        Binding(
+            get: { editor.isWorkerEnabled(worker) },
+            set: { enabled in
+                editor.setWorkerEnabled(enabled, worker)
+                save()
+            })
+    }
+
+    private func save() {
+        baseline = SubagentConfigurationStore.saveEditorSnapshot(editor, loadedBaseline: baseline)
+        editor = baseline
+    }
+
+    private func reload() {
+        let live = SubagentConfigurationStore.snapshot()
+        baseline = live
+        editor = live
+    }
+}
+
+// MARK: - Review
+
+/// Confirm Before Delegating (`DelegationReview`) and the local log of the
+/// user's answers (`DelegationDecisionLog`).
+struct OrchestratorReviewSection: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
+
+    @State private var baseline: SubagentConfiguration = SubagentConfigurationStore.snapshot()
+    @State private var editor: SubagentConfiguration = SubagentConfigurationStore.snapshot()
+    @State private var savedCount = 0
+    @State private var confirmingDelete = false
+
+    private var theme: ThemeProtocol { themeManager.currentTheme }
+
+    static let anchorId = "settings.orchestrator.review"
+    static let confirmAnchorId = "settings.orchestrator.review.confirm"
+    static let saveAnchorId = "settings.orchestrator.review.save"
+    static let savedAnchorId = "settings.orchestrator.review.saved"
+
+    var body: some View {
+        SettingsSection(
+            title: "Review",
+            subtitle: "Check who runs a task before the Orchestrator hands it off.",
+            anchorId: Self.anchorId
+        ) {
+            SettingsToggle(
+                title: "Confirm Before Delegating",
+                description:
+                    "Each hand-off waits for you in the chat: run it, pick another agent or change the task, or don't run it.",
+                anchorId: Self.confirmAnchorId,
+                isOn: binding(\.reviewDelegations)
+            )
+            .accessibilityIdentifier("orchestrator.review.confirm")
+            if editor.reviewDelegations {
+                SettingsToggle(
+                    title: "Save My Decisions",
+                    description:
+                        "Keep each answer, with the request and the proposed hand-off, in a file on this Mac for training a model later. Nothing is uploaded.",
+                    anchorId: Self.saveAnchorId,
+                    isOn: binding(\.saveDelegationDecisions)
+                )
+                .accessibilityIdentifier("orchestrator.review.save")
+            }
+            if editor.reviewDelegations || savedCount > 0 {
+                savedRow
+            }
+        }
+        .onAppear { refreshCount() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .subagentConfigurationChanged).receive(on: RunLoop.main)
+        ) { _ in reload() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .delegationDecisionsChanged).receive(on: RunLoop.main)
+        ) { _ in refreshCount() }
+        .confirmationDialog(L("Delete all saved decisions?"), isPresented: $confirmingDelete) {
+            Button(L("Delete All"), role: .destructive) {
+                Task { await DelegationDecisionLog.shared.deleteAll() }
+            }
+        } message: {
+            Text("The file of saved decisions is removed from this Mac.", bundle: .module)
+        }
+    }
+
+    private var savedRow: some View {
+        SettingsRow(
+            title: "Saved Decisions",
+            description: Self.countLine(savedCount),
+            anchorId: Self.savedAnchorId,
+            verbatimDescription: true
+        ) {
+            HStack(spacing: theme.space.s8) {
+                SettingsButton(.secondary, "Show in Finder", size: .compact) { reveal() }
+                    .accessibilityIdentifier("orchestrator.review.reveal")
+                SettingsButton(.destructive, "Delete All", size: .compact) { confirmingDelete = true }
+                    .disabled(savedCount == 0)
+                    .accessibilityIdentifier("orchestrator.review.deleteAll")
+            }
+        }
+    }
+
+    /// "No decisions saved yet" / "1 decision saved" / "N decisions saved".
+    static func countLine(_ count: Int) -> String {
+        switch count {
+        case 0: return L("No decisions saved yet")
+        case 1: return L("1 decision saved")
+        default: return L("\(count) decisions saved")
+        }
+    }
+
+    private func reveal() {
+        let file = OsaurusPaths.delegationDecisionsFile()
+        if FileManager.default.fileExists(atPath: file.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        } else {
+            let dir = OsaurusPaths.training()
+            try? FileManager.default.createDirectory(
+                at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            NSWorkspace.shared.open(dir)
+        }
+    }
+
+    private func refreshCount() {
+        let file = OsaurusPaths.delegationDecisionsFile()
+        Task.detached(priority: .utility) {
+            let count = DelegationDecisionLog.count(in: file)
+            await MainActor.run { savedCount = count }
+        }
+    }
+
+    private func binding(_ key: WritableKeyPath<SubagentConfiguration, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { editor[keyPath: key] },
+            set: { value in
+                editor[keyPath: key] = value
+                baseline = SubagentConfigurationStore.saveEditorSnapshot(editor, loadedBaseline: baseline)
+                editor = baseline
+            })
+    }
+
+    private func reload() {
+        let live = SubagentConfigurationStore.snapshot()
+        baseline = live
+        editor = live
+    }
+}
+
 // MARK: - Delegations
 
 struct OrchestratorDelegationsSection: View {

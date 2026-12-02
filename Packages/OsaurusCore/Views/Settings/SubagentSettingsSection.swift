@@ -32,7 +32,7 @@ struct SubagentSettingsSection: View {
         SettingsSection(
             title: "Subagents",
             subtitle:
-                "The Orchestrator hands real work to these agents. Each runs as its own chat session with its own prompt, model, tools, and folder (it inherits the Orchestrator's folder when it has none). Media, Browser Use, and Computer Use live on custom agents — add such an agent here so the Orchestrator can delegate to it.",
+                "The Orchestrator hands real work to these agents. Each runs as its own chat session with its own prompt, model, tools, and folder (it inherits the Orchestrator's folder when it has none). Media lives on custom agents — add such an agent here so the Orchestrator can delegate to it. Web, files, browser, code, and computer jobs no agent covers go to the Built-in Helpers in Settings → Orchestrator.",
             anchorId: "settings.agents.delegation.mainChat"
         ) {
             readinessChip(mainSpawnReadiness)

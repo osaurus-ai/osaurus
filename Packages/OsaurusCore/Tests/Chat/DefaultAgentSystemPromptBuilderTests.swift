@@ -145,7 +145,7 @@ struct DefaultAgentSystemPromptBuilderTests {
 
             let full = DefaultAgentSystemPromptBuilder._renderForTests(compact: compact, exposure: .full)
             #expect(full.contains("`run_workflow`"))
-            #expect(full.contains("that worker or agent's name"))
+            #expect(full.contains("that agent or helper's name"))
             #expect(full.contains("A working folder is attached"))
             for rendered in [bare, full] {
                 #expect(!rendered.contains("`spawn_agent`"))

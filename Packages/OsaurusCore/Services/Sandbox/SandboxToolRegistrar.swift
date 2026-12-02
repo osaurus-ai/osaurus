@@ -1180,7 +1180,9 @@ public final class SandboxToolRegistrar {
     /// member. A failure is left for `prepareCodeWorker` to report on use.
     private func provisionStandingWorker() async {
         let id = BuiltInWorker.code.agentId
-        guard !isTerminating, AgentManager.shared.effectiveAutonomousExec(for: id)?.enabled == true else { return }
+        guard !isTerminating, SubagentConfigurationStore.snapshot().isWorkerEnabled(.code),
+            AgentManager.shared.effectiveAutonomousExec(for: id)?.enabled == true
+        else { return }
         do {
             try await ensureProvisioned(agentId: id)
         } catch {

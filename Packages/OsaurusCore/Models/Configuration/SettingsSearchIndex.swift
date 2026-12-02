@@ -2764,6 +2764,116 @@ public enum SettingsSearchIndex {
             disambiguation: "The Orchestrator's folder. Custom agents set theirs in Agents → Abilities."
         ),
         .init(
+            id: "settings.orchestrator.helpers",
+            tab: .orchestrator,
+            section: "Built-in Helpers",
+            title: "Built-in Helpers",
+            keywords: [
+                "helpers", "built-in agents", "built-in helpers", "hidden agents", "workers",
+                "research helper", "files helper", "browser helper", "code helper", "computer helper",
+                "turn off helper", "disable helper", "covered by", "hidden by agent",
+            ],
+            disambiguation:
+                "Helpers the Orchestrator hands work to when none of your agents covers the job; each starts fresh with only the task. An agent whose teammate covers the same job (Covered by) or shares the helper's name (Hidden by agent) takes its place. Declarative: `delegation.helpers`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.helpers.research",
+            tab: .orchestrator,
+            section: "Built-in Helpers",
+            title: "Research",
+            keywords: ["research helper", "web research", "look things up", "sources", "web_search helper"],
+            disambiguation: "Built-in helper for web lookups with sources. Declarative: `delegation.helpers.research`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.helpers.files",
+            tab: .orchestrator,
+            section: "Built-in Helpers",
+            title: "Files",
+            keywords: ["files helper", "documents helper", "working folder helper", "edit documents"],
+            disambiguation:
+                "Built-in helper for documents in the chat's working folder. Declarative: `delegation.helpers.files`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.helpers.browser",
+            tab: .orchestrator,
+            section: "Built-in Helpers",
+            title: "Browser",
+            keywords: ["browser helper", "browser_use helper", "click websites", "sign in websites"],
+            disambiguation:
+                "Built-in helper that runs Browser Use for pages that need clicking or a sign-in. Declarative: `delegation.helpers.browser`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.helpers.code",
+            tab: .orchestrator,
+            section: "Built-in Helpers",
+            title: "Code",
+            keywords: ["code helper", "coding helper", "run code", "scripts", "sandbox helper", "shell_run helper"],
+            disambiguation:
+                "Built-in helper that writes and runs code in the chat's working folder, or in the sandbox when there is none. Declarative: `delegation.helpers.code`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.helpers.computer",
+            tab: .orchestrator,
+            section: "Built-in Helpers",
+            title: "Computer",
+            keywords: [
+                "computer helper", "computer_use helper", "mac apps helper", "click apps", "needs setup",
+            ],
+            disambiguation:
+                "Built-in helper that runs Computer Use in Mac apps. Off by default; runs only from a chat open on this Mac. Needs setup means Accessibility or a Computer Use model is missing (Settings → Computer Use). Declarative: `delegation.helpers.computer`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.review",
+            tab: .orchestrator,
+            section: "Review",
+            title: "Review",
+            keywords: ["review delegations", "confirm hand-off", "approve delegation", "saved decisions"]
+        ),
+        .init(
+            id: "settings.orchestrator.review.confirm",
+            tab: .orchestrator,
+            section: "Review",
+            title: "Confirm Before Delegating",
+            keywords: [
+                "confirm before delegating", "review hand-off", "approve run_workflow", "pick another agent",
+                "change the task", "don't run", "confirmation card", "delegation review",
+            ],
+            disambiguation:
+                "A card in the chat before each Orchestrator hand-off (run_workflow): run it, pick another agent or helper, edit the task, or don't run it. Only chats open on this Mac show it. Not Agents → Delegation → Permission, which asks before spawn_agent subagents. Declarative: `delegation.confirm_before_delegating`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.review.save",
+            tab: .orchestrator,
+            section: "Review",
+            title: "Save My Decisions",
+            keywords: [
+                "save decisions", "training data", "delegation decisions", "jsonl", "fine-tune",
+                "delete saved decisions", "show in finder",
+            ],
+            disambiguation:
+                "Shown when Confirm Before Delegating is on. Keeps each answer with the request and proposed hand-off in ~/.osaurus/training/delegation-decisions.jsonl on this Mac; never uploaded. Declarative: `delegation.save_decisions`.",
+            declarativeSection: "delegation"
+        ),
+        .init(
+            id: "settings.orchestrator.review.saved",
+            tab: .orchestrator,
+            section: "Review",
+            title: "Saved Decisions",
+            keywords: [
+                "saved decisions", "decision count", "delete all decisions", "show in finder",
+                "delegation-decisions.jsonl", "training file",
+            ],
+            disambiguation:
+                "How many answers Save My Decisions has kept, with Show in Finder and Delete All for the file. Shown while Confirm Before Delegating is on or the file has entries."
+        ),
+        .init(
             id: "settings.agents.delegation",
             tab: .delegation,
             section: "Subagents",
@@ -4206,6 +4316,20 @@ public enum SettingsSearchIndex {
             subTab: "abilities",
             disambiguation:
                 "Per-custom-agent card, off by default. On: in chats with a working folder the agent gets detect_pii and redact_file to find and mask personal data in files. Not the Privacy filter (Privacy in the sidebar), which screens what leaves for cloud models. Declarative: capabilities.redaction_tools_enabled.",
+            declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.codeMode",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Code Mode",
+            keywords: [
+                "code mode", "coding mode", "lean coding", "builder", "code_mode_enabled", "sandbox code",
+                "write code", "run code",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card, on by default for Builder. On: every chat starts on a lean coding setup in the working folder, or the sandbox when there is none, and web search loads only when a task asks for it. Not shown for harness agents. Declarative: capabilities.code_mode_enabled.",
             declarativeSection: "agents"
         ),
         .init(

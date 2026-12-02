@@ -125,9 +125,11 @@ struct SessionToolState: Sendable {
     /// classification (`+code`): the lean surface defers tools that only the
     /// frozen baseline re-adds, so a Refresh that turns a code-only folder
     /// into a mixed one (or back) must re-freeze once instead of keeping the
-    /// turn-1 surface. `forceCodeOnly` is the session-sticky delegated
-    /// `mode: "code"`, so a forced worker does not re-freeze when its own
-    /// scaffold makes the folder look like code.
+    /// turn-1 surface. `forceCodeOnly` is the agent's Code Mode or the
+    /// session-sticky delegated `mode: "code"`, so a forced worker does not
+    /// re-freeze when its own scaffold makes the folder look like code, and
+    /// flipping Code Mode re-freezes once. Code Mode sandbox runs carry
+    /// `+code` too, since they defer the web tools.
     static func fingerprint(
         executionMode: ExecutionMode,
         toolMode: ToolSelectionMode,
@@ -141,7 +143,7 @@ struct SessionToolState: Sendable {
             let codeOnly = context.isCodeOnlyWorkspace || forceCodeOnly
             modeTag = "host@\(folderIdentity(context))" + (codeOnly ? "+code" : "")
         case .sandbox:
-            modeTag = "sandbox"
+            modeTag = "sandbox" + (forceCodeOnly && toolMode != .manual ? "+code" : "")
         case .none: modeTag = "none"
         }
         var fingerprint = "\(modeTag)/\(toolMode.rawValue)"

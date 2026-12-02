@@ -24,14 +24,21 @@ Your own agents are offered the same way. A request that fits one of them runs o
 
 ## Built-in helpers
 
-Four helpers come with Osaurus and do one kind of hands-on work each:
+Helpers come with Osaurus for the jobs none of your agents covers. Each does one kind of hands-on work and starts fresh with only the task, not the conversation, so it stays quick on a local model and the chat stays small:
 
 - **Research** searches the web and reads pages to answer with sources.
 - **Files** reads, searches, writes, and edits files in this chat's working folder. Pick a folder with the Folder chip first. Reading your Downloads folder or Notes is Keeper's job, not this helper's.
 - **Browser** opens websites, clicks, types, and reads pages, including sites you are signed in to. It asks before anything sensitive. Watch Live on its card shows the page as it works, and Take Over lets you step in.
-- **Code** writes and runs code and shell commands in an isolated sandbox. It works as its own sandbox user, so it needs no custom agent with the sandbox turned on, and starts the Sandbox the first time it's used (macOS 26+). It can write files, run commands, and install packages there; it can't create plugins, run background processes, or call back into Osaurus.
+- **Code** writes and runs code. When the chat has a working folder it works there on this Mac, reading files before it changes them and running commands inside the folder. With no folder it works in an isolated sandbox as its own sandbox user, so it needs no custom agent with the sandbox turned on, and starts the Sandbox the first time it's used (macOS 26+); there it can write files, run commands, and install packages, but can't create plugins, run background processes, or call back into Osaurus.
+- **Computer** clicks and types in Mac apps with Computer Use. It is off until you turn it on, needs Accessibility, and runs only from a chat open on this Mac.
+
+When one of your agents does the same job (Builder for code, for example), that agent is offered instead and the helper steps aside. Turn helpers on or off in Settings → Orchestrator → **Built-in Helpers**.
 
 A helper's work shows as a card in the chat, and its result comes back into the conversation.
+
+## Checking before it hands off
+
+Turn on **Confirm Before Delegating** (Settings → Orchestrator → **Review**) to see each hand-off before it runs. A **Confirm** card names who will run it and the task: **Run** it, pick another agent or helper or change the task first, or **Don't Run**. With **Save My Decisions** on, your answers are kept in a file on this Mac so a model can be trained on them later.
 
 ## Something new that takes several steps
 

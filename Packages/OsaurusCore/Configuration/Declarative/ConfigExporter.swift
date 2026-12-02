@@ -230,6 +230,7 @@ enum ConfigExporter {
         caps.taskChecklistEnabled = agent.settings.taskChecklistEnabled
         caps.clarifyEnabled = agent.settings.clarifyEnabled
         caps.artifactsEnabled = agent.settings.artifactsEnabled
+        caps.codeModeEnabled = agent.codeModeOn
         caps.relayEnabled = relay.isEnabled(for: agent.id)
         entry.capabilities = caps
         exportToolSelection(of: agent, into: &entry, groups: toolGroups)
@@ -348,6 +349,10 @@ enum ConfigExporter {
         section.budgetMaxRemoteParallelSpawns = budgets.maxRemoteParallelSpawns
         section.ramSafetyPreflight = config.ramSafetyPreflightEnabled
         section.coexistenceEnabled = config.subagentCoexistenceEnabled
+        section.helpers = Dictionary(
+            uniqueKeysWithValues: BuiltInWorker.allCases.map { ($0.rawValue, config.isWorkerEnabled($0)) })
+        section.confirmBeforeDelegating = config.reviewDelegations
+        section.saveDecisions = config.saveDelegationDecisions
         return section
     }
 

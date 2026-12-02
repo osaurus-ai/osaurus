@@ -18,7 +18,7 @@ import Testing
 struct TeamWorkerSummaryTests {
     @Test
     func filesWorkerSummary_namesKeepersLane_onlyBesideKeeper() {
-        let line = "not for reading Downloads or Notes"
+        let line = "Not for reading Downloads or Notes"
         #expect(!BuiltInWorker.files.summary.contains(line))
         #expect(!BuiltInWorker.files.summary(beside: [.planner, .courier, .scout]).contains(line))
         #expect(BuiltInWorker.files.summary(beside: [.keeper]).contains(line))

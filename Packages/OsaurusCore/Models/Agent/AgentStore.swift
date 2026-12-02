@@ -107,6 +107,7 @@ public enum AgentStore {
         ["autonomousExec", "hostServicesEnabled"],
         ["settings", "enabledWorkflowIDs"],
         ["settings", "workingFolderReadOnly"],
+        ["settings", "codeModeEnabled"],
         ["settings", "followUp", "enabled"],
     ]
 

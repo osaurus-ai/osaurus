@@ -527,21 +527,17 @@ struct DelegatedWorkingFolderTests {
         }
     }
 
-    @Test("run_workflow steers a top-level mode for an agent wrapper into input.mode")
-    func runWorkflowSteersTopLevelModeIntoInput() async throws {
-        try await withAgents(1) { agents in
-            let agent = agents[0]
-            let args: [String: Any] = ["workflow": agent.name, "mode": "code", "input": ["task": "Scaffold an app"]]
-            let json = try #require(String(data: JSONSerialization.data(withJSONObject: args), encoding: .utf8))
-            let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
-                try await RunWorkflowTool().execute(argumentsJSON: json)
-            }
-            #expect(EnvelopeAssertions.failureKind(result) == "invalid_args")
-            #expect(EnvelopeAssertions.failureField(result) == "input.mode")
-            let message = try #require(EnvelopeAssertions.failureMessage(result))
-            #expect(message.contains("goes inside `input`"))
-            #expect(message.contains("\"mode\": \"code\""))
-        }
+    @Test("code mode with no working folder gets the sandbox contract")
+    func codeModeWithoutFolderGetsSandboxContract() {
+        let sandbox = AgentDelegationDispatcher.delegatedPrompt(input: "Scaffold an app", workspaceMode: .code)
+        #expect(sandbox.hasSuffix(AgentDelegationDispatcher.sandboxCodeDeliveryContract))
+        #expect(sandbox.contains("share each file they need with `share_artifact`"))
+        let standard = AgentDelegationDispatcher.delegatedPrompt(input: "Summarize")
+        #expect(standard.hasSuffix(AgentDelegationDispatcher.deliveryContract))
+        let folder = AgentDelegationDispatcher.delegatedPrompt(
+            input: "Scaffold an app", workingFolderPath: "/tmp/proj", workspaceMode: .code)
+        #expect(!folder.contains(AgentDelegationDispatcher.sandboxCodeDeliveryContract))
+        #expect(folder.contains("/tmp/proj"))
     }
 
     @Test("a read-only working folder gets a contract that never asks for writes, in either mode")

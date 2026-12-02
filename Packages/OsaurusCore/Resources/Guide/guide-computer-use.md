@@ -8,7 +8,7 @@ order: 160
 
 This topic is about desktop and browser control. For schedules, folder changes, webhooks, feeds, failed runs and channel messages that start work on their own, read the `automations` topic.
 
-Three ways agents can act beyond chat — each isolated, gated, and off by default where it matters. All three (like image generation) are custom-agent abilities: the built-in Orchestrator has none of them itself and reaches them only by delegating to an agent that does (Settings → Agents → Delegation → Allowed subagents), or, for browsing, to its built-in Browser worker.
+Three ways agents can act beyond chat — each isolated, gated, and off by default where it matters. All three (like image generation) are custom-agent abilities: the built-in Orchestrator has none of them itself. It reaches them by delegating to an agent that has them (Settings → Agents → Delegation → Allowed subagents), or to the matching built-in helper: **Browser** for Browser Use (on its own browser profile, listed as "Browser (built-in)"), **Code** for the sandbox (or the chat's working folder when it has one), and **Computer** for Computer Use (Settings → Orchestrator → Built-in Helpers). The Computer helper is off by default, uses the same Accessibility permission, Computer Use model, and Autonomy as an agent's Computer Use, and runs only from a chat open on this Mac, never from an automation, a channel, or the API.
 
 ## Computer Use (experimental)
 

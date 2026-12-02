@@ -1378,6 +1378,14 @@ extension AgentManager {
         return Self.resolvedAutonomousExec(for: agent, availability: availability)
     }
 
+    /// Whether the agent's chats start in Code Mode (`Agent.codeModeOn`).
+    /// The Code helper always does.
+    @MainActor
+    public func effectiveCodeMode(for agentId: UUID) -> Bool {
+        if agentId == BuiltInWorker.code.agentId { return true }
+        return agent(for: agentId)?.codeModeOn ?? false
+    }
+
     /// The code worker has no `Agent.json` and no Sandbox settings to edit:
     /// it may write, run, and install, never create plugins or call the host
     /// back, and its network is whatever the container's other members allow.

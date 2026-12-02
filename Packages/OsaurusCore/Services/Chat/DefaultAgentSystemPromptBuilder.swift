@@ -121,7 +121,7 @@ public enum DefaultAgentSystemPromptBuilder {
             )
             lines.append(
                 "- Other tool work (web research, files, a website, code, or a task for one of the "
-                    + "user's agents) → `run_workflow` with that worker or agent's name and "
+                    + "user's agents) → `run_workflow` with that agent or helper's name and "
                     + "`{\"task\": the user's message}`."
             )
         }
@@ -136,7 +136,7 @@ public enum DefaultAgentSystemPromptBuilder {
         )
         lines.append(
             exposure.folderBound
-                ? "- A working folder is attached. Work on its files goes to a worker; its result "
+                ? "- A working folder is attached. Work on its files goes to an agent or helper; its result "
                     + "names the files it wrote."
                 : "- No working folder is attached. Work on the user's project or folder files needs "
                     + "one: tell the user to pick a folder with the Folder chip above the chat input."

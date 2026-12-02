@@ -64,18 +64,25 @@ struct OrchestratorPromptSurfaceTests {
 
     @Test(arguments: ["qwen3-8b", "anthropic/claude-x"])
     func teamSection_matchesTheCatalogWhenRunWorkflowIsExposed(model: String) async {
-        let ctx = await compose(.none, model: model)
-        let tools = Set(ctx.tools.map(\.function.name))
-        #expect(tools.contains(RunWorkflowTool.toolName), "built-in workers keep run_workflow exposed")
-        let section = ctx.manifest.sections.first { $0.id == "orchestratorTeam" }
-        #expect(section?.content == SystemPromptTemplates.orchestratorTeam(RoutableWorkflowCatalog.team()))
-        for worker in BuiltInWorker.allCases where RoutableWorkflowCatalog.names().contains(worker.displayName) {
-            #expect(section?.content.contains("**\(worker.displayName)**") == true)
+        // The team reads `AgentManager.shared` and the delegation store,
+        // which other suites change; hold their locks (Storage → Sandbox →
+        // SubagentStore) so both reads see one team.
+        await SandboxTestLock.runWithStoragePaths {
+            await SubagentStoreTestLock.shared.acquire()
+            defer { SubagentStoreTestLock.shared.release() }
+            let ctx = await compose(.none, model: model)
+            let tools = Set(ctx.tools.map(\.function.name))
+            #expect(tools.contains(RunWorkflowTool.toolName), "built-in workers keep run_workflow exposed")
+            let section = ctx.manifest.sections.first { $0.id == "orchestratorTeam" }
+            #expect(section?.content == SystemPromptTemplates.orchestratorTeam(RoutableWorkflowCatalog.team()))
+            for worker in BuiltInWorker.allCases where RoutableWorkflowCatalog.names().contains(worker.displayName) {
+                #expect(section?.content.contains("**\(worker.displayName)**") == true)
+            }
+            let advertised = DefaultAgentSystemPromptBuilder.advertisedToolNames(
+                in: section?.content ?? "",
+                known: Set(ToolRegistry.shared.registeredToolNames()).union(ToolRegistry.orchestratorRoutingToolNames))
+            #expect(advertised.isSubset(of: tools), "Team section names \(advertised.subtracting(tools))")
         }
-        let advertised = DefaultAgentSystemPromptBuilder.advertisedToolNames(
-            in: section?.content ?? "",
-            known: Set(ToolRegistry.shared.registeredToolNames()).union(ToolRegistry.orchestratorRoutingToolNames))
-        #expect(advertised.isSubset(of: tools), "Team section names \(advertised.subtracting(tools))")
     }
 
     @Test
@@ -123,14 +130,29 @@ struct OrchestratorPromptSurfaceTests {
     }
 
     @Test
-    func teamTemplate_capsTheListAndPointsAtStatus() throws {
+    func teamTemplate_listsEveryAgentAndCapsWorkflows() throws {
         let limit = SystemPromptTemplates.orchestratorTeamLimit
-        let agents = (0 ..< limit + 3).map { Self.doc("Agent \($0)", String(repeating: "x", count: 400)) }
-        let rendered = try #require(SystemPromptTemplates.orchestratorTeam(OrchestratorTeam(agents: agents)))
-        #expect(rendered.contains("**Agent \(limit - 1)**"))
-        #expect(!rendered.contains("**Agent \(limit)**"))
-        #expect(rendered.contains("…and 3 more; `status` lists them all."))
+        let agents = (0 ..< 3).map { Self.doc("Agent \($0)", String(repeating: "x", count: 400)) }
+        let workers = [Self.doc("Research", "Searches the web.")]
+        let workflows = (0 ..< limit).map { Self.doc("Flow \($0)", kind: .installed) }
+        let rendered = try #require(
+            SystemPromptTemplates.orchestratorTeam(
+                OrchestratorTeam(agents: agents, workers: workers, workflows: workflows)))
+        #expect(rendered.contains("Agents and helpers (`input`: `{\"task\": \"the user's message\"}`):"))
+        for name in ["Agent 0", "Agent 2", "Research"] { #expect(rendered.contains("**\(name)**")) }
+        let shown = limit - agents.count - workers.count
+        #expect(rendered.contains("**Flow \(shown - 1)**"))
+        #expect(!rendered.contains("**Flow \(shown)**"))
+        #expect(rendered.contains("…and \(limit - shown) more workflows; `status` lists them all."))
         #expect(!rendered.contains(String(repeating: "x", count: SystemPromptTemplates.orchestratorTeamSummaryLimit)))
+
+        // A roster past the limit is still listed in full; only workflows give way.
+        let many = (0 ..< limit + 2).map { Self.doc("Agent \($0)") }
+        let full = try #require(
+            SystemPromptTemplates.orchestratorTeam(OrchestratorTeam(agents: many, workflows: [Self.doc("Flow", kind: .installed)])))
+        #expect(full.contains("**Agent \(limit + 1)**"))
+        #expect(!full.contains("**Flow**"))
+        #expect(full.contains("…and 1 more workflows; `status` lists them all."))
     }
 
     @Test
