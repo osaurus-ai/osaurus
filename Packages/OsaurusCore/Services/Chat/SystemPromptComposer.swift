@@ -4106,7 +4106,8 @@ public struct SystemPromptComposer: Sendable {
     ) -> DefaultAgentSystemPromptBuilder.Exposure {
         DefaultAgentSystemPromptBuilder.Exposure(
             folderBound: orchestratorFolderBound(executionMode),
-            runWorkflowAvailable: snapshot.hasOrchestratorWorkflows
+            runWorkflowAvailable: snapshot.hasOrchestratorWorkflows,
+            ownFolderAgents: snapshot.orchestratorTeam.ownFolderAgents
         )
     }
 
@@ -4131,7 +4132,8 @@ public struct SystemPromptComposer: Sendable {
         let names = Set(toolset.tools.map(\.function.name))
         let actual = DefaultAgentSystemPromptBuilder.Exposure.from(
             toolNames: names,
-            folderBound: orchestratorFolderBound(executionMode)
+            folderBound: orchestratorFolderBound(executionMode),
+            ownFolderAgents: snapshot.orchestratorTeam.ownFolderAgents
         )
         let basePrompt = orchestratorBasePrompt(
             snapshot: snapshot,

@@ -112,17 +112,17 @@ struct AgentWrapperCatalogTests {
         #expect(!unpooled.contains { $0.agentID == id })
     }
 
-    @Test func anAgentWithItsOwnFolderSaysSoInTheRoster() {
+    @Test func theTeamKnowsWhichAgentsHaveTheirOwnFolder() {
         var builder = Self.agent("Builder")
         builder.workingFolderPath = "/Users/me/project"
         let plain = Self.agent("Writer")
         let wrappers = AgentWrapperCatalog.wrappers(
             agents: [builder, plain], config: Self.config(pool: [builder.id, plain.id]))
-        let line = SystemPromptTemplates.orchestratorTeam(OrchestratorTeam(docs: wrappers.map(\.doc))) ?? ""
-        #expect(wrappers.first { $0.name == "Builder" }?.summary == "Builder does things. Works in its own folder.")
-        #expect(wrappers.first { $0.name == "Writer" }?.summary == "Writer does things.")
-        #expect(line.contains("**Builder** — Builder does things. Works in its own folder."))
-        #expect(!line.contains("/Users/me/project"), "the roster names the fact, not the path")
+        let team = OrchestratorTeam(docs: wrappers.map(\.doc))
+        #expect(team.ownFolderAgents == ["Builder"])
+        #expect(wrappers.first { $0.name == "Builder" }?.summary == "Builder does things.")
+        let line = SystemPromptTemplates.orchestratorTeam(team) ?? ""
+        #expect(!line.contains("/Users/me/project"))
     }
 
     @Test func aCustomAgentKeepsAWorkersName() {

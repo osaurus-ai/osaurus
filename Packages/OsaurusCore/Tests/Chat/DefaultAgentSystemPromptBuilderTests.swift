@@ -133,15 +133,29 @@ struct DefaultAgentSystemPromptBuilderTests {
             #expect(!bare.contains("`run_workflow`"))
             #expect(bare.contains("`architect_handoff`, which builds it and runs it now"))
             #expect(bare.contains("Folder chip"))
-            #expect(!bare.contains("A teammate that works in its own folder"))
-
-            // With no folder, a Downloads request still goes to the teammate
-            // that owns Downloads instead of stopping at the Folder chip.
             let noFolder = DefaultAgentSystemPromptBuilder._renderForTests(
                 compact: compact,
                 exposure: .init(folderBound: false, runWorkflowAvailable: true))
             #expect(noFolder.contains("Work on the user's project or folder files needs one"))
-            #expect(noFolder.contains("A teammate that works in its own folder or app"))
+            #expect(!noFolder.contains("has its own"))
+
+            // An agent with its own folder still takes its project's work
+            // instead of the request stopping at the Folder chip.
+            let builder = DefaultAgentSystemPromptBuilder._renderForTests(
+                compact: compact,
+                exposure: .init(folderBound: false, runWorkflowAvailable: true, ownFolderAgents: ["Builder"]))
+            #expect(builder.contains("No working folder is attached, but Builder has its own"))
+            #expect(builder.contains("Folder chip"))
+            let unroutable = DefaultAgentSystemPromptBuilder._renderForTests(
+                compact: compact,
+                exposure: .init(folderBound: false, runWorkflowAvailable: false, ownFolderAgents: ["Builder"]))
+            #expect(!unroutable.contains("Builder"), "no run_workflow, so nothing can reach Builder")
+            #expect(
+                DefaultAgentSystemPromptBuilder.noFolderLine(ownFolderAgents: ["A", "B"])
+                    .contains("but A and B have their own"))
+            #expect(
+                DefaultAgentSystemPromptBuilder.noFolderLine(ownFolderAgents: ["A", "B", "C"])
+                    .contains("but A, B, and C have their own"))
 
             let full = DefaultAgentSystemPromptBuilder._renderForTests(compact: compact, exposure: .full)
             #expect(full.contains("`run_workflow`"))

@@ -25,6 +25,8 @@ struct AgentWrapper: Sendable, Equatable {
     let agentID: UUID
     let name: String
     let summary: String
+    /// The agent has its own working folder.
+    var ownsFolder = false
 
     var worker: BuiltInWorker? { BuiltInWorker.worker(for: agentID) }
 
@@ -35,7 +37,7 @@ struct AgentWrapper: Sendable, Equatable {
         RoutableWorkflowDoc(
             id: id.uuidString, name: name, summary: summary,
             inputs: [.init(name: AgentWrapperCatalog.taskInput, type: "string", required: true)],
-            kind: .wrapper)
+            kind: .wrapper, ownsFolder: ownsFolder)
     }
 
     /// The wrapper as an in-memory install, the shape `WorkflowRunService`
@@ -165,7 +167,8 @@ enum AgentWrapperCatalog {
             if let teammate = agent.teammate { team.insert(teammate) }
             if let worker = agent.supersededWorker, superseded[worker] == nil { superseded[worker] = name }
             return AgentWrapper(
-                id: id(forAgent: agent.id), agentID: agent.id, name: name, summary: summary(of: agent))
+                id: id(forAgent: agent.id), agentID: agent.id, name: name, summary: agent.description,
+                ownsFolder: agent.workingFolderPath?.isEmpty == false)
         }
         let taken = Dictionary(out.map { ($0.name.lowercased(), $0.name) }, uniquingKeysWith: { first, _ in first })
         var shadowed: [Shadowed] = []
@@ -191,17 +194,6 @@ enum AgentWrapperCatalog {
                     summary: worker.summary(beside: team)))
         }
         return Listing(wrappers: out, shadowed: shadowed, helperStatus: status)
-    }
-
-    /// A custom agent's roster line: its description, plus its own folder
-    /// when it has one. The Orchestrator's no-folder rule hands such an agent
-    /// its requests anyway, and reads this line to know which agents qualify.
-    /// Kept short so it survives the team section's summary cut.
-    static func summary(of agent: Agent) -> String {
-        guard agent.workingFolderPath?.isEmpty == false else { return agent.description }
-        let description = agent.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        let note = "Works in its own folder."
-        return description.isEmpty ? note : "\(description) \(note)"
     }
 
     /// The live wrappers.
