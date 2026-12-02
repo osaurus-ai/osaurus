@@ -155528,7 +155528,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "今すぐ推論を実行"
+            "value" : "現在の推論"
           }
         },
         "ko" : {
