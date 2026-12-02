@@ -42,6 +42,8 @@ struct AgentAbilityContextPreviewBar: View {
     @Environment(\.theme) private var theme
     @State private var showsDetails = false
 
+    private static let popoverWidth: CGFloat = 360
+
     var body: some View {
         Button {
             showsDetails.toggle()
@@ -74,7 +76,7 @@ struct AgentAbilityContextPreviewBar: View {
         .buttonStyle(.plain)
         .padding(.horizontal, theme.space.s8)
         .padding(.vertical, theme.space.s6)
-        .settingsChrome(.control)
+        .settingsChrome(controlChrome)
         .localizedHelp("Show how much model context this agent uses")
         .popover(isPresented: $showsDetails, arrowEdge: .bottom) {
             contextPopover
@@ -82,46 +84,40 @@ struct AgentAbilityContextPreviewBar: View {
     }
 
     private var contextPopover: some View {
-        VStack(alignment: .leading, spacing: theme.space.s10) {
-            HStack(alignment: .top, spacing: theme.space.s12) {
-                Image(systemName: "brain.head.profile")
-                    .glyphSize(.label, weight: .semibold)
-                    .foregroundColor(statusColor)
-                    .frame(width: 30, height: 30)
-                    .settingsChrome(.tinted(statusColor))
-
-                VStack(alignment: .leading, spacing: theme.space.s2) {
-                    HStack(spacing: theme.space.s6) {
-                        Text("Context impact", bundle: .module)
-                            .font(SettingsFont.compactLabel)
-                            .foregroundColor(theme.text.primary)
-                            .fixedSize()
-                        StatusChip(abilityCountText, tone: .neutral)
-                    }
-                    Text(summaryText)
-                        .font(SettingsFont.footnote)
-                        .foregroundColor(theme.text.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: theme.space.s2) {
-                    Text(fullEstimateText)
-                        .font(SettingsFont.monoSmall)
-                        .foregroundColor(theme.text.primary)
-                    Text(impactLabel)
-                        .font(SettingsFont.chip)
-                        .foregroundColor(statusColor)
-                }
-            }
-
+        VStack(alignment: .leading, spacing: theme.space.s16) {
+            popoverHeader
             if let preview {
-                AgentAbilityContextDetailsView(preview: preview)
+                AgentAbilityContextDetailsView(
+                    preview: preview,
+                    estimateText: compactEstimateText,
+                    summaryText: summaryText
+                )
+            } else {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    SettingsSkeletonBar(width: 140, height: 20)
+                    SettingsSkeletonBar(height: 6)
+                }
+                .settingsShimmer()
             }
         }
-        .padding(theme.space.s12)
-        .frame(width: 390)
+        .padding(theme.settingsCardPadding)
+        .frame(width: Self.popoverWidth)
+    }
+
+    private var popoverHeader: some View {
+        HStack(spacing: theme.space.s10) {
+            SettingsIconTile(icon: "brain.head.profile", tint: statusColor)
+            VStack(alignment: .leading, spacing: theme.settingsTitleToDescription) {
+                Text("Context impact", bundle: .module)
+                    .font(SettingsFont.sectionTitle)
+                    .foregroundColor(theme.text.primary)
+                Text(verbatim: countsText)
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.tertiary)
+            }
+            Spacer(minLength: theme.space.s8)
+            StatusChip(impactLabel, tint: statusColor)
+        }
     }
 
     private var compactEstimateText: String {
@@ -134,15 +130,15 @@ struct AgentAbilityContextPreviewBar: View {
         return "~\(low)"
     }
 
-    private var fullEstimateText: String {
-        guard preview != nil else { return L("Estimating…") }
-        return "\(compactEstimateText) tokens"
-    }
-
-    private var abilityCountText: String {
-        totalCount == 1
+    /// "7 of 16 abilities on · 2 workflows".
+    private var countsText: String {
+        let abilities =
+            totalCount == 1
             ? L("\(enabledCount) of 1 ability on")
             : L("\(enabledCount) of \(totalCount) abilities on")
+        guard let workflows = preview?.workflowCount, workflows > 0 else { return abilities }
+        let workflowText = workflows == 1 ? L("1 workflow") : L("\(workflows) workflows")
+        return "\(abilities) · \(workflowText)"
     }
 
     private var summaryText: String {
@@ -163,6 +159,16 @@ struct AgentAbilityContextPreviewBar: View {
         case .normal: return theme.action.primary.default.background
         case .warning: return theme.status.warning.foreground
         case .critical: return theme.status.error.foreground
+        }
+    }
+
+    /// The compact control takes the status surface once the estimate is a
+    /// concern, so the warning reads without opening the popover.
+    private var controlChrome: SettingsChrome {
+        switch preview?.severity {
+        case .warning: return .status(.warning)
+        case .critical: return .status(.error)
+        case .normal, nil: return .control
         }
     }
 
@@ -192,24 +198,6 @@ struct AgentAbilityContextPreviewBar: View {
         }
     }
 
-    private var controlFill: Color {
-        guard let preview else { return theme.surface.raised }
-        switch preview.severity {
-        case .normal: return theme.surface.raised
-        case .warning: return theme.status.warning.background
-        case .critical: return theme.status.error.background
-        }
-    }
-
-    private var controlBorder: Color {
-        guard let preview else { return theme.border.default }
-        switch preview.severity {
-        case .normal: return theme.border.default
-        case .warning: return theme.status.warning.border
-        case .critical: return theme.status.error.border
-        }
-    }
-
     private func deltaChip(_ delta: Int) -> some View {
         let magnitude = AgentAbilityContextPreview.format(tokens: abs(delta))
         let text = delta > 0 ? "+\(magnitude)" : "−\(magnitude)"
@@ -223,101 +211,133 @@ struct AgentAbilityContextPreviewBar: View {
     }
 }
 
-/// Plain-language explanation and grouped costs. Raw manifest labels such as
-/// "Platform" and "Enabled Capabilities" are intentionally not user-facing.
+/// The estimate, what it is made of (a composition bar over a color-keyed
+/// legend), then plain-language notes on what context is and how the tool
+/// mode affects it.
 private struct AgentAbilityContextDetailsView: View {
     let preview: AgentAbilityContextPreview
+    let estimateText: String
+    let summaryText: String
 
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s10) {
-            Divider().foregroundColor(theme.border.default)
+        VStack(alignment: .leading, spacing: theme.space.s16) {
+            hero
+            legend
+            ThemeHairlineDivider(color: theme.rowRule)
+            notes
+        }
+    }
 
-            Text(
-                "Context is the model's working space. Agent instructions and tool descriptions use some of it before your first message; memory can add more on each turn. A larger setup can slow the first reply and leave less room for a very long conversation.",
-                bundle: .module
-            )
-            .font(SettingsFont.footnote)
-            .foregroundColor(theme.text.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+    // MARK: Hero
 
-            VStack(alignment: .leading, spacing: theme.space.s6) {
-                ForEach(displayRows) { row in
-                    HStack(spacing: theme.space.s8) {
-                        Text(row.label, bundle: .module)
-                            .font(SettingsFont.footnote)
-                            .foregroundColor(theme.text.secondary)
-                        Spacer()
-                        Text("~\(AgentAbilityContextPreview.format(tokens: row.tokens)) tokens")
-                            .font(SettingsFont.monoSmall)
-                            .foregroundColor(theme.text.tertiary)
-                    }
-                }
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.space.s4) {
+                Text(verbatim: estimateText)
+                    .font(SettingsFont.detailTitle.monospacedDigit())
+                    .foregroundColor(theme.text.primary)
+                    .contentTransition(.numericText())
+                Text("tokens", bundle: .module)
+                    .font(SettingsFont.body)
+                    .foregroundColor(theme.text.secondary)
             }
-
-            Text(toolModeExplanation, bundle: .module)
-                .font(SettingsFont.footnote)
+            SettingsCompositionBar(segments: segments)
+            Text(verbatim: summaryText)
+                .font(SettingsFont.rowDescription)
                 .foregroundColor(theme.text.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
-            if let notice = autoDisableNotice {
-                HStack(alignment: .top, spacing: theme.space.s6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .glyphSize(.tiny)
-                        .foregroundColor(theme.status.warning.foreground)
-                    Text(notice)
-                        .font(SettingsFont.footnote)
+    private var segments: [SettingsCompositionBar.Segment] {
+        preview.categories.map {
+            .init(id: $0.id, value: $0.tokens, tint: tint(for: $0.kind), projected: $0.isPerMessage)
+        }
+    }
+
+    // MARK: Legend
+
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            ForEach(preview.categories) { category in
+                HStack(spacing: theme.space.s8) {
+                    SettingsLegendSwatch(tint: tint(for: category.kind), projected: category.isPerMessage)
+                    Text(label(for: category.kind), bundle: .module)
+                        .font(SettingsFont.caption)
                         .foregroundColor(theme.text.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if category.kind == .workflows, preview.workflowCount > 0 {
+                        CountBadge(preview.workflowCount)
+                    }
+                    Spacer(minLength: theme.space.s8)
+                    Text(verbatim: "~\(AgentAbilityContextPreview.format(tokens: category.tokens))")
+                        .font(SettingsFont.monoSmall.monospacedDigit())
+                        .foregroundColor(theme.text.primary)
+                        .contentTransition(.numericText())
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func label(for kind: AgentAbilityContextPreview.Category.Kind) -> LocalizedStringKey {
+        switch kind {
+        case .instructions: return "Agent instructions"
+        case .abilities: return "Enabled abilities"
+        case .tools: return "Tool descriptions"
+        case .workflows: return "Workflows"
+        case .memory: return "Memory added per message (up to)"
+        }
+    }
+
+    /// The same inks the chat's context budget uses where the categories
+    /// overlap (instructions, tools, memory), so the two read alike.
+    private func tint(for kind: AgentAbilityContextPreview.Category.Kind) -> Color {
+        switch kind {
+        case .instructions: return theme.dataInk(.indigo)
+        case .abilities: return theme.dataInk(.teal)
+        case .tools: return theme.dataInk(.orange)
+        case .workflows: return theme.dataInk(.green)
+        case .memory: return theme.dataInk(.blue)
+        }
+    }
+
+    // MARK: Notes
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: theme.space.s10) {
+            if let notice = autoDisableNotice {
+                note(icon: "exclamationmark.triangle.fill", tint: theme.status.warning.foreground) {
+                    Text(verbatim: notice)
                 }
             }
-        }
-    }
-
-    private struct DisplayRow: Identifiable {
-        let id: String
-        let label: LocalizedStringKey
-        let tokens: Int
-    }
-
-    private var displayRows: [DisplayRow] {
-        let entries = preview.breakdown.context
-        let instructions = entries
-            .filter { $0.id == "platform" || $0.id == "persona" }
-            .reduce(0) { $0 + $1.tokens }
-        let tools = entries
-            .filter { $0.id == "tools" }
-            .reduce(0) { $0 + $1.tokens }
-        let abilities = entries
-            .filter {
-                $0.id != "platform"
-                    && $0.id != "persona"
-                    && $0.id != "tools"
-                    && $0.id != "memory"
-            }
-            .reduce(0) { $0 + $1.tokens }
-
-        var rows: [DisplayRow] = []
-        if instructions > 0 {
-            rows.append(DisplayRow(id: "instructions", label: "Agent instructions", tokens: instructions))
-        }
-        if abilities > 0 {
-            rows.append(DisplayRow(id: "abilities", label: "Enabled abilities", tokens: abilities))
-        }
-        if tools > 0 {
-            rows.append(DisplayRow(id: "tools", label: "Tool descriptions", tokens: tools))
-        }
-        if preview.memoryUpperTokens > 0 {
-            rows.append(
-                DisplayRow(
-                    id: "memory",
-                    label: "Memory added per message (up to)",
-                    tokens: preview.memoryUpperTokens
+            note(icon: "info.circle", tint: theme.text.tertiary) {
+                Text(
+                    "Context is the model's working space. Agent instructions and tool descriptions use some of it before your first message; memory can add more on each turn. A larger setup can slow the first reply and leave less room for a very long conversation.",
+                    bundle: .module
                 )
-            )
+            }
+            note(icon: preview.toolMode == .auto ? "wand.and.stars" : "square.stack.3d.up", tint: theme.text.tertiary) {
+                Text(toolModeExplanation, bundle: .module)
+            }
         }
-        return rows
+    }
+
+    private func note<Content: View>(
+        icon: String,
+        tint: Color,
+        @ViewBuilder text: () -> Content
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+            Image(systemName: icon)
+                .glyphSize(.tiny, weight: .semibold)
+                .foregroundColor(tint)
+            text()
+                .font(SettingsFont.footnote)
+                .foregroundColor(theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var toolModeExplanation: LocalizedStringKey {
