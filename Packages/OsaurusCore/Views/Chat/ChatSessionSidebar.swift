@@ -93,6 +93,8 @@ struct ChatSessionSidebar: View {
     var activeHostedAgent: (device: String, agentId: UUID)? = nil
     /// Chat with one of the user's agents on another of their Macs.
     var onSelectHostedAgent: ((String, UUID) -> Void)? = nil
+    /// Bumped by Edit ▸ Find ▸ Search Chats: focuses the search field.
+    var searchFocusRequest: Int = 0
     /// Export formats offered by chat rows; the type lives here because the
     /// sidebar has always been its home (`ChatSessionExportCoordinator`,
     /// `ExportChooserSheet` and `AllChatsList` share it).
@@ -1015,7 +1017,8 @@ struct ChatSessionSidebar: View {
             text: $navigatorSearchText,
             placeholder: "Search agents and chats",
             fillsAvailableWidth: true,
-            onFocusChange: { isNavigatorSearchFocused = $0 }
+            onFocusChange: { isNavigatorSearchFocused = $0 },
+            focusRequest: searchFocusRequest
         )
         .task(id: navigatorSearchText) {
             let text = navigatorSearchText

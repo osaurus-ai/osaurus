@@ -160,6 +160,10 @@ enum AgentNodeExecutor {
                 -> Delegated = { worker, task, context in
                     try await BuiltInWorkerRunner.run(worker, task: task, context: context)
                 }
+        /// Whether the user has the helper switched on.
+        var workerEnabled: @Sendable (_ worker: BuiltInWorker) -> Bool = {
+            SubagentConfigurationStore.snapshot().isWorkerEnabled($0)
+        }
 
         static let live = Runtime(
             directory: {
@@ -234,6 +238,11 @@ enum AgentNodeExecutor {
         // A built-in worker is never on an Allowed subagents list and has no
         // spawn permission to ask for; it runs only as its own wrapper.
         if let worker = context.wrapperAgentID.flatMap(BuiltInWorker.worker(for:)) {
+            guard runtime.workerEnabled(worker) else {
+                throw refusal(
+                    worker.displayName, kind: "unavailable",
+                    "The \(worker.displayName) helper is off. The user turns it on in Settings → Orchestrator → Built-in Helpers.")
+            }
             context.onProgress?(WorkflowNodeProgress(fraction: nil, detail: L("Asking \(worker.displayName)")))
             let delegated = try await runtime.runWorker(worker, task, context)
             return WorkflowNodeOutcome(

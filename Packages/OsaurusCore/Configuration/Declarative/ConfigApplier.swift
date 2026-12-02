@@ -1189,6 +1189,7 @@ enum ConfigApplier {
         if let v = caps.taskChecklistEnabled { agent.settings.taskChecklistEnabled = v }
         if let v = caps.clarifyEnabled { agent.settings.clarifyEnabled = v }
         if let v = caps.artifactsEnabled { agent.settings.artifactsEnabled = v }
+        if let v = caps.codeModeEnabled { agent.settings.codeModeEnabled = v }
     }
 
     /// Relay enablement lives outside the Agent record. Route through the
@@ -1327,6 +1328,11 @@ enum ConfigApplier {
             }
             if let v = desired.ramSafetyPreflight { config.ramSafetyPreflightEnabled = v }
             if let v = desired.coexistenceEnabled { config.subagentCoexistenceEnabled = v }
+            for (key, enabled) in desired.helpers ?? [:] {
+                if let worker = BuiltInWorker(rawValue: key.lowercased()) { config.setWorkerEnabled(enabled, worker) }
+            }
+            if let v = desired.confirmBeforeDelegating { config.reviewDelegations = v }
+            if let v = desired.saveDecisions { config.saveDelegationDecisions = v }
         }
         return ConfigApplyResult(
             section: "delegation", target: "delegation", status: .done,

@@ -145,7 +145,8 @@ struct SystemPromptComposerToolResolutionTests {
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
         artifactsEnabled: Bool = true,
-        workingFolderReadOnly: Bool = false
+        workingFolderReadOnly: Bool = false,
+        codeModeEnabled: Bool = false
     ) -> AgentConfigSnapshot {
         AgentConfigSnapshot(
             agentId: agentId,
@@ -170,7 +171,8 @@ struct SystemPromptComposerToolResolutionTests {
             taskChecklistEnabled: taskChecklistEnabled,
             clarifyEnabled: clarifyEnabled,
             artifactsEnabled: artifactsEnabled,
-            workingFolderReadOnly: workingFolderReadOnly
+            workingFolderReadOnly: workingFolderReadOnly,
+            codeModeEnabled: codeModeEnabled
         )
     }
 
@@ -2789,6 +2791,299 @@ struct SystemPromptComposerToolResolutionTests {
         }
     }
 
+    @Test("deferred code-workspace tools are found by search and list, and reported loadable")
+    func deferredWorkspaceToolsAreDiscoverable() async throws {
+        await SandboxTestLock.runWithStoragePaths {
+            FolderToolManager.shared.ensureFolderToolsRegistered()
+            var agent = Agent(name: "DeferredDiscovery-\(UUID().uuidString.prefix(6))")
+            agent.settings.webSearchEnabled = true
+            agent.settings.artifactsEnabled = true
+            agent.settings.workingFolderReadOnly = false
+            AgentManager.shared.add(agent)
+            defer { Task { _ = await AgentManager.shared.delete(id: agent.id) } }
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("osaurus-deferred-discovery-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+
+            let folder = FolderContext(
+                rootPath: root, projectType: .python, tree: "./\ncalc.py", manifest: nil,
+                gitStatus: nil, isGitRepo: false, hasSourceCodeFiles: true)
+            let lean = await MainActor.run {
+                SystemPromptComposer.resolveTools(agentId: agent.id, executionMode: .hostFolder(folder))
+            }
+            let leanNames = Set(lean.map(\.function.name))
+            #expect(!leanNames.contains("share_artifact"))
+            let scope = ToolExecutionScope(exposed: lean)
+
+            let agentId = agent.id
+            @Sendable func run(_ json: String) async -> String {
+                let envelope =
+                    (try? await ChatExecutionContext.$currentAgentId.withValue(agentId) {
+                        try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                            try await ChatExecutionContext.$toolExecutionScope.withValue(scope) {
+                                try await CapabilitiesTool(agentId: agentId).execute(argumentsJSON: json)
+                            }
+                        }
+                    }) ?? ""
+                guard let data = envelope.data(using: .utf8),
+                    let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                    let result = object["result"] as? [String: Any],
+                    let text = result["text"] as? String
+                else { return envelope }
+                return text
+            }
+
+            // T6: the exact name used to return "No additional enabled capabilities".
+            let byName = await run(#"{"query":"share_artifact"}"#)
+            #expect(byName.contains("tool/share_artifact"), "got: \(byName)")
+            #expect(byName.contains("loadable_via_capabilities"), "got: \(byName)")
+            #expect(!byName.contains("No additional enabled capabilities"), "got: \(byName)")
+            // Runtime-managed tools are never indexed; aliases still find them.
+            let undo = await run(#"{"query":"undo my last change"}"#)
+            #expect(undo.contains("tool/file_undo"), "got: \(undo)")
+            let web = await run(#"{"query":"web search"}"#)
+            #expect(web.contains("tool/web_search"), "got: \(web)")
+            let copy = await run(#"{"query":"duplicate a file"}"#)
+            #expect(copy.contains("tool/file_copy"), "got: \(copy)")
+
+            let buffer = CapabilityLoadBuffer()
+            let loaded = await CapabilityLoadBuffer.$overrideForTests.withValue(buffer) {
+                await run(#"{"ids":["tool/file_copy"]}"#)
+            }
+            #expect(loaded.contains("'file_copy' loaded"), "got: \(loaded)")
+            #expect(!loaded.contains("capabilities or capabilities"), "got: \(loaded)")
+
+            let listed = await run(#"{"list":"enabled"}"#)
+            #expect(listed.contains("<Deferred in this workspace>"), "got: \(listed)")
+            for name in ["web_search", "share_artifact", "file_undo", "file_operation_history", "file_copy"] {
+                #expect(listed.contains("tool/\(name)"), "\(name) missing from list: \(listed)")
+            }
+
+            // Live Raptor run: the id `tool/web_search` came back as the
+            // function name `tool_web_search`. It must get the load hint, not
+            // an opaque "not available".
+            for guessed in ["tool_web_search", "tool/web_search"] {
+                let refusal =
+                    (try? await ChatExecutionContext.$currentAgentId.withValue(agentId) {
+                        try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                            try await ChatExecutionContext.$toolExecutionScope.withValue(scope) {
+                                try await ToolRegistry.shared.execute(name: guessed, argumentsJSON: #"{"query":"x"}"#)
+                            }
+                        }
+                    }) ?? ""
+                let object =
+                    refusal.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+                    as? [String: Any]
+                let message = object?["message"] as? String ?? ""
+                #expect(message.contains(#"ids: ["tool/web_search"]"#), "\(guessed) got: \(refusal)")
+                #expect(object?["retryable"] as? Bool == true, "\(guessed) got: \(refusal)")
+            }
+
+            await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
+                await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                    await MainActor.run {
+                        let availability = ToolRegistry.shared.availability(
+                            forTool: "share_artifact", selectedPreflightNames: leanNames)
+                        #expect(availability.reasonCodes == [.loadableViaCapabilitiesLoad])
+                        let undoAvailability = ToolRegistry.shared.availability(
+                            forTool: "file_undo", selectedPreflightNames: leanNames)
+                        #expect(undoAvailability.reasonCodes == [.loadableViaCapabilitiesLoad])
+                        let recovery = ToolRegistry.shared.announcedToolCallRecovery(
+                            exposed: leanNames, agentId: agent.id, loaderPermitted: { _ in true })
+                        #expect(recovery.loadable.isSuperset(of: ["web_search", "share_artifact", "file_undo"]))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("capabilities load of a compact file tool restores its full document schema on the next compose")
+    func codeOnlyFileToolLoadRestoresFullSchema() async throws {
+        await SandboxTestLock.runWithStoragePaths {
+            FolderToolManager.shared.ensureFolderToolsRegistered()
+            let agent = Agent(name: "SchemaReload-\(UUID().uuidString.prefix(6))")
+            AgentManager.shared.add(agent)
+            defer { Task { _ = await AgentManager.shared.delete(id: agent.id) } }
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("osaurus-schema-reload-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let folder = FolderContext(
+                rootPath: root, projectType: .python, tree: "./\ncalc.py", manifest: nil,
+                gitStatus: nil, isGitRepo: false, hasSourceCodeFiles: true)
+
+            let turn1 = await SystemPromptComposer.composeChatContext(
+                agentId: agent.id, executionMode: .hostFolder(folder), model: "gpt-5")
+            #expect(turn1.codeOnlyWorkspace)
+            func hasOperations(_ tools: [Tool]) -> Bool {
+                guard case .object(let schema)? = tools.first(where: { $0.function.name == "file_edit" })?
+                    .function.parameters,
+                    case .object(let props)? = schema["properties"]
+                else { return false }
+                return props["operations"] != nil
+            }
+            #expect(!hasOperations(turn1.tools))
+
+            func load(codeOnly: Bool, buffer: CapabilityLoadBuffer) async -> String {
+                let scope = ToolExecutionScope(exposed: turn1.tools, codeOnlyWorkspace: codeOnly)
+                return (try? await ChatExecutionContext.$currentAgentId.withValue(agent.id) {
+                    try await ChatExecutionContext.$currentFolderRoot.withValue(root) {
+                        try await ChatExecutionContext.$toolExecutionScope.withValue(scope) {
+                            try await CapabilityLoadBuffer.$overrideForTests.withValue(buffer) {
+                                try await CapabilitiesLoadTool().execute(argumentsJSON: #"{"ids":["tool/file_edit"]}"#)
+                            }
+                        }
+                    }
+                }) ?? ""
+            }
+
+            // A full-schema request keeps the plain "already loaded" answer.
+            let fullBuffer = CapabilityLoadBuffer()
+            let plain = await load(codeOnly: false, buffer: fullBuffer)
+            #expect(plain.contains("already loaded"), "got: \(plain)")
+            #expect(await fullBuffer.drain().isEmpty)
+
+            let buffer = CapabilityLoadBuffer()
+            let result = await load(codeOnly: true, buffer: buffer)
+            #expect(result.contains("full document schema"), "got: \(result)")
+            #expect(result.contains("operations"), "the load result carries the full schema: \(result)")
+            let loaded = Set(await buffer.drain().map(\.function.name))
+            #expect(loaded == ["file_edit"])
+
+            let turn2 = await SystemPromptComposer.composeChatContext(
+                agentId: agent.id, executionMode: .hostFolder(folder), model: "gpt-5",
+                additionalToolNames: loaded,
+                frozenAlwaysLoadedNames: turn1.alwaysLoadedNames,
+                frozenToolSpecs: turn1.initialToolSpecs)
+            #expect(hasOperations(turn2.tools))
+        }
+    }
+
+    @Test("a mid-chat code-only classification change re-freezes the session surface in both directions")
+    @MainActor
+    func codeOnlyClassificationChangeRefreezesSessionSurface() async {
+        FolderToolManager.shared.ensureFolderToolsRegistered()
+        let root = URL(fileURLWithPath: "/tmp/osaurus-refreeze-\(UUID().uuidString)")
+        func context(office: Bool) -> FolderContext {
+            FolderContext(
+                rootPath: root, projectType: .python, tree: "./\ncalc.py", manifest: nil,
+                gitStatus: nil, isGitRepo: true, hasOfficeDocuments: office, hasSourceCodeFiles: true)
+        }
+        let lean = context(office: false)
+        let mixed = context(office: true)
+        #expect(lean.isCodeOnlyWorkspace)
+        #expect(!mixed.isCodeOnlyWorkspace)
+        let snapshot = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true)
+
+        let leanFp = SessionToolState.fingerprint(executionMode: .hostFolder(lean), toolMode: .auto)
+        let mixedFp = SessionToolState.fingerprint(executionMode: .hostFolder(mixed), toolMode: .auto)
+        #expect(leanFp != mixedFp, "a code-only flip must fork the fingerprint")
+        #expect(
+            leanFp == SessionToolState.fingerprint(executionMode: .hostFolder(lean), toolMode: .auto),
+            "an unchanged classification keeps the fingerprint (no re-prefill)")
+        #expect(
+            SessionToolState.fingerprint(executionMode: .hostFolder(mixed), toolMode: .auto, forceCodeOnly: true)
+                == leanFp,
+            "a forced code-mode session keeps one identity whatever the folder scan says")
+
+        // Turn 1 froze the lean surface. Composing the mixed folder against
+        // that frozen snapshot loses `share_artifact` (the T4 repro), so the
+        // store must drop the snapshot when the fingerprint flips.
+        let leanTools = SystemPromptComposer.resolveTools(snapshot: snapshot, executionMode: .hostFolder(lean))
+        let frozen = Set(leanTools.map(\.function.name))
+        #expect(!frozen.contains("share_artifact"))
+        let stale = SystemPromptComposer.resolveTools(
+            snapshot: snapshot, executionMode: .hostFolder(mixed), frozenAlwaysLoadedNames: frozen)
+        #expect(!stale.contains { $0.function.name == "share_artifact" })
+
+        let store = SessionToolStateStore()
+        let sid = "refreeze-\(UUID().uuidString)"
+        await store.setInitial(sid, alwaysLoadedNames: frozen, toolSpecs: leanTools, fingerprint: leanFp)
+        #expect(await store.invalidateIfFingerprintChanged(sid, liveFingerprint: leanFp) == false)
+        #expect(await store.invalidateIfFingerprintChanged(sid, liveFingerprint: mixedFp) == true)
+        let afterFlip = await store.get(sid)
+        #expect(afterFlip?.initialAlwaysLoadedNames == nil)
+
+        let refrozen = SystemPromptComposer.resolveTools(
+            snapshot: snapshot, executionMode: .hostFolder(mixed),
+            frozenAlwaysLoadedNames: afterFlip?.initialAlwaysLoadedNames)
+        let refrozenNames = Set(refrozen.map(\.function.name))
+        for name in ["share_artifact", "web_search", "search_and_extract", "file_copy", "file_undo"] {
+            #expect(refrozenNames.contains(name), "\(name) must return after the flip")
+        }
+        #expect(
+            SystemPromptTemplates.leanFolderContext(from: mixed, toolNames: refrozenNames)
+                .contains(SystemPromptTemplates.folderShareArtifactLine))
+
+        // And back: full -> lean re-freezes to the lean surface.
+        await store.setInitial(
+            sid, alwaysLoadedNames: refrozenNames, toolSpecs: refrozen, fingerprint: mixedFp)
+        #expect(await store.invalidateIfFingerprintChanged(sid, liveFingerprint: leanFp) == true)
+        let backToLean = SystemPromptComposer.resolveTools(
+            snapshot: snapshot, executionMode: .hostFolder(lean),
+            frozenAlwaysLoadedNames: await store.get(sid)?.initialAlwaysLoadedNames)
+        #expect(Set(backToLean.map(\.function.name)) == frozen)
+    }
+
+    @Test("code-only prompt names the loadable deferred tools once and stays byte-stable after a load")
+    func codeOnlyPromptNamesDeferredLoadableTools() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            FolderToolManager.shared.ensureFolderToolsRegistered()
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("osaurus-deferred-line-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let folder = FolderContext(
+                rootPath: root, projectType: .python, tree: "./\ncalc.py", manifest: nil,
+                gitStatus: nil, isGitRepo: false, hasSourceCodeFiles: true)
+
+            @MainActor func compose(web: Bool, artifacts: Bool, readOnly: Bool) async -> (ComposedContext, UUID) {
+                var agent = Agent(name: "DeferredLine-\(UUID().uuidString.prefix(6))")
+                agent.settings.webSearchEnabled = web
+                agent.settings.artifactsEnabled = artifacts
+                agent.settings.workingFolderReadOnly = readOnly
+                AgentManager.shared.add(agent)
+                let ctx = await SystemPromptComposer.composeChatContext(
+                    agentId: agent.id, executionMode: .hostFolder(folder), model: "gpt-5")
+                return (ctx, agent.id)
+            }
+
+            let (turn1, agentId) = await compose(web: true, artifacts: true, readOnly: false)
+            let everyLine = try #require(
+                SystemPromptTemplates.deferredWorkspaceToolsLine(
+                    ["web_search", "share_artifact", "file_undo", "file_operation_history", "file_copy"]))
+            #expect(turn1.prompt.contains(everyLine))
+            #expect(
+                everyLine.range(of: "tool/web_search")!.lowerBound
+                    < everyLine.range(of: "tool/file_copy")!.lowerBound)
+
+            // Loading web_search mid-session must not rewrite the static line.
+            let turn2 = await SystemPromptComposer.composeChatContext(
+                agentId: agentId, executionMode: .hostFolder(folder), model: "gpt-5",
+                additionalToolNames: ["web_search"],
+                frozenAlwaysLoadedNames: turn1.alwaysLoadedNames,
+                frozenToolSpecs: turn1.initialToolSpecs)
+            #expect(turn2.tools.contains { $0.function.name == "web_search" })
+            #expect(turn2.prompt.contains(everyLine))
+            _ = await AgentManager.shared.delete(id: agentId)
+
+            // Agent toggles that forbid a load also drop the name.
+            let (gated, gatedId) = await compose(web: false, artifacts: false, readOnly: false)
+            let fileOnly = try #require(
+                SystemPromptTemplates.deferredWorkspaceToolsLine(
+                    ["file_undo", "file_operation_history", "file_copy"]))
+            #expect(gated.prompt.contains(fileOnly))
+            #expect(!gated.prompt.contains("tool/web_search"))
+            #expect(!gated.prompt.contains("tool/share_artifact"))
+            _ = await AgentManager.shared.delete(id: gatedId)
+
+            let (none, noneId) = await compose(web: false, artifacts: false, readOnly: true)
+            #expect(!none.prompt.contains("Not loaded yet"))
+            _ = await AgentManager.shared.delete(id: noneId)
+        }
+    }
+
     @Test("forceCodeOnlyWorkspace activates the lean 10-tool coding surface on an empty host folder")
     func forceCodeOnlyWorkspaceOnEmptyHostFolder() {
         withRegisteredFolderTools(projectType: .unknown, hasOfficeDocuments: false) { folder in
@@ -2866,6 +3161,73 @@ struct SystemPromptComposerToolResolutionTests {
             #expect(!leanPrompt.contains(".docx"))
             #expect(!leanPrompt.contains("share_artifact"))
         }
+    }
+
+    @Test("an agent's Code Mode leans the empty folder and defers web search in the sandbox")
+    func agentCodeModeAppliesInFolderAndSandbox() {
+        withRegisteredFolderTools(projectType: .unknown, hasOfficeDocuments: false) { folder in
+            let off = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true)
+            let on = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true, codeModeEnabled: true)
+            let folderOn = Set(
+                SystemPromptComposer.resolveTools(snapshot: on, executionMode: .hostFolder(folder)).map(\.function.name))
+            let forced = Set(
+                SystemPromptComposer.resolveTools(
+                    snapshot: off, executionMode: .hostFolder(folder), forceCodeOnlyWorkspace: true
+                ).map(\.function.name))
+            #expect(folderOn == forced, "Code Mode is the same lean surface as a forced code session")
+
+            let sandboxOff = Set(
+                SystemPromptComposer.resolveTools(snapshot: off, executionMode: .sandbox).map(\.function.name))
+            let sandboxOn = Set(
+                SystemPromptComposer.resolveTools(snapshot: on, executionMode: .sandbox).map(\.function.name))
+            #expect(sandboxOff.contains("web_search"))
+            #expect(!sandboxOn.contains("web_search"))
+            #expect(sandboxOn.subtracting(sandboxOff).isEmpty)
+            let loaded = Set(
+                SystemPromptComposer.resolveTools(
+                    snapshot: on, executionMode: .sandbox, additionalToolNames: ["web_search"]
+                ).map(\.function.name))
+            #expect(loaded.contains("web_search"))
+
+            #expect(SystemPromptComposer.isCodeModeSandbox(toolMode: .auto, executionMode: .sandbox, force: true))
+            #expect(!SystemPromptComposer.isCodeModeSandbox(toolMode: .manual, executionMode: .sandbox, force: true))
+            #expect(!SystemPromptComposer.isCodeModeSandbox(toolMode: .auto, executionMode: .none, force: true))
+        }
+    }
+
+    @Test("Code Mode forks the sandbox fingerprint, but not in manual tool mode")
+    func codeModeForksSandboxFingerprint() {
+        let plain = SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .auto)
+        let coded = SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .auto, forceCodeOnly: true)
+        #expect(plain != coded)
+        #expect(
+            SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .manual, forceCodeOnly: true)
+                == SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .manual))
+    }
+
+    @Test("Code Mode defaults on for Builder only, and never for the Orchestrator or the Architect")
+    @MainActor
+    func codeModeResolution() {
+        var builder = Agent(name: "Builder")
+        builder.sourceTemplateID = Teammate.builder.templateID
+        #expect(builder.codeModeOn)
+        builder.settings.codeModeEnabled = false
+        #expect(!builder.codeModeOn)
+
+        var writer = Agent(name: "Writer")
+        #expect(!writer.codeModeOn)
+        writer.settings.codeModeEnabled = true
+        #expect(writer.codeModeOn)
+
+        var orchestrator = Agent(id: Agent.defaultId, name: "Osaurus")
+        orchestrator.settings.codeModeEnabled = true
+        #expect(!orchestrator.codeModeOn)
+        var architect = Agent(id: Agent.architectId, name: "Architect")
+        architect.settings.codeModeEnabled = true
+        #expect(!architect.codeModeOn)
+
+        #expect(AgentManager.shared.effectiveCodeMode(for: BuiltInWorker.code.agentId))
+        #expect(!AgentManager.shared.effectiveCodeMode(for: BuiltInWorker.research.agentId))
     }
 }
 

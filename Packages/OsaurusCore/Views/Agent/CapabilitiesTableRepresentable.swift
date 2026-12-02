@@ -489,6 +489,8 @@ extension CapabilitiesTableRepresentable {
                 content: ToolRowCell(
                     name: name,
                     description: description,
+                    glyph: ToolGlyph.symbol(forToolName: name, description: description),
+                    isFirstInGroup: isFirstInGroup(row.id),
                     enabled: enabled,
                     availability: availability,
                     groupToggleLabel: groupToggleLabel,
@@ -499,6 +501,15 @@ extension CapabilitiesTableRepresentable {
                     onToggle: { [weak self] in self?.ctx?.onToggleTool?(id, enabled) }
                 )
             )
+        }
+
+        /// The first tool under its group header draws a full-width top rule,
+        /// matching the header rule that closes the group below it.
+        private func isFirstInGroup(_ rowId: String) -> Bool {
+            guard let index = rowIds.firstIndex(of: rowId), index > 0,
+                case .groupHeader = rowLookup[rowIds[index - 1]]
+            else { return false }
+            return true
         }
 
         // MARK: - Cell Factory
@@ -705,13 +716,19 @@ struct GroupHeaderCell: View {
     }
 }
 
-/// Shared geometry: tool rows start under their group's name.
+/// Shared geometry: a tool row's icon starts under its group's name, and
+/// the tool's own text starts after that icon.
 enum CapabilityRowMetrics {
     static let disclosureWidth: CGFloat = 12
     static let tileSize: CGFloat = 26
+    static let toolIconSize: CGFloat = 22
 
     static func toolIndent(_ theme: any ThemeProtocol) -> CGFloat {
         theme.space.s16 + disclosureWidth + tileSize + theme.space.s10 * 2
+    }
+
+    static func toolTextLeading(_ theme: any ThemeProtocol) -> CGFloat {
+        toolIndent(theme) + toolIconSize + theme.space.s10
     }
 }
 
@@ -741,12 +758,17 @@ struct CapabilitySwitch: View {
 }
 }
 
-/// Tool row: name, badges and description under the group's name, then
-/// the policy menu, token estimate and switch on the trailing edge, like
-/// every other settings row.
+/// Tool row: an action icon under the group's name, then the tool's name,
+/// badges and description, then the policy menu, token estimate and switch
+/// on the trailing edge, like every other settings row.
 struct ToolRowCell: View {
     let name: String
     let description: String
+    /// SF Symbol for the tool's action (`ToolGlyph`).
+    var glyph: String = ToolGlyph.fallback
+    /// Draws the top rule full width, like the group header rules, instead
+    /// of inset to the text.
+    var isFirstInGroup = false
     let enabled: Bool
     let availability: ToolAvailability
     let groupToggleLabel: String?
@@ -762,21 +784,30 @@ struct ToolRowCell: View {
 
     var body: some View {
         HStack(spacing: theme.space.s12) {
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                HStack(spacing: theme.space.s6) {
-                    Text(name)
-                        .font(SettingsFont.compactLabel)
-                        .foregroundColor(enabled ? theme.text.primary : theme.text.secondary)
-                        .lineLimit(1)
-                    if let groupToggleLabel {
-                        StatusChip(groupToggleLabel)
+            HStack(spacing: theme.space.s10) {
+                LibraryIcon(
+                    symbol: glyph,
+                    tint: enabled ? theme.action.primary.default.background : theme.text.tertiary,
+                    size: CapabilityRowMetrics.toolIconSize
+                )
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    HStack(spacing: theme.space.s6) {
+                        Text(name)
+                            .font(SettingsFont.compactLabel)
+                            .foregroundColor(enabled ? theme.text.primary : theme.text.secondary)
+                            .lineLimit(1)
+                        if let groupToggleLabel {
+                            StatusChip(groupToggleLabel)
+                        }
+                        ToolAvailabilityBadge(availability: availability)
                     }
-                    ToolAvailabilityBadge(availability: availability)
+                    Text(description)
+                        .font(SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.tertiary)
+                        .lineLimit(2)
                 }
-                Text(description)
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(theme.text.tertiary)
-                    .lineLimit(2)
             }
 
             Spacer(minLength: theme.space.s8)
@@ -809,7 +840,10 @@ struct ToolRowCell: View {
         .background(isHovered ? theme.surface.hover : Color.clear)
         .overlay(alignment: .top) {
             SettingsGroupDivider()
-                .padding(.leading, CapabilityRowMetrics.toolIndent(theme) - theme.space.s16)
+                .padding(
+                    .leading,
+                    isFirstInGroup ? 0 : CapabilityRowMetrics.toolTextLeading(theme) - theme.space.s16
+                )
         }
         // The availability detail is tooltip-only, keeping the row to name
         // + description.

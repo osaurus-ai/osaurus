@@ -72,6 +72,7 @@ enum SyncConversationMapper {
         "v", "id", "source", "automationKind", "sourcePluginId", "externalSessionKey", "dispatchTaskId",
         "agentId", "projectId", "selectedModel", "capabilities", "folderPath", "conversationSummary",
         "workspace", "parkedWorkflowRuns", "sessionState", "hostDevice", "modelControls", "updatedAt", "truncated",
+        "delegationWorkspaceMode",
     ]
     /// Turn app data fields this version writes.
     static let turnOwnedKeys: Set<String> = [

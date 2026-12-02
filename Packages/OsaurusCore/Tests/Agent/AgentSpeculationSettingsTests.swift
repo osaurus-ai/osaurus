@@ -171,15 +171,18 @@ struct AgentSpeculationSettingsTests {
     @Test("capability follows bundle/drafter evidence, not an architecture name list")
     func capabilityMatrix() throws {
         func choices(native: Bool = false, blocked: Bool = false, dflash: Bool = false,
-            selected: Bool = false, dspark: Bool = false, uno: Bool = false) -> AgentGenerationReasoningChoices
+            selected: Bool = false, dspark: Bool = false, dfly2: Bool = false, uno: Bool = false,
+            autoDepth: Int? = nil) -> AgentGenerationReasoningChoices
         {
             .init(efforts: nil, supportsThinking: false,
                 speculation: .init(name: "fixture", bundleHasMTP: native, isTargetMTPFamily: native,
-                    isBlocked: blocked, measuredFamilyAutoDepth: nil, bundledDFlash2: dflash,
-                    selectedDFlash2: selected, bundledUno: uno, bundledDSpark: dspark, statusLine: "fixture"))
+                    isBlocked: blocked, measuredFamilyAutoDepth: autoDepth, bundledDFlash2: dflash,
+                    selectedDFlash2: selected, bundledUno: uno, bundledDSpark: dspark, bundledDFly2: dfly2,
+                    statusLine: "fixture"))
         }
-        for available in [choices(native: true), choices(dflash: true), choices(selected: true),
-            choices(dspark: true), choices(uno: true), choices(blocked: true, dspark: true)]
+        for available in [choices(native: true, autoDepth: 1), choices(dflash: true), choices(selected: true),
+            choices(dspark: true), choices(dfly2: true), choices(uno: true), choices(blocked: true, dspark: true),
+            choices(blocked: true, dfly2: true)]
         {
             #expect(available.speculation?.speculationAvailable == true)
             try available.validate(settings: .init(speculativeDecoding: true))

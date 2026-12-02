@@ -341,6 +341,32 @@ struct WorkflowDeclarativeConfigTests {
         }
     }
 
+    @Test
+    func aWorkflowIsOffUntilTurnedOn_andAutoDiscoverCantReachIt() async throws {
+        try await withAgentAndWorkflow { agent, installed in
+            ConfigurationDomainBootstrap.registerBuiltIns()
+            #expect(agent.settings.enabledWorkflowIDs.isEmpty, "installing grants no agent access")
+            #expect(
+                !ToolRegistry.shared.isDynamicRegisteredTool(named: installed.toolName),
+                "capabilities can't load a workflow tool on demand")
+
+            for mode in [ToolSelectionMode.manual, .auto] {
+                AgentManager.shared.updateToolSelectionMode(mode, for: agent.id)
+                let off = AgentConfigSnapshot.capture(agentId: agent.id)
+                #expect(off.toolMode == mode)
+                #expect(off.workflowToolNames.isEmpty)
+                let names = SystemPromptComposer.resolveTools(snapshot: off, executionMode: .none).map(\.function.name)
+                #expect(!names.contains(installed.toolName), "\(mode)")
+            }
+
+            AgentManager.shared.updateEnabledWorkflowIDs([installed.id], for: agent.id)
+            let on = AgentConfigSnapshot.capture(agentId: agent.id)
+            #expect(on.workflowToolNames == [installed.toolName])
+            let names = SystemPromptComposer.resolveTools(snapshot: on, executionMode: .none).map(\.function.name)
+            #expect(names.contains(installed.toolName))
+        }
+    }
+
     private func document(agent: String, workflows: [String]?) -> OsaurusConfigDocument {
         var entry = AgentEntry(name: agent)
         entry.workflows = workflows
@@ -433,6 +459,35 @@ struct WorkflowDeclarativeConfigTests {
             #expect(AgentManager.shared.agent(for: agent.id)?.settings.enabledWorkflowIDs == [installed.id], "absent key")
             _ = await ConfigApplier.apply(document: document(agent: agent.name, workflows: []), prune: false)
             #expect(AgentManager.shared.agent(for: agent.id)?.settings.enabledWorkflowIDs == [])
+        }
+    }
+
+    @Test
+    func theAbilitiesContextEstimatePricesEnabledWorkflows() async throws {
+        try await withAgentAndWorkflow { agent, installed in
+            func draft(_ workflows: [String]) -> AgentAbilityContextPreview.Draft {
+                AgentAbilityContextPreview.Draft(
+                    toolsEnabled: true, memoryEnabled: false, dbEnabled: false, renderChartEnabled: false,
+                    speakEnabled: false, searchMemoryEnabled: false, webSearchEnabled: false,
+                    selfSchedulingEnabled: false, knowledgeEnabled: false, knowledgeCuratorEnabled: false,
+                    codeExecutionEnabled: false, model: nil, workflowToolNames: workflows)
+            }
+            let off = AgentAbilityContextPreview.compute(agentId: agent.id, draft: draft([]))
+            let on = AgentAbilityContextPreview.compute(agentId: agent.id, draft: draft([installed.toolName]))
+
+            #expect(off.workflowCount == 0)
+            #expect(!off.categories.contains { $0.kind == .workflows })
+            #expect(on.workflowCount == 1)
+            #expect(on.workflowToolTokens > 0)
+            #expect(on.staticTokens >= off.staticTokens + on.workflowToolTokens)
+            #expect(on.categories.first { $0.kind == .workflows }?.tokens == on.workflowToolTokens)
+
+            var saved = try #require(AgentManager.shared.agent(for: agent.id))
+            saved.settings.enabledWorkflowIDs = [installed.id]
+            AgentManager.shared.update(saved)
+            var inherited = draft([])
+            inherited.workflowToolNames = nil
+            #expect(AgentAbilityContextPreview.compute(agentId: agent.id, draft: inherited).workflowCount == 1)
         }
     }
 

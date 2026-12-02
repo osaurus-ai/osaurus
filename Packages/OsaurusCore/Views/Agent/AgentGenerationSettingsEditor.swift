@@ -202,7 +202,7 @@ struct AgentGenerationSettingsEditor: View {
             var resolved = await AgentGenerationReasoningChoices.resolve(
                 modelID: modelID, isLocal: snapshot.3, includeSpeculation: true)
             guard !Task.isCancelled else { return }
-            if let catalogCapabilities { resolved.efforts = catalogCapabilities }
+            if let catalogCapabilities, !catalogCapabilities.isEmpty { resolved.efforts = catalogCapabilities }
             choices = resolved
         }
         .onReceive(NotificationCenter.default.publisher(for: ServerRuntimeSettingsStore.didSaveNotification)) { _ in

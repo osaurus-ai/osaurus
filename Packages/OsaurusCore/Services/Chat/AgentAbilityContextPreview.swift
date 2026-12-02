@@ -65,11 +65,16 @@ struct AgentAbilityContextPreview: Equatable {
         var taskChecklistEnabled: Bool? = nil
         var clarifyEnabled: Bool? = nil
         var artifactsEnabled: Bool? = nil
+        /// Live Code Mode toggle (nil = use the stored value).
+        var codeModeEnabled: Bool? = nil
         /// Full live Sandbox-tab configuration. `codeExecutionEnabled`
         /// remains the compatibility fallback for Overview-only callers.
         var autonomousConfig: AutonomousExecConfig? = nil
         /// Live collection grants, already resolved to prompt descriptors.
         var knowledgeCollections: [KnowledgeGrantDescriptor]? = nil
+        /// `workflow_<slug>` tools of the workflows this agent has turned on
+        /// (nil = use the stored set).
+        var workflowToolNames: [String]? = nil
         /// Invalidates a SwiftUI `.task(id:)` when tool/plugin registries
         /// change without altering the agent's stored settings.
         var registryRevision: Int = 0
@@ -89,6 +94,58 @@ struct AgentAbilityContextPreview: Equatable {
     let disable: ContextDisableInfo?
     /// Effective selection mode used to compose the tool surface.
     let toolMode: ToolSelectionMode
+    /// Schema tokens of the workflow tools in the composed schema (each
+    /// enabled `workflow_<slug>`, or the Orchestrator's `run_workflow`).
+    /// Already counted inside the breakdown's "tools" entry.
+    let workflowToolTokens: Int
+    /// Enabled workflows that reached the schema.
+    let workflowCount: Int
+
+    /// Plain-language buckets for the Abilities popover. Raw manifest
+    /// labels such as "Platform" are not user-facing.
+    struct Category: Identifiable, Equatable {
+        enum Kind: String, CaseIterable {
+            case instructions, abilities, tools, workflows, memory
+        }
+        let kind: Kind
+        let tokens: Int
+        var id: String { kind.rawValue }
+        /// Memory is a per-message upper bound, not a startup cost.
+        var isPerMessage: Bool { kind == .memory }
+    }
+
+    /// `breakdown.context` rolled into categories, in display order, with
+    /// empty ones dropped. Workflow schemas move out of "tools" and the
+    /// Orchestrator's Team section moves out of "abilities" so workflows
+    /// read as their own cost. Startup categories sum to `staticTokens`.
+    var categories: [Category] {
+        let entries = breakdown.context
+        func sum(_ ids: Set<String>) -> Int {
+            entries.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.tokens }
+        }
+        let team = sum([Self.orchestratorTeamSectionId])
+        let tools = sum(["tools"])
+        let workflowTools = min(workflowToolTokens, tools)
+        let abilities = entries
+            .filter { !Self.nonAbilitySectionIds.contains($0.id) }
+            .reduce(0) { $0 + $1.tokens }
+
+        let values: [(Category.Kind, Int)] = [
+            (.instructions, sum(["platform", "persona"])),
+            (.abilities, abilities),
+            (.tools, tools - workflowTools),
+            (.workflows, workflowTools + team),
+            (.memory, memoryUpperTokens),
+        ]
+        return values.compactMap { kind, tokens in
+            tokens > 0 ? Category(kind: kind, tokens: tokens) : nil
+        }
+    }
+
+    static let orchestratorTeamSectionId = "orchestratorTeam"
+    private static let nonAbilitySectionIds: Set<String> = [
+        "platform", "persona", "tools", "memory", orchestratorTeamSectionId,
+    ]
 
     enum Severity: Equatable {
         case normal
@@ -143,7 +200,9 @@ struct AgentAbilityContextPreview: Equatable {
         memoryUpperTokens: Int,
         contextWindow: Int?,
         disable: ContextDisableInfo?,
-        toolMode: ToolSelectionMode = .auto
+        toolMode: ToolSelectionMode = .auto,
+        workflowToolTokens: Int = 0,
+        workflowCount: Int = 0
     ) {
         self.breakdown = breakdown
         self.staticTokens = staticTokens
@@ -151,6 +210,8 @@ struct AgentAbilityContextPreview: Equatable {
         self.contextWindow = contextWindow
         self.disable = disable
         self.toolMode = toolMode
+        self.workflowToolTokens = workflowToolTokens
+        self.workflowCount = workflowCount
     }
 
     /// Compact "2.1K"-style token formatting shared by the hero and the
@@ -187,6 +248,11 @@ struct AgentAbilityContextPreview: Equatable {
         }
         let effectiveToolMode = draft.toolMode ?? base.toolMode
         let effectiveCollections = draft.knowledgeCollections ?? base.knowledgeCollections
+        // `capture` never gives the Orchestrator or the Architect workflow
+        // tools; a draft cannot either.
+        let effectiveWorkflowToolNames =
+            agentId == Agent.defaultId || agentId == Agent.architectId
+            ? [] : (draft.workflowToolNames ?? base.workflowToolNames)
 
         let snapshot = AgentConfigSnapshot(
             agentId: agentId,
@@ -223,12 +289,16 @@ struct AgentAbilityContextPreview: Equatable {
             knowledgeCollections: draft.knowledgeEnabled ? effectiveCollections : [],
             hasChannelPublishDestinations: base.hasChannelPublishDestinations,
             enabledAppleApps: draft.enabledAppleApps ?? base.enabledAppleApps,
+            workflowToolNames: effectiveWorkflowToolNames,
+            hasOrchestratorWorkflows: base.hasOrchestratorWorkflows,
+            orchestratorTeam: base.orchestratorTeam,
             calculatorEnabled: draft.calculatorEnabled ?? base.calculatorEnabled,
             redactionToolsEnabled: draft.redactionToolsEnabled ?? base.redactionToolsEnabled,
             taskChecklistEnabled: draft.taskChecklistEnabled ?? base.taskChecklistEnabled,
             clarifyEnabled: draft.clarifyEnabled ?? base.clarifyEnabled,
             artifactsEnabled: draft.artifactsEnabled ?? base.artifactsEnabled,
-            workingFolderReadOnly: base.workingFolderReadOnly
+            workingFolderReadOnly: base.workingFolderReadOnly,
+            codeModeEnabled: draft.codeModeEnabled ?? base.codeModeEnabled
         )
 
         // Mirror ChatView's optimistic execution-mode estimate: autonomous-on
@@ -260,13 +330,20 @@ struct AgentAbilityContextPreview: Equatable {
 
         let window = ContextSizeResolver.resolve(modelId: snapshot.model).contextLength
 
+        let workflowNames = Set(effectiveWorkflowToolNames)
+        let workflowTools = context.tools.filter {
+            workflowNames.contains($0.function.name) || $0.function.name == RunWorkflowTool.toolName
+        }
+
         return AgentAbilityContextPreview(
             breakdown: breakdown,
             staticTokens: breakdown.total,
             memoryUpperTokens: memoryUpper,
             contextWindow: window,
             disable: context.contextDisable,
-            toolMode: effectiveToolMode
+            toolMode: effectiveToolMode,
+            workflowToolTokens: ToolRegistry.shared.totalEstimatedTokens(for: workflowTools),
+            workflowCount: workflowTools.filter { workflowNames.contains($0.function.name) }.count
         )
     }
 }

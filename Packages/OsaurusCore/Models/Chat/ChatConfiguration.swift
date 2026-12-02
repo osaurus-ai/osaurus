@@ -21,6 +21,43 @@ public struct Hotkey: Codable, Equatable, Sendable {
         self.carbonModifiers = carbonModifiers
         self.displayString = displayString
     }
+
+    /// The chat window's default global hotkey. ⌘; is "Check Document Now"
+    /// in every app with a Spelling menu, so a global ⌘; took it away
+    /// system-wide.
+    public static let defaultChat = Hotkey(
+        keyCode: UInt32(kVK_ANSI_Semicolon),
+        carbonModifiers: UInt32(cmdKey) | UInt32(optionKey),
+        displayString: "⌘⌥;"
+    )
+
+    /// The default before `defaultChat`; installs that never saved a chat
+    /// configuration keep it.
+    public static let legacyDefaultChat = Hotkey(
+        keyCode: UInt32(kVK_ANSI_Semicolon),
+        carbonModifiers: UInt32(cmdKey),
+        displayString: "⌘;"
+    )
+}
+
+/// Which default hotkey a never-saved chat configuration gets. The answer is
+/// recorded the first time it is asked, so finishing onboarding later does
+/// not move a fresh install's hotkey.
+enum DefaultChatHotkeyPolicy {
+    static let defaultsKey = "chatDefaultHotkeyGeneration"
+    private static let legacy = "legacy"
+    private static let current = "current"
+
+    static func hotkey(defaults: UserDefaults = .standard) -> Hotkey {
+        let generation: String
+        if let recorded = defaults.string(forKey: defaultsKey) {
+            generation = recorded
+        } else {
+            generation = OnboardingService.isFreshInstall(in: defaults) ? current : legacy
+            defaults.set(generation, forKey: defaultsKey)
+        }
+        return generation == legacy ? .legacyDefaultChat : .defaultChat
+    }
 }
 
 public struct ChatConfiguration: Codable, Equatable, Sendable {
@@ -214,11 +251,8 @@ public struct ChatConfiguration: Codable, Equatable, Sendable {
     }
 
     public static var `default`: ChatConfiguration {
-        let key: UInt32 = UInt32(kVK_ANSI_Semicolon)
-        let mods: UInt32 = UInt32(cmdKey)
-        let display = "⌘;"
-        return ChatConfiguration(
-            hotkey: Hotkey(keyCode: key, carbonModifiers: mods, displayString: display),
+        ChatConfiguration(
+            hotkey: .defaultChat,
             systemPrompt: "",
             temperature: nil,
             maxTokens: nil,

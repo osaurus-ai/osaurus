@@ -8,7 +8,7 @@ order: 160
 
 This topic is about desktop and browser control. For schedules, folder changes, webhooks, feeds, failed runs and channel messages that start work on their own, read the `automations` topic.
 
-Three ways agents can act beyond chat — each isolated, gated, and off by default where it matters. All three (like image generation) are custom-agent abilities: the built-in Orchestrator has none of them itself and reaches them only by delegating to an agent that does (Settings → Agents → Delegation → Allowed subagents).
+Three ways agents can act beyond chat — each isolated, gated, and off by default where it matters. All three (like image generation) are custom-agent abilities: the built-in Orchestrator has none of them itself. It reaches them by delegating to an agent that has them (Settings → Agents → Delegation → Allowed subagents), or to the matching built-in helper: **Browser** for Browser Use (on its own browser profile, listed as "Browser (built-in)"), **Code** for the sandbox (or the chat's working folder when it has one), and **Computer** for Computer Use (Settings → Orchestrator → Built-in Helpers). The Computer helper is off by default, uses the same Accessibility permission, Computer Use model, and Autonomy as an agent's Computer Use, and runs only from a chat open on this Mac, never from an automation, a channel, or the API.
 
 ## Computer Use (experimental)
 
@@ -25,9 +25,12 @@ Three ways agents can act beyond chat — each isolated, gated, and off by defau
 ## Browser Use
 
 - A persistent, isolated in-app browser per agent (WebKit) — sign-ins and cookies persist across chats but are never shared with other agents or Safari.
-- Custom agents only; enable in the agent's Abilities → Subagents. Sessions are managed in Settings → Computer & Browser Use → Browser Use (open / close / reset; idle-close after 15 minutes).
-- The agent never types credentials: a sign-in opens a visible window for you, then the run resumes. Only http/https; no downloads or file uploads.
-- Edits and consequential actions confirm first; ~15 minute budget per goal; Stop always works.
+- Two ways in: a custom agent with Browser Use turned on (Agents → the agent → Abilities → Subagents → Browser Use), or the Default agent, which hands browsing tasks to its built-in **Browser** worker. The worker has its own browser profile, listed as "Browser (built-in)".
+- The run's card in chat shows a picture of the page, the site, and the current step in plain words ("Typing … into Name"), then the pages visited as links. The step log is saved with the chat.
+- **Watch Live** on the card opens a small floating window with the live page. Your clicks don't reach the page while the agent works. **Take Over** pauses the agent and gives you the page at full size; **Resume** hands it back. The window reopens on the next run if you left it open.
+- The agent never types credentials. For a sign-in, a CAPTCHA, or a choice only you can make, the same window comes forward with the reason and **Done** / **Decline**; you work on the page the agent was already on. Only http/https; no downloads or file uploads.
+- Sessions are managed in Settings → Computer & Browser Use → Browser Use: **Open** shows the agent's browser (read-only while it is working), **Close**, **Reset**; sessions close after 15 minutes idle.
+- Typing and consequential actions (submit, buy, send, delete, sign in) confirm first; ~15 minute budget per goal, not counting time spent waiting on you; Stop on the card or in the window always works.
 
 ## Sandbox
 

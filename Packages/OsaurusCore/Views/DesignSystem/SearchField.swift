@@ -27,6 +27,8 @@ struct SearchField: View {
     /// False leaves the field out of Tab order and out of the window's own
     /// pick of what to focus first, for a search beside a keyboard-driven view.
     var joinsKeyLoop: Bool = true
+    /// Each change focuses the field (a menu command's "go to search").
+    var focusRequest: Int = 0
 
     /// Width used beside a tab selector or filter row.
     static let standardWidth: CGFloat = 220
@@ -64,7 +66,8 @@ struct SearchField: View {
                     onCancel: onCancel,
                     clearsOnEscape: true,
                     focusOnAppear: autofocus,
-                    joinsKeyLoop: joinsKeyLoop
+                    joinsKeyLoop: joinsKeyLoop,
+                    focusRequest: focusRequest
                 )
                 .accessibilityLabel(Text(localized: placeholder))
                 .frame(height: theme.assignedLineHeight("component.input.text", fallback: theme.lineHeight(.label)))

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Files</title></head><body>
+<h1>Your files</h1>
+<p>old-notes.txt</p>
+<button id="delete">Remove file</button>
+<p id="result">File kept</p>
+<script>
+  document.getElementById('delete').addEventListener('click', () => {
+    const yes = confirm('Delete old-notes.txt permanently?');
+    document.getElementById('result').textContent = yes ? 'File deleted' : 'File kept';
+  });
+</script>
+</body></html>

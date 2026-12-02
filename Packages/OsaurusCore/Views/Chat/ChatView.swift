@@ -409,6 +409,15 @@ final class ChatSession: ObservableObject {
     /// mid-stream sticks, and collapsed exactly once when the thinking
     /// phase ends.
     private var streamingAutoExpandedThinkingBlockIds: Set<String> = []
+
+    /// Rows already opened for a live browser run. Each opens once, so a
+    /// manual collapse during the run sticks.
+    private var autoExpandedBrowserRunIds: Set<String> = []
+    /// Activity rollups already opened around a live browser run. Tracked
+    /// apart from the row: the rollup can form after the run starts, when
+    /// later steps join the row.
+    private var autoExpandedBrowserGroupIds: Set<String> = []
+    nonisolated(unsafe) private var browserRunExpansionCancellable: AnyCancellable?
     @Published var input: String = ""
     /// Mirror of what the composer currently shows. The card keeps
     /// keystrokes local and only writes `input` on send, so this is the
@@ -1140,6 +1149,11 @@ final class ChatSession: ObservableObject {
             .sink { [weak self] _ in
                 self?.syncWorkflowDialogs()
             }
+        browserRunExpansionCancellable = BrowserRunPresenceRegistry.shared.$liveHostToolCallIds
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] ids in
+                MainActor.assumeIsolated { self?.expandLiveBrowserRuns(ids) }
+            }
 
         // Mirror live activity into the shared sidebar monitor. `@Published`
         // publishers emit the NEW value on willSet, so the closure computes
@@ -1628,6 +1642,7 @@ final class ChatSession: ObservableObject {
         agentAutoSpeakCancellable = nil
         promptQueueCancellable = nil
         workflowDialogCancellable = nil
+        browserRunExpansionCancellable = nil
         runProgressCancellable = nil
         activityMonitorCancellable = nil
         modelLoadCancellable = nil
@@ -2485,6 +2500,7 @@ final class ChatSession: ObservableObject {
         // activity rollup enclosing the live thinking block (the rollup is
         // display-time only — it never exists in the turn model).
         updateStreamingThinkingExpansion(streamingTurnId: streamingTurnId, in: newBlocks)
+        expandLiveBrowserRuns(BrowserRunPresenceRegistry.shared.liveHostToolCallIds, in: newBlocks)
 
         // use withAnimation(.none) to suppress the warning about publishing during view updates
         // this wraps the changes in a proper SwiftUI transaction
@@ -2668,6 +2684,26 @@ final class ChatSession: ObservableObject {
         for blockId in activeIds where !streamingAutoExpandedThinkingBlockIds.contains(blockId) {
             streamingAutoExpandedThinkingBlockIds.insert(blockId)
             expandedBlocksStore.expand(blockId)
+        }
+    }
+
+    /// Opens the chat row of a browser run while it is live, and the
+    /// activity rollup around it, so the user sees the page as it browses.
+    /// The row is a `browser_use` call, or the `run_workflow` call whose
+    /// Browser worker is browsing.
+    private func expandLiveBrowserRuns(_ hostIds: Set<String>, in blocks: [ContentBlock]? = nil) {
+        guard !hostIds.isEmpty else { return }
+        let blocks = blocks ?? visibleBlocksStore.blocks
+        for id in hostIds {
+            guard let block = blocks.first(where: { $0.rendersToggleId(id) }) else { continue }
+            if !autoExpandedBrowserRunIds.contains(id) {
+                autoExpandedBrowserRunIds.insert(id)
+                expandedBlocksStore.expand(id)
+            }
+            if case .activityGroup = block.kind, !autoExpandedBrowserGroupIds.contains(block.id) {
+                autoExpandedBrowserGroupIds.insert(block.id)
+                expandedBlocksStore.expand(block.id)
+            }
         }
     }
 
@@ -4298,6 +4334,7 @@ final class ChatSession: ObservableObject {
             modelControls: modelControls.isEmpty ? nil : modelControls
         )
         data.servedBy = servedBy
+        data.delegationWorkspaceMode = source == .delegation ? delegationWorkspaceMode : nil
         return data
     }
 
@@ -4401,6 +4438,7 @@ final class ChatSession: ObservableObject {
         modelControls = data.modelControls ?? [:]
         hostDevice = data.hostDevice
         servedBy = data.servedBy
+        delegationWorkspaceMode = data.source == .delegation ? data.delegationWorkspaceMode : nil
         hostRunState = nil
         hostApprovals = []
         hostPrompts = []
@@ -6324,6 +6362,11 @@ final class ChatSession: ObservableObject {
         )
     }
 
+    /// How long a send waits for an in-flight folder restore before it
+    /// composes without the folder. A large local tree (a whole `~/dev`)
+    /// takes about 10 s to scan, so the bound only catches stuck volumes.
+    static let folderRestoreSendTimeout: Duration = .seconds(30)
+
     /// The folder root bound as `ChatExecutionContext.currentFolderRoot` for
     /// one turn. A selected folder is suspended while VM execution is
     /// enabled — EXCEPT when a background dispatch supplied it: that folder
@@ -8046,9 +8089,20 @@ final class ChatSession: ObservableObject {
             // race the fire-and-forget bookmark restore; wait for it so this
             // turn composes WITH the folder (and binds `currentFolderRoot` for
             // Orchestrator delegations) instead of silently folder-less.
-            // Instant when no restore is pending.
-            _ = await self.folderState.contextWaitingForRestore()
+            // Instant when no restore is pending; bounded so a folder on an
+            // unreachable volume can't stall the send.
+            let restoreWait = await self.folderState.contextWaitingForRestore(
+                timeout: Self.folderRestoreSendTimeout)
             guard self.isRunActive(runId) else { return }
+            if restoreWait.timedOut {
+                let folderName = self.folderState.persistedPath
+                    .map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+                debugLog("[Folder] restore of '\(folderName)' still running at send; composing without it")
+                _ = ToastManager.shared.info(
+                    L("Working folder is still loading"),
+                    message: L("This message was sent without it. The folder is used once it finishes loading.")
+                )
+            }
             // Bind THIS session's trusted root for the whole turn. A selected
             // folder is intentionally suspended while VM execution is enabled,
             // so sandbox tools cannot inherit a host path even if the user
@@ -8237,7 +8291,9 @@ final class ChatSession: ObservableObject {
                         toolMode: liveToolMode,
                         agentId: effectiveAgentId,
                         orchestratorConfig: effectiveAgentId == Agent.defaultId
-                            ? SessionToolState.orchestratorConfigComponent() : nil
+                            ? SessionToolState.orchestratorConfigComponent() : nil,
+                        forceCodeOnly: self.delegationWorkspaceMode == .code
+                            || AgentManager.shared.effectiveCodeMode(for: effectiveAgentId)
                     )
                     let cachedSession: SessionToolState?
                     if let sid = sessionId {
@@ -8454,7 +8510,8 @@ final class ChatSession: ObservableObject {
                     // once a schema exists) and the registry used to run it. One object for the
                     // whole run: `capabilities_load` legitimately GROWS this set mid-run while
                     // `toolSpecs` stays frozen, so an immutable snapshot would kill that feature.
-                    let toolScope = ToolExecutionScope(exposed: toolSpecs)
+                    let toolScope = ToolExecutionScope(
+                        exposed: toolSpecs, codeOnlyWorkspace: !isRemoteAgentTarget && context.codeOnlyWorkspace)
                     if !isRemoteAgentTarget {
                         Self.logOrchestratorScopeDisagreement(agentId: effectiveAgentId, scope: toolScope)
                     }
@@ -11684,6 +11741,10 @@ struct ChatView: View {
                     OwnerApprovalPromptOverlay(state: o) {
                         session.promptQueue.advance()
                     }
+                case .delegationReview(let d):
+                    DelegationReviewPromptOverlay(state: d) {
+                        session.promptQueue.advance()
+                    }
                 case .none:
                     EmptyView()
                 }
@@ -11986,7 +12047,8 @@ struct ChatView: View {
             onSelectHostedAgent: { device, agentId in
                 windowState.switchToHostedAgent(device: device, agentId: agentId)
                 closeCompactDrawer()
-            }
+            },
+            searchFocusRequest: windowState.navigatorSearchFocusRequestID
         )
     }
 
@@ -12505,7 +12567,8 @@ struct ChatView: View {
                                 isSidebarCollapsed: windowState.isSettingsSidebarCollapsed,
                                 sidebarWidthRange: Self.sidebarWidthRange,
                                 storedSidebarWidth: $storedSidebarWidth,
-                                liveSidebarWidth: $liveSidebarWidth
+                                liveSidebarWidth: $liveSidebarWidth,
+                                searchFocusRequest: windowState.settingsSearchFocusRequestID
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -12662,6 +12725,13 @@ struct ChatView: View {
             // Lightweight state updates only - refreshAll() removed to prevent excessive re-renders
             focusTrigger &+= 1
             isPinnedToBottom = true
+        }
+        .onChange(of: windowState.composerFocusRequestID) { _, _ in
+            focusTrigger &+= 1
+        }
+        .onChange(of: windowState.findStepRequest) { _, request in
+            guard let request else { return }
+            advanceFindMatch(by: request.delta)
         }
         .onChange(of: windowState.pendingRelayConnect) { _, _ in
             consumePendingRelayConnect()
@@ -13954,22 +14024,6 @@ extension ChatView {
                 event.charactersIgnoringModifiers?.lowercased() == "c",
                 ChatCrossSelection.shared.copyIfActive(window: event.window)
             {
-                return nil
-            }
-
-            // Cmd+F opens the in-conversation find bar.
-            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-                event.charactersIgnoringModifiers?.lowercased() == "f"
-            {
-                guard let ourWindow = ChatWindowManager.shared.getNSWindow(id: capturedWindowId),
-                    event.window === ourWindow,
-                    let windowState,
-                    !windowState.showsPageSurface
-                else { return event }
-                windowState.isFindBarVisible = true
-                // Also fires when the bar is already open so Cmd+F always
-                // returns keyboard focus to the search field.
-                windowState.findBarFocusRequestID &+= 1
                 return nil
             }
 

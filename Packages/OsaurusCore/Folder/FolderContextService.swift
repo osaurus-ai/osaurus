@@ -144,10 +144,19 @@ public final class FolderContextService {
         scanFolderExtensions(url, ignorePatterns: ignorePatterns).watchedExtensions
     }
 
+    /// Dependency and build output directories skipped by the extension scan
+    /// whatever the detected project type, so a vendored PDF (a `venv`
+    /// package's test fixture) or generated code does not reclassify the
+    /// folder.
+    nonisolated internal static let dependencyDirectoryNames: [String] = [
+        "node_modules", ".venv", "venv", "__pycache__", ".build", "target", "dist", "build",
+    ]
+
     nonisolated internal static func scanFolderExtensions(
         _ url: URL,
         ignorePatterns: [String]
     ) -> (watchedExtensions: Set<String>, hasOfficeDocuments: Bool, hasSourceCodeFiles: Bool) {
+        let ignorePatterns = ignorePatterns + dependencyDirectoryNames
         let watched = FolderPluginHints.watchedExtensions
         guard !watched.isEmpty || !officeDocumentExtensions.isEmpty || !sourceCodeExtensions.isEmpty else {
             return ([], false, false)
@@ -517,11 +526,10 @@ public final class FolderContextService {
 
     // MARK: - Git Integration
 
+    /// A `.git` directory, or a `.git` file (linked worktrees and submodules
+    /// point at their git dir with one).
     nonisolated private func checkIsGitRepo(_ url: URL) -> Bool {
-        let gitDir = url.appendingPathComponent(".git")
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: gitDir.path, isDirectory: &isDirectory)
-            && isDirectory.boolValue
+        FileManager.default.fileExists(atPath: url.appendingPathComponent(".git").path)
     }
 
     private func getGitStatus(_ url: URL) async -> String? {

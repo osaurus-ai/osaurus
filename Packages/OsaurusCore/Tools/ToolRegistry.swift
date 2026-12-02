@@ -950,16 +950,21 @@ public final class ToolRegistry: ObservableObject {
     }
 
     /// Parse the capability-manifest alias syntax shared by permission
-    /// resolution, execution, and secret-recording classification.
+    /// resolution, execution, and secret-recording classification. Function
+    /// names cannot carry `/`, so a model copying the id `tool/web_search`
+    /// into a call often emits `tool_web_search`; both spellings name the
+    /// same capability id.
     nonisolated static func deferredToolAliasTarget(_ rawName: String) -> String? {
-        guard rawName.hasPrefix("tool/") else { return nil }
-        let target = String(rawName.dropFirst("tool/".count))
-        return target.isEmpty ? nil : target
+        for prefix in ["tool/", "tool_"] where rawName.hasPrefix(prefix) {
+            let target = String(rawName.dropFirst(prefix.count))
+            return target.isEmpty ? nil : target
+        }
+        return nil
     }
 
     /// Resolve an alias only when the raw name is not itself registered and
     /// the bare target is. This preserves the (unusual but valid) possibility
-    /// of a plugin whose literal registered name starts with `tool/`.
+    /// of a plugin whose literal registered name starts with `tool/` or `tool_`.
     private func resolvedRegisteredName(for rawName: String) -> String {
         guard toolsByName[rawName] == nil else { return rawName }
         if let target = Self.deferredToolAliasTarget(rawName), toolsByName[target] != nil {
@@ -2188,9 +2193,10 @@ public final class ToolRegistry: ObservableObject {
     /// Capture request identity before leaving actor/task-local context. The
     /// transform and bounded SSD retention run off the UI actor. No read tool
     /// is added or granted: recovery is advertised only when already exposed.
-    nonisolated static func normalizeExecutedToolResult(_ raw: String, tool: String) async throws -> String {
-        try Task.checkCancellation()
-        if raw.utf8.count <= ToolOutputCaps.universalResult {
+    /// The body has already returned, so a Stop never discards its result
+    /// (often the tool's own cancelled envelope); it only skips retention.
+    nonisolated static func normalizeExecutedToolResult(_ raw: String, tool: String) async -> String {
+        if raw.utf8.count <= ToolOutputCaps.universalResult || Task.isCancelled {
             return normalizeToolResult(raw, tool: tool)
         }
         let owner = ChatExecutionContext.toolExecutionScope?.permits("file_read") == true
@@ -2204,7 +2210,6 @@ public final class ToolRegistry: ObservableObject {
         } onCancel: {
             work.cancel()
         }
-        try Task.checkCancellation()
         return result
     }
 
@@ -3348,7 +3353,9 @@ public final class ToolRegistry: ObservableObject {
         where !exposed.contains(name) && !Self.coreWorkspaceToolNames.contains(name) {
             let isDeferredDefaultConfigureWrite =
                 agentId == Agent.defaultId && Self.configureWriteToolNames.contains(name)
-            let isNonLoadableBuiltIn = builtInToolNames.contains(name) && !isDeferredDefaultConfigureWrite
+            let isWorkspaceDeferred = isWorkspaceDeferredLoadable(name, agentId: agentId)
+            let isNonLoadableBuiltIn =
+                builtInToolNames.contains(name) && !isDeferredDefaultConfigureWrite && !isWorkspaceDeferred
             let loadGateAllows =
                 !isNonLoadableBuiltIn
                 && (agentId != Agent.defaultId || Self.configureWriteToolNames.contains(name))
@@ -3536,7 +3543,12 @@ public final class ToolRegistry: ObservableObject {
         }
 
         let onDemandBuiltIn = Self.onDemandBuiltInToolNames.contains(toolName)
-        if !runtimeManaged, !onDemandBuiltIn,
+        // A code-workspace deferred tool missing from this request's schema
+        // is held back on purpose and loads through `capabilities`.
+        let deferredLoadable =
+            selectedPreflightNames.map { !$0.contains(toolName) } == true
+            && isWorkspaceDeferredLoadable(toolName, agentId: ChatExecutionContext.currentAgentId)
+        if !runtimeManaged, !onDemandBuiltIn, !deferredLoadable,
             let selectedPreflightNames,
             !selectedPreflightNames.contains(toolName)
         {
@@ -3547,7 +3559,7 @@ public final class ToolRegistry: ObservableObject {
         if reasons.isEmpty {
             // On-demand built-ins read as loadable, not "already in the
             // baseline": they are deliberately kept out of it.
-            if dynamic || onDemandBuiltIn {
+            if dynamic || onDemandBuiltIn || deferredLoadable {
                 appendReason(.loadableViaCapabilitiesLoad)
                 details.append(L("registered \(runtime) tool; load with capabilities_load"))
             } else {
@@ -3827,6 +3839,28 @@ public final class ToolRegistry: ObservableObject {
             ChatExecutionContext.currentFolderRoot != nil
         else { return false }
         return !Self.agentHasReadOnlyWorkingFolder(agentId)
+    }
+
+    func isWorkspaceDeferredLoadable(_ toolName: String, agentId: UUID?) -> Bool {
+        isWorkspaceDeferredLoadableBuiltIn(toolName, agentId: agentId)
+            || isWorkspaceDeferredLoadableHostFolderTool(toolName, agentId: agentId)
+    }
+
+    /// Code-workspace deferred tools in a fixed discovery order.
+    nonisolated static let codeWorkspaceDeferredToolOrder: [String] = [
+        "web_search", "search_and_extract", "share_artifact",
+        "file_undo", "file_operation_history", "file_copy",
+    ]
+
+    /// Deferred code-workspace tools that `capabilities` would load for this
+    /// request but that its schema (`exposed`) does not carry, in
+    /// `codeWorkspaceDeferredToolOrder`. Empty for the Default agent, whose
+    /// loader only takes configure writes.
+    func workspaceDeferredLoadableNames(agentId: UUID?, exposed: Set<String>) -> [String] {
+        guard agentId != Agent.defaultId else { return [] }
+        return Self.codeWorkspaceDeferredToolOrder.filter {
+            !exposed.contains($0) && toolsByName[$0] != nil && isWorkspaceDeferredLoadable($0, agentId: agentId)
+        }
     }
 
     static let nonDiscoverableBuiltInToolNames: Set<String> = Set([

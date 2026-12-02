@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Newsletter</title></head><body>
+<h1>Join the newsletter</h1>
+<form id="form">
+  <label>Email <input id="email" type="email" required></label>
+  <label><input type="checkbox" id="terms" required> I agree to the terms</label>
+  <button id="send" type="submit" disabled>Subscribe</button>
+</form>
+<p id="result">Not subscribed</p>
+<script>
+  const form = document.getElementById('form');
+  const email = document.getElementById('email');
+  const terms = document.getElementById('terms');
+  const send = document.getElementById('send');
+  const update = () => { send.disabled = !(email.validity.valid && email.value && terms.checked); };
+  email.addEventListener('input', update);
+  terms.addEventListener('change', update);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    document.getElementById('result').textContent = 'Subscribed ' + email.value;
+  });
+</script>
+</body></html>

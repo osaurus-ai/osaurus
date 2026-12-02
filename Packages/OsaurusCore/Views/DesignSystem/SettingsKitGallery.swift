@@ -1472,6 +1472,23 @@ HStack(spacing: theme.space.s8) {
                     }
                     .frame(width: 220)
                 }
+                SettingsRow(title: "Composition", description: "Shares of a total; the washed segment is an upper bound.", verbatimTitle: true, verbatimDescription: true) {
+                    EmptyView()
+                } trailing: {
+                    VStack(alignment: .leading, spacing: theme.space.s6) {
+                        SettingsCompositionBar(segments: [
+                            .init(id: "a", value: 2000, tint: theme.dataInk(.indigo)),
+                            .init(id: "b", value: 700, tint: theme.dataInk(.teal)),
+                            .init(id: "c", value: 4400, tint: theme.dataInk(.orange)),
+                            .init(id: "d", value: 800, tint: theme.dataInk(.blue), projected: true),
+                        ])
+                        HStack(spacing: theme.space.s10) {
+                            SettingsLegendSwatch(tint: theme.dataInk(.orange))
+                            SettingsLegendSwatch(tint: theme.dataInk(.blue), projected: true)
+                        }
+                    }
+                    .frame(width: 220)
+                }
                 SettingsRow(title: "Skeleton", verbatimTitle: true) {
                     EmptyView()
                 } trailing: {

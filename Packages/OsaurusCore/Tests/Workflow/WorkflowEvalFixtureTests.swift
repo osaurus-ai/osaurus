@@ -89,7 +89,7 @@ struct WorkerSummaryTests {
         config.spawnableAgentIDs = [withKeeper.id]
         let besideKeeper = AgentWrapperCatalog.wrappers(agents: [withKeeper], config: config)
         let alone = AgentWrapperCatalog.wrappers(agents: [], config: SubagentConfiguration())
-        let lane = "not for reading Downloads or Notes"
+        let lane = "Not for reading Downloads or Notes"
         #expect(besideKeeper.first { $0.name == "Files" }?.summary.contains(lane) == true)
         #expect(alone.first { $0.name == "Files" }?.summary.contains(lane) == false)
     }

@@ -94,4 +94,12 @@ extension Agent {
         if worker == .research, !(toolsEnabled && settings.webSearchEnabled) { return nil }
         return worker
     }
+
+    /// Whether this agent's chats start in Code Mode: the user's choice,
+    /// else on for the Builder teammate. The Orchestrator and the Architect
+    /// never do.
+    public var codeModeOn: Bool {
+        guard id != Agent.defaultId, id != Agent.architectId else { return false }
+        return settings.codeModeEnabled ?? (teammate == .builder)
+    }
 }

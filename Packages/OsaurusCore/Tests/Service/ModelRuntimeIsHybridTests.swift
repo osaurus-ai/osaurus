@@ -109,6 +109,7 @@ struct ModelRuntimeIsHybridTests {
             "OsaurusAI/Ling-2.6-flash-JANGTQ",
             "dealignai/Ling-3.2-Air-UNCENSORED-MXFP4",
             "dealignai/Ling-3.2-Air-UNCENSORED-FP8",
+            "OsaurusAI/Ling-3.2-Air-JANGHT2.5",
             "bailing_hybrid",
             "bailing_moe_v2_5",
             "bailing_moe_v3_vl",

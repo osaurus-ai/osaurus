@@ -74,6 +74,10 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
     /// Sync device id of the Mac that served this `.workspace` chat, from the
     /// conversation's `servedBy` tag. Never encoded: only that Mac writes it.
     public var servedBy: String?
+    /// The explicit workspace mode a delegated run started with (`.delegation`
+    /// rows only). A `continue:` reattach keeps it, including after a
+    /// relaunch, so the follow-up turn gets the same tool surface.
+    public var delegationWorkspaceMode: DelegationWorkspaceMode?
 
     public init(
         id: UUID = UUID(),
@@ -160,6 +164,8 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
             try container.decodeIfPresent([ParkedWorkflowCall].self, forKey: .parkedWorkflowRuns) ?? []
         sessionState = try? container.decodeIfPresent(SessionState.self, forKey: .sessionState)
         hostDevice = try container.decodeIfPresent(String.self, forKey: .hostDevice)
+        delegationWorkspaceMode = try? container.decodeIfPresent(
+            DelegationWorkspaceMode.self, forKey: .delegationWorkspaceMode)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -188,6 +194,7 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
         if !parkedWorkflowRuns.isEmpty { try container.encode(parkedWorkflowRuns, forKey: .parkedWorkflowRuns) }
         try container.encodeIfPresent(sessionState, forKey: .sessionState)
         try container.encodeIfPresent(hostDevice, forKey: .hostDevice)
+        try container.encodeIfPresent(delegationWorkspaceMode, forKey: .delegationWorkspaceMode)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -205,6 +212,7 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
         case parkedWorkflowRuns
         case sessionState
         case hostDevice
+        case delegationWorkspaceMode
     }
 
     /// Lowercased team-agent address when this is a chat with (or served for)
@@ -228,7 +236,7 @@ public struct ChatSessionData: Codable, Identifiable, Sendable {
             && conversationSummary == other.conversationSummary && projectId == other.projectId
             && workspace == other.workspace && parkedWorkflowRuns == other.parkedWorkflowRuns
             && sessionState == other.sessionState && hostDevice == other.hostDevice
-            && servedBy == other.servedBy
+            && servedBy == other.servedBy && delegationWorkspaceMode == other.delegationWorkspaceMode
     }
 
     static func sameListRows(_ lhs: [ChatSessionData], _ rhs: [ChatSessionData]) -> Bool {

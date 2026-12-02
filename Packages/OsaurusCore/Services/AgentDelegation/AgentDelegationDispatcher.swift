@@ -202,7 +202,8 @@ enum AgentDelegationDispatcher {
         remote: Bool = false,
         workingFolderPath: String? = nil,
         resuming: Bool = false,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        folderReadOnly: Bool = false
     ) -> String {
         if resuming {
             return input + "\n\n" + followUpContract
@@ -211,7 +212,10 @@ enum AgentDelegationDispatcher {
         if remote {
             contract = remoteDeliveryContract
         } else if let folder = workingFolderPath, !folder.isEmpty {
-            contract = workingFolderDeliveryContract(folderPath: folder, workspaceMode: workspaceMode)
+            contract = workingFolderDeliveryContract(
+                folderPath: folder, workspaceMode: workspaceMode, folderReadOnly: folderReadOnly)
+        } else if workspaceMode == .code {
+            contract = sandboxCodeDeliveryContract
         } else {
             contract = deliveryContract
         }
@@ -247,11 +251,23 @@ enum AgentDelegationDispatcher {
     /// REQUESTER should receive as a card. If the folder failed to mount,
     /// `ExecutionContext` already prefixed the prompt with an explicit
     /// folder-unreadable preamble, so this text never asks the child to
-    /// invent a location.
+    /// invent a location. A read-only folder has its write, edit, and shell
+    /// tools removed, so it gets a contract that never asks for writes, in
+    /// either workspace mode.
     static func workingFolderDeliveryContract(
         folderPath: String,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        folderReadOnly: Bool = false
     ) -> String {
+        if folderReadOnly {
+            return requesterFraming
+                + "Your working folder is `\(folderPath)` (read only). Your file tools can read and "
+                + "search it with paths relative to that folder; nothing there can be written, "
+                + "edited, or run. Do the work by reading, and end with a SHORT result that names "
+                + "the exact relative paths involved plus your findings — when a change is needed, "
+                + "state the exact lines to change instead of trying to apply it.\n"
+                + delegatedTaskClose
+        }
         if workspaceMode == .code {
             return requesterFraming
                 + "Your working folder is `\(folderPath)` (code mode). Your file and shell tools "
@@ -308,6 +324,21 @@ enum AgentDelegationDispatcher {
         + "final message a short summary that names the shared file(s); do NOT "
         + "paste their content again. Only when `share_artifact` is unavailable, "
         + "include the complete deliverable in your final message.\n"
+        + delegatedTaskClose
+
+    /// Code-mode contract for a child with no working folder: the code lives
+    /// in its sandbox home, which the requester cannot read, so
+    /// `share_artifact` stays the way a deliverable leaves the sandbox.
+    static let sandboxCodeDeliveryContract: String =
+        requesterFraming
+        + "Code mode, no working folder: build in your sandbox working directory with "
+        + "paths relative to it (scaffold a new project there when the task starts one). "
+        + "Run an available build, syntax, or test check with `sandbox_exec` or `shell_run` "
+        + "before finishing. The requester cannot read the sandbox, so share each file they "
+        + "need with `share_artifact`. End with a SHORT summary that lists the paths you "
+        + "created or changed, the files you shared, and what verification passed — do NOT "
+        + "paste file contents into the final message. Without sandbox tools, include the "
+        + "complete code in your final message instead.\n"
         + delegatedTaskClose
 
     /// Short reminder appended to a `continue` follow-up: the session
@@ -552,6 +583,16 @@ enum AgentDelegationDispatcher {
                 launcherFolder: launcherWorkingFolder
             )
         }
+        let childFolderReadOnly: Bool = await MainActor.run {
+            guard case .local(let agentId) = target else { return false }
+            return ToolRegistry.agentHasReadOnlyWorkingFolder(agentId)
+        }
+        // A target whose Code Mode is on gets the code contract without the
+        // caller asking for it; `spawn_agent`'s `mode` stays a per-task hint.
+        let workspaceMode: DelegationWorkspaceMode? = await MainActor.run {
+            guard case .local(let agentId) = target else { return nil }
+            return workspaceMode ?? (AgentManager.shared.effectiveCodeMode(for: agentId) ? .code : nil)
+        }
         if let continueSessionId {
             _ = try await MainActor.run {
                 try validateResumeSession(
@@ -571,7 +612,8 @@ enum AgentDelegationDispatcher {
                 remote: target.isWorkspace,
                 workingFolderPath: childFolder.folder?.path,
                 resuming: continueSessionId != nil,
-                workspaceMode: workspaceMode
+                workspaceMode: workspaceMode,
+                folderReadOnly: childFolderReadOnly
             ),
             target: target,
             title: sessionTitle(for: input),

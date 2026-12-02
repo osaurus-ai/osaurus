@@ -358,6 +358,7 @@ public enum CapabilityClaimsEvaluator {
         // burns its whole iteration budget in the harness.
         let taskState = AgentTaskState()
         var pendingStateNotice: String?
+        var stagedBiasNotice: String?
         // Production parity (`AgentToolLoop` budget bookkeeping): when the
         // remaining iteration budget drops to the policy threshold, the chat
         // surface stages "Tool call budget: N of M remaining — wrap up" so
@@ -477,8 +478,10 @@ public enum CapabilityClaimsEvaluator {
                     }
                     if let notice = pendingStateNotice {
                         notices.append(notice)
+                        if notice == stagedBiasNotice { taskState.biasDelivered() }
                         pendingStateNotice = nil
                     }
+                    stagedBiasNotice = nil
                     if let notice = pendingBudgetNotice {
                         notices.append(notice)
                         pendingBudgetNotice = nil
@@ -662,6 +665,7 @@ public enum CapabilityClaimsEvaluator {
                         )
                         if let bias = taskState.nextStepBias() {
                             pendingStateNotice = "[System Notice] " + bias
+                            stagedBiasNotice = pendingStateNotice
                         }
                     }
 

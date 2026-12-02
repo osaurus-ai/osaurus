@@ -67,6 +67,20 @@ public enum ChatSessionExporter {
             lines.append("## \(role) — turn \(idx + 1)\(suffix)")
             lines.append("")
             previousTurnAnchor = turn.createdAt ?? previousTurnAnchor
+            if options.includeDiagnostics, let resultFor = toolResultCallId(for: turn) {
+                lines.append("Result for `\(resultFor)`")
+                lines.append("")
+            }
+            if options.includeThinking, let thinking = thinkingText(for: turn) {
+                lines.append("**\(thinkingLabel(for: turn))**")
+                lines.append("")
+                // Quoting every line keeps fences or headings inside the
+                // reasoning from escaping into the document structure.
+                for line in thinking.components(separatedBy: .newlines) {
+                    lines.append(line.isEmpty ? ">" : "> " + line)
+                }
+                lines.append("")
+            }
             let trimmed = turn.content.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 lines.append(trimmed)
@@ -100,9 +114,19 @@ public enum ChatSessionExporter {
                     if ordinal > 1 {
                         line += " (repeat ×\(ordinal))"
                     }
+                    if options.includeDiagnostics {
+                        line += " — id `\(call.id)`"
+                    }
                     lines.append(line)
                 }
                 lines.append("")
+            }
+            if options.includeDiagnostics {
+                let items = diagnosticItems(for: turn)
+                if !items.isEmpty {
+                    lines.append("_Diagnostics:_ " + items.joined(separator: " · "))
+                    lines.append("")
+                }
             }
         }
         return lines.joined(separator: "\n")
@@ -240,7 +264,7 @@ public enum ChatSessionExporter {
         options: ChatExportOptions,
         previousAnchor: Date?
     ) -> String {
-        guard options.hasAnyFlag else { return "" }
+        guard options.hasAnyTimingFlag else { return "" }
         var head: String? = nil
         if options.includeTimestamps, let created = turn.createdAt {
             head = formatTime(created)
@@ -277,6 +301,57 @@ public enum ChatSessionExporter {
             return " — \(head)\(parenStr)"
         }
         return parens.isEmpty ? "" : " —\(parenStr)"
+    }
+
+    /// Trimmed reasoning text, or nil when the turn kept none.
+    private static func thinkingText(for turn: ChatTurnData) -> String? {
+        let trimmed = turn.thinking.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// "Thinking" plus the recorded duration, e.g. "Thinking (4.2s)".
+    private static func thinkingLabel(for turn: ChatTurnData) -> String {
+        guard let duration = turn.thinkingDuration, duration.isFinite, duration >= 0 else { return "Thinking" }
+        return "Thinking (\(formatSeconds(duration)))"
+    }
+
+    /// The call id a tool turn answers, so its result can be matched to the
+    /// assistant's call line.
+    private static func toolResultCallId(for turn: ChatTurnData) -> String? {
+        guard turn.role == .tool, let id = turn.toolCallId, !id.isEmpty else { return nil }
+        return id
+    }
+
+    /// Run details for one turn, each present only when recorded.
+    private static func diagnosticItems(for turn: ChatTurnData) -> [String] {
+        var items: [String] = []
+        if let reason = turn.terminalStopReason, !reason.isEmpty {
+            items.append("stop reason: \(reason)")
+        }
+        if let duration = turn.thinkingDuration, duration.isFinite, duration >= 0 {
+            items.append("thinking: \(formatSeconds(duration))")
+        }
+        if let ttft = turn.timeToFirstToken, ttft.isFinite, ttft >= 0 {
+            items.append("first token: \(formatSeconds(ttft))")
+        }
+        if let load = turn.modelLoadSeconds, load.isFinite, load >= 0 {
+            items.append("model load: \(formatSeconds(load))")
+        }
+        if let input = turn.inputTokenCount {
+            items.append("input: \(input) tok")
+        }
+        if let cached = turn.cachedInputTokenCount {
+            items.append("cached input: \(cached) tok")
+        }
+        if turn.modelContextExcluded {
+            items.append("excluded from model context")
+        }
+        return items
+    }
+
+    /// "4.2s" for sub-minute values; longer ones reuse `formatDuration`.
+    private static func formatSeconds(_ seconds: TimeInterval) -> String {
+        seconds < 60 ? String(format: "%.1fs", seconds) : formatDuration(seconds)
     }
 
     /// HH:MM:SS for the timestamp head.
@@ -343,7 +418,7 @@ public enum ChatSessionExporter {
     }
 
     /// PDF body: title bold, meta secondary, tool calls monospace.
-    private static func attributedMarkdown(for session: ChatSessionData, options: ChatExportOptions)
+    static func attributedMarkdown(for session: ChatSessionData, options: ChatExportOptions)
         -> NSAttributedString
     {
         let body = NSMutableAttributedString()
@@ -379,6 +454,28 @@ public enum ChatSessionExporter {
                 )
             )
             previousTurnAnchor = turn.createdAt ?? previousTurnAnchor
+            if options.includeDiagnostics, let resultFor = toolResultCallId(for: turn) {
+                body.append(
+                    NSAttributedString(
+                        string: "Result for \(resultFor)\n",
+                        attributes: [.font: monoFont, .foregroundColor: secondary]
+                    )
+                )
+            }
+            if options.includeThinking, let thinking = thinkingText(for: turn) {
+                body.append(
+                    NSAttributedString(
+                        string: thinkingLabel(for: turn) + "\n",
+                        attributes: [.font: metaFont, .foregroundColor: secondary]
+                    )
+                )
+                body.append(
+                    NSAttributedString(
+                        string: thinking + "\n",
+                        attributes: [.font: textFont, .foregroundColor: secondary]
+                    )
+                )
+            }
             let trimmed = turn.content.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 body.append(NSAttributedString(string: trimmed + "\n", attributes: [.font: textFont]))
@@ -393,14 +490,28 @@ public enum ChatSessionExporter {
                 )
             }
             if let calls = turn.toolCalls, !calls.isEmpty {
-                let listing = calls.map { "  - \($0.function.name)(\($0.function.arguments))" }
-                    .joined(separator: "\n")
+                let listing = calls.map { call in
+                    let line = "  - \(call.function.name)(\(call.function.arguments))"
+                    return options.includeDiagnostics ? line + " id=\(call.id)" : line
+                }
+                .joined(separator: "\n")
                 body.append(
                     NSAttributedString(
                         string: "Tool calls\n\(listing)\n",
                         attributes: [.font: monoFont, .foregroundColor: secondary]
                     )
                 )
+            }
+            if options.includeDiagnostics {
+                let items = diagnosticItems(for: turn)
+                if !items.isEmpty {
+                    body.append(
+                        NSAttributedString(
+                            string: "Diagnostics: " + items.joined(separator: " · ") + "\n",
+                            attributes: [.font: monoFont, .foregroundColor: secondary]
+                        )
+                    )
+                }
             }
             body.append(NSAttributedString(string: "\n", attributes: [.font: textFont]))
         }

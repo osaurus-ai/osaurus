@@ -230,6 +230,17 @@ public enum OsaurusPaths {
         root().appendingPathComponent("cache", isDirectory: true)
     }
 
+    /// Choices the user saved on this Mac for possible later model training.
+    /// Nothing reads or uploads them.
+    public static func training() -> URL {
+        root().appendingPathComponent("training", isDirectory: true)
+    }
+
+    /// One JSON line per answered Confirm Before Delegating card.
+    public static func delegationDecisionsFile() -> URL {
+        training().appendingPathComponent("delegation-decisions.jsonl")
+    }
+
     /// Downloaded, digest-pinned helper executables (e.g. the iMessage `imsg`
     /// helper), one subdirectory per helper name + pinned version.
     public static func helpers() -> URL {

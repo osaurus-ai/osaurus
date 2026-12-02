@@ -3,8 +3,8 @@
 //  osaurus
 //
 //  Two-page chooser presented as themed-alert custom content. Page 1
-//  selects the export format; page 2 surfaces opt-in timing toggles
-//  (defaults remembered across exports via UserDefaults).
+//  selects the export format; page 2 surfaces opt-in timing and content
+//  toggles (defaults remembered across exports via UserDefaults).
 //
 
 import SwiftUI
@@ -20,18 +20,22 @@ struct ExportChooserSheet: View {
     @State private var direction: SlideDirection = .forward
     @State private var selectedFormat: ChatSessionSidebar.ExportFormat?
     @State private var options: ChatExportOptions = ChatExportOptions.loadLast()
-    @State private var hydratedHasTimingData: Bool?
+    @State private var hydrated: ChatSessionExportCoordinator.ExportAvailability?
 
     private enum Page { case format, options }
     private enum SlideDirection { case forward, backward }
 
     private let contentWidth: CGFloat = 372
-    private let pageHeight: CGFloat = 260
+    private var pageHeight: CGFloat { page == .format ? 260 : 380 }
 
-    /// Disable the toggles if no turn carries timing data so users
+    /// Disable the timing toggles if no turn carries timing data so users
     /// aren't tricked into selecting flags that would produce nothing.
     private var hasTimingData: Bool {
-        session.hasAnyTimingData || hydratedHasTimingData == true
+        session.hasAnyTimingData || hydrated?.timing == true
+    }
+
+    private var hasThinking: Bool {
+        session.hasAnyThinking || hydrated?.thinking == true
     }
 
     var body: some View {
@@ -42,10 +46,10 @@ struct ExportChooserSheet: View {
         }
         .frame(width: contentWidth, height: pageHeight, alignment: .top)
         .task(id: session.id) {
-            hydratedHasTimingData = nil
-            let available = await ChatSessionExportCoordinator.hasTimingData(metadataSession: session)
+            hydrated = nil
+            let available = await ChatSessionExportCoordinator.exportAvailability(metadataSession: session)
             guard !Task.isCancelled else { return }
-            hydratedHasTimingData = available
+            hydrated = available
         }
     }
 
@@ -144,22 +148,23 @@ struct ExportChooserSheet: View {
     private var optionsPage: some View {
         VStack(spacing: theme.space.s0) {
             VStack(alignment: .leading, spacing: theme.space.s10) {
-                Text("Include in export", bundle: .module)
-                    .textStyle(.caption, weight: 600)
-                    .foregroundColor(theme.text.secondary)
-
-                toggleRow("Timestamps", binding: $options.includeTimestamps)
-                toggleRow("Deltas", binding: $options.includeDeltas)
-                toggleRow("Token usage", binding: $options.includeTokenUsage)
-
-                if !hasTimingData, hydratedHasTimingData == nil {
+                groupCaption("Timing")
+                toggleRow("Timestamps", binding: $options.includeTimestamps, isEnabled: hasTimingData)
+                toggleRow("Deltas", binding: $options.includeDeltas, isEnabled: hasTimingData)
+                toggleRow("Token usage", binding: $options.includeTokenUsage, isEnabled: hasTimingData)
+                if !hasTimingData, hydrated == nil {
                     SettingsSpinner()
                 } else if !hasTimingData {
-                    Text("No timing data captured for this conversation.", bundle: .module)
-                        .textStyle(.footnote)
-                        .foregroundColor(theme.text.tertiary)
-                        .padding(.top, theme.space.s2)
+                    footnote("No timing data captured for this conversation.")
                 }
+
+                groupCaption("Content")
+                    .padding(.top, theme.space.s6)
+                toggleRow("Thinking", binding: $options.includeThinking, isEnabled: hasThinking)
+                if !hasThinking, hydrated != nil {
+                    footnote("No thinking captured for this conversation.")
+                }
+                toggleRow("Diagnostics", binding: $options.includeDiagnostics, isEnabled: true)
             }
 
             Spacer(minLength: 0)
@@ -180,16 +185,29 @@ struct ExportChooserSheet: View {
         .frame(width: contentWidth, height: pageHeight)
     }
 
-    private func toggleRow(_ label: LocalizedStringKey, binding: Binding<Bool>) -> some View {
+    private func groupCaption(_ label: LocalizedStringKey) -> some View {
+        Text(label, bundle: .module)
+            .textStyle(.caption, weight: 600)
+            .foregroundColor(theme.text.secondary)
+    }
+
+    private func footnote(_ text: LocalizedStringKey) -> some View {
+        Text(text, bundle: .module)
+            .textStyle(.footnote)
+            .foregroundColor(theme.text.tertiary)
+            .padding(.top, theme.space.s2)
+    }
+
+    private func toggleRow(_ label: LocalizedStringKey, binding: Binding<Bool>, isEnabled: Bool) -> some View {
         HStack {
             Text(label, bundle: .module)
                 .textStyle(.bodySmall)
-                .foregroundColor(hasTimingData ? theme.text.primary : theme.text.tertiary)
+                .foregroundColor(isEnabled ? theme.text.primary : theme.text.tertiary)
             Spacer()
             Toggle("", isOn: binding)
                 .labelsHidden()
                 .settingsSwitch()
-                .disabled(!hasTimingData)
+                .disabled(!isEnabled)
         }
     }
 }

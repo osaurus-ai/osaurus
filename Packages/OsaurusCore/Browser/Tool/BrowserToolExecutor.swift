@@ -2,16 +2,20 @@
 //  BrowserToolExecutor.swift
 //  OsaurusCore — Native Browser Use
 //
-//  Executes the PRIVATE `browser_*` primitives inside a `browser_use` run.
-//  These tools are never registered in `ToolRegistry` and never appear in the
-//  parent schema — the nested runner's toolset dispatches straight here.
+//  Executes the private `browser_*` tools inside a `browser_use` run. These
+//  tools are never registered in `ToolRegistry` and never appear in the
+//  parent schema; the nested runner's toolset dispatches straight here.
 //
-//  Every action flows through the shared autonomy gate before it touches the
-//  page: reads run freely, ordinary navigation follows the Computer Use
-//  policy, typing/state mutation is `edit`, and submit / auth / session-reset
-//  / arbitrary-script actions are conservatively `consequential`. Confirms
-//  reuse `ComputerUsePromptQueue`, so the approval card the user already
-//  knows serves both features.
+//  Results are plain text written for small models: one outcome line
+//  (`[ok] click [9] button "Send" -> page changed` or
+//  `click [9] button "Send" failed: disabled. <what to do>`), followed by the
+//  page view when the page changed.
+//
+//  Every action goes through the shared autonomy gate before it touches the
+//  page: reads run freely, navigation and clicks follow the Computer Use
+//  policy, typing is `edit`, and submits, consequential-looking clicks and
+//  page `confirm()` dialogs are `consequential`. Confirms reuse
+//  `ComputerUsePromptQueue`, so one approval card serves both features.
 //
 
 import Foundation
@@ -54,11 +58,17 @@ public struct BrowserGate: Sendable {
         case .deny:
             return .reject(
                 reason:
-                    "The current autonomy policy blocks \(effect.displayLabel.lowercased()) actions in the browser. "
-                    + "Raise the policy in Settings → Computer & Browser Use → Autonomy to allow it, or take a different action."
+                    "the autonomy policy blocks \(effect.displayLabel.lowercased()) actions in the browser"
             )
         }
     }
+}
+
+/// How a `browser_ask_user` handoff ended.
+enum BrowserUserHandoffResult: Sendable, Equatable {
+    case completed
+    case declined
+    case timedOut
 }
 
 /// One `browser_use` run's private tool dispatcher. MainActor because every
@@ -68,24 +78,57 @@ final class BrowserToolExecutor {
     private let agentId: UUID
     private let toolCallId: String
     private let gate: BrowserGate
+    private let pageBudget: Int
     /// Confirm seam — production wires `ComputerUsePromptQueue`; tests inject.
     private let confirm: @MainActor (ActionPreview) async -> Bool
+    /// Hands the live browser to the user; production shows the preview window.
+    private let askUser: @MainActor (_ reason: String) async -> BrowserUserHandoffResult
+    /// The run's Stop. Waits on the user end early when it trips.
+    private let isInterrupted: @Sendable () -> Bool
+
+    /// The last full page view the model saw, with new-control markers
+    /// removed, to tell "page changed" from "no visible change".
+    private var lastViewSignature: String?
+    private var lastNoChange: (action: String, count: Int)?
+    /// Pages the run landed on, in order, without repeats.
+    private(set) var visited: [String] = []
+    /// What the chat card and preview window show for this run.
+    let presence: BrowserRunPresence?
 
     init(
         agentId: UUID,
         toolCallId: String,
         gate: BrowserGate,
-        confirm: (@MainActor (ActionPreview) async -> Bool)? = nil
+        pageBudget: Int = BrowserStateFormatter.budget(forContextWindow: 32_768),
+        presence: BrowserRunPresence? = nil,
+        isInterrupted: @escaping @Sendable () -> Bool = { false },
+        confirm: (@MainActor (ActionPreview) async -> Bool)? = nil,
+        askUser: (@MainActor (String) async -> BrowserUserHandoffResult)? = nil
     ) {
         self.agentId = agentId
         self.toolCallId = toolCallId
         self.gate = gate
+        self.pageBudget = pageBudget
+        self.presence = presence
+        self.isInterrupted = isInterrupted
         let capturedToolCallId = toolCallId
         self.confirm =
             confirm
             ?? { preview in
                 await ComputerUsePromptQueue.shared.requestConfirmation(
-                    preview, toolCallId: capturedToolCallId)
+                    preview,
+                    toolCallId: capturedToolCallId
+                )
+            }
+        let capturedAgentId = agentId
+        self.askUser =
+            askUser
+            ?? { reason in
+                await BrowserSessionManager.shared.handToUser(
+                    agentId: capturedAgentId,
+                    reason: reason,
+                    isInterrupted: isInterrupted
+                )
             }
     }
 
@@ -99,107 +142,252 @@ final class BrowserToolExecutor {
 
     // MARK: - Entry point
 
+    /// Names the step about to run in plain words, from the control it
+    /// targets, and shows it as the run's current step.
+    func stepLabel(name: String, argumentsJSON: String) async -> String {
+        let args = Self.parseArgs(argumentsJSON)
+        var target: BrowserStepLabel.Target?
+        if let id = Self.controlId(args["id"]), let element = await describe(id) {
+            target = .init(role: element.role, name: element.name)
+        }
+        let label = BrowserStepLabel.describe(tool: name, args: args, target: target)
+        presence?.beginStep(label)
+        return label
+    }
+
     func execute(name: String, argumentsJSON: String) async -> String {
         let args = Self.parseArgs(argumentsJSON)
+        installDialogApprover()
+        let paused = name != BrowserChildTools.doneToolName ? await pauseWhileUserHasControl() : false
+        if isInterrupted() {
+            return BrowserStateFormatter.failure(
+                action: String(name.dropFirst("browser_".count)),
+                target: nil,
+                reason: "the user stopped the run"
+            )
+        }
+        if paused {
+            let start = before()
+            lastViewSignature = nil
+            return await outcome(
+                "pause",
+                target: nil,
+                after: start,
+                note: "The user took over the browser and has handed it back. Your \(name) was not run; "
+                    + "the page may have changed, so continue from the page below.",
+                alwaysShowPage: true
+            )
+        }
         switch name {
         case "browser_navigate": return await navigate(args)
-        case "browser_navigate_back": return await navigateBack(args)
-        case "browser_read_page": return await readPage(args)
-        case "browser_snapshot": return await snapshot(args)
+        case "browser_look": return await look(args)
         case "browser_click": return await click(args)
         case "browser_type": return await type(args)
         case "browser_select": return await select(args)
-        case "browser_hover": return await hover(args)
-        case "browser_scroll": return await scroll(args)
         case "browser_press_key": return await pressKey(args)
-        case "browser_wait_for": return await waitFor(args)
-        case "browser_do": return await batchDo(args)
-        case "browser_screenshot": return await screenshot(args)
-        case "browser_execute_script": return await executeScript(args)
-        case "browser_console_messages": return await consoleMessages(args)
-        case "browser_network_requests": return await networkRequests(args)
-        case "browser_handle_dialog": return await handleDialog(args)
-        case "browser_cookies": return await cookies(args)
-        case "browser_open_login": return await openLogin(args)
-        case "browser_reset_session": return await resetSession(args)
+        case "browser_scroll": return await scroll(args)
+        case "browser_back": return await back()
+        case "browser_wait": return await wait(args)
+        case BrowserChildTools.askUserToolName: return await handToUser(args)
+        case BrowserChildTools.doneToolName: return done(args)
         default:
-            return ToolEnvelope.failure(
-                kind: .toolNotFound,
-                message: "Unknown browser tool '\(name)'.",
-                tool: name
-            )
+            return "\(name) failed: there is no such tool. Use one of: "
+                + BrowserChildTools.names.joined(separator: ", ") + "."
         }
     }
 
-    private static func parseArgs(_ json: String) -> [String: Any] {
+    /// The pause point before each action. True when the user had the
+    /// browser, so the page may have changed since the model last saw it.
+    private func pauseWhileUserHasControl() async -> Bool {
+        let manager = BrowserSessionManager.shared
+        guard manager.isHeldByUser(agentId) else { return false }
+        let observer = ChatExecutionContext.approvalWaitObserver
+        await observer?(true)
+        presence?.setState(.userInControl)
+        let waited = await manager.waitWhileHeldByUser(agentId: agentId, isInterrupted: isInterrupted)
+        presence?.setState(.running)
+        await observer?(false)
+        return waited && !Task.isCancelled
+    }
+
+    /// Ends the run's hold on the session: page dialogs fall back to the
+    /// default policy and any highlight is cleared.
+    func finish() async {
+        session.dialogApprover = nil
+        await session.highlight(id: nil)
+    }
+
+    nonisolated static func parseArgs(_ json: String) -> [String: Any] {
         guard let data = json.data(using: .utf8),
             let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return [:] }
         return obj
     }
 
+    nonisolated static func controlId(_ raw: Any?) -> Int? {
+        BrowserStateFormatter.controlId(raw)
+    }
+
+    nonisolated private static func flag(_ raw: Any?) -> Bool {
+        switch raw {
+        case let b as Bool: return b
+        case let n as NSNumber: return n.boolValue
+        case let s as String: return ["true", "yes", "1"].contains(s.lowercased())
+        default: return false
+        }
+    }
+
+    private static func idRequired(_ action: String) -> String {
+        BrowserStateFormatter.idRequired(action: action)
+    }
+
     // MARK: - Gating
 
-    /// Gate one action; nil means "go ahead", otherwise the failure envelope
-    /// to return verbatim.
+    /// Gate one action; nil means go ahead, otherwise the outcome line to return.
     private func gateAction(
         _ action: String,
-        tool: String,
-        actionLabel: String,
+        label: String,
+        target: String?,
+        targetName: String? = nil,
         host: String? = nil,
-        targetLabel: String? = nil,
         typedText: String? = nil,
-        submit: Bool = false
+        submit: Bool = false,
+        highlight id: Int? = nil
     ) async -> String? {
-        let effect = BrowserEffectClassifier.classify(
-            action: action, target: targetLabel, submit: submit)
+        let effect = BrowserEffectClassifier.classify(action: action, target: targetName, submit: submit)
         switch gate.evaluate(
             effect: effect,
-            actionLabel: actionLabel,
+            actionLabel: label,
             host: host ?? currentHost,
-            targetLabel: targetLabel,
+            targetLabel: target,
             typedText: typedText
-        ) {
+        )
+        {
         case .run:
             return nil
         case .confirm(let preview):
-            if await confirm(preview) { return nil }
-            return ToolEnvelope.failure(
-                kind: .userDenied,
-                message: "The user declined: \(preview.summary). Ask how to proceed or try a different approach.",
-                tool: tool,
-                retryable: false
-            )
+            if let id {
+                await session.highlight(id: id, milliseconds: 0)
+                await showCurrentPage()
+            }
+            let approved = await confirmWaitingForPerson(preview)
+            if id != nil { await session.highlight(id: nil) }
+            if approved { return nil }
+            return "[denied] the user declined: \(preview.summary). Do not try it again; "
+                + "do something else or finish with browser_done."
         case .reject(let reason):
-            return ToolEnvelope.failure(
-                kind: .rejected, message: reason, tool: tool, retryable: false)
+            return "[blocked] \(action) \(target ?? ""): \(reason). Do something else or finish with browser_done."
         }
     }
 
-    // MARK: - Shared result shaping
-
-    private func detail(_ args: [String: Any], default def: BrowserDetailLevel = .compact)
-        -> BrowserDetailLevel
-    {
-        BrowserDetailLevel.parse(args["detail"] as? String, default: def)
+    /// The run's wall clock stands still while a person decides.
+    private func confirmWaitingForPerson(_ preview: ActionPreview) async -> Bool {
+        let observer = ChatExecutionContext.approvalWaitObserver
+        await observer?(true)
+        presence?.setState(.waitingForApproval)
+        let approved = await confirm(preview)
+        presence?.setState(.running)
+        await observer?(false)
+        return approved
     }
 
-    /// The plugin's auto-snapshot contract: action confirmation line + a fresh
-    /// snapshot at the requested verbosity, wrapped in a success envelope.
-    private func actionResult(
-        tool: String,
-        prefix: String,
-        detail: BrowserDetailLevel
+    /// Page `confirm()` dialogs are consequential ("Delete this file?"), so
+    /// they go through the gate instead of being auto-accepted.
+    private func installDialogApprover() {
+        let observer = ChatExecutionContext.approvalWaitObserver
+        session.dialogApprover = { [weak self] message in
+            guard let self else { return false }
+            return await ChatExecutionContext.$approvalWait.withValue(observer.map { .init(notify: $0) }) {
+                await self.approveDialog(message)
+            }
+        }
+    }
+
+    private func approveDialog(_ message: String) async -> Bool {
+        switch gate.evaluate(
+            effect: BrowserEffectClassifier.classify(action: "dialog_confirm", target: message, submit: false),
+            actionLabel: "Confirm page dialog",
+            host: currentHost,
+            targetLabel: message
+        )
+        {
+        case .run: return true
+        case .confirm(let preview): return await confirmWaitingForPerson(preview)
+        case .reject: return false
+        }
+    }
+
+    // MARK: - Outcomes
+
+    private struct Before {
+        let generation: Int
+    }
+
+    private func before() -> Before {
+        Before(generation: session.documentGeneration)
+    }
+
+    private static func signature(_ view: String) -> String {
+        view.replacingOccurrences(of: "\n*[", with: "\n[")
+    }
+
+    /// Settles the page, then writes the outcome line and, when the page
+    /// changed, the page view.
+    private func outcome(
+        _ action: String,
+        target: String?,
+        after start: Before,
+        note: String? = nil,
+        alwaysShowPage: Bool = false
     ) async -> String {
+        await session.settle()
+        let observed = await session.observe()
         recordCurrentPage()
-        if detail == .none {
-            return ToolEnvelope.success(tool: tool, text: prefix)
+        await showCurrentPage()
+        let notes = session.drainDialogNotes() + (note.map { [$0] } ?? [])
+        guard let state = observed.state else {
+            return BrowserStateFormatter.failure(
+                action: action,
+                target: target,
+                reason: "the page could not be read (\(observed.error ?? "unknown"))",
+                hint: "Try browser_look, or browser_navigate to the page again."
+            )
         }
-        let snapshot = await session.takeSnapshot(detail: detail)
-        return ToolEnvelope.success(tool: tool, text: prefix + "\n" + snapshot)
+        let view = BrowserStateFormatter.render(state, budget: pageBudget)
+        let signature = Self.signature(view)
+        let navigated = session.documentGeneration != start.generation
+        let changed = navigated || signature != lastViewSignature
+        lastViewSignature = signature
+        let result: String
+        if navigated {
+            result = "navigated to \(state.url)"
+        } else if changed {
+            result = "page changed"
+        } else {
+            result = "no visible change"
+        }
+        var lines = [BrowserStateFormatter.success(action: action, target: target, result: result)]
+        lines += notes
+        if changed, let host = BrowserHumanCheckDetector.host(of: state) {
+            lines.append(BrowserStateFormatter.humanCheckNote(host: host))
+        }
+        if !changed {
+            let count = lastNoChange?.action == action ? (lastNoChange?.count ?? 0) + 1 : 1
+            lastNoChange = (action, count)
+            if count >= 2 {
+                lines.append(BrowserStateFormatter.repeatedNoChangeHint)
+            }
+        } else {
+            lastNoChange = nil
+        }
+        if changed || alwaysShowPage { lines.append(view) }
+        return lines.joined(separator: "\n")
     }
 
     private func recordCurrentPage() {
+        if let url = session.currentURL, url.hasPrefix("http"), !visited.contains(url) {
+            visited.append(url)
+        }
         BrowserSessionManager.shared.recordNavigation(
             agentId: agentId,
             url: session.currentURL,
@@ -207,630 +395,346 @@ final class BrowserToolExecutor {
         )
     }
 
+    private func showCurrentPage() async {
+        guard let presence else { return }
+        presence.showPage(
+            url: session.currentURL,
+            title: session.currentTitle,
+            thumbnail: await session.thumbnail()
+        )
+    }
+
+    /// The outcome line for an engine refusal, with what to do about it.
+    private func failure(
+        _ action: String,
+        target: String?,
+        report: BrowserSession.ActionReport
+    ) async -> String {
+        let reason = report.error ?? "unknown error"
+        if reason == "gone" {
+            let view = await currentView()
+            return BrowserStateFormatter.failure(
+                action: action,
+                target: target,
+                reason: "that control is no longer on the page",
+                hint: "Use a number from the current page:"
+            ) + "\n" + view
+        }
+        let hint = BrowserStateFormatter.refusalHint(
+            reason,
+            role: report.role,
+            coveredBy: report.coveredBy,
+            options: report.options
+        )
+        return BrowserStateFormatter.failure(action: action, target: target, reason: reason, hint: hint)
+    }
+
+    private func currentView() async -> String {
+        let observed = await session.observe()
+        guard let state = observed.state else { return "(the page could not be read)" }
+        let view = BrowserStateFormatter.render(state, budget: pageBudget)
+        lastViewSignature = Self.signature(view)
+        return view
+    }
+
+    private func describe(_ id: Int) async -> BrowserSession.ElementDescription? {
+        await session.describe(id: id).element
+    }
+
+    private static func target(_ element: BrowserSession.ElementDescription, value: String? = nil) -> String {
+        let reference = BrowserStateFormatter.reference(id: element.id, role: element.role, name: element.name)
+        guard let value else { return reference }
+        return reference + " = \"\(value)\""
+    }
+
+    private func missingControl(_ action: String, id: Int) async -> String {
+        let view = await currentView()
+        return BrowserStateFormatter.missingControl(action: action, id: id) + "\n" + view
+    }
+
     // MARK: - Tools
 
     private func navigate(_ args: [String: Any]) async -> String {
-        guard let url = args["url"] as? String, !url.isEmpty else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`url` is required.", field: "url",
-                expected: "URL to navigate to", tool: "browser_navigate")
-        }
-        // Scheme policy at the tool boundary — a clear invalidArgs beats a
-        // policy trap deep in WebKit. decidePolicyFor still backstops
-        // redirects and JS-driven loads.
-        if let refusal = BrowserSession.navigationRefusalReason(for: URL(string: url)) {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: refusal, field: "url",
-                expected: "an http:// or https:// URL", tool: "browser_navigate",
-                retryable: false)
-        }
-        let targetHost = URL(string: url)?.host
-        if let denial = await gateAction(
-            "navigate", tool: "browser_navigate", actionLabel: "Navigate",
-            host: targetHost, targetLabel: url)
-        {
-            return denial
-        }
-        let waitUntil = BrowserSession.WaitUntil(rawValue: args["wait_until"] as? String ?? "load") ?? .load
-        let timeout = (args["timeout"] as? Double) ?? 30
-        let result = await session.navigate(to: url, timeout: timeout, waitUntil: waitUntil)
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Navigation failed.",
-                tool: "browser_navigate")
-        }
-        recordCurrentPage()
-        // Landed on a login page → structured LOGIN_REQUIRED so the agent
-        // calls browser_open_login instead of asking for credentials in chat.
-        let finalURL = session.currentURL ?? url
-        if let host = BrowserLoginDetector.loginHost(
-            finalURL: finalURL, title: session.currentTitle ?? "")
-        {
-            return ToolEnvelope.failure(
-                kind: .unavailable,
-                message: "Navigation landed on a login page (\(host)).",
-                tool: "browser_navigate",
-                retryable: true,
-                metadata: [
-                    "code": "LOGIN_REQUIRED",
-                    "domain": host,
-                    "url": finalURL,
-                    "hint":
-                        "Call browser_open_login with this URL so the user can sign in, then retry "
-                        + "the original navigation. Do not ask the user for credentials in chat — the "
-                        + "helper window handles authentication, including 2FA.",
-                ]
+        guard var url = (args["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty
+        else {
+            return BrowserStateFormatter.failure(
+                action: "navigate",
+                target: nil,
+                reason: "`url` is required",
+                hint: "Pass a full URL."
             )
         }
-        return await actionResult(
-            tool: "browser_navigate",
-            prefix: "Action: navigate to \(url) succeeded",
-            detail: detail(args)
-        )
-    }
-
-    private func navigateBack(_ args: [String: Any]) async -> String {
-        if let denial = await gateAction(
-            "back", tool: "browser_navigate_back", actionLabel: "Go back",
-            targetLabel: "browser history")
-        {
+        if !url.contains("://"), !url.hasPrefix("about:") { url = "https://" + url }
+        if let refusal = BrowserSession.navigationRefusalReason(for: URL(string: url)) {
+            return BrowserStateFormatter.failure(action: "navigate", target: url, reason: refusal)
+        }
+        let host = URL(string: url)?.host
+        if let denial = await gateAction("navigate", label: "Navigate", target: url, host: host) {
             return denial
         }
-        let result = await session.goBack()
+        let start = before()
+        let result = await session.navigate(to: url, timeout: 30)
         guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Back navigation failed.",
-                tool: "browser_navigate_back")
+            return BrowserStateFormatter.failure(
+                action: "navigate",
+                target: url,
+                reason: result.error ?? "the page did not load",
+                hint: "Check the URL, or go to the site's home page and follow its links."
+            )
         }
-        return await actionResult(
-            tool: "browser_navigate_back",
-            prefix: "Action: navigate back succeeded",
-            detail: detail(args)
-        )
+        var note: String?
+        if let loginHost = BrowserLoginDetector.loginHost(
+            finalURL: session.currentURL ?? url,
+            title: session.currentTitle ?? ""
+        ) {
+            note = BrowserStateFormatter.signInNote(host: loginHost)
+        }
+        return await outcome("navigate", target: nil, after: start, note: note, alwaysShowPage: true)
     }
 
-    private func readPage(_ args: [String: Any]) async -> String {
-        let offset = max(0, (args["offset"] as? Int) ?? 0)
-        let maxChars = min(40_000, max(500, (args["max_chars"] as? Int) ?? 20_000))
-        let result = await session.readPageText()
-        if let error = result.error {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: error, tool: "browser_read_page")
+    private func look(_ args: [String: Any]) async -> String {
+        guard session.isPageLoaded else {
+            return BrowserStateFormatter.failure(
+                action: "look",
+                target: nil,
+                reason: "no page is open",
+                hint: "Use browser_navigate first."
+            )
         }
-        let text = result.text ?? ""
-        let total = text.count
-        guard offset < total || total == 0 else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs,
-                message: "`offset` \(offset) is beyond the page text (\(total) characters).",
-                field: "offset", expected: "0..<\(total)", tool: "browser_read_page",
-                retryable: false)
+        await session.settle(maxWait: 1.5)
+        let observed = await session.observe()
+        guard let state = observed.state else {
+            return BrowserStateFormatter.failure(
+                action: "look",
+                target: nil,
+                reason: observed.error ?? "the page could not be read"
+            )
         }
-        let start = text.index(text.startIndex, offsetBy: offset)
-        let end = text.index(start, offsetBy: min(maxChars, total - offset))
-        let slice = String(text[start..<end])
-        let hasMore = offset + slice.count < total
-        var payload: [String: Any] = [
-            "url": session.currentURL ?? "",
-            "title": session.currentTitle ?? "",
-            "text": slice,
-            "total_chars": total,
-            "offset": offset,
-            "has_more": hasMore,
-        ]
-        if hasMore {
-            payload["next_offset"] = offset + slice.count
-        }
-        return ToolEnvelope.success(tool: "browser_read_page", result: payload)
-    }
-
-    private func snapshot(_ args: [String: Any]) async -> String {
-        var options = BrowserSession.SnapshotOptions()
-        if let filter = args["filter"] as? String { options.filter = filter }
-        if let maxElements = args["max_elements"] as? Int { options.maxElements = maxElements }
-        if let visibleOnly = args["visible_only"] as? Bool { options.visibleOnly = visibleOnly }
-        let text = await session.takeSnapshot(options: options, detail: detail(args, default: .standard))
-        if text.hasPrefix("Error:") {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: text, tool: "browser_snapshot")
-        }
-        return ToolEnvelope.success(tool: "browser_snapshot", text: text)
+        let offset = max(0, (args["offset"] as? NSNumber)?.intValue ?? Int(args["offset"] as? String ?? "") ?? 0)
+        let find = (args["find"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let view = BrowserStateFormatter.render(state, budget: pageBudget, offset: offset, find: find)
+        if offset == 0, find == nil { lastViewSignature = Self.signature(view) }
+        let notes = session.drainDialogNotes()
+        return (notes + [view]).joined(separator: "\n")
     }
 
     private func click(_ args: [String: Any]) async -> String {
-        let ref = args["ref"] as? String
-        let selector = args["selector"] as? String
-        let label = await session.elementLabel(ref: ref, selector: selector)
-        if let denial = await gateAction(
-            "click", tool: "browser_click", actionLabel: "Click",
-            targetLabel: label ?? ref ?? selector)
-        {
-            return denial
+        guard let id = Self.controlId(args["id"]) else { return Self.idRequired("click") }
+        guard var element = await describe(id) else { return await missingControl("click", id: id) }
+        for _ in 0 ..< 3 {
+            let target = Self.target(element)
+            if let denial = await gateAction(
+                "click",
+                label: "Click",
+                target: target,
+                targetName: element.name,
+                highlight: id
+            ) {
+                return denial
+            }
+            let start = before()
+            let report = await session.click(id: id, expect: element.name)
+            if report.changed {
+                element.name = report.name ?? ""
+                element.role = report.role ?? element.role
+                continue
+            }
+            guard report.ok else { return await failure("click", target: target, report: report) }
+            return await outcome("click", target: target, after: start)
         }
-        let result = await session.clickElement(ref: ref, selector: selector)
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Click failed.",
-                tool: "browser_click")
-        }
-        // Brief settle for click-triggered DOM changes (plugin parity).
-        try? await Task.sleep(nanoseconds: 200_000_000)
-        return await actionResult(
-            tool: "browser_click", prefix: "Action: click succeeded", detail: detail(args))
+        return BrowserStateFormatter.failure(
+            action: "click",
+            target: Self.target(element),
+            reason: "its label keeps changing",
+            hint: "Call browser_look and try again."
+        )
     }
 
     private func type(_ args: [String: Any]) async -> String {
+        guard let id = Self.controlId(args["id"]) else { return Self.idRequired("type") }
         guard let text = args["text"] as? String else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`text` is required.", field: "text",
-                expected: "text to type", tool: "browser_type")
+            return BrowserStateFormatter.failure(action: "type", target: "[\(id)]", reason: "`text` is required")
         }
-        let ref = args["ref"] as? String
-        let selector = args["selector"] as? String
-        let submit = (args["submit"] as? Bool) ?? false
-        let label = await session.elementLabel(ref: ref, selector: selector)
+        let submit = Self.flag(args["submit"])
+        guard let element = await describe(id) else { return await missingControl("type", id: id) }
+        if element.role == "password" {
+            return await failure(
+                "type",
+                target: Self.target(element),
+                report: .init(["error": "password"], scriptError: nil)
+            )
+        }
         if let denial = await gateAction(
-            "type", tool: "browser_type", actionLabel: submit ? "Type + submit" : "Type",
-            targetLabel: label ?? ref ?? selector, typedText: text, submit: submit)
-        {
+            "type",
+            label: submit ? "Type and submit" : "Type",
+            target: Self.target(element),
+            targetName: element.name,
+            typedText: text,
+            submit: submit,
+            highlight: id
+        ) {
             return denial
         }
-        let result = await session.typeText(
-            ref: ref, selector: selector, text: text,
-            clear: (args["clear"] as? Bool) ?? true, submit: submit)
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Type failed.",
-                tool: "browser_type")
-        }
-        return await actionResult(
-            tool: "browser_type", prefix: "Action: type succeeded", detail: detail(args))
+        let start = before()
+        let report = await session.type(id: id, text: text, submit: submit)
+        guard report.ok else { return await failure("type", target: Self.target(element), report: report) }
+        return await outcome(
+            submit ? "type and submit" : "type",
+            target: Self.target(element, value: report.value ?? text),
+            after: start
+        )
     }
 
     private func select(_ args: [String: Any]) async -> String {
-        guard let values = args["values"] as? [String], !values.isEmpty else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`values` is required.", field: "values",
-                expected: "array of option values or labels", tool: "browser_select")
+        guard let id = Self.controlId(args["id"]) else { return Self.idRequired("select") }
+        guard let option = (args["option"] as? String) ?? (args["value"] as? String), !option.isEmpty else {
+            return BrowserStateFormatter.failure(action: "select", target: "[\(id)]", reason: "`option` is required")
         }
-        let ref = args["ref"] as? String
-        let selector = args["selector"] as? String
+        guard let element = await describe(id) else { return await missingControl("select", id: id) }
         if let denial = await gateAction(
-            "select", tool: "browser_select", actionLabel: "Select",
-            targetLabel: values.joined(separator: ", "))
-        {
+            "select",
+            label: "Select",
+            target: Self.target(element) + " option \"\(option)\"",
+            targetName: element.name,
+            highlight: id
+        ) {
             return denial
         }
-        let result = await session.selectOption(ref: ref, selector: selector, values: values)
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Select failed.",
-                tool: "browser_select")
-        }
-        return await actionResult(
-            tool: "browser_select", prefix: "Action: select succeeded", detail: detail(args))
-    }
-
-    private func hover(_ args: [String: Any]) async -> String {
-        let ref = args["ref"] as? String
-        let selector = args["selector"] as? String
-        if let denial = await gateAction(
-            "hover", tool: "browser_hover", actionLabel: "Hover", targetLabel: ref ?? selector)
-        {
-            return denial
-        }
-        let result = await session.hoverElement(ref: ref, selector: selector)
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Hover failed.",
-                tool: "browser_hover")
-        }
-        return await actionResult(
-            tool: "browser_hover", prefix: "Action: hover succeeded", detail: detail(args))
-    }
-
-    private func scroll(_ args: [String: Any]) async -> String {
-        if let denial = await gateAction(
-            "scroll", tool: "browser_scroll", actionLabel: "Scroll",
-            targetLabel: args["direction"] as? String)
-        {
-            return denial
-        }
-        let result = await session.scroll(
-            direction: args["direction"] as? String,
-            ref: args["ref"] as? String,
-            x: args["x"] as? Int,
-            y: args["y"] as? Int
-        )
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Scroll failed.",
-                tool: "browser_scroll")
-        }
-        return await actionResult(
-            tool: "browser_scroll", prefix: "Action: scroll succeeded", detail: detail(args))
+        let start = before()
+        let report = await session.select(id: id, option: option)
+        guard report.ok else { return await failure("select", target: Self.target(element), report: report) }
+        return await outcome("select", target: Self.target(element, value: report.value ?? option), after: start)
     }
 
     private func pressKey(_ args: [String: Any]) async -> String {
-        guard let key = args["key"] as? String, !key.isEmpty else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`key` is required.", field: "key",
-                expected: "key name (Enter, Escape, Tab, …)", tool: "browser_press_key")
-        }
-        let isSubmitKey = key.lowercased() == "enter"
-        if let denial = await gateAction(
-            "press_key", tool: "browser_press_key", actionLabel: "Press key",
-            targetLabel: key, submit: isSubmitKey)
-        {
-            return denial
-        }
-        let result = await session.pressKey(
-            key: key, modifiers: (args["modifiers"] as? [String]) ?? [])
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .executionError, message: result.error ?? "Key press failed.",
-                tool: "browser_press_key")
-        }
-        return ToolEnvelope.success(tool: "browser_press_key", text: "Action: press \(key) succeeded")
-    }
-
-    private func waitFor(_ args: [String: Any]) async -> String {
-        let result = await session.waitFor(
-            text: args["text"] as? String,
-            textGone: args["text_gone"] as? String,
-            time: args["time"] as? Double,
-            timeout: (args["timeout"] as? Double) ?? 10
-        )
-        guard result.success else {
-            return ToolEnvelope.failure(
-                kind: .timeout, message: result.error ?? "Wait failed.", tool: "browser_wait_for")
-        }
-        return ToolEnvelope.success(tool: "browser_wait_for", text: "Wait condition met")
-    }
-
-    private func batchDo(_ args: [String: Any]) async -> String {
-        guard let actions = args["actions"] as? [[String: Any]] else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`actions` is required.", field: "actions",
-                expected: "array of action objects", tool: "browser_do")
-        }
-        let detail = detail(args)
-        if actions.isEmpty {
-            return await actionResult(
-                tool: "browser_do", prefix: "Action: browser_do completed (0 actions)",
-                detail: detail)
-        }
-
-        for (index, item) in actions.enumerated() {
-            guard let action = item["action"] as? String else {
-                return ToolEnvelope.failure(
-                    kind: .invalidArgs,
-                    message: "Action \(index) is missing the required `action` field.",
-                    field: "actions", tool: "browser_do")
-            }
-            let ref = item["ref"] as? String
-            let selector = item["selector"] as? String
-            let submit = (item["submit"] as? Bool) ?? false
-
-            // Gate EVERY sub-action individually — batching must not smuggle a
-            // consequential step past the policy.
-            let gateLabel: String?
-            switch action {
-            case "click", "type":
-                gateLabel = await session.elementLabel(ref: ref, selector: selector) ?? ref ?? selector
-            case "press_key":
-                gateLabel = item["key"] as? String
-            default:
-                gateLabel = ref ?? selector
-            }
-            let isSubmit =
-                submit || (action == "press_key" && (item["key"] as? String)?.lowercased() == "enter")
-            if let denial = await gateAction(
-                action, tool: "browser_do",
-                actionLabel: "\(action) (batch step \(index + 1)/\(actions.count))",
-                targetLabel: gateLabel,
-                typedText: action == "type" ? item["text"] as? String : nil,
-                submit: isSubmit)
-            {
-                return denial
-            }
-
-            let result: (success: Bool, error: String?)
-            switch action {
-            case "click":
-                result = await session.clickElement(ref: ref, selector: selector)
-            case "type":
-                guard let text = item["text"] as? String else {
-                    return await batchFailure(index: index, action: action,
-                        error: "missing required 'text' parameter", detail: detail)
-                }
-                result = await session.typeText(
-                    ref: ref, selector: selector, text: text,
-                    clear: (item["clear"] as? Bool) ?? true, submit: submit)
-            case "select":
-                guard let values = item["values"] as? [String] else {
-                    return await batchFailure(index: index, action: action,
-                        error: "missing required 'values' parameter", detail: detail)
-                }
-                result = await session.selectOption(ref: ref, selector: selector, values: values)
-            case "hover":
-                result = await session.hoverElement(ref: ref, selector: selector)
-            case "scroll":
-                result = await session.scroll(
-                    direction: item["direction"] as? String, ref: ref,
-                    x: item["x"] as? Int, y: item["y"] as? Int)
-            case "press_key":
-                guard let key = item["key"] as? String else {
-                    return await batchFailure(index: index, action: action,
-                        error: "missing required 'key' parameter", detail: detail)
-                }
-                result = await session.pressKey(
-                    key: key, modifiers: (item["modifiers"] as? [String]) ?? [])
-            case "wait_for":
-                result = await session.waitFor(
-                    text: item["text"] as? String,
-                    textGone: item["text_gone"] as? String,
-                    time: item["time"] as? Double,
-                    timeout: (item["timeout"] as? Double) ?? 10)
-            default:
-                return await batchFailure(index: index, action: action,
-                    error: "unknown action type", detail: detail)
-            }
-            if !result.success {
-                return await batchFailure(index: index, action: action,
-                    error: result.error ?? "Unknown error", detail: detail)
-            }
-        }
-
-        switch args["wait_after"] as? String {
-        case "domstable": await session.waitForDOMStable(timeout: 10)
-        case "networkidle": await session.waitForNetworkIdle(timeout: 10)
-        default: break
-        }
-        return await actionResult(
-            tool: "browser_do",
-            prefix: "Action: browser_do completed (\(actions.count) actions)",
-            detail: detail
-        )
-    }
-
-    /// Batched-action failure with a fresh snapshot so the agent can recover
-    /// without an extra call (plugin parity).
-    private func batchFailure(
-        index: Int, action: String, error: String, detail: BrowserDetailLevel
-    ) async -> String {
-        let snapshot = await session.takeSnapshot(
-            detail: detail == .none ? .compact : detail)
-        return ToolEnvelope.failure(
-            kind: .executionError,
-            message: "Action \(index) (\(action)) failed: \(error)",
-            tool: "browser_do",
-            metadata: ["failed_index": index, "snapshot": snapshot]
-        )
-    }
-
-    private func screenshot(_ args: [String: Any]) async -> String {
-        // Path confinement: `path` is model-controlled. Writes stay inside
-        // ~/Downloads, never overwrite, and traversal out is invalidArgs.
-        guard let destination = BrowserScreenshotPath.resolve(custom: args["path"] as? String)
-        else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs,
-                message:
-                    "Screenshot paths must stay inside ~/Downloads. Pass a bare file name (or omit `path` for an auto-generated one).",
-                field: "path",
-                expected: "a file name inside ~/Downloads",
-                tool: "browser_screenshot",
-                retryable: false)
-        }
-        guard let imageData = await session.takeScreenshot(fullPage: (args["full_page"] as? Bool) ?? false)
-        else {
-            return ToolEnvelope.failure(
-                kind: .executionError,
-                message: "Failed to capture screenshot. Make sure a page is loaded with browser_navigate first.",
-                tool: "browser_screenshot")
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try imageData.write(to: destination)
-            return ToolEnvelope.success(
-                tool: "browser_screenshot",
-                result: ["path": destination.path, "size": imageData.count])
-        } catch {
-            return ToolEnvelope.failure(
-                kind: .executionError,
-                message: "Failed to save screenshot: \(error.localizedDescription)",
-                tool: "browser_screenshot")
-        }
-    }
-
-    private func executeScript(_ args: [String: Any]) async -> String {
-        guard let script = args["script"] as? String, !script.isEmpty else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`script` is required.", field: "script",
-                expected: "JavaScript code to execute", tool: "browser_execute_script")
-        }
-        if let denial = await gateAction(
-            "execute_script", tool: "browser_execute_script", actionLabel: "Run JavaScript",
-            typedText: script)
-        {
-            return denial
-        }
-        let result = await session.executeScript(script)
-        if let error = result.error {
-            return ToolEnvelope.failure(
-                kind: .executionError,
-                message: "JavaScript execution failed: \(error)",
-                tool: "browser_execute_script")
-        }
-        return ToolEnvelope.success(tool: "browser_execute_script", result: jsonSafe(result.result))
-    }
-
-    private func consoleMessages(_ args: [String: Any]) async -> String {
-        let messages = await session.consoleMessages(
-            level: args["level"] as? String,
-            since: args["since"] as? Double,
-            clear: (args["clear"] as? Bool) ?? false
-        )
-        return ToolEnvelope.success(
-            tool: "browser_console_messages",
-            result: ["count": messages.count, "messages": messages])
-    }
-
-    private func networkRequests(_ args: [String: Any]) async -> String {
-        let requests = await session.networkRequests(
-            failedOnly: (args["failed_only"] as? Bool) ?? false,
-            methodFilter: args["method"] as? String,
-            urlContains: args["url_contains"] as? String,
-            clear: (args["clear"] as? Bool) ?? false
-        )
-        return ToolEnvelope.success(
-            tool: "browser_network_requests",
-            result: ["count": requests.count, "requests": requests])
-    }
-
-    private func handleDialog(_ args: [String: Any]) async -> String {
-        let action = (args["action"] as? String) ?? "accept"
-        switch action {
-        case "status":
-            return ToolEnvelope.success(
-                tool: "browser_handle_dialog",
-                result: ["last_dialog": session.lastDialog.map(jsonSafe) ?? NSNull()])
-        case "accept", "dismiss":
-            if let denial = await gateAction(
-                "handle_dialog", tool: "browser_handle_dialog",
-                actionLabel: "Set dialog policy", targetLabel: action)
-            {
-                return denial
-            }
-            session.setDialogPolicy(
-                accept: action == "accept",
-                promptText: args["prompt_text"] as? String
+        guard let key = (args["key"] as? String)?.trimmingCharacters(in: .whitespaces), !key.isEmpty else {
+            return BrowserStateFormatter.failure(
+                action: "press_key",
+                target: nil,
+                reason: "`key` is required",
+                hint: "For example Enter or Escape."
             )
-            return ToolEnvelope.success(
-                tool: "browser_handle_dialog",
-                text: "Next dialog will be \(action == "accept" ? "accepted" : "dismissed").")
-        default:
-            return ToolEnvelope.failure(
-                kind: .invalidArgs,
-                message: "`action` must be one of accept, dismiss, status.",
-                field: "action", tool: "browser_handle_dialog")
         }
-    }
-
-    private func cookies(_ args: [String: Any]) async -> String {
-        let action = (args["action"] as? String) ?? "get"
-        let domain = args["domain"] as? String
-        switch action {
-        case "get":
-            // Cookie VALUES are session tokens — they'd flow verbatim into the
-            // child transcript (and to whatever provider serves the run).
-            // Redacted by default; include_values requires a user confirm.
-            let includeValues = (args["include_values"] as? Bool) ?? false
-            if includeValues {
-                if let denial = await gateAction(
-                    "read_cookie_values", tool: "browser_cookies",
-                    actionLabel: "Read cookie values",
-                    targetLabel: domain ?? "all domains")
-                {
-                    return denial
-                }
-            }
-            var cookies = await session.getCookies(domain: domain)
-            if !includeValues {
-                cookies = cookies.map { cookie in
-                    var redacted = cookie
-                    redacted["value"] = "<redacted>"
-                    return redacted
-                }
-            }
-            var payload: [String: Any] = ["count": cookies.count, "cookies": cookies]
-            if !includeValues {
-                payload["note"] =
-                    "Cookie values are redacted by default. Pass include_values=true (requires user approval) if a value is genuinely needed."
-            }
-            return ToolEnvelope.success(tool: "browser_cookies", result: payload)
-        case "set":
-            guard let cookie = args["cookie"] as? [String: Any] else {
-                return ToolEnvelope.failure(
-                    kind: .invalidArgs, message: "`cookie` object is required for action='set'.",
-                    field: "cookie", tool: "browser_cookies")
-            }
-            if let denial = await gateAction(
-                "set_cookie", tool: "browser_cookies", actionLabel: "Set cookie",
-                targetLabel: cookie["name"] as? String)
-            {
-                return denial
-            }
-            let result = await session.setCookie(cookie)
-            guard result.ok else {
-                return ToolEnvelope.failure(
-                    kind: .executionError, message: result.error ?? "Failed to set cookie.",
-                    tool: "browser_cookies")
-            }
-            return ToolEnvelope.success(tool: "browser_cookies", text: "Cookie set.")
-        case "clear":
-            if let denial = await gateAction(
-                "clear_cookies", tool: "browser_cookies", actionLabel: "Clear cookies",
-                targetLabel: domain ?? "all domains")
-            {
-                return denial
-            }
-            await session.clearCookies(domain: domain)
-            return ToolEnvelope.success(
-                tool: "browser_cookies",
-                text: "Cookies cleared" + (domain.map { " for \($0)" } ?? "") + ".")
-        default:
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`action` must be one of get, set, clear.",
-                field: "action", tool: "browser_cookies")
-        }
-    }
-
-    private func openLogin(_ args: [String: Any]) async -> String {
-        let rawURL = args["url"] as? String
-        let initialURL: URL?
-        if let rawURL, !rawURL.isEmpty {
-            initialURL = URL(string: rawURL.contains("://") ? rawURL : "https://" + rawURL)
-        } else {
-            initialURL = nil
-        }
-        if let denial = await gateAction(
-            "open_login", tool: "browser_open_login", actionLabel: "Open sign-in window",
-            host: initialURL?.host, targetLabel: initialURL?.absoluteString)
-        {
+        let submit = key.lowercased() == "enter" || key.lowercased() == "return"
+        if let denial = await gateAction("press_key", label: "Press \(key)", target: key, submit: submit) {
             return denial
         }
-        let timeoutSeconds = TimeInterval(max(1000, (args["timeout_ms"] as? Int) ?? 300_000)) / 1000.0
-        let result = await BrowserSessionManager.shared.presentLoginWindow(
-            agentId: agentId, initialURL: initialURL, timeoutSeconds: timeoutSeconds)
-        var payload: [String: Any] = [
-            "closed_at": ISO8601DateFormatter().string(from: result.closedAt),
-            "timed_out": result.timedOut,
-        ]
-        if let url = result.finalURL { payload["final_url"] = url }
-        return ToolEnvelope.success(tool: "browser_open_login", result: payload)
+        let start = before()
+        let report = await session.press(key: key)
+        guard report.ok else { return await failure("press \(key)", target: nil, report: report) }
+        return await outcome("press \(key)", target: nil, after: start)
     }
 
-    private func resetSession(_ args: [String: Any]) async -> String {
-        if let denial = await gateAction(
-            "reset_session", tool: "browser_reset_session", actionLabel: "Reset browser session",
-            targetLabel: "wipe cookies, storage, and sign-ins for this agent")
-        {
-            return denial
+    private func scroll(_ args: [String: Any]) async -> String {
+        let direction = ((args["direction"] as? String) ?? "down").lowercased()
+        guard ["down", "up", "top", "bottom", "left", "right"].contains(direction) else {
+            return BrowserStateFormatter.failure(
+                action: "scroll",
+                target: direction,
+                reason: "unknown direction",
+                hint: "Use down, up, top, bottom, left or right."
+            )
         }
-        await BrowserSessionManager.shared.resetSession(for: agentId)
-        return ToolEnvelope.success(
-            tool: "browser_reset_session",
-            text: "Session cleared. The next browser_navigate starts a fresh logged-out profile.")
+        let id = Self.controlId(args["id"])
+        let start = before()
+        let report = await session.scrollPage(direction: direction, id: id)
+        guard report.ok else { return await failure("scroll \(direction)", target: nil, report: report) }
+        if report.moved == false {
+            return BrowserStateFormatter.success(
+                action: "scroll \(direction)",
+                target: id.map { "[\($0)]" },
+                result:
+                    "could not scroll further; this is the \(direction == "up" || direction == "top" ? "top" : "end")"
+            )
+        }
+        return await outcome("scroll \(direction)", target: id.map { "[\($0)]" }, after: start)
     }
 
-    /// Coerce a JS evaluation result into a JSON-serialisable value.
-    private func jsonSafe(_ value: Any?) -> Any {
-        guard let value, !(value is NSNull) else { return NSNull() }
-        if JSONSerialization.isValidJSONObject(["v": value]) { return value }
-        return String(describing: value)
+    private func back() async -> String {
+        if let denial = await gateAction("back", label: "Go back", target: "the previous page") { return denial }
+        let start = before()
+        let result = await session.goBack()
+        guard result.success else {
+            return BrowserStateFormatter.failure(
+                action: "back",
+                target: nil,
+                reason: result.error ?? "could not go back"
+            )
+        }
+        return await outcome("back", target: nil, after: start, alwaysShowPage: true)
+    }
+
+    private func wait(_ args: [String: Any]) async -> String {
+        let text = (args["text"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let requested = (args["seconds"] as? NSNumber)?.doubleValue ?? Double(args["seconds"] as? String ?? "")
+        let seconds = min(30, max(1, requested ?? (text == nil ? 3 : 10)))
+        let start = before()
+        guard let text else {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            return await outcome("wait \(Int(seconds))s", target: nil, after: start)
+        }
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline, !Task.isCancelled {
+            if await session.pageContains(text) {
+                return await outcome("wait", target: "\"\(text)\"", after: start, note: "\"\(text)\" is on the page")
+            }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        return BrowserStateFormatter.failure(
+            action: "wait",
+            target: "\"\(text)\"",
+            reason: "it did not appear within \(Int(seconds)) seconds",
+            hint: "Look at the page and decide what to do next:"
+        ) + "\n" + (await currentView())
+    }
+
+    private func handToUser(_ args: [String: Any]) async -> String {
+        let reason = ((args["reason"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reason.isEmpty else {
+            return BrowserStateFormatter.failure(
+                action: "ask_user",
+                target: nil,
+                reason: "`reason` is required",
+                hint: "Say what the user should do, like \"Sign in to github.com\"."
+            )
+        }
+        let start = before()
+        let observer = ChatExecutionContext.approvalWaitObserver
+        await observer?(true)
+        presence?.setState(.waitingForUser(reason: reason))
+        let result = await askUser(reason)
+        presence?.setState(.running)
+        await observer?(false)
+        switch result {
+        case .completed:
+            return await outcome("ask_user", target: nil, after: start, note: "The user is done.", alwaysShowPage: true)
+        case .declined:
+            return BrowserStateFormatter.failure(
+                action: "ask_user",
+                target: nil,
+                reason: "the user declined",
+                hint: "Do not ask again. Finish with browser_done and say what is blocked."
+            )
+        case .timedOut:
+            return BrowserStateFormatter.failure(
+                action: "ask_user",
+                target: nil,
+                reason: "the user did not respond in time",
+                hint: "Finish with browser_done and say what is blocked."
+            )
+        }
+    }
+
+    private func done(_ args: [String: Any]) -> String {
+        let summary = ((args["summary"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if summary.isEmpty {
+            return BrowserStateFormatter.failure(
+                action: "done",
+                target: nil,
+                reason: "`summary` is required",
+                hint: "Write what you did and found."
+            )
+        }
+        return "[ok] done"
     }
 }

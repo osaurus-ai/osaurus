@@ -2327,10 +2327,7 @@ extension FloatingInputCard {
                 )
             }
         case "help":
-            ToastManager.shared.infoLocalized(
-                "Slash Commands",
-                message: "Type / to open commands. ↑↓ to navigate, ↵ to select, Esc to dismiss."
-            )
+            AppDelegate.shared?.showKeyboardShortcuts()
         default:
             break
         }
@@ -2670,6 +2667,7 @@ extension FloatingInputCard {
         nativeMTPSelection = Self.nativeMTPSegment(
             ServerController.runtimeSettingsForConfigureTool().settings.mtp
         )
+        let activeSelection = (isSelectedModelLocal && !isRemoteAgentRun) ? selectedModel : nil
         Task { @MainActor in
             let summaries = await ModelRuntime.shared.cachedModelSummaries()
             // UNION, not replace: capability is a property of the bundle, and
@@ -2682,32 +2680,42 @@ extension FloatingInputCard {
                 }
                 .map { Self.mtpIdentity($0.name) }
             )
-            // Early, by-WEIGHT capability for models still LOADING, so the
-            // depth row appears during warmup instead of minutes later.
-            // Weight-based (configs lie: JANG_1L has no `mtp` field; a 27B
-            // index omitted its mtp.* tensors) and gated by the engine
-            // launch policy, shared with pre-load selection. File-only
-            // inspection, run off-main.
+            // Inspect selected, resident, and loading local bundles by weight/config
+            // headers off-main so native MTP AND bundled drafters (DSpark, DFly 2,
+            // DFlash 2, Uno) populate capability, family-default-on, and blocked sets
+            // before, during, and after load.
             let loadingNames = await ModelRuntime.shared.loadingModelNames()
-            if !loadingNames.isEmpty {
-                let early: [ModelRuntime.LoadingModelMTPStatus] = await Task.detached {
-                    loadingNames.compactMap { name in
-                        guard
-                            let status = ModelRuntime.inspectLoadingModelMTP(name: name),
-                            status.speculationAvailable
-                        else { return nil }
+            var seenIdentities: Set<String> = []
+            var candidateNames: [String] = []
+            for raw in loadingNames + summaries.map(\.name) + (activeSelection.map { [$0] } ?? []) {
+                let id = Self.mtpIdentity(raw)
+                if seenIdentities.insert(id).inserted {
+                    candidateNames.append(raw)
+                }
+            }
+            if !candidateNames.isEmpty {
+                let inspected: [ModelRuntime.LoadingModelMTPStatus] = await Task.detached(priority: .utility) {
+                    candidateNames.compactMap { name in
+                        let status: ModelRuntime.LoadingModelMTPStatus?
+                        if let directory = LocalReasoningCapability.localDirectory(forModelId: name) {
+                            status = ModelRuntime.inspectLoadingModelMTP(name: name, directory: directory)
+                                ?? ModelRuntime.inspectLoadingModelMTP(name: name)
+                        } else {
+                            status = ModelRuntime.inspectLoadingModelMTP(name: name)
+                        }
+                        guard let status, status.speculationAvailable else { return nil }
                         return status
                     }
                 }.value
-                nativeMTPCapableModels.formUnion(early.map { Self.mtpIdentity($0.name) })
+                nativeMTPCapableModels.formUnion(inspected.map { Self.mtpIdentity($0.name) })
                 nativeMTPFamilyDefaultOnModels.formUnion(
-                    early.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
+                    inspected.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
                 // A blocked tuning artifact must gate the EARLY window too —
                 // the resident-summary blocked set only covers loaded models,
                 // so without this the whole warmup would show depth segments
                 // the engine will refuse.
                 nativeMTPManuallyBlockedModels.formUnion(
-                    early.filter(\.speculationBlocked).map { Self.mtpIdentity($0.name) }
+                    inspected.filter(\.speculationBlocked).map { Self.mtpIdentity($0.name) }
                 )
             }
             let residentIdentities = Set(summaries.map { Self.mtpIdentity($0.name) })
@@ -2746,6 +2754,7 @@ extension FloatingInputCard {
     /// divergence; the registry consults the remote catalog first, so
     /// remote-model behavior is unchanged.
     private var inlineEffortCapabilities: ModelReasoningCapabilities? {
+        _ = reasoningCapabilityRevision
         if let capabilities = selectedPickerItem?.reasoningCapabilities,
             !capabilities.isEmpty
         {
@@ -2790,11 +2799,10 @@ extension FloatingInputCard {
     }
 
     private func refreshReasoningSelectionCapability() async {
-        guard let model = selectedModel, isSelectedModelLocal, !isRemoteAgentRun,
-            hasEffectiveReasoningOverride else { return }
+        guard let model = selectedModel, isSelectedModelLocal, !isRemoteAgentRun else { return }
         _ = await LocalReasoningCapability.resolveForDispatch(modelId: model)
         guard !Task.isCancelled, selectedModel == model else { return }
-        // Known non-reasoning models also need a repaint after a cold cache miss.
+        // Cold local selections need a repaint once template/effort capabilities land.
         reasoningCapabilityRevision &+= 1
     }
 
@@ -2851,7 +2859,8 @@ extension FloatingInputCard {
     }
 
     private func thinkingPresentationIsReady(for model: String) -> Bool {
-        ModelProfileRegistry.thinkingEnabled(for: model, values: effectiveReasoningOptions) != nil
+        _ = reasoningCapabilityRevision
+        return ModelProfileRegistry.thinkingEnabled(for: model, values: effectiveReasoningOptions) != nil
             || LocalReasoningCapability.capabilityForPresentation(forModelId: model) != nil
     }
 
@@ -3249,10 +3258,10 @@ extension FloatingInputCard {
     private var harnessChipHelp: String? {
         guard isHarnessAgent else { return nil }
         guard let runtime = harnessRuntime else {
-            return L("This agent's runtime was deleted. Pick another runtime or a model.")
+            return LCached("This agent's runtime was deleted. Pick another runtime or a model.")
         }
         return String(
-            format: L("This agent runs on %@, which uses its own tools. Click to switch runtimes or models."),
+            format: LCached("This agent runs on %@, which uses its own tools. Click to switch runtimes or models."),
             runtime.displayName
         )
     }
@@ -3353,27 +3362,33 @@ extension FloatingInputCard {
 
     /// Keep the pill visually simple while retaining the removed badges'
     /// thinking and input-capability information for hover and VoiceOver.
+    /// Evaluated on every chip render (per keystroke via
+    /// `ChipObservationScope`), so the fixed keys go through the memoized
+    /// `LCached` (production hang APPLE-MACOS-2Z9).
     private var modelSelectorDetails: String {
         guard !isHarnessAgent else { return "" }
         var details: [String] = []
         if let thinkingOn = inlineThinkingEnabled {
             if inlineThinkingUsesNativeDefault {
-                details.append([L("thinking.mode.label"), L("Default")].joined(separator: ": "))
+                details.append([LCached("thinking.mode.label"), LCached("Default")].joined(separator: ": "))
             } else {
-                details.append(thinkingOn ? L("Thinking on") : L("Thinking off"))
+                details.append(thinkingOn ? LCached("Thinking on") : LCached("Thinking off"))
             }
         }
         if selectedPickerItem?.isVLM == true {
-            details.append(L("Vision"))
+            details.append(LCached("Vision"))
         }
         if mediaCapabilities.supportsAudio {
-            details.append(L("Audio Input"))
+            details.append(LCached("Audio Input"))
         }
         return details.joined(separator: "\n")
     }
 
     private var interactiveModelSelectorChip: some View {
-        SelectorChip(isActive: showModelPicker, quiet: true) {
+        // Read once per render: it feeds both the VoiceOver value and the
+        // hover help below.
+        let details = modelSelectorDetails
+        return SelectorChip(isActive: showModelPicker, quiet: true) {
             if showModelPicker { dismissModelPicker() }
             else { openModelPicker() }
         } content: {
@@ -3383,16 +3398,16 @@ extension FloatingInputCard {
                 builtInModelChipLabel
             }
         }
-        .task(id: "\(selectedModel ?? "")|\(hasEffectiveReasoningOverride)") {
+        .task(id: "\(selectedModel ?? "")|\(isSelectedModelLocal)|\(isRemoteAgentRun)|\(hasEffectiveReasoningOverride)") {
             await refreshReasoningSelectionCapability()
         }
-        .accessibilityValue(Text(verbatim: modelSelectorDetails))
+        .accessibilityValue(Text(verbatim: details))
         // Chip-wide hover target: the 6px dot alone is too small to hover.
         .modifier(
             ModelWarmupHelp(
                 isLocalModelRun: isSelectedModelLocal && !isRemoteAgentRun,
                 selectedModel: selectedModel,
-                modelDetails: modelSelectorDetails,
+                modelDetails: details,
                 harnessHelp: harnessChipHelp,
                 warmupController: warmupController
             )
@@ -3533,6 +3548,7 @@ extension FloatingInputCard {
     /// choices; reset reveals saved defaults. Other profile options retain
     /// their existing per-model ownership.
     private var modelPickerOptionsControl: ModelPickerOptionsControl? {
+        _ = reasoningCapabilityRevision
         guard let model = selectedModel else { return nil }
         let capabilities = inlineEffortCapabilities
         let thinkingId = ModelProfileRegistry.profile(for: model)?.thinkingOption?.id
@@ -3571,11 +3587,19 @@ extension FloatingInputCard {
             let saved = agentManager.effectiveGenerationSettings(for: effectiveAgentId)?
                 .speculativeDecoding.map { $0 ? "auto" : "off" } ?? inherited
             let shown = currentChatModelControls.speculativeDecoding.map { $0 ? "auto" : "off" } ?? saved
-            values[Self.nativeMTPOptionID] = .string(
-                nativeMTPManuallyBlockedModels.contains(identity) ? "off" : shown
+            let effective = nativeMTPManuallyBlockedModels.contains(identity) ? "off" : shown
+            displayDefaults[Self.nativeMTPOptionID] = .string(
+                nativeMTPManuallyBlockedModels.contains(identity) ? "off" : saved
             )
-            // Reset removes only this chat's override and reveals its saved defaults.
-            displayDefaults[Self.nativeMTPOptionID] = .string(saved)
+            // Keep defaults separate from explicit chat overrides so Reset to default
+            // appears only when this chat explicitly overrode speculative decoding.
+            if currentChatModelControls.speculativeDecoding != nil,
+                !nativeMTPManuallyBlockedModels.contains(identity)
+            {
+                values[Self.nativeMTPOptionID] = .string(effective)
+            } else {
+                values.removeValue(forKey: Self.nativeMTPOptionID)
+            }
         }
 
         return ModelPickerOptionsControl(
@@ -4624,29 +4648,41 @@ extension FloatingInputCard {
         // keeps retrying (two memoized dictionary reads) until the scan
         // lands or the selection really is remote.
         guard localBundleAdvisoriesApplyToSelectedModel,
-            let model = selectedModel,
-            let installed = ModelManager.findInstalledMLXModelFromCache(named: model)
+            let model = selectedModel
         else {
             if mtpLayoutAdvisory != nil { mtpLayoutAdvisory = nil }
             return
         }
 
-        // A bundle mid-download or paused is INCOMPLETE by definition —
-        // its index legitimately names shards that haven't arrived yet.
-        // Skip (without memoizing, so the tick re-checks) until the
-        // download machinery is done with it.
-        switch ModelManager.shared.effectiveDownloadState(for: installed) {
-        case .downloading, .paused:
+        let installed = ModelManager.findInstalledMLXModelFromCache(named: model)
+        if let installed {
+            // A bundle mid-download or paused is INCOMPLETE by definition —
+            // its index legitimately names shards that haven't arrived yet.
+            // Skip (without memoizing, so the tick re-checks) until the
+            // download machinery is done with it.
+            switch ModelManager.shared.effectiveDownloadState(for: installed) {
+            case .downloading, .paused:
+                return
+            case .notStarted, .completed, .failed:
+                break
+            }
+        } else if !isSelectedModelLocal {
+            if mtpLayoutAdvisory != nil { mtpLayoutAdvisory = nil }
             return
-        case .notStarted, .completed, .failed:
-            break
         }
 
         mtpAdvisoryEvaluatedForModel = selection
         mtpAdvisoryConfirmingRedownload = false
 
-        let bundleDir = installed.localDirectory
+        let cachedBundleDir = installed?.localDirectory
         Task.detached(priority: .utility) {
+            guard let bundleDir = cachedBundleDir ?? LocalReasoningCapability.localDirectory(forModelId: model) else {
+                await MainActor.run {
+                    guard selectedModel == model else { return }
+                    if mtpLayoutAdvisory != nil { mtpLayoutAdvisory = nil }
+                }
+                return
+            }
             let advisory = MTPLayoutAdvisory.evaluate(bundleDirectory: bundleDir)
             // Selection must expose the controls before Send. This reads only
             // bundle metadata/headers; it neither loads nor warms the model.
@@ -4669,6 +4705,7 @@ extension FloatingInputCard {
                     }
                 } else {
                     nativeMTPCapableModels.remove(identity)
+                    nativeMTPFamilyDefaultOnModels.remove(identity)
                     nativeMTPManuallyBlockedModels.remove(identity)
                 }
                 // Shown once per bundle per improper-state fingerprint: a
@@ -4690,7 +4727,9 @@ extension FloatingInputCard {
     /// re-downloaded bundle clears or re-raises the notice on its own.
     private func rearmMTPLayoutAdvisory() {
         mtpAdvisoryEvaluatedForModel = nil
+        reasoningCapabilityRevision &+= 1
         refreshMTPLayoutAdvisory()
+        refreshNativeMTPState()
     }
 
     /// The model-switch notice takes precedence over the bundle-layout advisory.

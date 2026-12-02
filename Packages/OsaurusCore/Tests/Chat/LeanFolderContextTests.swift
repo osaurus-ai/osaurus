@@ -110,6 +110,58 @@ struct LeanFolderContextTests {
         #expect(!context.isCodeOnlyWorkspace)
     }
 
+    /// T5: git alone does not make a notes vault a code workspace.
+    @Test func notesOnlyGitRepoIsNotCodeOnlyWorkspace() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-notes-git-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try "# Ideas\n".write(to: root.appendingPathComponent("ideas.md"), atomically: true, encoding: .utf8)
+
+        let context = await FolderContextService.shared.buildContext(from: root)
+        #expect(context.isGitRepo)
+        #expect(!context.isCodeOnlyWorkspace)
+    }
+
+    /// Linked worktrees and submodules carry a `.git` FILE, not a directory.
+    @Test func gitFileCountsAsGitRepo() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-git-file-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "gitdir: /tmp/elsewhere/.git/worktrees/x\n".write(
+            to: root.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        try "print(1)\n".write(to: root.appendingPathComponent("main.py"), atomically: true, encoding: .utf8)
+
+        let context = await FolderContextService.shared.buildContext(from: root)
+        #expect(context.isGitRepo)
+        #expect(context.isCodeOnlyWorkspace)
+    }
+
+    /// A PDF vendored under a dependency directory does not reclassify the
+    /// project; a PDF the user keeps in the project does.
+    @Test func dependencyDirectoryPdfIsIgnoredButProjectPdfCounts() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-venv-pdf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vendored = root.appendingPathComponent("venv/lib/python3.12/site-packages/pkg/tests")
+        try FileManager.default.createDirectory(at: vendored, withIntermediateDirectories: true)
+        try "%PDF-1.4".write(
+            to: vendored.appendingPathComponent("fixture.pdf"), atomically: true, encoding: .utf8)
+        try "def run():\n    return 1\n".write(
+            to: root.appendingPathComponent("app.py"), atomically: true, encoding: .utf8)
+
+        let lean = await FolderContextService.shared.buildContext(from: root)
+        #expect(!lean.hasOfficeDocuments)
+        #expect(lean.isCodeOnlyWorkspace)
+
+        try "%PDF-1.4".write(to: root.appendingPathComponent("spec.pdf"), atomically: true, encoding: .utf8)
+        let mixed = await FolderContextService.shared.buildContext(from: root)
+        #expect(mixed.hasOfficeDocuments)
+        #expect(!mixed.isCodeOnlyWorkspace)
+    }
+
     /// A read-only folder (Keeper on Downloads) keeps `file_read` and
     /// `file_search` only, so nothing may send it to write or run.
     @Test func readOnlyFolderNamesNoWriteOrRunTool() async throws {

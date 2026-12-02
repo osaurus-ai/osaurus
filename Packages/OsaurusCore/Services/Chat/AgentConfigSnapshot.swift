@@ -221,6 +221,10 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
     public let artifactsEnabled: Bool
     /// The agent's working folder is read only (`AgentSettings.workingFolderReadOnly`).
     public let workingFolderReadOnly: Bool
+    /// The agent's Code Mode (`AgentManager.effectiveCodeMode`): its chats
+    /// start on the coding surface in a folder of any kind and in the
+    /// sandbox.
+    public let codeModeEnabled: Bool
 
     public init(
         agentId: UUID,
@@ -262,8 +266,10 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
         artifactsEnabled: Bool = true,
-        workingFolderReadOnly: Bool = false
+        workingFolderReadOnly: Bool = false,
+        codeModeEnabled: Bool = false
     ) {
+        self.codeModeEnabled = codeModeEnabled
         self.agentId = agentId
         self.projectId = projectId
         self.toolsDisabled = toolsDisabled
@@ -437,7 +443,8 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
             taskChecklistEnabled: caps.taskChecklistEnabled,
             clarifyEnabled: caps.clarifyEnabled,
             artifactsEnabled: caps.artifactsEnabled,
-            workingFolderReadOnly: !isDefault && settings?.workingFolderReadOnly == true
+            workingFolderReadOnly: !isDefault && settings?.workingFolderReadOnly == true,
+            codeModeEnabled: mgr.effectiveCodeMode(for: agentId)
         )
     }
 }

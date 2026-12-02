@@ -1044,23 +1044,26 @@ public enum SystemPromptTemplates {
     /// own description the affordance. Editing a grant or a collection's
     /// name/summary re-renders the block (a one-time cached-prefix bust),
     /// matching the other config-driven sections.
-    /// Entries the Team section lists before pointing at `status`.
+    /// Entries the Team section lists before pointing at `status`. Agents
+    /// and helpers are always listed; only installed workflows past the
+    /// limit are left to `status`.
     static let orchestratorTeamLimit = 12
     static let orchestratorTeamSummaryLimit = 240
 
     /// The Orchestrator's Team section: who `run_workflow` can hand a task
-    /// to, the user's agents first. Nil when there is nothing to run.
+    /// to. The user's agents and the built-in helpers are one list with one
+    /// input shape, agents first; installed workflows follow. Nil when there
+    /// is nothing to run.
     public static func orchestratorTeam(_ team: OrchestratorTeam, canHandOffToConfigurator: Bool = true) -> String? {
         guard !team.isEmpty else { return nil }
         var lines: [String] = ["## Team", ""]
         lines.append(
             "`run_workflow` runs these by name. Send a request to the one whose description covers it.")
-        var remaining = orchestratorTeamLimit
-        func appendGroup(_ title: String, _ docs: [RoutableWorkflowDoc]) {
-            guard !docs.isEmpty, remaining > 0 else { return }
+        func appendGroup(_ title: String, _ docs: [RoutableWorkflowDoc], limit: Int) {
+            guard !docs.isEmpty, limit > 0 else { return }
             lines.append("")
             lines.append(title)
-            for doc in docs.prefix(remaining) {
+            for doc in docs.prefix(limit) {
                 let firstLine = doc.summary.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
                 var summary = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
                 if summary.count > orchestratorTeamSummaryLimit {
@@ -1070,18 +1073,15 @@ public enum SystemPromptTemplates {
                 }
                 lines.append(summary.isEmpty ? "- **\(doc.name)**" : "- **\(doc.name)** — \(summary)")
             }
-            remaining -= min(remaining, docs.count)
         }
+        let roster = team.agents + team.workers
         appendGroup(
-            "The user's agents (`input`: `{\"task\": \"...\"}`, optional `\"mode\": \"code\"` inside `input` for coding or new-project tasks):",
-            team.agents
-        )
-        appendGroup("Built-in workers (input `task`: the user's message):", team.workers)
-        appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows)
-        let total = team.agents.count + team.workers.count + team.workflows.count
-        if total > orchestratorTeamLimit {
+            "Agents and helpers (`input`: `{\"task\": \"the user's message\"}`):", roster, limit: roster.count)
+        let workflowLimit = max(0, orchestratorTeamLimit - roster.count)
+        appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows, limit: workflowLimit)
+        if team.workflows.count > workflowLimit {
             lines.append("")
-            lines.append("…and \(total - orchestratorTeamLimit) more; `status` lists them all.")
+            lines.append("…and \(team.workflows.count - workflowLimit) more workflows; `status` lists them all.")
         }
         if team.agents.isEmpty {
             lines.append("")
@@ -1847,11 +1847,15 @@ public enum SystemPromptTemplates {
     /// this section only establishes cwd, confinement, and user-authored
     /// project instructions.
     /// `toolNames` is the resolved schema: lines that name an optional tool
-    /// appear only when that tool is callable.
+    /// appear only when that tool is callable. `deferredLoadableNames` are
+    /// the code-only workspace tools held back from the baseline but loadable
+    /// through `capabilities`; they are named once so the model knows they
+    /// exist.
     public static func leanFolderContext(
         from folder: FolderContext,
         toolNames: Set<String> = [],
-        forceCodeOnly: Bool = false
+        forceCodeOnly: Bool = false,
+        deferredLoadableNames: Set<String> = []
     ) -> String {
         var lines = [
             "## Working directory",
@@ -1874,6 +1878,7 @@ public enum SystemPromptTemplates {
         }
         if toolNames.contains("share_artifact") { lines.append(folderShareArtifactLine) }
         if toolNames.contains("redact_file") { lines.append(folderRedactionLine) }
+        if let deferred = deferredWorkspaceToolsLine(deferredLoadableNames) { lines.append(deferred) }
         var section = lines.joined(separator: "\n")
         if let contextFiles = folder.contextFiles, !contextFiles.isEmpty {
             section += """
@@ -1896,6 +1901,24 @@ public enum SystemPromptTemplates {
 
     static let folderShareArtifactLine =
         "Files you write stay in the working folder; call `share_artifact` when the user should see a finished deliverable in the chat."
+
+    /// Deferred code-workspace tools in the fixed order the line names them.
+    static let deferredWorkspaceTools: [(name: String, purpose: String)] = [
+        ("web_search", "web search"),
+        ("share_artifact", "show a file in chat"),
+        ("file_undo", "undo this chat's file changes"),
+        ("file_operation_history", "review this chat's file changes"),
+        ("file_copy", "copy a file"),
+    ]
+
+    /// One line naming the deferred tools that `capabilities` can load here,
+    /// or nil when none are loadable. Byte-stable for a given set.
+    static func deferredWorkspaceToolsLine(_ names: Set<String>) -> String? {
+        let items = deferredWorkspaceTools.filter { names.contains($0.name) }
+        guard !items.isEmpty else { return nil }
+        let list = items.map { "`tool/\($0.name)` (\($0.purpose))" }.joined(separator: ", ")
+        return "Not loaded yet, available through `capabilities` `ids` when needed: \(list)."
+    }
 
     static let folderRedactionLine =
         "To mask names, emails, phone numbers, or other personal data across a file, use `redact_file` (preview matches with `detect_pii`) instead of editing occurrences one by one."

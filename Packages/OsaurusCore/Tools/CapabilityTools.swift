@@ -307,6 +307,7 @@ final class CapabilitiesTool: OsaurusTool, @unchecked Sendable {
     /// chat session using the unified gateway.
     private static func normalizeLegacyNames(_ result: String) -> String {
         result
+            .replacingOccurrences(of: "capabilities_discover or capabilities_load", with: "capabilities")
             .replacingOccurrences(of: "capabilities_load", with: "capabilities")
             .replacingOccurrences(of: "capabilities_discover", with: "capabilities")
     }
@@ -530,9 +531,37 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             return collected
         }
 
-        let hits = Self.mergeHits(perQueryResults)
+        var hits = Self.mergeHits(perQueryResults)
         let requestExposedToolNames = ChatExecutionContext.toolExecutionScope?.authorizedNames ?? []
         let requestSchemaNames = ChatExecutionContext.toolExecutionScope?.authorizedNames
+        // Deferred code-workspace tools: matched by name or a fixed alias so
+        // the runtime-managed ones (never indexed) and exact-name queries
+        // are found, and listed first in a fixed order.
+        let deferredMatches: [(name: String, description: String, availability: ToolAvailability)] =
+            await MainActor.run {
+                guard let requestSchemaNames else { return [] }
+                return ToolRegistry.shared.workspaceDeferredLoadableNames(
+                    agentId: agentContextId, exposed: requestSchemaNames
+                )
+                .filter { name in queries.contains { Self.queryMatchesDeferredTool($0, name: name) } }
+                .map { name in
+                    (
+                        name,
+                        ToolRegistry.shared.specs(forTools: [name]).first?.function.description ?? "",
+                        ToolRegistry.shared.availability(
+                            forTool: name,
+                            agentAllowedNames: effectiveAllowedToolNames,
+                            selectedPreflightNames: requestSchemaNames
+                        )
+                    )
+                }
+            }
+        let deferredMatchNames = Set(deferredMatches.map(\.name))
+        hits = CapabilitySearchResults(
+            methods: hits.methods,
+            tools: hits.tools.filter { !deferredMatchNames.contains($0.entry.id) },
+            skills: hits.skills
+        )
         let toolAvailabilityByName: [String: ToolAvailability] = await MainActor.run {
             var result: [String: ToolAvailability] = [:]
             result.reserveCapacity(hits.tools.count)
@@ -546,7 +575,7 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             return result
         }
 
-        if hits.isEmpty {
+        if hits.isEmpty, deferredMatches.isEmpty {
             let queryList = queries.map { "'\($0)'" }.joined(separator: ", ")
             var text = "No additional enabled capabilities found matching \(queryList)."
             var recovery: [String] = []
@@ -634,9 +663,23 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
                     extraLines: []
                 )
             }).sorted { $0.score > $1.score }
+        let deferredResults = deferredMatches.map {
+            ScoredResult(
+                id: "tool/\($0.name)",
+                type: "tool",
+                description: "\($0.name): \($0.description)",
+                score: 0,
+                extraLines: [
+                    "runtime: \($0.availability.runtime ?? "built-in")",
+                    "availability: \($0.availability.compactSummary)",
+                    "deferred in this code workspace; load it with this id",
+                ]
+            )
+        }
 
-        var output = Self.searchResultHeader(count: results.count, queryCount: queries.count)
-        for r in results {
+        var output = Self.searchResultHeader(
+            count: deferredResults.count + results.count, queryCount: queries.count)
+        for r in deferredResults + results {
             output += "- **\(r.id)** [\(r.type)]\n"
             output += "  \(r.description)\n"
             for extra in r.extraLines {
@@ -680,6 +723,19 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
                     out.append("  tool/\(entry.name)" + Self.clippedDescription(entry.description))
                 }
             }
+            // Request-local, so the prompt manifest (same derivation as the
+            // groups above) is untouched.
+            if let exposed = ChatExecutionContext.toolExecutionScope?.authorizedNames {
+                let deferred = ToolRegistry.shared.workspaceDeferredLoadableNames(
+                    agentId: resolvedAgentId, exposed: exposed)
+                if !deferred.isEmpty {
+                    out.append("<Deferred in this workspace>")
+                    for name in deferred {
+                        let description = ToolRegistry.shared.specs(forTools: [name]).first?.function.description
+                        out.append("  tool/\(name)" + Self.clippedDescription(description ?? ""))
+                    }
+                }
+            }
             return out
         }
         guard !lines.isEmpty else {
@@ -707,6 +763,25 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             text += " Next page: `{\"list\": \"enabled\", \"page\": \(page + 1)}`."
         }
         return ToolEnvelope.success(tool: tool, text: text)
+    }
+
+    /// Fixed query words that find each deferred code-workspace tool.
+    static let deferredToolAliases: [String: Set<String>] = [
+        "web_search": ["web", "search", "internet"],
+        "share_artifact": ["share", "artifact", "artifacts"],
+        "file_undo": ["undo", "revert"],
+        "file_operation_history": ["history", "changes"],
+        "file_copy": ["copy", "duplicate"],
+    ]
+
+    /// True when `query` names `name` or contains one of its fixed aliases
+    /// (whole words; `send file` also finds `share_artifact`).
+    static func queryMatchesDeferredTool(_ query: String, name: String) -> Bool {
+        let lowered = query.lowercased()
+        if lowered.contains(name) { return true }
+        let words = Set(lowered.split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        if name == "share_artifact", words.contains("send"), words.contains("file") { return true }
+        return !(deferredToolAliases[name] ?? []).isDisjoint(with: words)
     }
 
     /// One-line description suffix for a listing entry, clipped so a
@@ -979,6 +1054,9 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
     /// dispatch is by name and the model can pull any single tool's full
     /// schema back with `capabilities_load`.
     static let loadedSchemaBudget = 6_000
+
+    /// File tools whose code-only workspace schema omits document arguments.
+    static let documentSchemaToolNames: Set<String> = ["file_read", "file_write", "file_edit", "file_search"]
 
     /// Built-in skills are not plugin-backed, so they have no dynamic tool
     /// group for `loadSkill` to cascade automatically. Keep their concrete
@@ -1298,6 +1376,29 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 ChatExecutionContext.toolExecutionScope?.permits(toolId)
                 ?? (ChatExecutionContext.currentFolderRoot != nil)
             if exposedToThisRequest {
+                // A code-only request carries compact file schemas without the
+                // document arguments; an explicit load restores the full one.
+                if ChatExecutionContext.toolExecutionScope?.codeOnlyWorkspace == true,
+                    Self.documentSchemaToolNames.contains(toolId),
+                    !(await wasLoadedEarlierInSession(toolId)),
+                    let spec = toolSpec.first
+                {
+                    if let diagnostic = await CapabilityLoadBuffer.current.add(spec) {
+                        return .failure(
+                            LoadFailure(
+                                kind: diagnostic.kind,
+                                message: diagnostic.message,
+                                field: diagnostic.field,
+                                expected: diagnostic.expected
+                            )
+                        )
+                    }
+                    return .success(
+                        "Tool '\(toolId)' loaded with its full document schema (PDF, Word, PowerPoint, "
+                            + "Excel) — callable NOW by name.\n"
+                            + Self.loadedSchemaBlock(for: spec)
+                    )
+                }
                 return .success("Tool '\(toolId)' is already loaded and callable — no action needed.\n")
             }
             let agentId = ChatExecutionContext.currentAgentId
@@ -1574,6 +1675,15 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
     /// tool (first-turn always-loaded snapshot or a prior mid-session
     /// load). Without a session in context we can't know — return false
     /// and let the buffer path run (harmless, just redundant).
+    /// True when an earlier `capabilities` load in this session already
+    /// recorded `toolId`, as opposed to the baseline merely exposing it.
+    private func wasLoadedEarlierInSession(_ toolId: String) async -> Bool {
+        guard let sessionId = ChatExecutionContext.currentSessionId, !sessionId.isEmpty,
+            let state = await SessionToolStateStore.shared.get(sessionId)
+        else { return false }
+        return state.loadedToolNames.contains(toolId)
+    }
+
     private func isAlreadyLoadedInSession(_ toolId: String) async -> Bool {
         if ChatExecutionContext.toolExecutionScope?.permits(toolId) == true { return true }
         guard let sessionId = ChatExecutionContext.currentSessionId, !sessionId.isEmpty,

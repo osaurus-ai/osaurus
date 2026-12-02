@@ -217,9 +217,22 @@ public enum ToolEnvelope {
     ///                                     execution_error)
     ///   - Registry permission NSError  -> `userDenied` (interactive deny)
     ///                                     or `rejected` (policy deny)
+    ///   - `CancellationError`          -> non-retryable `executionError`
+    ///                                     flagged `cancelled`
     ///   - Anything else                -> `executionError` with the
     ///                                     localizedDescription as message
     public static func fromError(_ error: Error, tool: String? = nil) -> String {
+        // A Stop is not a retryable tool fault, and its localizedDescription
+        // ("Swift.CancellationError error 1") is not text for a model or person.
+        if error is CancellationError {
+            return failure(
+                kind: .executionError,
+                message: tool.map { L("Tool '\($0)' was cancelled.") } ?? L("The tool call was cancelled."),
+                tool: tool,
+                retryable: false,
+                metadata: ["cancelled": true]
+            )
+        }
         // Folder tool errors come with rich enum cases — preserve them.
         if let folderErr = error as? FolderToolError {
             switch folderErr {

@@ -93,6 +93,8 @@ struct SidebarNavigationColumn {
     var isCollapsed: Bool
     /// Drawn on the expanded sidebar's trailing edge.
     var resizeHandle: AnyView?
+    /// Bumped by Find (⌘F) on the Settings page: focuses Search Settings.
+    var searchFocusRequest: Int = 0
 }
 
 // MARK: - Sidebar Navigation
@@ -267,10 +269,13 @@ private extension SidebarNavigation {
     }
 
     @ViewBuilder var searchField: some View {
-        if column != nil {
+        if let column {
             // The chat sidebar's search field, so both destinations of the
             // window share one look.
-            SearchField(text: $searchText, placeholder: "Search Settings", fillsAvailableWidth: true)
+            SearchField(
+                text: $searchText, placeholder: "Search Settings", fillsAvailableWidth: true,
+                focusRequest: column.searchFocusRequest
+            )
                 .frame(minHeight: 32)
                 .padding(.bottom, theme.space.s8)
         } else {

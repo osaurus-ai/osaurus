@@ -28,8 +28,9 @@ struct HotkeyTextTests {
 
     @Test
     func glyphForm_matchesTheShippedDefault() throws {
-        #expect(try HotkeyText.parse("⌘;").get() == ChatConfiguration.default.hotkey)
-        #expect(try HotkeyText.parse("cmd+;").get() == ChatConfiguration.default.hotkey)
+        #expect(try HotkeyText.parse("⌘⌥;").get() == ChatConfiguration.default.hotkey)
+        #expect(try HotkeyText.parse("cmd+option+;").get() == ChatConfiguration.default.hotkey)
+        #expect(try HotkeyText.parse("cmd+;").get() == Hotkey.legacyDefaultChat)
     }
 
     @Test
@@ -49,7 +50,34 @@ struct HotkeyTextTests {
             #expect(try HotkeyText.parse(HotkeyText.text(for: hotkey)).get() == hotkey, "\(key.names[0])")
         }
         let defaultHotkey = try #require(ChatConfiguration.default.hotkey)
-        #expect(HotkeyText.text(for: defaultHotkey) == "cmd+;")
+        #expect(HotkeyText.text(for: defaultHotkey) == "cmd+option+;")
+    }
+}
+
+struct DefaultChatHotkeyPolicyTests {
+
+    private func makeDefaults() -> UserDefaults {
+        let suite = "DefaultChatHotkeyPolicyTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
+    @Test
+    func freshInstall_getsTheNewDefault_andKeepsItAfterOnboarding() {
+        let defaults = makeDefaults()
+        #expect(DefaultChatHotkeyPolicy.hotkey(defaults: defaults) == .defaultChat)
+        defaults.set(true, forKey: OnboardingService.hasCompletedOnboardingKey)
+        #expect(DefaultChatHotkeyPolicy.hotkey(defaults: defaults) == .defaultChat)
+    }
+
+    @Test
+    func existingInstall_keepsTheLegacyDefault() {
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: OnboardingService.hasCompletedOnboardingKey)
+        #expect(DefaultChatHotkeyPolicy.hotkey(defaults: defaults) == .legacyDefaultChat)
+        defaults.set(false, forKey: OnboardingService.hasCompletedOnboardingKey)
+        #expect(DefaultChatHotkeyPolicy.hotkey(defaults: defaults) == .legacyDefaultChat)
     }
 }
 

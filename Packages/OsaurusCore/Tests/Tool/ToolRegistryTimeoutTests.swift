@@ -87,6 +87,25 @@ struct ToolRegistryTimeoutTests {
     }
 
     @Test(arguments: [false, true])
+    func stopAfterBodyReturnedKeepsTheToolsOwnResult(oversized: Bool) async {
+        let own = ToolEnvelope.failure(
+            kind: .userDenied,
+            message: "Run was stopped by the user."
+                + (oversized ? String(repeating: " pad", count: ToolOutputCaps.universalResult) : ""),
+            tool: "spawn_agent",
+            retryable: false
+        )
+        let result = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await ToolRegistry.normalizeExecutedToolResult(own, tool: "spawn_agent")
+        }.value
+        #expect(ToolEnvelope.isError(result))
+        #expect(result.contains("Run was stopped by the user."))
+        if !oversized { #expect(result == ToolRegistry.normalizeToolResult(own, tool: "spawn_agent")) }
+        #expect(!result.contains("Swift.CancellationError"))
+    }
+
+    @Test(arguments: [false, true])
     func cancelledOrTimedOutAuthorizationNeverStartsTool(timeout: Bool) async throws {
         let gate = AuthorizationGate()
         let counter = ExecutionCounter()

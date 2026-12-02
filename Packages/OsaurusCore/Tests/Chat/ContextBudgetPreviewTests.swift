@@ -985,6 +985,49 @@ struct AgentAbilityContextPreviewMathTests {
         #expect(preview(staticTokens: 3400, window: 4000).severity == .critical)
     }
 
+    @Test func categoriesSplitWorkflowsOutOfToolsAndAbilities() {
+        func entry(_ id: String, _ tokens: Int) -> ContextBreakdown.Entry {
+            ContextBreakdown.Entry(id: id, label: id, tokens: tokens, tint: .gray)
+        }
+        let breakdown = ContextBreakdown(
+            context: [
+                entry("platform", 1500), entry("persona", 500), entry("agentLoop", 400),
+                entry("orchestratorTeam", 120), entry("tools", 4000),
+            ],
+            messages: [],
+            disable: nil
+        )
+        let result = AgentAbilityContextPreview(
+            breakdown: breakdown,
+            staticTokens: breakdown.total,
+            memoryUpperTokens: 800,
+            contextWindow: nil,
+            disable: nil,
+            workflowToolTokens: 900,
+            workflowCount: 2
+        )
+        let byKind = Dictionary(uniqueKeysWithValues: result.categories.map { ($0.kind, $0.tokens) })
+        #expect(result.categories.map(\.kind) == [.instructions, .abilities, .tools, .workflows, .memory])
+        #expect(byKind[.instructions] == 2000)
+        #expect(byKind[.abilities] == 400)
+        #expect(byKind[.tools] == 3100)
+        #expect(byKind[.workflows] == 1020)
+        #expect(byKind[.memory] == 800)
+        let startup = result.categories.filter { !$0.isPerMessage }.reduce(0) { $0 + $1.tokens }
+        #expect(startup == result.staticTokens)
+    }
+
+    @Test func categoriesDropEmptyBuckets() {
+        let breakdown = ContextBreakdown(
+            context: [ContextBreakdown.Entry(id: "persona", label: "Persona", tokens: 300, tint: .purple)],
+            messages: [],
+            disable: nil
+        )
+        let result = AgentAbilityContextPreview(
+            breakdown: breakdown, staticTokens: 300, memoryUpperTokens: 0, contextWindow: nil, disable: nil)
+        #expect(result.categories.map(\.kind) == [.instructions])
+    }
+
     @Test func tokenFormattingIsCompact() {
         #expect(AgentAbilityContextPreview.format(tokens: 0) == "0")
         #expect(AgentAbilityContextPreview.format(tokens: 999) == "999")

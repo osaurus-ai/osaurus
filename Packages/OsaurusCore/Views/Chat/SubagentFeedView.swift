@@ -143,6 +143,7 @@ struct HostedSubagentFeedView: View {
 struct SubagentFeedView: View {
     @Environment(\.theme) private var baseTheme
     @StateObject private var observer: SubagentFeedObserver
+    @ObservedObject private var browserRuns = BrowserRunPresenceRegistry.shared
     @State private var expandedEvents: Set<UUID> = []
 
     private var theme: ThemeProtocol { baseTheme.catalogFamily(35) }
@@ -151,17 +152,42 @@ struct SubagentFeedView: View {
         _observer = StateObject(wrappedValue: SubagentFeedObserver(feed: feed))
     }
 
+    private var isBrowserRun: Bool { observer.kindId == SubagentCapabilityRegistry.browserUse.id }
+
+    /// A browser run's own pane, or a workflow pane whose Browser worker step
+    /// is browsing.
+    private var showsBrowserCard: Bool {
+        _ = browserRuns.revision
+        guard isBrowserRun || observer.kindId == WorkflowCallFeed.kindId else { return false }
+        return BrowserRunCard.hasContent(hostToolCallId: observer.toolCallId, events: observer.events)
+    }
+
+    private var listedEvents: [SubagentActivityEvent] {
+        guard isBrowserRun else { return observer.events }
+        return observer.events.filter { !BrowserRunCard.isVisitedEvent($0) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
             header
             Rectangle().fill(theme.border.subtle).frame(height: AgentProgressInspectionStyle.metric("borderWidth", ThemeStrokes.hairline(forBackingScale: NSScreen.main?.backingScaleFactor ?? 2), theme))
+            if showsBrowserCard {
+                BrowserRunCard(
+                    hostToolCallId: observer.toolCallId,
+                    events: observer.events,
+                    compact: !isBrowserRun
+                )
+                .padding(.horizontal, theme.space.s10)
+                .padding(.vertical, theme.space.s8)
+                ThemeHairlineDivider()
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: theme.catalogLayoutMetric("component.library.35.elements.layout.subagentFeedView.body.verticalGap", inheriting: AgentProgressInspectionStyle.metric("gap", theme.space.s6, theme))) {
                         if observer.truncatedEventCount > 0 {
                             truncationRow(observer.truncatedEventCount)
                         }
-                        ForEach(observer.events) { event in
+                        ForEach(listedEvents) { event in
                             eventRow(event).id(event.id)
                         }
                     }.catalogLayoutTarget("component.library.35.elements.layout.subagentFeedView.body.verticalGap")
@@ -173,13 +199,17 @@ struct SubagentFeedView: View {
                 // thread — with a long feed that's a visible hang, and a new
                 // event can land every publish tick.
                 .onChange(of: observer.events.count) { _, _ in
-                    if let last = observer.events.last {
+                    if let last = listedEvents.last {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
             }
         }
         .frame(minHeight: AgentProgressInspectionStyle.metric("height", 0, theme))
+        // The host gives the pane a fixed height; content taller than that
+        // is cut at the bottom instead of centring over the row above.
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: theme.radius.medium))
         .environment(\.theme, theme)
         .background(
             RoundedRectangle(cornerRadius: theme.radius.medium)

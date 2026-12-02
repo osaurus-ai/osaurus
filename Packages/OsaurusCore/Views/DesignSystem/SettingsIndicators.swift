@@ -99,6 +99,68 @@ struct SettingsProgressBar: View {
     }
 }
 
+/// What a total is made of: one bar whose segments are each part's share,
+/// filling the track. A `projected` segment (an upper bound rather than a
+/// certainty) draws as its ink's wash. Key it with `SettingsLegendSwatch`.
+struct SettingsCompositionBar: View {
+    struct Segment: Identifiable, Equatable {
+        let id: String
+        let value: Int
+        let tint: Color
+        var projected = false
+    }
+
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.inspectorForceReducedMotion) private var forceReducedMotion
+
+    let segments: [Segment]
+    var height: CGFloat = 6
+
+    var body: some View {
+        let visible = segments.filter { $0.value > 0 }
+        let total = visible.reduce(0) { $0 + $1.value }
+        GeometryReader { geometry in
+            let gap = theme.space.s2
+            let available = max(0, geometry.size.width - gap * CGFloat(max(visible.count - 1, 0)))
+            let widths = computeContextBudgetSegmentWidths(
+                tokens: visible.map(\.value),
+                totalTokens: total,
+                available: available,
+                fillsTrack: true
+            )
+            HStack(spacing: gap) {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, segment in
+                    Rectangle()
+                        .fill(segment.projected ? theme.wash(behind: segment.tint) : segment.tint)
+                        .frame(width: widths[index])
+                }
+            }
+        }
+        .frame(height: height)
+        .background(theme.emptyTrack(theme.surface.subtle))
+        .clipShape(Capsule())
+        .animation(reduceMotion || forceReducedMotion ? nil : theme.motion.standard, value: segments)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The legend key beside a row that names a `SettingsCompositionBar`
+/// segment. `projected` matches the segment's wash with an ink ring.
+struct SettingsLegendSwatch: View {
+    @Environment(\.theme) private var theme
+    let tint: Color
+    var projected = false
+
+    var body: some View {
+        Circle()
+            .fill(projected ? theme.wash(behind: tint) : tint)
+            .overlay(Circle().strokeBorder(projected ? tint : .clear, lineWidth: theme.stroke.default))
+            .frame(width: theme.space.s8, height: theme.space.s8)
+            .accessibilityHidden(true)
+    }
+}
+
 /// A placeholder block for skeleton cards while content loads. `width: nil`
 /// fills the row.
 struct SettingsSkeletonBar: View {

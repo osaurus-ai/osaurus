@@ -112,6 +112,19 @@ struct AgentWrapperCatalogTests {
         #expect(!unpooled.contains { $0.agentID == id })
     }
 
+    @Test func theTeamKnowsWhichAgentsHaveTheirOwnFolder() {
+        var builder = Self.agent("Builder")
+        builder.workingFolderPath = "/Users/me/project"
+        let plain = Self.agent("Writer")
+        let wrappers = AgentWrapperCatalog.wrappers(
+            agents: [builder, plain], config: Self.config(pool: [builder.id, plain.id]))
+        let team = OrchestratorTeam(docs: wrappers.map(\.doc))
+        #expect(team.ownFolderAgents == ["Builder"])
+        #expect(wrappers.first { $0.name == "Builder" }?.summary == "Builder does things.")
+        let line = SystemPromptTemplates.orchestratorTeam(team) ?? ""
+        #expect(!line.contains("/Users/me/project"))
+    }
+
     @Test func aCustomAgentKeepsAWorkersName() {
         let research = Self.agent("Research")
         let wrappers = AgentWrapperCatalog.wrappers(agents: [research], config: Self.config(pool: [research.id]))
@@ -157,25 +170,127 @@ struct AgentWrapperCatalogTests {
             return
         }
         #expect(spec.task == "{{input.task}}")
-        #expect(spec.workspaceMode == "{{input.mode}}")
+        #expect(spec.workspaceMode == nil)
         #expect(installed.bindings.agents[spec.requirement.id] == writer.id.uuidString)
-        #expect(wrapper.doc.inputs.map(\.name) == ["task", "mode"])
-        #expect(wrapper.doc.inputs.first(where: { $0.name == "mode" })?.required == false)
+        #expect(wrapper.doc.inputs.map(\.name) == ["task"])
         #expect(wrapper.doc.kind == .wrapper)
         #expect(
             JSONSchemaValidator.validate(.object(["task": .string("Draft it")]), against: installed.definition.inputSchema)
                 .isEmpty)
+        // A `mode` left over from the removed input is ignored, not refused.
         #expect(
             JSONSchemaValidator.validate(
                 .object(["task": .string("Build it"), "mode": .string("code")]),
                 against: installed.definition.inputSchema
             ).isEmpty)
-        #expect(
-            !JSONSchemaValidator.validate(
-                .object(["task": .string("Build it"), "mode": .string("invalid")]),
-                against: installed.definition.inputSchema
-            ).isEmpty)
         #expect(!JSONSchemaValidator.validate(.object([:]), against: installed.definition.inputSchema).isEmpty)
+    }
+
+    @Test func helpersAreOnExceptComputer_andASwitchedOffOneIsLeftOut() {
+        let names = { (config: SubagentConfiguration) in
+            AgentWrapperCatalog.wrappers(agents: [], config: config).compactMap(\.worker)
+        }
+        var config = SubagentConfiguration()
+        #expect(names(config) == [.research, .files, .browser, .code])
+        let listing = AgentWrapperCatalog.listing(agents: [], config: config)
+        #expect(listing.helperStatus[.computer] == .off)
+        #expect(listing.helperStatus[.research] == .offered)
+
+        config.setWorkerEnabled(true, .computer)
+        config.setWorkerEnabled(false, .research)
+        #expect(names(config) == [.files, .browser, .code, .computer])
+        #expect(AgentWrapperCatalog.listing(agents: [], config: config).helperStatus[.research] == .off)
+    }
+
+    @Test func aTeammateCoversItsHelper_andASameNamedAgentHidesIt() {
+        var builder = Self.agent("Builder")
+        builder.sourceTemplateID = Teammate.builder.templateID
+        let mine = Self.agent("Files")
+        let listing = AgentWrapperCatalog.listing(
+            agents: [builder, mine], config: Self.config(pool: [builder.id, mine.id]))
+        #expect(listing.helperStatus[.code] == .covered(by: "Builder"))
+        #expect(listing.helperStatus[.files] == .shadowed(by: "Files"))
+        #expect(!listing.wrappers.contains { $0.worker == .code || $0.worker == .files })
+    }
+
+    @Test func helperChipsSayWhyAHelperIsOrIsNotOffered() {
+        #expect(OrchestratorHelpersSection.chip(status: .offered, needsSetup: false).text == "On")
+        #expect(OrchestratorHelpersSection.chip(status: .offered, needsSetup: true).text == "Needs setup")
+        #expect(OrchestratorHelpersSection.chip(status: .off, needsSetup: true).text == "Off")
+        #expect(OrchestratorHelpersSection.chip(status: .covered(by: "Builder"), needsSetup: false).text == "Covered by Builder")
+        #expect(OrchestratorHelpersSection.chip(status: .shadowed(by: "Files"), needsSetup: false).text == "Hidden by agent Files")
+        #expect(OrchestratorReviewSection.countLine(0) == "No decisions saved yet")
+        #expect(OrchestratorReviewSection.countLine(1) == "1 decision saved")
+        #expect(OrchestratorReviewSection.countLine(12) == "12 decisions saved")
+    }
+
+    @Test func theCodeHelperWorksInTheFolderWhenThereIsOne() {
+        #expect(BuiltInWorker.code.toolNames(inFolder: true) == BuiltInWorker.codeFolderToolNames)
+        #expect(BuiltInWorker.code.toolNames(inFolder: false).contains("sandbox_exec"))
+        #expect(BuiltInWorker.code.persona(inFolder: true).contains("working folder"))
+        #expect(BuiltInWorker.code.persona(inFolder: false).contains("isolated sandbox"))
+        #expect(BuiltInWorker.files.toolNames(inFolder: true) == BuiltInWorker.files.toolNames)
+        #expect(BuiltInWorker.allCases.filter(\.runsOwnTool) == [.browser, .computer])
+        #expect(BuiltInWorker.computer.toolNames == [ComputerUseTool.toolName])
+        #expect(!BuiltInWorker.computer.enabledByDefault)
+    }
+
+    @Test func aSwitchedOffHelperIsRefusedBeforeItRuns() async throws {
+        let ran = Counter()
+        var runtime = AgentNodeExecutor.Runtime.live
+        runtime.workerEnabled = { $0 != .research }
+        runtime.runWorker = { _, _, _ in
+            await ran.bump()
+            return AgentNodeExecutor.Delegated(
+                sessionID: UUID(), text: "x", needsInput: false, completionTokens: 1, artifacts: [])
+        }
+        let spec = AgentNodeSpec(agent: "Research", task: "{{input.task}}")
+        let input: JSONValue = .object(["task": .string("Solar output")])
+        let context = WorkflowNodeContext(
+            runID: UUID(), workflowID: UUID(), workflowName: "Research",
+            node: WorkflowNode(id: AgentWrapperCatalog.nodeID, name: "Research", kind: .agent(spec)),
+            input: input, bindings: BindingContext(input: input, outputs: [:]), model: nil, secretAccounts: [:],
+            agentBindings: [spec.requirement.id: BuiltInWorker.research.agentId.uuidString],
+            caller: WorkflowCaller(kind: .orchestrator), workspace: WF.tempDir(), attempt: 1, timeout: 60,
+            wrapperAgentID: BuiltInWorker.research.agentId)
+        await #expect(throws: (any Error).self) {
+            try await AgentNodeExecutor.run(spec: spec, context: context, runtime: runtime)
+        }
+        #expect(await ran.value == 0)
+    }
+
+    @Test func theFilesHelperRefusesWithoutAFolder() async {
+        let spec = AgentNodeSpec(agent: "Files", task: "{{input.task}}")
+        let input: JSONValue = .object(["task": .string("Read the README")])
+        let workspace = WF.tempDir()
+        func context(folder: URL?) -> WorkflowNodeContext {
+            WorkflowNodeContext(
+                runID: UUID(), workflowID: UUID(), workflowName: "Files",
+                node: WorkflowNode(id: AgentWrapperCatalog.nodeID, name: "Files", kind: .agent(spec)),
+                input: input, bindings: BindingContext(input: input, outputs: [:]), model: nil, secretAccounts: [:],
+                agentBindings: [:], caller: WorkflowCaller(kind: .orchestrator), workspace: workspace,
+                folderRoot: folder, attempt: 1, timeout: 60, wrapperAgentID: BuiltInWorker.files.agentId)
+        }
+        // The runner passes the workspace itself when the caller has no folder.
+        #expect(!context(folder: nil).hasWorkingFolder)
+        #expect(!context(folder: workspace).hasWorkingFolder)
+        #expect(context(folder: WF.tempDir()).hasWorkingFolder)
+        let noFolder = context(folder: workspace)
+        do {
+            _ = try await BuiltInWorkerRunner.run(.files, task: "Read the README", context: noFolder)
+            Issue.record("the Files helper ran with no folder")
+        } catch WorkflowNodeError.toolFailed(_, let kind, let message, let retryable) {
+            #expect(kind == "unavailable")
+            #expect(message.contains("Folder chip"))
+            #expect(!retryable)
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+
+    actor Counter {
+        var value = 0
+        func bump() { value += 1 }
     }
 
     @Test func agentNodeExecutorValidatesAndForwardsWorkspaceMode() async throws {
@@ -606,6 +721,71 @@ struct AgentWrapperVisibilityTests {
             }
             #expect(ToolEnvelope.isError(missing))
         }
+    }
+
+    /// Confirm Before Delegating: a declined card runs nothing, an edit runs
+    /// the helper the user picked with their task, and a chat no window
+    /// shows runs the call as proposed.
+    @Test func reviewedRunWorkflowFollowsTheUsersAnswer() async throws {
+        let lease = await acquireSubagentStoreSandbox("delegation-review-run")
+        defer { lease.release() }
+        var config = SubagentConfiguration()
+        config.reviewDelegations = true
+        config.saveDelegationDecisions = false
+        SubagentConfigurationStore.save(config)
+
+        let seen = SeenContext()
+        let tasks = ReviewRequests()
+        func reviewer(_ answer: DelegationReview.Answer) -> DelegationReview.Reviewer {
+            DelegationReview.Reviewer(present: { await tasks.record($0); return answer }, history: { [] })
+        }
+        func call(_ answer: DelegationReview.Answer) async throws -> String {
+            try await DelegationReview.$reviewer.withValue(reviewer(answer)) {
+                try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+                    try await ChatExecutionContext.$currentModelName.withValue("foundation") {
+                        try await RunWorkflowTool().execute(
+                            argumentsJSON: #"{"workflow":"Browser","input":{"task":"Find sources on solar output"}}"#)
+                    }
+                }
+            }
+        }
+        try await WorkflowExecutorOverride.with({
+            ClosureExecutor { context, _ in
+                await seen.record(context.wrapperAgentID)
+                return WorkflowNodeOutcome(
+                    output: .object(["text": .string("Done."), "agent": .string("x"), "needs_input": .bool(false)]))
+            }
+        }) {
+            let declined = try await call(.decided(.declined))
+            #expect(EnvelopeAssertions.failureKind(declined) == "user_denied")
+            #expect(await seen.ids.isEmpty)
+            let request = try #require(await tasks.requests.first)
+            #expect(request.proposal == .task("Find sources on solar output", for: "Browser"))
+            #expect(request.proposedKind == .helper)
+            #expect(request.roster.contains { $0.name == "Research" && $0.kind == .helper })
+
+            let edited = try await call(.decided(.edited(.task("Solar output in Spain", for: "Research"))))
+            #expect(ToolEnvelope.isSuccess(edited), "\(edited)")
+            #expect(await seen.ids == [BuiltInWorker.research.agentId])
+            let payload = try #require(JSONSerialization.jsonObject(with: Data(edited.utf8)) as? [String: Any])
+            #expect((payload["user_edit"] as? String)?.contains("Research ran instead of Browser") == true)
+            let runID = try #require(WorkflowToolCall.runID(inResult: edited))
+            let run = try #require(WorkflowRunStore.shared.run(id: runID))
+            #expect(run.input.objectValue?["task"] == .string("Solar output in Spain"))
+
+            let unattended = try await call(.noWindow)
+            #expect(ToolEnvelope.isSuccess(unattended), "\(unattended)")
+            #expect(await seen.ids == [BuiltInWorker.research.agentId, BuiltInWorker.browser.agentId])
+
+            let abandoned = try await call(.abandoned)
+            #expect(EnvelopeAssertions.failureKind(abandoned) == "user_denied")
+            #expect(await seen.ids.count == 2)
+        }
+    }
+
+    actor ReviewRequests {
+        var requests: [DelegationReview.Request] = []
+        func record(_ request: DelegationReview.Request) { requests.append(request) }
     }
 
     @Test func aSingleStepToolAskShowsAStepFeedInChat() async throws {

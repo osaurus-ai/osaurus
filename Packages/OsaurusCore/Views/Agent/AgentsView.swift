@@ -395,7 +395,7 @@ struct AgentsView: View {
     static func customAgentLandingTabRaw(for pending: String) -> String? {
         if pending.hasPrefix("agents.appleApps") || pending == "agents.skills" { return appleAppsLandingTabRaw }
         if pending == "agents.toolApprovals" || pending == "agents.toolPolicies" { return appleAppsLandingTabRaw }
-        if pending == "agents.workflows" { return "abilities" }
+        if pending == "agents.workflows" { return "workflows" }
         if pending.hasPrefix("agents.sandbox.") { return "sandbox" }
         if pending == "agents.automation.recentTasks" { return "automation" }
         if pending == "agents.followUpSuggestions" || pending == "agents.model.locked" { return "configure" }
@@ -1116,6 +1116,9 @@ private enum DetailTab: String, CaseIterable {
     /// configuration stays in the specialist tabs it links to.
     case abilities
     case capabilities
+    /// The installed workflows this custom agent may call, each opt-in.
+    /// Hidden for the Architect, which never calls workflows.
+    case workflows
     /// Per-agent subagent helpers (Computer Use, spawn, image) and their
     /// inline config, bound to `AgentSettings`. Custom agents only — the built-in
     /// Default agent has no detail view, so it never configures subagents here.
@@ -1167,6 +1170,7 @@ private enum DetailTab: String, CaseIterable {
         case .configure: return L("General")
         case .abilities: return L("Overview")
         case .capabilities: return L("Tools")
+        case .workflows: return L("Workflows")
         case .subagents: return L("Subagents")
         case .customization: return L("Appearance")
         case .network: return L("Sharing")
@@ -1200,8 +1204,8 @@ private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
     init(_ tab: AgentTab) {
         switch tab {
         case .builtIn(.configure): self = .general
-        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.subagents), .builtIn(.sandbox),
-            .plugin, .failedPlugin:
+        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
+            .builtIn(.sandbox), .plugin, .failedPlugin:
             self = .abilities
         case .builtIn(.customization): self = .appearance
         case .builtIn(.network), .builtIn(.connections), .builtIn(.channels): self = .sharing
@@ -1225,7 +1229,7 @@ private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
     }
 }
 
-/// One Abilities sub-tab: Overview, Tools, Subagents, Sandbox, or a plugin.
+/// One Abilities sub-tab: Overview, Tools, Workflows, Subagents, Sandbox, or a plugin.
 /// The list is built per agent, so `allCases` is empty and callers pass it.
 private struct AbilitiesPage: AnimatedTabItem {
     let tab: AgentTab
@@ -1345,6 +1349,8 @@ struct AgentDetailView: View {
     /// Specialist (`calculate`, redaction pair) and agent-loop
     /// (`todo`+`complete`, `clarify`, `share_artifact`) tool gates.
     @State private var calculatorEnabled: Bool = false
+    /// Code Mode as the user set it; nil until they choose (`Agent.codeModeOn`).
+    @State private var codeModeChoice: Bool?
     @State private var redactionToolsEnabled: Bool = false
     @State private var taskChecklistEnabled: Bool = true
     @State private var clarifyEnabled: Bool = true
@@ -1757,7 +1763,7 @@ struct AgentDetailView: View {
     /// same compact control visible for built-in and plugin tabs in the group.
     private var isAbilitiesGroupSelected: Bool {
         switch selectedTab {
-        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.subagents),
+        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
             .builtIn(.sandbox), .plugin, .failedPlugin:
             return true
         default:
@@ -2228,7 +2234,10 @@ struct AgentDetailView: View {
     }
 
     private var abilitiesPages: [AbilitiesPage] {
-        let builtIn: [DetailTab] = [.abilities, .capabilities, .subagents, .sandbox]
+        let builtIn: [DetailTab] =
+            agent.id == Agent.architectId
+            ? [.abilities, .capabilities, .subagents, .sandbox]
+            : [.abilities, .capabilities, .workflows, .subagents, .sandbox]
         return builtIn.map { AbilitiesPage(tab: .builtIn($0), title: $0.label) }
             + agentPlugins.map { AbilitiesPage(tab: .plugin($0.plugin.id), title: pageTitle(for: .plugin($0.plugin.id))) }
             + agentFailedPlugins.map {
@@ -2244,7 +2253,7 @@ struct AgentDetailView: View {
         )
     }
 
-    /// Overview, Tools, Subagents, Sandbox and this agent's plugins, with the
+    /// Overview, Tools, Workflows, Subagents, Sandbox and this agent's plugins, with the
     /// context estimate every Abilities page shares.
     private var abilitiesSubTabs: some View {
         let pages = abilitiesPages
@@ -2336,6 +2345,8 @@ struct AgentDetailView: View {
             configureTabContent
         case .builtIn(.abilities):
             abilitiesTabContent
+        case .builtIn(.workflows):
+            AgentWorkflowsTab(agentId: agent.id)
         case .builtIn(.subagents):
             subagentsTabContent
         case .builtIn(.customization):
@@ -3067,9 +3078,6 @@ struct AgentDetailView: View {
         AgentAbilitiesOverviewView {
             abilityCards
         }
-        if agent.id != Agent.architectId {
-            AgentWorkflowsSection(agentId: agent.id)
-        }
     }
 
     /// The editor's complete LOCAL Abilities state, priced before any of the
@@ -3135,8 +3143,10 @@ struct AgentDetailView: View {
             taskChecklistEnabled: taskChecklistEnabled,
             clarifyEnabled: clarifyEnabled,
             artifactsEnabled: artifactsEnabled,
+            codeModeEnabled: codeModeOn,
             autonomousConfig: autonomous,
             knowledgeCollections: collections,
+            workflowToolNames: WorkflowTool.toolNames(enabled: currentAgent.settings.enabledWorkflowIDs),
             registryRevision: abilityPreviewRegistryRevision
         )
     }
@@ -3188,6 +3198,9 @@ struct AgentDetailView: View {
                 clarifyEnabled,
                 calculatorEnabled,
                 redactionToolsEnabled,
+            ]
+            if selectedHarness == nil { flags.append(codeModeOn) }
+            flags += [
                 searchMemoryEnabled,
                 knowledgeEnabled,
                 webSearchEnabled,
@@ -3314,6 +3327,11 @@ struct AgentDetailView: View {
                     newValue, agentId: agent.id, nowMs: SyncHostedRunContract.nowMs())
             }
         )
+    }
+
+    /// Effective Code Mode for the editor, matching `Agent.codeModeOn`.
+    private var codeModeOn: Bool {
+        codeModeChoice ?? (currentAgent.teammate == .builder)
     }
 
     private func toolBackedSaveBinding(_ source: Binding<Bool>) -> Binding<Bool> {
@@ -3494,6 +3512,21 @@ struct AgentDetailView: View {
                     onPausedNoteTap: flashToolsToggle
                 )
                 .settingsLandingAnchor("agents.redactionTools")
+                // A harness agent brings its own coding loop and tools.
+                if selectedHarness == nil {
+                    SettingsAbilityRow(
+                        title: "Code Mode",
+                        description:
+                            "Start every chat on a lean coding setup: write, edit, and run code in the working folder, or in the sandbox when there is none. Web search loads only when a task asks for it.",
+                        icon: "chevron.left.forwardslash.chevron.right",
+                        isOn: toolBackedSaveBinding(
+                            Binding(get: { codeModeOn }, set: { codeModeChoice = $0 })
+                        ),
+                        pausedNote: toolsPausedNote,
+                        onPausedNoteTap: flashToolsToggle
+                    )
+                    .settingsLandingAnchor("agents.codeMode")
+                }
             }
 
             SettingsSection(title: "Information", subtitle: "What the agent can look up and keep.") {
@@ -4325,7 +4358,7 @@ struct AgentDetailView: View {
             // Autonomy policy (same read/navigate/edit/consequential gate as
             // Computer Use), so there is no per-agent permission row here.
             subagentFootnote(
-                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser."
+                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Computer & Browser Use → Browser Use."
             )
         }
     }
@@ -5895,6 +5928,7 @@ struct AgentDetailView: View {
         dbEnabled = agent.settings.dbEnabled
         renderChartEnabled = agent.settings.renderChartEnabled
         calculatorEnabled = agent.settings.calculatorEnabled
+        codeModeChoice = agent.settings.codeModeEnabled
         redactionToolsEnabled = agent.settings.redactionToolsEnabled
         taskChecklistEnabled = agent.settings.taskChecklistEnabled
         clarifyEnabled = agent.settings.clarifyEnabled
@@ -5993,13 +6027,18 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Preserve fields saved directly by pickers. Only the generation editor's
-    /// explicit Save may replace live generation defaults; a rename must not
-    /// write a stale snapshot back over a newer chat-picker choice.
+    /// Preserve fields saved directly by pickers, and the template the agent
+    /// came from, which the form never edits (a teammate is its template:
+    /// helper coverage and Builder's Code Mode default read it). Only the
+    /// generation editor's explicit Save may replace live generation
+    /// defaults; a rename must not write a stale snapshot back over a newer
+    /// chat-picker choice.
     static func carryDirectlySavedFields(
         from current: Agent, into updated: inout Agent,
         generationValues: AgentGenerationDraft.Values? = nil
     ) {
+        updated.sourceTemplateID = current.sourceTemplateID
+        updated.sourceTemplateName = current.sourceTemplateName
         updated.workingFolderBookmark = current.workingFolderBookmark
         updated.workingFolderPath = current.workingFolderPath
         updated.defaultModel = current.defaultModel
@@ -6147,6 +6186,7 @@ struct AgentDetailView: View {
             order: current.order
         )
 
+        updated.settings.codeModeEnabled = codeModeChoice
         Self.carryDirectlySavedFields(from: current, into: &updated, generationValues: generationValues)
         agentManager.update(updated)
         // Advance both editor and baseline to the exact state just persisted.

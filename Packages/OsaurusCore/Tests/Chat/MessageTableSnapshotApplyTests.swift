@@ -266,4 +266,84 @@ struct MessageTableSnapshotApplyTests {
         h.layout()
         #expect(h.cellObjects() == before)
     }
+
+    @Test func anExpansionArrivingWithAnotherRowsChangeStillOpensItsRow() throws {
+        let h = Harness()
+        let turnId = UUID()
+        let group = try #require(
+            ContentBlock.rollupActivityBlocks([
+                .thinking(
+                    turnId: turnId, index: 0, text: "Opening the page", isStreaming: false,
+                    duration: 1, position: .middle),
+                .toolCallGroup(turnId: turnId, calls: [Self.browserCall], position: .middle),
+            ]).first)
+        func apply(answer: String, expanded: Set<String>) {
+            h.coordinator.expandedIds = expanded
+            let blocks = [
+                group,
+                .paragraph(
+                    turnId: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, index: 0,
+                    text: answer, isStreaming: false, role: .assistant, position: .last),
+            ]
+            h.coordinator.applyBlocks(
+                blocks, groupHeaderMap: [:], context: h.context(isStreaming: false), isStreaming: false,
+                lastAssistantTurnId: nil, autoScrollEnabled: true)
+            h.layout()
+        }
+        func groupView() -> NativeActivityGroupView? {
+            guard let row = h.coordinator.blockIds.firstIndex(of: group.id),
+                let cell = h.tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
+            else { return nil }
+            func find(_ view: NSView) -> NativeActivityGroupView? {
+                (view as? NativeActivityGroupView) ?? view.subviews.lazy.compactMap(find).first
+            }
+            return find(cell)
+        }
+
+        apply(answer: "Working", expanded: [])
+        #expect(groupView()?.isExpanded == false)
+        apply(answer: "Working on it", expanded: [group.id])
+        #expect(groupView()?.isExpanded == true)
+    }
+
+    @Test func aRowTheSessionExpandsOpensWithoutANewBlockList() async throws {
+        let h = Harness()
+        let store = ExpandedBlocksStore()
+        h.coordinator.sessionExpandedStore = store
+        let turnId = UUID()
+        let group = try #require(
+            ContentBlock.rollupActivityBlocks([
+                .thinking(
+                    turnId: turnId, index: 0, text: "Opening the page", isStreaming: false,
+                    duration: 1, position: .middle),
+                .toolCallGroup(turnId: turnId, calls: [Self.browserCall], position: .middle),
+            ]).first)
+        h.coordinator.applyBlocks(
+            [group], groupHeaderMap: [:], context: h.context(isStreaming: true), isStreaming: true,
+            lastAssistantTurnId: nil, autoScrollEnabled: true)
+        h.layout()
+        let row = try #require(h.coordinator.blockIds.firstIndex(of: group.id))
+        func groupView() -> NativeActivityGroupView? {
+            func find(_ view: NSView) -> NativeActivityGroupView? {
+                (view as? NativeActivityGroupView) ?? view.subviews.lazy.compactMap(find).first
+            }
+            return h.tableView.view(atColumn: 0, row: row, makeIfNecessary: false).flatMap(find)
+        }
+        #expect(groupView()?.isExpanded == false)
+
+        store.expand(group.id)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while groupView()?.isExpanded != true, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(groupView()?.isExpanded == true)
+    }
+
+    private static let browserCall = ToolCallItem(
+        call: ToolCall(
+            id: "call_browser", type: "function",
+            function: ToolCallFunction(name: "browser_use", arguments: "{}")),
+        result: nil,
+        duration: nil
+    )
 }

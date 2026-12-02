@@ -157,8 +157,10 @@ struct WorkflowDetailPage<Actions: View>: View {
                     onSetUp(workflow)
                 }
             } else {
-                SettingsButton(.primary, "Run Now", icon: "play.fill", help: "Run now (⌘Return)") { onRun(workflow) }
-                    .keyboardShortcut(.return, modifiers: .command)
+                SettingsButton(
+                    .primary, "Run Now", icon: "play.fill", help: AppShortcut.runWorkflow.help(L("Run now"))
+                ) { onRun(workflow) }
+                    .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
             }
             HStack(spacing: theme.space.s0) {
                 actionMenu(workflow)
@@ -780,7 +782,7 @@ private struct WorkflowAgentsUsingIt: View {
                 .font(SettingsFont.smallLabel)
                 .foregroundColor(theme.text.secondary)
             if users.isEmpty {
-                Text("None yet. Open an agent and turn it on under Workflows.", bundle: .module)
+                Text("None yet. Open an agent and turn it on under Abilities → Workflows.", bundle: .module)
                     .font(SettingsFont.caption)
                     .foregroundColor(theme.isDark ? theme.text.tertiary : theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)

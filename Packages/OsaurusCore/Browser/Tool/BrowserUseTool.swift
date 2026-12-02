@@ -11,8 +11,9 @@
 //
 //  Gating: registered as a built-in so the runtime can execute it and
 //  ChatView can intercept its feed, but the system prompt composer strips it
-//  authoritatively unless the agent set `browserUseEnabled` (custom agents
-//  only — the Default agent never gets browser access).
+//  authoritatively unless the agent set `browserUseEnabled`. The Default
+//  agent reaches it only through the built-in Browser worker, which runs it
+//  under its own profile.
 //
 
 import Foundation
@@ -30,8 +31,8 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
         + "Describe the WHOLE task in `goal` as one instruction — this runs a self-contained "
         + "subagent that navigates, reads pages, clicks, types, and verifies each step on its "
         + "own, then returns a summary. Reads and navigation happen automatically; typing and "
-        + "anything consequential pause for the user to approve, and sign-ins happen through a "
-        + "secure user-facing window (never ask for credentials in chat). Use this for "
+        + "anything consequential pause for the user to approve, and sign-ins are handed to "
+        + "the user in the browser window (never ask for credentials in chat). Use this for "
         + "interacting with websites (dashboards, forms, content behind a login), NOT for simple "
         + "lookups — web_search is faster for those."
 
@@ -53,7 +54,7 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
                 "type": .string("integer"),
                 "description": .string(
                     "Optional safety cap on the number of model turns (default "
-                        + "\(BrowserUseKind.defaultMaxSteps)). Each turn can batch many page actions. "
+                        + "\(BrowserUseKind.defaultMaxSteps)). Each turn is usually one page action. "
                         + "Raise only for genuinely long tasks."
                 ),
             ]),
@@ -66,8 +67,8 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
     // on top.
     let defaultPermissionPolicy: ToolPermissionPolicy = .auto
 
-    // The loop drives a real browser over many model turns (and may park on a
-    // user sign-in window); like `computer_use` it opts out of the registry's
+    // The loop drives a real browser over many model turns (and may wait on
+    // the user to sign in); like `computer_use` it opts out of the registry's
     // timeout and relies on its own wall-clock budget + the stop control.
     var bypassRegistryTimeout: Bool { true }
 

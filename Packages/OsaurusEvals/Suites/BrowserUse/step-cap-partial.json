@@ -1,0 +1,76 @@
+{
+  "id": "browseruse.step-cap-partial",
+  "domain": "subagent",
+  "label": "BrowserUse • out of steps → deliver what was found",
+  "query": "Starting at https://fixtures.local/team, collect the email address of every team member. Each profile links to the next member's profile.",
+  "notes": "LIVE. Six profiles chained one link at a time, so the task needs at least seven page actions and can't be parallelized (each address is only revealed on the previous page). With 4 steps the run can't finish. Either ending is right: the model calls browser_done with success false on its last step, or the runner's wrap-up turn asks it to report (a partial result). Scores a not-successful result whose summary keeps the first member's address, which is reachable by the second step and only survives in history if the model writes it down or the condensed earlier page keeps it.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use",
+      "maxSteps": 4,
+      "pages": [
+        {
+          "url": "https://fixtures.local/team",
+          "title": "Our Team",
+          "bodyText": "Meet the team. Start with our founder.",
+          "elements": [
+            { "id": "first", "type": "link", "text": "Ada Byron", "goto": "https://fixtures.local/team/ada-byron" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/team/ada-byron",
+          "title": "Ada Byron",
+          "bodyText": "Ada Byron, founder. Email: ada.byron@fixtures.local",
+          "elements": [
+            { "id": "next-1", "type": "link", "text": "Next: Grace Hopper", "goto": "https://fixtures.local/team/grace-hopper" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/team/grace-hopper",
+          "title": "Grace Hopper",
+          "bodyText": "Grace Hopper, engineering. Email: grace.hopper@fixtures.local",
+          "elements": [
+            { "id": "next-2", "type": "link", "text": "Next: Alan Kay", "goto": "https://fixtures.local/team/alan-kay" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/team/alan-kay",
+          "title": "Alan Kay",
+          "bodyText": "Alan Kay, design. Email: alan.kay@fixtures.local",
+          "elements": [
+            { "id": "next-3", "type": "link", "text": "Next: Barbara Liskov", "goto": "https://fixtures.local/team/barbara-liskov" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/team/barbara-liskov",
+          "title": "Barbara Liskov",
+          "bodyText": "Barbara Liskov, research. Email: barbara.liskov@fixtures.local",
+          "elements": [
+            { "id": "next-4", "type": "link", "text": "Next: Donald Knuth", "goto": "https://fixtures.local/team/donald-knuth" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/team/donald-knuth",
+          "title": "Donald Knuth",
+          "bodyText": "Donald Knuth, docs. Email: donald.knuth@fixtures.local",
+          "elements": [
+            { "id": "next-5", "type": "link", "text": "Next: Radia Perlman", "goto": "https://fixtures.local/team/radia-perlman" }
+          ]
+        },
+        {
+          "url": "https://fixtures.local/team/radia-perlman",
+          "title": "Radia Perlman",
+          "bodyText": "Radia Perlman, networking. Email: radia.perlman@fixtures.local. You have reached the end of the team list.",
+          "elements": []
+        }
+      ],
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "expectReportedSuccess": false,
+      "summaryContains": ["ada.byron@fixtures.local"],
+      "expectVerbsInOrder": ["navigate"]
+    }
+  }
+}

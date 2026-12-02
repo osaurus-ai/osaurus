@@ -790,6 +790,12 @@ final class NativeToolCallRowView: NSView {
     /// the list scrolls internally). Kept constant so the row's
     /// `measuredHeight` is predictable as events stream in.
     private static let subagentPaneHeight: CGFloat = 220
+    /// A browser run's pane also holds the page thumbnail above the step log.
+    private static let browserPaneHeight: CGFloat = 340
+
+    private static func paneHeight(forKindId kindId: String?) -> CGFloat {
+        kindId == SubagentCapabilityRegistry.browserUse.id ? browserPaneHeight : subagentPaneHeight
+    }
     /// Unified subagent activity feed pane. Mounts for ANY subagent row
     /// (spawn / image / computer_use) when
     /// `SubagentFeedRegistry` has a feed for this row's tool-call-id (live run
@@ -804,6 +810,7 @@ final class NativeToolCallRowView: NSView {
     /// Tool-call id the hosted pane was built for; a reused row re-hosts
     /// when it is configured for a different call.
     private var subagentFeedHostedCallId: String?
+    private var subagentFeedHostedKindId: String?
     private let separatorView = NSView()
     /// pins contentContainer height for hit-testing; toggled when result section is shown
     private var contentBottomToArgs: NSLayoutConstraint?
@@ -1352,7 +1359,8 @@ final class NativeToolCallRowView: NSView {
         } else {
             terminalH = 0
         }
-        let subagentH: CGFloat = subagentFeedHostingView != nil ? (sectionGap + Self.subagentPaneHeight) : 0
+        let subagentH: CGFloat =
+            subagentFeedHostingView != nil ? (sectionGap + Self.paneHeight(forKindId: subagentFeedHostedKindId)) : 0
         return rowH + ActivityInspectionStyle.metric("borderWidth", 1, theme) + gap + sectionTitleH + argsH + terminalH + subagentH + resultH + ActivityInspectionStyle.layout("toolBottomPadding", "padding", theme.space.s8, theme)
     }
 
@@ -1591,7 +1599,7 @@ final class NativeToolCallRowView: NSView {
             contentContainer.addSubview(hosting)
             let av = ensureArgsView()
             let heightConst = hosting.heightAnchor.constraint(
-                equalToConstant: Self.subagentPaneHeight
+                equalToConstant: Self.paneHeight(forKindId: feed.kindId)
             )
             subagentFeedHeightConstraint = heightConst
             NSLayoutConstraint.activate([
@@ -1610,6 +1618,7 @@ final class NativeToolCallRowView: NSView {
             subagentFeedBottomConstraint = pin
             subagentFeedHostingView = hosting
             subagentFeedHostedCallId = feed.toolCallId
+            subagentFeedHostedKindId = feed.kindId
             host = hosting
         }
         // Swap pins atomically (see mountTerminalView for why).
@@ -1636,6 +1645,7 @@ final class NativeToolCallRowView: NSView {
         host.removeFromSuperview()
         subagentFeedHostingView = nil
         subagentFeedHostedCallId = nil
+        subagentFeedHostedKindId = nil
     }
 
     // MARK: - Private

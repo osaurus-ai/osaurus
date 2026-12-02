@@ -38,13 +38,19 @@ public struct RoutableWorkflowDoc: Sendable, Hashable {
     public let summary: String
     public let inputs: [Input]
     public let kind: Kind
+    /// A custom agent's wrapper whose agent has its own working folder, so
+    /// it takes work on that folder when the chat has none.
+    public let ownsFolder: Bool
 
-    public init(id: String, name: String, summary: String, inputs: [Input] = [], kind: Kind) {
+    public init(
+        id: String, name: String, summary: String, inputs: [Input] = [], kind: Kind, ownsFolder: Bool = false
+    ) {
         self.id = id
         self.name = name
         self.summary = summary
         self.inputs = inputs
         self.kind = kind
+        self.ownsFolder = ownsFolder
     }
 }
 
@@ -72,6 +78,9 @@ public struct OrchestratorTeam: Sendable, Hashable {
     }
 
     public var isEmpty: Bool { agents.isEmpty && workers.isEmpty && workflows.isEmpty }
+
+    /// The agents that work in their own folder.
+    public var ownFolderAgents: [String] { agents.filter(\.ownsFolder).map(\.name) }
 }
 
 @MainActor
