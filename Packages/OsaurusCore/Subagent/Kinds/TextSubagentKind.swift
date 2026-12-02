@@ -1114,7 +1114,7 @@ final class TextSubagentKind:
                 onProgress: { [feed] tokens, tokensPerSecond in
                     // Live "generating" row: coalesced in place by the feed, so
                     // long generations show advancing tokens + tok/s.
-                    var detail = "\(tokens) tokens"
+                    var detail = tokens == 1 ? "1 token" : "\(tokens) tokens"
                     if let tokensPerSecond {
                         detail += String(format: " · %.1f tok/s", tokensPerSecond)
                     }

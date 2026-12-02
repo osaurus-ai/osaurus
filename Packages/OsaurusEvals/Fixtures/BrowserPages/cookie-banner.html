@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Reports</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  main { padding: 20px; height: 1200px; }
+  #download { position: fixed; bottom: 40px; left: 40px; }
+  #banner { position: fixed; bottom: 0; left: 0; right: 0; height: 140px; background: #111; color: white; padding: 16px; }
+</style>
+</head><body>
+<main>
+  <h1>Quarterly report</h1>
+  <p>The report is ready.</p>
+</main>
+<button id="download">Download report</button>
+<div id="banner">
+  <p>We use cookies to improve your experience.</p>
+  <button id="accept">Accept cookies</button>
+</div>
+<p id="result">Not downloaded</p>
+<script>
+  document.getElementById('accept').addEventListener('click', () => document.getElementById('banner').remove());
+  document.getElementById('download').addEventListener('click', () => {
+    document.getElementById('result').textContent = 'Report downloaded';
+  });
+</script>
+</body></html>

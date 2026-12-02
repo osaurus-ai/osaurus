@@ -37,7 +37,7 @@ enum BuiltInWorkerRunner {
                     await ChatExecutionContext.$toolExecutionScope.withValue(nil) {
                         await SubagentSession.$activeKindId.withValue(nil) {
                             worker == .browser
-                                ? await browse(task)
+                                ? await browse(task, shownIn: context.caller.toolCallID)
                                 : await HiddenAgentHandoffRunner.run(
                                     HiddenAgentHandoffKind(
                                         target: await target(for: worker, timeout: context.timeout),
@@ -52,15 +52,18 @@ enum BuiltInWorkerRunner {
     }
 
     /// `browser_use` under the browser worker's own id, granted the way a
-    /// workflow step grants a tool.
-    private static func browse(_ task: String) async -> String {
+    /// workflow step grants a tool. The run's card shows in the chat row of
+    /// the call that started the workflow.
+    private static func browse(_ task: String, shownIn hostToolCallId: String?) async -> String {
         let args = JSONValue.object(["goal": .string(task)]).compactJSONString
-        return await ChatExecutionContext.$currentAgentId.withValue(BuiltInWorker.browser.agentId) {
-            await ChatExecutionContext.$workflowGrantedToolNames.withValue([BrowserUseTool.toolName]) {
-                do {
-                    return try await BrowserUseTool().execute(argumentsJSON: args)
-                } catch {
-                    return ToolEnvelope.fromError(error, tool: BrowserUseTool.toolName)
+        return await BrowserRunHost.$toolCallId.withValue(hostToolCallId) {
+            await ChatExecutionContext.$currentAgentId.withValue(BuiltInWorker.browser.agentId) {
+                await ChatExecutionContext.$workflowGrantedToolNames.withValue([BrowserUseTool.toolName]) {
+                    do {
+                        return try await BrowserUseTool().execute(argumentsJSON: args)
+                    } catch {
+                        return ToolEnvelope.fromError(error, tool: BrowserUseTool.toolName)
+                    }
                 }
             }
         }

@@ -49,7 +49,7 @@ final class NativeActivityGroupView: NSView {
 
     // MARK: State
 
-    private var isExpanded = false
+    private(set) var isExpanded = false
     private var inspectionTheme: (any ThemeProtocol)?
     private let inspectionHeader = InspectorActivityHeaderSurface()
     private var currentWidth: CGFloat = 0

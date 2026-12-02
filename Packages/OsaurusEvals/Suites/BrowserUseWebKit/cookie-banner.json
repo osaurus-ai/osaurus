@@ -1,0 +1,21 @@
+{
+  "id": "browseruse-webkit.cookie-banner",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • a cookie banner covers the button",
+  "query": "Open {base}cookie-banner.html and download the quarterly report.",
+  "notes": "LIVE, real WebKit. A fixed cookie banner sits on top of the Download button, so a click on it is refused as covered. The model has to read that outcome and dismiss the banner first. Scored by the page's result line.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 10,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "document.getElementById('result').textContent", "equals": "Report downloaded" }
+      ],
+      "expectVerbsInOrder": ["navigate", "click"]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "browseruse-webkit.react-input",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • type into a controlled input and continue",
+  "query": "Open {base}react-input.html, enter the full name 'Ada Lovelace', then press Continue.",
+  "notes": "LIVE, real WebKit. The field tracks its value like a React controlled input: assigning .value never reaches app state and Continue stays disabled. Only real text insertion works. Scored by reading the page's own result line back.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 10,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "document.getElementById('result').textContent", "equals": "Welcome, Ada Lovelace!" }
+      ],
+      "expectVerbsInOrder": ["navigate", "type", "click"]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Widget</title></head><body>
+<h1>Coupon</h1>
+<coupon-box><span slot="hint">Codes are case-sensitive.</span></coupon-box>
+<p id="result">No coupon</p>
+<script>
+  customElements.define('coupon-box', class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<label>Coupon code <input id="code"></label> <button id="apply">Apply</button> <p><slot name="hint"></slot></p>';
+      root.getElementById('apply').addEventListener('click', () => {
+        document.getElementById('result').textContent = 'Applied ' + root.getElementById('code').value;
+      });
+    }
+  });
+</script>
+</body></html>

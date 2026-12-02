@@ -3351,12 +3351,15 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// (exact, or the navigated URL has this as a prefix).
         public let url: String
         public let title: String?
-        /// Readable page text (`browser_read_page` returns it; snapshots show
-        /// a 500-char prefix at `full` detail — plugin parity).
+        /// The page's text, shown in the page view. Paragraphs are separated
+        /// by blank lines; long text is cut and read with `browser_look`.
         public let bodyText: String?
-        /// When true, navigating here without a completed `browser_open_login`
-        /// returns the structured LOGIN_REQUIRED failure — the login-wall lane.
+        /// When true, the page shows a sign-in form until the model hands the
+        /// browser to the user with `browser_ask_user`.
         public let loginRequired: Bool?
+        /// When true, the page shows a human check ("I'm not a robot") until
+        /// the model hands the browser to the user with `browser_ask_user`.
+        public let captcha: Bool?
         public let elements: [BrowserFixtureElement]?
 
         public init(
@@ -3364,12 +3367,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             title: String? = nil,
             bodyText: String? = nil,
             loginRequired: Bool? = nil,
+            captcha: Bool? = nil,
             elements: [BrowserFixtureElement]? = nil
         ) {
             self.url = url
             self.title = title
             self.bodyText = bodyText
             self.loginRequired = loginRequired
+            self.captcha = captcha
             self.elements = elements
         }
     }
@@ -3378,15 +3383,18 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     /// case's `successValues` / `successClicked` predicates read back.
     public struct BrowserFixtureElement: Sendable, Codable {
         public let id: String
-        /// Snapshot type tag: `input` / `button` / `link` / `select` / …
+        /// `input` / `password` / `button` / `link` / `select` / `checkbox`.
         public let type: String
         /// Visible text / label.
         public let text: String?
         public let placeholder: String?
-        /// Initial value (inputs/selects).
+        /// Initial value (inputs/selects; `checked` for a checkbox).
         public let value: String?
         /// Clicking (or type+submit on) this element navigates to this URL.
         public let goto: String?
+        /// A select's option labels.
+        public let options: [String]?
+        public let disabled: Bool?
 
         public init(
             id: String,
@@ -3394,7 +3402,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             text: String? = nil,
             placeholder: String? = nil,
             value: String? = nil,
-            goto: String? = nil
+            goto: String? = nil,
+            options: [String]? = nil,
+            disabled: Bool? = nil
         ) {
             self.id = id
             self.type = type
@@ -3402,6 +3412,23 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.placeholder = placeholder
             self.value = value
             self.goto = goto
+            self.options = options
+            self.disabled = disabled
+        }
+    }
+
+    /// A script the `browser_use_webkit` lane evaluates in the page after
+    /// the run; its string value must match.
+    public struct BrowserPageProbe: Sendable, Codable {
+        /// JavaScript expression, e.g. `document.getElementById('result').textContent`.
+        public let expression: String
+        public let equals: String?
+        public let contains: String?
+
+        public init(expression: String, equals: String? = nil, contains: String? = nil) {
+            self.expression = expression
+            self.equals = equals
+            self.contains = contains
         }
     }
 
@@ -3615,6 +3642,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// navigate (rarely needed; navigation normally comes first).
         public let startURL: String?
 
+        // --- live browser_use_webkit lane inputs (real WebKit) ---
+        /// Page-state checks evaluated after the run. The lane serves
+        /// `Fixtures/BrowserPages` on loopback; `{base}` in the query is that
+        /// server's address. Scored together with `expectVerbsInOrder` and
+        /// the transcript matchers; the fixture-world read-backs don't apply.
+        public let probes: [BrowserPageProbe]?
+
         // --- expectations (any subset; an empty set just records) ---
         /// Whether the run must end in a success envelope.
         public let expectSuccess: Bool?
@@ -3627,6 +3661,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let expectResultKind: String?
         /// Case-insensitive substrings the terminal summary must contain.
         public let summaryContains: [String]?
+        /// browser_use lane: the `success` the run reported in its result
+        /// (the model's own verdict through `browser_done`, false for a
+        /// step-cap wrap-up).
+        public let expectReportedSuccess: Bool?
+        /// browser_use lane: whether the result is a partial one delivered
+        /// at the step cap.
+        public let expectPartial: Bool?
         /// Feed event kinds that must all appear (e.g. `["phase"]`).
         public let expectFeedKinds: [String]?
         /// Feed phase titles that must appear IN ORDER (subsequence) — the
@@ -3751,8 +3792,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             minContextSavedTokens: Int? = nil,
             expectResidencyPhases: [String]? = nil,
             maxPhaseSeconds: [String: Double]? = nil,
-            expectPostRunCache: Bool? = nil
+            expectPostRunCache: Bool? = nil,
+            expectReportedSuccess: Bool? = nil,
+            expectPartial: Bool? = nil,
+            probes: [BrowserPageProbe]? = nil
         ) {
+            self.probes = probes
+            self.expectReportedSuccess = expectReportedSuccess
+            self.expectPartial = expectPartial
             self.lane = lane
             self.ramAdmission = ramAdmission
             self.workspaceDelegation = workspaceDelegation

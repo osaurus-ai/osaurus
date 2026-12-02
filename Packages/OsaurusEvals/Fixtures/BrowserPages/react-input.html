@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Profile</title></head><body>
+<h1>Your profile</h1>
+<p>Enter your full name, then continue.</p>
+<label>Full name <input id="name" autocomplete="off"></label>
+<p id="state">Saved name: (none)</p>
+<button id="go" disabled>Continue</button>
+<p id="result"></p>
+<script>
+  // Mirrors React's controlled-input value tracking: assigning `.value`
+  // directly updates the tracker, so the following input event looks like
+  // no change and the app state never updates.
+  const input = document.getElementById('name');
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  let tracked = '';
+  let state = '';
+  Object.defineProperty(input, 'value', {
+    configurable: true,
+    get() { return native.get.call(this); },
+    set(v) { tracked = String(v); native.set.call(this, v); }
+  });
+  input.addEventListener('input', () => {
+    const now = native.get.call(input);
+    if (now === tracked) return;
+    tracked = now;
+    state = now;
+    render();
+  });
+  function render() {
+    document.getElementById('state').textContent = 'Saved name: ' + (state || '(none)');
+    document.getElementById('go').disabled = state.length === 0;
+    input.value = state;
+  }
+  document.getElementById('go').addEventListener('click', () => {
+    document.getElementById('result').textContent = 'Welcome, ' + state + '!';
+  });
+</script>
+</body></html>
