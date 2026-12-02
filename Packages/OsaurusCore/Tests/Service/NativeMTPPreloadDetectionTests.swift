@@ -330,6 +330,55 @@ struct NativeMTPPreloadDetectionTests {
         #expect(!lingStatus.speculationBlocked)
         #expect(lingStatus.speculationCapabilityDescription == "MTP head detected · auto depth 1")
 
+        // Ling-3.2-Air JANGHT2.5 (`OsaurusAI/Ling-3.2-Air-JANGHT2.5`) with jang_config.json + layer-42 MTP tensors
+        let lingJangDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-ling32-janght-mtp-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: lingJangDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: lingJangDir) }
+        let lingJangConfig: [String: Any] = [
+            "model_type": "bailing_moe_v3_vl",
+            "text_config": [
+                "model_type": "bailing_hybrid",
+                "hidden_size": 2560,
+                "num_hidden_layers": 42,
+                "num_experts": 512,
+                "num_experts_per_tok": 8,
+                "num_nextn_predict_layers": 1,
+            ],
+            "quantization": [
+                "group_size": 64,
+                "bits": 8,
+                "mode": "affine",
+                "model.layers.42.mlp.switch_mlp.gate_proj": ["mode": "jangt", "kbits": 2],
+            ],
+            "jangtq": ["format": "jangtq2", "version": 2],
+            "jangt": ["format": "jangt", "version": 1],
+        ]
+        try JSONSerialization.data(withJSONObject: lingJangConfig)
+            .write(to: lingJangDir.appendingPathComponent("config.json"))
+        try JSONSerialization.data(withJSONObject: ["format": "jangtq2", "format_version": 2])
+            .write(to: lingJangDir.appendingPathComponent("jang_config.json"))
+        try lingShard.write(to: lingJangDir.appendingPathComponent("model.safetensors"))
+        try JSONSerialization.data(withJSONObject: [
+            "weight_map": [
+                "model.word_embeddings.weight": "model.safetensors",
+                "model.layers.42.enorm.weight": "model.safetensors",
+                "model.layers.42.hnorm.weight": "model.safetensors",
+                "model.layers.42.eh_proj.weight": "model.safetensors",
+            ]
+        ]).write(to: lingJangDir.appendingPathComponent("model.safetensors.index.json"))
+
+        let lingJangStatus = try #require(
+            ModelRuntime.inspectLoadingModelMTP(name: "OsaurusAI/Ling-3.2-Air-JANGHT2.5", directory: lingJangDir)
+        )
+        #expect(lingJangStatus.bundleHasMTP)
+        #expect(lingJangStatus.isTargetMTPFamily)
+        #expect(lingJangStatus.measuredFamilyAutoDepth == 1)
+        #expect(lingJangStatus.speculationAvailable)
+        #expect(lingJangStatus.familyDefaultOn)
+        #expect(!lingJangStatus.speculationBlocked)
+        #expect(lingJangStatus.speculationCapabilityDescription == "MTP head detected · auto depth 1")
+
         // Hy4-flash inline DFly 2
         let hy4Dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("osaurus-hy4-dfly2-\(UUID().uuidString)", isDirectory: true)
