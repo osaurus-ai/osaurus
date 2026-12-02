@@ -1894,6 +1894,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
     public func applicationWillTerminate(_ notification: Notification) {
         NSLog("Osaurus server app terminating")
+        if ChatWindowManager.shared.isShowingHome { HomeLastVisitStore.record() }
         ChatDraftStore.shared.persistForQuit(openSessions: ChatWindowManager.shared.allLiveTabSessions)
         PluginRepositoryService.shared.stopBackgroundRefresh()
         ToastWindowController.shared.teardown()

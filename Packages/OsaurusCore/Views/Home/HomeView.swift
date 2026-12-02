@@ -85,6 +85,7 @@ struct HomeView: View {
     private var leftLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             HomeNeedsYouSection(windowState: windowState)
+            HomeActivitySection(windowState: windowState)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -102,6 +103,8 @@ struct HomeView: View {
 struct HomeHeader: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
+    /// "Since you were last here" is on, so its count can be read.
+    var showsActivity = true
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
 
     var body: some View {
@@ -115,10 +118,11 @@ struct HomeHeader: View {
                         .font(SettingsFont.pageTitle)
                         .foregroundStyle(theme.text.primary)
                         .accessibilityAddTraits(.isHeader)
-                    Text(verbatim: HomeNeedsYouModel.statusLine(needsYou: needsYou.rows.count))
-                        .font(SettingsFont.body)
-                        .foregroundStyle(theme.text.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if showsActivity {
+                        HomeActivityStatusLine(needsYou: needsYou.rows.count, now: context.date)
+                    } else {
+                        HomeStatusText(line: .make(needsYou: needsYou.rows.count, ranOnTheirOwn: 0))
+                    }
                 }
             }
             Spacer(minLength: theme.space.s16)
@@ -137,6 +141,42 @@ struct HomeHeader: View {
     /// "Good morning" / "Good afternoon" / "Good evening", by the hour.
     static func greeting(_ date: Date, calendar: Calendar = .current) -> String {
         OnboardingScene.forHour(calendar.component(.hour, from: date)).salutation
+    }
+}
+
+/// The status line with the count of runs automations started, read from
+/// the activity feed's model (only built while that section is on).
+private struct HomeActivityStatusLine: View {
+    @ObservedObject private var activity = HomeActivityModel.shared
+    let needsYou: Int
+    let now: Date
+
+    var body: some View {
+        let ran = HomeActivityModel.ranOnTheirOwn(
+            activity.inputs, since: HomeLastVisitStore.windowStart(now: now), now: now)
+        HomeStatusText(line: .make(needsYou: needsYou, ranOnTheirOwn: ran))
+    }
+}
+
+/// What waits on the person reads stronger than what already happened.
+private struct HomeStatusText: View {
+    @Environment(\.theme) private var theme
+    let line: HomeStatusLine
+
+    var body: some View {
+        styled
+            .font(SettingsFont.body)
+            .foregroundStyle(theme.text.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var styled: Text {
+        guard !line.isQuiet else { return Text(verbatim: line.text) }
+        var text = AttributedString(line.text)
+        if let needs = line.needs, let range = text.range(of: needs) {
+            text[range].inlinePresentationIntent = .stronglyEmphasized
+        }
+        return Text(text)
     }
 }
 

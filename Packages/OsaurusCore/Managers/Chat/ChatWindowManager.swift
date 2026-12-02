@@ -512,6 +512,9 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         showWindow(id: state.windowId)
     }
 
+    /// Whether any window has Home on screen.
+    var isShowingHome: Bool { windowStates.values.contains { $0.mainSurface == .home } }
+
     /// Home in the window the person is in (else a new one): the
     /// `osaurus://home` deep link and settings search.
     func showHomeSurface() {
@@ -1702,6 +1705,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         if let session = windowStates[id]?.session {
             OnboardingFirstRun.shared.windowClosing(session)
         }
+        if windowStates[id]?.mainSurface == .home { HomeLastVisitStore.record() }
 
         // Snapshot the tabs while they are all still here: the teardown
         // below drops the inactive ones, and this record is what the next

@@ -181,12 +181,6 @@ struct HomeNeedsYouTests {
 
     // MARK: Header
 
-    @Test func statusLinePluralizes() {
-        #expect(HomeNeedsYouModel.statusLine(needsYou: 0) == "All quiet. Nothing needs you.")
-        #expect(HomeNeedsYouModel.statusLine(needsYou: 1) == "1 thing needs you.")
-        #expect(HomeNeedsYouModel.statusLine(needsYou: 3) == "3 things need you.")
-    }
-
     @Test func greetingFollowsTheHour() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

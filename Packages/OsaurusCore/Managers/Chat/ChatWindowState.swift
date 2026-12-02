@@ -432,7 +432,10 @@ final class ChatWindowState: ObservableObject {
     /// Agent buttons, with the way back in the title bar.
     enum MainSurface: String { case home, chat, workflows, insights, help, newAgent, settings }
     @Published var mainSurface: MainSurface = .chat {
-        willSet { recordSurfaceReturn(to: newValue) }
+        willSet {
+            recordSurfaceReturn(to: newValue)
+            if mainSurface == .home, newValue != .home { HomeLastVisitStore.record() }
+        }
     }
     /// Home, Insights, Help, New Agent and Settings are full-window pages
     /// over the window's chat: Cmd+F and Esc belong to the page, not that chat.

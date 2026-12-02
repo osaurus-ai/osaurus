@@ -1,6 +1,15 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@ and could not finish." : {
+
+    },
+    "%@ %@ and finished in %@." : {
+
+    },
+    "%@ %@ and could not start." : {
+
+    },
     "%@ (built-in)" : {
       "localizations" : {
         "de" : {
@@ -29,10 +38,25 @@
         }
       }
     },
+    "%@ is on step %lld of %lld." : {
+
+    },
+    "%@ is on “%@”, step %lld of %lld." : {
+
+    },
+    "%@ is starting." : {
+
+    },
+    "%@ is waiting for your answer." : {
+
+    },
     "%@ needs an answer to continue" : {
 
     },
     "%@ is waiting on a question" : {
+
+    },
+    "%@ runs next." : {
 
     },
     "%@." : {
@@ -181,6 +205,28 @@
         }
       }
     },
+    "%lld workflows ran on their own since yesterday." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld workflow ran on its own since yesterday."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld workflows ran on their own since yesterday."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "1 decision saved" : {
 
     },
@@ -318,6 +364,9 @@
 
     },
     "Agent context limit" : {
+
+    },
+    "All activity" : {
 
     },
     "All Issues" : {
@@ -1496,6 +1545,9 @@
     "Nothing runs until you choose. Pick who runs it or change the task first." : {
 
     },
+    "Nothing yet" : {
+
+    },
     "Open Osaurus" : {
       "localizations" : {
         "de" : {
@@ -1719,6 +1771,54 @@
           }
         }
       }
+    },
+    "ran as a test" : {
+
+    },
+    "ran when another workflow started it" : {
+
+    },
+    "ran when an agent started it" : {
+
+    },
+    "ran when Osaurus started it" : {
+
+    },
+    "ran when you started it" : {
+
+    },
+    "ran when %@ started it" : {
+
+    },
+    "ran when a message arrived" : {
+
+    },
+    "ran when new mail arrived" : {
+
+    },
+    "ran when %@ had news" : {
+
+    },
+    "ran when %@" : {
+
+    },
+    "ran when Osaurus opened" : {
+
+    },
+    "ran when another workflow failed" : {
+
+    },
+    "ran when %@ posted something new" : {
+
+    },
+    "ran when a file was added to %@" : {
+
+    },
+    "ran on schedule" : {
+
+    },
+    "ran on its own" : {
+
     },
     "Rather not download it?" : {
       "localizations" : {
@@ -2403,6 +2503,9 @@
         }
       }
     },
+    "Since you were last here" : {
+
+    },
     "Skipped. The workflow reads Needs setup until you choose a model in its setup." : {
       "localizations" : {
         "de" : {
@@ -3058,6 +3161,9 @@
         }
       }
     },
+    "Up next" : {
+
+    },
     "Use cloud models from OpenAI, Anthropic, Google and more alongside your local ones." : {
       "localizations" : {
         "de" : {
@@ -3268,6 +3374,9 @@
           }
         }
       }
+    },
+    "What your agents and workflows do shows up here. Nothing runs until you say so." : {
+
     },
     "When an agent or workflow needs a decision from you, it shows up here first." : {
 

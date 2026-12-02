@@ -73,7 +73,8 @@ final class HomeNeedsYouModel: ObservableObject {
 
     private let attention: AttentionCenter
     private let installed: InstalledWorkflowStore
-    private let overview: WorkflowsOverviewModel
+    /// Shared with "Since you were last here".
+    let overview: WorkflowsOverviewModel
     private var cancellables: Set<AnyCancellable> = []
     private var recomputeScheduled = false
 
@@ -269,11 +270,27 @@ final class HomeNeedsYouModel: ObservableObject {
         return first.lowercased() + text.dropFirst()
     }
 
-    // MARK: - Header
+}
 
-    /// The header's status line for `count` waiting rows.
-    static func statusLine(needsYou count: Int) -> String {
-        count == 0 ? L("All quiet. Nothing needs you.") : L("\(count) things need you.")
+/// The header's status line: what ran on its own, then what waits. Either
+/// sentence is left out at zero; with neither, all is quiet.
+struct HomeStatusLine: Equatable {
+    /// "4 workflows ran on their own since yesterday."
+    var ran: String?
+    /// "3 things need you."
+    var needs: String?
+
+    static func make(needsYou: Int, ranOnTheirOwn: Int) -> HomeStatusLine {
+        HomeStatusLine(
+            ran: ranOnTheirOwn > 0 ? L("\(ranOnTheirOwn) workflows ran on their own since yesterday.") : nil,
+            needs: needsYou > 0 ? L("\(needsYou) things need you.") : nil)
+    }
+
+    var isQuiet: Bool { ran == nil && needs == nil }
+
+    var text: String {
+        if isQuiet { return L("All quiet. Nothing needs you.") }
+        return [ran, needs].compactMap { $0 }.joined(separator: " ")
     }
 }
 
