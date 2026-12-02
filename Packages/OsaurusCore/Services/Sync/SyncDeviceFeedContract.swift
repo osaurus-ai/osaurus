@@ -72,6 +72,7 @@ enum SyncDeviceFeedContract {
         "callback_inbox",
         "workflow_architect",
         "mac_paths",
+        "workflow_cancel",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -320,6 +321,8 @@ enum SyncDeviceFeedContract {
             case tryWorkflowDraft
             /// `sessionId`, `draftId`: the builder's Stop, while a try runs.
             case stopWorkflowDraftTry
+            /// `runId` (`workflow_cancel`): stops a run still going, as the Mac's Stop does.
+            case cancelWorkflowRun
             /// An op this Mac's build doesn't know.
             case unsupported
 

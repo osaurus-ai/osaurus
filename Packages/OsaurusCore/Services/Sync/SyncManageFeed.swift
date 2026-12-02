@@ -785,6 +785,15 @@ final class SyncManageFeed {
             }.value
             guard written else { return failed("failed", "The run's output couldn't be sent.") }
             return answered(["runId": payload.runId])
+        case .cancelWorkflowRun:
+            guard let runID = request.runId.flatMap(UUID.init(uuidString:)) else {
+                return failed("bad_request", "Expected runId")
+            }
+            switch WorkflowLocalAPI.cancel(runID: runID) {
+            case .cancelled: return answered(["runId": runID.uuidString.lowercased()])
+            case .alreadyFinished: return failed("already_finished", "That run already finished.")
+            case .notFound: return failed("run_not_found", "That run isn't on this Mac any more.")
+            }
         case .cancelCallback:
             guard let id = request.callbackId.flatMap(UUID.init(uuidString:)) else {
                 return failed("bad_request", "Expected callbackId")
@@ -975,6 +984,7 @@ final class SyncManageFeed {
             case .setFavorite, .getModelOptions, .setModelOption, .contextUsage, .runWorkflow, .workflowOutput,
                 .workflowFile, .cancelCallback, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
                 .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry,
+                .cancelWorkflowRun,
                 .unsupported:
                 return done()
             }
@@ -984,12 +994,13 @@ final class SyncManageFeed {
         }
     }
 
-    /// Ops that start, save or send out work, or list what is on this Mac: taken only from a request this user's
-    /// own device signed.
+    /// Ops that start, stop, save or send out work, or list what is on this Mac: taken only from a request this
+    /// user's own device signed.
     nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
         switch op {
         case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-            .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry:
+            .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry,
+            .cancelWorkflowRun:
             return true
         default: return false
         }

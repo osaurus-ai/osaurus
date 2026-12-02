@@ -61,7 +61,8 @@
           "workflow_file_fetch",
           "callback_inbox",
           "workflow_architect",
-          "mac_paths"
+          "mac_paths",
+          "workflow_cancel"
         ],
         "build": "0.25.31 (1234)",
         "presence": {

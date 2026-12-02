@@ -70,6 +70,7 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `callback_inbox` | `callbacks` in the manage state, the calls the user arranged and how each ended, and the `cancelCallback` op (§5.10) |
 | `workflow_architect` | `architect` in the manage state, Architect chats (§3 with the Architect's id), the `ai.osaurus.workflow-draft/1` record on them, and the `saveWorkflowDraft`, `dismissWorkflowSave` and `editWorkflow` ops (§5.11) |
 | `mac_paths` | the `listMacFolder` op, and file and folder fields of a `workflow_dialog` answered with a path it listed (§5.12) |
+| `workflow_cancel` | the `cancelWorkflowRun` op: the iPhone's Stop on a run page (§5.4) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
@@ -643,6 +644,7 @@ and appends to it, and each request has a unique `id`:
 | `tryWorkflowDraft` | `sessionId`, `draftId`, `input` (§5.11): Try It. Signed requests only | `{runId}` |
 | `stopWorkflowDraftTry` | `sessionId`, `draftId` (§5.11): Stop a try. Signed requests only | — |
 | `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |
+| `cancelWorkflowRun` | `runId` (`workflow_cancel`, §5.4): stops a run still going, as the Mac's Stop does; `already_finished` or `run_not_found` otherwise. Signed requests only, as `runWorkflow` | `{runId}` |
 
 Op notes:
 
