@@ -259,6 +259,35 @@ struct AgentWrapperCatalogTests {
         #expect(await ran.value == 0)
     }
 
+    @Test func theFilesHelperRefusesWithoutAFolder() async {
+        let spec = AgentNodeSpec(agent: "Files", task: "{{input.task}}")
+        let input: JSONValue = .object(["task": .string("Read the README")])
+        let workspace = WF.tempDir()
+        func context(folder: URL?) -> WorkflowNodeContext {
+            WorkflowNodeContext(
+                runID: UUID(), workflowID: UUID(), workflowName: "Files",
+                node: WorkflowNode(id: AgentWrapperCatalog.nodeID, name: "Files", kind: .agent(spec)),
+                input: input, bindings: BindingContext(input: input, outputs: [:]), model: nil, secretAccounts: [:],
+                agentBindings: [:], caller: WorkflowCaller(kind: .orchestrator), workspace: workspace,
+                folderRoot: folder, attempt: 1, timeout: 60, wrapperAgentID: BuiltInWorker.files.agentId)
+        }
+        // The runner passes the workspace itself when the caller has no folder.
+        #expect(!context(folder: nil).hasWorkingFolder)
+        #expect(!context(folder: workspace).hasWorkingFolder)
+        #expect(context(folder: WF.tempDir()).hasWorkingFolder)
+        let noFolder = context(folder: workspace)
+        do {
+            _ = try await BuiltInWorkerRunner.run(.files, task: "Read the README", context: noFolder)
+            Issue.record("the Files helper ran with no folder")
+        } catch WorkflowNodeError.toolFailed(_, let kind, let message, let retryable) {
+            #expect(kind == "unavailable")
+            #expect(message.contains("Folder chip"))
+            #expect(!retryable)
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+
     actor Counter {
         var value = 0
         func bump() { value += 1 }

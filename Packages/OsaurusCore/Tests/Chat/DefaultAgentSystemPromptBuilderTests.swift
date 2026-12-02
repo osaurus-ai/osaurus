@@ -133,17 +133,15 @@ struct DefaultAgentSystemPromptBuilderTests {
             #expect(!bare.contains("`run_workflow`"))
             #expect(bare.contains("`architect_handoff`, which builds it and runs it now"))
             #expect(bare.contains("Folder chip"))
-            #expect(!bare.contains("works in its own folder"))
+            #expect(!bare.contains("A teammate that works in its own folder"))
 
-            // With no folder, a Downloads or project request still goes to
-            // the teammate that owns its folder; the Folder chip comes after.
+            // With no folder, a Downloads request still goes to the teammate
+            // that owns Downloads instead of stopping at the Folder chip.
             let noFolder = DefaultAgentSystemPromptBuilder._renderForTests(
                 compact: compact,
                 exposure: .init(folderBound: false, runWorkflowAvailable: true))
-            let teammate = noFolder.range(of: "A teammate whose summary says it works in its own folder or app")
-            let chip = noFolder.range(of: "tell the user to pick a folder with the Folder chip")
-            #expect(teammate != nil && chip != nil)
-            if let teammate, let chip { #expect(teammate.lowerBound < chip.lowerBound) }
+            #expect(noFolder.contains("Work on the user's project or folder files needs one"))
+            #expect(noFolder.contains("A teammate that works in its own folder or app"))
 
             let full = DefaultAgentSystemPromptBuilder._renderForTests(compact: compact, exposure: .full)
             #expect(full.contains("`run_workflow`"))

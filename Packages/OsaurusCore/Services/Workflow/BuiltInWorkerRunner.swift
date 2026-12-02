@@ -22,7 +22,7 @@ enum BuiltInWorkerRunner {
     {
         // With a working folder the Code helper works in it on this Mac, so
         // its sandbox member never starts for folder work.
-        let inFolder = context.folderRoot != nil
+        let inFolder = context.hasWorkingFolder
         // The Computer helper clicks and types on this Mac, so only a person
         // at the Mac may start it: never a background task, a schedule, a
         // channel, HTTP, or a shared agent's caller.
@@ -30,6 +30,15 @@ enum BuiltInWorkerRunner {
             throw WorkflowNodeError.toolFailed(
                 tool: "agent", kind: "unavailable",
                 message: "The Computer helper runs only from a chat open on this Mac.",
+                retryable: false)
+        }
+        // The Files helper's whole job is the chat's working folder; without
+        // one it would report an empty folder that was never there.
+        if worker == .files, !inFolder {
+            throw WorkflowNodeError.toolFailed(
+                tool: "agent", kind: "unavailable",
+                message: "The Files helper works in this chat's working folder, and none is attached. "
+                    + "Pick one with the Folder chip above the chat input.",
                 retryable: false)
         }
         if worker == .code, !inFolder {

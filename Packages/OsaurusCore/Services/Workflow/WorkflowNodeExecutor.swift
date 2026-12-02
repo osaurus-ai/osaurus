@@ -38,6 +38,9 @@ public struct WorkflowNodeContext: Sendable {
     /// Where file and shell tools run: the caller's working folder, else
     /// the run workspace.
     public let folderRoot: URL
+    /// The caller attached a working folder: `folderRoot` is not just the
+    /// run workspace standing in for one.
+    public let hasWorkingFolder: Bool
     /// The workflow's sandbox environment, when it declares dependencies:
     /// shell steps run there instead of on the host.
     public let sandbox: WorkflowSandboxContext?
@@ -114,6 +117,7 @@ public struct WorkflowNodeContext: Sendable {
         self.caller = caller
         self.workspace = workspace
         self.folderRoot = folderRoot ?? workspace
+        self.hasWorkingFolder = folderRoot.map { $0.standardizedFileURL != workspace.standardizedFileURL } ?? false
         self.permissionScope = permissionScope
         self.attempt = attempt
         self.timeout = timeout
