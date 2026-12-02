@@ -337,6 +337,27 @@ public final class BackgroundTaskManager: ObservableObject {
         }
     }
 
+    /// Ends a chat task parked only on its `clarify` question, as finished:
+    /// the question was answered or left from another device, as a new turn
+    /// of the conversation, which a run of its own takes. The question's
+    /// card goes with it, as `ChatSession.send` clears it here. False when
+    /// the task isn't waiting on a question.
+    @discardableResult
+    func releaseClarifyWait(_ id: UUID) -> Bool {
+        guard let state = backgroundTasks[id], state.status == .waitingForInput,
+            let session = state.chatSession, session.awaitingClarify != nil,
+            session.awaitingWorkflowRuns.isEmpty
+        else { return false }
+        if session.promptQueue.current != nil { session.promptQueue.drainAll() }
+        session.awaitingClarify = nil
+        // Not saved: the other device has already changed the conversation
+        // (a retry deletes the question's turn, an answer adds one), and
+        // this session's copy predates that. Saved, it was written back over
+        // the store and took the new turn, and all else, with it.
+        markCompleted(state, success: true, summary: "Chat completed", savesSession: false)
+        return true
+    }
+
     /// Resolve a still-retained channel conversation so an inbound follow-up
     /// can answer a clarification or continue the same task without creating
     /// a second session.
@@ -2132,11 +2153,16 @@ public final class BackgroundTaskManager: ObservableObject {
 
     /// Mark a task as completed and signal callers.
     /// The toast persists until the user views it or dismisses manually.
-    private func markCompleted(_ state: BackgroundTaskState, success: Bool, summary: String) {
+    private func markCompleted(
+        _ state: BackgroundTaskState,
+        success: Bool,
+        summary: String,
+        savesSession: Bool = true
+    ) {
         state.status = success ? .completed(summary: summary) : .failed(summary: summary)
         state.currentStep = nil
         state.captureContextPreview()
-        state.executionContext?.chatSession.save()
+        if savesSession { state.executionContext?.chatSession.save() }
         if let ref = state.target.workspaceRef {
             let name = state.workspaceAgentName
             let runKey = state.id.uuidString

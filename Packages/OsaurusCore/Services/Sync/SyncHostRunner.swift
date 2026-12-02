@@ -358,9 +358,24 @@ final class SyncHostRunner: ObservableObject {
             devices: devices
         )
 
-        if active[scope] != nil {
+        if let run = active[scope] {
             controlActiveRun(
                 scope: scope, control: control, conversation: snapshot.conversation, me: snapshot.me, devices: devices)
+            // A run that ended on `clarify` isn't over to the task manager: it
+            // waits for the answer in its Mac session, and held this chat so
+            // the phone's answer, or a retry, never ran. A newer request ends
+            // that wait; `finish` then picks the request up.
+            if let taskId = run.taskId,
+                let request = SyncHostedRunContract.latestRunRequest(in: snapshot.session.turns),
+                request.turn.hostRun?.device == snapshot.me
+            {
+                let turnId = request.turn.id.uuidString.lowercased()
+                if turnId != run.turnId, ledger.runs[turnId] == nil,
+                    BackgroundTaskManager.shared.releaseClarifyWait(taskId)
+                {
+                    Self.log.info("question of \(run.turnId, privacy: .public) left for \(turnId, privacy: .public)")
+                }
+            }
             return
         }
 
