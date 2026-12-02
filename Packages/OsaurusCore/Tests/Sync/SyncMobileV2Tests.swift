@@ -302,6 +302,39 @@ struct SyncMobileV2Tests {
         ToolCall(id: id, type: "function", function: ToolCallFunction(name: name, arguments: arguments))
     }
 
+    @Test func progressCarriesToolDetailsWithinBudget() throws {
+        let user = ChatTurn(role: .user, content: "Find it")
+        let reply = ChatTurn(role: .assistant, content: "")
+        reply.toolCalls = [call("c1", "web_search", #"{"query":"x"}"#), call("c2", "file_read")]
+        reply.toolResults = ["c1": "found"]
+        var progress = try #require(SyncRunProgressContract.snapshot(of: [user, reply], startedMs: 1, nowMs: 2))
+        #expect(progress.tools[0].arguments == #"{"query":"x"}"#)
+        #expect(progress.tools[0].result == "found")
+        #expect(progress.tools[1].result == nil)
+        #expect(progress.tools.allSatisfy { $0.truncated == nil })
+
+        // A result landing is a new shape, written at once.
+        let before = progress
+        reply.toolResults["c2"] = "ok"
+        progress = try #require(SyncRunProgressContract.snapshot(of: [user, reply], startedMs: 1, nowMs: 2))
+        #expect(!progress.sameShape(as: before))
+
+        // One result over the cap is cut on a character boundary.
+        let big = String(repeating: "é", count: SyncRunProgressContract.detailCap)
+        let cut = SyncRunProgressContract.capped(big)
+        #expect(cut.cut && cut.text.utf8.count <= SyncRunProgressContract.detailCap)
+        #expect(cut.text.allSatisfy { $0 == "é" })
+
+        // Many big results: the newest keep theirs, the oldest give theirs up, and the record stays small.
+        let many = (0..<12).map { call("m\($0)", "file_read") }
+        reply.toolCalls = many
+        reply.toolResults = Dictionary(uniqueKeysWithValues: many.map { ($0.id, big) })
+        progress = try #require(SyncRunProgressContract.snapshot(of: [user, reply], startedMs: 1, nowMs: 2))
+        #expect(progress.tools.last?.result != nil)
+        #expect(progress.tools.first?.result == nil && progress.tools.first?.truncated == true)
+        #expect(try SyncHostedRunContract.encode(progress).count < 64 * 1024)
+    }
+
     @Test func progressFollowsTheRunThroughItsPhases() throws {
         let user = ChatTurn(role: .user, content: "Find it")
         let reply = ChatTurn(role: .assistant, content: "")

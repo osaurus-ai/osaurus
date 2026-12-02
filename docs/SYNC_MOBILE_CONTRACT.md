@@ -242,6 +242,10 @@ The device running a synced turn writes `ai.osaurus.run-progress/1` on the conve
 - `tools[].state`: `preparing` (the call is still being written; `id` is `preparing`),
   `running`, `done` or `failed`. `label` is the Mac chat's text for the call, in its current
   tense, and `icon` is an SF Symbol name.
+- `tools[].arguments` and `tools[].result`: a running, done or failed call's arguments and,
+  once in, its result, as the committed message will carry them, each at most 8 KiB of UTF-8 and 40 KiB across the calls, newest first.
+  `truncated: true` says one was cut; the whole arrives with the committed message. Absent on
+  `preparing` calls and from Macs before this field.
 - Every app data write is a durable event, so this record is coarse:
   - a new shape (phase, tool, step, file) is written at most every 500 ms;
   - a change only to counters (`thinkingChars`, prefill `done`, `argumentBytes`) is written at
