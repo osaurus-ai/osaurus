@@ -272,6 +272,34 @@ struct OsaurusRouterAccountServiceTests {
         #expect(h.service.lastError == OsaurusRouterAPIError.noIdentity.localizedDescription)
     }
 
+    /// The usage/transactions/checkout gates must use the injected,
+    /// cache-backed identity check, never a synchronous keychain query on the
+    /// main actor (APPLE-MACOS-428).
+    @Test func usageTransactionsCheckout_withoutIdentity_makeNoRequest() async throws {
+        var identityChecks = 0
+        let h = try makeHarness(identityExists: {
+            identityChecks += 1
+            return false
+        })
+        defer { h.restoreRouter() }
+        await h.service.refreshUsage()
+        await h.service.refreshTransactions()
+        let url = await h.service.createCheckout()
+        #expect(url == nil)
+        #expect(identityChecks == 3)
+        #expect(h.log.paths.isEmpty)
+        #expect(h.service.usage.isEmpty)
+        #expect(h.service.transactions.isEmpty)
+        #expect(h.service.lastError == OsaurusRouterAPIError.noIdentity.localizedDescription)
+    }
+
+    @Test func refreshUsage_withIdentity_fetchesUsage() async throws {
+        let h = try makeHarness(identityExists: { true })
+        defer { h.restoreRouter() }
+        await h.service.refreshUsage()
+        #expect(h.log.count(of: "/credits/usage") == 1)
+    }
+
     @Test func clearForDisabledRouter_dropsFreshnessAndPendingTopUp() async throws {
         let h = try makeHarness()
         defer { h.restoreRouter() }
