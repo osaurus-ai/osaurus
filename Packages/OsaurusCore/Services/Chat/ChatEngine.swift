@@ -30,7 +30,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
     /// Source written to the Insights row: the display attribution when the
     /// owner set one (delegated subagents → Agent), else the real source.
     ///
-    /// `spawn_agent` / `spawn_batch` run the helper as a persisted
+    /// `spawn_agent` and a workflow agent step run the helper as a persisted
     /// `ChatSession(source: .delegation)`, whose `inferenceSource` is
     /// deliberately `.chatUI` for residency (the parent chat turn owns the
     /// model). That session binds `currentSessionSource` around its run, so

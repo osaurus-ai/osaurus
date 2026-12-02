@@ -8,11 +8,11 @@
 //     creation (`AgentManager.registerInDefaultSpawnPool`, reached from
 //     add/create, config apply, duplicate, bundle import, and backup
 //     restore), and deleting the agent prunes the pool.
-//  2. A config apply that grows the live chat conversation's spawn pool
-//     stages constrained `spawn_agent` / `spawn_batch` specs into
-//     `CapabilityLoadBuffer` — `osaurus_config` is an activation trigger, so
-//     the loop offers the tools in the SAME turn and the orchestrator can
-//     run a just-created agent without waiting for the next user message.
+//  2. A config apply inside an Orchestrator turn stages no spawn tools into
+//     `CapabilityLoadBuffer`, whichever surface started the turn: the
+//     Orchestrator never carries `spawn_agent` and reaches a just-created
+//     agent by name through `run_workflow`. `osaurus_config` stays an
+//     activation trigger for the buffer-drain growth path.
 //  3. Existing installs are seeded once (`spawnPoolSeeded`): every current
 //     custom agent joins the pool exactly one time, so a user's later
 //     removal persists across restarts and refreshes.

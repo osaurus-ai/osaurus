@@ -2919,7 +2919,7 @@ public enum SettingsSearchIndex {
                 "restore delegation", "agents not in list",
             ],
             disambiguation:
-                "Shown only while the Orchestrator's allowed list is empty but agents exist; puts every existing agent back in the list so spawn_agent returns.",
+                "Shown only while the Orchestrator's allowed list is empty but agents exist; puts every existing agent back in the list so the Orchestrator can hand work to them again.",
             declarativeSection: "delegation"
         ),
         .init(

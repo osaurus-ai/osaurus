@@ -6,9 +6,11 @@
 //  user-configured agent (its system prompt, model, tools, folder). The
 //  worker runs as a real chat session of the target agent and returns only a
 //  compact digest plus its `session_id`; `continue` reattaches to that
-//  session for a follow-up. This is the ONLY delegation tool: several calls
-//  in one message run as one wave (one approval, shared limits). Each agent
-//  opts in from its Subagents tab (`spawnableAgentIDs`).
+//  session for a follow-up. Custom agents only: the Orchestrator hands work
+//  to agents through `run_workflow` (`AgentWrapperCatalog`) and never
+//  carries this tool. Several calls in one message run as one wave (one
+//  approval, shared limits). Each agent opts in from its Subagents tab
+//  (`spawnableAgentIDs`).
 //
 
 import Foundation
