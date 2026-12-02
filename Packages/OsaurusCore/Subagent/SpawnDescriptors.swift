@@ -527,6 +527,11 @@ public enum SpawnDescriptors {
         let manager = AgentManager.shared
         let agents = manager.agents
         let pickerItems = ModelPickerItemCache.shared.items
+        // Derive the picker id set and the Cloud stand-in once per call
+        // instead of once per agent: rebuilding them inside the loop was
+        // O(agents x picker items) on the main actor and hung the UI.
+        let availableIds = Set(pickerItems.lazy.map(\.id))
+        let standInId = ChatSession.osaurusRouterValueCandidate(in: pickerItems)?.id
         return agents.map { agent in
             // Advertise the model dispatch runs on: a local model still
             // downloading runs on its Cloud stand-in unless the agent is
@@ -534,7 +539,8 @@ public enum SpawnDescriptors {
             let model = manager.effectiveModel(for: agent)
             let runModel =
                 AgentManager.lockedModel(of: agent) != nil
-                ? model : LocalSetupBridge.runModel(for: model, items: pickerItems)
+                ? model
+                : LocalSetupBridge.runModel(for: model, availableIds: availableIds, standInId: standInId)
             return AgentSource(
                 id: agent.id,
                 name: agent.name,
