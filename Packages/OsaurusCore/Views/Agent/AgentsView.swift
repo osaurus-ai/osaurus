@@ -395,7 +395,7 @@ struct AgentsView: View {
     static func customAgentLandingTabRaw(for pending: String) -> String? {
         if pending.hasPrefix("agents.appleApps") || pending == "agents.skills" { return appleAppsLandingTabRaw }
         if pending == "agents.toolApprovals" || pending == "agents.toolPolicies" { return appleAppsLandingTabRaw }
-        if pending == "agents.workflows" { return "abilities" }
+        if pending == "agents.workflows" { return "workflows" }
         if pending.hasPrefix("agents.sandbox.") { return "sandbox" }
         if pending == "agents.automation.recentTasks" { return "automation" }
         if pending == "agents.followUpSuggestions" || pending == "agents.model.locked" { return "configure" }
@@ -1116,6 +1116,9 @@ private enum DetailTab: String, CaseIterable {
     /// configuration stays in the specialist tabs it links to.
     case abilities
     case capabilities
+    /// The installed workflows this custom agent may call, each opt-in.
+    /// Hidden for the Architect, which never calls workflows.
+    case workflows
     /// Per-agent subagent helpers (Computer Use, spawn, image) and their
     /// inline config, bound to `AgentSettings`. Custom agents only — the built-in
     /// Default agent has no detail view, so it never configures subagents here.
@@ -1167,6 +1170,7 @@ private enum DetailTab: String, CaseIterable {
         case .configure: return L("General")
         case .abilities: return L("Overview")
         case .capabilities: return L("Tools")
+        case .workflows: return L("Workflows")
         case .subagents: return L("Subagents")
         case .customization: return L("Appearance")
         case .network: return L("Sharing")
@@ -1200,8 +1204,8 @@ private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
     init(_ tab: AgentTab) {
         switch tab {
         case .builtIn(.configure): self = .general
-        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.subagents), .builtIn(.sandbox),
-            .plugin, .failedPlugin:
+        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
+            .builtIn(.sandbox), .plugin, .failedPlugin:
             self = .abilities
         case .builtIn(.customization): self = .appearance
         case .builtIn(.network), .builtIn(.connections), .builtIn(.channels): self = .sharing
@@ -1225,7 +1229,7 @@ private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
     }
 }
 
-/// One Abilities sub-tab: Overview, Tools, Subagents, Sandbox, or a plugin.
+/// One Abilities sub-tab: Overview, Tools, Workflows, Subagents, Sandbox, or a plugin.
 /// The list is built per agent, so `allCases` is empty and callers pass it.
 private struct AbilitiesPage: AnimatedTabItem {
     let tab: AgentTab
@@ -1755,7 +1759,7 @@ struct AgentDetailView: View {
     /// same compact control visible for built-in and plugin tabs in the group.
     private var isAbilitiesGroupSelected: Bool {
         switch selectedTab {
-        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.subagents),
+        case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
             .builtIn(.sandbox), .plugin, .failedPlugin:
             return true
         default:
@@ -2226,7 +2230,10 @@ struct AgentDetailView: View {
     }
 
     private var abilitiesPages: [AbilitiesPage] {
-        let builtIn: [DetailTab] = [.abilities, .capabilities, .subagents, .sandbox]
+        let builtIn: [DetailTab] =
+            agent.id == Agent.architectId
+            ? [.abilities, .capabilities, .subagents, .sandbox]
+            : [.abilities, .capabilities, .workflows, .subagents, .sandbox]
         return builtIn.map { AbilitiesPage(tab: .builtIn($0), title: $0.label) }
             + agentPlugins.map { AbilitiesPage(tab: .plugin($0.plugin.id), title: pageTitle(for: .plugin($0.plugin.id))) }
             + agentFailedPlugins.map {
@@ -2242,7 +2249,7 @@ struct AgentDetailView: View {
         )
     }
 
-    /// Overview, Tools, Subagents, Sandbox and this agent's plugins, with the
+    /// Overview, Tools, Workflows, Subagents, Sandbox and this agent's plugins, with the
     /// context estimate every Abilities page shares.
     private var abilitiesSubTabs: some View {
         let pages = abilitiesPages
@@ -2334,6 +2341,8 @@ struct AgentDetailView: View {
             configureTabContent
         case .builtIn(.abilities):
             abilitiesTabContent
+        case .builtIn(.workflows):
+            AgentWorkflowsTab(agentId: agent.id)
         case .builtIn(.subagents):
             subagentsTabContent
         case .builtIn(.customization):
@@ -3065,9 +3074,6 @@ struct AgentDetailView: View {
         AgentAbilitiesOverviewView {
             abilityCards
         }
-        if agent.id != Agent.architectId {
-            AgentWorkflowsSection(agentId: agent.id)
-        }
     }
 
     /// The editor's complete LOCAL Abilities state, priced before any of the
@@ -3135,6 +3141,7 @@ struct AgentDetailView: View {
             artifactsEnabled: artifactsEnabled,
             autonomousConfig: autonomous,
             knowledgeCollections: collections,
+            workflowToolNames: WorkflowTool.toolNames(enabled: currentAgent.settings.enabledWorkflowIDs),
             registryRevision: abilityPreviewRegistryRevision
         )
     }

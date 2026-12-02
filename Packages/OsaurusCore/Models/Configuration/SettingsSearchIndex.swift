@@ -4019,20 +4019,22 @@ public enum SettingsSearchIndex {
                 "Per-custom-agent groups in Abilities → Tools for the built-in Apple app tools (off by default, toggled per app). The Orchestrator never uses them directly; it enables them on a custom agent via osaurus_config capabilities.apple_apps.",
             declarativeSection: "agents"
         ),
-        // Agents → (custom agent) → Abilities: the Workflows section, one
-        // switch per installed workflow. Also writable via agents[].workflows.
+        // Agents → (custom agent) → Abilities → Workflows: its own sub-tab,
+        // one switch per installed workflow. Also writable via
+        // agents[].workflows.
         .init(
             id: "agents.workflows",
             tab: .agents,
-            section: "Abilities",
+            section: "Abilities → Workflows",
             title: "Workflows",
             keywords: [
                 "agent workflows", "workflow tools", "call a workflow", "enable workflow",
                 "workflow_", "workflow tool", "workspace workflow", "runs on their mac", "teammate workflow",
+                "workflow access", "workflows tab",
             ],
-            subTab: "abilities",
+            subTab: "workflows",
             disambiguation:
-                "Which installed workflows this custom agent can call as tools, plus workflows added from a workspace that run on a teammate's Mac (Runs on X's Mac). Installing, adding and setting up workflows lives in Main window → Workflows.",
+                "Abilities → Workflows, the sub-tab after Tools: which installed workflows this custom agent can call as tools (On This Mac), plus workflows added from a workspace that run on a teammate's Mac (On Teammates' Macs), with Search workflows and All / On filters. Each workflow is off until turned on here: workflows are never auto-discovered, and Tools' Auto-discover doesn't reach them. Installing, adding and setting up workflows lives in Main window → Workflows.",
             declarativeSection: "agents"
         ),
 

@@ -65,6 +65,13 @@ struct AgentDetailTabRouteTests {
         #expect(route?.databaseSection == nil)
     }
 
+    @Test func workflowsIsACanonicalTab() {
+        // Abilities → Workflows and the `agents.workflows` search landing.
+        #expect(AgentDetailTabRoute.resolve("workflows") == AgentDetailTabRoute(tabRawValue: "workflows"))
+        #expect(AgentsView.customAgentLandingTabRaw(for: "agents.workflows") == "workflows")
+        #expect(SettingsSearchIndex.entries.first { $0.id == "agents.workflows" }?.subTab == "workflows")
+    }
+
     @Test func channelsIsACanonicalTab() {
         // The per-agent Channels tab (Connections group: replies summary +
         // new-message destinations) must be directly addressable so

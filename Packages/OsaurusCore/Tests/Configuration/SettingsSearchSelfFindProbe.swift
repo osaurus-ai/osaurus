@@ -744,8 +744,9 @@ struct SettingsSearchSelfFindProbe {
             ("Shortcuts", "agents.appleApps.shortcuts"),
             ("imessage", "agents.appleApps.messages"),
             ("apple_apps", "agents.appleApps"),
-            // Agents → Abilities: the per-agent Workflows section.
+            // Agents → Abilities → Workflows: the per-agent Workflows tab.
             ("agent workflows", "agents.workflows"),
+            ("workflow access", "agents.workflows"),
             // Per-agent generation controls use their exact on-screen labels.
             ("Temperature", "agents.generation.temperature"),
             ("Show Response Metrics", "agents.showResponseMetrics"),

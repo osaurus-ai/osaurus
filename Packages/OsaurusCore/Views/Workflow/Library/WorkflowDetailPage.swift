@@ -782,7 +782,7 @@ private struct WorkflowAgentsUsingIt: View {
                 .font(SettingsFont.smallLabel)
                 .foregroundColor(theme.text.secondary)
             if users.isEmpty {
-                Text("None yet. Open an agent and turn it on under Workflows.", bundle: .module)
+                Text("None yet. Open an agent and turn it on under Abilities → Workflows.", bundle: .module)
                     .font(SettingsFont.caption)
                     .foregroundColor(theme.isDark ? theme.text.tertiary : theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)
