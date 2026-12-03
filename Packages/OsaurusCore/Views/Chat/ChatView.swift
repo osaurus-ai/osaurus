@@ -12110,6 +12110,13 @@ struct ChatView: View {
                     }
                         .padding(.top, topInset)
 
+                    // Seasonal snow behind the new-chat greeting; winds down
+                    // once the chat has messages.
+                    if WrappedWindow.isInSeason {
+                        WrappedChatSnowfall(isActive: showsSeasonalSnow, color: theme.text.secondary)
+                            .padding(.top, topInset)
+                    }
+
                     // Paper's creation split reuses the same live thread and
                     // composer, with the existing draft editor to its right.
                     VStack(spacing: theme.space.s12) {
@@ -13029,6 +13036,15 @@ struct ChatView: View {
     /// if defined, else the built-in defaults (configure-oriented for the
     /// default Osaurus agent, chat-oriented for everything else).
     /// The active tab when it shows a workflow instead of a conversation.
+    /// Snow shows only on the plain new-chat greeting: no messages yet, not
+    /// waking a saved transcript, and not a workflow, agent-creation or
+    /// workflow-run surface.
+    private var showsSeasonalSnow: Bool {
+        !session.hasVisibleThreadMessages && !session.isHydratingTranscript
+            && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
+            && !isWorkflowCreation && !isAgentCreation
+    }
+
     private var isWorkflowCreation: Bool {
         windowState.mainSurface == .workflows && !windowState.showsWorkflowLibrary
             && windowState.agentId == Agent.architectId && activeWorkflowTab == nil
