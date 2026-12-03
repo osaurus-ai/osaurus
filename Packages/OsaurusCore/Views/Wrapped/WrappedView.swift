@@ -34,6 +34,27 @@ import SwiftUI
         return Calendar.current.component(.month, from: now) == 1 ? year - 1 : year
     }
 
+    /// Opens Wrapped on its own once per review year, the first time the user
+    /// launches a build that has it during the season. Only users with enough
+    /// history (`WrappedStats.isEligible`) see it. Skipped, and retried on the
+    /// next launch, when a modal or sheet already has the user's attention.
+    public static func presentOnceIfEligible() {
+        guard isInSeason else { return }
+        let key = "wrapped.autoPresented.\(reviewYear)"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        Task { @MainActor in
+            // Let launch prompts (telemetry consent, announcements) settle first.
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // Stats are built off the main thread inside `compute`.
+            let stats = await WrappedStatsService.compute(year: reviewYear)
+            guard stats.isEligible else { return }
+            let busy = NSApp.modalWindow != nil || NSApp.windows.contains { $0.isVisible && $0.attachedSheet != nil }
+            guard !busy, window?.isVisible != true else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            show()
+        }
+    }
+
     public static func show() {
         // Already on screen: just bring it forward, keeping the story where it is.
         if let window, window.isVisible {
