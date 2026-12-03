@@ -35,6 +35,8 @@ final class SnowEmitterView: NSView {
     private let emitter = CAEmitterLayer()
     private let cell = CAEmitterCell()
     private var isActive = false
+    /// Set on start; the sky is pre-filled once the view has its real size.
+    private var needsPrefill = false
     /// Pending stop, so a state that flips off and back on within a moment
     /// (a re-render, a brief hydration) never restarts the snow.
     private var pendingStop: DispatchWorkItem?
@@ -43,7 +45,7 @@ final class SnowEmitterView: NSView {
     private static let windDown: CFTimeInterval = 2.4
     private static let stopDebounce: TimeInterval = 0.25
     /// Flakes born per second for every 100 points of width.
-    private static let birthsPer100pt: Float = 1.6
+    private static let birthsPer100pt: Float = 3.5
 
     var flakeColor: CGColor = .white {
         didSet { if flakeColor != oldValue { cell.color = flakeColor; refreshCell() } }
@@ -70,8 +72,8 @@ final class SnowEmitterView: NSView {
         cell.alphaRange = 0.35
         cell.scale = 0.4
         cell.scaleRange = 0.25
-        cell.velocity = 32
-        cell.velocityRange = 16
+        cell.velocity = 70
+        cell.velocityRange = 30
         // Straight down (layer coordinates are not flipped), with a little spread.
         cell.emissionLongitude = -.pi / 2
         cell.emissionRange = .pi / 14
@@ -122,7 +124,7 @@ final class SnowEmitterView: NSView {
     private func start() {
         // Pre-fill the sky so the snow is already falling when it fades in,
         // instead of trickling in from the top edge.
-        emitter.beginTime = CACurrentMediaTime() - lifetime
+        needsPrefill = true
         refreshCell()
         fade(to: 1, duration: Self.fadeIn)
     }
@@ -158,6 +160,10 @@ final class SnowEmitterView: NSView {
         emitter.setValue(flakeColor, forKeyPath: "emitterCells.flake.color")
         cell.birthRate = birthRate
         cell.lifetime = Float(lifetime)
+        if needsPrefill, isActive {
+            needsPrefill = false
+            emitter.beginTime = CACurrentMediaTime() - lifetime
+        }
     }
 
     /// A soft round flake, drawn once.
