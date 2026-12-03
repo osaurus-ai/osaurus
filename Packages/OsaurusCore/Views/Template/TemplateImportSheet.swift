@@ -240,6 +240,7 @@ struct TemplateImportSheet: View {
 
     private func performImport() {
         guard let parsed else { return }
+        let addWidget = addsWidget && offersWidget(parsed)
         do {
             let bundled = try parsed.bundled.filter { try TemplateBundleImport.importBundled($0, into: store) }
             let name = copyName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -251,7 +252,7 @@ struct TemplateImportSheet: View {
                 }
             }()
             let saved = try store.importTemplate(parsed, resolution: resolution)
-            if addsWidget, offersWidget(parsed), saved.workflow?.widget != nil {
+            if addWidget, saved.workflow?.widget != nil {
                 HomeBoardStore.shared.addWhenInstalled(templateID: saved.id)
             }
             FeatureTelemetry.templateImported(
