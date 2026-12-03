@@ -2,15 +2,20 @@
 //  WrappedChatSnowfall.swift
 //  osaurus
 //
-//  Seasonal snow behind the new-chat greeting. It runs only while `isActive`
-//  (an empty chat during the Wrapped season) and winds down gracefully when
-//  the chat gets content: no new flakes spawn, the ones in the air keep
-//  falling and fade out, then the view stops its timeline entirely.
+//  Seasonal snow behind the new-chat greeting, drawn by a Core Animation
+//  particle emitter. The render server animates the flakes, so main-thread
+//  work in the chat view can never make them stutter.
+//
+//  It runs only while `isActive` (an empty chat during the Wrapped season) and
+//  winds down gracefully when the chat gets content: the emitter stops giving
+//  birth, the flakes in the air keep falling while the layer fades out.
 //
 
+import AppKit
+import QuartzCore
 import SwiftUI
 
-struct WrappedChatSnowfall: View {
+struct WrappedChatSnowfall: NSViewRepresentable {
     /// True while the new-chat greeting is showing.
     let isActive: Bool
     /// Flake color, from the chat theme so snow reads on light and dark canvases.
@@ -18,81 +23,158 @@ struct WrappedChatSnowfall: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// When the current snowfall began (drives the fade-in).
-    @State private var startedAt: Date?
-    /// When the snowfall was asked to stop (drives the wind-down).
-    @State private var stoppedAt: Date?
+    func makeNSView(context: Context) -> SnowEmitterView { SnowEmitterView() }
 
-    private static let fadeIn: TimeInterval = 1.2
-    private static let windDown: TimeInterval = 2.4
+    func updateNSView(_ view: SnowEmitterView, context: Context) {
+        view.flakeColor = NSColor(color).withAlphaComponent(0.6).cgColor
+        view.setActive(isActive && !reduceMotion)
+    }
+}
 
-    var body: some View {
-        ZStack {
-            // Always present, so `onAppear` fires even before any snow is drawn
-            // (modifiers on an empty container never run).
-            Color.clear
-            if let startedAt, !reduceMotion {
-                TimelineView(.animation) { timeline in
-                    Canvas { context, size in
-                        draw(in: &context, size: size, now: timeline.date, startedAt: startedAt)
-                    }
-                }
-                .transition(.opacity)
+final class SnowEmitterView: NSView {
+    private let emitter = CAEmitterLayer()
+    private let cell = CAEmitterCell()
+    private var isActive = false
+    /// Pending stop, so a state that flips off and back on within a moment
+    /// (a re-render, a brief hydration) never restarts the snow.
+    private var pendingStop: DispatchWorkItem?
+
+    private static let fadeIn: CFTimeInterval = 1.2
+    private static let windDown: CFTimeInterval = 2.4
+    private static let stopDebounce: TimeInterval = 0.25
+    /// Flakes born per second for every 100 points of width.
+    private static let birthsPer100pt: Float = 1.6
+
+    var flakeColor: CGColor = .white {
+        didSet { if flakeColor != oldValue { cell.color = flakeColor; refreshCell() } }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        configure()
+        layer?.addSublayer(emitter)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    // Purely decorative: never steal clicks from the greeting.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+
+    private func configure() {
+        cell.name = "flake"
+        cell.contents = Self.flakeImage
+        cell.color = flakeColor
+        cell.alphaRange = 0.35
+        cell.scale = 0.4
+        cell.scaleRange = 0.25
+        cell.velocity = 32
+        cell.velocityRange = 16
+        // Straight down (layer coordinates are not flipped), with a little spread.
+        cell.emissionLongitude = -.pi / 2
+        cell.emissionRange = .pi / 14
+        cell.xAcceleration = 2
+        cell.spin = 0.3
+        cell.spinRange = 0.6
+        cell.birthRate = 0
+
+        emitter.emitterShape = .line
+        emitter.emitterMode = .outline
+        emitter.renderMode = .unordered
+        emitter.emitterCells = [cell]
+        emitter.opacity = 0
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        emitter.frame = bounds
+        // A line just above the top edge, a bit wider than the view so the
+        // drift never leaves a bare strip at the sides.
+        emitter.emitterPosition = CGPoint(x: bounds.midX, y: bounds.maxY + 8)
+        emitter.emitterSize = CGSize(width: bounds.width * 1.1, height: 1)
+        CATransaction.commit()
+        refreshCell()
+    }
+
+    func setActive(_ active: Bool) {
+        if active {
+            pendingStop?.cancel()
+            pendingStop = nil
+            guard !isActive else { return }
+            isActive = true
+            start()
+        } else if isActive, pendingStop == nil {
+            let stop = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingStop = nil
+                self.isActive = false
+                self.windDown()
             }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear { if isActive { begin() } }
-        .onChange(of: isActive) { _, active in
-            if active { begin() } else { end() }
+            pendingStop = stop
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopDebounce, execute: stop)
         }
     }
 
-    private func begin() {
-        stoppedAt = nil
-        if startedAt == nil { startedAt = Date() }
+    private func start() {
+        // Pre-fill the sky so the snow is already falling when it fades in,
+        // instead of trickling in from the top edge.
+        emitter.beginTime = CACurrentMediaTime() - lifetime
+        refreshCell()
+        fade(to: 1, duration: Self.fadeIn)
     }
 
-    /// Stops spawning, lets the flakes in the air fade, then removes the
-    /// timeline so nothing keeps redrawing behind the conversation.
-    private func end() {
-        guard startedAt != nil, stoppedAt == nil else { return }
-        let stop = Date()
-        stoppedAt = stop
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(Self.windDown * 1_000_000_000))
-            // A new empty chat may have restarted the snow meanwhile.
-            if stoppedAt == stop { startedAt = nil; stoppedAt = nil }
-        }
+    /// No new flakes; the ones in the air keep falling as the layer fades.
+    private func windDown() {
+        emitter.setValue(0, forKeyPath: "emitterCells.flake.birthRate")
+        fade(to: 0, duration: Self.windDown)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, now: Date, startedAt: Date) {
-        let t = now.timeIntervalSinceReferenceDate
-        let sinceStart = now.timeIntervalSince(startedAt)
-        var fade = min(1, max(0, sinceStart / Self.fadeIn))
-        var stopTime: Double?
-        if let stoppedAt {
-            stopTime = stoppedAt.timeIntervalSinceReferenceDate
-            fade *= max(0, 1 - now.timeIntervalSince(stoppedAt) / Self.windDown)
-        }
-        guard fade > 0, size.width > 0, size.height > 0 else { return }
-
-        let span = size.height + 20
-        let count = min(90, max(30, Int(size.width * size.height / 14_000)))
-        for i in 0..<count {
-            let seed = Double(i) * 12.9898
-            let speed = 18 + (sin(seed) + 1) * 14
-            let travel = t * speed + seed * 40
-            // A flake that wrapped back to the top after the stop is a new
-            // spawn, so it stays hidden while the snow winds down.
-            if let stopTime, floor(travel / span) != floor((stopTime * speed + seed * 40) / span) { continue }
-            let x = (sin(seed * 3.1) + 1) / 2 * size.width + sin(t * 0.6 + seed) * 12
-            let y = travel.truncatingRemainder(dividingBy: span) - 10
-            let r = 2 + (cos(seed) + 1) * 1.75
-            context.fill(
-                Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
-                with: .color(color.opacity(0.55 * fade))
-            )
-        }
+    private func fade(to opacity: Float, duration: CFTimeInterval) {
+        let from = emitter.presentation()?.opacity ?? emitter.opacity
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = from
+        animation.toValue = opacity
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        emitter.opacity = opacity
+        emitter.add(animation, forKey: "fade")
     }
+
+    /// Long enough for the slowest flake to cross the whole view.
+    private var lifetime: CFTimeInterval {
+        Double(bounds.height + 40) / Double(max(1, cell.velocity - cell.velocityRange))
+    }
+
+    private func refreshCell() {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let birthRate = isActive ? Float(bounds.width / 100) * Self.birthsPer100pt : 0
+        // Cells are copied into the emitter, so live changes go through key paths.
+        emitter.setValue(birthRate, forKeyPath: "emitterCells.flake.birthRate")
+        emitter.setValue(Float(lifetime), forKeyPath: "emitterCells.flake.lifetime")
+        emitter.setValue(flakeColor, forKeyPath: "emitterCells.flake.color")
+        cell.birthRate = birthRate
+        cell.lifetime = Float(lifetime)
+    }
+
+    /// A soft round flake, drawn once.
+    private static let flakeImage: CGImage? = {
+        let size = 16
+        guard
+            let context = CGContext(
+                data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let center = CGPoint(x: CGFloat(size) / 2, y: CGFloat(size) / 2)
+        let colors = [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)] as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceGray(), colors: colors, locations: [0.45, 1]) {
+            context.drawRadialGradient(
+                gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: CGFloat(size) / 2,
+                options: [])
+        }
+        return context.makeImage()
+    }()
 }
