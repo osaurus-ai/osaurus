@@ -131,6 +131,8 @@ enum AgentNodeExecutor {
         var needsInput: Bool
         var completionTokens: Int?
         var artifacts: [WorkflowArtifact]
+        /// The model the delegated agent answered on.
+        var model: String? = nil
     }
 
     /// The pieces the executor talks to, injectable for tests.
@@ -323,13 +325,15 @@ enum AgentNodeExecutor {
         ]
         if delegated.needsInput { logs.append(L("\(target.name) needs more information to finish.")) }
         if !delegated.artifacts.isEmpty { logs.append(L("\(target.name) shared \(delegated.artifacts.count) file(s).")) }
+        var output: [String: JSONValue] = [
+            "text": .string(delegated.text),
+            "agent": .string(target.name),
+            "session_id": .string(delegated.sessionID.uuidString),
+            "needs_input": .bool(delegated.needsInput),
+        ]
+        if let model = delegated.model { output["model"] = .string(model) }
         return WorkflowNodeOutcome(
-            output: .object([
-                "text": .string(delegated.text),
-                "agent": .string(target.name),
-                "session_id": .string(delegated.sessionID.uuidString),
-                "needs_input": .bool(delegated.needsInput),
-            ]),
+            output: .object(output),
             logs: logs, outputTokens: delegated.completionTokens, artifacts: delegated.artifacts)
     }
 
@@ -492,7 +496,8 @@ enum AgentNodeExecutor {
         let artifacts = await MainActor.run { importArtifacts(of: outcome.sessionId, context: context) }
         return Delegated(
             sessionID: outcome.sessionId, text: outcome.finalText, needsInput: outcome.needsInput,
-            completionTokens: outcome.completionTokens, artifacts: artifacts)
+            completionTokens: outcome.completionTokens, artifacts: artifacts,
+            model: (ToolEnvelope.successPayload(envelope) as? [String: Any])?["model"] as? String)
     }
 
     /// The delegation kind a step runs for `target`.

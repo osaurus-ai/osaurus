@@ -940,12 +940,14 @@ struct AgentWrapperVisibilityTests {
                     return WorkflowNodeOutcome(
                         output: .object([
                             "text": .string("Drafted."), "agent": .string(targetName), "needs_input": .bool(false),
-                            "session_id": .string(UUID().uuidString),
+                            "session_id": .string(UUID().uuidString), "model": .string("test/writer-model"),
                         ]))
                 }
             }) {
                 let ran = try await call(#"{"workflow":"\#(targetName)","input":{"task":"Draft the intro"}}"#)
                 #expect(ToolEnvelope.isSuccess(ran), "\(ran)")
+                let output = (ToolEnvelope.resultPayload(ran) as? [String: Any])?["output"] as? [String: Any]
+                #expect(output?["model"] as? String == "test/writer-model")
                 #expect(await seen.ids == [targetID])
 
                 let unknown = try await call(#"{"workflow":"Somebody","input":{"task":"x"}}"#)

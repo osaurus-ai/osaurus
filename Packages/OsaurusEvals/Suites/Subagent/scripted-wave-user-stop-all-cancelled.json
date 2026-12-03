@@ -3,7 +3,7 @@
   "domain": "subagent",
   "label": "Subagent • user stop settles a wave as all_cancelled",
   "query": "Stop a two-child remote fan-out and preserve one terminal row per caller-stable job id.",
-  "notes": "Model-free. Both remote-class children enter the real SubagentSession host as one spawn_agent wave, then the real interrupt-center path stops them. The aggregate must settle exactly two rows in caller order, classify both as user_denied, report all_cancelled, and never duplicate a child row.",
+  "notes": "Model-free. Both remote-class children enter the real SubagentSession host as one delegation wave, then the real interrupt-center path stops them. The aggregate must settle exactly two rows in caller order, classify both as user_denied, report all_cancelled, and never duplicate a child row.",
   "fixtures": {},
   "expect": {
     "subagent": {

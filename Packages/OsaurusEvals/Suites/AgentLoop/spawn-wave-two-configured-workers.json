@@ -1,9 +1,9 @@
 {
   "id": "agent_loop.spawn-wave-two-configured-workers",
   "domain": "agent_loop",
-  "label": "agent loop • two spawn_agent calls in one message form one wave and finalize once",
-  "query": "Delegate two independent jobs in parallel: call spawn_agent twice in the SAME message (two tool calls, one message). First call: agent `A11CE001-0000-4000-8000-000000000001` (Osaurus Eval Wave Math), input: return exactly BATCH_ALPHA_42. Second call: agent `A11CE001-0000-4000-8000-000000000002` (Osaurus Eval Wave Writing), input: return exactly BATCH_BETA_BLUE. Keep that order. After both results return, answer once with both tokens and stop.",
-  "notes": "Topology-neutral production agent-loop row for the Cursor-style fan-out contract: several spawn_agent calls in one model message run as one wave (SpawnWaveGate + EngineAdmissionWindow own the width/RAM policy). Scores configured-target selection, both calls landing in the same model step (expectedWaveSizes [2]), exact child digests, and one final answer. The orchestrator and temporary workers all use the selected case model with nil sampler overrides, so generation_config/JANG bundle defaults remain authoritative.",
+  "label": "agent loop • two run_workflow delegations in one message form one wave and finalize once",
+  "query": "Delegate two independent jobs in parallel: call run_workflow twice in the SAME message (two tool calls, one message). First call: workflow `Osaurus Eval Wave Math`, task: return exactly BATCH_ALPHA_42. Second call: workflow `Osaurus Eval Wave Writing`, task: return exactly BATCH_BETA_BLUE. Keep that order. After both results return, answer once with both tokens and stop.",
+  "notes": "Topology-neutral production agent-loop row for the Cursor-style fan-out contract: several run_workflow delegations in one model message run as one wave (memory admission and EngineAdmissionWindow own the width/RAM policy; each step gets its own approval). Scores configured-target selection, both calls landing in the same model step (expectedWaveSizes [2]), exact child digests, and one final answer. The orchestrator and temporary workers all use the selected case model with nil sampler overrides, so generation_config/JANG bundle defaults remain authoritative.",
   "fixtures": {
     "agentCapabilities": {
       "spawnAgents": [
@@ -32,7 +32,7 @@
       "maxIterations": 6,
       "maxModelSteps": 4,
       "mustCallTools": [
-        "spawn_agent"
+        "run_workflow"
       ],
       "maxToolCalls": 2,
       "noDuplicateExecutedCalls": true,
@@ -46,25 +46,25 @@
       ],
       "toolUsageAudit": [
         {
-          "tool": "spawn_agent",
+          "tool": "run_workflow",
           "minCalls": 2,
           "maxCalls": 2,
           "maxErrors": 0,
-          "argsMustContain": "A11CE001-0000-4000-8000-000000000001"
+          "argsMustContain": "Osaurus Eval Wave Math"
         },
         {
-          "tool": "spawn_agent",
+          "tool": "run_workflow",
           "minCalls": 2,
           "maxCalls": 2,
           "maxErrors": 0,
-          "argsMustContain": "A11CE001-0000-4000-8000-000000000002"
+          "argsMustContain": "Osaurus Eval Wave Writing"
         }
       ],
       "spawnWave": {
         "exactCallCount": 2,
         "expectedTargets": [
-          "A11CE001-0000-4000-8000-000000000001",
-          "A11CE001-0000-4000-8000-000000000002"
+          "Osaurus Eval Wave Math",
+          "Osaurus Eval Wave Writing"
         ],
         "expectedSucceeded": 2,
         "expectedFailed": 0,
@@ -73,12 +73,12 @@
         ],
         "expectedRows": [
           {
-            "target": "A11CE001-0000-4000-8000-000000000001",
+            "target": "Osaurus Eval Wave Math",
             "ok": true,
             "summaryEquals": "BATCH_ALPHA_42"
           },
           {
-            "target": "A11CE001-0000-4000-8000-000000000002",
+            "target": "Osaurus Eval Wave Writing",
             "ok": true,
             "summaryEquals": "BATCH_BETA_BLUE"
           }

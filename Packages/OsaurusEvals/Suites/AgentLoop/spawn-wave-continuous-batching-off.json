@@ -2,8 +2,8 @@
   "id": "agent_loop.spawn-wave-continuous-batching-off",
   "domain": "agent_loop",
   "label": "agent loop • Continuous Batching off still settles a two-call wave",
-  "query": "Delegate two independent jobs in parallel: call spawn_agent twice in the SAME message (two tool calls, one message). First call: agent `A11CE001-0000-4000-8000-000000000001` (Osaurus Eval Wave Math), input: return exactly BATCH_ALPHA_42. Second call: agent `A11CE001-0000-4000-8000-000000000002` (Osaurus Eval Wave Writing), input: return exactly BATCH_BETA_BLUE. Keep that order. After both results return, answer once with both tokens and stop.",
-  "notes": "Settings control: Concurrent Sessions stays 2 while Continuous Batching is off, so EngineAdmissionWindow clamps the wave to one local sequence at a time. Both same-model children must still settle (serialized by the wave gate, never refused), exact child outputs are required separately from admission, and the parent finalizes once. Width telemetry is owned by SpawnWaveGateTests / SubagentAdmission tests, not by the envelope.",
+  "query": "Delegate two independent jobs in parallel: call run_workflow twice in the SAME message (two tool calls, one message). First call: workflow `Osaurus Eval Wave Math`, task: return exactly BATCH_ALPHA_42. Second call: workflow `Osaurus Eval Wave Writing`, task: return exactly BATCH_BETA_BLUE. Keep that order. After both results return, answer once with both tokens and stop.",
+  "notes": "Settings control: Concurrent Sessions stays 2 while Continuous Batching is off, so EngineAdmissionWindow clamps the wave to one local sequence at a time. Both same-model agent steps must still settle (held by memory admission, never refused), exact child outputs are required separately from admission, and the parent finalizes once. Width telemetry is owned by the SubagentAdmission tests, not by the result.",
   "fixtures": {
     "agentCapabilities": {
       "spawnAgents": [
@@ -37,7 +37,7 @@
       "maxIterations": 6,
       "maxModelSteps": 4,
       "mustCallTools": [
-        "spawn_agent"
+        "run_workflow"
       ],
       "maxToolCalls": 2,
       "noDuplicateExecutedCalls": true,
@@ -51,25 +51,25 @@
       ],
       "toolUsageAudit": [
         {
-          "tool": "spawn_agent",
+          "tool": "run_workflow",
           "minCalls": 2,
           "maxCalls": 2,
           "maxErrors": 0,
-          "argsMustContain": "A11CE001-0000-4000-8000-000000000001"
+          "argsMustContain": "Osaurus Eval Wave Math"
         },
         {
-          "tool": "spawn_agent",
+          "tool": "run_workflow",
           "minCalls": 2,
           "maxCalls": 2,
           "maxErrors": 0,
-          "argsMustContain": "A11CE001-0000-4000-8000-000000000002"
+          "argsMustContain": "Osaurus Eval Wave Writing"
         }
       ],
       "spawnWave": {
         "exactCallCount": 2,
         "expectedTargets": [
-          "A11CE001-0000-4000-8000-000000000001",
-          "A11CE001-0000-4000-8000-000000000002"
+          "Osaurus Eval Wave Math",
+          "Osaurus Eval Wave Writing"
         ],
         "expectedSucceeded": 2,
         "expectedFailed": 0,
@@ -78,12 +78,12 @@
         ],
         "expectedRows": [
           {
-            "target": "A11CE001-0000-4000-8000-000000000001",
+            "target": "Osaurus Eval Wave Math",
             "ok": true,
             "summaryEquals": "BATCH_ALPHA_42"
           },
           {
-            "target": "A11CE001-0000-4000-8000-000000000002",
+            "target": "Osaurus Eval Wave Writing",
             "ok": true,
             "summaryEquals": "BATCH_BETA_BLUE"
           }

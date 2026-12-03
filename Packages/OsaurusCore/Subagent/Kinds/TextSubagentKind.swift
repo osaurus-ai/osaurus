@@ -1426,9 +1426,7 @@ final class TextSubagentKind:
         // Deliverables: the files the child's session wrote (its file-change
         // journal, net of reverts), as paths the parent can `file_read` when
         // it needs the content instead of asking for it in the digest.
-        let artifactPaths = await SpawnResultCompaction.artifactPaths(
-            forWorkerSession: outcome.sessionId
-        )
+        let artifactPaths = await WorkerArtifactPaths.forSession(outcome.sessionId)
         if !artifactPaths.isEmpty {
             payload["artifact_paths"] = artifactPaths
         }

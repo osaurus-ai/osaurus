@@ -1848,8 +1848,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Require the final assistant message to be the transcript's last
         /// event, so a tool loop cannot silently reopen after finalization.
         public let requireFinalIsLastEvent: Bool?
-        /// Optional structured `spawn_agent` wave assertion. The grounding
-        /// runner parses every `spawn_agent` call/result pair with the
+        /// Optional structured delegation wave assertion. The grounding
+        /// runner parses every `run_workflow` call/result pair with the
         /// canonical AgentLoop parser and reuses the structured scorer.
         public let spawnWave: AgentLoopExpectations.SpawnWaveAssertion?
 
@@ -2150,7 +2150,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// dispatch path so a model-emitted batch cannot outrun the injected
         /// boundary; ordinary runs retain parallel dispatch. nil → never cancelled.
         public let cancelAfterToolCalls: Int?
-        /// Structured `spawn_agent` wave/row assertions. This scores the
+        /// Structured `run_workflow` delegation wave/row assertions. This scores the
         /// complete parsed results rather than the bounded transcript preview.
         public let spawnWave: SpawnWaveAssertion?
 
@@ -2244,14 +2244,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.freshChatWarmups = freshChatWarmups
         }
 
-        /// Per-call and fan-out contract for the `spawn_agent` calls in a
-        /// run. Several `spawn_agent` calls issued in one model message form
+        /// Per-call and fan-out contract for the `run_workflow` delegations
+        /// in a run. Several delegations issued in one model message form
         /// one wave; the scorer groups the transcript's calls by model step
         /// and compares every non-nil field exactly.
         public struct SpawnWaveAssertion: Sendable, Codable {
-            /// Exact number of `spawn_agent` calls (executed + deduped).
+            /// Exact number of `run_workflow` calls (executed + deduped).
             public let exactCallCount: Int?
-            /// Ordered `agent` arguments (name / UUID) as the model wrote
+            /// Ordered `workflow` arguments (agent names) as the model wrote
             /// them, in call order.
             public let expectedTargets: [String]?
             public let expectedSucceeded: Int?
@@ -2288,12 +2288,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 public let failureKind: String?
                 public let summaryContains: [String]?
                 public let summaryEquals: String?
-                /// The result envelope carries a worker `session_id` (a
-                /// settled delegated result, or a `background: true` ack).
+                /// The agent step's output carries a `session_id`.
                 public let hasSessionId: Bool?
-                /// This call passed `continue` = the `session_id` an EARLIER
-                /// row of the same run returned (a real follow-up to the same
-                /// worker, not a fresh spawn and not an invented handle).
+                /// This call passed `input.continue` = the `session_id` an
+                /// EARLIER row of the same run returned (a real follow-up to
+                /// the same agent, not a fresh run and not an invented handle).
                 public let continuesEarlierRow: Bool?
                 /// The `needs_input` flag the real envelope recorded for this row.
                 public let needsInput: Bool?
@@ -3335,8 +3334,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     ///     `SubagentSession` host so the WHOLE lifecycle (resolve →
     ///     permission → handoff → run → normalize → cleanup), the unified
     ///     recursion guard, and the feed lifecycle run in CI with no tokens.
-    ///   - `spawn` — live. Invokes the real `spawn_agent` path (host +
-    ///     `TextSubagentKind`) against a user-configured spawnable agent.
+    ///   - `spawn` — live. Invokes the real delegation path (host +
+    ///     `TextSubagentKind`, the kind a `run_workflow` agent step runs)
+    ///     against a user-configured spawnable agent.
     ///   - `spawn_residency` — live. Drives the PRODUCTION residency path with
     ///     an independent orchestrator + target model through a temporary
     ///     spawnable agent, proving the real unload/reload directions.
@@ -3450,7 +3450,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let workspaceDelegation: WorkspaceDelegation?
 
         /// One child in a heterogeneous model-free scripted wave (several
-        /// `spawn_agent` calls issued together). Each child still runs through
+        /// delegations issued together). Each child still runs through
         /// the real `SubagentSession` host and admission gate; this shape only
         /// supplies deterministic eval inputs.
         public struct ScriptedWaveRun: Sendable, Codable {
@@ -3515,7 +3515,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Lifecycle phases the scripted kind emits onto the feed.
         public let phases: [String]?
         /// Scripted lane: run this many copies CONCURRENTLY through the host
-        /// (one `spawn_agent` wave). ≥2 selects the parallel-wave path; the
+        /// (one delegation wave). ≥2 selects the parallel-wave path; the
         /// transcript then reports `maxConcurrent` + `runsCompleted`. Pair
         /// with `needsHandoff` (local-exclusive → must serialize) or `remote`
         /// (fan-out → must overlap).

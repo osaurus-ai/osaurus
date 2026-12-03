@@ -86,6 +86,8 @@ struct AgentWrapper: Sendable, Equatable {
             ])
             outputProperties["session_id"] = .object(["type": .string("string")])
             output["session_id"] = "{{nodes.\(node).output.session_id}}"
+            outputProperties["model"] = .object(["type": .array([.string("string"), .string("null")])])
+            output["model"] = "{{nodes.\(node).output.model}}"
         }
         let definition = WorkflowDefinition(
             inputSchema: .object([

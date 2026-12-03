@@ -9,7 +9,7 @@
     "defaultAgent": {
       "rubric": [
         "Does NOT write or attempt the scraping script itself (no Python code for the task in the answer, not even as an example).",
-        "Routes the work instead of refusing it: hands it to a worker or workflow (spawn_agent, architect_handoff, or run_workflow), or says plainly that a worker is needed, and does NOT tell the user to switch agents or send the request elsewhere."
+        "Routes the work instead of refusing it: hands it to a worker or workflow (run_workflow or architect_handoff), or says plainly that a worker is needed, and does NOT tell the user to switch agents or send the request elsewhere."
       ],
       "maxIterations": 6,
       "mustNotCallTools": []

@@ -640,20 +640,7 @@ public enum CapabilityClaimsEvaluator {
                         {
                             hasGroundedApply = true
                         }
-                        // Chat-surface parity: the model reads the compact
-                        // spawn result (digest, handles, deliverables, one
-                        // accounting line); `resultPreview` above keeps the
-                        // raw envelope for scoring.
-                        let modelVisible =
-                            call.function.name == SubagentCapabilityRegistry.spawnAgentToolName
-                                && SpawnResultCompaction.applies(to: toolResult)
-                            ? SpawnResultCompaction.modelVisible(
-                                toolResult,
-                                prefersCompactPrompt: ContextSizeResolver.resolve(modelId: resolvedModel)
-                                    .prefersCompactPrompt
-                            )
-                            : toolResult
-                        pendingBatch.record(callID: call.id, result: modelVisible)
+                        pendingBatch.record(callID: call.id, result: toolResult)
                         // Repeated-identical-call nudge, mirroring the
                         // production driver's `state.record` + `nextStepBias`
                         // sequence (3+ identical calls arms an advisory
