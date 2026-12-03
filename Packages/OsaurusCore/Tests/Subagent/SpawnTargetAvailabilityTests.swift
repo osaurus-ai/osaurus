@@ -186,10 +186,7 @@ struct SpawnTargetAvailabilityTests {
 
         #expect(directEnum(agentTool, field: "agent") == [runnableAgentID.uuidString])
 
-        let guidance = SystemPromptTemplates.spawnGuidance(
-            agents: snapshot.agents,
-            maxParallel: 2
-        )
+        let guidance = SystemPromptTemplates.delegationGuidance(agents: snapshot.agents)
         #expect(guidance.contains("Researcher"))
         #expect(!guidance.contains("Deleted Agent"))
     }

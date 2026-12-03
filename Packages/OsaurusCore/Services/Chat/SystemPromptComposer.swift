@@ -1459,49 +1459,27 @@ public struct SystemPromptComposer: Sendable {
             }
         }
 
-        // Spawn guidance enumerates the launching agent's request-local ACTUAL
-        // spawnable agents — so it can't ride the generic guidance loop above
-        // (whose `spawn` entry intentionally keeps `guidance == nil`). Render
-        // a dedicated block whenever `spawn_agent` reached the schema, reading
-        // the same pools (`SubagentToolVisibility` + the snapshot/config) the
-        // visibility gate used, so the prompt and the callable tool can never
-        // disagree. It joins the cached prefix until a pool edit re-renders it
-        // (a one-time bust, like the other config-driven sections). HTTP
-        // parity is automatic: both surfaces compose through here.
-        if !effectiveToolsOff {
-            let agentToolResolved = resolvedNames.contains(
-                SubagentCapabilityRegistry.spawnAgentToolName
-            )
-            if agentToolResolved {
-                let fallbackConfig = SubagentConfigurationStore.snapshot()
-                let spawnBudgets =
-                    snapshot.spawnConfiguration?.budgets.normalized
-                    ?? SubagentToolVisibility.effectiveBudgets(
-                        isDefault: snapshot.agentId == Agent.defaultId,
-                        config: fallbackConfig,
-                        settings: AgentManager.shared.agent(for: snapshot.agentId)?.settings,
-                        sharedParallelLimit: SpawnBatchConcurrencyContract.configuredLimit(
-                            for: ServerRuntimeSettingsStore.snapshot()
-                        )
-                    ).normalized
-                composer.append(
-                    .static(
-                        id: "spawn",
-                        label: L("Subagents"),
-                        content: SystemPromptTemplates.spawnGuidance(
-                            agents: toolset.spawnTargets.agents,
-                            workspaceAgents: toolset.spawnTargets.workspaceAgents,
-                            maxParallel: spawnBudgets.maxParallelSpawns,
-                            maxRemoteParallel: spawnBudgets.maxRemoteParallelSpawns,
-                            launcherHasFolder: executionMode.usesHostFolderTools,
-                            // The Orchestrator's delegation policy lives in its
-                            // addendum; it gets the roster + limits only so the
-                            // two blocks cannot contradict each other.
-                            targetsOnly: PromptProfile.resolve(snapshot: snapshot) == .osaurusAssistant
-                        )
+        // Delegation guidance enumerates a custom agent's request-local
+        // ACTUAL agents, the names its `run_workflow` schema accepts, so the
+        // prompt and the callable tool can never disagree. It joins the
+        // cached prefix until a list edit re-renders it (a one-time bust,
+        // like the other config-driven sections). HTTP parity is automatic:
+        // both surfaces compose through here. The Orchestrator's roster is
+        // its Team section.
+        if !effectiveToolsOff, snapshot.agentId != Agent.defaultId,
+            resolvedNames.contains(RunWorkflowTool.toolName)
+        {
+            composer.append(
+                .static(
+                    id: "spawn",
+                    label: L("Subagents"),
+                    content: SystemPromptTemplates.delegationGuidance(
+                        agents: toolset.spawnTargets.agents.filter { $0.id != snapshot.agentId },
+                        workspaceAgents: toolset.spawnTargets.workspaceAgents,
+                        launcherHasFolder: executionMode.usesHostFolderTools
                     )
                 )
-            }
+            )
         }
 
         // Knowledge grant manifest: schema-gated like `spawn` above. The
@@ -2135,7 +2113,8 @@ public struct SystemPromptComposer: Sendable {
     /// Internal (not private) so the bootstrap-compaction invariants can be
     /// unit-tested directly without standing up the full tool registry.
     static func compactBootstrapSpec(_ tool: Tool) -> Tool {
-        guard !fullBootstrapToolNames.contains(tool.function.name) else { return tool }
+        guard !fullBootstrapToolNames.contains(tool.function.name), !RunWorkflowTool.isDelegationSpec(tool)
+        else { return tool }
         return forcedCompactBootstrapSpec(tool)
     }
 
@@ -2144,6 +2123,9 @@ public struct SystemPromptComposer: Sendable {
     /// `constraintPreservingBootstrapToolNames` still keep their full
     /// parameter schema (only the prose description is trimmed).
     static func forcedCompactBootstrapSpec(_ tool: Tool) -> Tool {
+        // A custom agent's hand-off schema is already one line, and its
+        // agent names and `task` contract are the schema.
+        if RunWorkflowTool.isDelegationSpec(tool) { return tool }
         let name = tool.function.name
         var description = oneLineToolDescription(tool.function.description)
         if name == SubagentCapabilityRegistry.spawnAgentToolName,
@@ -2909,7 +2891,7 @@ public struct SystemPromptComposer: Sendable {
                 let name = spec.function.name
                 guard let frozen = frozenAlwaysLoadedNames else { return true }
                 return frozen.contains(name) || liveSandboxNames.contains(name)
-                    || name == SubagentCapabilityRegistry.spawnAgentToolName
+                    || name == RunWorkflowTool.toolName
             }
         }
 
@@ -3128,6 +3110,7 @@ public struct SystemPromptComposer: Sendable {
         // stable across the whole delegated session.
         if ChatExecutionContext.currentSessionSource == .delegation {
             visibleDelegation.subtract(SubagentCapabilityRegistry.spawn.toolNames)
+            visibleDelegation.remove(RunWorkflowTool.toolName)
             // `clarify` asks the USER a question, but a delegated child's
             // requester is the orchestrator model — the parent dispatcher
             // would sit blind on `.waitingForInput` until its wall-clock
@@ -3227,6 +3210,13 @@ public struct SystemPromptComposer: Sendable {
             }
             for name in ToolRegistry.orchestratorRoutingToolNames where name != "clarify" {
                 byName.removeValue(forKey: name)
+            }
+            // A custom agent with delegation on hands work to its agents
+            // through `run_workflow` on their wrappers.
+            if visibleDelegation.contains(RunWorkflowTool.toolName) {
+                for spec in ToolRegistry.shared.specs(forTools: [RunWorkflowTool.toolName]) {
+                    byName[spec.function.name] = spec
+                }
             }
             // Agents → Workflows: each enabled workflow is its own tool.
             for spec in ToolRegistry.shared.specs(forTools: snapshot.workflowToolNames) {
@@ -3374,6 +3364,18 @@ public struct SystemPromptComposer: Sendable {
                         agents: currentTargets.agents,
                         workspaceAgents: currentTargets.workspaceAgents
                     )
+            }
+        }
+        // A custom agent's `run_workflow` names only its own agents, the
+        // same names its wrappers answer to.
+        if !isDefault, let runWorkflow = byName[RunWorkflowTool.toolName] {
+            let names =
+                currentTargets.agents.filter { allowedAgentIDs.contains($0.id) }.map(\.name)
+                + currentTargets.workspaceAgents.map(\.qualifiedName)
+            if names.isEmpty {
+                byName.removeValue(forKey: RunWorkflowTool.toolName)
+            } else {
+                byName[RunWorkflowTool.toolName] = RunWorkflowTool.delegationSpec(runWorkflow, agentNames: names)
             }
         }
 

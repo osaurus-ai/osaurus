@@ -287,17 +287,19 @@ enum AgentWrapperCatalog {
             sharedAgents: liveSharedAgents())
     }
 
-    /// Every teammate's agent shared with this Mac, named `Name@Workspace`.
+    /// Every teammate's agent shared with this Mac, named `Name@Workspace`
+    /// the way a launcher's prompt lists it (`SpawnWorkspaceAgentDescriptor`).
     @MainActor
     static func liveSharedAgents() -> [SharedAgent] {
-        let names = AgentTargetResolver.liveWorkspaceNames()
         let roster = WorkspaceRosterStore.shared
         return AgentTargetResolver.liveSharedAgents().map { entry in
-            let description = roster.agent(forAddress: entry.ref.agentAddress, workspaceId: entry.ref.workspaceId)?
+            let ref = entry.ref
+            let description = roster.agent(forAddress: ref.agentAddress, workspaceId: ref.workspaceId)?
                 .description?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = AgentTargetResolver.displayName(for: ref)
+            let workspace = AgentTargetResolver.workspaceName(for: ref) ?? ""
             return SharedAgent(
-                ref: entry.ref, name: AgentTargetResolver.qualifiedName(for: entry, workspaceNames: names),
-                summary: description ?? "")
+                ref: ref, name: workspace.isEmpty ? name : "\(name)@\(workspace)", summary: description ?? "")
         }
     }
 

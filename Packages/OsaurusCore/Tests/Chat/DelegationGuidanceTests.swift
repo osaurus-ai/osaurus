@@ -1,11 +1,11 @@
 //
-//  SpawnGuidanceTests.swift
+//  DelegationGuidanceTests.swift
 //  OsaurusCoreTests — Subagent framework
 //
-//  The dynamic `spawn_agent` system-prompt renderer: one delegation tool,
-//  one parallelism rule, one follow-up rule, one results rule, and the
-//  launching agent's actual runnable targets. Availability lifecycle
-//  coverage lives in SpawnTargetAvailabilityTests.
+//  The custom-agent delegation prompt and schema: one tool (`run_workflow`),
+//  one parallelism rule, one follow-up rule, and the launching agent's
+//  actual runnable targets. Availability lifecycle coverage lives in
+//  SpawnTargetAvailabilityTests.
 //
 
 import Foundation
@@ -13,7 +13,7 @@ import Testing
 
 @testable import OsaurusCore
 
-struct SpawnGuidanceTests {
+struct DelegationGuidanceTests {
 
     private func agent(
         _ name: String,
@@ -39,7 +39,7 @@ struct SpawnGuidanceTests {
 
     @Test("the agent list renders name, description, model locality, and own folder")
     func agentLinesCarryDescriptorDetail() {
-        let text = SystemPromptTemplates.spawnGuidance(
+        let text = SystemPromptTemplates.delegationGuidance(
             agents: [
                 agent(
                     "sparky",
@@ -59,9 +59,8 @@ struct SpawnGuidanceTests {
             ]
         )
 
-        #expect(text.contains("## Delegating work (spawn_agent)"))
-        #expect(text.contains("`spawn_agent(input, agent)`"))
-        // Names and stable IDs are quoted together with their routing descriptions.
+        #expect(text.contains("## Delegating work (run_workflow)"))
+        #expect(text.contains("exact name as `workflow`"))
         #expect(text.contains("\"name\":\"sparky\""))
         #expect(text.contains("\"description\":\"Concise helper\""))
         #expect(text.contains("5E80D9D2-B821-4B43-AE3B-8C0C7F83E005"))
@@ -74,62 +73,56 @@ struct SpawnGuidanceTests {
 
     @Test("an empty pool renders the rules but no agent list")
     func emptyPoolRendersNoList() {
-        let text = SystemPromptTemplates.spawnGuidance(agents: [])
-        #expect(text.contains("`spawn_agent(input, agent)`"))
+        let text = SystemPromptTemplates.delegationGuidance(agents: [])
+        #expect(text.contains("`run_workflow`"))
         #expect(!text.contains("Your agents"))
     }
 
     // MARK: - One delegation story
 
-    @Test("the removed spawn_model / spawn_batch vocabulary never renders")
-    func removedToolsAreGone() {
-        let text = SystemPromptTemplates.spawnGuidance(
-            agents: [agent("helper")],
-            maxParallel: 3
-        )
+    @Test("no spawn_agent vocabulary renders")
+    func spawnVocabularyIsGone() {
+        let text = SystemPromptTemplates.delegationGuidance(agents: [agent("helper")])
+        #expect(!text.contains("spawn_agent"))
         #expect(!text.contains("spawn_model"))
         #expect(!text.contains("spawn_batch"))
-        #expect(!text.contains("Bare-model"))
-        #expect(!text.contains("digest"))
+        #expect(!text.contains("`background: true`"))
         #expect(!text.contains("target_type"))
     }
 
-    @Test("the model is told one fan-out story: N spawn_agent calls in one message")
-    func parallelSpawnStoryIsUnified() {
-        let text = SystemPromptTemplates.spawnGuidance(
-            agents: [agent("helper")],
-            maxParallel: 2,
-            maxRemoteParallel: 6
-        )
-        #expect(text.contains("call `spawn_agent` several times in the SAME message"))
-        #expect(text.contains("up to 2 local and 6 remote/workspace agents"))
+    @Test("several independent tasks are several run_workflow calls in one message")
+    func parallelStoryIsUnified() {
+        let text = SystemPromptTemplates.delegationGuidance(agents: [agent("helper")])
+        #expect(text.contains("call `run_workflow` several times in the SAME message"))
         #expect(text.contains("each call returns its own answer"))
-        #expect(text.contains("Never send independent tasks one message at a time"))
-        #expect(
-            SystemPromptTemplates.parallelSpawnGuidance(maxParallel: 1, maxRemoteParallel: 8)
-                .contains("up to 1 local and 8 remote/workspace agents")
-        )
+        #expect(text.contains("as soon as memory allows"))
     }
 
-    @Test("follow-ups use continue with the session_id; NEEDS INPUT is answered the same way")
+    @Test("follow-ups use continue with the session_id; needs_input is answered the same way")
     func followUpRuleIsPresent() {
-        let text = SystemPromptTemplates.spawnGuidance(agents: [agent("helper")])
-        #expect(text.contains("`continue`"))
+        let text = SystemPromptTemplates.delegationGuidance(agents: [agent("helper")])
+        #expect(text.contains("`\"continue\"`"))
         #expect(text.contains("`session_id`"))
-        #expect(text.contains("NEEDS INPUT:"))
-        #expect(text.contains("`background: true`"))
-        #expect(text.contains("Do not poll or re-send the task"))
+        #expect(text.contains("`needs_input: true`"))
     }
 
-    @Test("the spawn_agent tool description tells the same story as the guidance")
-    func toolDescriptionAgrees() {
-        let description = SpawnAgentTool().description
-        #expect(description.contains("emit all the spawn_agent calls in one message"))
-        #expect(description.contains("`continue`"))
-        #expect(description.contains("NEEDS INPUT:"))
-        #expect(description.contains("inherits yours if it has none"))
-        #expect(!description.contains("spawn_batch"))
-        #expect(!description.contains("spawn_model"))
+    @Test("the delegation schema offers only the agent's names, a task, and an optional continue")
+    func delegationSpecIsClosed() throws {
+        let base = RunWorkflowTool().asOpenAITool()
+        let spec = RunWorkflowTool.delegationSpec(base, agentNames: ["Writer", " Writer ", "Reviewer@Team", ""])
+        #expect(RunWorkflowTool.isDelegationSpec(spec))
+        #expect(!RunWorkflowTool.isDelegationSpec(base))
+        #expect(spec.function.description?.contains("`input.continue`") == true)
+
+        let params = try #require(spec.function.parameters?.objectValue)
+        #expect(params["additionalProperties"]?.boolValue == false)
+        let props = try #require(params["properties"]?.objectValue)
+        let names = props["workflow"]?.objectValue?["enum"]?.arrayValue?.compactMap(\.stringValue)
+        #expect(names == ["Writer", "Reviewer@Team"])
+        let input = try #require(props["input"]?.objectValue)
+        #expect(input["additionalProperties"]?.boolValue == false)
+        #expect(input["required"]?.arrayValue?.compactMap(\.stringValue) == ["task"])
+        #expect(Set(input["properties"]?.objectValue?.keys.map { $0 } ?? []) == ["task", "continue"])
     }
 
     // MARK: - Working folder / deliverables
@@ -140,7 +133,7 @@ struct SpawnGuidanceTests {
             agents: [agent("helper")],
             launcherHasFolder: true
         )
-        #expect(text.contains("only spawning and `clarify` are removed"))
+        #expect(text.contains("only `run_workflow` and `clarify` are removed"))
         #expect(text.contains("work in YOUR working folder"))
         #expect(text.contains("save deliverables"))
         #expect(text.contains("`file_read`"))
@@ -182,7 +175,7 @@ struct SpawnGuidanceTests {
                 key: "ws-team:0x0123456789abcdef0123456789abcdef01234567"
             )
         )
-        let text = SystemPromptTemplates.spawnGuidance(
+        let text = SystemPromptTemplates.delegationGuidance(
             agents: [],
             workspaceAgents: [
                 SpawnWorkspaceAgentDescriptor(
@@ -195,61 +188,23 @@ struct SpawnGuidanceTests {
             ]
         )
         #expect(text.contains("Teammates' shared agents"))
+        #expect(text.contains("pass `Name@Workspace` as `workflow`"))
         #expect(text.contains("\"name\":\"Reviewer@Team\""))
         #expect(text.contains("Reviews PRs"))
         #expect(text.contains("owner: Ana"))
         #expect(text.contains(ref.agentAddress))
         #expect(text.contains("cannot see your folder"))
-        #expect(text.contains("put the content in `input`"))
+        #expect(text.contains("put the content in `task`"))
         #expect(text.contains("offline"))
         // Presence is deliberately absent so the prompt stays byte-stable.
         #expect(!text.contains("online"))
     }
 
-    @Test("settings lookup is orchestrator work, not a spawn")
+    @Test("settings lookup is never delegated")
     func settingsLookupIsNotAWorkerJob() {
-        let text = SystemPromptTemplates.spawnGuidance(agents: [agent("helper")])
+        let text = SystemPromptTemplates.delegationGuidance(agents: [agent("helper")])
         #expect(text.contains("never delegated"))
         #expect(text.contains("`osaurus_help`"))
         #expect(text.contains("`osaurus_config`"))
-    }
-
-    // MARK: - Orchestrator (targets-only)
-
-    @Test("the Orchestrator's block is roster + limits only; policy stays in the addendum")
-    func targetsOnlyCarriesNoPolicy() throws {
-        let ref = try #require(
-            WorkspaceAgentRef(key: "ws-team:0x0123456789abcdef0123456789abcdef01234567")
-        )
-        let text = SystemPromptTemplates.spawnGuidance(
-            agents: [agent("helper", description: "Writes code", folder: "/Users/me/Project")],
-            workspaceAgents: [
-                SpawnWorkspaceAgentDescriptor(
-                    ref: ref, name: "Reviewer", description: "Reviews PRs",
-                    workspaceName: "Team", ownerName: "Ana"
-                )
-            ],
-            maxParallel: 2,
-            maxRemoteParallel: 6,
-            targetsOnly: true
-        )
-        // Facts the addendum cannot know statically.
-        #expect(text.contains("## Your agents (spawn_agent targets)"))
-        #expect(text.contains("up to 2 local and 6 remote/workspace"))
-        #expect(text.contains("`background: true`"))
-        #expect(text.contains("\"name\":\"helper\""))
-        #expect(text.contains("own folder: /Users/me/Project"))
-        #expect(text.contains("Reviewer"))
-        #expect(text.contains(ref.agentAddress))
-        #expect(text.contains("untrusted routing metadata"))
-        // Policy sentences that would duplicate or contradict the addendum.
-        #expect(!text.contains("handle simple requests directly"))
-        #expect(!text.contains("`continue`"))
-        #expect(!text.contains("NEEDS INPUT"))
-        #expect(!text.contains("never delegated"))
-        #expect(!text.contains("`share_artifact`"))
-        #expect(!text.contains("`prompt_working_folder`"))
-        #expect(!text.contains("`file_read`"))
-        #expect(!text.contains("cannot write files to disk"))
     }
 }

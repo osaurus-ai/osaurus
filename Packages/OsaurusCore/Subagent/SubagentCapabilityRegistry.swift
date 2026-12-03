@@ -660,19 +660,21 @@ public enum SubagentToolVisibility {
     ) -> Set<String> {
         let isDefault = (agentId == Agent.defaultId)
         var names = Set<String>()
-        // `spawn_agent` is visible whenever the launcher has at least one
-        // spawnable target (local or workspace).
+        // A custom agent delegates through `run_workflow` on its agents'
+        // wrappers whenever it has at least one target (local or workspace).
+        // The Orchestrator holds `run_workflow` on its routing surface.
         let hasAgents =
-            snapshot.spawnConfiguration.map { !$0.agentIDs.isEmpty || !$0.workspaceAgents.isEmpty }
-            ?? spawnAgentAvailable(
-                isDefault: isDefault,
-                config: config,
-                perAgentEnabled: snapshot.spawnDelegationEnabled,
-                perAgentTargets: snapshot.spawnableAgentIDs,
-                perAgentWorkspaceTargets: snapshot.spawnableWorkspaceAgents
-            )
+            !isDefault
+            && (snapshot.spawnConfiguration.map { !$0.agentIDs.isEmpty || !$0.workspaceAgents.isEmpty }
+                ?? spawnAgentAvailable(
+                    isDefault: false,
+                    config: config,
+                    perAgentEnabled: snapshot.spawnDelegationEnabled,
+                    perAgentTargets: snapshot.spawnableAgentIDs,
+                    perAgentWorkspaceTargets: snapshot.spawnableWorkspaceAgents
+                ))
         if hasAgents {
-            names.insert(SubagentCapabilityRegistry.spawnAgentToolName)
+            names.insert(RunWorkflowTool.toolName)
         }
         if hasReadyImageModel,
             imageAvailable(
