@@ -37,6 +37,69 @@ struct AgentCallPolicyTests {
         #expect(Self.isRefused(Self.decide(AgentCallPolicy.State())))
     }
 
+    @Test("with Phone Calls off, neither an arranged call nor Call You rings")
+    func turnedOff() {
+        var state = AgentCallPolicy.State()
+        state.grants = [Self.grant()]
+        state.allowed = [Self.agent]
+        state.turnedOff = [Self.agent]
+        #expect(Self.isRefused(Self.decide(state)))
+    }
+
+    @Test("a waiting call brings call_user only in a chat with a call waiting")
+    func arrangedNeedsTool() {
+        func has(_ grants: [AgentCallPolicy.Grant]) -> Bool {
+            var state = AgentCallPolicy.State()
+            state.grants = grants
+            return AgentCallPolicy.hasArranged(state, sessionId: Self.chat, agentId: Self.agent, nowMs: Self.now)
+        }
+        #expect(has([Self.grant()]))
+        #expect(!has([]))
+        #expect(!has([Self.grant(session: UUID())]))
+        #expect(!has([Self.grant(expiresMs: Self.now)]))
+    }
+
+    @Test("asking for a call brings both call tools; otherwise only a waiting call brings call_user")
+    func neededTools() {
+        #expect(AgentCallPolicy.neededToolNames(arranged: false, asked: false).isEmpty)
+        #expect(AgentCallPolicy.neededToolNames(arranged: true, asked: false) == [CallUserTool.toolName])
+        #expect(AgentCallPolicy.neededToolNames(arranged: false, asked: true) == SyncAgentCalls.toolNames)
+        #expect(AgentCallPolicy.neededToolNames(arranged: true, asked: true) == SyncAgentCalls.toolNames)
+    }
+
+    @Test("a message that asks for a call is recognised", arguments: [
+        "Call me when I say the build is finished", "call me now", "can you CALL  ME?", "ring me at 5",
+        "Phone me once it's done", "give me a call when ready", "give me a quick ring", "call my iPhone",
+        "I'd like a callback", "Call back when the tests pass",
+    ])
+    func asksForCall(_ text: String) {
+        #expect(AgentCallPolicy.asksForCall(text))
+    }
+
+    @Test("a message that doesn't ask for a call isn't", arguments: [
+        "", "Place a phone call to my dentist", "what does this function call mean", "he called me yesterday",
+        "recall memories", "string methods", "when the build is finished, tell me", "callbacks in JavaScript",
+        "write a callback that logs errors", "the onComplete callback never fires", "use the Callback API",
+    ])
+    func doesNotAskForCall(_ text: String) {
+        #expect(!AgentCallPolicy.asksForCall(text))
+    }
+
+    @Test("a state saved before Phone Calls still reads, with calls on")
+    func olderState() throws {
+        let data = try JSONEncoder().encode(AgentCallPolicy.State())
+        let state = try JSONDecoder().decode(AgentCallPolicy.State.self, from: data)
+        #expect(state.turnedOff == nil)
+    }
+
+    @Test("the call tools are never always loaded")
+    @MainActor
+    func neverAlwaysLoaded() {
+        let loaded = Set(ToolRegistry.shared.alwaysLoadedSpecs(mode: .none).map(\.function.name))
+        #expect(loaded.isDisjoint(with: SyncAgentCalls.toolNames))
+        #expect(ToolRegistry.onDemandBuiltInToolNames.isSuperset(of: SyncAgentCalls.toolNames))
+    }
+
     @Test("a call arranged in this chat is allowed, and names its grant")
     func arranged() {
         let grant = Self.grant()

@@ -1615,6 +1615,9 @@
         }
       }
     },
+    "phone calls are off for this agent, or no iPhone is set to ring" : {
+
+    },
     "Quit Osaurus" : {
       "localizations" : {
         "de" : {

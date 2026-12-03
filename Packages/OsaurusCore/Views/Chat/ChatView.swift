@@ -8409,7 +8409,17 @@ final class ChatSession: ObservableObject {
                             // every custom agent schema-less.
                             toolsDisabled: requestToolsDisabled,
                             additionalToolNames: (cachedSession?.loadedToolNames ?? [])
-                                .union(skillReferencedTools),
+                                .union(skillReferencedTools)
+                                .union(
+                                    isRemoteAgentTarget
+                                        ? []
+                                        : AgentCallPolicy.shared.neededToolNames(
+                                            sessionId: sessionId,
+                                            agentId: effectiveAgentId,
+                                            userTexts: priorUserMessages.compactMap(\.content),
+                                            nowMs: SyncHostedRunContract.nowMs()
+                                        )
+                                ),
                             frozenAlwaysLoadedNames: cachedSession?.initialAlwaysLoadedNames,
                             frozenToolSpecs: cachedSession?.initialToolSpecs,
                             frozenManifest: cachedSession?.frozenManifest,

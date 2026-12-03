@@ -375,8 +375,8 @@ public final class ToolRegistry: ObservableObject {
             ScheduleNextRunTool(),
             CancelNextRunTool(),
             NotifyTool(),
-            // Agent calls: in the schema only while a device can ring
-            // (`SyncAgentCalls.ringAvailable`, checked by the composer).
+            // Agent calls: never in the baseline (`onDemandBuiltInToolNames`),
+            // and only for an agent `AgentCallPolicy.offersTools` allows.
             CallUserTool(),
             ArrangeCallbackTool(),
             // Shared-agent runs only: the HTTP agent-run path adds it to the
@@ -3515,6 +3515,13 @@ public final class ToolRegistry: ObservableObject {
             details.append(L("not enabled for this agent"))
         }
 
+        if SyncAgentCalls.toolNames.contains(toolName),
+            !AgentCallPolicy.shared.offersTools(to: ChatExecutionContext.currentAgentId)
+        {
+            appendReason(.disabled)
+            details.append(L("phone calls are off for this agent, or no iPhone is set to ring"))
+        }
+
         if let executionMode, excludedToolNames(for: executionMode).contains(toolName) {
             appendReason(.hiddenByExecutionMode)
             details.append(L("hidden in \(String(describing: executionMode)) mode"))
@@ -3787,7 +3794,9 @@ public final class ToolRegistry: ObservableObject {
     /// everyone who never asks. The `.ask` permission modal remains the gate;
     /// this set only decides how the spec reaches the schema.
     nonisolated static let onDemandBuiltInToolNames: Set<String> = [
-        "update_skill"
+        "update_skill",
+        // Few chats ask for a phone call.
+        CallUserTool.toolName, ArrangeCallbackTool.toolName,
     ]
 
     /// Built-in tools deferred behind `capabilities` in a code-only working
@@ -3888,6 +3897,7 @@ public final class ToolRegistry: ObservableObject {
                 builtInNames.contains(tool.name) || runtimeNames.contains(tool.name)
             }
             .filter { !excluded.contains($0.name) }
+            .filter { !SyncAgentCalls.toolNames.contains($0.name) }
             .filter { !excludeCapabilityTools || !Self.capabilityToolNames.contains($0.name) }
             .sorted { $0.name < $1.name }
             .map { $0.asOpenAITool() }
