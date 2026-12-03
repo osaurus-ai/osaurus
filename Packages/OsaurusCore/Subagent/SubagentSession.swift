@@ -109,10 +109,8 @@ enum SubagentPreparationResult: Sendable {
 }
 
 /// Presentation/interrupt plumbing for one prepared run. Normal single-worker
-/// calls let the host create and register these values. A `spawn_agent` wave
-/// (several calls in one message) supplies an unregistered child feed and the
-/// wave's shared interrupt token so one visible parent row owns Stop while
-/// sibling runs remain isolated.
+/// calls let the host create and register these values; a caller that owns
+/// the visible row supplies an unregistered feed and its own interrupt token.
 struct SubagentRunPresentation: Sendable {
     let feed: SubagentFeed
     let interrupt: InterruptToken
@@ -157,196 +155,8 @@ public enum SubagentSession {
         }
     }
 
-    /// Spawn compatibility tools need their feed + Stop token visible while
-    /// target resolution and an `.ask` permission panel are still in flight.
-    /// The ordinary host historically registered those only after preparation,
-    /// which meant a direct spawn panel had no run-owned Stop path.
-    ///
-    /// This is deliberately opt-in (spawn_agent only) so kinds
-    /// whose existing presentation contract starts after preparation do not
-    /// change behavior.
-    static func runWithVisiblePreparation(
-        _ kind: any SubagentKind,
-        tool: String
-    ) async -> String {
-        let scope = SubagentScope.current()
-        let feed = SubagentFeed(
-            toolCallId: scope.toolCallId,
-            kindId: kind.capability.id,
-            title: kind.feedTitle,
-            agentId: scope.agentId,
-            parentSessionId: scope.sessionId,
-            suppressActivityMirror: kind.suppressActivityMirror
-        )
-        let interrupt = InterruptToken()
-        SubagentFeedRegistry.shared.register(feed)
-        SubagentInterruptCenter.shared.register(interrupt, for: scope.toolCallId)
-        defer {
-            SubagentInterruptCenter.shared.unregister(scope.toolCallId)
-            SubagentFeedRegistry.shared.unregister(toolCallId: scope.toolCallId)
-        }
-
-        feed.emitPhase("validating target")
-        switch await prepare(
-            kind,
-            tool: tool,
-            scope: scope,
-            interrupt: interrupt
-        ) {
-        case .failure(let envelope):
-            feed.finish(
-                success: false,
-                summary: ToolEnvelope.failureMessage(envelope)
-            )
-            return envelope
-        case .ready(let prepared):
-            return await runPrepared(
-                prepared,
-                presentation: SubagentRunPresentation(
-                    feed: feed,
-                    interrupt: interrupt,
-                    registerWithUI: false
-                )
-            )
-        }
-    }
-
-    /// `background: true` spawn dispatch. Validation, model resolution, and
-    /// the permission verdict all run INLINE — a bad target or a denial
-    /// fails this tool call immediately, exactly like the synchronous path.
-    /// Only the execution detaches: the prepared run continues in an
-    /// unstructured task that outlives the parent turn, and this call
-    /// returns an acknowledgment envelope at once.
-    ///
-    /// The pre-registered feed drives the Activity row (via
-    /// `SubagentBackgroundTaskBridge`) and the interrupt token backs its
-    /// Stop control. The terminal digest never travels this tool call's
-    /// result channel — `SubagentReportBack` delivers it to the launching
-    /// session as a follow-up turn once that session is idle.
-    ///
-    /// A LOCAL-model helper defers its start until the parent's current
-    /// stream ends: its residency handoff may evict the parent's resident
-    /// model, which must never happen mid-reply. `localStartGate` overrides
-    /// that wait in tests.
-    static func dispatchInBackground(
-        _ kind: any SubagentKind,
-        tool: String,
-        localStartGate: (@Sendable () async -> Void)? = nil
-    ) async -> String {
-        let scope = SubagentScope.current()
-        let parentSession = ChatExecutionContext.currentChatSessionBox
-        let feed = SubagentFeed(
-            toolCallId: scope.toolCallId,
-            kindId: kind.capability.id,
-            title: kind.feedTitle,
-            agentId: scope.agentId,
-            parentSessionId: scope.sessionId,
-            suppressActivityMirror: kind.suppressActivityMirror
-        )
-        let interrupt = InterruptToken()
-        SubagentFeedRegistry.shared.register(feed)
-        SubagentInterruptCenter.shared.register(interrupt, for: scope.toolCallId)
-
-        feed.emitPhase("validating target")
-        let prepared: PreparedSubagentRun
-        switch await prepare(kind, tool: tool, scope: scope, interrupt: interrupt) {
-        case .failure(let envelope):
-            feed.finish(success: false, summary: ToolEnvelope.failureMessage(envelope))
-            SubagentInterruptCenter.shared.unregister(scope.toolCallId)
-            SubagentFeedRegistry.shared.unregister(toolCallId: scope.toolCallId)
-            return envelope
-        case .ready(let ready):
-            prepared = ready
-        }
-
-        let title = kind.feedTitle
-        let needsLocalGate = prepared.resolved.isLocal
-        feed.emitPhase("dispatched", detail: "running in background")
-
-        // Unstructured on purpose: the helper must survive the parent
-        // turn's task tree (this tool call returns the ack and its task
-        // ends). `runPrepared` rebinds every scope task-local from
-        // `prepared.scope`, and `activeKindId` is task-tree scoped, so the
-        // parent turn can keep dispatching while this runs.
-        Task {
-            if needsLocalGate {
-                if let localStartGate {
-                    await localStartGate()
-                } else {
-                    await SubagentReportBack.waitUntilParentStreamEnds(
-                        parentSession,
-                        orInterrupted: interrupt
-                    )
-                }
-            }
-            let completedEnvelope = await runPrepared(
-                prepared,
-                presentation: SubagentRunPresentation(
-                    feed: feed,
-                    interrupt: interrupt,
-                    registerWithUI: false
-                )
-            )
-            SubagentInterruptCenter.shared.unregister(scope.toolCallId)
-            SubagentFeedRegistry.shared.unregister(toolCallId: scope.toolCallId)
-            // The feed's terminal status IS the canonical digest —
-            // `runPrepared` finishes it with the compact summary on both
-            // the success and failure paths.
-            let success: Bool
-            let summary: String
-            if case .finished(let ok, let digest) = feed.currentStatus() {
-                success = ok
-                summary = digest
-            } else {
-                success = false
-                summary = "Helper run ended without a result."
-            }
-            await SubagentReportBack.deliver(
-                title: title,
-                success: success,
-                summary: summary,
-                completedEnvelope: completedEnvelope,
-                to: parentSession,
-                sessionId: UUID(uuidString: scope.sessionId),
-                agentId: scope.agentId
-            )
-        }
-
-        return backgroundAck(tool: tool, helper: title, sessionId: kind.plannedSessionId)
-    }
-
-    /// The acknowledgment a `background: true` spawn returns. Carries the
-    /// worker's `session_id` when the kind knows it ahead of the run (a
-    /// delegated agent or workspace worker), so the parent can `continue`
-    /// with it or name it before the report-back arrives.
-    public static func backgroundAck(tool: String, helper: String, sessionId: UUID?) -> String {
-        var result: [String: Any] = [
-            "dispatched": true,
-            "background": true,
-            "helper": helper,
-            "note":
-                "The helper is running in the background. Its result will arrive as a "
-                + "follow-up message in this conversation — do not wait, poll, or "
-                + "re-dispatch the same task. Tell the user the helper will report back.",
-        ]
-        if let sessionId {
-            result["session_id"] = sessionId.uuidString
-        }
-        return ToolEnvelope.success(tool: tool, result: result)
-    }
-
-    /// Whether `envelope` is a background acknowledgment (as opposed to a
-    /// settled `spawn_result` or a failure).
-    public static func isBackgroundAck(_ envelope: String) -> Bool {
-        guard ToolEnvelope.isSuccess(envelope),
-            let payload = ToolEnvelope.resultPayload(envelope) as? [String: Any]
-        else { return false }
-        return payload["dispatched"] as? Bool == true && payload["background"] as? Bool == true
-    }
-
     /// Resolve and authorize a kind without admitting it or changing model
-    /// residency. This is the reject-before-load boundary used by both the
-    /// single spawn and the wave gate.
+    /// residency. This is the reject-before-load boundary.
     static func prepare(
         _ kind: any SubagentKind,
         tool: String,
@@ -583,8 +393,7 @@ public enum SubagentSession {
                     kindId: prepared.kind.capability.id,
                     title: prepared.kind.feedTitle,
                     agentId: prepared.scope.agentId,
-                    parentSessionId: prepared.scope.sessionId,
-                    suppressActivityMirror: prepared.kind.suppressActivityMirror
+                    parentSessionId: prepared.scope.sessionId
                 ),
                 interrupt: InterruptToken(),
                 registerWithUI: true
@@ -645,8 +454,7 @@ public enum SubagentSession {
                     kindId: prepared.kind.capability.id,
                     title: prepared.kind.feedTitle,
                     agentId: prepared.scope.agentId,
-                    parentSessionId: prepared.scope.sessionId,
-                    suppressActivityMirror: prepared.kind.suppressActivityMirror
+                    parentSessionId: prepared.scope.sessionId
                 ),
                 interrupt: InterruptToken(),
                 registerWithUI: true
@@ -703,7 +511,11 @@ public enum SubagentSession {
         }
 
         var admissionClass = prepared.admissionClass
-        let admissionModelKey = prepared.admissionModelKey
+        // Remote runs count against their launcher's remote limit, so they are
+        // keyed by the launcher rather than by model.
+        let admissionModelKey =
+            admissionClass == .remote
+            ? "remote-launcher:\(prepared.scope.agentId.uuidString)" : prepared.admissionModelKey
         var admissionHeld = false
         var admissionHeldSlots = 0
         if !skipAdmission {
@@ -757,11 +569,17 @@ public enum SubagentSession {
                     )
                 }
             } else {
+                let remoteCapacity: Int? =
+                    admissionClass == .remote
+                    ? await MainActor.run { SpawnFanOutPolicy.effectiveFanOutLimits(scope: prepared.scope).remote }
+                    : nil
+                let waitingPhase = admissionClass == .remote ? "waiting for a remote slot" : "waiting for local GPU"
                 let admission = await admissionController.admit(
                     admissionClass,
                     modelKey: admissionModelKey,
+                    remoteCapacity: remoteCapacity,
                     onWait: { [feed] active in
-                        feed.emitPhase("waiting for local GPU", detail: active)
+                        feed.emitPhase(waitingPhase, detail: active)
                     },
                     cancellationRequested: { interrupt.isInterrupted }
                 )

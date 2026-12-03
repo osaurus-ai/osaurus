@@ -239,6 +239,9 @@ final class ServerController: ObservableObject {
             // ones (after Settings/UserDefaults precedence), not the raw keys.
             let idleResidency: String
             switch configuration.modelIdleResidencyPolicy {
+            case .automatic:
+                let limit = configuration.modelAutomaticIdleLimitSeconds.map(String.init) ?? "off"
+                idleResidency = "automatic(idle_limit=\(limit))"
             case .immediately: idleResidency = "immediately"
             case .afterSeconds(let seconds): idleResidency = "after_seconds(\(seconds))"
             case .never: idleResidency = "never"
@@ -447,9 +450,11 @@ final class ServerController: ObservableObject {
 
     /// Saves the current configuration to disk
     func saveConfiguration() {
-        let previousIdlePolicy = ServerConfigurationStore.load()?.modelIdleResidencyPolicy
+        let previous = ServerConfigurationStore.load()
         ServerConfigurationStore.save(configuration)
-        if previousIdlePolicy != configuration.modelIdleResidencyPolicy {
+        if previous?.modelIdleResidencyPolicy != configuration.modelIdleResidencyPolicy
+            || previous?.modelAutomaticIdleLimitSeconds != configuration.modelAutomaticIdleLimitSeconds
+        {
             Task { await ModelRuntime.shared.refreshIdleResidencyPolicy() }
         }
     }

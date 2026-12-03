@@ -23,6 +23,17 @@ public final class MemoryPressureResponder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.dinoki.osaurus.memory-pressure", qos: .utility)
     private var source: DispatchSourceMemoryPressure?
 
+    public enum Level: Int, Sendable {
+        case normal
+        case warning
+        case critical
+    }
+
+    private let levelLock = OSAllocatedUnfairLock(initialState: Level.normal)
+
+    /// The last level macOS reported. Starts at `.normal`.
+    public var currentLevel: Level { levelLock.withLock { $0 } }
+
     private init() {}
 
     /// Install the memory-pressure handler. Idempotent; called once at launch.
@@ -30,19 +41,24 @@ public final class MemoryPressureResponder: @unchecked Sendable {
         queue.sync {
             guard source == nil else { return }
             let src = DispatchSource.makeMemoryPressureSource(
-                eventMask: [.warning, .critical],
+                eventMask: [.normal, .warning, .critical],
                 queue: queue
             )
             src.setEventHandler { [weak self] in
                 guard let self, let source = self.source else { return }
                 let event = source.data
                 if event.contains(.critical) {
+                    self.levelLock.withLock { $0 = .critical }
                     Self.log.warning("critical memory pressure — freeing caches and idle models")
                     self.respondToWarning()
                     self.respondToCritical()
                 } else if event.contains(.warning) {
+                    self.levelLock.withLock { $0 = .warning }
                     Self.log.info("memory pressure warning — freeing app caches")
                     self.respondToWarning()
+                } else if event.contains(.normal) {
+                    self.levelLock.withLock { $0 = .normal }
+                    Self.log.info("memory pressure back to normal")
                 }
             }
             src.activate()

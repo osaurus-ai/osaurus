@@ -121,14 +121,8 @@ enum BuiltInWorkerRunner {
     static func delegated(from envelope: String, worker: BuiltInWorker) throws -> AgentNodeExecutor.Delegated {
         guard ToolEnvelope.isSuccess(envelope), let payload = ToolEnvelope.successPayload(envelope) as? [String: Any]
         else {
-            let object = JSONValue.parse(envelope)?.objectValue
-            let message =
-                object?["message"]?.stringValue ?? object?["reason"]?.stringValue
-                ?? L("The \(worker.displayName) worker did not finish.")
-            if let object, let cause = WorkflowFailure.carriedCause(in: object, message: message) { throw cause }
-            throw WorkflowNodeError.toolFailed(
-                tool: "agent", kind: object?["kind"]?.stringValue ?? "execution_error", message: message,
-                retryable: false)
+            throw AgentNodeExecutor.stepError(
+                from: envelope, fallback: L("The \(worker.displayName) worker did not finish."))
         }
         let text =
             (payload["text"] as? String) ?? (payload["summary"] as? String) ?? (payload["result"] as? String) ?? ""

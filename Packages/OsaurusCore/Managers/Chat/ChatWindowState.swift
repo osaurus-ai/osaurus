@@ -2692,12 +2692,12 @@ final class ChatWindowState: ObservableObject {
     /// `ChatSession` is linked to this window the way `attachSession` does
     /// and appended as an inactive tab, so the run shows up under its agent
     /// in the strip while the user keeps working. Execution ownership stays
-    /// with the registry. No-op for mirrors, for runs without a session, and
+    /// with the registry. No-op for runs without a session, and
     /// when the session already has a tab here. Returns whether a tab was
     /// added.
     @discardableResult
     func attachBackgroundTab(for task: BackgroundTaskState) -> Bool {
-        guard !task.isSubagentMirror, let live = task.chatSession else { return false }
+        guard let live = task.chatSession else { return false }
         let alreadyShown = tabs.contains {
             $0.session === live || ($0.session.sessionId != nil && $0.session.sessionId == live.sessionId)
         }
@@ -2721,7 +2721,7 @@ final class ChatWindowState: ObservableObject {
         for task: BackgroundTaskState,
         preloadedStub: ChatSessionData? = nil
     ) -> Bool {
-        guard !task.isSubagentMirror, task.chatSession == nil, !task.status.isActive else { return false }
+        guard task.chatSession == nil, !task.status.isActive else { return false }
         guard !tabs.contains(where: { $0.session.sessionId == task.id }) else { return false }
         guard let snapshot = preloadedStub ?? transcriptStubs(for: [task.id])[task.id] else { return false }
         let cold = makeFreshSession(agentId: snapshot.agentId ?? task.agentId, loading: snapshot)

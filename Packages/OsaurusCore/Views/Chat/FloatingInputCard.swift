@@ -3138,17 +3138,9 @@ extension FloatingInputCard {
         )
     }
 
-    private var modelWarmupDotColor: Color {
-        if !componentEnabled { return theme.assignedColor("component.library.23.disabledForeground", fallback: theme.text.disabled) }
-        // Remote models and remote agent runs execute elsewhere — there is
-        // no local load state to report.
-        guard isSelectedModelLocal, !isRemoteAgentRun else {
-            return theme.status.success.foreground
-        }
-        // Lazy loading: readiness is residency. Green only while the model is
-        // actually loaded — a merely selected model is gray until the first
-        // Send loads it, and an idle unload turns it gray again.
-        return warmupController.selectedModelResident ? theme.status.success.foreground : theme.text.tertiary
+    private var showsTypingLoadSpinner: Bool {
+        isSelectedModelLocal && !isRemoteAgentRun
+            && warmupController.isLoadingForTyping && !warmupController.selectedModelResident
     }
 
     /// Residency tooltip for the model chip, applied as a modifier so only
@@ -3177,8 +3169,11 @@ extension FloatingInputCard {
             guard isLocalModelRun else {
                 return String(localized: "Model ready", bundle: .module)
             }
-            return warmupController.selectedModelResident
-                ? String(localized: "Model loaded — ready to respond", bundle: .module)
+            if warmupController.selectedModelResident {
+                return String(localized: "Model loaded — ready to respond", bundle: .module)
+            }
+            return warmupController.isLoadingForTyping
+                ? String(localized: "Loading model…", bundle: .module)
                 : String(
                     localized: "Model not loaded — your next message loads it first",
                     bundle: .module
@@ -3258,10 +3253,10 @@ extension FloatingInputCard {
     private var harnessChipHelp: String? {
         guard isHarnessAgent else { return nil }
         guard let runtime = harnessRuntime else {
-            return L("This agent's runtime was deleted. Pick another runtime or a model.")
+            return LCached("This agent's runtime was deleted. Pick another runtime or a model.")
         }
         return String(
-            format: L("This agent runs on %@, which uses its own tools. Click to switch runtimes or models."),
+            format: LCached("This agent runs on %@, which uses its own tools. Click to switch runtimes or models."),
             runtime.displayName
         )
     }
@@ -3362,27 +3357,33 @@ extension FloatingInputCard {
 
     /// Keep the pill visually simple while retaining the removed badges'
     /// thinking and input-capability information for hover and VoiceOver.
+    /// Evaluated on every chip render (per keystroke via
+    /// `ChipObservationScope`), so the fixed keys go through the memoized
+    /// `LCached` (production hang APPLE-MACOS-2Z9).
     private var modelSelectorDetails: String {
         guard !isHarnessAgent else { return "" }
         var details: [String] = []
         if let thinkingOn = inlineThinkingEnabled {
             if inlineThinkingUsesNativeDefault {
-                details.append([L("thinking.mode.label"), L("Default")].joined(separator: ": "))
+                details.append([LCached("thinking.mode.label"), LCached("Default")].joined(separator: ": "))
             } else {
-                details.append(thinkingOn ? L("Thinking on") : L("Thinking off"))
+                details.append(thinkingOn ? LCached("Thinking on") : LCached("Thinking off"))
             }
         }
         if selectedPickerItem?.isVLM == true {
-            details.append(L("Vision"))
+            details.append(LCached("Vision"))
         }
         if mediaCapabilities.supportsAudio {
-            details.append(L("Audio Input"))
+            details.append(LCached("Audio Input"))
         }
         return details.joined(separator: "\n")
     }
 
     private var interactiveModelSelectorChip: some View {
-        SelectorChip(isActive: showModelPicker, quiet: true) {
+        // Read once per render: it feeds both the VoiceOver value and the
+        // hover help below.
+        let details = modelSelectorDetails
+        return SelectorChip(isActive: showModelPicker, quiet: true) {
             if showModelPicker { dismissModelPicker() }
             else { openModelPicker() }
         } content: {
@@ -3395,13 +3396,13 @@ extension FloatingInputCard {
         .task(id: "\(selectedModel ?? "")|\(isSelectedModelLocal)|\(isRemoteAgentRun)|\(hasEffectiveReasoningOverride)") {
             await refreshReasoningSelectionCapability()
         }
-        .accessibilityValue(Text(verbatim: modelSelectorDetails))
+        .accessibilityValue(Text(verbatim: details))
         // Chip-wide hover target: the 6px dot alone is too small to hover.
         .modifier(
             ModelWarmupHelp(
                 isLocalModelRun: isSelectedModelLocal && !isRemoteAgentRun,
                 selectedModel: selectedModel,
-                modelDetails: modelSelectorDetails,
+                modelDetails: details,
                 harnessHelp: harnessChipHelp,
                 warmupController: warmupController
             )
@@ -3487,6 +3488,10 @@ extension FloatingInputCard {
 
     private var builtInModelChipLabel: some View {
         SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4)) {
+            if showsTypingLoadSpinner {
+                SettingsSpinner(size: .mini)
+                    .accessibilityLabel(Text("Loading model…", bundle: .module))
+            }
             Text(selectedPickerItem?.displayName ?? L("Select Model"))
                 .composerChipTextStyle(.caption)
                 .composerChipInk("foreground", fallback: theme.text.secondary)

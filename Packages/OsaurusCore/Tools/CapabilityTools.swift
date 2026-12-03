@@ -461,10 +461,14 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
         // `ToolRegistry.configure*ToolNames` read the `@MainActor`
         // `ConfigurationDomainRegistry`; snapshot once so the search
         // loop below stays off the main actor.
+        // The call tools are found only where they could be loaded.
         let (configureWrites, configureAll, globallyEnabled, builtIns) = await MainActor.run {
             (
                 ToolRegistry.configureWriteToolNames,
-                ToolRegistry.configureToolNames,
+                ToolRegistry.configureToolNames.union(
+                    AgentCallPolicy.shared.offersTools(to: ChatExecutionContext.currentAgentId)
+                        ? [] : SyncAgentCalls.toolNames
+                ),
                 Set(ToolRegistry.shared.listTools().filter(\.enabled).map(\.name)),
                 ToolRegistry.shared.builtInToolNames
             )
@@ -1426,6 +1430,17 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 )
             )
         }
+        // Checked before "already loaded": a device may have stopped ringing,
+        // or the user turned calls off, since.
+        if SyncAgentCalls.toolNames.contains(toolId), availability.reasonCodes.contains(.disabled) {
+            return .failure(
+                LoadFailure(
+                    kind: .rejected,
+                    message: "Tool '\(toolId)' is not available: phone calls are off for this agent, "
+                        + "or no iPhone is set to ring."
+                )
+            )
+        }
         // A loaded schema is not a permanent grant. Match dispatch before
         // claiming that a previously loaded dynamic tool is still callable.
         // Preserve first-load diagnostics and dedicated built-in policy below.
@@ -1553,12 +1568,17 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
         var companionBlock = ""
         let companionId: String? =
             toolId == "web_search" ? "search_and_extract"
-            : (toolId == "search_and_extract" ? "web_search" : nil)
+            : (toolId == "search_and_extract"
+                ? "web_search"
+                // An arranged call is made with `call_user`.
+                : (toolId == ArrangeCallbackTool.toolName ? CallUserTool.toolName : nil))
         if let companionId,
             await MainActor.run(body: {
-                ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn(
-                    companionId, agentId: ChatExecutionContext.currentAgentId
-                )
+                SyncAgentCalls.toolNames.contains(companionId)
+                    || ToolRegistry.shared.isWorkspaceDeferredLoadableBuiltIn(
+                        companionId,
+                        agentId: ChatExecutionContext.currentAgentId
+                    )
             }),
             !(await isAlreadyLoadedInSession(companionId)),
             let companionSpec = await MainActor.run(body: {

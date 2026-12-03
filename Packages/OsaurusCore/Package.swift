@@ -403,7 +403,7 @@ let package = Package(
         // vmlx-swift#819 adds JANGHT/JANGH routed-expert loading, per-layer post-SiLU clamped SwiGLU, GLM4 tool argumentOrder, and per-tool-call SSD cache persistence across AR & Native MTP for Ling-3.2-Air (`bailing_moe_v3_vl`).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "2fc6bbcb95b15f196744bdc15ffcb3726dcfc10e"
+            revision: "d85b7f6b14b4504943dfc0ba3600381fa176bf2c"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

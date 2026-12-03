@@ -300,7 +300,12 @@ struct ResidencyIntentTests {
         #expect(!src.contains("userIntentWarmupModel"))
         #expect(!src.contains("backgroundModelLoad"))
         #expect(!src.contains("streamChat("))
-        #expect(!src.contains(".preload("))
+        // Load Model While Typing preloads weights with the background
+        // intent, which refuses rather than evict a resident model or cancel
+        // another model's load in flight.
+        #expect(src.contains("preload(name: model, intent: .background, source: .chatUI)"))
+        #expect(!src.contains("intent: .interactive"))
+        #expect(src.components(separatedBy: ".preload(").count == 2)
     }
 
     // MARK: - The refusal is legible

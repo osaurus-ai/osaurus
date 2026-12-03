@@ -15,43 +15,55 @@ struct AgentLoopSpawnWaveEvalTests {
 
     private static let mathID = "A11CE001-0000-4000-8000-000000000001"
     private static let writingID = "A11CE001-0000-4000-8000-000000000002"
+    private static let mathName = "Osaurus Eval Wave Math"
+    private static let writingName = "Osaurus Eval Wave Writing"
+    private static let tool = AgentLoopTranscript.delegationToolName
 
-    private static func arguments(agent: String, input: String) -> String {
-        "{\"agent\":\"\(agent)\",\"input\":\"\(input)\"}"
+    private static func arguments(agent: String, input: String, continuing: String? = nil) -> String {
+        var task: [String: Any] = ["task": input]
+        if let continuing { task["continue"] = continuing }
+        let data = try! JSONSerialization.data(withJSONObject: ["workflow": agent, "input": task])
+        return String(decoding: data, as: UTF8.self)
     }
 
-    private static func successEnvelope(model: String, summary: String) -> String {
+    private static func successEnvelope(
+        model: String, summary: String, sessionId: String = UUID().uuidString, needsInput: Bool = false,
+        status: String = "completed"
+    ) -> String {
         ToolEnvelope.success(
-            tool: "spawn_agent",
+            tool: tool,
             result: [
-                "kind": "spawn_result",
-                "model": model,
-                "summary": summary,
-                "session_id": UUID().uuidString,
-                "needs_input": false,
+                "status": status,
+                "run_id": UUID().uuidString,
+                "output": [
+                    "text": summary,
+                    "model": model,
+                    "session_id": sessionId,
+                    "needs_input": needsInput,
+                ],
             ]
         )
     }
 
     private static func failureEnvelope(kind: ToolEnvelope.Kind = .executionError) -> String {
-        ToolEnvelope.failure(kind: kind, message: "worker failed", tool: "spawn_agent")
+        ToolEnvelope.failure(kind: kind, message: "worker failed", tool: tool)
     }
 
     private static func call(
-        agent: String, input: String, result: String, step: Int
+        agent: String, input: String, continuing: String? = nil, result: String, step: Int
     ) -> AgentLoopTranscript.ToolInvocation {
-        let args = arguments(agent: agent, input: input)
+        let args = arguments(agent: agent, input: input, continuing: continuing)
         return .init(
-            name: "spawn_agent",
+            name: tool,
             arguments: args,
             resultPreview: String(result.prefix(300)),
             wasDeduped: false,
             wasError: ToolEnvelope.isError(result),
             step: step,
             spawnCall: AgentLoopTranscript.spawnCallObservation(
-                tool: "spawn_agent", arguments: args, result: result
+                tool: tool, arguments: args, result: result
             ),
-            spawnSummary: AgentLoopTranscript.spawnSummary(from: result, tool: "spawn_agent")
+            spawnSummary: AgentLoopTranscript.spawnSummary(from: result, tool: tool)
         )
     }
 
@@ -62,7 +74,7 @@ struct AgentLoopSpawnWaveEvalTests {
             iterations: 2,
             exit: "finalResponse",
             systemPrompt: "system",
-            toolSchemaNames: ["spawn_agent"],
+            toolSchemaNames: [tool],
             error: nil
         )
     }
@@ -71,12 +83,12 @@ struct AgentLoopSpawnWaveEvalTests {
     private static func twoCallWave(secondOK: Bool = true) -> AgentLoopTranscript {
         transcript([
             call(
-                agent: mathID, input: "Return BATCH_ALPHA_42",
+                agent: mathName, input: "Return BATCH_ALPHA_42",
                 result: successEnvelope(model: "test/math-model", summary: "BATCH_ALPHA_42"),
                 step: 1
             ),
             call(
-                agent: writingID, input: "Return BATCH_BETA_BLUE",
+                agent: writingName, input: "Return BATCH_BETA_BLUE",
                 result: secondOK
                     ? successEnvelope(model: "test/writing-model", summary: "BATCH_BETA_BLUE")
                     : failureEnvelope(),
@@ -88,12 +100,12 @@ struct AgentLoopSpawnWaveEvalTests {
     @Test func parsesSuccessAndFailureRows() throws {
         let ok = try #require(
             AgentLoopTranscript.spawnCallObservation(
-                tool: "spawn_agent",
-                arguments: Self.arguments(agent: Self.mathID, input: "x"),
+                tool: Self.tool,
+                arguments: Self.arguments(agent: Self.mathName, input: "x"),
                 result: Self.successEnvelope(model: "test/math-model", summary: "BATCH_ALPHA_42")
             )
         )
-        #expect(ok.target == Self.mathID)
+        #expect(ok.target == Self.mathName)
         #expect(ok.ok)
         #expect(ok.model == "test/math-model")
         #expect(ok.summary == "BATCH_ALPHA_42")
@@ -103,25 +115,36 @@ struct AgentLoopSpawnWaveEvalTests {
 
         let failed = try #require(
             AgentLoopTranscript.spawnCallObservation(
-                tool: "spawn_agent",
-                arguments: Self.arguments(agent: Self.writingID, input: "x"),
-                result: Self.failureEnvelope(kind: .userDenied)
+                tool: Self.tool,
+                arguments: Self.arguments(agent: Self.writingName, input: "x"),
+                result: Self.failureEnvelope()
             )
         )
-        #expect(failed.target == Self.writingID)
+        #expect(failed.target == Self.writingName)
         #expect(!failed.ok)
-        #expect(failed.failureKind == "user_denied")
+        #expect(failed.failureKind == "execution_error")
         #expect(failed.summary == "worker failed")
 
         let continued = try #require(
             AgentLoopTranscript.spawnCallObservation(
-                tool: "spawn_agent",
-                arguments: "{\"continue\":\"SESSION-1\",\"input\":\"more\"}",
+                tool: Self.tool,
+                arguments: Self.arguments(agent: Self.mathName, input: "more", continuing: "SESSION-1"),
                 result: Self.successEnvelope(model: "m", summary: "s")
             )
         )
-        #expect(continued.target == nil)
+        #expect(continued.target == Self.mathName)
         #expect(continued.continuedSessionId == "SESSION-1")
+
+        // A run parked on the user is not a settled answer.
+        let parked = try #require(
+            AgentLoopTranscript.spawnCallObservation(
+                tool: Self.tool,
+                arguments: Self.arguments(agent: Self.mathName, input: "x"),
+                result: Self.successEnvelope(model: "m", summary: "s", status: "awaiting_user")
+            )
+        )
+        #expect(!parked.ok)
+        #expect(parked.failureKind == "awaiting_user")
 
         #expect(
             AgentLoopTranscript.spawnCallObservation(
@@ -133,13 +156,13 @@ struct AgentLoopSpawnWaveEvalTests {
     @Test func exportedTranscriptKeepsRowsAndStepBeyondPreview() throws {
         let observation = try #require(
             AgentLoopTranscript.spawnCallObservation(
-                tool: "spawn_agent",
-                arguments: Self.arguments(agent: Self.mathID, input: "x"),
+                tool: Self.tool,
+                arguments: Self.arguments(agent: Self.mathName, input: "x"),
                 result: Self.successEnvelope(model: "test/math-model", summary: "BATCH_ALPHA_42")
             )
         )
         let event = EvalCaseTranscript.ToolEvent(
-            name: "spawn_agent", arguments: "{}", resultPreview: "truncated before children",
+            name: Self.tool, arguments: "{}", resultPreview: "truncated before children",
             step: 3, spawnCall: observation
         )
         let decoded = try JSONDecoder().decode(
@@ -153,13 +176,13 @@ struct AgentLoopSpawnWaveEvalTests {
     @Test func oneMessageTwoCallsScoresAsOneWave() {
         let assertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(
             exactCallCount: 2,
-            expectedTargets: [Self.mathID, Self.writingID],
+            expectedTargets: [Self.mathName, Self.writingName],
             expectedSucceeded: 2,
             expectedFailed: 0,
             expectedWaveSizes: [2],
             expectedRows: [
-                .init(target: Self.mathID, ok: true, model: "test/math-model", summaryEquals: "BATCH_ALPHA_42"),
-                .init(target: Self.writingID, ok: true, summaryContains: ["BATCH_BETA_BLUE"]),
+                .init(target: Self.mathName, ok: true, model: "test/math-model", summaryEquals: "BATCH_ALPHA_42"),
+                .init(target: Self.writingName, ok: true, summaryContains: ["BATCH_BETA_BLUE"]),
             ]
         )
         let result = EvalRunner.scoreSpawnWave(assertion, transcript: Self.twoCallWave())
@@ -167,49 +190,28 @@ struct AgentLoopSpawnWaveEvalTests {
         #expect(result.note.contains("waveSizes=[2]"))
     }
 
-    /// `spawn_agent` accepts a name, a UUID or an address; a case that pins
-    /// the fixture UUID must still pass when the model addressed the worker
-    /// by its visible name and the runtime resolved it to that UUID (Raptor
-    /// nothink lane, `route-by-agent-description`, 2026-09-29). A different
-    /// resolved worker still fails.
+    /// Targets match the agent name the `workflow` argument carries,
+    /// case-insensitively; a different agent fails.
     @MainActor
-    @Test func expectedTargetsAcceptResolvedNameOrUUID() {
-        func resolvedEnvelope(agentName: String, agentId: String) -> String {
-            ToolEnvelope.success(
-                tool: "spawn_agent",
-                result: [
-                    "kind": "spawn_result",
-                    "model": "test/math-model",
-                    "agent": agentName,
-                    "agent_id": agentId,
-                    "summary": "42",
-                    "session_id": UUID().uuidString,
-                    "needs_input": false,
-                ]
-            )
-        }
-        let byName = Self.transcript([
-            Self.call(
-                agent: "Agent B", input: "17 + 25",
-                result: resolvedEnvelope(agentName: "Agent B", agentId: Self.writingID),
-                step: 1
-            )
-        ])
+    @Test func expectedTargetsMatchTheWorkflowName() {
         let assertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(
             exactCallCount: 1,
-            expectedTargets: [Self.writingID],
+            expectedTargets: ["Agent B"],
             expectedSucceeded: 1,
-            expectedRows: [.init(target: Self.writingID, ok: true)]
+            expectedRows: [.init(target: "agent b", ok: true)]
         )
-        let scored = EvalRunner.scoreSpawnWave(assertion, transcript: byName)
+        let right = Self.transcript([
+            Self.call(
+                agent: "Agent B", input: "17 + 25",
+                result: Self.successEnvelope(model: "test/math-model", summary: "42"), step: 1)
+        ])
+        let scored = EvalRunner.scoreSpawnWave(assertion, transcript: right)
         #expect(scored.passed, "\(scored.note)")
 
         let wrongWorker = Self.transcript([
             Self.call(
                 agent: "Agent A", input: "17 + 25",
-                result: resolvedEnvelope(agentName: "Agent A", agentId: Self.mathID),
-                step: 1
-            )
+                result: Self.successEnvelope(model: "test/math-model", summary: "42"), step: 1)
         ])
         let wrong = EvalRunner.scoreSpawnWave(assertion, transcript: wrongWorker)
         #expect(!wrong.passed)
@@ -220,10 +222,10 @@ struct AgentLoopSpawnWaveEvalTests {
     @Test func sequentialCallsAreTwoWavesNotOne() {
         let sequential = Self.transcript([
             Self.call(
-                agent: Self.mathID, input: "a",
+                agent: Self.mathName, input: "a",
                 result: Self.successEnvelope(model: "m", summary: "BATCH_ALPHA_42"), step: 1),
             Self.call(
-                agent: Self.writingID, input: "b",
+                agent: Self.writingName, input: "b",
                 result: Self.successEnvelope(model: "m", summary: "BATCH_BETA_BLUE"), step: 2),
         ])
         let oneWave = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(expectedWaveSizes: [2])
@@ -245,12 +247,12 @@ struct AgentLoopSpawnWaveEvalTests {
         #expect(EvalRunner.scoreSpawnWave(assertion, transcript: Self.twoCallWave()).passed)
         let bad = Self.transcript([
             Self.call(
-                agent: Self.mathID, input: "a",
+                agent: Self.mathName, input: "a",
                 result: Self.successEnvelope(
                     model: "m", summary: "I cannot calculate BATCH_ALPHA_42 without more context"),
                 step: 1),
             Self.call(
-                agent: Self.writingID, input: "b",
+                agent: Self.writingName, input: "b",
                 result: Self.successEnvelope(model: "m", summary: "BATCH_BETA_BLUE"), step: 1),
         ])
         let scored = EvalRunner.scoreSpawnWave(assertion, transcript: bad)
@@ -266,7 +268,7 @@ struct AgentLoopSpawnWaveEvalTests {
             expectedFailed: 1,
             expectedRows: [
                 .init(ok: true),
-                .init(target: Self.writingID, ok: false, failureKind: "execution_error"),
+                .init(target: Self.writingName, ok: false, failureKind: "execution_error"),
             ]
         )
         #expect(EvalRunner.scoreSpawnWave(assertion, transcript: Self.twoCallWave(secondOK: false)).passed)
@@ -283,26 +285,11 @@ struct AgentLoopSpawnWaveEvalTests {
     @MainActor
     @Test func continueRowsScoreSessionIdNeedsInputAndContinuation() {
         let sessionId = UUID().uuidString
-        let needsInput = ToolEnvelope.success(
-            tool: "spawn_agent",
-            result: [
-                "kind": "spawn_result", "model": "m", "summary": "NEEDS INPUT: which color?",
-                "session_id": sessionId, "needs_input": true,
-            ])
-        let resolved = ToolEnvelope.success(
-            tool: "spawn_agent",
-            result: [
-                "kind": "spawn_result", "model": "m", "summary": "COLOR_BLUE",
-                "session_id": sessionId, "needs_input": false,
-            ])
+        let needsInput = Self.successEnvelope(
+            model: "m", summary: "NEEDS INPUT: which color?", sessionId: sessionId, needsInput: true)
+        let resolved = Self.successEnvelope(model: "m", summary: "COLOR_BLUE", sessionId: sessionId)
         func continuing(_ id: String, result: String, step: Int) -> AgentLoopTranscript.ToolInvocation {
-            let args = "{\"continue\":\"\(id)\",\"input\":\"blue\"}"
-            return .init(
-                name: "spawn_agent", arguments: args, resultPreview: String(result.prefix(300)),
-                wasDeduped: false, wasError: false, step: step,
-                spawnCall: AgentLoopTranscript.spawnCallObservation(
-                    tool: "spawn_agent", arguments: args, result: result),
-                spawnSummary: AgentLoopTranscript.spawnSummary(from: result, tool: "spawn_agent"))
+            Self.call(agent: Self.mathName, input: "blue", continuing: id, result: result, step: step)
         }
         let assertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(
             exactCallCount: 2,
@@ -314,7 +301,7 @@ struct AgentLoopSpawnWaveEvalTests {
             ]
         )
         let good = Self.transcript([
-            Self.call(agent: Self.mathID, input: "color token", result: needsInput, step: 1),
+            Self.call(agent: Self.mathName, input: "color token", result: needsInput, step: 1),
             continuing(sessionId.lowercased(), result: resolved, step: 2),
         ])
         let scored = EvalRunner.scoreSpawnWave(assertion, transcript: good)
@@ -322,8 +309,8 @@ struct AgentLoopSpawnWaveEvalTests {
 
         // Fresh worker instead of `continue` → continuation row fails.
         let fresh = Self.transcript([
-            Self.call(agent: Self.mathID, input: "color token", result: needsInput, step: 1),
-            Self.call(agent: Self.mathID, input: "blue", result: resolved, step: 2),
+            Self.call(agent: Self.mathName, input: "color token", result: needsInput, step: 1),
+            Self.call(agent: Self.mathName, input: "blue", result: resolved, step: 2),
         ])
         let freshScored = EvalRunner.scoreSpawnWave(assertion, transcript: fresh)
         #expect(!freshScored.passed)
@@ -331,33 +318,19 @@ struct AgentLoopSpawnWaveEvalTests {
 
         // `continue` pointing at an id no earlier row returned → fails.
         let stranger = Self.transcript([
-            Self.call(agent: Self.mathID, input: "color token", result: needsInput, step: 1),
+            Self.call(agent: Self.mathName, input: "color token", result: needsInput, step: 1),
             continuing(UUID().uuidString, result: resolved, step: 2),
         ])
         #expect(!EvalRunner.scoreSpawnWave(assertion, transcript: stranger).passed)
 
         // needs_input flag mismatch (worker answered without asking) → row 0 fails.
         let noAsk = Self.transcript([
-            Self.call(agent: Self.mathID, input: "color token", result: resolved, step: 1),
+            Self.call(agent: Self.mathName, input: "color token", result: resolved, step: 1),
             continuing(sessionId, result: resolved, step: 2),
         ])
         let noAskScored = EvalRunner.scoreSpawnWave(assertion, transcript: noAsk)
         #expect(!noAskScored.passed)
         #expect(noAskScored.note.contains("needs_input"))
-
-        // Background ack row: ok + session_id present, no summary.
-        let ack = SubagentSession.backgroundAck(tool: "spawn_agent", helper: "Worker", sessionId: UUID())
-        let ackAssertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(
-            exactCallCount: 1, expectedRows: [.init(ok: true, hasSessionId: true)])
-        let ackTranscript = Self.transcript([
-            Self.call(agent: Self.mathID, input: "bg", result: ack, step: 1)
-        ])
-        #expect(EvalRunner.scoreSpawnWave(ackAssertion, transcript: ackTranscript).passed)
-        let noIdAck = SubagentSession.backgroundAck(tool: "spawn_agent", helper: "Worker", sessionId: nil)
-        let noIdTranscript = Self.transcript([
-            Self.call(agent: Self.mathID, input: "bg", result: noIdAck, step: 1)
-        ])
-        #expect(!EvalRunner.scoreSpawnWave(ackAssertion, transcript: noIdTranscript).passed)
     }
 
     @MainActor
@@ -365,7 +338,7 @@ struct AgentLoopSpawnWaveEvalTests {
         let assertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion()
         let scored = EvalRunner.scoreSpawnWave(assertion, transcript: Self.transcript([]))
         #expect(!scored.passed)
-        #expect(scored.note.contains("no spawn_agent call was observed"))
+        #expect(scored.note.contains("no run_workflow delegation was observed"))
     }
 
     @Test func productionFixtureDecodesAllowedTargetsAndNoSamplerOverrides() throws {
@@ -391,11 +364,11 @@ struct AgentLoopSpawnWaveEvalTests {
         #expect(runtimeConcurrency.continuousBatching == true)
         #expect(runtimeConcurrency.maxConcurrentSequences == 2)
         #expect(expectation.enableThinking == nil)
-        #expect(expectation.mustCallTools == ["spawn_agent"])
+        #expect(expectation.mustCallTools == [Self.tool])
         #expect(expectation.mustNotCallTools == nil)
         #expect(expectation.maxToolCalls == 2)
         #expect(expectation.spawnWave?.exactCallCount == 2)
-        #expect(expectation.spawnWave?.expectedTargets == [Self.mathID, Self.writingID])
+        #expect(expectation.spawnWave?.expectedTargets == [Self.mathName, Self.writingName])
         #expect(expectation.spawnWave?.expectedWaveSizes == [2])
         #expect(expectation.spawnWave?.expectedRows?.map(\.summaryEquals) == [
             "BATCH_ALPHA_42", "BATCH_BETA_BLUE",
@@ -428,8 +401,8 @@ struct AgentLoopSpawnWaveEvalTests {
             "JANGQ-AI/Ornith-1.0-9B-JANG_4M",
         ])
         #expect(expectation.spawnWave?.expectedRows?.map(\.target) == [
-            "A11CE001-0000-4000-8000-000000000101",
-            "A11CE001-0000-4000-8000-000000000102",
+            "Osaurus Eval Nanbeige Worker",
+            "Osaurus Eval Ornith Worker",
         ])
         #expect(expectation.spawnWave?.expectedWaveSizes == [2])
     }
@@ -456,11 +429,14 @@ struct AgentLoopSpawnWaveEvalTests {
             guard relative.hasSuffix(".json") else { continue }
             let url = suitesRoot.appendingPathComponent(relative)
             let text = try String(contentsOf: url, encoding: .utf8)
-            if text.contains("spawn_batch") || text.contains("spawn_model") {
+            // Rows may still forbid `spawn_agent`; none may call or script it.
+            if text.contains("spawn_batch") || text.contains("spawn_model")
+                || text.contains("\"tool\": \"spawn_agent\"") || text.contains("\\\"tool\\\":\\\"spawn_agent\\\"")
+            {
                 offenders.append(relative)
             }
         }
-        #expect(offenders.isEmpty, "suites still reference spawn_batch/spawn_model: \(offenders)")
+        #expect(offenders.isEmpty, "suites still call removed spawn tools: \(offenders)")
     }
 
     @MainActor

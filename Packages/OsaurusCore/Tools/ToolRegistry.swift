@@ -334,11 +334,6 @@ public final class ToolRegistry: ObservableObject {
             // Deterministic math (`calculate`). Models get multi-digit
             // arithmetic wrong in their heads; always loaded, no side effects.
             CalculatorTool(),
-            // Delegation: `spawn_agent` hands a task to a configured agent
-            // (its prompt + model + tools). Several calls in one message form
-            // one wave (`SpawnWaveGate`). Gated per-agent (its pool) in
-            // `SystemPromptComposer.resolveTools` via `SubagentToolVisibility`.
-            SpawnAgentTool(),
             // Native local image generation/editing (one `image` tool; source_paths
             // → edit). Tool body enforces the separate Agent Delegation permission
             // defaults and low-RAM unload policy.
@@ -375,8 +370,8 @@ public final class ToolRegistry: ObservableObject {
             ScheduleNextRunTool(),
             CancelNextRunTool(),
             NotifyTool(),
-            // Agent calls: in the schema only while a device can ring
-            // (`SyncAgentCalls.ringAvailable`, checked by the composer).
+            // Agent calls: never in the baseline (`onDemandBuiltInToolNames`),
+            // and only for an agent `AgentCallPolicy.offersTools` allows.
             CallUserTool(),
             ArrangeCallbackTool(),
             // Shared-agent runs only: the HTTP agent-run path adds it to the
@@ -3515,6 +3510,13 @@ public final class ToolRegistry: ObservableObject {
             details.append(L("not enabled for this agent"))
         }
 
+        if SyncAgentCalls.toolNames.contains(toolName),
+            !AgentCallPolicy.shared.offersTools(to: ChatExecutionContext.currentAgentId)
+        {
+            appendReason(.disabled)
+            details.append(L("phone calls are off for this agent, or no iPhone is set to ring"))
+        }
+
         if let executionMode, excludedToolNames(for: executionMode).contains(toolName) {
             appendReason(.hiddenByExecutionMode)
             details.append(L("hidden in \(String(describing: executionMode)) mode"))
@@ -3787,7 +3789,9 @@ public final class ToolRegistry: ObservableObject {
     /// everyone who never asks. The `.ask` permission modal remains the gate;
     /// this set only decides how the spec reaches the schema.
     nonisolated static let onDemandBuiltInToolNames: Set<String> = [
-        "update_skill"
+        "update_skill",
+        // Few chats ask for a phone call.
+        CallUserTool.toolName, ArrangeCallbackTool.toolName,
     ]
 
     /// Built-in tools deferred behind `capabilities` in a code-only working
@@ -3862,7 +3866,8 @@ public final class ToolRegistry: ObservableObject {
         // strips them otherwise, with no capabilities_load carve-out.
         // Discovering them on an agent with the flag off produced a
         // discover→load dead loop ("gated built-in and cannot be enabled").
-        "spawn_agent",
+        // A custom agent holds `run_workflow` only while delegation is on.
+        RunWorkflowTool.toolName,
     ])
     // Built-in Apple app tools follow the same contract (per-app toggle on
     // the agent, no load carve-out) — discovering `mail_list` on an agent
@@ -3888,6 +3893,7 @@ public final class ToolRegistry: ObservableObject {
                 builtInNames.contains(tool.name) || runtimeNames.contains(tool.name)
             }
             .filter { !excluded.contains($0.name) }
+            .filter { !SyncAgentCalls.toolNames.contains($0.name) }
             .filter { !excludeCapabilityTools || !Self.capabilityToolNames.contains($0.name) }
             .sorted { $0.name < $1.name }
             .map { $0.asOpenAITool() }

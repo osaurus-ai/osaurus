@@ -1959,19 +1959,16 @@ struct ChatSessionSidebar: View {
     /// Roll the per-session activity up to the agent: `.working` wins over
     /// `.waitingForInput`; nil when none of the agent's sessions are live.
     private func activityStatus(for agent: Agent) -> SessionActivityMonitor.Status? {
-        // Helper runs (spawned subagents whose launching chat is no longer
-        // on screen): mirrors without a chat of their own. Inbound
-        // shared-agent runs are ordinary session-backed tasks and roll up
-        // through the per-session map below like any other run.
-        let helper: SessionActivityMonitor.Status? = mirrorTask(for: agent) != nil ? .working : nil
+        // Inbound shared-agent runs are ordinary session-backed tasks and
+        // roll up through the per-session map below like any other run.
         let statuses = activityMonitor.statuses
-        guard !statuses.isEmpty else { return helper }
+        guard !statuses.isEmpty else { return nil }
         // Chats with a teammate's shared agent roll up to that agent's row,
         // not to the local agent whose tab hosted them.
         let sessions = ChatSessionsManager.shared.sessions.lazy
             .filter { !$0.isWorkspaceAgentChat && ($0.agentId ?? Agent.defaultId) == agent.id }
             .compactMap { statuses[$0.id] }
-        return SessionActivityMonitor.rollUp(sessions + [helper].compactMap { $0 })
+        return SessionActivityMonitor.rollUp(sessions)
     }
 
     /// Session ids of this agent's live (non-workspace-chat) sessions, in
@@ -1988,26 +1985,11 @@ struct ChatSessionSidebar: View {
         }
     }
 
-    /// An active spawned-helper mirror on this agent (a `spawn_agent`-style
-    /// run whose launching chat isn't in any window). Mirrors have no chat
-    /// and therefore no tab; the agent row is their only surface.
-    private func mirrorTask(for agent: Agent) -> BackgroundTaskState? {
-        taskManager.backgroundTasks.values.first {
-            $0.isSubagentMirror && $0.agentId == agent.id && $0.status.isActive
-        }
-    }
-
     /// One-line current step for the agent row's live status line. Detached
     /// registry runs (including runs hosted for a remote caller, prefixed
     /// with the caller's name) expose their step; a windowed run in another
     /// window reports no step and falls back to "Working…".
     private func activityStep(for agent: Agent) -> String? {
-        if let mirror = mirrorTask(for: agent) {
-            if let step = mirror.currentStep, !step.isEmpty {
-                return "\(mirror.taskTitle) · \(step)"
-            }
-            return mirror.taskTitle
-        }
         for sessionId in liveSessionIds(for: agent) {
             guard let task = BackgroundTaskManager.shared.liveTask(forSessionId: sessionId) else { continue }
             let step = task.currentStep?.isEmpty == false ? task.currentStep : nil
@@ -2022,13 +2004,10 @@ struct ChatSessionSidebar: View {
 
     /// Stop everything live on this agent: its windowed/detached sessions
     /// (via the monitor, which prefers the registry task — for a run hosted
-    /// for a remote caller that ends the SSE run) and any helper mirror.
+    /// for a remote caller that ends the SSE run).
     private func stopActivity(for agent: Agent) {
         for sessionId in liveSessionIds(for: agent) {
             onStop?(sessionId)
-        }
-        if let mirror = mirrorTask(for: agent) {
-            taskManager.cancelTask(mirror.id)
         }
     }
 }

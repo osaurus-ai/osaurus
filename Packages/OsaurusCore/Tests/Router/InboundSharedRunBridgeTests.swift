@@ -111,7 +111,6 @@ struct InboundSharedRunBridgeTests {
             #expect(bridge.isLive(runKey: runKey))
             let state = try #require(manager.backgroundTasks[handle.taskId])
             #expect(state.isInboundRun)
-            #expect(!state.isSubagentMirror, "a real session-backed task, not a visibility mirror")
             #expect(state.agentId == agent.id)
             #expect(state.source == .workspace)
             #expect(state.externalSessionKey == "@alice")

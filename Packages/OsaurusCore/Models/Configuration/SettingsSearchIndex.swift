@@ -1759,8 +1759,30 @@ public enum SettingsSearchIndex {
             id: "server.residency",
             tab: .server,
             section: "Model Memory",
-            title: "Model Residency",
-            keywords: ["eviction policy", "idle", "keep model loaded", "unload after", "30 seconds", "close window"],
+            title: "Unload Model",
+            keywords: [
+                "model residency", "automatic", "keep model loaded", "never unload", "unload after", "eviction policy",
+                "idle", "close window", "memory pressure", "api model stays loaded", "keep alive",
+            ],
+            subTab: "modelMemory",
+            disambiguation:
+                "When a loaded model unloads. Under Automatic, models loaded by the API, plugins or agents have no idle limit; a fixed wait applies to them. Lock Model Memory (Memory Safety) is separate: it stops macOS swapping a model while it is loaded."
+        ),
+        .init(
+            id: "server.residency.idleLimit",
+            tab: .server,
+            section: "Model Memory",
+            title: "Idle Limit",
+            keywords: ["idle timeout", "unload when idle", "sleep", "automatic unload"],
+            subTab: "modelMemory",
+            disambiguation: "Applies to chat models under Unload Model → Automatic. Power & Sleep's Deep Sleep After is not wired."
+        ),
+        .init(
+            id: "server.residency.loadWhileTyping",
+            tab: .server,
+            section: "Model Memory",
+            title: "Load Model While Typing",
+            keywords: ["preload", "warm up", "warm model", "load on typing", "faster first reply"],
             subTab: "modelMemory"
         ),
         .init(
@@ -1898,9 +1920,11 @@ public enum SettingsSearchIndex {
             id: "server.memorySafety.keepModelInMemory",
             tab: .server,
             section: "Memory Safety",
-            title: "Keep Model in Memory",
-            keywords: ["pin weights", "wired memory", "gpu residency", "page eviction"],
-            subTab: "memorySafety"
+            title: "Lock Model Memory",
+            keywords: ["keep model in memory", "pin weights", "wired memory", "gpu residency", "page eviction", "swap"],
+            subTab: "memorySafety",
+            disambiguation:
+                "Stops macOS swapping a model while it is loaded. When a model unloads is Model Memory → Unload Model."
         ),
         .init(
             id: "server.memorySafety",
@@ -2045,7 +2069,9 @@ public enum SettingsSearchIndex {
             section: "Power",
             title: "Power",
             keywords: ["power", "battery", "low power", "energy"],
-            subTab: "power"
+            subTab: "power",
+            disambiguation:
+                "Auto Sleep, Light Sleep After and Deep Sleep After are stored but not wired. To unload idle models, use Model Memory → Idle Limit."
         ),
         .init(
             id: "server.requestLimits",
@@ -2327,7 +2353,7 @@ public enum SettingsSearchIndex {
             keywords: [
                 "trust senders", "trusted senders", "apple apps from telegram", "calendar from telegram",
                 "reminders from slack", "apple apps over channels", "channel apple apps", "calendar_events",
-                "tool call failed", "not available to external callers", "spawn_agent apple apps",
+                "tool call failed", "not available to external callers", "delegated agent apple apps",
             ],
             disambiguation:
                 "Receiving tab of a Telegram, Slack, Discord, iMessage or WhatsApp account, under the sender allowlist. Off by default. When on, runs started by that account's authorized senders (and subagents those runs start) can use Apple app tools on agents whose Apple Apps switch is on; each tool still follows its Tools policy, so tools set to Ask stay refused until set to Auto, and sends and deletes (which always ask) never run from a channel. Other personal tools (files, shell, channel tools) stay blocked. Email, n8n and custom HTTP don't offer it because their sender can't be verified."
@@ -2846,7 +2872,7 @@ public enum SettingsSearchIndex {
                 "change the task", "don't run", "confirmation card", "delegation review",
             ],
             disambiguation:
-                "A card in the chat before each Orchestrator hand-off (run_workflow): run it, pick another agent or helper, edit the task, or don't run it. Only chats open on this Mac show it. Not Agents → Delegation → Permission, which asks before spawn_agent subagents. Declarative: `delegation.confirm_before_delegating`.",
+                "A card in the chat before each Orchestrator hand-off (run_workflow): run it, pick another agent or helper, edit the task, or don't run it. Only chats open on this Mac show it. Not Agents → Delegation → Permission, which asks before each delegated agent runs. Declarative: `delegation.confirm_before_delegating`.",
             declarativeSection: "delegation"
         ),
         .init(
@@ -2883,7 +2909,7 @@ public enum SettingsSearchIndex {
                 "spawn", "delegate", "delegation", "subagent", "subagents",
                 "helper jobs", "agent delegation", "allowed agents",
                 "allowed subagents", "main chat", "orchestrator",
-                "parallel subagents", "child budgets", "spawn_agent",
+                "parallel subagents", "child budgets", "run_workflow delegation",
             ],
             declarativeSection: "delegation"
         ),
@@ -2915,12 +2941,12 @@ public enum SettingsSearchIndex {
             section: "Subagents",
             title: "Add all agents",
             keywords: [
-                "add all agents", "empty pool", "spawn pool empty", "no spawn_agent",
+                "add all agents", "empty pool", "spawn pool empty", "no delegation targets",
                 "cannot delegate", "orchestrator cannot delegate", "re-add agents",
                 "restore delegation", "agents not in list",
             ],
             disambiguation:
-                "Shown only while the Orchestrator's allowed list is empty but agents exist; puts every existing agent back in the list so spawn_agent returns.",
+                "Shown only while the Orchestrator's allowed list is empty but agents exist; puts every existing agent back in the list so the Orchestrator can hand work to them again.",
             declarativeSection: "delegation"
         ),
         .init(
@@ -2931,7 +2957,7 @@ public enum SettingsSearchIndex {
             keywords: [
                 "ask before delegating", "always allow", "approval card", "spawn permission",
                 "local agents permission", "shared agents permission", "workspace permission",
-                "permission for shared (workspace) agents", "deny delegation", "one approval per wave",
+                "permission for shared (workspace) agents", "deny delegation", "one approval per hand-off",
             ],
             disambiguation: "Whether to ask before subagents run. For every tool, see Chat → Auto-allow all tools.",
             declarativeSection: "delegation"
@@ -4387,6 +4413,43 @@ public enum SettingsSearchIndex {
             disambiguation:
                 "Per-custom-agent card, on by default. On: the agent can post finished files, images, and reports as cards in the chat. Files it writes still land in the working folder either way. Declarative: capabilities.artifacts_enabled.",
             declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.phoneCalls",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Phone Calls",
+            keywords: [
+                "phone call", "call me", "call my iphone", "ring my phone", "agent calls", "call_user",
+                "arrange_callback", "turn off calls", "stop calling",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card, on by default. On: the agent can call your iPhone when you ask it to in a chat (\"call me when the build finishes\"); its call tools join a chat only once a call is needed. Off: the agent gets no call tools and its arranged calls are cancelled. Needs an iPhone set to ring in Sharing → Devices. Settings only, not osaurus_config."
+        ),
+        .init(
+            id: "agents.callYou",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Call You",
+            keywords: [
+                "call on its own", "agent calls me", "urgent call", "ring me when urgent", "call_user",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card, off by default, shown while Phone Calls is on. On: the agent may ring your iPhone on its own when something can't wait, capped by Calls a Day. A call you ask for in a chat doesn't need this. Settings only, not osaurus_config."
+        ),
+        .init(
+            id: "agents.callsPerDay",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Calls a Day",
+            keywords: [
+                "call limit", "daily call cap", "how many calls", "too many calls", "calls per day",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent stepper, shown while Phone Calls is on: the most times the agent can call you in any 24 hours, calls you ask for included. Settings only, not osaurus_config."
         ),
 
         // MARK: Search

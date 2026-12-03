@@ -179,7 +179,7 @@ public final class ExecutionContext: ObservableObject {
         let session = liveSession ?? ChatSession()
         session.agentId = existing.agentId
         session.loadIntent = loadIntent
-        // A resumed delegation (`spawn_agent` `continue`) re-applies the
+        // A resumed delegation (`run_workflow` `continue`) re-applies the
         // launcher's enforced contract so the follow-up turn is clamped and
         // priced exactly like the first one.
         session.delegationBudget = delegationBudget

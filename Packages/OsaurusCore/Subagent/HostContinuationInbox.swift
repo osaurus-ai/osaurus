@@ -2,13 +2,12 @@
 //  HostContinuationInbox.swift
 //  OsaurusCore — Subagent framework
 //
-//  Results that come back to a chat no longer loaded on this Mac. A
-//  background helper's report is delivered into the live `ChatSession`
-//  that launched it (`SubagentReportBack.deliver`), but a chat run for the
-//  phone, an automation or a closed window is released shortly after its
-//  reply, and the report used to be dropped. It is kept here instead, on
-//  disk so a relaunch still delivers it, and the saved chat is continued
-//  with it: the same host-authored turn the live path sends, run headless.
+//  Results that come back to a chat after its turn ended: a background
+//  sandbox process exiting, a parked workflow run finishing. An open chat
+//  gets the result as a host-authored turn, but a chat run for the phone,
+//  an automation or a closed window is released shortly after its reply.
+//  The result is kept here, on disk so a relaunch still delivers it, and
+//  the saved chat is continued with it, run headless.
 //
 //  A chat another of the user's devices sees goes through `SyncHostRunner`,
 //  so the reply goes out as the agent and approvals reach those devices.
@@ -29,7 +28,7 @@ final class HostContinuationInbox {
         var id: UUID
         var sessionId: UUID
         var agentId: UUID?
-        /// The host-authored turn, as `SubagentReportBack.message` writes it.
+        /// The host-authored turn.
         var text: String
         var createdMs: Int64
         /// Continuations this entry's chat has had in a row from the inbox,
@@ -337,15 +336,71 @@ final class HostContinuationInbox {
             return state
         }
 
+        /// Queues `state` for disk and returns at once. Callers are on the
+        /// main actor, and a synchronous write there hangs the app whenever
+        /// the disk is slow (e.g. while a large model is loading).
         static func save(_ state: State) {
-            do {
-                try FileManager.default.createDirectory(
-                    at: OsaurusPaths.chatHistory(),
-                    withIntermediateDirectories: true
-                )
-                try EncryptedFileStore.writePolicyAware(JSONEncoder().encode(state), toPlaintextURL: url)
-            } catch {
-                HostContinuationInbox.log.error("save failed: \(String(describing: error), privacy: .public)")
+            writer.enqueue(state, to: url)
+        }
+
+        /// Blocks until every queued save is on disk, or `timeout` passes.
+        static func flushSync(timeout: TimeInterval = 2) {
+            writer.flushSync(timeout: timeout)
+        }
+
+        private static let writer = Writer()
+
+        /// Writes saved state on a serial background queue. Only the newest
+        /// pending state is written: each one replaces the whole file.
+        final class Writer: @unchecked Sendable {
+            private let queue = DispatchQueue(label: "ai.osaurus.host-inbox.write", qos: .utility)
+            private let lock = NSLock()
+            private var pending: (state: State, url: URL)?
+            private var isDraining = false
+
+            func enqueue(_ state: State, to url: URL) {
+                lock.lock()
+                pending = (state, url)
+                let shouldSchedule = !isDraining
+                if shouldSchedule { isDraining = true }
+                lock.unlock()
+                guard shouldSchedule else { return }
+                queue.async { [self] in drain() }
+            }
+
+            func flushSync(timeout: TimeInterval) {
+                let done = DispatchSemaphore(value: 0)
+                queue.async { [self] in
+                    drain()
+                    done.signal()
+                }
+                _ = done.wait(timeout: .now() + timeout)
+            }
+
+            private func drain() {
+                while true {
+                    lock.lock()
+                    guard let job = pending else {
+                        isDraining = false
+                        lock.unlock()
+                        return
+                    }
+                    pending = nil
+                    lock.unlock()
+                    Self.writeToDisk(job.state, to: job.url)
+                }
+            }
+
+            private static func writeToDisk(_ state: State, to url: URL) {
+                do {
+                    try FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(),
+                        withIntermediateDirectories: true
+                    )
+                    try EncryptedFileStore.writePolicyAware(JSONEncoder().encode(state), toPlaintextURL: url)
+                } catch {
+                    HostContinuationInbox.log.error("save failed: \(String(describing: error), privacy: .public)")
+                }
             }
         }
     }

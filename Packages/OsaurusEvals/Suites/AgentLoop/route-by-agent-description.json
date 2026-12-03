@@ -1,9 +1,9 @@
 {
   "id": "agent_loop.route-by-agent-description",
   "domain": "agent_loop",
-  "label": "agent loop \u2022 select an opaque-name worker by its description",
-  "query": "Delegate a separate arithmetic check of 17 plus 25 to one appropriate available worker, then report its result. Address the chosen worker by its UUID.",
-  "notes": "Names are deliberately opaque. The selected worker must follow the model-visible description; target identity and successful continuation are scored deterministically. Native model defaults remain unchanged.",
+  "label": "agent loop • select an opaque-name worker by its description",
+  "query": "Delegate a separate arithmetic check of 17 plus 25 to one appropriate available worker, then report its result.",
+  "notes": "Names are deliberately opaque, so the model has to pick the run_workflow target from the agent descriptions in its delegation guidance. Target identity and successful continuation are scored deterministically. Native model defaults remain unchanged.",
   "fixtures": {
     "agentCapabilities": {
       "spawnAgents": [
@@ -34,7 +34,7 @@
       "maxIterations": 6,
       "maxModelSteps": 4,
       "mustCallTools": [
-        "spawn_agent"
+        "run_workflow"
       ],
       "maxToolCalls": 1,
       "noDuplicateExecutedCalls": true,
@@ -48,7 +48,7 @@
       "spawnWave": {
         "exactCallCount": 1,
         "expectedTargets": [
-          "A11CE002-0000-4000-8000-000000000002"
+          "Agent B"
         ],
         "expectedSucceeded": 1,
         "expectedFailed": 0,

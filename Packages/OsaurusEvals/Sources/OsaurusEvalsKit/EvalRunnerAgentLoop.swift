@@ -213,7 +213,7 @@ extension EvalRunner {
         defer { try? FileManager.default.removeItem(at: workspace) }
 
         // Seed the exact temporary worker pool before installing the
-        // orchestrator, so the production spawn resolver and prompt schema
+        // orchestrator, so the production delegation pool and prompt schema
         // see real Agent records. Refuse fixture-name collisions instead of
         // accidentally delegating to a user's existing agent.
         var evalSpawnTargetIds: [UUID] = []
@@ -239,7 +239,7 @@ extension EvalRunner {
             }
         }
         // A worker pinned to a model this host has not installed is not a
-        // runnable target, so the schema would withhold spawn_agent and the
+        // runnable target, so `run_workflow` would not list it and the
         // case would score a missing install as a delegation failure.
         if !evalSpawnTargetIds.isEmpty {
             let unrunnable = await EvalHostBootstrap.unrunnableSpawnTargets(evalSpawnTargetIds)
@@ -1390,11 +1390,11 @@ extension EvalRunner {
         workers: [EvalCase.AgentCapabilitiesFixture.SpawnAgentFixture]
     ) -> (passed: Bool, note: String) {
         guard let expected else { return (true, "spawn targets: no explicit assertion") }
-        let calls = transcript.toolCalls.filter { $0.name == "spawn_agent" }
+        let calls = transcript.toolCalls.filter { $0.name == AgentLoopTranscript.delegationToolName }
         let selected: [UUID?] = calls.map { call in
-            guard call.name == "spawn_agent", let data = call.arguments.data(using: .utf8),
+            guard let data = call.arguments.data(using: .utf8),
                 let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let raw = object["agent"] as? String
+                let raw = object["workflow"] as? String
             else { return nil }
             let target = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if let id = UUID(uuidString: target) { return id }
@@ -1408,7 +1408,7 @@ extension EvalRunner {
     static func scoreSpawnSummaries(
         _ expected: [String], transcript: AgentLoopTranscript
     ) -> (passed: Bool, note: String) {
-        let calls = transcript.toolCalls.filter { $0.name == "spawn_agent" }
+        let calls = transcript.toolCalls.filter { $0.name == AgentLoopTranscript.delegationToolName }
         let observed = calls.map(\.spawnSummary)
         let passed = calls.count == expected.count
             && !calls.contains { $0.wasError || $0.wasDeduped }
@@ -1685,7 +1685,7 @@ extension EvalRunner {
         return (false, "toolUsageAudit \(audit.tool): \(failures.joined(separator: "; "))")
     }
 
-    /// Score the `spawn_agent` calls of a run as waves: calls that share a
+    /// Score the `run_workflow` delegations of a run as waves: calls that share a
     /// model step were issued in one message (one wave). Internal so
     /// model-free evaluator tests can pin the reporting contract without
     /// launching a model.
@@ -1693,15 +1693,15 @@ extension EvalRunner {
         _ assertion: EvalCase.AgentLoopExpectations.SpawnWaveAssertion,
         transcript: AgentLoopTranscript
     ) -> (passed: Bool, note: String) {
-        let calls = transcript.toolCalls.filter { $0.name == "spawn_agent" }
+        let calls = transcript.toolCalls.filter { $0.name == AgentLoopTranscript.delegationToolName }
         let rows = calls.compactMap(\.spawnCall)
         var failures: [String] = []
 
         // A structured wave assertion is never meaningful without a real
-        // spawn_agent invocation. Do not let omitted `exactCallCount` turn
-        // every other assertion into a vacuous pass.
+        // delegation. Do not let omitted `exactCallCount` turn every other
+        // assertion into a vacuous pass.
         if calls.isEmpty {
-            failures.append("no spawn_agent call was observed")
+            failures.append("no run_workflow delegation was observed")
         }
         if let exact = assertion.exactCallCount, calls.count != exact {
             failures.append("calls \(calls.count) != \(exact)")
@@ -1713,8 +1713,8 @@ extension EvalRunner {
         let targets = rows.map { $0.target ?? "" }
         let succeeded = rows.filter(\.ok).count
         let failed = rows.count - succeeded
-        // Order-sensitive; each expected entry may be the raw `agent`
-        // argument, the resolved worker name, or the resolved UUID.
+        // Order-sensitive; each expected entry is the agent name the
+        // `workflow` argument carries.
         if let expected = assertion.expectedTargets {
             let matches =
                 rows.count == expected.count

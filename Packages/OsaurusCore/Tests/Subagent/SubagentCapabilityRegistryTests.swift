@@ -68,26 +68,27 @@ struct SubagentCapabilityRegistryTests {
         // has one agent. Image lives on custom agents only.
         let config = SubagentConfiguration(spawnableAgentIDs: [helper])
 
-        // Default agent (Orchestrator): governed by its own pool; its snapshot
-        // flags are irrelevant, and `image` never surfaces on it.
+        // Default agent (Orchestrator): it delegates through `run_workflow` on
+        // its routing surface, so no delegation tool comes from here, and
+        // `image` never surfaces on it.
         #expect(
             SubagentToolVisibility.visibleDelegationToolNames(
                 agentId: Agent.defaultId,
                 snapshot: snapshot(agentId: Agent.defaultId, image: true),
                 config: config,
                 hasReadyImageModel: true
-            ) == ["spawn_agent"]
+            ).isEmpty
         )
 
-        // Custom agent: spawn needs its own toggle AND a non-empty pool of its
-        // own; image needs its own toggle.
+        // Custom agent: `run_workflow` needs its own delegation toggle AND a
+        // non-empty pool of its own; image needs its own toggle.
         #expect(
             SubagentToolVisibility.visibleDelegationToolNames(
                 agentId: custom,
                 snapshot: snapshot(agentId: custom, spawn: true, image: false, targets: [nested]),
                 config: config,
                 hasReadyImageModel: true
-            ) == ["spawn_agent"]
+            ) == ["run_workflow"]
         )
         #expect(
             SubagentToolVisibility.visibleDelegationToolNames(
@@ -95,10 +96,10 @@ struct SubagentCapabilityRegistryTests {
                 snapshot: snapshot(agentId: custom, spawn: true, image: true, targets: [nested]),
                 config: config,
                 hasReadyImageModel: true
-            ) == ["spawn_agent", "image"]
+            ) == ["run_workflow", "image"]
         )
 
-        // Custom agent with spawn on but an empty pool → spawn hidden.
+        // Custom agent with delegation on but an empty pool → hidden.
         #expect(
             SubagentToolVisibility.visibleDelegationToolNames(
                 agentId: custom,
@@ -135,14 +136,14 @@ struct SubagentCapabilityRegistryTests {
                 hasReadyImageModel: false
             ).contains("image")
         )
-        // The Orchestrator keeps only spawn_agent regardless.
+        // The Orchestrator gets nothing from here regardless.
         #expect(
             SubagentToolVisibility.visibleDelegationToolNames(
                 agentId: Agent.defaultId,
                 snapshot: snapshot(agentId: Agent.defaultId),
                 config: config,
                 hasReadyImageModel: false
-            ) == ["spawn_agent"]
+            ).isEmpty
         )
     }
 

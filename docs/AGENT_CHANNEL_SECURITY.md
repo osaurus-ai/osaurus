@@ -269,10 +269,11 @@ when authorized channel requests are evaluated.
 
 A run started by an inbound channel message executes with
 `ChatExecutionContext.isExternalSurface == true`, and so does every follow-up
-steered into it (`BackgroundTaskManager.submitChannelReply`) and every
-`spawn_agent` child it starts. A child queued behind the batching scheduler
-gets the flag from `DispatchRequest.externalSurface` because it starts outside
-the parent's task locals. On that surface `ToolRegistry.isDeniedForCurrentSurface`
+steered into it (`BackgroundTaskManager.submitChannelReply`) and every agent
+it hands work to with `run_workflow`. The workflow caller records the flag and
+`WorkflowExecutionContext` rebinds it around each step; the delegated chat
+session gets it from `DispatchRequest.externalSurface` because it starts
+outside the parent's task locals. On that surface `ToolRegistry.isDeniedForCurrentSurface`
 refuses everything in `externallyDeniedToolNames`: Apple app tools, folder and
 sandbox tools, and `agent_channel_*`.
 

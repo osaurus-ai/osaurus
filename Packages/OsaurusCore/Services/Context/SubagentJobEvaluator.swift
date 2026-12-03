@@ -11,10 +11,9 @@
 //      full control flow (resolve → permission → handoff → run → normalize
 //      → cleanup) plus the unified recursion guard and feed lifecycle, with
 //      no tokens. This is the CI-safe lane the eval-kit unit tests run.
-//    - spawn / spawn_model: drive the real `TextSubagentKind` through the host
-//      (the same path `spawn_agent` / `spawn_model` drive) — `spawn` against a
-//      user-configured spawnable agent, `spawn_model` against a bare
-//      spawnable model id with no agent.
+//    - spawn: drive the real `TextSubagentKind` through the host (the same
+//      path a `run_workflow` agent step drives) against a user-configured
+//      delegation target.
 //    - image: invokes the real `ImageTool` through the host (live native
 //      image generation or, with `sourcePaths`, edit).
 //
@@ -30,7 +29,7 @@ import Foundation
 
 // MARK: - Public transcript
 
-/// One ordered child row of a scripted `spawn_agent` wave (several calls issued together).
+/// One ordered child row of a scripted wave (several `run_workflow` calls issued together).
 public struct SubagentWaveJobTranscript: Sendable, Codable {
     public let id: String
     public let targetType: String
@@ -313,7 +312,7 @@ public struct ScriptedSubagentSpec: Sendable {
     }
 }
 
-/// One deterministic child of a scripted `spawn_agent` wave (several calls
+/// One deterministic child of a scripted wave (several `run_workflow` calls
 /// in one model message).
 public struct ScriptedSpawnWaveJobSpec: Sendable {
     public let id: String
@@ -407,7 +406,7 @@ public enum SubagentJobEvaluator {
     }
 
     /// Run `count` copies of the scripted spec as ONE wave of sibling
-    /// `spawn_agent` calls (the production shape: several calls in one model
+    /// `run_workflow` calls (the production shape: several calls in one model
     /// message). Every child receives a caller-stable unique id while
     /// retaining the same model identity, so this overload exercises the
     /// same-model fan-out contract.
@@ -445,12 +444,11 @@ public enum SubagentJobEvaluator {
         return await runScriptedSpawnWave(jobs)
     }
 
-    /// Execute a deterministic wave: N sibling `SubagentSession.run` calls
-    /// bound to one `SpawnWaveContext`, exactly as `AgentToolLoop
-    /// .runBatchInParallel` runs N `spawn_agent` calls from one model
-    /// message. The wave gate (one approval, fan-out limits), per-child
-    /// admission, sibling settlement, and the host lifecycle are real
-    /// production code; the child kind, permission verdict, and fan-out
+    /// Execute a deterministic wave: N sibling `SubagentSession.run` calls run
+    /// concurrently, exactly as `AgentToolLoop.runBatchInParallel` runs N
+    /// `run_workflow` calls from one model message. Each call's own approval,
+    /// per-child admission, sibling settlement, and the host lifecycle are
+    /// real production code; the child kind, permission verdict, and fan-out
     /// limits are deterministic eval inputs, so this lane does NOT prove live
     /// model residency, BatchEngine overlap, RAM refusal, cache reuse,
     /// bundle defaults, provider authentication, or reasoning behavior.
@@ -467,7 +465,6 @@ public enum SubagentJobEvaluator {
         let probe = SubagentOverlapProbe()
         let waveRoot = freshToolCallId()
         let callIds = jobs.map { "\(waveRoot)-\($0.id)" }
-        let context = SpawnWaveContext(expectedCallIds: callIds)
         let localCount = jobs.filter { !$0.subagent.remote }.count
         let limits = SpawnFanOutLimits(
             local: max(1, localCount),
@@ -482,7 +479,6 @@ public enum SubagentJobEvaluator {
             probe: probe,
             requiredRunArrivals: requiredRunArrivals
         )
-        await SpawnWaveGate.shared.open(context)
         let envelopes: [String] = await ChatExecutionContext.$currentSessionId.withValue(
             "subagent-eval-\(UUID().uuidString)"
         ) {
@@ -490,43 +486,36 @@ public enum SubagentJobEvaluator {
                 await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
                     await SpawnPermissionGate.$policyOverrideForTests.withValue(.alwaysAllow) {
                         await SpawnFanOutPolicy.$limitsOverrideForTests.withValue(limits) {
-                            await ChatExecutionContext.$spawnWave.withValue(context) {
-                                await withTaskGroup(of: (Int, String).self) { group in
-                                    for (index, job) in jobs.enumerated() {
-                                        group.addTask {
-                                            let kind = ScriptedSubagentKind(
-                                                spec: job.subagent,
-                                                overlapProbe: probe
-                                            )
-                                            let envelope = await ChatExecutionContext
-                                                .$currentToolCallId.withValue(callIds[index]) {
-                                                    defer { SpawnWaveGate.settleCurrentCall() }
-                                                    return await SubagentSession.run(
-                                                        kind,
-                                                        tool: SubagentCapabilityRegistry.spawnAgentToolName
-                                                    )
-                                                }
-                                            return (index, envelope)
-                                        }
+                            await withTaskGroup(of: (Int, String).self) { group in
+                                for (index, job) in jobs.enumerated() {
+                                    group.addTask {
+                                        let kind = ScriptedSubagentKind(
+                                            spec: job.subagent,
+                                            overlapProbe: probe
+                                        )
+                                        let envelope = await ChatExecutionContext
+                                            .$currentToolCallId.withValue(callIds[index]) {
+                                                await SubagentSession.run(kind, tool: RunWorkflowTool.toolName)
+                                            }
+                                        return (index, envelope)
                                     }
-                                    var ordered = Array(repeating: "", count: jobs.count)
-                                    for await (index, envelope) in group {
-                                        ordered[index] = envelope
-                                    }
-                                    return ordered
                                 }
+                                var ordered = Array(repeating: "", count: jobs.count)
+                                for await (index, envelope) in group {
+                                    ordered[index] = envelope
+                                }
+                                return ordered
                             }
                         }
                     }
                 }
             }
         }
-        await SpawnWaveGate.shared.close(waveId: context.waveId)
         stopper?.cancel()
         let aggregate = waveEnvelope(jobs: jobs, envelopes: envelopes)
         return transcript(
             fromEnvelope: aggregate,
-            tool: SubagentCapabilityRegistry.spawnAgentToolName,
+            tool: RunWorkflowTool.toolName,
             kindId: SubagentCapabilityRegistry.spawn.id,
             toolCallId: callIds[0],
             latencyMs: Date().timeIntervalSince(started) * 1000,
@@ -581,7 +570,7 @@ public enum SubagentJobEvaluator {
             "summary": "\(succeeded)/\(jobs.count) wave jobs succeeded.",
             "results": rows,
         ]
-        let tool = SubagentCapabilityRegistry.spawnAgentToolName
+        let tool = RunWorkflowTool.toolName
         guard failed > 0, succeeded == 0 else {
             return ToolEnvelope.success(tool: tool, result: payload)
         }
@@ -602,7 +591,7 @@ public enum SubagentJobEvaluator {
     }
 
     /// Run the live spawn-agent lane through the host + `TextSubagentKind` (the
-    /// same path `spawn_agent` drives). The caller is responsible for skipping
+    /// same path a `run_workflow` agent step drives). The caller is responsible for skipping
     /// when the agent/model is unavailable — the transcript's `envelopeKind`
     /// surfaces a `rejected`/`unavailable` envelope so the runner can decide
     /// skip vs. fail.
@@ -624,20 +613,20 @@ public enum SubagentJobEvaluator {
         let started = Date()
         let stopper = scheduleInterrupt(afterMs: interruptAfterMs, toolCallId: toolCallId)
         let envelope = await withEvalScope(toolCallId: toolCallId) {
-            await SubagentSession.run(kind, tool: "spawn_agent")
+            await SubagentSession.run(kind, tool: RunWorkflowTool.toolName)
         }
         stopper?.cancel()
         let latency = Date().timeIntervalSince(started) * 1000
         return transcript(
             fromEnvelope: envelope,
-            tool: "spawn_agent",
+            tool: RunWorkflowTool.toolName,
             kindId: "spawn",
             toolCallId: toolCallId,
             latencyMs: latency
         )
     }
 
-    /// Run the live RESIDENCY-DIRECTION lane: drive the PRODUCTION `spawn_agent`
+    /// Run the live RESIDENCY-DIRECTION lane: drive the PRODUCTION agent-step
     /// resolution (`modelOverride: nil`, so the eval passthrough seam is NOT
     /// used) against a temporary agent pinned to `target`, with an
     /// independently chosen `orchestrator` (the resident chat model), so the
@@ -671,7 +660,7 @@ public enum SubagentJobEvaluator {
     ) async -> SubagentJobTranscript {
         let toolCallId = freshToolCallId()
         let started = Date()
-        let tool = SubagentCapabilityRegistry.spawnAgentToolName
+        let tool = RunWorkflowTool.toolName
 
         // Classify by installation: a model the host has on disk is "local"
         // (its run evicts/loads the GPU); anything else is remote and must be
@@ -1273,26 +1262,15 @@ final class ScriptedSubagentKind: SubagentKind, @unchecked Sendable {
     func permission(_ scope: SubagentScope, _ resolved: ResolvedModel) async -> SubagentDecision {
         switch spec.decision {
         case .allow:
-            // Inside a scripted wave, take the real shared gate so the lane
-            // proves one approval + fan-out limits across siblings.
-            guard let wave = ChatExecutionContext.spawnWave,
-                wave.expectedCallIds.contains(scope.toolCallId)
-            else { return .allow }
-            let toolName = SubagentCapabilityRegistry.spawnAgentToolName
+            // Each sibling takes the real per-call gate, as each step of a
+            // parallel `run_workflow` batch does.
             let policy = await SpawnPermissionGate.effectivePolicy(for: scope)
             return await SpawnPermissionGate.authorize(
                 scope: scope,
                 policy: policy,
-                toolName: toolName,
+                toolName: RunWorkflowTool.toolName,
                 description: "scripted wave member",
-                argumentsJSON: "{}",
-                waveMember: SpawnWaveGate.Member(
-                    callId: scope.toolCallId,
-                    toolName: toolName,
-                    scope: scope,
-                    argumentsJSON: "{}",
-                    isLocal: resolved.isLocal
-                )
+                argumentsJSON: "{}"
             )
         case .deny: return .denied("scripted policy denial")
         case .userDeny: return .userDenied("scripted user refusal")

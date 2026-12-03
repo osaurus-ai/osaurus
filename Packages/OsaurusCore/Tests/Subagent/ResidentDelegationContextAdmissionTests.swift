@@ -198,15 +198,36 @@ struct ResidentDelegationContextAdmissionTests {
         #expect(ceiling(facts(pressure: .warning, available: 3_221_225_472 + floorCost)) == minimum)
     }
 
-    @Test("unknown pressure, critical, cold and missing authoritative facts fail closed")
+    @Test("unknown pressure, critical and missing authoritative facts fail closed")
     func untrustedFactsDoNotAdapt() {
         for memory in [facts(pressure: .unknown), facts(pressure: .critical),
                        facts(pressure: .warning, allocator: nil), facts(pressure: .warning, budget: nil),
-                       facts(resident: false), facts(allocator: nil), facts(budget: nil),
-                       facts(available: nil), facts(bounded: nil), facts(load: nil)] {
+                       facts(allocator: nil), facts(budget: nil),
+                       facts(available: nil), facts(bounded: nil), facts(load: nil),
+                       facts(resident: false, pressure: .unknown), facts(resident: false, pressure: .critical),
+                       facts(resident: false, budget: nil), facts(resident: false, load: nil)] {
             #expect(ceiling(memory) == nil)
         }
         #expect(ceiling(facts(allocator: UInt64.max)) == nil)
+    }
+
+    @Test("a model that is not loaded yet fits one child after paying for its weights and the full reserve")
+    func coldTargetFitsWithWeightsAndReserve() throws {
+        // A cold model has no allocator sample; the fit never needs one.
+        let cold = facts(resident: false, allocator: nil)
+        #expect(!cold.usesIncrementalResidentAdmission)
+        #expect(cold.effectiveOSHeadroomBytes == 3_221_225_472)
+        #expect(plan(cold).localCapacity == 0)
+        let positions = try #require(ceiling(cold))
+        // 14,395,670,528 available - 3,662,928,280 weights - 3,221,225,472 reserve.
+        #expect(positions == 161_474)
+        #expect(positions < 240_964, "the weights cost more than the resident warning-pressure fit")
+        let bytes = try #require(price(positions))
+        #expect(plan(cold.pricingChildHeadroom(bytes)).localCapacity == 1)
+        #expect(plan(cold.pricingChildHeadroom(try #require(price(positions + 1)))).localCapacity == 0)
+        #expect(ceiling(facts(resident: false)) == positions, "an allocator sample changes nothing for a cold load")
+        let floorCost = try #require(price(minimum))
+        #expect(ceiling(facts(resident: false, available: 3_662_928_280 + 3_221_225_472 + floorCost - 1)) == nil)
     }
 
     @Test("unknown prices and invalid bounds cannot manufacture a partial fitted window")

@@ -79,7 +79,7 @@ public enum EvalHostBootstrap {
 
     /// Installed spawn targets the production resolver would not offer, such
     /// as a worker pinned to a model this host has not installed. Chat
-    /// withholds `spawn_agent` from targets that are not runnable.
+    /// withholds targets that are not runnable from delegation.
     @MainActor
     public static func unrunnableSpawnTargets(_ ids: [UUID]) async -> [UUID] {
         let snapshot = await SpawnDescriptors.resolveForRequest(

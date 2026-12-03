@@ -41,8 +41,8 @@ public enum SessionSource: String, Codable, CaseIterable, Sendable {
     /// (ChatGPT, Claude, generic JSON). Continues as a normal chat;
     /// the source tag keeps provenance visible in the sidebar.
     case imported
-    /// True agent delegation: an orchestrating agent's `spawn_agent` /
-    /// `spawn_batch` call dispatched a real headless chat session that runs
+    /// True agent delegation: a workflow agent step (a custom agent's or the
+    /// Orchestrator's `run_workflow` hand-off included) dispatched a real headless chat session that runs
     /// under the TARGET agent's own settings and persists in its chat
     /// history. One fresh session per delegation call.
     case delegation

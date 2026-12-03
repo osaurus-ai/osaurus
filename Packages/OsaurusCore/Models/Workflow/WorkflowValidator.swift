@@ -82,6 +82,7 @@ public enum WorkflowValidator {
     static let removedTools: [String: String] = [
         "applescript": "AppleScript automation was replaced by Computer Use; use a `computer_use` step",
         "mac_query": "AppleScript automation was replaced by Computer Use; use a `computer_use` step",
+        "spawn_agent": "to hand work to another agent, use an `agent` step with its name",
     ]
 
     /// Apps that come with macOS, by the name a script uses; a step that
@@ -819,7 +820,7 @@ public enum WorkflowValidator {
     /// Tools that steer an agent loop rather than compute from their
     /// arguments: they need a running chat turn to mean anything.
     static let agentLoopControlToolNames: Set<String> = [
-        "todo", "complete", "clarify", "speak", "spawn_agent", PromptWorkingFolderTool.toolName,
+        "todo", "complete", "clarify", "speak", PromptWorkingFolderTool.toolName,
     ]
 
     /// Tools no tool or agentic node may call: workflow and Architect tools

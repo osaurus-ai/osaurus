@@ -37,13 +37,13 @@ struct RAMAdmissionEvalTests {
 
     private func transcript(_ calls: [AgentLoopTranscript.ToolInvocation]) -> AgentLoopTranscript {
         .init(toolCalls: calls, finalText: "RAM_FIRST_OK RAM_SECOND_OK", iterations: 3,
-            exit: "finalResponse", systemPrompt: "", toolSchemaNames: ["spawn_agent"], error: nil)
+            exit: "finalResponse", systemPrompt: "", toolSchemaNames: [AgentLoopTranscript.delegationToolName], error: nil)
     }
 
     @Test func parentEchoOrPreviewCannotPassMissingOrWrongChild() {
         let expected = ["RAM_FIRST_OK", "RAM_SECOND_OK"]
         let good = expected.map { summary in
-            AgentLoopTranscript.ToolInvocation(name: "spawn_agent", arguments: "{}",
+            AgentLoopTranscript.ToolInvocation(name: AgentLoopTranscript.delegationToolName, arguments: "{}",
                 resultPreview: "truncated", wasDeduped: false, spawnSummary: summary)
         }
         #expect(EvalRunner.scoreSpawnSummaries(expected, transcript: transcript(good)).passed)
@@ -55,7 +55,7 @@ struct RAMAdmissionEvalTests {
             (Optional("RAM_SECOND_OK"), false, true),
             (nil, false, false)
         ] {
-            let bad = AgentLoopTranscript.ToolInvocation(name: "spawn_agent", arguments: "{}",
+            let bad = AgentLoopTranscript.ToolInvocation(name: AgentLoopTranscript.delegationToolName, arguments: "{}",
                 resultPreview: "RAM_SECOND_OK", wasDeduped: deduped, wasError: error, spawnSummary: summary)
             #expect(!EvalRunner.scoreSpawnSummaries(expected, transcript: transcript([good[0], bad])).passed)
         }
@@ -67,12 +67,13 @@ struct RAMAdmissionEvalTests {
             .init(id: first, name: "Research"), .init(id: second, name: "Marketing")
         ]
         func call(_ name: String) throws -> AgentLoopTranscript.ToolInvocation {
-            let data = try JSONSerialization.data(withJSONObject: ["agent": name, "input": "return token"])
-            return .init(name: "spawn_agent", arguments: String(decoding: data, as: UTF8.self),
+            let data = try JSONSerialization.data(
+                withJSONObject: ["workflow": name, "input": ["task": "return token"]])
+            return .init(name: AgentLoopTranscript.delegationToolName, arguments: String(decoding: data, as: UTF8.self),
                 resultPreview: "", wasDeduped: false)
         }
         #expect(EvalRunner.scoreSpawnTargets([first, second],
-            transcript: transcript(try [call("Research"), call(second.uuidString)]), workers: workers).passed)
+            transcript: transcript(try [call("Research"), call("marketing")]), workers: workers).passed)
         #expect(!EvalRunner.scoreSpawnTargets([first, second],
             transcript: transcript(try [call("Research"), call("Research")]), workers: workers).passed)
         #expect(!EvalRunner.scoreSpawnTargets([first, second],
@@ -99,12 +100,14 @@ struct RAMAdmissionEvalTests {
     }
 
     @Test func completeDigestIsParsedBeforePreviewTruncation() {
+        let tool = AgentLoopTranscript.delegationToolName
         let digest = String(repeating: "x", count: 400) + "RAM_FIRST_OK"
-        let envelope = ToolEnvelope.success(tool: "spawn_agent", result: ["kind": "spawn_result", "summary": digest])
-        #expect(AgentLoopTranscript.spawnSummary(from: envelope, tool: "spawn_agent") == digest)
+        let envelope = ToolEnvelope.success(
+            tool: tool, result: ["status": "completed", "output": ["text": digest]])
+        #expect(AgentLoopTranscript.spawnSummary(from: envelope, tool: tool) == digest)
         #expect(AgentLoopTranscript.spawnSummary(from: envelope, tool: "file_read") == nil)
-        #expect(AgentLoopTranscript.spawnSummary(from: "RAM_FIRST_OK", tool: "spawn_agent") == nil)
+        #expect(AgentLoopTranscript.spawnSummary(from: "RAM_FIRST_OK", tool: tool) == nil)
         #expect(AgentLoopTranscript.spawnSummary(from:
-            ToolEnvelope.failure(kind: .rejected, message: digest, tool: "spawn_agent"), tool: "spawn_agent") == nil)
+            ToolEnvelope.failure(kind: .rejected, message: digest, tool: tool), tool: tool) == nil)
     }
 }

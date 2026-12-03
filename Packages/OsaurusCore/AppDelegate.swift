@@ -412,11 +412,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // NSWorkspace activation observer.
         FrontmostAppTracker.shared.start()
 
-        // Mirror spawned-helper runs into the sidebar Activity section so
-        // orchestrated dispatches are visible and stoppable outside the
-        // launching transcript.
-        SubagentBackgroundTaskBridge.shared.start()
-
         // Set up distributed control listeners (local-only management)
         setupControlNotifications()
 
@@ -444,6 +439,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // critical, so local models never push the system into swap while
         // sitting unused.
         MemoryPressureResponder.shared.start()
+        ModelResidencyWakeObserver.shared.start()
 
         // Initialize directory access early so security-scoped bookmark is active
         _ = DirectoryPickerService.shared
@@ -1956,6 +1952,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             { ConfigDiskWriter.flushPendingWrites(timeout: 2.5) },
             { WorkflowDraftStore.flushPendingWrites(timeout: 2.5) },
             { WorkflowRunStore.flushPendingWrites(timeout: 2.5) },
+            { HostContinuationInbox.Store.flushSync(timeout: 2.5) },
             { Keychain.flushPendingWrites(timeout: 2.5) },
             {
                 try? SyncConversationStore.shared.performWrite { SyncAgentDirectory.writePresence(.quitting, core: $0) }

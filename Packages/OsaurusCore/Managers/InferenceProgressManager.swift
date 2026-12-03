@@ -79,6 +79,10 @@ final class InferenceProgressManager: ObservableObject, @unchecked Sendable {
     /// own wait without borrowing another window's load.
     @MainActor @Published private(set) var loadingSessionIDs: [String: Int] = [:]
 
+    /// Why the model a session is waiting on left memory, while that load
+    /// runs. Absent for a first load or an unload the user caused.
+    @MainActor private(set) var reloadCauses: [String: ModelUnloadCause] = [:]
+
     /// Non-nil while a prefill is in progress.  Set to the prompt token count
     /// just before `prepareAndGenerate` is called; cleared as soon as the first
     /// generated token arrives (or on error / cancellation).
@@ -143,15 +147,20 @@ final class InferenceProgressManager: ObservableObject, @unchecked Sendable {
     }
 
     @MainActor
-    private func beginModelLoad(at: Date, sessionID: String? = nil) {
+    private func beginModelLoad(at: Date, sessionID: String? = nil, reloadCause: ModelUnloadCause? = nil) {
         if loadInFlightCount == 0 { openLoadStart = at }
         loadInFlightCount += 1
-        if let sessionID { loadingSessionIDs[sessionID, default: 0] += 1 }
+        if let sessionID {
+            // Set before publishing the count so observers read the cause with it.
+            if let reloadCause { reloadCauses[sessionID] = reloadCause }
+            loadingSessionIDs[sessionID, default: 0] += 1
+        }
     }
 
     @MainActor
     private func endModelLoad(at: Date, sessionID: String? = nil) {
         if let sessionID, let count = loadingSessionIDs[sessionID] {
+            if count <= 1 { reloadCauses.removeValue(forKey: sessionID) }
             loadingSessionIDs[sessionID] = count > 1 ? count - 1 : nil
         }
         loadInFlightCount = max(0, loadInFlightCount - 1)
@@ -171,8 +180,10 @@ final class InferenceProgressManager: ObservableObject, @unchecked Sendable {
     #if DEBUG
         /// Test seam: drive the accounting with explicit timestamps so the
         /// overlap arithmetic can be verified without real loads.
-        @MainActor func _testBeginModelLoad(at: Date, sessionID: String? = nil) {
-            beginModelLoad(at: at, sessionID: sessionID)
+        @MainActor func _testBeginModelLoad(
+            at: Date, sessionID: String? = nil, reloadCause: ModelUnloadCause? = nil
+        ) {
+            beginModelLoad(at: at, sessionID: sessionID, reloadCause: reloadCause)
         }
         @MainActor func _testEndModelLoad(at: Date, sessionID: String? = nil) {
             endModelLoad(at: at, sessionID: sessionID)
@@ -238,9 +249,9 @@ final class InferenceProgressManager: ObservableObject, @unchecked Sendable {
     /// to matter, that hop can itself be delayed, and stamping after it would
     /// shorten the measured load by exactly the amount the machine was
     /// struggling — biasing the number in the reassuring direction.
-    func modelLoadWillStartAsync(sessionID: String? = nil) {
+    func modelLoadWillStartAsync(sessionID: String? = nil, reloadCause: ModelUnloadCause? = nil) {
         let at = Date()
-        Task { @MainActor in self.beginModelLoad(at: at, sessionID: sessionID) }
+        Task { @MainActor in self.beginModelLoad(at: at, sessionID: sessionID, reloadCause: reloadCause) }
     }
 
     /// Signal that model container loading has finished. Decrements the

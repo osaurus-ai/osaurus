@@ -31,7 +31,7 @@ An agent runs on Osaurus's own loop by default. To run it on an external harness
 - **Test** starts the runtime once (Pi answers `get_state`; Claude Code reports its sign-in). **Sign In** on a Claude Code runtime opens Claude Code's own browser sign-in, with a Terminal fallback.
 - For Claude Code agents, **Claude Code Options** (Claude model, Claude effort, Execution mode, Allow file changes, Allow shell commands, Use Osaurus Tools, Allow Osaurus configuration changes) appear on a custom agent's General tab; for the Default agent they're on Settings → Orchestrator, below Model & Generation, while it runs on Claude Code. Claude effort is passed to Claude Code as `--effort`; Default leaves Claude Code on its own per-model default. The same setting appears as Reasoning Effort in the chat model picker when a Claude Code row is selected, and a change applies from the next message. Claude Code's thinking summaries are turned on, so its reasoning shows in the reasoning panel. File changes are limited to the chat folder; shell commands and Pi tools can't be confined. Use Osaurus Tools (on by default) gives Claude the tools the agent already has in Osaurus — which ones is decided by the agent's own tool settings, not by this switch — and, on the Default agent, `run_workflow` for handing requests to your other agents. Allow Osaurus configuration changes is available on the Default agent only.
 - The Architect can also run on a harness: pick the runtime's column in the Architect chat's model picker. There it keeps its own instructions and reaches only its workflow tools through the Osaurus server; Claude Code Options and Pi's built-in tools don't apply to it. A proposed save shows the Save card when the reply ends.
-- Agents on a harness can't be the target of `spawn_agent`, `/agents/{id}/run`, or Computer Use; those return an error naming the harness instead of running with different settings.
+- Agents on a harness can't be the target of a `run_workflow` hand-off, `/agents/{id}/run`, or Computer Use; those return an error naming the harness instead of running with different settings.
 - Harness authors: see `docs/HARNESS_RUNTIMES.md` for the environment variables (`OSAURUS_CHAT_ID`, `OSAURUS_AGENT_ID`, `OSAURUS_AGENT_TOKEN`, …) and what the agent token may call.
 
 ## What the assistant can change in chat
@@ -50,7 +50,7 @@ An agent runs on Osaurus's own loop by default. To run it on an external harness
 
 ## What lives only in the Settings UI
 
-- Server: port, expose to network, generation defaults, batching/concurrency, prefix/paged-KV/disk cache, **Context Window Cap**, KV retention, memory safety (**Mode**, **Safety Level**, **Keep Model in Memory**, and Advanced Overrides: **Fail Closed When Estimate Is Unknown**, **Custom Physical Memory Fraction**, **Allocator Cache Cap (MB)**, **Max Concurrent Sequences**), model exposure. (Port and exposure changes restart the server; cache topology changes unload loaded models; disk-size changes update resident quotas.)
+- Server: port, expose to network, generation defaults, batching/concurrency, prefix/paged-KV/disk cache, **Context Window Cap**, KV retention, memory safety (**Mode**, **Safety Level**, **Lock Model Memory**, and Advanced Overrides: **Fail Closed When Estimate Is Unknown**, **Custom Physical Memory Fraction**, **Allocator Cache Cap (MB)**, **Max Concurrent Sequences**), model exposure. (Port and exposure changes restart the server; cache topology changes unload loaded models; disk-size changes update resident quotas.)
 - Server → Server Settings → Authentication → **Require Access Key for Local Admin Routes** (off by default): callers on this Mac must send an access key to `/sessions`, `/agents`, `/attention`, `/conversations/*`, `/devices/*`, `/mcp/*`, `/admin/config/*` and `/admin/import/*`, and browser pages are refused on those routes unless their origin is listed by name in **Allowed Origins (CORS)** under Server → Server Settings → Connection (`*` does not count). Siri and Shortcuts keep working. Takes effect on the next request; no restart. Access keys themselves are created in Server → Overview. The `osaurus` command needs no key here: the first time it is refused, Osaurus shows an **Allow** / **Don't Allow** prompt on this Mac (see **Command-Line Tool Access** below). An Osaurus bundle can set this, and add to Allowed Origins, during `osaurus import`.
 - Server → Overview → **Command-Line Tool Access**: whether the `osaurus` command was allowed to call this server without an access key (from its Allow prompt), with **Revoke**. Needed only while **Expose to Network** or **Require Access Key for Local Admin Routes** is on; with both off, commands on this Mac need nothing. Revoke makes the next command ask again. Not the Command Line Tool installer and not the access key list.
 - Orchestrator: Settings → Orchestrator (under Agents) holds **Identity** (**Name** and **Avatar**: upload your own image or pick a dino), **Instructions** (**System Prompt**), Model & Generation (with the **Model Readiness** row, which on Claude Code names the Claude model and says whether Use Osaurus Tools and Allow Osaurus configuration changes are on), **Claude Code Options** (only while the Default agent runs on Claude Code: **Claude model**, **Claude effort**, Execution mode, **Allow file changes**, **Allow shell commands**, **Use Osaurus Tools**, **Allow Osaurus configuration changes**), **Working Folder**, **Built-in Helpers** (one switch each for **Research**, **Files**, **Browser**, **Code**, and **Computer**, which is off by default, with a status chip: **On**, **Off**, **Covered by** an agent that does the same job, **Hidden by agent** for an agent with the helper's name, or **Needs setup**), **Review** (**Confirm Before Delegating**; while it is on, **Save My Decisions** and **Saved Decisions** with **Show in Finder** and **Delete All**), Subagents (one row, **Allowed Subagents and Limits**, which opens Agents → Delegation), and the **Delegations** list (Sent / Received), then **Danger Zone** → **Restore Defaults** for the identity settings. The working folder, Saved Decisions, and the Delegations list are UI-only; Built-in Helpers and Review are declarative under `delegation`; the rest is declarative (`default_agent`).
@@ -128,6 +128,7 @@ separate from updating the Osaurus application.
 | Apple apps from Telegram / Slack / Discord / iMessage / WhatsApp, "not available to external callers" | Trust Allowlisted Senders (off by default; the agent's Apple app groups must also be on, and tools set to Ask stay refused until set to Auto) | Settings… (⌘,) → Channels → *the account* → Receiving. Not offered for Email, n8n or custom HTTP; Settings only, not `osaurus_config` |
 | Which skills an agent can use / skill allow-list | Limit to selected skills (switch plus **Choose Skills…** checklist) | Settings… (⌘,) → Agents → *custom agent* → Abilities → Tools → **Tool Settings** (declarative: `agents[].skills`; installing skill content is **Skills** in the sidebar) |
 | Calculator / math tool / PII redaction tools / todo checklist / clarifying questions / artifact cards for an agent | Calculator, Redaction Tools (off by default); Task Checklist, Clarifying Questions, Share Artifacts (on by default) | Settings… (⌘,) → Agents → *custom agent* → Abilities → Overview (declarative: `agents[].capabilities.calculator_enabled`, `redaction_tools_enabled`, `task_checklist_enabled`, `clarify_enabled`, `artifacts_enabled`) |
+| Let an agent call my iPhone / stop an agent calling / limit calls | Phone Calls (on by default); Call You (off by default) and Calls a Day, shown while Phone Calls is on | Settings… (⌘,) → Agents → *custom agent* → Abilities → Overview. Needs an iPhone set to ring in Sharing → Devices; arranged calls are in the Inbox under **Arranged Calls**. Settings only, not `osaurus_config` |
 | Coding mode / lean coding setup for an agent | Code Mode (on by default for Builder, off for other agents; not shown for harness agents) | Settings… (⌘,) → Agents → *custom agent* → Abilities → Overview (declarative: `agents[].capabilities.code_mode_enabled`) |
 | Turn a built-in helper on or off / Computer helper | Built-in Helpers → Research, Files, Browser, Code, Computer (Computer off by default) | Settings… (⌘,) → Orchestrator → Built-in Helpers (declarative: `delegation.helpers`) |
 | Confirm each hand-off / review delegations / save decisions for training | Confirm Before Delegating (off by default), Save My Decisions (on by default), Saved Decisions | Settings… (⌘,) → Orchestrator → Review (declarative: `delegation.confirm_before_delegating`, `delegation.save_decisions`) |
@@ -140,7 +141,7 @@ separate from updating the Osaurus application.
 
 Osaurus ships native tools for Calendar, Reminders, Contacts, Notes, Mail, Messages, Maps & Location, Music, and Shortcuts. They are **off by default** for every agent and are turned on per custom agent under **Agents → Abilities → Tools**, where each app is a group in the tool picker (Calendar, Reminders, …) listed above the plugin and MCP groups. The group's master checkbox — or any row switch, marked **Per app** — turns all of that app's tools on or off together; individual tools are not toggled separately. Turning an app on (in an existing agent or the New Agent card's Tools → **Customize**) asks macOS for that app's permission right away (Calendar, Reminders, Contacts, Location, or Automation for Notes/Mail/Messages/Music; Messages reading needs Full Disk Access via System Settings). A denied grant does not flip the switch back — the group header shows a **Permission needed** badge; clicking it re-asks for any grant macOS can still prompt for and then opens the System Settings pane for whatever is still missing (Full Disk Access, or an Automation grant that was denied). Sending mail or messages and running deletes always show an approval card; **Allow for This Conversation** never covers them. The Default agent (Orchestrator) has no Apple app groups in its picker and never calls these tools; it manages them on custom agents through `osaurus_config` (`capabilities.apple_apps`, the full list replaces the set, `[]` turns all off) and can provision a new agent with apps in the same call. The former `osaurus.calendar` / `.reminders` / `.contacts` / `.notes` / `.mail` / `.messages` / `.maps` / `.music` plugins are superseded by these built-ins.
 
-Apple app tools run only from the Osaurus app by default. Runs started by an external HTTP or MCP caller, or by an incoming channel message, are refused with a message that says so ("… is not available to external callers"). This also applies to subagents those runs start with `spawn_agent`. To let a Telegram, Slack, Discord, iMessage or WhatsApp account use them, turn on Settings → Channels → *the account* → **Receiving** → **Trust Allowlisted Senders**. With it on, runs started by that account's allowlisted senders, and their subagents, can use the Apple app tools of agents whose Apple Apps switch is on. Each tool still follows its policy under Tools: tools set to Ask (writes, by default) are refused because nobody is there to approve them, unless you set that tool to Auto. Sending mail or messages and deleting always ask, so they never run from a channel. Other personal tools (files, shell, channel tools) stay blocked. Email, n8n and custom HTTP channels don't offer the switch because their sender can't be verified.
+Apple app tools run only from the Osaurus app by default. Runs started by an external HTTP or MCP caller, or by an incoming channel message, are refused with a message that says so ("… is not available to external callers"). This also applies to agents those runs hand work to. To let a Telegram, Slack, Discord, iMessage or WhatsApp account use them, turn on Settings → Channels → *the account* → **Receiving** → **Trust Allowlisted Senders**. With it on, runs started by that account's allowlisted senders, and their subagents, can use the Apple app tools of agents whose Apple Apps switch is on. Each tool still follows its policy under Tools: tools set to Ask (writes, by default) are refused because nobody is there to approve them, unless you set that tool to Auto. Sending mail or messages and deleting always ask, so they never run from a channel. Other personal tools (files, shell, channel tools) stay blocked. Email, n8n and custom HTTP channels don't offer the switch because their sender can't be verified.
 
 Unknown-Model Metadata Fallback on the same Cache panel does **not** constrain local models. Use Context Window Cap to lower the window.
 
@@ -214,21 +215,47 @@ local control.
 
 ## Local model memory
 
-Server → Server Settings → Model Memory contains **Keep Model Loaded** (off by
-default) and **Unload After** (30 seconds by default). Models load when you
-send a request. With Keep Model Loaded off, idle weights unload after the
-timeout, or immediately when their last chat window closes. Active requests
-finish first; another open window or active background/API request is protected.
-Closing a chat does not shorten an unrelated API client's timeout. After an
-unload, the next message reloads the model before it answers; the reply row
-reads **Loading model…** while that chat's load runs.
+Server → Server Settings → Model Memory contains **Unload Model**, **Idle
+Limit** and **Load Model While Typing**.
 
-Enable Keep Model Loaded to retain weights across idle time and window close.
-Manual unload, model switching, changing settings that require a reload, and
-quitting can still unload them. Saving a residency change also updates models
-already idle in memory. This setting is UI-only, not declarative chat config.
-An older 15-minute default migrates once to 30 seconds; other saved durations
-and explicit Keep Model Loaded choices remain unchanged.
+**Unload Model** is **Automatic** by default: a model stays loaded while you
+use it and unloads for a reason. Those reasons are its last chat window
+closing, the Idle Limit passing, a scheduled or dispatched run finishing,
+another model needing the room, or macOS reporting critical memory pressure.
+Active requests finish first; another open window or active background/API
+request is protected. Closing a chat does not shorten an unrelated API
+client's residency.
+
+**Idle Limit** (shown under Automatic; 1 hour by default, or 30 minutes,
+4 hours, Off) unloads a chat model that has had no request for that long,
+including time the Mac was asleep. It is checked when the Mac wakes. Models
+used by the API, plugins, agents or other devices are not subject to it: under
+Automatic they stay loaded until another model needs the room or memory
+pressure turns critical. To release one sooner, click **Unload** next to it in
+the menu bar panel, or pick a fixed Unload Model wait, which applies to every
+model.
+
+The other Unload Model choices are fixed timers (30 seconds to 1 hour),
+**Immediately**, and **Never**. Never keeps a model loaded even under memory
+pressure; manual unload, model switching, settings that require a reload,
+and quitting still unload it.
+
+**Load Model While Typing** (on by default) starts loading the selected local
+model when you start typing in a chat, so the reply doesn't wait for the
+load. It only loads weights, with no hidden request, and only when no other
+local model is loaded or loading and memory pressure is normal; it never
+interrupts another chat's or an API client's load. Otherwise the model loads
+when you send. During a load the reply row reads **Loading model…**, or says
+why the model was unloaded (idle, low memory, or another model needed the
+room).
+
+Saving a residency change also updates models already idle in memory. These
+settings are UI-only, not declarative chat config. On upgrade, the former
+30-second and 15-minute defaults (and the oldest Immediately default) move
+once to Automatic, and Model Memory shows a one-time notice with
+**Restore Previous Setting**. Other saved durations, Immediately and Never
+remain unchanged. The menu bar panel lists loaded models with their size and
+an **Unload** button.
 
 macOS manages swap. Osaurus no longer shows swap warnings or requires a
 “Use Anyway” confirmation. Actual model-load failures still appear normally.
@@ -302,7 +329,7 @@ In **Local Models → Image**, open **Generate** or **Edit** for an installed mo
 
 ### Keeping model weights resident
 
-Server → Memory Safety → **Keep Model in Memory** requests GPU residency while a local model is loaded. It is on by default when the model fits the GPU working-set ceiling and the OS reserve. Other apps may slow down because wired pages cannot be reclaimed. Turning it off permits the OS to evict model pages, which can slow replies under memory pressure. Saving changes reloads the model before its next request. This setting does not change **Keep Model Loaded** or the idle unload timer. A model that does not fit still loads in Safe Auto with an advisory; Strict retains its admission checks.
+Server → Server Settings → Memory Safety → **Lock Model Memory** (formerly Keep Model in Memory) stops macOS compressing or swapping a local model while it is loaded. It is on by default on every Mac, and applies only when the whole model fits the GPU working-set ceiling while leaving about a third of RAM (at least 8 GB) for other apps. The lock is released when the model unloads. Turning it off lets macOS reclaim model pages, which can make replies much slower. Saving changes reloads the model before its next request. This setting does not change when a model unloads; that is Model Memory → **Unload Model**. A model that does not fit still loads in Safe Auto with an advisory; Strict retains its admission checks.
 
 In **Resolved Plan**, **Load Allocator Cap** is a freed-buffer reuse target during loading. Inference uses a separate process-wide target based on loaded models, the active execution path, and admitted headroom. **Allocator Cache Cap (MB)** bounds those selected targets after reload; leaving it blank preserves the profile's load target and runtime-managed inference reuse. This is MLX's soft reuse policy: a whole released buffer can cross the target, and lowering the target does not immediately purge the existing pool. The next allocation trims excess cached buffers. It does not limit live model weights, KV state, or physical RAM. `/admin/cache-stats` reports the selected process-wide target at `memory_safety.memory_status.cache_limit` and actual occupancy at `mlx_cached_bytes`; neither belongs to one model or session, and the two values can differ. The existing `load_allocator_cap` and `inference_allocator` labels remain unchanged.
 

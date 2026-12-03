@@ -74,6 +74,40 @@
     "%@. You can change it or turn it off anytime." : {
 
     },
+    "%d hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d Stunden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d시간"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d ч"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 小时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 小時"
+          }
+        }
+      }
+    },
     "%d stayed on this Mac, %d left this Mac" : {
       "localizations" : {
         "de" : {
@@ -368,6 +402,210 @@
     },
     "A workflow" : {
 
+    },
+    "After %d minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach %d Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через %d мин"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 分鐘後"
+          }
+        }
+      }
+    },
+    "After 1 hour" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 1 Stunde"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1시간 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 1 час"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 小时后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 小時後"
+          }
+        }
+      }
+    },
+    "After 15 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 15 Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 15 минут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15 分鐘後"
+          }
+        }
+      }
+    },
+    "After 30 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 30 Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 30 минут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 分鐘後"
+          }
+        }
+      }
+    },
+    "After 30 seconds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 30 Sekunden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30초 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 30 секунд"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 秒后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 秒後"
+          }
+        }
+      }
+    },
+    "After 5 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 5 Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 5 минут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5 分鐘後"
+          }
+        }
+      }
     },
     "Agent context limit" : {
 
@@ -1204,6 +1442,40 @@
     "Hidden by agent %@" : {
 
     },
+    "Idle Limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leerlauflimit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "유휴 제한"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Лимит простоя"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "闲置时限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "閒置時限"
+          }
+        }
+      }
+    },
     "Inherited from %@: %@" : {
       "localizations" : {
         "de" : {
@@ -1380,12 +1652,86 @@
     "Let %@ run on its own" : {
 
     },
+    "Load Model While Typing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell beim Tippen laden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "입력하는 동안 모델 로드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Загружать модель во время ввода"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "输入时加载模型"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "輸入時載入模型"
+          }
+        }
+      }
+    },
+    "Lock Model Memory" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modellspeicher sperren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델 메모리 잠금"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Закрепить память модели"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "锁定模型内存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "鎖定模型記憶體"
+          }
+        }
+      }
+    },
     "Longest read at once" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Longest read at once"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一度に読み取る最大長"
           }
         },
         "ko" : {
@@ -1442,6 +1788,40 @@
         }
       }
     },
+    "Models Now Stay Loaded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modelle bleiben jetzt geladen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이제 모델이 로드된 상태로 유지됩니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Теперь модели остаются загруженными"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型现在会保持加载"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型現在會保持載入"
+          }
+        }
+      }
+    },
     "Models shared from another Mac running Osaurus" : {
       "localizations" : {
         "de" : {
@@ -1481,6 +1861,74 @@
     },
     "New workflow" : {
 
+    },
+    "Models stay loaded while you use them and unload for a reason, such as closing the chat or low memory. Your previous setting is shown below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modelle bleiben geladen, während du sie verwendest, und werden aus einem bestimmten Grund entladen, etwa beim Schließen des Chats oder bei knappem Speicher. Deine vorherige Einstellung wird unten angezeigt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델은 사용하는 동안 로드된 상태로 유지되며, 채팅을 닫거나 메모리가 부족할 때처럼 이유가 있을 때 언로드됩니다. 이전 설정은 아래에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модели остаются загруженными, пока вы ими пользуетесь, и выгружаются по причине, например при закрытии чата или нехватке памяти. Ваша прежняя настройка показана ниже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型在你使用时保持加载，并在有原因时卸载，例如关闭聊天或内存不足。你之前的设置显示在下方。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型在你使用時保持載入，並在有原因時卸載，例如關閉聊天或記憶體不足。你之前的設定顯示在下方。"
+          }
+        }
+      }
+    },
+    "Never unloads automatically, even when memory is low. Manual unload, switching models, settings that need a reload, and quitting still unload it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wird nie automatisch entladen, auch nicht bei knappem Speicher. Manuelles Entladen, ein Modellwechsel, Einstellungen, die ein Neuladen erfordern, und das Beenden entladen es weiterhin."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모리가 부족해도 자동으로 언로드하지 않습니다. 수동 언로드, 모델 전환, 다시 로드가 필요한 설정 변경, 앱 종료 시에는 언로드됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Никогда не выгружается автоматически, даже при нехватке памяти. Ручная выгрузка, смена модели, настройки, требующие перезагрузки, и выход из приложения по-прежнему выгружают её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "从不自动卸载，即使内存不足也不会。手动卸载、切换模型、需要重新加载的设置以及退出仍会将其卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "從不自動卸載，即使記憶體不足也不會。手動卸載、切換模型、需要重新載入的設定以及結束 App 仍會將其卸載。"
+          }
+        }
+      }
     },
     "No page open yet" : {
       "localizations" : {
@@ -1792,6 +2240,9 @@
         }
       }
     },
+    "phone calls are off for this agent, or no iPhone is set to ring" : {
+
+    },
     "Quit Osaurus" : {
       "localizations" : {
         "de" : {
@@ -2041,6 +2492,108 @@
     "Release notes and announcements." : {
 
     },
+    "Reloading model. Another model needed the room." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell wird neu geladen. Ein anderes Modell brauchte den Platz."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델을 다시 불러오는 중입니다. 다른 모델에 공간이 필요했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель перезагружается. Место понадобилось другой модели."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新加载模型。另一个模型需要占用内存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新載入模型。另一個模型需要佔用記憶體。"
+          }
+        }
+      }
+    },
+    "Reloading model. It was unloaded after being idle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell wird neu geladen. Es wurde nach Inaktivität entladen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델을 다시 불러오는 중입니다. 유휴 상태로 인해 언로드되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель перезагружается. Она была выгружена после простоя."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新加载模型。它因闲置而被卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新載入模型。它因閒置而被卸載。"
+          }
+        }
+      }
+    },
+    "Reloading model. It was unloaded because your Mac was low on memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell wird neu geladen. Es wurde entladen, weil der Arbeitsspeicher deines Mac knapp war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델을 다시 불러오는 중입니다. Mac의 메모리가 부족하여 언로드되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель перезагружается. Она была выгружена из-за нехватки памяти на Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新加载模型。由于 Mac 内存不足，它已被卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新載入模型。由於 Mac 記憶體不足，它已被卸載。"
+          }
+        }
+      }
+    },
     "Resize model details" : {
       "localizations" : {
         "de" : {
@@ -2077,6 +2630,40 @@
     },
     "Run it" : {
 
+    },
+    "Restore Previous Setting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorherige Einstellung wiederherstellen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 설정 복원"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вернуть прежнюю настройку"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "恢复之前的设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "恢復之前的設定"
+          }
+        }
+      }
     },
     "Running on this Mac" : {
       "localizations" : {
@@ -2612,6 +3199,108 @@
     "Step %lld" : {
 
     },
+    "Starts loading the selected local model when you start typing, so the reply doesn't wait for it. Only when no other model is loaded and memory isn't low." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beginnt mit dem Laden des ausgewählten lokalen Modells, sobald du zu tippen beginnst, damit die Antwort nicht darauf warten muss. Nur wenn kein anderes Modell geladen ist und der Speicher nicht knapp ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "입력을 시작하면 선택한 로컬 모델을 불러오기 시작하여 응답이 로딩을 기다리지 않게 합니다. 다른 모델이 로드되어 있지 않고 메모리가 부족하지 않을 때만 작동합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Начинает загружать выбранную локальную модель, как только вы начинаете печатать, чтобы ответу не пришлось её ждать. Только если другая модель не загружена и памяти достаточно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "开始输入时即加载所选的本地模型，让回复无需等待加载。仅在没有加载其他模型且内存充足时进行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開始輸入時即載入所選的本機模型，讓回覆不必等待載入。僅在沒有載入其他模型且記憶體充足時進行。"
+          }
+        }
+      }
+    },
+    "Stays loaded while you use it. Unloads when its last chat window closes, after the idle limit, when another model needs the room, or when macOS reports critical memory pressure." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bleibt geladen, solange du es verwendest. Wird entladen, wenn sein letztes Chatfenster geschlossen wird, nach dem Leerlauflimit, wenn ein anderes Modell den Platz braucht oder wenn macOS kritischen Speicherdruck meldet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용하는 동안 로드된 상태로 유지됩니다. 마지막 채팅 창을 닫을 때, 유휴 제한에 도달했을 때, 다른 모델에 공간이 필요할 때, 또는 macOS가 심각한 메모리 압박을 보고할 때 언로드됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Остаётся загруженной, пока вы ей пользуетесь. Выгружается, когда закрывается её последнее окно чата, по истечении лимита простоя, когда место нужно другой модели или когда macOS сообщает о критической нехватке памяти."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用期间保持加载。在其最后一个聊天窗口关闭、达到闲置时限、其他模型需要空间，或 macOS 报告严重内存压力时卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用期間保持載入。在其最後一個聊天視窗關閉、達到閒置時限、其他模型需要空間，或 macOS 回報嚴重記憶體壓力時卸載。"
+          }
+        }
+      }
+    },
+    "Models loaded by the API, a plugin or an agent have no idle limit. Unload in the menu bar releases them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modelle, die über die API, ein Plugin oder einen Agenten geladen wurden, haben kein Leerlauflimit. „Entladen“ in der Menüleiste gibt sie frei."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API, 플러그인 또는 에이전트가 로드한 모델에는 유휴 제한이 없습니다. 메뉴 막대의 언로드로 해제할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Для моделей, загруженных через API, плагин или агента, лимита простоя нет. Их выгружает кнопка «Выгрузить» в строке меню."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通过 API、插件或智能体加载的模型没有闲置时限。可在菜单栏中点击“卸载”释放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "透過 API、外掛或代理程式載入的模型沒有閒置時限。可在選單列中點按「卸載」釋放。"
+          }
+        }
+      }
+    },
     "Stop a run at any time from its card in chat or from the browser window." : {
       "localizations" : {
         "de" : {
@@ -2636,6 +3325,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你可以随时通过聊天中的卡片或浏览器窗口停止运行。"
+          }
+        }
+      }
+    },
+    "Stops macOS compressing or swapping the loaded model, which keeps replies fast. Up to about a third of your Mac's memory stays reserved for other apps (at least 8 GB). Released when the model unloads. Takes effect after reload." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verhindert, dass macOS das geladene Modell komprimiert oder auslagert, damit Antworten schnell bleiben. Bis zu etwa ein Drittel des Arbeitsspeichers deines Mac bleibt für andere Apps reserviert (mindestens 8 GB). Wird freigegeben, wenn das Modell entladen wird. Wirksam nach dem Neuladen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "macOS가 로드된 모델을 압축하거나 스왑하지 않도록 하여 응답 속도를 유지합니다. Mac 메모리의 약 3분의 1(최소 8GB)까지는 다른 앱을 위해 남겨 둡니다. 모델을 언로드하면 해제됩니다. 다시 로드한 후 적용됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не даёт macOS сжимать или выгружать в своп загруженную модель, чтобы ответы оставались быстрыми. До трети памяти Mac (не менее 8 ГБ) остаётся для других приложений. Освобождается при выгрузке модели. Вступает в силу после перезагрузки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "阻止 macOS 压缩或交换已加载的模型，使回复保持快速。最多约三分之一的 Mac 内存会保留给其他应用（至少 8 GB）。模型卸载时释放。重新加载后生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "阻止 macOS 壓縮或置換已載入的模型，讓回覆保持快速。最多約三分之一的 Mac 記憶體會保留給其他 App（至少 8 GB）。模型卸載時釋放。重新載入後生效。"
           }
         }
       }
@@ -3239,6 +3962,40 @@
     "Up next" : {
 
     },
+    "Unloads a chat model that has had no request for this long, including time your Mac was asleep." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entlädt ein Chatmodell, das so lange keine Anfrage hatte, einschließlich der Zeit, in der dein Mac im Ruhezustand war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 시간 동안 요청이 없었던 채팅 모델을 언로드합니다. Mac이 잠자기 상태였던 시간도 포함됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выгружает модель чата, к которой не было запросов в течение этого времени, включая время сна Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天模型在这段时间内没有请求时将其卸载，包括 Mac 睡眠的时间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天模型在這段時間內沒有請求時將其卸載，包括 Mac 睡眠的時間。"
+          }
+        }
+      }
+    },
     "Use cloud models from OpenAI, Anthropic, Google and more alongside your local ones." : {
       "localizations" : {
         "de" : {
@@ -3285,6 +4042,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Waiting for Browser…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブラウザを待機中…"
           }
         },
         "ko" : {
@@ -3464,6 +4227,40 @@
     },
     "When an agent or workflow needs a decision from you, it shows up here first." : {
 
+    },
+    "When to unload a loaded model from RAM, and whether to load it while you type." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wann ein geladenes Modell aus dem RAM entladen wird und ob es beim Tippen geladen wird."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "로드된 모델을 RAM에서 언로드할 시점과 입력하는 동안 모델을 로드할지 여부입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Когда выгружать загруженную модель из ОЗУ и загружать ли её во время ввода."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何时从内存中卸载已加载的模型，以及是否在输入时加载模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何時從記憶體中卸載已載入的模型，以及是否在輸入時載入模型。"
+          }
+        }
+      }
     },
     "You have the browser" : {
       "localizations" : {
@@ -4172,7 +4969,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 Mac 上的一個終端命令（%@）請求使用 Osaurus。如果允許，在開啓 Expose to Network 或 Require Access Key for Local Admin Routes 時，osaurus 命令也能訪問此服務器、啓動你的工作流，並回應它們啓動的代理運行中的工具審批。你可以在設定 → Server → 概覽 → Command-Line Tool Access 中撤銷。"
+            "value" : "此 Mac 上的一個終端命令（%@）請求使用 Osaurus。如果允許，在開啓 Expose to Network 或 Require Access Key for Local Admin Routes 時，osaurus 命令也能訪問此伺服器、啓動你的工作流，並回應它們啓動的代理運行中的工具審批。你可以在設定 → Server → 概覽 → Command-Line Tool Access 中撤銷。"
           }
         }
       }
@@ -4382,7 +5179,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "透過電腦操作在螢幕上控制 Mac 應用"
+            "value" : "透過電腦操作在螢幕上控制 Mac 應用程式"
           }
         }
       }
@@ -4664,6 +5461,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "List installed workflows and their inputs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インストール済みワークフローとその入力を一覧表示"
           }
         },
         "ko" : {
@@ -5254,7 +6057,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "關閉則僅綁定到 127.0.0.1（僅此 Mac）。開啓則綁定到 0.0.0.0，這樣手機、iPad 和其他網絡設備就可以連接。開啓期間，此 Mac 上的應用也需要訪問密鑰；osaurus 命令會改為請求你允許。"
+            "value" : "關閉則僅綁定到 127.0.0.1（僅此 Mac）。開啓則綁定到 0.0.0.0，這樣手機、iPad 和其他網絡設備就可以連接。開啓期間，此 Mac 上的應用程式也需要訪問密鑰；osaurus 命令會改為請求你允許。"
           }
         }
       }
@@ -5602,7 +6405,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當 Osaurus 要求訪問密鑰時，osaurus 命令會先在這裡請求你允許。批准後，它無需密鑰即可呼叫此服務器。"
+            "value" : "當 Osaurus 要求訪問密鑰時，osaurus 命令會先在這裡請求你允許。批准後，它無需密鑰即可呼叫此伺服器。"
           }
         }
       }
@@ -5876,7 +6679,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設置將重新開始。你 iCloud 鑰匙串中的備份也將被移除。"
+            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設定將重新開始。你 iCloud 鑰匙串中的備份也將被移除。"
           }
         }
       }
@@ -7548,7 +8351,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設置將重新開始。你 iCloud 鑰匙串中的備份也將被移除。副本會保留在這台 Mac 的「以前的身份」中。"
+            "value" : "這將刪除你的籤名、每個代理派生的地址以及每個訪問密鑰。初始設定將重新開始。你 iCloud 鑰匙串中的備份也將被移除。副本會保留在這台 Mac 的「以前的身份」中。"
           }
         }
       }
@@ -7901,7 +8704,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在 Osaurus 積分設置中允許此調用方使用 Osaurus 積分，或選擇不經過路由器的模型。"
+            "value" : "請在 Osaurus 積分設定中允許此調用方使用 Osaurus 積分，或選擇不經過路由器的模型。"
           }
         }
       }
@@ -7944,7 +8747,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請更改該步驟的輸入或設置；提供商會說明它無法接受的內容。"
+            "value" : "請更改該步驟的輸入或設定；提供商會說明它無法接受的內容。"
           }
         }
       }
@@ -7999,7 +8802,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「設置 → 提供商」中連接 %@，或選擇此處可用的模型。"
+            "value" : "請在「設定 → 提供商」中連接 %@，或選擇此處可用的模型。"
           }
         }
       }
@@ -8152,7 +8955,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「設置 → 提供商」中修正該提供商的地址。"
+            "value" : "請在「設定 → 提供商」中修正該提供商的地址。"
           }
         }
       }
@@ -8268,7 +9071,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請打開「設置 → 提供商」查看 %@ 未能連接的原因，然後重試。"
+            "value" : "請打開「設定 → 提供商」查看 %@ 未能連接的原因，然後重試。"
           }
         }
       }
@@ -8418,7 +9221,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待 %@ 在「設置 → 提供商」中顯示為已連接後重試。"
+            "value" : "待 %@ 在「設定 → 提供商」中顯示為已連接後重試。"
           }
         }
       }
@@ -8467,7 +9270,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請設置你的 Osaurus 身份，然後重試。"
+            "value" : "請設定你的 Osaurus 身份，然後重試。"
           }
         }
       }
@@ -8501,7 +9304,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「設置 → 提供商」中重新登入 %@。"
+            "value" : "請在「設定 → 提供商」中重新登入 %@。"
           }
         }
       }
@@ -8606,7 +9409,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提供商斷開了連接。待其在「設置 → 提供商」中顯示為已連接後重試。"
+            "value" : "提供商斷開了連接。待其在「設定 → 提供商」中顯示為已連接後重試。"
           }
         }
       }
@@ -8708,7 +9511,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "該提供商沒有列出任何模型。請在「設置 → 提供商」中檢查，或選擇其他模型。"
+            "value" : "該提供商沒有列出任何模型。請在「設定 → 提供商」中檢查，或選擇其他模型。"
           }
         }
       }
@@ -8742,7 +9545,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提供商拒絕了憑據。請在「設置 → 提供商」中檢查其密鑰或登入狀態。"
+            "value" : "提供商拒絕了憑據。請在「設定 → 提供商」中檢查其密鑰或登入狀態。"
           }
         }
       }
@@ -8871,7 +9674,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除你的籤名、每個代理地址和每個訪問密鑰，包括你 iCloud 鑰匙串中的備份。副本會保留在這台 Mac 的「以前的身份」中。初始設置將重新開始。"
+            "value" : "清除你的籤名、每個代理地址和每個訪問密鑰，包括你 iCloud 鑰匙串中的備份。副本會保留在這台 Mac 的「以前的身份」中。初始設定將重新開始。"
           }
         }
       }
@@ -9010,7 +9813,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已在「設置 → 提供商」中關閉。"
+            "value" : "%@ 已在「設定 → 提供商」中關閉。"
           }
         }
       }
@@ -9193,6 +9996,12 @@
             "value" : "Modell und Kontext werden von Claude Code festgelegt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルとコンテキストはClaude Codeが設定"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9227,6 +10036,12 @@
             "value" : "Modell und Kontext werden von der Laufzeit festgelegt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルとコンテキストはランタイムが設定"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9259,6 +10074,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Läuft auf einer Laufzeit, die nicht mehr existiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すでに存在しないランタイムで実行中"
           }
         },
         "ko" : {
@@ -29122,7 +29943,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 個設置匹配\"%@\""
+            "value" : "%lld 個設定匹配\"%@\""
           }
         }
       }
@@ -30823,6 +31644,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "`by` must be a number; it rendered as “%@”."
+          }
+        }
+      }
+    },
+    "`continue` must be a `session_id` an earlier run of “%@” returned. Omit it to start a new task." : {
+      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "`continue` must be a `session_id` an earlier run of “%@” returned. Omit it to start a new task."
           }
         }
       }
@@ -34619,6 +35452,12 @@
             "value" : "4-Bit (q4, schnellster)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "4ビット (q4、最速)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34696,6 +35535,12 @@
             "value" : "6-Bit (q6, GGUF-Kopf-Parität)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "6ビット (q6、GGUFヘッド同等)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34762,6 +35607,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "8-bit (q8, konservativ)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "8ビット (q8、保守的)"
           }
         },
         "ko" : {
@@ -35630,6 +36481,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Chat mit dir"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたとのチャット"
           }
         },
         "ko" : {
@@ -37197,7 +38054,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "發送時，%@ 的只讀快照將與此聊天共享。可在電腦操作設置中管理。"
+            "value" : "發送時，%@ 的只讀快照將與此聊天共享。可在電腦操作設定中管理。"
           }
         }
       }
@@ -37389,6 +38246,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein geplanter Lauf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スケジュール済みの実行"
           }
         },
         "ko" : {
@@ -37588,6 +38451,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein selbst geplanter Lauf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自己スケジュール済みの実行"
           }
         },
         "ko" : {
@@ -38630,6 +39499,12 @@
             "value" : "Ein Watcher"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ウォッチャー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -39493,6 +40368,12 @@
             "value" : "Accept messages sent through apps?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリ経由で送信されたメッセージを受け入れますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -39781,6 +40662,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zugangsschlüssel für die Agent-Ressource"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントリソースのアクセスキー"
           }
         },
         "ko" : {
@@ -40149,7 +41036,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "感知和控制應用程序需要輔助功能權限。"
+            "value" : "感知和控制應用程式需要輔助功能權限。"
           }
         }
       }
@@ -41309,6 +42196,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktiv in Messages.app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Messages.appでアクティブ"
           }
         },
         "ko" : {
@@ -42512,7 +43405,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請在「高級」設置中添加至少一個部署/模型 ID。"
+            "value" : "請在「高級」設定中添加至少一個部署/模型 ID。"
           }
         }
       }
@@ -43437,6 +44330,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tapback zu einer Nachricht hinzufügen oder entfernen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージにTapbackを追加または削除します。"
           }
         },
         "ko" : {
@@ -45727,7 +46626,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "高級設置"
+            "value" : "高級設定"
           }
         }
       }
@@ -46637,7 +47536,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "代理委託已在設置中禁用"
+            "value" : "代理委託已在設定中禁用"
           }
         }
       }
@@ -48534,7 +49433,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器向 OpenAI / Ollama / Anthropic 客戶端報告的別名。"
+            "value" : "伺服器向 OpenAI / Ollama / Anthropic 客戶端報告的別名。"
           }
         }
       }
@@ -55276,6 +56175,12 @@
             "value" : "Antwortet in"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "応答先"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -55621,7 +56526,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的服務器接受的任意密鑰。請在下方設置主機。"
+            "value" : "你的伺服器接受的任意密鑰。請在下方設定主機。"
           }
         }
       }
@@ -55695,7 +56600,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "任何 REST 搜尋 API（Perplexity、SearXNG、自架設等）都可以作為 JSON 定義新增 — 無需更新應用。"
+            "value" : "任何 REST 搜尋 API（Perplexity、SearXNG、自架設等）都可以作為 JSON 定義新增 — 無需更新應用程式。"
           }
         }
       }
@@ -56675,7 +57580,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API 請求活動將顯示在此處。\n你可以在「服務器」標籤頁測試端點，或通過 API 連接應用。"
+            "value" : "API 請求活動將顯示在此處。\n你可以在「伺服器」標籤頁測試端點，或通過 API 連接應用程式。"
           }
         }
       }
@@ -56782,7 +57687,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用"
+            "value" : "應用程式"
           }
         }
       }
@@ -56824,7 +57729,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用白名單"
+            "value" : "應用程式允許清單"
           }
         }
       }
@@ -56958,6 +57863,12 @@
             "value" : "App-Name (z. B. Mail)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリ名 (例: Mail)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -56979,7 +57890,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用名稱（例如郵件）"
+            "value" : "應用程式名稱（例如郵件）"
           }
         }
       }
@@ -57021,7 +57932,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要允許的應用名稱"
+            "value" : "要允許的應用程式名稱"
           }
         }
       }
@@ -57411,7 +58322,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "找不到應用程序：%@"
+            "value" : "找不到應用程式：%@"
           }
         }
       }
@@ -57456,7 +58367,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已應用「%@」"
+            "value" : "已套用「%@」"
           }
         }
       }
@@ -57490,7 +58401,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在本地模型加載時由 vmlx 應用。已知名稱包括：qwen3_6、dsml、minimax_m2。"
+            "value" : "在本地模型加載時由 vmlx 套用。已知名稱包括：qwen3_6、dsml、minimax_m2。"
           }
         }
       }
@@ -57524,7 +58435,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在本地模型加載時由 vmlx 應用。使用 off 可禁用推理解析。"
+            "value" : "在本地模型加載時由 vmlx 套用。使用 off 可禁用推理解析。"
           }
         }
       }
@@ -57563,7 +58474,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用於新的出站會話。"
+            "value" : "套用於新的出站會話。"
           }
         }
       }
@@ -59188,7 +60099,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "提出一個真實的任務。它會使用網絡、你的文件和你的應用來完成工作，並在回答前再次核對。"
+            "value" : "提出一個真實的任務。它會使用網絡、你的文件和你的應用程式來完成工作，並在回答前再次核對。"
           }
         }
       }
@@ -59502,6 +60413,12 @@
             "value" : "Eine Frage gestellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "質問しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59740,6 +60657,12 @@
             "value" : "Besitzer gefragt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーに質問しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59856,6 +60779,12 @@
             "value" : "Stellt eine Frage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "質問しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59890,6 +60819,12 @@
             "value" : "Fragt nach einem Ordner"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フォルダを要求しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59922,6 +60857,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Besitzer wird gefragt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナーに質問しています"
           }
         },
         "ko" : {
@@ -60745,6 +61686,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ordner angehängt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フォルダを添付しました"
           }
         },
         "ko" : {
@@ -63094,7 +64041,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用自定義日程自動執行重複性 AI 任務"
+            "value" : "使用自定義排程自動執行重複性 AI 任務"
           }
         }
       }
@@ -63495,7 +64442,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自動檢測來自任意應用的文本並將其作爲上下文提供。包括在喚起 Osaurus 時的「抓取選中內容」功能。"
+            "value" : "自動檢測來自任意應用程式的文本並將其作爲上下文提供。包括在喚起 Osaurus 時的「抓取選中內容」功能。"
           }
         }
       }
@@ -64538,7 +65485,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 Osaurus 服務器上的可用端點。展開即可直接測試。"
+            "value" : "你的 Osaurus 伺服器上的可用端點。展開即可直接測試。"
           }
         }
       }
@@ -65932,7 +66879,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "適合普通對話的均衡設置"
+            "value" : "適合普通對話的均衡設定"
           }
         }
       }
@@ -68957,7 +69904,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將其他 AI 應用中的對話導入 Osaurus，並可使用任意模型繼續。請先導出您的聊天記錄："
+            "value" : "將其他 AI 應用程式中的對話導入 Osaurus，並可使用任意模型繼續。請先導出您的聊天記錄："
           }
         }
       }
@@ -69675,6 +70622,12 @@
             "value" : "Dateien durchsucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを閲覧しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69771,7 +70724,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "僅限瀏覽器應用。迴環地址始終允許。使用 * 可允許任何來源；否則請用逗號分隔。"
+            "value" : "僅限瀏覽器應用程式。迴環地址始終允許。使用 * 可允許任何來源；否則請用逗號分隔。"
           }
         }
       }
@@ -69991,6 +70944,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Durchsucht Dateien"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを閲覧しています"
           }
         },
         "ko" : {
@@ -72118,6 +73077,12 @@
             "value" : "Berechnet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "計算しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72150,6 +73115,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird berechnet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "計算しています"
           }
         },
         "ko" : {
@@ -72968,6 +73939,12 @@
             "value" : "Geplanten Lauf abgebrochen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スケジュール済みの実行をキャンセルしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -72989,7 +73966,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已取消計劃運行"
+            "value" : "已取消排程運行"
           }
         }
       }
@@ -73000,6 +73977,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bricht geplanten Lauf ab"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スケジュール済みの実行をキャンセルしています"
           }
         },
         "ko" : {
@@ -73023,7 +74006,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在取消計劃運行"
+            "value" : "正在取消排程運行"
           }
         }
       }
@@ -74535,6 +75518,12 @@
             "value" : "Change working folder"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業フォルダを変更"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74711,7 +75700,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "在設置中變更"
+            "value" : "在設定中變更"
           }
         }
       }
@@ -76477,6 +77466,12 @@
             "value" : "Chat completions with streaming support"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストリーミング対応のチャット補完"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77900,7 +78895,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "檢查應用更新"
+            "value" : "檢查應用程式更新"
           }
         }
       }
@@ -78377,6 +79372,12 @@
             "value" : "Ein Geheimnis in der Sandbox geprüft"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでシークレットを確認しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78409,6 +79410,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Git-Status geprüft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gitステータスを確認しました"
           }
         },
         "ko" : {
@@ -78572,6 +79579,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prüft ein Geheimnis in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでシークレットを確認しています"
           }
         },
         "ko" : {
@@ -78826,6 +79839,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prüft Git-Status"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gitステータスを確認しています"
           }
         },
         "ko" : {
@@ -80581,7 +81600,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇代理可以自主執行多少操作。按應用規則和每個代理自身的上限只能使此變得更嚴格——絕不會降低安全性。"
+            "value" : "選擇代理可以自主執行多少操作。依應用程式規則和每個代理自身的上限只能使此變得更嚴格——絕不會降低安全性。"
           }
         }
       }
@@ -81730,6 +82749,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Wählen Sie, welche Modelle die API auflistet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "APIが一覧表示するモデルを選択"
           }
         },
         "ko" : {
@@ -83349,6 +84374,12 @@
             "value" : "Click 'Send Request' to test"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「リクエストを送信」をクリックしてテスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -83742,7 +84773,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點擊鏈接、滾動、切換應用程序"
+            "value" : "點擊鏈接、滾動、切換應用程式"
           }
         }
       }
@@ -86119,6 +87150,12 @@
             "value" : "Änderungen committen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更をコミット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86153,6 +87190,12 @@
             "value" : "Änderungen committet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更をコミットしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86185,6 +87228,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Committet Änderungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更をコミットしています"
           }
         },
         "ko" : {
@@ -86584,7 +87633,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成設置以開始"
+            "value" : "完成設定以開始"
           }
         }
       }
@@ -86618,7 +87667,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成設置以啓用語音"
+            "value" : "完成設定以啓用語音"
           }
         }
       }
@@ -87259,7 +88308,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲代理啓用電腦操作後，它可以控制應用程序。"
+            "value" : "爲代理啓用電腦操作後，它可以控制應用程式。"
           }
         }
       }
@@ -87769,6 +88818,12 @@
             "value" : "Konfiguration wie zuerst vorgefunden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最初に見つかった構成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -88160,7 +89215,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲此代理配置 %@ 設置。"
+            "value" : "爲此代理配置 %@ 設定。"
           }
         }
       }
@@ -88266,7 +89321,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配置設置…"
+            "value" : "配置設定…"
           }
         }
       }
@@ -89333,6 +90388,12 @@
             "value" : "Wird bestätigt..."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認中…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89931,7 +90992,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "應用程序啓動時自動連接"
+            "value" : "應用程式啓動時自動連接"
           }
         }
       }
@@ -90499,7 +91560,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到遠程 MCP 服務器，爲 Osaurus 提供更多工具。"
+            "value" : "連接到遠程 MCP 伺服器，爲 Osaurus 提供更多工具。"
           }
         }
       }
@@ -90533,7 +91594,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到任意兼容 MCP 的服務器"
+            "value" : "連接到任意兼容 MCP 的伺服器"
           }
         }
       }
@@ -90568,7 +91629,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到任何其他兼容MCP的服務器"
+            "value" : "連接到任何其他兼容MCP的伺服器"
           }
         }
       }
@@ -90581,6 +91642,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Connect to load servers and channels"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接続してサーバーとチャンネルを読み込む"
           }
         },
         "ko" : {
@@ -90617,6 +91684,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Connect to load workspace choices"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接続してワークスペースの選択肢を読み込む"
           }
         },
         "ko" : {
@@ -90675,7 +91748,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連接到遠程MCP服務器以訪問其他工具"
+            "value" : "連接到遠程MCP伺服器以訪問其他工具"
           }
         }
       }
@@ -94307,6 +95380,12 @@
             "value" : "Eine Datei kopieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをコピー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95385,6 +96464,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Copy the recommended app manifest"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推奨アプリマニフェストをコピー"
           }
         },
         "ko" : {
@@ -96520,7 +97605,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法打開瀏覽器進行ChatGPT登錄。請檢查macOS默認瀏覽器設置，然後重試。"
+            "value" : "無法打開瀏覽器進行ChatGPT登錄。請檢查macOS默認瀏覽器設定，然後重試。"
           }
         }
       }
@@ -96554,7 +97639,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法打開瀏覽器進行Grok登錄。請檢查macOS默認瀏覽器設置，然後重試。"
+            "value" : "無法打開瀏覽器進行Grok登錄。請檢查macOS默認瀏覽器設定，然後重試。"
           }
         }
       }
@@ -96831,7 +97916,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法在localhost:1455上啓動ChatGPT登錄回調服務器。使用該端口關閉任何其他正在進行的登錄或應用程序，然後重試。細節：%@"
+            "value" : "無法在localhost:1455上啓動ChatGPT登錄回調伺服器。使用該端口關閉任何其他正在進行的登錄或應用程式，然後重試。細節：%@"
           }
         }
       }
@@ -96871,7 +97956,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法在127.0.0.1:%1$u上啓動Grok登錄回調服務器。使用該端口關閉任何其他正在進行的登錄或應用程序，然後重試。詳細信息：%2$@"
+            "value" : "無法在127.0.0.1:%1$u上啓動Grok登錄回調伺服器。使用該端口關閉任何其他正在進行的登錄或應用程式，然後重試。詳細信息：%2$@"
           }
         }
       }
@@ -97138,6 +98223,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Couldn't connect with new token"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいトークンで接続できませんでした"
           }
         },
         "ko" : {
@@ -98116,7 +99207,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法保存默認代理設置"
+            "value" : "無法保存默認代理設定"
           }
         }
       }
@@ -98252,6 +99343,12 @@
             "value" : "Sandbox konnte nicht ausgeschaltet werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスをオフにできませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -98284,6 +99381,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox konnte nicht eingeschaltet werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスをオンにできませんでした"
           }
         },
         "ko" : {
@@ -98357,6 +99460,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Senden-Schalter konnte nicht aktualisiert werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "送信スイッチを更新できませんでした"
           }
         },
         "ko" : {
@@ -99651,7 +100760,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %@ 開發者門戶中創建 OAuth 應用。"
+            "value" : "在 %@ 開發者門戶中創建 OAuth 應用程式。"
           }
         }
       }
@@ -100042,6 +101151,12 @@
             "value" : "Umfragen in Gruppenchats erstellen und abstimmen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "グループチャットで投票を作成し投票します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -100290,7 +101405,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "創建目錄使用 mkdir -p \"%@\" 或運行設置沙盒讓 Osaurus 創建它。"
+            "value" : "創建目錄使用 mkdir -p \"%@\" 或運行設定沙盒讓 Osaurus 創建它。"
           }
         }
       }
@@ -100742,6 +101857,12 @@
             "value" : "Eine Datenbanktabelle erstellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベーステーブルを作成しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -100846,6 +101967,12 @@
             "value" : "Creates the bot and prints its token."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ボットを作成し、そのトークンを表示します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -100878,6 +102005,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erstellt eine Datenbanktabelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベーステーブルを作成しています"
           }
         },
         "ko" : {
@@ -102820,7 +103953,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自定義服務器"
+            "value" : "自定義伺服器"
           }
         }
       }
@@ -103300,7 +104433,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每日計劃"
+            "value" : "每日計畫"
           }
         }
       }
@@ -103980,7 +105113,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日程, 行事曆, 安排, 會議, 提醒事項, 議程, 計畫, 本週"
+            "value" : "行程, 行事曆, 安排, 會議, 提醒事項, 議程, 計畫, 本週"
           }
         }
       }
@@ -104732,7 +105865,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默認（來自全局設置）"
+            "value" : "默認（來自全局設定）"
           }
         }
       }
@@ -104941,7 +106074,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法讀取默認代理設置"
+            "value" : "無法讀取默認代理設定"
           }
         }
       }
@@ -105862,6 +106995,12 @@
             "value" : "Eine Datenbankansicht definiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを定義しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105894,6 +107033,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Definiert eine Datenbankansicht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを定義しています"
           }
         },
         "ko" : {
@@ -107000,6 +108145,12 @@
             "value" : "Aus der Datenbank löschen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースから削除"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -107032,6 +108183,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wissensdokumente löschen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ナレッジドキュメントを削除"
           }
         },
         "ko" : {
@@ -108019,6 +109176,12 @@
             "value" : "Aus der Datenbank gelöscht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースから削除しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -108357,7 +109520,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在刪除數據和偏好設置。請稍候…"
+            "value" : "正在刪除數據和偏好設定。請稍候…"
           }
         }
       }
@@ -108368,6 +109531,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Löscht aus der Datenbank"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースから削除しています"
           }
         },
         "ko" : {
@@ -111821,7 +112990,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器"
+            "value" : "伺服器"
           }
         }
       }
@@ -111960,7 +113129,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "發現與工具調用均使用應用了全局代理策略的 URLSession。"
+            "value" : "發現與工具調用均使用套用了全局代理策略的 URLSession。"
           }
         }
       }
@@ -112492,6 +113661,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dispatch a work or chat task to an agent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業またはチャットタスクをエージェントに割り当て"
           }
         },
         "ko" : {
@@ -115798,7 +116973,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖動以設置在整個應用中顯示的順序。"
+            "value" : "拖動以設定在整個應用程式中顯示的順序。"
           }
         }
       }
@@ -116806,7 +117981,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "例如：阿波羅計劃"
+            "value" : "例如：阿波羅計畫"
           }
         }
       }
@@ -117902,6 +119077,12 @@
             "value" : "Eine Datei bearbeiten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -117936,6 +119117,12 @@
             "value" : "Eine Datei in der Sandbox bearbeiten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -117968,6 +119155,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine kürzlich gesendete Nachricht bearbeiten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近送信したメッセージを編集します。"
           }
         },
         "ko" : {
@@ -118042,6 +119235,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Bild bearbeiten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を編集"
           }
         },
         "ko" : {
@@ -119126,7 +120325,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "編輯計劃"
+            "value" : "編輯排程"
           }
         }
       }
@@ -119558,6 +120757,12 @@
             "value" : "Eine Datei bearbeitet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを編集しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -119590,6 +120795,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Datei in der Sandbox bearbeitet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを編集しました"
           }
         },
         "ko" : {
@@ -119695,6 +120906,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Edited the image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を編集しました"
           }
         },
         "ko" : {
@@ -119810,6 +121027,12 @@
             "value" : "Bearbeitet eine Datei"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを編集しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -119842,6 +121065,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bearbeitet eine Datei in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを編集しています"
           }
         },
         "ko" : {
@@ -119879,6 +121108,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Editing the image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を編集しています"
           }
         },
         "ko" : {
@@ -119936,7 +121171,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "編輯喚醒簡報會將該行標記爲用戶計劃，以便代理知道你進行了幹預。"
+            "value" : "編輯喚醒簡報會將該行標記爲用戶排程，以便代理知道你進行了幹預。"
           }
         }
       }
@@ -120541,7 +121776,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "空 — 任何應用中都允許使用計算機。"
+            "value" : "空 — 任何應用程式中都允許使用計算機。"
           }
         }
       }
@@ -123182,6 +124417,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ende-zu-Ende verschlüsselt über Secure Channel"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "セキュアチャンネル経由でエンドツーエンド暗号化"
           }
         },
         "ko" : {
@@ -126018,7 +127259,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "錯誤：此進程未被信任用於輔助功能。如果在系統設置中已啓用，請嘗試將Osaurus從列表中移除並重新添加。"
+            "value" : "錯誤：此進程未被信任用於輔助功能。如果在系統設定中已啓用，請嘗試將Osaurus從列表中移除並重新添加。"
           }
         }
       }
@@ -126279,7 +127520,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %2$.0f GB 的 Mac 上預估爲 %1$@ —— 關閉其他應用以獲得最佳效果"
+            "value" : "在 %2$.0f GB 的 Mac 上預估爲 %1$@ —— 關閉其他應用程式以獲得最佳效果"
           }
         }
       }
@@ -127193,6 +128434,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jeder Endpunkt, mit kopierbaren Beispielen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コピー可能な例を含むすべてのエンドポイント。"
           }
         },
         "ko" : {
@@ -130733,6 +131980,12 @@
             "value" : "Daten aus der Datenbank exportiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースからデータをエクスポートしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -130881,6 +132134,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exportiert Daten aus der Datenbank"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースからデータをエクスポートしています"
           }
         },
         "ko" : {
@@ -131814,7 +133073,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢復 Osaurus 出廠設置？"
+            "value" : "恢復 Osaurus 出廠設定？"
           }
         }
       }
@@ -131848,7 +133107,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢復出廠設置…"
+            "value" : "恢復出廠設定…"
           }
         }
       }
@@ -131883,7 +133142,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "恢復出廠設置…"
+            "value" : "恢復出廠設定…"
           }
         }
       }
@@ -134418,7 +135677,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件保險箱已關閉——明文存儲在靜態時不會加密。在「系統設置」→「隱私和安全」中保持SQLCipher打開或打開文件保險箱。"
+            "value" : "文件保險箱已關閉——明文存儲在靜態時不會加密。在「系統設定」→「隱私和安全」中保持SQLCipher打開或打開文件保險箱。"
           }
         }
       }
@@ -134633,7 +135892,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "僅爲不公佈 OAuth 元數據的服務器填寫這些內容。必須同時設置授權 URL 和令牌 URL 才能跳過發現過程。"
+            "value" : "僅爲不公佈 OAuth 元數據的伺服器填寫這些內容。必須同時設定授權 URL 和令牌 URL 才能跳過發現過程。"
           }
         }
       }
@@ -135643,7 +136902,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "完成設置"
+            "value" : "完成設定"
           }
         }
       }
@@ -136354,7 +137613,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修復或清除服務器設置中的代理URL。"
+            "value" : "修復或清除伺服器設定中的代理URL。"
           }
         }
       }
@@ -136388,7 +137647,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "修復或刪除%@，然後再次保存沙盒設置。"
+            "value" : "修復或刪除%@，然後再次保存沙盒設定。"
           }
         }
       }
@@ -136863,6 +138122,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ordner-Automatisierungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フォルダの自動化"
           }
         },
         "ko" : {
@@ -139802,7 +141067,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將每標記的解碼圖與 MLX 編譯融合（在 Gemma 4 QAT 上測量提升 +25%）。在重啓 Osaurus 後生效——MLX 在進程首次加載模型時會修復其編譯狀態，因此在會話中途切換此選項無法實時開啓或關閉（設置會被保存並在下次啓動時應用）。實驗性功能：默認關閉，直到歷史模型切換損壞問題（PR #1173）得到根本原因分析。如果在開啓此功能時模型切換出現問題，請關閉並重啓。"
+            "value" : "將每標記的解碼圖與 MLX 編譯融合（在 Gemma 4 QAT 上測量提升 +25%）。在重啓 Osaurus 後生效——MLX 在進程首次加載模型時會修復其編譯狀態，因此在會話中途切換此選項無法實時開啓或關閉（設定會被保存並在下次啓動時應用程式）。實驗性功能：默認關閉，直到歷史模型切換損壞問題（PR #1173）得到根本原因分析。如果在開啓此功能時模型切換出現問題，請關閉並重啓。"
           }
         }
       }
@@ -139813,6 +141078,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zukunft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "将来"
           }
         },
         "ko" : {
@@ -140409,6 +141680,12 @@
             "value" : "Ein Video erzeugen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を生成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -140514,6 +141791,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Bild erzeugen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を生成"
           }
         },
         "ko" : {
@@ -140717,7 +142000,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按日程生成洞察"
+            "value" : "按排程生成洞察"
           }
         }
       }
@@ -140840,6 +142123,12 @@
             "value" : "Generate the App-Level Token (receiving)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリレベルトークンを生成 (受信)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -140909,6 +142198,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Generated an image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を生成しました"
           }
         },
         "ko" : {
@@ -141071,6 +142366,12 @@
             "value" : "Generating an image"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を生成しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -141103,6 +142404,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Generating image…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を生成中…"
           }
         },
         "ko" : {
@@ -142192,7 +143499,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲代理提供專用的設備端模型，用於編寫和運行 AppleScript 來自動化此 Mac——控制 Finder、Safari、郵件、備忘錄和系統事件等應用。在「代理」標籤頁中按代理啓用；在下方下載模型以使其可用。"
+            "value" : "爲代理提供專用的設備端模型，用於編寫和運行 AppleScript 來自動化此 Mac——控制 Finder、Safari、郵件、備忘錄和系統事件等應用程式。在「代理」標籤頁中按代理啓用；在下方下載模型以使其可用。"
           }
         }
       }
@@ -142306,7 +143613,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "賦予代理 spawn / local_delegate / image_generate / image_edit 工具——它可以將有界任務卸載給子代理角色或本地模型，並生成或編輯圖片。默認模型、內存安全和權限在“設置 → 生成”中配置。"
+            "value" : "賦予代理 spawn / local_delegate / image_generate / image_edit 工具——它可以將有界任務卸載給子代理角色或本地模型，並生成或編輯圖片。默認模型、內存安全和權限在“設定 → 生成”中配置。"
           }
         }
       }
@@ -142352,6 +143659,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Gib dem Kanal einen Namen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャンネルに名前を付けてください。"
           }
         },
         "ko" : {
@@ -143337,7 +144650,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前往Venice AI設置頁面"
+            "value" : "前往Venice AI設定頁面"
           }
         }
       }
@@ -143825,6 +145138,12 @@
             "value" : "Erteilen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "許可"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -144066,7 +145385,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在下方授予輔助功能權限，以便代理可以讀取和控制應用程序。"
+            "value" : "在下方授予輔助功能權限，以便代理可以讀取和控制應用程式。"
           }
         }
       }
@@ -147101,7 +148420,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隱藏高級設置"
+            "value" : "隱藏高級設定"
           }
         }
       }
@@ -148302,7 +149621,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "對特定應用設置比默認更嚴格的策略。規則只能增加謹慎程度，絕不能降低。"
+            "value" : "對特定應用程式設定比默認更嚴格的策略。規則只能增加謹慎程度，絕不能降低。"
           }
         }
       }
@@ -149291,6 +150610,12 @@
             "value" : "Wie oft Osaurus nach neuer Mail sucht."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurusが新着メールを確認する頻度。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -149915,6 +151240,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HTTP-Request-Rezept kopiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTPリクエストレシピをコピーしました"
           }
         },
         "ko" : {
@@ -151397,6 +152728,12 @@
             "value" : "Inaktiv — keine aktive oder wartende Inferenz"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アイドル — アクティブまたはキュー中の推論なし"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -152320,7 +153657,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "圖像生成和編輯模型位於「圖像」設置中。"
+            "value" : "圖像生成和編輯模型位於「圖像」設定中。"
           }
         }
       }
@@ -152611,7 +153948,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "圖片加載策略是「圖片」標籤頁中的一個系統設置。"
+            "value" : "圖片加載策略是「圖片」標籤頁中的一個系統設定。"
           }
         }
       }
@@ -154764,6 +156101,12 @@
             "value" : "Daten in die Datenbank importiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースにデータをインポートしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -154853,7 +156196,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "導入的 stdio MCP 服務器運行在 Osaurus 沙盒內，而本機不提供該沙盒。以下服務器未被安裝："
+            "value" : "導入的 stdio MCP 伺服器運行在 Osaurus 沙盒內，而本機不提供該沙盒。以下伺服器未被安裝："
           }
         }
       }
@@ -154898,6 +156241,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importiert Daten in die Datenbank"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースにデータをインポートしています"
           }
         },
         "ko" : {
@@ -156374,7 +157723,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "增加發現超時時間，或檢查 MCP 服務器是否響應 listTools。"
+            "value" : "增加發現超時時間，或檢查 MCP 伺服器是否響應 listTools。"
           }
         }
       }
@@ -156408,7 +157757,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "增加發現超時時間，或驗證服務器是否可訪問。"
+            "value" : "增加發現超時時間，或驗證伺服器是否可訪問。"
           }
         }
       }
@@ -156644,6 +157993,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktive Inferenz"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "現在の推論"
           }
         },
         "ko" : {
@@ -156918,7 +158273,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "繼承自「設置 → 聊天」中的全局個性。可編輯以賦予此代理獨有的風格。"
+            "value" : "繼承自「設定 → 聊天」中的全局個性。可編輯以賦予此代理獨有的風格。"
           }
         }
       }
@@ -157261,6 +158616,12 @@
             "value" : "In die Datenbank eingefügt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースに挿入しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -157293,6 +158654,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fügt in die Datenbank ein"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースに挿入しています"
           }
         },
         "ko" : {
@@ -157493,7 +158860,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的應用發送給 Osaurus 的內容（未脫敏）"
+            "value" : "你的應用程式發送給 Osaurus 的內容（未脫敏）"
           }
         }
       }
@@ -157534,7 +158901,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 返回給你應用的內容（已還原 PII）"
+            "value" : "Osaurus 返回給你應用程式的內容（已還原 PII）"
           }
         }
       }
@@ -157698,7 +159065,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "複製服務器內容"
+            "value" : "複製伺服器內容"
           }
         }
       }
@@ -157821,7 +159188,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本地應用"
+            "value" : "本地應用程式"
           }
         }
       }
@@ -157862,7 +159229,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器"
+            "value" : "伺服器"
           }
         }
       }
@@ -158748,6 +160115,12 @@
             "value" : "Node-Pakete installieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nodeパッケージをインストール"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -158817,6 +160190,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pakete in der Sandbox installieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにパッケージをインストール"
           }
         },
         "ko" : {
@@ -158942,7 +160321,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安裝插件或連線 MCP 服務器以新增工具。"
+            "value" : "安裝插件或連線 MCP 伺服器以新增工具。"
           }
         }
       }
@@ -158953,6 +160332,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Python-Pakete installieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pythonパッケージをインストール"
           }
         },
         "ko" : {
@@ -158987,6 +160372,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Systempakete installieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "システムパッケージをインストール"
           }
         },
         "ko" : {
@@ -159134,6 +160525,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Install the app and paste the Bot Token"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリをインストールしてボットトークンを貼り付け"
           }
         },
         "ko" : {
@@ -159500,6 +160897,12 @@
             "value" : "Abhängigkeiten in der Sandbox installiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスに依存関係をインストールしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -159839,6 +161242,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installiert Abhängigkeiten in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスに依存関係をインストールしています"
           }
         },
         "ko" : {
@@ -160511,7 +161920,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "定義此代理行爲的指令。留空則使用全局設置。"
+            "value" : "定義此代理行爲的指令。留空則使用全局設定。"
           }
         }
       }
@@ -160735,6 +162144,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Integritätsgeprüfter Helfer (osaurus-wa)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "整合性検証済みヘルパー (osaurus-wa)"
           }
         },
         "ko" : {
@@ -165755,6 +167170,12 @@
             "value" : "Last resort"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最後の手段"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -166321,7 +167742,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "瞭解如何將 Osaurus 集成到你的應用中。"
+            "value" : "瞭解如何將 Osaurus 集成到你的應用程式中。"
           }
         }
       }
@@ -166584,7 +168005,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空則允許在任何應用中使用電腦操作。添加應用則限制爲僅允許這些——其他所有應用在執行任何操作前都會被阻止。"
+            "value" : "留空則允許在任何應用程式中使用電腦操作。添加應用程式則限制爲僅允許這些——其他所有應用程式在執行任何操作前都會被阻止。"
           }
         }
       }
@@ -166629,6 +168050,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Leer lassen, um das gespeicherte Passwort zu behalten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存済みパスワードを保持する場合は空欄のままにしてください。"
           }
         },
         "ko" : {
@@ -166789,7 +168216,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "留空則使用全局設置中的默認值。"
+            "value" : "留空則使用全局設定中的默認值。"
           }
         }
       }
@@ -167998,7 +169425,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許代理爲您控制 macOS 應用 — 點擊、輸入與讀取屏幕內容。讀取與導航操作自動執行；編輯及其它有後果的操作將暫停並等待您批准。"
+            "value" : "允許代理爲您控制 macOS 應用程式 — 點擊、輸入與讀取屏幕內容。讀取與導航操作自動執行；編輯及其它有後果的操作將暫停並等待您批准。"
           }
         }
       }
@@ -168114,7 +169541,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "讓代理以分離的方式運行長期進程（服務器、監視器）並管理它們。默認關閉以保持工具界面簡潔。"
+            "value" : "讓代理以分離的方式運行長期進程（伺服器、監視器）並管理它們。默認關閉以保持工具界面簡潔。"
           }
         }
       }
@@ -168399,7 +169826,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許服務器在沒有正在處理的請求時釋放內存。"
+            "value" : "允許伺服器在沒有正在處理的請求時釋放內存。"
           }
         }
       }
@@ -169478,6 +170905,12 @@
             "value" : "Datenbankansichten aufgelistet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを一覧表示しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -169660,6 +171093,12 @@
             "value" : "Listet Datenbankansichten auf"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを一覧表示しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -169754,6 +171193,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Leben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライブ"
           }
         },
         "ko" : {
@@ -170252,7 +171697,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LM Studio（本地模型應用）"
+            "value" : "LM Studio（本地模型應用程式）"
           }
         }
       },
@@ -170775,6 +172220,12 @@
             "value" : "Load recent Telegram choices"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近のTelegramの選択肢を読み込む"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -170877,6 +172328,12 @@
             "value" : "Funktionen geladen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "機能を読み込みました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -170913,6 +172370,12 @@
             "value" : "Loaded Discord servers and channels."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discordサーバーとチャンネルを読み込みました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -170945,6 +172408,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bekannte WhatsApp-Chats geladen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "既知のWhatsAppチャットを読み込みました。"
           }
         },
         "ko" : {
@@ -171165,6 +172634,12 @@
             "value" : "Aktuelle Messages-Chats geladen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近のMessagesチャットを読み込みました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -171199,6 +172674,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Loaded recent Telegram chats and senders."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近のTelegramチャットと送信者を読み込みました。"
           }
         },
         "ko" : {
@@ -171403,6 +172884,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lädt Funktionen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "機能を読み込んでいます"
           }
         },
         "ko" : {
@@ -171617,6 +173104,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Loading image model…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像モデルを読み込み中…"
           }
         },
         "ko" : {
@@ -172961,7 +174454,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本地編排移交已關閉（設置 → 子代理）。嘗試生成/啓動模型與當前對話模型不同的本地代理或模型將被拒絕 — 僅允許運行遠程目標和已加載的模型。"
+            "value" : "本地編排移交已關閉（設定 → 子代理）。嘗試生成/啓動模型與當前對話模型不同的本地代理或模型將被拒絕 — 僅允許運行遠程目標和已加載的模型。"
           }
         }
       }
@@ -174106,6 +175599,12 @@
             "value" : "macOS-Berechtigungen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "macOSの権限"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -174532,6 +176031,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Postfächer (durch Kommas getrennt; leer = Posteingang)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メールボックス (カンマ区切り、空欄 = 受信トレイ)"
           }
         },
         "ko" : {
@@ -175503,6 +177008,12 @@
             "value" : "Einen Prozess in der Sandbox verwalten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでプロセスを管理"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -175875,7 +177386,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在「服務器 → 概覽」標籤頁中管理密鑰。它們存儲在 macOS 鑰匙串中，絕不會離開此設備。"
+            "value" : "在「伺服器 → 概覽」標籤頁中管理密鑰。它們存儲在 macOS 鑰匙串中，絕不會離開此設備。"
           }
         }
       }
@@ -176122,7 +177633,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "管理你的日程"
+            "value" : "管理你的行程"
           }
         }
       }
@@ -176133,6 +177644,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einen Prozess in der Sandbox verwaltet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでプロセスを管理しました"
           }
         },
         "ko" : {
@@ -176282,6 +177799,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verwaltet einen Prozess in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでプロセスを管理しています"
           }
         },
         "ko" : {
@@ -176729,7 +178252,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "手動模式永遠不會自動蒸餾。請使用「待蒸餾」或設置爲會話結束。"
+            "value" : "手動模式永遠不會自動蒸餾。請使用「待蒸餾」或設定爲會話結束。"
           }
         }
       }
@@ -178778,7 +180301,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器"
+            "value" : "MCP 伺服器"
           }
         }
       }
@@ -178824,7 +180347,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器健康檢查"
+            "value" : "MCP 伺服器健康檢查"
           }
         }
       }
@@ -178861,7 +180384,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器中心"
+            "value" : "MCP 伺服器中心"
           }
         }
       }
@@ -178945,7 +180468,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器需要手動設置"
+            "value" : "MCP 伺服器需要手動設定"
           }
         }
       }
@@ -178985,7 +180508,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器需要 OAuth 登錄"
+            "value" : "MCP 伺服器需要 OAuth 登錄"
           }
         }
       }
@@ -179025,7 +180548,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP 服務器需要令牌"
+            "value" : "MCP 伺服器需要令牌"
           }
         }
       }
@@ -181581,6 +183104,12 @@
             "value" : "Messages endpoint with streaming support"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストリーミング対応のメッセージエンドポイント"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182184,6 +183713,12 @@
             "value" : "Methode"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メソッド"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182493,6 +184028,12 @@
             "value" : "Datenbank migriert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを移行しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -182525,6 +184066,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Migriert die Datenbank"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを移行しています"
           }
         },
         "ko" : {
@@ -186682,7 +188229,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移動或刪除%@目錄，然後重新運行沙盒設置。"
+            "value" : "移動或刪除%@目錄，然後重新運行沙盒設定。"
           }
         }
       }
@@ -187173,7 +188720,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我的MCP服務器"
+            "value" : "我的MCP伺服器"
           }
         }
       }
@@ -187455,6 +189002,12 @@
             "value" : "n8n auf diesem Mac ruft 127.0.0.1 auf."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMac上のn8nは127.0.0.1を呼び出します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -187720,6 +189273,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "n8n-Webhook-Eingang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "n8n Webhook受信"
           }
         },
         "ko" : {
@@ -188360,6 +189919,12 @@
             "value" : "Benennen…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -188988,6 +190553,12 @@
             "value" : "Barrierefreiheitsberechtigung erforderlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アクセシビリティの許可が必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -189359,7 +190930,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要設置"
+            "value" : "需要設定"
           }
         }
       }
@@ -191305,7 +192876,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已生成新密鑰。保存以應用。"
+            "value" : "已生成新密鑰。保存以套用。"
           }
         }
       }
@@ -193780,6 +195351,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine automatischen Limits (Gefährlich)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動制限なし (危険)"
           }
         },
         "ko" : {
@@ -198767,7 +200344,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未設置任何覆蓋項。請添加應始終包含在你身份中的明確事實。"
+            "value" : "未設定任何覆蓋項。請添加應始終包含在你身份中的明確事實。"
           }
         }
       }
@@ -200103,7 +201680,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暫無規則——每個應用都使用您的默認設置。"
+            "value" : "暫無規則——每個應用程式都使用您的默認設定。"
           }
         }
       }
@@ -200180,7 +201757,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暫無運行誌錄。當代理按計劃或自動運行時，每次運行都會顯示在此處。"
+            "value" : "暫無運行誌錄。當代理按排程或自動運行時，每次運行都會顯示在此處。"
           }
         }
       }
@@ -200319,7 +201896,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未導入日程；%lld 已聲明。"
+            "value" : "未導入排程；%lld 已聲明。"
           }
         }
       }
@@ -200355,7 +201932,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此插件未附帶任何計劃。"
+            "value" : "此插件未附帶任何排程。"
           }
         }
       }
@@ -200527,7 +202104,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有與「%@」相符的服務。請嘗試其他名稱，或選擇上方的自定義服務器。"
+            "value" : "沒有與「%@」相符的服務。請嘗試其他名稱，或選擇上方的自定義伺服器。"
           }
         }
       }
@@ -200700,7 +202277,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有設置匹配「%@」"
+            "value" : "沒有設定匹配「%@」"
           }
         }
       }
@@ -203084,6 +204661,12 @@
             "value" : "Not a standard action"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "標準アクションではありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -204857,7 +206440,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未設置"
+            "value" : "未設定"
           }
         }
       }
@@ -205200,6 +206783,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Not used by Socket Mode receive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Socket Mode受信では使用されません"
           }
         },
         "ko" : {
@@ -207276,7 +208865,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默認關閉。沒有此設置和本地脫敏處理，任何數據都不會被發送。"
+            "value" : "默認關閉。沒有此設定和本地脫敏處理，任何數據都不會被發送。"
           }
         }
       }
@@ -208212,7 +209801,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "批准後，你的設備將從代理的服務器獲取一個私有訪問密鑰。代理的所有者可隨時撤銷此密鑰。"
+            "value" : "批准後，你的設備將從代理的伺服器獲取一個私有訪問密鑰。代理的所有者可隨時撤銷此密鑰。"
           }
         }
       }
@@ -211691,6 +213280,12 @@
             "value" : "Open @BotFather in Telegram"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegramで@BotFatherを開く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -214111,7 +215706,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開沙盒設置"
+            "value" : "打開沙盒設定"
           }
         }
       }
@@ -214145,7 +215740,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開沙盒設置或運行設置以寫入%@。"
+            "value" : "打開沙盒設定或運行設定以寫入%@。"
           }
         }
       }
@@ -214370,7 +215965,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開服務器管理"
+            "value" : "打開伺服器管理"
           }
         }
       }
@@ -214414,7 +216009,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開設置"
+            "value" : "打開設定"
           }
         }
       }
@@ -214801,7 +216396,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開設置中的圖片面板"
+            "value" : "打開設定中的圖片面板"
           }
         }
       }
@@ -215066,7 +216661,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開語音設置"
+            "value" : "打開語音設定"
           }
         }
       }
@@ -215693,7 +217288,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "兼容 OpenAI 的服務器"
+            "value" : "兼容 OpenAI 的伺服器"
           }
         }
       }
@@ -215845,6 +217440,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Optional – sicher im Schluesselbund gespeichert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "任意 - キーチェーンに安全に保存されます"
           }
         },
         "ko" : {
@@ -216647,7 +218248,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可選地設置該代理的自主性上限，以限制其行動範圍。"
+            "value" : "可選地設定該代理的自主性上限，以限制其行動範圍。"
           }
         }
       }
@@ -216926,6 +218527,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Orchestrator-Einstellungen auf Standard zurückgesetzt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーケストレーター設定をデフォルトに戻しました"
           }
         },
         "ko" : {
@@ -217346,7 +218953,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 可以發送匿名使用數據，幫助我們瞭解應用的使用方式並加以改進。"
+            "value" : "Osaurus 可以發送匿名使用數據，幫助我們瞭解應用程式的使用方式並加以改進。"
           }
         }
       }
@@ -218421,7 +220028,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 可導入技能、代理、命令和 MCP 服務器。此插件不附帶其中任何一項。"
+            "value" : "Osaurus 可導入技能、代理、命令和 MCP 伺服器。此插件不附帶其中任何一項。"
           }
         }
       }
@@ -218530,7 +220137,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 完全本地運行且免費。通過 Osaurus 路由的雲模型是隱藏的，不會向 Osaurus 服務器發送任何請求。隨時在下方將其重新開啓。"
+            "value" : "Osaurus 完全本地運行且免費。通過 Osaurus 路由的雲模型是隱藏的，不會向 Osaurus 伺服器發送任何請求。隨時在下方將其重新開啓。"
           }
         }
       }
@@ -219381,7 +220988,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 服務器"
+            "value" : "Osaurus 伺服器"
           }
         }
       }
@@ -219805,7 +221412,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 將使用存儲在 macOS Keychain 中的密鑰，用 SQLCipher 重新加密您的數據庫和附件。如果該密鑰丟失（例如清除 Keychain、重新籤名應用程序或在不使用 iCloud Keychain 的情況下遷移 Mac），則加密數據將無法恢復。如果您依賴這些數據，請保留明文備份。"
+            "value" : "Osaurus 將使用存儲在 macOS Keychain 中的密鑰，用 SQLCipher 重新加密您的數據庫和附件。如果該密鑰丟失（例如清除 Keychain、重新籤名應用程式或在不使用 iCloud Keychain 的情況下遷移 Mac），則加密數據將無法恢復。如果您依賴這些數據，請保留明文備份。"
           }
         }
       }
@@ -219873,7 +221480,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus將使用默認的沙盒設置，直到保存配置文件。"
+            "value" : "Osaurus將使用默認的沙盒設定，直到保存配置文件。"
           }
         }
       }
@@ -222227,7 +223834,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "解析器覆蓋會在模型加載時應用。工具提供商與模板控制會先持久化在此，直到其宿主橋接完成。"
+            "value" : "解析器覆蓋會在模型加載時套用。工具提供商與模板控制會先持久化在此，直到其宿主橋接完成。"
           }
         }
       }
@@ -222272,6 +223879,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Teilweise"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "部分的"
           }
         },
         "ko" : {
@@ -222579,6 +224192,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unverändert (Datentyp beim Laden des Modells)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パススルー (モデル読み込みdtype)"
           }
         },
         "ko" : {
@@ -223397,7 +225016,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "粘貼你在初始設置時保存的 24 個詞恢復助記詞。我們將恢復原始主密鑰，你現有的代理和訪問密鑰將重新開始工作。"
+            "value" : "粘貼你在初始設定時保存的 24 個詞恢復助記詞。我們將恢復原始主密鑰，你現有的代理和訪問密鑰將重新開始工作。"
           }
         }
       }
@@ -224199,6 +225818,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pfad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パス"
           }
         },
         "ko" : {
@@ -225636,6 +227261,12 @@
             "value" : "Pro-App-Regeln"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリごとのルール"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -225657,7 +227288,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按應用規則"
+            "value" : "依應用程式規則"
           }
         }
       }
@@ -225693,7 +227324,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按應用規則、應用白名單和雲端視覺。"
+            "value" : "依應用程式規則、應用程式允許清單和雲端視覺。"
           }
         }
       }
@@ -225811,6 +227442,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Performance"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パフォーマンス"
           }
         },
         "ko" : {
@@ -226345,7 +227982,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前僅做持久化；緩存協調器尚未消費這些設置。將在後續版本提供。"
+            "value" : "目前僅做持久化；緩存協調器尚未消費這些設定。將在後續版本提供。"
           }
         }
       }
@@ -227308,7 +228945,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇此代理何時應恢復觸發計劃運行和自我計劃運行。可選的原因會記錄在審計日誌中。"
+            "value" : "選擇此代理何時應恢復觸發排程運行和自我排程運行。可選的原因會記錄在審計日誌中。"
           }
         }
       }
@@ -228447,6 +230084,12 @@
             "value" : "Unverschlüsseltes HTTP"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "平文HTTP"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -228518,6 +230161,12 @@
             "value" : "Geplant"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "計画済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -228539,7 +230188,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃中"
+            "value" : "計畫中"
           }
         }
       }
@@ -228642,7 +230291,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃批處理控制"
+            "value" : "計畫中的批處理控制"
           }
         }
       }
@@ -228676,7 +230325,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃中的緩存控制"
+            "value" : "計畫中的緩存控制"
           }
         }
       }
@@ -228715,7 +230364,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃控制"
+            "value" : "計畫中的控制"
           }
         }
       }
@@ -229753,6 +231402,12 @@
             "value" : "Poll task status and activity"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タスクの状態とアクティビティを確認"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -229785,6 +231440,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abfrage-URL kopiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ポーリングURLをコピーしました"
           }
         },
         "ko" : {
@@ -230566,6 +232227,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Postet selbstständig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動で投稿します"
           }
         },
         "ko" : {
@@ -231525,6 +233192,12 @@
             "value" : "Sandbox vorbereitet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを準備しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231647,6 +233320,12 @@
             "value" : "Sandbox wird vorbereitet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを準備しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231754,6 +233433,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Werkzeugaufruf wird vorbereitet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツール呼び出しを準備しています"
           }
         },
         "ko" : {
@@ -237637,7 +239322,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "個人訪問 / 細粒度 / 服務器令牌（ghp_、gho_、ghs_、…）。"
+            "value" : "個人訪問 / 細粒度 / 伺服器令牌（ghp_、gho_、ghs_、…）。"
           }
         }
       }
@@ -242022,6 +243707,12 @@
             "value" : "Private-API-Bridge"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライベートAPIブリッジ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -244277,6 +245968,12 @@
             "value" : "Push (demnächst)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プッシュ (近日公開)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -244309,6 +246006,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Push blockiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プッシュがブロックされました"
           }
         },
         "ko" : {
@@ -244345,6 +246048,12 @@
             "value" : "Antworten an n8n pushen (optional)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "n8nへ返信をプッシュ (任意)"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -244377,6 +246086,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Push an dein Telefon. Noch nicht verfügbar."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スマートフォンへプッシュ。まだ利用できません。"
           }
         },
         "ko" : {
@@ -244775,7 +246490,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "量化一個在否則量化的捆綁包內未量化的綁定輸出頭（例如，Gemma 4 QAT的fp16 262k詞彙頭，E2B上每個解碼標記約1GB讀取）。q6與llama.cpp的GGUF Q6_K輸出頭的精度類別相匹配。從不改變捆綁包中預先量化的頭，也不應用於全精度捆綁包。"
+            "value" : "量化一個在否則量化的捆綁包內未量化的綁定輸出頭（例如，Gemma 4 QAT的fp16 262k詞彙頭，E2B上每個解碼標記約1GB讀取）。q6與llama.cpp的GGUF Q6_K輸出頭的精度類別相匹配。從不改變捆綁包中預先量化的頭，也不套用於全精度捆綁包。"
           }
         }
       }
@@ -244820,6 +246535,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datenbank abgefragt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースにクエリを実行しました"
           }
         },
         "ko" : {
@@ -244994,6 +246715,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fragt die Datenbank ab"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースにクエリを実行しています"
           }
         },
         "ko" : {
@@ -245463,6 +247190,12 @@
             "value" : "Eingereiht von"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キュー登録者"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -245829,6 +247562,12 @@
             "value" : "Osaurus wird beendet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurusを終了中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -246143,6 +247882,12 @@
             "value" : "Einen Befehl ausgeführt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コマンドを実行しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -246177,6 +247922,12 @@
             "value" : "Einen Befehl in der Sandbox ausgeführt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでコマンドを実行しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -246209,6 +247960,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einen Datenbankbefehl ausgeführt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースコマンドを実行しました"
           }
         },
         "ko" : {
@@ -247543,6 +249300,12 @@
             "value" : "Eine Datei gelesen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを読み込みました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -247575,6 +249338,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Datei in der Sandbox gelesen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを読み込みました"
           }
         },
         "ko" : {
@@ -248081,6 +249850,12 @@
             "value" : "Commit-Verlauf gelesen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コミット履歴を読み込みました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -248270,6 +250045,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Read messages"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージを読む"
           }
         },
         "ko" : {
@@ -248464,6 +250245,12 @@
             "value" : "Datenbankschema gelesen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベーススキーマを読み込みました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -248502,6 +250289,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Read thread"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スレッドを読む"
           }
         },
         "ko" : {
@@ -248683,6 +250476,12 @@
             "value" : "Readable Channel IDs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み取り可能なチャンネルID"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -248715,6 +250514,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Readable Chat IDs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み取り可能なチャットID"
           }
         },
         "ko" : {
@@ -248788,6 +250593,12 @@
             "value" : "Liest eine Datei"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを読み込んでいます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -248820,6 +250631,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liest eine Datei in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを読み込んでいます"
           }
         },
         "ko" : {
@@ -248925,6 +250742,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Commit-Verlauf wird gelesen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コミット履歴を読み込んでいます"
           }
         },
         "ko" : {
@@ -249037,6 +250860,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liest das Datenbankschema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベーススキーマを読み込んでいます"
           }
         },
         "ko" : {
@@ -249414,7 +251243,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "讀取屏幕上的內容以理解每個應用。"
+            "value" : "讀取屏幕上的內容以理解每個應用程式。"
           }
         }
       }
@@ -250123,6 +251952,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empfängt von"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信元"
           }
         },
         "ko" : {
@@ -251108,7 +252943,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器空閒時回收 GPU 和磁盤資源。今日已持久化；主機生命週期橋接器將在後續版本中推出。"
+            "value" : "伺服器空閒時回收 GPU 和磁盤資源。今日已持久化；主機生命週期橋接器將在後續版本中推出。"
           }
         }
       }
@@ -251597,6 +253432,12 @@
             "value" : "Aufgezeichnet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "記録済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -251872,6 +253713,12 @@
             "value" : "Persönliche Informationen schwärzen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "個人情報をマスク"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -252011,6 +253858,12 @@
             "value" : "Persönliche Daten geschwärzt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "個人情報をマスクしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -252043,6 +253896,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Persönliche Daten werden geschwärzt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "個人情報をマスクしています"
           }
         },
         "ko" : {
@@ -252308,6 +254167,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Referenz-ID"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "参照ID"
           }
         },
         "ko" : {
@@ -253193,6 +255058,12 @@
             "value" : "Ein Plugin in der Sandbox registrieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにプラグインを登録"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -253250,7 +255121,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在應用的設置中註冊這個完全相同的重定向 URI："
+            "value" : "在應用程式的設定中註冊這個完全相同的重定向 URI："
           }
         }
       }
@@ -253365,6 +255236,12 @@
             "value" : "Ein Plugin in der Sandbox registriert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにプラグインを登録しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -253431,6 +255308,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Registriert ein Plugin in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにプラグインを登録しています"
           }
         },
         "ko" : {
@@ -255104,7 +256987,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刪除%@並重新運行沙盒設置，以便Osaurus可以下載新的資源。"
+            "value" : "刪除%@並重新運行沙盒設定，以便Osaurus可以下載新的資源。"
           }
         }
       }
@@ -255138,7 +257021,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刪除%@並重新運行設置。"
+            "value" : "刪除%@並重新運行設定。"
           }
         }
       }
@@ -255215,6 +257098,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Datenbankansicht entfernen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを削除"
           }
         },
         "ko" : {
@@ -256136,7 +258025,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "刪除或移動%@，然後重新運行沙盒設置。"
+            "value" : "刪除或移動%@，然後重新運行沙盒設定。"
           }
         }
       }
@@ -256919,6 +258808,12 @@
             "value" : "Eine Datenbankansicht entfernt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを削除しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -257174,6 +259069,12 @@
             "value" : "Entfernt eine Datenbankansicht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを削除しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -257206,6 +259107,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schlüsselbund-Einträge werden entfernt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キーチェーンのシークレットを削除中"
           }
         },
         "ko" : {
@@ -257369,6 +259276,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gruppen umbenennen oder Teilnehmer ändern."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "グループの名前や参加者を変更します。"
           }
         },
         "ko" : {
@@ -257762,6 +259675,12 @@
             "value" : "Ein Diagramm gerendert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "グラフを描画しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -257794,6 +259713,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rendert ein Diagramm"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "グラフを描画しています"
           }
         },
         "ko" : {
@@ -259395,6 +261320,12 @@
             "value" : "Antwortet dem Workflow"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローに返信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -259610,6 +261541,12 @@
             "value" : "Reply thread"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スレッドに返信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -259642,6 +261579,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf eine bestimmte Nachricht in einem Chat antworten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャット内の特定のメッセージに返信します。"
           }
         },
         "ko" : {
@@ -261343,6 +263286,12 @@
             "value" : "Zugriffsschlüssel für lokale Admin-Routen verlangen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ローカル管理ルートにアクセスキーを必須にする"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -261826,7 +263775,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要輸入到其他應用程序中"
+            "value" : "需要輸入到其他應用程式中"
           }
         }
       }
@@ -263571,7 +265520,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已解決的計劃"
+            "value" : "已解析的計畫"
           }
         }
       }
@@ -263761,6 +265710,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Responses endpoint with streaming support"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストリーミング対応のレスポンスエンドポイント"
           }
         },
         "ko" : {
@@ -263962,7 +265917,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新啓動沙盒以應用按代理的橋接令牌。在運行中的容器採用新的 shim 之前，插件調用將返回 401。"
+            "value" : "重新啓動沙盒以套用按代理的橋接令牌。在運行中的容器採用新的 shim 之前，插件調用將返回 401。"
           }
         }
       }
@@ -264076,7 +266031,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在重啓服務器..."
+            "value" : "正在重啓伺服器..."
           }
         }
       }
@@ -264255,7 +266210,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將聊天設置恢復爲推薦默認值（自動保存，如同任何更改）"
+            "value" : "將聊天設定恢復爲推薦默認值（自動保存，如同任何更改）"
           }
         }
       }
@@ -264447,6 +266402,12 @@
             "value" : "Die Datenbank wiederherstellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを復元"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -264608,7 +266569,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將視圖設置恢復爲推薦默認值（自動保存，與任何更改一樣）"
+            "value" : "將視圖設定恢復爲推薦默認值（自動保存，與任何更改一樣）"
           }
         }
       }
@@ -264694,6 +266655,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datenbank wiederhergestellt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを復元しました"
           }
         },
         "ko" : {
@@ -264926,6 +266893,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stellt die Datenbank wieder her"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを復元しています"
           }
         },
         "ko" : {
@@ -265930,7 +267903,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重試啓動服務器"
+            "value" : "重試啓動伺服器"
           }
         }
       }
@@ -266052,6 +268025,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Return info for a single agent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "単一エージェントの情報を返す"
           }
         },
         "ko" : {
@@ -266803,6 +268782,12 @@
             "value" : "Zurücksetzen abgeschlossen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "復元が完了しました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -266875,6 +268860,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Auf diese Version zurücksetzen…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このバージョンに戻す…"
           }
         },
         "ko" : {
@@ -268239,6 +270230,12 @@
             "value" : "Raum-Referenz"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ルーム参照"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268413,6 +270410,12 @@
             "value" : "Root endpoint - server status message"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ルートエンドポイント - サーバーステータスメッセージ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -268434,7 +270437,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "根端點 - 服務器狀態消息"
+            "value" : "根端點 - 伺服器狀態消息"
           }
         }
       }
@@ -269367,6 +271370,12 @@
             "value" : "Leitet weiter an"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "転送先"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -269865,7 +271874,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "運行 `ollama serve`（或啓動應用程序）"
+            "value" : "運行 `ollama serve`（或啓動應用程式）"
           }
         }
       }
@@ -269876,6 +271885,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einen Datenbankbefehl ausführen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースコマンドを実行"
           }
         },
         "ko" : {
@@ -270023,6 +272038,12 @@
             "value" : "Ein Node-Skript ausführen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nodeスクリプトを実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -270057,6 +272078,12 @@
             "value" : "Ein Python-Skript ausführen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pythonスクリプトを実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -270089,6 +272116,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einen Shell-Befehl ausführen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シェルコマンドを実行"
           }
         },
         "ko" : {
@@ -271214,6 +273247,12 @@
             "value" : "Python-Code ausführen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Pythonコードを実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -271303,7 +273342,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "運行設置沙盒以便 Osaurus 可以創建或下載%@。"
+            "value" : "運行設定沙盒以便 Osaurus 可以創建或下載%@。"
           }
         }
       }
@@ -271394,7 +273433,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在服務端運行完整代理聊天循環，並以 SSE 流式推送文本增量"
+            "value" : "在伺服器運行完整代理聊天循環，並以 SSE 流式推送文本增量"
           }
         }
       }
@@ -272172,6 +274211,12 @@
             "value" : "Führt einen Befehl aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コマンドを実行しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -272204,6 +274249,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Führt einen Befehl in der Sandbox aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでコマンドを実行しています"
           }
         },
         "ko" : {
@@ -272240,6 +274291,12 @@
             "value" : "Führt einen Datenbankbefehl aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースコマンドを実行しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -272272,6 +274329,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Führt eine Datenbankansicht aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを実行しています"
           }
         },
         "ko" : {
@@ -272832,7 +274895,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "直接在 macOS 主機上運行。建議爲 GUI 啓動的應用程序使用完整的可執行路徑。"
+            "value" : "直接在 macOS 主機上運行。建議爲 GUI 啓動的應用程式使用完整的可執行路徑。"
           }
         }
       }
@@ -272979,7 +275042,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在隔離的 Linux 虛擬機中運行，無法訪問主機文件或憑據。出站網絡默認開啓，可在代理的沙盒設置中按代理關閉。"
+            "value" : "在隔離的 Linux 虛擬機中運行，無法訪問主機文件或憑據。出站網絡默認開啓，可在代理的沙盒設定中按代理關閉。"
           }
         }
       }
@@ -274151,6 +276214,12 @@
             "value" : "Sicheres Auto"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "安全な自動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -274207,7 +276276,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安全自動模式爲默認設置。嚴格模式會在加載前拒絕無法滿足所選預算的請求。"
+            "value" : "安全自動模式爲默認設定。嚴格模式會在加載前拒絕無法滿足所選預算的請求。"
           }
         }
       }
@@ -274546,6 +276615,12 @@
             "value" : "Beispiel-Envelope"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンプルエンベロープ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -274578,6 +276653,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beispiel-Envelope kopiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンプルエンベロープをコピーしました"
           }
         },
         "ko" : {
@@ -274751,6 +276832,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuletzt verwendeter Sampler"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最後に使用したサンプラー"
           }
         },
         "ko" : {
@@ -275580,7 +277667,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沙盒設置未完成"
+            "value" : "沙盒設定未完成"
           }
         }
       }
@@ -276219,6 +278306,12 @@
             "value" : "Ein Geheimnis in der Sandbox speichern"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにシークレットを保存"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -276578,7 +278671,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存Discord設置"
+            "value" : "保存Discord設定"
           }
         }
       }
@@ -277301,6 +279394,12 @@
             "value" : "Ein Geheimnis in der Sandbox gespeichert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにシークレットを保存しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -277558,6 +279657,12 @@
             "value" : "In der Datenbank gespeichert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースに保存しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -277686,7 +279791,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "今日已保存；請求管道將在後續步驟中開始強制執行這些設置。"
+            "value" : "今日已保存；請求管道將在後續步驟中開始強制執行這些設定。"
           }
         }
       }
@@ -278243,6 +280348,12 @@
             "value" : "Speichert ein Geheimnis in der Sandbox"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスにシークレットを保存しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -278334,7 +280445,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存這些更改將重新啓動 NIO 服務器，以綁定新的套接字並刷新中間件。"
+            "value" : "保存這些更改將重新啓動 NIO 伺服器，以綁定新的套接字並刷新中間件。"
           }
         }
       }
@@ -278345,6 +280456,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speichert in der Datenbank"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースに保存しています"
           }
         },
         "ko" : {
@@ -278600,6 +280717,12 @@
             "value" : "Gib an, wo dein n8n läuft."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "n8nの実行場所を指定してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -278743,6 +280866,12 @@
             "value" : "Nach persönlichen Daten gesucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "個人情報をスキャンしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -278775,6 +280904,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Suche nach persönlichen Daten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "個人情報をスキャンしています"
           }
         },
         "ko" : {
@@ -278906,7 +281041,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃"
+            "value" : "排程"
           }
         }
       }
@@ -278941,7 +281076,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃處於活動狀態"
+            "value" : "排程處於活動狀態"
           }
         }
       }
@@ -279015,7 +281150,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已計劃的代理"
+            "value" : "已排程的代理"
           }
         }
       }
@@ -279123,7 +281258,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "計劃於"
+            "value" : "排程於"
           }
         }
       }
@@ -279134,6 +281269,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nächsten Lauf geplant"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次の実行をスケジュールしました"
           }
         },
         "ko" : {
@@ -279329,7 +281470,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日程"
+            "value" : "排程"
           }
         }
       }
@@ -279448,6 +281589,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plant den nächsten Lauf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次の実行をスケジュールしています"
           }
         },
         "ko" : {
@@ -281666,6 +283813,12 @@
             "value" : "Search people by name or ID"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前またはIDでユーザーを検索"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -281988,7 +284141,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "搜索設置"
+            "value" : "搜索設定"
           }
         }
       }
@@ -282226,6 +284379,12 @@
             "value" : "Funktionen durchsucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "機能を検索しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -282260,6 +284419,12 @@
             "value" : "Dateien durchsucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを検索しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -282292,6 +284457,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dateien in der Sandbox durchsucht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを検索しました"
           }
         },
         "ko" : {
@@ -282362,6 +284533,12 @@
             "value" : "Speicher durchsucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリを検索しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -282394,6 +284571,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Web gesucht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webを検索しました"
           }
         },
         "ko" : {
@@ -282615,6 +284798,12 @@
             "value" : "Durchsucht Funktionen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "機能を検索しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -282647,6 +284836,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Durchsucht Dateien"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを検索しています"
           }
         },
         "ko" : {
@@ -282683,6 +284878,12 @@
             "value" : "Durchsucht Dateien in der Sandbox"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを検索しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -282717,6 +284918,12 @@
             "value" : "Durchsucht Speicher"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリを検索しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -282749,6 +284956,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sucht im Web"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webを検索しています"
           }
         },
         "ko" : {
@@ -284463,6 +286676,12 @@
             "value" : "Select an audio file to transcribe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "文字起こしする音声ファイルを選択"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -285069,7 +287288,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自我計劃"
+            "value" : "自我排程"
           }
         }
       }
@@ -285105,7 +287324,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在自我計劃"
+            "value" : "正在自我排程"
           }
         }
       }
@@ -285366,6 +287585,12 @@
             "value" : "Eine Mitteilung senden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通知を送信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -285582,6 +287807,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anhänge senden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添付ファイルを送信"
           }
         },
         "ko" : {
@@ -286239,6 +288470,12 @@
             "value" : "Send typing"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "入力中表示を送信"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -286713,6 +288950,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sendet eine Benachrichtigung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通知を送信しています"
           }
         },
         "ko" : {
@@ -287248,6 +289491,12 @@
             "value" : "Eine Benachrichtigung gesendet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通知を送信しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -287594,7 +289843,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器"
+            "value" : "伺服器"
           }
         }
       }
@@ -287631,7 +289880,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器錯誤"
+            "value" : "伺服器錯誤"
           }
         }
       }
@@ -287642,6 +289891,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Server IDs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーID"
           }
         },
         "ko" : {
@@ -287733,7 +289988,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器已鎖定"
+            "value" : "伺服器已鎖定"
           }
         }
       }
@@ -287767,7 +290022,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器未運行"
+            "value" : "伺服器未運行"
           }
         }
       }
@@ -287807,7 +290062,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器正在運行"
+            "value" : "伺服器正在運行"
           }
         }
       }
@@ -287841,7 +290096,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器正在運行"
+            "value" : "伺服器正在運行"
           }
         }
       }
@@ -287886,6 +290141,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laut Server liest dieses Tool nur Daten."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このツールはデータの読み取りのみを行うとサーバーが示しています。"
           }
         },
         "ko" : {
@@ -288018,7 +290279,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器已停止"
+            "value" : "伺服器已停止"
           }
         }
       }
@@ -288052,7 +290313,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器 URL"
+            "value" : "伺服器 URL"
           }
         }
       }
@@ -288430,7 +290691,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置快捷鍵以啓用轉寫模式"
+            "value" : "設定快捷鍵以啓用轉寫模式"
           }
         }
       }
@@ -288911,7 +291172,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置沙盒"
+            "value" : "設定沙盒"
           }
         }
       }
@@ -288949,7 +291210,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置沙盒以啓用工作區。"
+            "value" : "設定沙盒以啓用工作區。"
           }
         }
       }
@@ -289152,7 +291413,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置你的 Osaurus 身份"
+            "value" : "設定你的 Osaurus 身份"
           }
         }
       }
@@ -289288,7 +291549,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "請先設定你的 Osaurus 身份（設置 → 身份）。"
+            "value" : "請先設定你的 Osaurus 身份（設定 → 身份）。"
           }
         }
       }
@@ -289364,7 +291625,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在設置沙盒"
+            "value" : "正在設定沙盒"
           }
         }
       }
@@ -289402,7 +291663,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置"
+            "value" : "設定"
           }
         }
       }
@@ -289623,7 +291884,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置已保存"
+            "value" : "設定已保存"
           }
         }
       }
@@ -289727,7 +291988,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置…"
+            "value" : "設定…"
           }
         }
       }
@@ -289767,7 +292028,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置"
+            "value" : "設定"
           }
         }
       }
@@ -289842,7 +292103,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置命令"
+            "value" : "設定命令"
           }
         }
       }
@@ -289917,7 +292178,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要設置"
+            "value" : "需要設定"
           }
         }
       }
@@ -290938,6 +293199,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Datei geteilt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを共有しました"
           }
         },
         "ko" : {
@@ -292183,6 +294450,12 @@
             "value" : "Teilt eine Datei"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを共有しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -292846,6 +295119,12 @@
             "value" : "Eine Tippanzeige in einem Chat anzeigen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットで入力中インジケーターを表示します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -292907,7 +295186,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "顯示高級設置"
+            "value" : "顯示高級設定"
           }
         }
       }
@@ -293757,6 +296036,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Show model metadata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルのメタデータを表示"
           }
         },
         "ko" : {
@@ -295416,7 +297701,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通過服務器的 OAuth 登錄流程登錄"
+            "value" : "通過伺服器的 OAuth 登錄流程登錄"
           }
         }
       }
@@ -296764,6 +299049,12 @@
             "value" : "Bei Messages angemeldet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Messagesにサインイン済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -297438,6 +299729,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Simulator"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シミュレータ"
           }
         },
         "ko" : {
@@ -299820,7 +302117,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "部分已聲明的組件需要進行設置、登錄，或在導入時被跳過。"
+            "value" : "部分已聲明的組件需要進行設定、登錄，或在導入時被跳過。"
           }
         }
       }
@@ -301464,6 +303761,12 @@
             "value" : "Spekulative Dekodierung – letzter Lauf"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最後に実行した投機的デコーディング"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -303005,7 +305308,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "啓動服務器"
+            "value" : "啓動伺服器"
           }
         }
       }
@@ -303359,7 +305662,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "從「概覽」標籤頁啓動服務器以測試端點。"
+            "value" : "從「概覽」標籤頁啓動伺服器以測試端點。"
           }
         }
       }
@@ -303980,7 +306283,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在啓動服務器..."
+            "value" : "正在啓動伺服器..."
           }
         }
       }
@@ -304469,7 +306772,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "stdio（命令未設置）"
+            "value" : "stdio（命令未設定）"
           }
         }
       }
@@ -304577,7 +306880,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stdio MCP 服務器需要環境變量"
+            "value" : "Stdio MCP 伺服器需要環境變量"
           }
         }
       }
@@ -306124,7 +308427,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在停止服務器..."
+            "value" : "正在停止伺服器..."
           }
         }
       }
@@ -306943,6 +309246,12 @@
             "value" : "Streaming"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストリーミング"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -307155,6 +309464,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Streng"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "厳格"
           }
         },
         "ko" : {
@@ -307531,6 +309846,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird gesendet..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "送信中…"
           }
         },
         "ko" : {
@@ -309749,6 +312070,12 @@
             "value" : "Systemintegritätsschutz (SIP)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "システム整合性保護"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -309950,7 +312277,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "系統設置"
+            "value" : "系統設定"
           }
         }
       }
@@ -311190,6 +313517,12 @@
             "value" : "Team-Standup-Kanal"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チームのスタンドアップチャンネル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -311798,7 +314131,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "隊友、訪客和你網路中的對等裝置可以列出你在 服務端 → 模型 中公開的模型，並透過此 Mac 執行它們。關閉後：他們看不到任何模型，相關請求會被拒絕。與你共享的代理聊天不受影響。"
+            "value" : "隊友、訪客和你網路中的對等裝置可以列出你在 伺服器 → 模型 中公開的模型，並透過此 Mac 執行它們。關閉後：他們看不到任何模型，相關請求會被拒絕。與你共享的代理聊天不受影響。"
           }
         }
       }
@@ -313096,6 +315429,12 @@
             "value" : "Test message copied"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テストメッセージをコピーしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -313442,6 +315781,12 @@
             "value" : "Test with curl or your HTTP client"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "curlまたはHTTPクライアントでテスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -313498,7 +315843,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通過實時語音轉寫測試你的音頻設置"
+            "value" : "通過實時語音轉寫測試你的音頻設定"
           }
         }
       }
@@ -314486,6 +316831,12 @@
             "value" : "Dieser Ordner existiert nicht mehr."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのフォルダはもう存在しません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -314950,6 +317301,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Der Account hat keine Postfächer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このアカウントにはメールボックスがありません。"
           }
         },
         "ko" : {
@@ -315782,7 +318139,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當代理有工作要做時，它會自行安排計劃。"
+            "value" : "當代理有工作要做時，它會自行排程。"
           }
         }
       }
@@ -317502,7 +319859,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "對話資料庫已損毀。請在「設置 → 存儲」中重置「已同步的對話」，然後重新配對這台 Mac，從你的其他裝置下載對話。"
+            "value" : "對話資料庫已損毀。請在「設定 → 存儲」中重置「已同步的對話」，然後重新配對這台 Mac，從你的其他裝置下載對話。"
           }
         }
       }
@@ -323220,7 +325577,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設置完成標誌爲false，因此工具和代理啓動仍需要配置。"
+            "value" : "設定完成標誌爲false，因此工具和代理啓動仍需要配置。"
           }
         }
       }
@@ -323611,7 +325968,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此Mac上的存儲加密密鑰不可用（鑰匙串重置、應用程序重新籤名或未使用iCloud鑰匙串進行遷移）。無法使用當前密鑰解密您的加密內存。"
+            "value" : "此Mac上的存儲加密密鑰不可用（鑰匙串重置、應用程式重新籤名或未使用iCloud鑰匙串進行遷移）。無法使用當前密鑰解密您的加密內存。"
           }
         }
       }
@@ -324132,7 +326489,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "權衡在於可靠性：如果鑰匙串密鑰丟失（如鑰匙串被清除、應用程序重新籤名或在未使用iCloud鑰匙串的情況下遷移Mac），則無法打開加密數據。而明文數據則永遠不會面臨這種風險。"
+            "value" : "權衡在於可靠性：如果鑰匙串密鑰丟失（如鑰匙串被清除、應用程式重新籤名或在未使用iCloud鑰匙串的情況下遷移Mac），則無法打開加密數據。而明文數據則永遠不會面臨這種風險。"
           }
         }
       }
@@ -325474,7 +327831,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這些代理沒有機器可讀的計劃，創建時爲禁用狀態。點擊其中一個以設置 cron 表達式："
+            "value" : "這些代理沒有機器可讀的排程，創建時爲禁用狀態。點擊其中一個以設定 cron 表達式："
           }
         }
       }
@@ -325686,7 +328043,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "日程運行時會將這些指令發送給 AI。"
+            "value" : "排程運行時會將這些指令發送給 AI。"
           }
         }
       }
@@ -325833,7 +328190,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這些服務器附帶的是佔位憑據。點擊其中一個以打開其編輯器並粘貼真實令牌："
+            "value" : "這些伺服器附帶的是佔位憑據。點擊其中一個以打開其編輯器並粘貼真實令牌："
           }
         }
       }
@@ -325867,7 +328224,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這些 stdio MCP 服務器已導入 Osaurus 沙盒，但其敏感環境變量帶有 `${VAR}` 佔位符。點擊其中一個以打開其編輯器："
+            "value" : "這些 stdio MCP 伺服器已導入 Osaurus 沙盒，但其敏感環境變量帶有 `${VAR}` 佔位符。點擊其中一個以打開其編輯器："
           }
         }
       }
@@ -326767,7 +329124,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此代理的模型（%@）不可用。請在安裝它的應用中修復，或在代理設定中更改模型。"
+            "value" : "此代理的模型（%@）不可用。請在安裝它的應用程式中修復，或在代理設定中更改模型。"
           }
         }
       }
@@ -327497,7 +329854,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此聊天運行在遠程代理自帶的模型上，由該代理的所有者設置。"
+            "value" : "此聊天運行在遠程代理自帶的模型上，由該代理的所有者設定。"
           }
         }
       }
@@ -329495,7 +331852,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "載入此模型需要約 %1$@ GB，目前記憶體已使用 %3$@ GB 的 %2$@%%。關閉其他應用可獲得最佳效能。"
+            "value" : "載入此模型需要約 %1$@ GB，目前記憶體已使用 %3$@ GB 的 %2$@%%。關閉其他應用程式可獲得最佳效能。"
           }
         }
       }
@@ -330160,7 +332517,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此插件尚未收錄在內置目錄中。安裝即可導入其技能、代理、命令和 MCP 服務器，或打開主頁以瞭解更多。"
+            "value" : "此插件尚未收錄在內置目錄中。安裝即可導入其技能、代理、命令和 MCP 伺服器，或打開主頁以瞭解更多。"
           }
         }
       }
@@ -331089,7 +333446,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此服務器不需要身份驗證。"
+            "value" : "此伺服器不需要身份驗證。"
           }
         }
       }
@@ -331100,6 +333457,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dieser Server braucht eine andere Anmeldung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このサーバーには別のサインインが必要です"
           }
         },
         "ko" : {
@@ -331166,7 +333529,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此服務器以未授權爲由拒絕了該請求。請粘貼 API 令牌以重試。"
+            "value" : "此伺服器以未授權爲由拒絕了該請求。請粘貼 API 令牌以重試。"
           }
         }
       }
@@ -331200,7 +333563,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此服務器需要 OAuth 登錄才能提供工具。"
+            "value" : "此伺服器需要 OAuth 登錄才能提供工具。"
           }
         }
       }
@@ -331854,7 +334217,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工具將在未來自動允許運行而不提示。您可以在工具設置中更改此設置。"
+            "value" : "此工具將在未來自動允許運行而不提示。您可以在工具設定中更改此設定。"
           }
         }
       }
@@ -332295,7 +334658,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這將永久刪除你的所有數據，包括聊天歷史、代理、記憶和身份密鑰。此操作無法撤銷，應用將會關閉。"
+            "value" : "這將永久刪除你的所有數據，包括聊天歷史、代理、記憶和身份密鑰。此操作無法撤銷，應用程式將會關閉。"
           }
         }
       }
@@ -332671,7 +335034,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此工作流程會執行 Shell 指令，這些指令在沙盒中執行。請在「設置 → 沙盒」中進行設定。"
+            "value" : "此工作流程會執行 Shell 指令，這些指令在沙盒中執行。請在「設定 → 沙盒」中進行設定。"
           }
         }
       }
@@ -336758,7 +339121,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工具是你的小恐龍可以使用的小本領，比如閱讀網絡或獲取文件。現在就添加幾個，隨時可以從「設置」中增減它們。"
+            "value" : "工具是你的小恐龍可以使用的小本領，比如閱讀網絡或獲取文件。現在就添加幾個，隨時可以從「設定」中增減它們。"
           }
         }
       }
@@ -338495,7 +340858,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通過 Zapier 操作觸發 9,000 多個應用"
+            "value" : "通過 Zapier 操作觸發 9,000 多個應用程式"
           }
         }
       }
@@ -339084,7 +341447,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請嘗試其他名稱，或選擇上方的「自定義服務器」。"
+            "value" : "請嘗試其他名稱，或選擇上方的「自定義伺服器」。"
           }
         }
       }
@@ -340187,7 +342550,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在設置中開啓此插件的捕獲訪問權限。"
+            "value" : "在設定中開啓此插件的捕獲訪問權限。"
           }
         }
       }
@@ -343335,6 +345698,12 @@
             "value" : "Eine kürzlich gesendete Nachricht zurückrufen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近送信したメッセージの送信を取り消します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -343367,6 +345736,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nachrichten zurückrufen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージの送信を取り消す"
           }
         },
         "ko" : {
@@ -343424,7 +345799,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未設置"
+            "value" : "未設定"
           }
         }
       }
@@ -343458,7 +345833,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取消設置 OSAURUS_TEST_ROOT 或清除 OsaurusPaths.overrideRoot 以恢復默認根路徑。"
+            "value" : "取消設定 OSAURUS_TEST_ROOT 或清除 OsaurusPaths.overrideRoot 以恢復默認根路徑。"
           }
         }
       }
@@ -344681,6 +347056,12 @@
             "value" : "Eine Wissenssammlung aktualisieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ナレッジコレクションを更新"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345147,6 +347528,12 @@
             "value" : "Die Struktur einer Tabelle aktualisiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テーブルの構造を更新しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345184,6 +347571,12 @@
             "value" : "Datenbank aktualisiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを更新しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345216,6 +347609,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aufgabenliste aktualisiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タスクリストを更新しました"
           }
         },
         "ko" : {
@@ -345303,6 +347702,12 @@
             "value" : "Aktualisiert die Struktur einer Tabelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テーブルの構造を更新しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345341,6 +347746,12 @@
             "value" : "Aktualisiert die Datenbank"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを更新しています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345373,6 +347784,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktualisiert die Aufgabenliste"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タスクリストを更新しています"
           }
         },
         "ko" : {
@@ -347104,6 +349521,12 @@
             "value" : "Phrase verwenden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フレーズを使用"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -347162,7 +349585,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用「沙盒」選項卡中的「設置沙盒」，並在完成後重新運行此預檢。"
+            "value" : "使用「沙盒」選項卡中的「設定沙盒」，並在完成後重新運行此預檢。"
           }
         }
       }
@@ -348058,7 +350481,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當請求中未指定這些參數時使用。留空以遵循模型自身的默認設置。"
+            "value" : "當請求中未指定這些參數時使用。留空以遵循模型自身的默認設定。"
           }
         }
       }
@@ -348617,7 +351040,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用你的全局記憶設置"
+            "value" : "使用你的全局記憶設定"
           }
         }
       }
@@ -348920,6 +351343,12 @@
             "value" : "Es wird die Entwickler-Override-Binärdatei verwendet."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開発者オーバーライドバイナリを使用しています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -348958,6 +351387,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Meist deine vollständige E-Mail-Adresse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通常はメールアドレス全体です。"
           }
         },
         "ko" : {
@@ -349373,7 +351808,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服務器端請求日誌的詳細程度。"
+            "value" : "伺服器端請求日誌的詳細程度。"
           }
         }
       }
@@ -349496,6 +351931,12 @@
             "value" : "Ein eingehendes Ereignis prüfen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信イベントを検証"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -349570,6 +352011,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eingehendes Ereignis prüfen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信イベントを検証する"
           }
         },
         "ko" : {
@@ -350788,6 +353235,12 @@
             "value" : "Änderungen angesehen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更を表示しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -350932,6 +353385,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sieht Änderungen an"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更を表示しています"
           }
         },
         "ko" : {
@@ -351420,7 +353879,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "語音檢測：未配置（請在設置中選擇代理）"
+            "value" : "語音檢測：未配置（請在設定中選擇代理）"
           }
         }
       }
@@ -351703,7 +354162,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "語音輸出位於「語音」部分；問候文本和個性設置在「自定義」>「空狀態」。"
+            "value" : "語音輸出位於「語音」部分；問候文本和個性設定在「自定義」>「空狀態」。"
           }
         }
       }
@@ -351874,7 +354333,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "適用於任意應用的語音轉文字輸入"
+            "value" : "適用於任意應用程式的語音轉文字輸入"
           }
         }
       }
@@ -352735,6 +355194,12 @@
             "value" : "Warte auf ein n8n-Ereignis …"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "n8nイベントを待機中…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -352869,6 +355334,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Warte auf ersten Workflow"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最初のワークフローを待機中"
           }
         },
         "ko" : {
@@ -354080,7 +356551,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "喚醒詞設置"
+            "value" : "喚醒詞設定"
           }
         }
       }
@@ -355098,7 +357569,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我們會繼續嘗試。你也可以稍後從「設置」中添加工具。"
+            "value" : "我們會繼續嘗試。你也可以稍後從「設定」中添加工具。"
           }
         }
       }
@@ -355272,7 +357743,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "網頁應用"
+            "value" : "網頁應用程式"
           }
         }
       }
@@ -357298,6 +359769,12 @@
             "value" : "Was das bedeutet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "これは何を意味しますか"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -358627,7 +361104,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "啓用後，按下熱鍵即可開始轉錄。你的語音將被直接輸入到任意應用中處於焦點的文本框內。"
+            "value" : "啓用後，按下熱鍵即可開始轉錄。你的語音將被直接輸入到任意應用程式中處於焦點的文本框內。"
           }
         }
       }
@@ -358872,7 +361349,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當此選項關閉時，即使並發會話數設置得更高，Osaurus 也會將批量引擎固定爲一個活動槽位。"
+            "value" : "當此選項關閉時，即使並發會話數設定得更高，Osaurus 也會將批量引擎固定爲一個活動槽位。"
           }
         }
       }
@@ -359358,7 +361835,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "爲代理開啓此功能後，電腦操作即可讓該代理替您操作 macOS 應用程序——它會分步驟完成目標，並在實時動態中展示每一個動作。"
+            "value" : "爲代理開啓此功能後，電腦操作即可讓該代理替您操作 macOS 應用程式——它會分步驟完成目標，並在實時動態中展示每一個動作。"
           }
         }
       }
@@ -359760,7 +362237,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus監聽客戶端請求的地方。更改後需要重啓服務器。"
+            "value" : "Osaurus監聽客戶端請求的地方。更改後需要重啓伺服器。"
           }
         }
       }
@@ -360520,6 +362997,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wer darf sprechen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "発言できるユーザー"
           }
         },
         "ko" : {
@@ -362883,6 +365366,12 @@
             "value" : "Workspace IDs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペースID"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -363510,6 +365999,12 @@
             "value" : "Writable Channel IDs"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "書き込み可能なチャンネルID"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -363542,6 +366037,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Writable Chat IDs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "書き込み可能なチャットID"
           }
         },
         "ko" : {
@@ -363614,6 +366115,12 @@
             "value" : "Eine Datei schreiben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを書き込む"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -363646,6 +366153,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Datei in der Sandbox schreiben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを書き込む"
           }
         },
         "ko" : {
@@ -364236,6 +366749,12 @@
             "value" : "Schreibt eine Datei"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを書き込んでいます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364268,6 +366787,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schreibt eine Datei in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを書き込んでいます"
           }
         },
         "ko" : {
@@ -364317,6 +366842,12 @@
             "value" : "Eine Datei geschrieben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルを書き込みました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364349,6 +366880,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Datei in der Sandbox geschrieben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスでファイルを書き込みました"
           }
         },
         "ko" : {
@@ -365461,7 +367998,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你可以隨時在「設置 → 隱私」中更改此設置。"
+            "value" : "你可以隨時在「設定 → 隱私」中更改此設定。"
           }
         }
       }
@@ -368662,7 +371199,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你當前的主密鑰不再與你的代理和訪問密鑰所派生的地址相匹配。這通常意味著在現有主密鑰之上又創建了一個主密鑰——例如，由於重新執行了初始設置。"
+            "value" : "你當前的主密鑰不再與你的代理和訪問密鑰所派生的地址相匹配。這通常意味著在現有主密鑰之上又創建了一個主密鑰——例如，由於重新執行了初始設定。"
           }
         }
       }
@@ -377398,7 +379935,9 @@
         }
       }
     },
-    "AIguard Chinese PII" : {},
+    "AIguard Chinese PII" : {
+
+    },
     "Chinese names, IDs, phones, addresses, cards & tracking" : {
       "localizations" : {
         "de" : {

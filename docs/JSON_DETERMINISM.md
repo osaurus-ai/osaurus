@@ -130,9 +130,8 @@ attributable, bounded events — not drift — and must not be "fixed" by
 suppressing the change or weakening live authorization constraints to
 preserve cache reuse:
 
-- **Delegation constraints** (`spawn_agent` / `spawn_model` /
-  `spawn_batch` target enums and `maxItems`) are request-local
-  authorization guidance, reapplied *after* the frozen-spec restore.
+- **Delegation constraints** (the `run_workflow` `workflow` enum of
+  runnable agents) are request-local authorization guidance, reapplied *after* the frozen-spec restore.
   Unchanged settings reproduce identical bytes (see
   `frozenDelegationSchemaIsStableForUnchangedSettings`); an actual
   settings/provider/model-pool edit legitimately changes the prefix.

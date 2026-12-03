@@ -88,7 +88,7 @@ struct AgentDelegationOutcome: Sendable {
     var artifactsShared: Int = 0
     /// True when the child ended its turn asking the requester for input
     /// (its final message starts with the `needsInputMarker`). The parent
-    /// answers with `spawn_agent(continue: session_id, input: …)`.
+    /// answers with `run_workflow` `continue: session_id`.
     var needsInput: Bool {
         AgentDelegationDispatcher.isNeedsInput(finalText)
     }
@@ -506,10 +506,10 @@ enum AgentDelegationDispatcher {
             throw SubagentError.invalidArgs(
                 message:
                     "Session \(sessionId.uuidString) is not a delegated worker session; only "
-                    + "`session_id` values returned by spawn_agent can be continued. "
+                    + "`session_id` values returned by an agent step can be continued. "
                     + "Omit `continue` to start a new task.",
                 field: "continue",
-                expected: "a session_id returned by an earlier spawn_agent result"
+                expected: "a session_id returned by an earlier run_workflow result"
             )
         }
         switch target {
@@ -588,7 +588,7 @@ enum AgentDelegationDispatcher {
             return ToolRegistry.agentHasReadOnlyWorkingFolder(agentId)
         }
         // A target whose Code Mode is on gets the code contract without the
-        // caller asking for it; `spawn_agent`'s `mode` stays a per-task hint.
+        // caller asking for it.
         let workspaceMode: DelegationWorkspaceMode? = await MainActor.run {
             guard case .local(let agentId) = target else { return nil }
             return workspaceMode ?? (AgentManager.shared.effectiveCodeMode(for: agentId) ? .code : nil)

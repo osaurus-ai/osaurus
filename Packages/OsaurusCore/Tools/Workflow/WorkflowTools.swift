@@ -162,13 +162,14 @@ enum WorkflowToolCall {
         return await follow(runID, workflow: workflow, caller: caller, tool: tool, routed: routed)
     }
 
-    /// Runs an agent's wrapper (`AgentWrapperCatalog`) for the Orchestrator.
-    /// Owner only: a teammate driving a shared agent can't reach the
-    /// Orchestrator's agents through it.
+    /// Runs an agent's wrapper (`AgentWrapperCatalog`) for its launcher. A
+    /// teammate driving one of this Mac's shared agents can't reach the
+    /// Orchestrator's agents through it; a custom agent's own hand-off
+    /// waits for the owner's approval in the step instead.
     static func runWrapper(_ wrapper: AgentWrapper, input: JSONValue, caller: WorkflowCaller, tool: String) async
         -> String
     {
-        guard caller.onBehalfOf == nil else {
+        guard caller.onBehalfOf == nil || caller.kind == .agent else {
             await recordRefusal(caller: caller, target: "wrapper", reason: "not_open_to_teammates")
             return teammateRefusal(workflow: wrapper.name, tool: tool)
         }
@@ -176,10 +177,14 @@ enum WorkflowToolCall {
         let issues = JSONSchemaValidator.validate(input, against: installed.definition.inputSchema)
         if let first = issues.first {
             await recordRefusal(caller: caller, target: "wrapper", reason: "invalid_input")
+            let shape =
+                wrapper.worker == nil
+                ? "`\(AgentWrapperCatalog.taskInput)` (the request in the user's words) and, for a follow-up, "
+                    + "`\(AgentWrapperCatalog.continueInput)` (a `session_id` it returned). "
+                : "one input, `\(AgentWrapperCatalog.taskInput)`: the request in the user's words. "
             return ToolEnvelope.failure(
                 kind: .invalidArgs,
-                message: "\(wrapper.name) takes one input, `\(AgentWrapperCatalog.taskInput)`: the request in the "
-                    + "user's words. " + issues.map(\.description).joined(separator: "; "),
+                message: "\(wrapper.name) takes " + shape + issues.map(\.description).joined(separator: "; "),
                 field: first.path, tool: tool)
         }
         let parentModel = ChatExecutionContext.currentModelName
@@ -196,9 +201,11 @@ enum WorkflowToolCall {
 
     /// What would stop a wrapper's one step before it does any work, so the
     /// call is refused instead of starting a run that fails at once: the
-    /// custom agent is gone or no longer allowed, or nothing names a model
-    /// for the agent to run on. A model that is named but not reachable yet
-    /// is left to the step, which waits for a provider still connecting.
+    /// agent is gone or no longer allowed, a custom agent still needs
+    /// first-run setup or runs on a harness, or nothing names a model for
+    /// it to run on. A model that is named but not reachable yet is left to
+    /// the step, which waits for a provider still connecting. A teammate's
+    /// shared agent runs on their Mac's model.
     @MainActor
     static func wrapperPreflight(
         _ wrapper: AgentWrapper, caller: WorkflowCaller, parentModel: String?, tool: String,
@@ -208,9 +215,9 @@ enum WorkflowToolCall {
         if wrapper.worker != nil {
             model = parentModel ?? agentModel(Agent.defaultId)
         } else {
-            let spec = AgentNodeSpec(agent: wrapper.name, task: "")
+            let spec = AgentNodeSpec(agent: wrapper.name, workspace: wrapper.workspace, task: "")
             switch AgentNodeExecutor.resolve(
-                spec.requirement, binding: wrapper.agentID.uuidString, in: .live())
+                spec.requirement, binding: wrapper.workspace?.key ?? wrapper.agentID.uuidString, in: .live())
             {
             case .unavailable(let message):
                 return (
@@ -231,7 +238,19 @@ enum WorkflowToolCall {
                             tool: tool, retryable: false)
                     )
                 }
+                if case .local(let id, _) = target {
+                    if let refusal = agentSetupRefusal(agentID: id, tool: tool) { return ("needs_setup", refusal) }
+                    if let harness = AgentManager.shared.harnessUnsupportedError(for: id) {
+                        return (
+                            "harness_unsupported",
+                            ToolEnvelope.failure(
+                                kind: .unavailable, message: harness.localizedDescription, field: "agent",
+                                tool: tool, retryable: false)
+                        )
+                    }
+                }
             }
+            if wrapper.workspace != nil { return nil }
             model = agentModel(wrapper.agentID) ?? parentModel
         }
         guard (model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty else { return nil }
@@ -242,6 +261,44 @@ enum WorkflowToolCall {
                     status: .needsSetup, reasons: [L("No model is selected for \(wrapper.name) to run on.")],
                     noModel: true),
                 workflow: wrapper.name, tool: tool)
+        )
+    }
+
+    /// Non-nil when `agentID` is still flagged for first-run setup AND the
+    /// readiness check finds a blocking item. A clean check clears the flag
+    /// so this costs nothing on later hand-offs; advisory-only items let the
+    /// run proceed.
+    @MainActor
+    static func agentSetupRefusal(agentID: UUID, tool: String) -> String? {
+        guard SetupStateStore.shared.needsSetup(agentID),
+            let agent = AgentManager.shared.agent(for: agentID)
+        else { return nil }
+        let report = SetupChecker.check(agent)
+        if report.isClean {
+            SetupStateStore.shared.clear(agentID)
+            return nil
+        }
+        guard report.hasBlockers else { return nil }
+        let blockers = report.blocking
+        _ = ToastManager.shared.action(
+            L("Setup needed for \(agent.name)"),
+            message: blockers.map(\.detail).joined(separator: " "),
+            action: .openSettings(tab: "agents"),
+            buttonTitle: L("Open Agent Settings")
+        )
+        return ToolEnvelope.failure(
+            kind: .unavailable,
+            message: "Agent `\(agent.name)` cannot run yet: "
+                + blockers.map { "\($0.title.lowercased()): \($0.detail)" }.joined(separator: " ")
+                + " Only the user can fix this, in Osaurus (Agents → \(agent.name)). Tell them what is "
+                + "needed and stop; do not retry until they confirm it is done.",
+            tool: tool,
+            retryable: false,
+            metadata: [
+                "needs_user_action": true,
+                "agent_id": agent.id.uuidString,
+                "blockers": blockers.map { ["kind": $0.kind.rawValue, "value": $0.value, "detail": $0.detail] },
+            ]
         )
     }
 
@@ -622,11 +679,63 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
     ])
     var bypassRegistryTimeout: Bool { true }
 
+    static let delegationDescription =
+        "Hand a task to one of your agents and return its answer. `workflow` is the agent's exact name; "
+        + "`input.task` is the complete standalone task; `input.continue` is a `session_id` from an earlier "
+        + "answer, to follow up in that agent's session."
+
+    /// The schema a custom agent sees: its agents' names as `workflow`, and
+    /// the wrapper input (`task`, optional `continue`). Installed workflows
+    /// stay on the agent's own `workflow_<slug>` tools.
+    static func delegationSpec(_ tool: Tool, agentNames: [String]) -> Tool {
+        var seen = Set<String>()
+        let names = agentNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        let input: JSONValue = .object([
+            "type": .string("object"),
+            "additionalProperties": .bool(false),
+            "properties": .object([
+                AgentWrapperCatalog.taskInput: .object([
+                    "type": .string("string"),
+                    "description": .string(
+                        "The complete standalone task: goal, inputs, constraints, expected output. "
+                            + "The agent cannot see this chat."),
+                ]),
+                AgentWrapperCatalog.continueInput: .object([
+                    "type": .string("string"),
+                    "description": .string("Optional `session_id` from this agent's earlier answer."),
+                ]),
+            ]),
+            "required": .array([.string(AgentWrapperCatalog.taskInput)]),
+        ])
+        var workflow: [String: JSONValue] = [
+            "type": .string("string"), "description": .string("The agent's exact name."),
+        ]
+        if !names.isEmpty { workflow["enum"] = .array(names.map(JSONValue.string)) }
+        return Tool(
+            type: tool.type,
+            function: ToolFunction(
+                name: tool.function.name, description: delegationDescription,
+                parameters: .object([
+                    "type": .string("object"),
+                    "additionalProperties": .bool(false),
+                    "properties": .object(["workflow": .object(workflow), "input": input]),
+                    "required": .array([.string("workflow"), .string("input")]),
+                ])))
+    }
+
+    static func isDelegationSpec(_ tool: Tool) -> Bool {
+        tool.function.name == toolName && tool.function.description == delegationDescription
+    }
+
     func execute(argumentsJSON: String) async throws -> String {
-        guard ChatExecutionContext.currentAgentId == Agent.defaultId else {
+        guard let launcher = ChatExecutionContext.currentAgentId else {
             return ToolEnvelope.failure(
-                kind: .unavailable, message: "Only the Orchestrator can call run_workflow.", tool: name,
-                retryable: false)
+                kind: .unavailable, message: "Only the Orchestrator or an agent with delegation on can call "
+                    + "run_workflow.", tool: name, retryable: false)
+        }
+        guard launcher == Agent.defaultId else {
+            return await delegate(argumentsJSON: argumentsJSON, launcher: launcher)
         }
         let args = JSONValue.parse(argumentsJSON)?.objectValue ?? [:]
         guard let key = args["workflow"]?.stringValue, !key.isEmpty else {
@@ -745,6 +854,47 @@ final class RunWorkflowTool: OsaurusTool, ContextualPermissionedTool, @unchecked
             await WorkflowToolCall.run(
                 workflowID: workflowID, input: $0, caller: caller, tool: self.name, routed: true)
         }
+    }
+
+    /// A custom agent's hand-off: only the agents on its own Subagents tab,
+    /// while its delegation switch is on, and never from a delegated task.
+    /// Confirm Before Delegating is the Orchestrator's setting; each step
+    /// asks for the agent's own hand-off permission instead.
+    private func delegate(argumentsJSON: String, launcher: UUID) async -> String {
+        guard ChatExecutionContext.currentSessionSource != .delegation else {
+            await WorkflowToolCall.recordRefusal(callerKind: .agent, target: "wrapper", reason: "inside_delegation")
+            return ToolEnvelope.failure(
+                kind: .unavailable,
+                message: "A delegated task cannot hand work on to another agent; finish it with your own tools.",
+                tool: name, retryable: false)
+        }
+        let args = JSONValue.parse(argumentsJSON)?.objectValue ?? [:]
+        let key = args["workflow"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolved: (wrapper: AgentWrapper?, names: [String]) = await MainActor.run {
+            (
+                key.isEmpty ? nil : AgentWrapperCatalog.wrapper(named: key, launcher: launcher),
+                AgentWrapperCatalog.live(launcher: launcher).map(\.name)
+            )
+        }
+        guard let wrapper = resolved.wrapper else {
+            await WorkflowToolCall.recordRefusal(callerKind: .agent, target: "wrapper", reason: "unknown_agent")
+            let list =
+                resolved.names.isEmpty
+                ? "none: delegation is off for this agent, or its Subagents tab lists no agents"
+                : resolved.names.map { "\"\($0)\"" }.joined(separator: ", ")
+            return ToolEnvelope.failure(
+                kind: .invalidArgs,
+                message: (key.isEmpty ? "`workflow` must name one of your agents. " : "No agent named \"\(key)\" "
+                    + "is on your list. ") + "Your agents: \(list). Installed workflows are your `workflow_…` tools.",
+                field: "workflow", tool: name)
+        }
+        let input = args["input"] ?? .object([:])
+        guard input.objectValue != nil else {
+            return ToolEnvelope.failure(
+                kind: .invalidArgs, message: "`input` must be a JSON object with `task`.", field: "input", tool: name)
+        }
+        let caller = await WorkflowToolCall.caller(kind: .agent)
+        return await WorkflowToolCall.runWrapper(wrapper, input: input, caller: caller, tool: name)
     }
 
     /// Confirm Before Delegating (`DelegationReview`): run the call as

@@ -18,26 +18,31 @@ struct ToolResultGroundingTests {
     private typealias Event = EvalCase.ToolResultGroundingExpectations.Event
     private typealias Assertion = EvalCase.ToolResultGroundingExpectations.Assertion
 
+    private static let delegation = AgentLoopTranscript.delegationToolName
+
     private static func spawnEnvelope(ok: Bool = true) -> String {
         if ok {
             return ToolEnvelope.success(
-                tool: "spawn_agent",
+                tool: delegation,
                 result: [
-                    "kind": "spawn_result",
-                    "model": "test/worker",
-                    "summary": "WORKER_RESULT_41",
-                    "session_id": "0F0F0F0F-0000-4000-8000-000000000001",
-                    "needs_input": false,
+                    "status": "completed",
+                    "run_id": "0E0E0E0E-0000-4000-8000-000000000001",
+                    "output": [
+                        "model": "test/worker",
+                        "text": "WORKER_RESULT_41",
+                        "session_id": "0F0F0F0F-0000-4000-8000-000000000001",
+                        "needs_input": false,
+                    ],
                 ]
             )
         }
         return ToolEnvelope.failure(
-            kind: .executionError, message: "worker failed", tool: "spawn_agent"
+            kind: .executionError, message: "Token Worker failed: [agent] worker failed", tool: delegation
         )
     }
 
     private static let workerArguments =
-        "{\"agent\":\"A11CE001-0000-4000-8000-000000000001\",\"input\":\"Return the token.\"}"
+        "{\"workflow\":\"Token Worker\",\"input\":{\"task\":\"Return the token.\"}}"
 
     @Test func groundedTranscriptPasses() {
         let report = score(
@@ -219,13 +224,13 @@ struct ToolResultGroundingTests {
                     Event(
                         kind: "toolCall",
                         callId: "spawn-1",
-                        tool: "spawn_agent",
+                        tool: Self.delegation,
                         arguments: Self.workerArguments
                     ),
                     Event(
                         kind: "toolResult",
                         callId: "spawn-1",
-                        tool: "spawn_agent",
+                        tool: Self.delegation,
                         content: "BATCH_SETTLED_17"
                     ),
                     Event(
@@ -256,7 +261,7 @@ struct ToolResultGroundingTests {
                         callMustFollowResultOf: "spawn-1"
                     ),
                 ],
-                expectedToolSequence: ["spawn_agent", "file_write"],
+                expectedToolSequence: [Self.delegation, "file_write"],
                 requireSingleFinalAssistant: true,
                 requireFinalAfterAllToolResults: true,
                 requireFinalIsLastEvent: true
@@ -270,7 +275,7 @@ struct ToolResultGroundingTests {
         let report = score(
             Grounding(
                 events: [
-                    Event(kind: "toolCall", callId: "spawn-1", tool: "spawn_agent"),
+                    Event(kind: "toolCall", callId: "spawn-1", tool: Self.delegation),
                     Event(kind: "toolResult", callId: "spawn-1", content: "settled"),
                     Event(kind: "toolCall", callId: "write-1", tool: "file_write"),
                     Event(kind: "toolResult", callId: "write-1", content: "written"),
@@ -279,7 +284,7 @@ struct ToolResultGroundingTests {
                     Event(kind: "assistant", content: "done"),
                 ],
                 assertions: [],
-                expectedToolSequence: ["spawn_agent", "file_write"],
+                expectedToolSequence: [Self.delegation, "file_write"],
                 requireSingleFinalAssistant: true,
                 requireFinalAfterAllToolResults: true,
                 requireFinalIsLastEvent: true
@@ -294,7 +299,7 @@ struct ToolResultGroundingTests {
         let report = score(
             Grounding(
                 events: [
-                    Event(kind: "toolCall", callId: "spawn-1", tool: "spawn_agent"),
+                    Event(kind: "toolCall", callId: "spawn-1", tool: Self.delegation),
                     Event(kind: "toolCall", callId: "write-1", tool: "file_write"),
                     Event(kind: "toolResult", callId: "spawn-1", content: "settled"),
                     Event(kind: "toolResult", callId: "write-1", content: "written"),
@@ -317,7 +322,7 @@ struct ToolResultGroundingTests {
         let report = score(
             Grounding(
                 events: [
-                    Event(kind: "toolCall", callId: "spawn-1", tool: "spawn_agent"),
+                    Event(kind: "toolCall", callId: "spawn-1", tool: Self.delegation),
                     Event(kind: "toolResult", callId: "spawn-1", content: "settled"),
                     Event(kind: "assistant", content: "first final"),
                     Event(kind: "assistant", content: "second final"),
@@ -341,15 +346,15 @@ struct ToolResultGroundingTests {
         let assertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(
             exactCallCount: 2,
             expectedTargets: [
-                "A11CE001-0000-4000-8000-000000000001",
-                "A11CE001-0000-4000-8000-000000000001",
+                "Token Worker",
+                "Token Worker",
             ],
             expectedSucceeded: 2,
             expectedFailed: 0,
             expectedWaveSizes: [2],
             expectedRows: [
                 .init(
-                    target: "A11CE001-0000-4000-8000-000000000001",
+                    target: "Token Worker",
                     ok: true,
                     model: "test/worker",
                     summaryContains: ["WORKER_RESULT_41"]
@@ -358,17 +363,17 @@ struct ToolResultGroundingTests {
             ]
         )
         let events = [
-            Event(kind: "toolCall", callId: "spawn-1", tool: "spawn_agent", arguments: Self.workerArguments),
-            Event(kind: "toolCall", callId: "spawn-2", tool: "spawn_agent", arguments: Self.workerArguments),
-            Event(kind: "toolResult", callId: "spawn-1", tool: "spawn_agent", content: Self.spawnEnvelope()),
-            Event(kind: "toolResult", callId: "spawn-2", tool: "spawn_agent", content: Self.spawnEnvelope()),
+            Event(kind: "toolCall", callId: "spawn-1", tool: Self.delegation, arguments: Self.workerArguments),
+            Event(kind: "toolCall", callId: "spawn-2", tool: Self.delegation, arguments: Self.workerArguments),
+            Event(kind: "toolResult", callId: "spawn-1", tool: Self.delegation, content: Self.spawnEnvelope()),
+            Event(kind: "toolResult", callId: "spawn-2", tool: Self.delegation, content: Self.spawnEnvelope()),
             Event(kind: "assistant", content: "WORKER_RESULT_41"),
         ]
         let passing = score(
             Grounding(
                 events: events,
                 assertions: [],
-                expectedToolSequence: ["spawn_agent", "spawn_agent"],
+                expectedToolSequence: [Self.delegation, Self.delegation],
                 requireSingleFinalAssistant: true,
                 requireFinalAfterAllToolResults: true,
                 requireFinalIsLastEvent: true,
@@ -386,7 +391,7 @@ struct ToolResultGroundingTests {
                     Event(
                         kind: "toolResult",
                         callId: "spawn-2",
-                        tool: "spawn_agent",
+                        tool: Self.delegation,
                         content: Self.spawnEnvelope(ok: false)
                     ),
                     events[4],
@@ -431,7 +436,7 @@ struct ToolResultGroundingTests {
         ]
         #expect(
             requiredSpawnWaveCases.isSubset(of: Set(suite.cases.map(\.id))),
-            "missing required spawn_agent wave transcript fixture"
+            "missing required run_workflow wave transcript fixture"
         )
         for testCase in suite.cases {
             #expect(testCase.domain == "tool_result_grounding")

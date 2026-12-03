@@ -6,7 +6,7 @@ struct InspectorAgentProgressVerification: View {
     @State private var feed = makeFeed("Subagent · running")
     private static let variants = ["Task checklist", "Completion summary", "Blocked summary", "Subagent · running", "Subagent · completed", "Subagent · failed", "Computer-use event types"]
     private static func makeFeed(_ variant: String) -> SubagentFeed {
-        let value = SubagentFeed(toolCallId: "inspector-local-feed-35", kindId: "spawn", title: "Review proposal", suppressActivityMirror: true)
+        let value = SubagentFeed(toolCallId: "inspector-local-feed-35", kindId: "spawn", title: "Review proposal")
         value.emit(.init(kind: .phase, title: "Reviewing proposal", detail: "Compare the available approaches."))
         value.emit(.init(kind: .progress, title: "Review progress", detail: "Two of three items checked", fraction: 0.67))
         if variant == "Computer-use event types" {

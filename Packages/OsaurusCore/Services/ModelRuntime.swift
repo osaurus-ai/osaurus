@@ -295,6 +295,14 @@ public actor ModelRuntime {
         /// catalog lookup that may become ambiguous when another org is imported.
         var generationDefaults: LocalGenerationDefaults.Defaults = .empty
         var cacheDiskDirectory: URL? = nil
+        var residentRAMStats: ResidentRAMStats? = nil
+    }
+
+    struct ResidentRAMStats: Equatable, Sendable {
+        let entries: Int
+        let bytes: Int
+        let hits: Int
+        let budgetBytes: Int
     }
 
     struct ActiveCachePolicy: Equatable, Sendable {
@@ -496,6 +504,8 @@ public actor ModelRuntime {
         /// Saved cache contract used to create this holder's coordinator.
         /// Notices must not replay its old quota after a settings change.
         var cacheSettings: VMLXServerCacheSettings?
+        /// Per-agent RAM cache override active when this holder's coordinator was installed.
+        var keepCacheInRAMOverride: Bool?
         /// The coarse kind of volume the bundle was loaded from
         /// (`HandledGPUFailureReport.volumeKind(of:)`): attached to a
         /// handled GPU failure so a slow restore on a removable or external
@@ -745,6 +755,12 @@ public actor ModelRuntime {
     /// chat window closes. `nil` (never generated — e.g. a warm preload) is
     /// treated as chat-sourced, since preloads are chat-driven.
     private var lastUseSource: [String: RequestSource] = [:]
+    /// Why each model last left memory; cleared when it loads again. Read by
+    /// the next cold load to label its reply row.
+    private var unloadCauses: [String: ModelUnloadCause] = [:]
+    /// Models whose pending idle unload a chat-window close shortened (or
+    /// resolved to immediate), so that unload reads as window closed.
+    private var chatCloseReleases: Set<String> = []
     /// When each model last served a turn of the owner's phone call
     /// (`ChatExecutionContext.isVoiceCall`), or was warmed for one: kept
     /// loaded a while longer, as the phone speaks each reply before the next
@@ -1380,12 +1396,15 @@ public actor ModelRuntime {
 
     /// Warm-load an installed local model without starting generation. Used by
     /// delegated jobs that temporarily evict chat models for unified-memory
-    /// headroom, then restore the prior resident set after the helper job.
+    /// headroom, then restore the prior resident set after the helper job,
+    /// and by a chat that starts typing (`source: .chatUI`), so the model's
+    /// residency follows that chat's window.
     func preload(
         name: String,
         intent: ModelLoadIntent = .interactive,
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
-        restoreSource: RequestSource? = nil
+        restoreSource: RequestSource? = nil,
+        source: RequestSource? = nil
     ) async throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -1422,6 +1441,11 @@ public actor ModelRuntime {
             lastUseSource[found.name] == nil
         {
             lastUseSource[found.name] = restoreSource
+        }
+        if let source, intent != .handoffRestore, modelCache[found.name] === loadedHolder,
+            lastUseSource[found.name] == nil
+        {
+            lastUseSource[found.name] = source
         }
         // A preload never acquires a generation lease, so without arming the
         // idle timer here the model would stay resident FOREVER if no
@@ -1591,10 +1615,11 @@ public actor ModelRuntime {
     /// Unload every resident model with no active generation lease in
     /// response to CRITICAL OS memory pressure. Returns the unloaded names.
     ///
-    /// Respects the user's `.never` idle-residency policy: an explicit
-    /// opt-in to permanent residency is honored even under pressure (the
-    /// skip is logged so the behavior is observable). Models mid-generation
-    /// are left alone — their buffers cannot be freed anyway.
+    /// This is one of `.automatic`'s release reasons. Only the user's `.never`
+    /// policy skips it: an explicit opt-in to permanent residency is honored
+    /// even under pressure (the skip is logged so the behavior is
+    /// observable). Models mid-generation are left alone — their buffers
+    /// cannot be freed anyway.
     func unloadIdleModelsUnderMemoryPressure() async -> [String] {
         let policy =
             await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
@@ -1631,10 +1656,10 @@ public actor ModelRuntime {
     /// unload of chat-sourced resident models to `grace` seconds (default 0
     /// — evict immediately) instead of waiting out the full idle policy.
     ///
-    /// Only applies under an `.afterSeconds` idle policy — `.immediately` is
-    /// handled by the caller's existing `unloadModelsNotIn` path, and `.never`
-    /// is an explicit user opt-in to permanent residency that must be
-    /// respected. Models whose last generation came from the HTTP API, a
+    /// Only applies under the `.automatic` and `.afterSeconds` idle policies —
+    /// `.immediately` is handled by the caller's existing `unloadModelsNotIn`
+    /// path, and `.never` is an explicit user opt-in to permanent residency
+    /// that must be respected. Models whose last generation came from the HTTP API, a
     /// plugin, or P2P are left untouched: an unrelated chat window closing
     /// must never shorten residency an API client is relying on.
     ///
@@ -1651,12 +1676,13 @@ public actor ModelRuntime {
         let policy =
             await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
             ?? ServerConfiguration.default.modelIdleResidencyPolicy
-        guard case .afterSeconds = policy else { return }
+        guard Self.releasesForReasons(policy) else { return }
 
         for name in modelCache.keys where !activeNames.contains(name) {
             if let source = lastUseSource[name], source != .chatUI { continue }
             guard await ModelLease.shared.count(for: name) == 0 else { continue }
             guard let idleDecisionID = pendingIdleResidencyDecisions[name] else { continue }
+            chatCloseReleases.insert(name)
             await ModelResidencyManager.shared.accelerateIdleUnload(
                 modelName: name,
                 grace: grace,
@@ -1685,7 +1711,7 @@ public actor ModelRuntime {
     ///
     /// This is the dispatched-run mirror of `accelerateIdleUnloadAfterChatClose`
     /// and keeps every protection that path has:
-    /// - Only under an `.afterSeconds` idle policy. `.immediately` already
+    /// - Only under the `.automatic` or `.afterSeconds` idle policy. `.immediately` already
     ///   unloaded at generation end, and `.never` is an explicit user opt-in
     ///   to permanent residency that a task completion must not override.
     /// - Only the resident this task's source class owns (`lastUseSource`).
@@ -1706,7 +1732,7 @@ public actor ModelRuntime {
         let policy =
             await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
             ?? ServerConfiguration.default.modelIdleResidencyPolicy
-        guard case .afterSeconds = policy else { return }
+        guard Self.releasesForReasons(policy) else { return }
 
         guard let name = residentKey(matching: modelName) else { return }
         guard !activeNames.contains(name) else { return }
@@ -1765,13 +1791,22 @@ public actor ModelRuntime {
                     ActiveCachePolicy(
                         maxKVSize: $0.defaultMaxKVSize,
                         longPromptMultiplier: $0.longPromptMultiplier,
-                        pagedRAMEnabled: $0.usePagedCache,
+                        pagedRAMEnabled: $0.usePagedCache || $0.residentEntryBytes > 0,
                         diskL2Enabled: $0.enableDiskCache,
                         diskL2MaxGB: Double($0.diskCacheMaxGB)
                     )
                 },
                 generationDefaults: holder.generationDefaults,
-                cacheDiskDirectory: activeConfig?.diskCacheDir
+                cacheDiskDirectory: activeConfig?.diskCacheDir,
+                residentRAMStats: holder.container.cacheCoordinator?.diskCache.map { disk in
+                    let stats = disk.residentStats
+                    return ResidentRAMStats(
+                        entries: stats.entries,
+                        bytes: stats.bytes,
+                        hits: stats.hits,
+                        budgetBytes: disk.residentByteBudget
+                    )
+                }
             )
         }.sorted { lhs, rhs in
             if lhs.isCurrent != rhs.isCurrent { return lhs.isCurrent }
@@ -1817,25 +1852,26 @@ public actor ModelRuntime {
     /// the quota lock. Read the latest settings after earlier updates finish,
     /// so delayed notifications cannot replay an older saved size.
     func refreshDiskCacheCaps() async {
-        let targets = modelCache.values.compactMap { holder -> (CacheCoordinator, VMLXServerCacheSettings)? in
+        let targets = modelCache.values.compactMap { holder -> (CacheCoordinator, VMLXServerCacheSettings, Bool?)? in
             guard let previous = holder.cacheSettings,
                 let coordinator = holder.container.cacheCoordinator
             else { return nil }
-            return (coordinator, previous)
+            return (coordinator, previous, holder.keepCacheInRAMOverride)
         }
         let predecessor = diskCapRefreshTask
         let task = Task.detached(priority: .utility) {
             _ = await predecessor?.value
             let cache = ServerRuntimeSettingsStore.snapshot().cache
             var caps: [URL: Int] = [:]
-            for (coordinator, previous) in targets {
-                guard !previous.requiresModelReload(comparedTo: cache),
+            for (coordinator, previous, ramOverride) in targets {
+                let effective = Self.effectiveCache(cache, keepCacheInRAM: ramOverride)
+                guard !previous.requiresModelReload(comparedTo: effective),
                     coordinator.config.enableDiskCache,
                     let directory = coordinator.config.diskCacheDir
                 else { continue }
                 let root = directory.standardizedFileURL.resolvingSymlinksInPath()
                 let cap = caps[root] ?? Int(clamping: Self.diskCacheCap(
-                    for: cache, directory: root,
+                    for: effective, directory: root,
                     previousCapBytes: coordinator.snapshotStats().diskStats.map { Int64($0.maxSizeBytes) }
                 ).capBytes)
                 caps[root] = cap
@@ -1847,12 +1883,13 @@ public actor ModelRuntime {
         let applied = await task.value
         guard ServerRuntimeSettingsStore.snapshot().cache == applied else { return }
         for holder in modelCache.values {
+            let effective = Self.effectiveCache(applied, keepCacheInRAM: holder.keepCacheInRAMOverride)
             guard let previous = holder.cacheSettings,
-                !previous.requiresModelReload(comparedTo: applied),
+                !previous.requiresModelReload(comparedTo: effective),
                 let coordinator = holder.container.cacheCoordinator,
                 targets.contains(where: { $0.0 === coordinator })
             else { continue }
-            holder.cacheSettings = applied
+            holder.cacheSettings = effective
         }
     }
 
@@ -1909,7 +1946,11 @@ public actor ModelRuntime {
             modelName == nil || name == modelName || name == canonical
         }
         let resident = modelCache.compactMap { name, holder -> CacheCoordinator? in
-            guard matches(name), settings == nil || holder.cacheSettings == settings else { return nil }
+            guard matches(name) else { return nil }
+            if let settings {
+                let effective = Self.effectiveCache(settings, keepCacheInRAM: holder.keepCacheInRAMOverride)
+                guard holder.cacheSettings == effective else { return nil }
+            }
             return holder.container.cacheCoordinator
         }
         let retired = retiredDiskQuotas.compactMap { name, entry -> RetiredDiskQuota? in
@@ -2475,6 +2516,8 @@ public actor ModelRuntime {
         }
 
         modelCache[name] = holder
+        unloadCauses.removeValue(forKey: name)
+        chatCloseReleases.remove(name)
         hasLoadedModel = true
         residentMetadata[name] = ResidentMetadata(
             identity: ModelResidencyIdentity(modelName: name, generation: UUID()),
@@ -2531,6 +2574,7 @@ public actor ModelRuntime {
     func unload(
         name: String,
         reason: ModelRuntimeResidencyChangeReason = .explicit,
+        cause: ModelUnloadCause? = nil,
         idleDecisionID: UInt64? = nil,
         leaseDrainTimeoutSeconds: Double? = nil
     ) async -> Bool {
@@ -2585,6 +2629,7 @@ public actor ModelRuntime {
             expectedIdentity: residentMetadata[key]?.identity,
             expectedOwnershipToken: nil,
             reason: reason,
+            cause: cause,
             idleDecisionID: idleDecisionID
         )
     }
@@ -2595,6 +2640,7 @@ public actor ModelRuntime {
         expectedIdentity: ModelResidencyIdentity?,
         expectedOwnershipToken: ModelResidencyOwnershipToken?,
         reason: ModelRuntimeResidencyChangeReason = .handoff,
+        cause: ModelUnloadCause? = nil,
         idleDecisionID: UInt64? = nil
     ) async -> Bool {
         guard (reason == .idlePolicy) == (idleDecisionID != nil) else { return false }
@@ -2618,6 +2664,7 @@ public actor ModelRuntime {
                 expectedIdentity: expectedIdentity,
                 expectedOwnershipToken: expectedOwnershipToken,
                 reason: reason,
+                cause: cause,
                 idleDecisionID: idleDecisionID
             )
         }
@@ -2779,11 +2826,16 @@ public actor ModelRuntime {
         }
         residentMetadata.removeValue(forKey: name)
         lastUseSource.removeValue(forKey: name)
+        let releasedByChatClose = chatCloseReleases.remove(name) != nil
         if currentModelName == name { currentModelName = nil }
         // End of the residency episode once nothing is resident.
         SwapPressureMonitor.shared.endEpisodeIfIdle(residentCount: modelCache.count, unloaded: name)
         if didRemove {
-            genLog.info("unload: model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public)")
+            let cause = cause ?? ModelUnloadCause(reason, releasedByChatClose: releasedByChatClose)
+            unloadCauses[name] = cause
+            genLog.info(
+                "unload: model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public) cause=\(cause.rawValue, privacy: .public)"
+            )
             if let retiredCacheCounters {
                 await MLXBatchAdapter.Registry.shared.recordRetiredCacheCounters(
                     retiredCacheCounters
@@ -2874,7 +2926,8 @@ public actor ModelRuntime {
     ///   synchronous segment as the `modelCache` read below.
     func unloadModelsNotIn(
         _ activeNames: Set<String>,
-        skipIfLoadInFlight: Bool = false
+        skipIfLoadInFlight: Bool = false,
+        cause: ModelUnloadCause = .anotherModel
     ) async {
         if skipIfLoadInFlight, hasLoadInFlight() {
             genLog.info("GC: skipping residency sweep — a model load is in flight")
@@ -2885,8 +2938,13 @@ public actor ModelRuntime {
         let toUnload = modelCache.keys.filter { !keep.contains($0) }
         for name in toUnload {
             print("[ModelRuntime] GC: Unloading unused model \(name)")
-            await unload(name: name, reason: .modelSwitch)
+            await unload(name: name, reason: .modelSwitch, cause: cause)
         }
+    }
+
+    /// Why `name` last left memory, while it has not loaded again.
+    func lastUnloadCause(of name: String) -> ModelUnloadCause? {
+        unloadCauses[name]
     }
 
     /// Tear down all loaded/loading models and free GPU buffers.
@@ -2897,7 +2955,7 @@ public actor ModelRuntime {
     ///   and the cold-load drain skips its cooperative join. Callers on the
     ///   normal (settings-change / GC) path leave this `false` for the full,
     ///   correctness-first teardown.
-    func clearAll(quit: Bool = false) async {
+    func clearAll(quit: Bool = false, cause: ModelUnloadCause = .settings) async {
         isClearingAllResidency = true
         defer { isClearingAllResidency = false }
         await ModelResidencyManager.shared.cancelAll()
@@ -2986,11 +3044,17 @@ public actor ModelRuntime {
             holder.container.disableCaching()
         }
 
+        let clearedNames = Array(modelCache.keys)
         autoreleasepool {
             modelCache.removeAll()
             // The quit branch returned above without freeing GPU objects.
             // Normal clear drains all holders, so no shared drafter remains.
             DFlash2DrafterResolver.shared.evictAll()
+        }
+        chatCloseReleases.removeAll()
+        for name in clearedNames {
+            unloadCauses[name] = cause
+            genLog.info("unload: model=\(name, privacy: .public) reason=clearAll cause=\(cause.rawValue, privacy: .public)")
         }
         if hasRetiredCacheCounters {
             await MLXBatchAdapter.Registry.shared.recordRetiredCacheCounters(
@@ -3172,18 +3236,32 @@ public actor ModelRuntime {
     /// A model a running conversation loop holds (`ConversationResidencyHold`: mid-turn, waiting on a tool result or
     /// a permission prompt) is not idle either: no timer runs until the loop exits, and the configured policy then
     /// counts from the loop's end.
+    ///
+    /// Under `.automatic`, a chat model an open window still uses gets the Idle Limit (typing reloads it), and every
+    /// other source keeps no deadline: it is released by memory pressure, eviction, or its run finishing.
     nonisolated static func resolvedIdleResidencyPolicy(
         configured: ModelIdleResidencyPolicy,
         source: RequestSource?,
         referencedByChat: Bool,
         hasHandoffOwner: Bool,
-        heldByConversation: Bool = false
+        heldByConversation: Bool = false,
+        automaticIdleLimitSeconds: Int? = nil
     ) -> ModelIdleResidencyPolicy {
         if hasHandoffOwner || heldByConversation { return .never }
-        if case .afterSeconds = configured, source == .chatUI, !referencedByChat {
-            return .immediately
+        guard releasesForReasons(configured), source == .chatUI else { return configured }
+        if !referencedByChat { return .immediately }
+        if configured == .automatic, let limit = automaticIdleLimitSeconds {
+            return .afterSeconds(limit)
         }
         return configured
+    }
+
+    /// Policies that release a model when its owner is done (window close, finished run).
+    nonisolated static func releasesForReasons(_ policy: ModelIdleResidencyPolicy) -> Bool {
+        switch policy {
+        case .automatic, .afterSeconds: return true
+        case .immediately, .never: return false
+        }
     }
 
     /// How long a model stays loaded after a phone call's turn: on a call the
@@ -3198,11 +3276,20 @@ public actor ModelRuntime {
         _ policy: ModelIdleResidencyPolicy,
         configured: ModelIdleResidencyPolicy
     ) -> ModelIdleResidencyPolicy {
+        if configured == .automatic {
+            // A call's model stays loaded between turns; the Idle Limit still applies.
+            switch policy {
+            case .never: return .never
+            case .afterSeconds(let seconds): return .afterSeconds(max(seconds, voiceCallResidencySeconds))
+            case .immediately, .automatic: return .automatic
+            }
+        }
         guard case .afterSeconds(let configuredSeconds) = configured else { return policy }
         switch policy {
         case .never: return .never
         case .afterSeconds(let seconds): return .afterSeconds(max(seconds, voiceCallResidencySeconds))
         case .immediately: return .afterSeconds(max(configuredSeconds, voiceCallResidencySeconds))
+        case .automatic: return .automatic
         }
     }
 
@@ -3212,11 +3299,10 @@ public actor ModelRuntime {
             modelCache[modelName] != nil,
             await ModelLease.shared.count(for: modelName) == 0
         else { return }
-        let configured =
-            await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
-            ?? ServerConfiguration.default.modelIdleResidencyPolicy
+        let configuration = await ServerConfigurationStore.load() ?? ServerConfiguration.default
+        let configured = configuration.modelIdleResidencyPolicy
         var referencedByChat = false
-        if case .afterSeconds = configured, lastUseSource[modelName] == .chatUI {
+        if Self.releasesForReasons(configured), lastUseSource[modelName] == .chatUI {
             referencedByChat = await MainActor.run {
                 ChatWindowManager.shared.activeLocalModelNames().contains(modelName)
             }
@@ -3236,11 +3322,18 @@ public actor ModelRuntime {
             source: lastUseSource[modelName],
             referencedByChat: referencedByChat,
             hasHandoffOwner: hasHandoffOwner,
-            heldByConversation: heldByConversation
+            heldByConversation: heldByConversation,
+            automaticIdleLimitSeconds: configuration.modelAutomaticIdleLimitSeconds
         )
         let policy =
             isOnVoiceCall(modelName)
             ? Self.voiceCallIdleResidency(resolved, configured: configured) : resolved
+        // A fresh decision: a chat with no open window releases at once.
+        if policy == .immediately, configured != .immediately {
+            chatCloseReleases.insert(modelName)
+        } else {
+            chatCloseReleases.remove(modelName)
+        }
         genLog.info(
             "idleResidency: model=\(modelName, privacy: .public) policy=\(String(describing: policy), privacy: .public) handoffOwned=\(hasHandoffOwner, privacy: .public) chatReferenced=\(referencedByChat, privacy: .public) conversationHeld=\(heldByConversation, privacy: .public)"
         )
@@ -4580,8 +4673,9 @@ public actor ModelRuntime {
 
     /// Price a memory-fitted history window from the SAME recovered sample.
     /// The caller must install the returned ceiling on the child contract
-    /// before using these facts for admission. Unknown, cold and critically
-    /// pressured models retain the existing refusal policy.
+    /// before using these facts for admission. Unknown and critically
+    /// pressured models retain the existing refusal policy; a cold model is
+    /// fitted with its weights and the full cold-load reserve charged.
     func affordableSubagentContext(
         for modelName: String,
         requested: Int,
@@ -4969,12 +5063,31 @@ public actor ModelRuntime {
                     try await strictEvict(name)
                 }
             }
-            let desiredPagedKV = keepCacheInRAM ?? ServerRuntimeSettingsStore.snapshot().cache.pagedKV.enabled
-            if let existing = modelCache[name], existing.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+            let desiredCache = Self.effectiveCacheSettings(
+                inheriting: ServerRuntimeSettingsStore.snapshot(),
+                keepCacheInRAM: keepCacheInRAM
+            ).cache
+            if let existing = modelCache[name],
+                existing.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
+                    || existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
+            {
                 try await ModelLease.shared.waitForZeroCancellable(name)
                 try Task.checkCancellation()
-                if let resident = modelCache[name], resident.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+                if let resident = modelCache[name],
+                    resident.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
+                        || resident.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
+                {
+                    let wasRAMEnabled = resident.cacheSettings?.pagedKV.enabled == true
+                    // Tear down the cached BatchEngine so the next request binds to the
+                    // freshly installed CacheCoordinator instead of a stale engine reference.
+                    await MLXBatchAdapter.Registry.shared.shutdownEngine(for: name)
                     await Self.installCacheCoordinator(on: resident, keepCacheInRAM: keepCacheInRAM)
+                    if wasRAMEnabled && !desiredCache.pagedKV.enabled {
+                        await MetalGate.shared.enterModelTeardown(model: name)
+                        Stream.gpu.synchronize()
+                        Memory.clearCache()
+                        await MetalGate.shared.exitModelTeardown(model: name)
+                    }
                 }
             }
             while true {
@@ -5871,12 +5984,17 @@ public actor ModelRuntime {
         // user-configured disk directory or the writable Osaurus default;
         // when that path is unusable, disable disk cache instead of letting
         // vmlx fall back to a different implicit location.
+        let baseSSMMaxEntries = Self.ssmCompanionEntryLimit(
+            for: resolvedSettings.memorySafety.mode
+        )
+        let effectiveSSMMaxEntries =
+            (resolvedSettings.cache.prefix.enabled && resolvedSettings.cache.pagedKV.enabled)
+            ? max(baseSSMMaxEntries, 16)
+            : baseSSMMaxEntries
         var config = resolvedSettings.cacheCoordinatorConfig(
             modelKey: scopedKey,
             diskCacheDirectory: diskDirUsable ? diskCacheDir : nil,
-            ssmMaxEntries: Self.ssmCompanionEntryLimit(
-                for: resolvedSettings.memorySafety.mode
-            )
+            ssmMaxEntries: effectiveSSMMaxEntries
         )
         config.defaultKVMode = effectiveDefaultKVMode
         if config.residentEntryBytes == 0 {
@@ -6251,17 +6369,26 @@ public actor ModelRuntime {
     /// Installs (or reconfigures) the cache coordinator on a loaded holder.
     /// Per-agent `keepCacheInRAM` overrides `cache.pagedKV.enabled` without mutating the shared
     /// Server store, keeping ordinary default loads off the paged RAM cache.
+    nonisolated static func effectiveCache(
+        _ base: VMLXServerCacheSettings,
+        keepCacheInRAM: Bool?
+    ) -> VMLXServerCacheSettings {
+        var resolved = base
+        if let keepCacheInRAM {
+            if keepCacheInRAM {
+                resolved.prefix.enabled = true
+            }
+            resolved.pagedKV.enabled = keepCacheInRAM
+        }
+        return resolved
+    }
+
     nonisolated static func effectiveCacheSettings(
         inheriting base: VMLXServerRuntimeSettings,
         keepCacheInRAM: Bool?
     ) -> VMLXServerRuntimeSettings {
         var resolved = base
-        if let keepCacheInRAM {
-            if keepCacheInRAM {
-                resolved.cache.prefix.enabled = true
-            }
-            resolved.cache.pagedKV.enabled = keepCacheInRAM
-        }
+        resolved.cache = effectiveCache(base.cache, keepCacheInRAM: keepCacheInRAM)
         return resolved
     }
 
@@ -6327,6 +6454,7 @@ public actor ModelRuntime {
             settings: settings
         )
         holder.cacheSettings = settings.cache
+        holder.keepCacheInRAMOverride = keepCacheInRAM
         await holder.container.enableCachingAsync(config: cacheConfig)
         let topologyTags = cacheTopology.topologyTags.joined(separator: ",")
 
@@ -6579,7 +6707,10 @@ public actor ModelRuntime {
         } ?? true
         let shouldReportModelLoad = needsPreparation && !parameters.suppressProgressUI
         if shouldReportModelLoad {
-            InferenceProgressManager.shared.modelLoadWillStartAsync(sessionID: parameters.sessionId)
+            InferenceProgressManager.shared.modelLoadWillStartAsync(
+                sessionID: parameters.sessionId,
+                reloadCause: modelCache[modelName] == nil ? unloadCauses[modelName] : nil
+            )
         }
         // Warm-up requests stay out of the global progress HUD but publish
         // their load phase to the per-model side channel for the chip tooltip.

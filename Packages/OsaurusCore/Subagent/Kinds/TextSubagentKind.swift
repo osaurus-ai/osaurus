@@ -2,7 +2,7 @@
 //  TextSubagentKind.swift
 //  OsaurusCore — Subagent framework
 //
-//  The delegation kind behind `spawn_agent`:
+//  The delegation kind behind a `run_workflow` agent step:
 //
 //   • `.agent(id:)`: resolve a user-configured spawnable Agent and run a real
 //     chat session of that agent (its prompt + model + tools) through
@@ -34,9 +34,9 @@ final class TextSubagentKind:
 
     /// What this spawn delegates to: exactly one required target per call.
     enum Target: Sendable {
-        /// `spawn_agent`: a spawnable agent by stable UUID (its prompt + model).
+        /// A delegation target agent by stable UUID (its prompt + model).
         case agent(id: UUID)
-        /// `spawn_agent`: a teammate's shared workspace agent, run on THEIR
+        /// A teammate's shared workspace agent, run on THEIR
         /// Mac over the relay (Mode 2). No local model resolves and no
         /// residency changes; the run is a headless dispatched chat session
         /// (`AgentDelegationDispatcher.run(target:)`), and liveness is probed
@@ -46,17 +46,15 @@ final class TextSubagentKind:
 
     private let target: Target
     private let input: String
-    /// `spawn_agent(continue:)`: reattach to this persisted worker session
+    /// `continue`: reattach to this persisted worker session
     /// (returned as `session_id` by an earlier call) instead of starting a
     /// fresh one, so the worker keeps its context for a follow-up.
-    private let continueSessionId: UUID?
-    /// Optional explicit workspace mode hint (`mode: "code"`). Frozen onto the
+    let continueSessionId: UUID?
+    /// Optional explicit workspace mode (an agent node's `workspaceMode`). Frozen onto the
     /// child session before turn 1 for KV-cache stability.
     private let workspaceMode: DelegationWorkspaceMode?
     /// The persisted worker session a fresh delegated run will be created
-    /// under (a `continue` reuses `continueSessionId` instead). Allocated
-    /// here, before dispatch, so a background acknowledgment can name the
-    /// `session_id` the parent will `continue` with or open.
+    /// under (a `continue` reuses `continueSessionId` instead).
     private let freshSessionId = UUID()
     /// Eval seam (nil in production): force the run model and keep residency
     /// passthrough, so a live spawn lane is a real cross-model column in the
@@ -68,6 +66,25 @@ final class TextSubagentKind:
     /// this run (scripted eval lanes). Children still re-read and enforce a
     /// newly changed `.deny` policy during resolution.
     private let permissionPreauthorized: Bool
+
+    /// A workflow agent step running this kind (`AgentNodeExecutor`). The
+    /// step has already settled Allowed subagents and the `spawn`
+    /// permission, chosen the folder a folder-less target inherits, and
+    /// copies the target's shared files into the run itself.
+    struct WorkflowStep: Sendable, Equatable {
+        /// Nil for a run someone else started: their task text must not
+        /// get the owner's folder.
+        var launcherWorkingFolder: DelegatedWorkingFolder?
+        /// The step's own timeout; the launcher's time budget is capped by it.
+        var maxElapsedSeconds: Int
+    }
+
+    private let workflowStep: WorkflowStep?
+
+    /// The dispatched session's terminal outcome, kept uncapped for a
+    /// workflow step: later steps read the agent's whole reply, not the
+    /// digest a model reader gets.
+    private(set) var delegationOutcome: AgentDelegationOutcome?
 
     /// Mutable spawn authority captured around the direct Ask boundary.
     ///
@@ -284,7 +301,7 @@ final class TextSubagentKind:
         return residencyPlan
     }
 
-    /// `spawn_agent` entry point (agent context). The optional `modelOverride`
+    /// Entry point for a local agent. The optional `modelOverride`
     /// is the eval seam. `agentName` pre-seeds the human label so the live
     /// feed title (captured before `resolveModel` runs) shows the agent's
     /// name instead of its UUID; `resolveModel` still overwrites it with the
@@ -296,20 +313,22 @@ final class TextSubagentKind:
         modelOverride: String? = nil,
         permissionPreauthorized: Bool = false,
         continueSessionId: UUID? = nil,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        workflowStep: WorkflowStep? = nil
     ) {
         self.target = .agent(id: agentID)
         self.input = input
         self.modelOverride = modelOverride
-        self.permissionPreauthorized = permissionPreauthorized
+        self.permissionPreauthorized = permissionPreauthorized || workflowStep != nil
         self.continueSessionId = continueSessionId
         self.workspaceMode = workspaceMode
+        self.workflowStep = workflowStep
         if let agentName, !agentName.isEmpty {
             self.resolvedAgentName = agentName
         }
     }
 
-    /// `spawn_agent` entry point for a teammate's shared workspace agent.
+    /// Entry point for a teammate's shared workspace agent.
     /// `agentName` pre-seeds the feed title (roster / pairing name); the
     /// resolver re-reads it. There is no eval model seam: the host picks the
     /// model.
@@ -319,14 +338,16 @@ final class TextSubagentKind:
         input: String,
         permissionPreauthorized: Bool = false,
         continueSessionId: UUID? = nil,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        workflowStep: WorkflowStep? = nil
     ) {
         self.target = .workspaceAgent(ref)
         self.input = input
         self.modelOverride = nil
-        self.permissionPreauthorized = permissionPreauthorized
+        self.permissionPreauthorized = permissionPreauthorized || workflowStep != nil
         self.continueSessionId = continueSessionId
         self.workspaceMode = workspaceMode
+        self.workflowStep = workflowStep
         if let agentName, !agentName.isEmpty {
             self.resolvedAgentName = agentName
         }
@@ -386,16 +407,6 @@ final class TextSubagentKind:
     /// session on the host — there is no in-memory runner path for it.
     var isWorkspaceTarget: Bool { workspaceTargetRef != nil }
 
-    /// The worker session this run will resume or create — the same value
-    /// `runDelegated` / `runWorkspaceDelegated` hand the dispatcher, so the
-    /// background ack's `session_id` equals the eventual result's. Nil for
-    /// the in-memory (eval model-override) path, which has no persisted
-    /// session.
-    var plannedSessionId: UUID? {
-        guard isDelegatedAgentTarget || isWorkspaceTarget else { return nil }
-        return continueSessionId ?? freshSessionId
-    }
-
     /// The permission kind that gates this target: `spawn` for a local
     /// agent, `spawn_workspace` for a teammate's shared agent (separate
     /// default and Settings control — see `SubagentPermissionDefaults`).
@@ -403,10 +414,6 @@ final class TextSubagentKind:
         isWorkspaceTarget ? SubagentPermissionDefaults.workspaceSpawnKindId : capability.id
     }
 
-    /// A delegated run registers its own real background task (with a
-    /// working "Open Chat"), so the subagent feed must not be mirrored
-    /// into a second Activity row.
-    var suppressActivityMirror: Bool { isDelegatedAgentTarget || isWorkspaceTarget }
 
     func resolveModel(_ scope: SubagentScope) async throws -> ResolvedModel {
         let resolved = try await resolveCurrentModel(scope)
@@ -436,7 +443,7 @@ final class TextSubagentKind:
         }
 
         // Deny is resolved before target/provider/model work. Ask remains a
-        // real interactive gate in `permission` (one card per wave). A
+        // real interactive gate in `permission` (one card per run). A
         // teammate's shared agent is gated by its own kind
         // (`spawn_workspace`, default Ask) — the run leaves this Mac.
         self.resolvedPermissionPolicy = SubagentToolVisibility.effectivePermission(
@@ -461,6 +468,9 @@ final class TextSubagentKind:
                 for: ServerRuntimeSettingsStore.snapshot()
             )
         )
+        if let workflowStep {
+            budgets.maxElapsedSeconds = min(budgets.maxElapsedSeconds, max(1, workflowStep.maxElapsedSeconds))
+        }
 
         switch target {
         case .agent(let agentID):
@@ -482,7 +492,7 @@ final class TextSubagentKind:
         }
     }
 
-    /// `spawn_agent` → a teammate's shared workspace agent: gate the
+    /// A teammate's shared workspace agent: gate the
     /// launcher's workspace allow-list, then resolve a placeholder
     /// `ResolvedModel(isLocal: false)` from DURABLE state only (pairing's last
     /// known host model, else a fixed label). Deliberately no relay call here:
@@ -565,7 +575,7 @@ final class TextSubagentKind:
     /// not yet known locally (the host reports it on the first live run).
     static let workspaceHostModelLabel = "workspace-host"
 
-    /// `spawn_agent`: gate the agent allow-list, resolve the agent (its
+    /// A local agent: gate the agent allow-list, resolve the agent (its
     /// system prompt becomes the seed system message), and resolve its model
     /// through the shared precedence (eval seam → per-agent override → the
     /// target agent's own model) + live residency decision. A target locked
@@ -701,14 +711,13 @@ final class TextSubagentKind:
             let window = await AgentLoopBudget.resolveContextWindow(
                 modelId: resolved.model,
                 agentContextLengthCap: agent.generationSettings?.contextLengthCap)
+            let activeChatFolder = ChatExecutionContext.currentFolderRoot
             let resolvedChildFolder: DelegatedWorkingFolder? = await MainActor.run {
                 let own = AgentManager.shared.workingFolder(for: targetAgentId).map {
                     DelegatedWorkingFolder(bookmark: $0.bookmark, path: $0.path)
                 }
-                let launcher = Self.resolveLauncherWorkingFolder(
-                    activeChatFolder: ChatExecutionContext.currentFolderRoot,
-                    agentFolder: AgentManager.shared.workingFolder(for: scope.agentId)
-                )
+                let launcher = self.launcherWorkingFolder(
+                    activeChatFolder: activeChatFolder, launcherAgentId: scope.agentId)
                 return AgentDelegationDispatcher.resolveChildWorkingFolder(
                     targetFolder: own,
                     launcherFolder: launcher
@@ -770,14 +779,6 @@ final class TextSubagentKind:
             toolName: toolName,
             description: permissionDescription,
             argumentsJSON: argumentsJSON,
-            waveMember: SpawnWaveGate.Member(
-                callId: scope.toolCallId,
-                toolName: toolName,
-                scope: scope,
-                argumentsJSON: argumentsJSON,
-                isLocal: resolved.isLocal,
-                permissionKindId: permissionKindId
-            ),
             permissionKindIds: [permissionKindId]
         )
     }
@@ -1258,7 +1259,18 @@ final class TextSubagentKind:
         }
     }
 
-    /// The launcher's working folder for a `spawn_agent` delegation: the active
+    /// The folder a folder-less target inherits: the workflow step's choice,
+    /// else the launcher's (`resolveLauncherWorkingFolder`).
+    @MainActor
+    private func launcherWorkingFolder(activeChatFolder: URL?, launcherAgentId: UUID) -> DelegatedWorkingFolder? {
+        if let workflowStep { return workflowStep.launcherWorkingFolder }
+        return Self.resolveLauncherWorkingFolder(
+            activeChatFolder: activeChatFolder,
+            agentFolder: AgentManager.shared.workingFolder(for: launcherAgentId)
+        )
+    }
+
+    /// The launcher's working folder for a delegation: the active
     /// chat's bound folder first (reusing the saved agent bookmark when the
     /// standardized paths match), else the launching agent's saved Working Folder.
     static func resolveLauncherWorkingFolder(
@@ -1349,10 +1361,7 @@ final class TextSubagentKind:
         // over the agent's global saved folder.
         let activeChatFolder = ChatExecutionContext.currentFolderRoot
         let launcherFolder: DelegatedWorkingFolder? = await MainActor.run {
-            Self.resolveLauncherWorkingFolder(
-                activeChatFolder: activeChatFolder,
-                agentFolder: AgentManager.shared.workingFolder(for: scopeAgentId)
-            )
+            self.launcherWorkingFolder(activeChatFolder: activeChatFolder, launcherAgentId: scopeAgentId)
         }
         let outcome = try await AgentDelegationDispatcher.run(
             targetAgentId: targetAgentId,
@@ -1369,12 +1378,13 @@ final class TextSubagentKind:
             model: resolved.name,
             feed: feed,
             interrupt: interrupt,
-            parentSessionId: parentSessionId,
+            parentSessionId: workflowStep == nil ? parentSessionId : nil,
             launcherWorkingFolder: launcherFolder,
             continueSessionId: continueSessionId,
             freshSessionId: freshSessionId,
             workspaceMode: workspaceMode
         )
+        delegationOutcome = outcome
         let digest = outcome.finalText
         let capped =
             digest.count > Self.digestMaxChars
@@ -1389,7 +1399,7 @@ final class TextSubagentKind:
             "summary": capped,
             // The child's persisted chat session — openable from the target
             // agent's Recent Chats and from the background task's Open Chat,
-            // and the handle for `spawn_agent(continue:)` follow-ups.
+            // and the handle for `continue` follow-ups.
             "session_id": outcome.sessionId.uuidString,
             "needs_input": outcome.needsInput,
             "delegated": true,
@@ -1416,9 +1426,7 @@ final class TextSubagentKind:
         // Deliverables: the files the child's session wrote (its file-change
         // journal, net of reverts), as paths the parent can `file_read` when
         // it needs the content instead of asking for it in the digest.
-        let artifactPaths = await SpawnResultCompaction.artifactPaths(
-            forWorkerSession: outcome.sessionId
-        )
+        let artifactPaths = await WorkerArtifactPaths.forSession(outcome.sessionId)
         if !artifactPaths.isEmpty {
             payload["artifact_paths"] = artifactPaths
         }
@@ -1474,10 +1482,11 @@ final class TextSubagentKind:
             maxElapsedSeconds: budgets.maxElapsedSeconds,
             feed: feed,
             interrupt: interrupt,
-            parentSessionId: parentSessionId,
+            parentSessionId: workflowStep == nil ? parentSessionId : nil,
             continueSessionId: continueSessionId,
             freshSessionId: freshSessionId
         )
+        delegationOutcome = outcome
         let digest = outcome.finalText
         let capped =
             digest.count > Self.digestMaxChars
@@ -1563,7 +1572,7 @@ final class TextSubagentKind:
     /// agent's own policy. Only STRUCTURAL exclusions remain — a worker is
     /// otherwise as capable as the agent it runs as (its own tools, approval
     /// cards, folder, knowledge, skills):
-    /// - the spawn family (`spawn_agent`): a bounded child must not fan out
+    /// - the spawn family (the retired `spawn_agent`): a bounded child must not fan out
     ///   further — the recursion guard would refuse at runtime, but keeping
     ///   the name out of the schema saves the wasted turns.
     /// - `clarify`: it asks the USER a question, and a spawned child has no

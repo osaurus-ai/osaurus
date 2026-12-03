@@ -622,27 +622,27 @@ struct DelegatedWorkingFolderTests {
         )
     }
 
-    @Test("spawn guidance lists each agent's own folder and names who can write to disk")
-    func spawnGuidanceAdvertisesWorkingFolders() {
+    @Test("delegation guidance lists each agent's own folder and names who can write to disk")
+    func delegationGuidanceAdvertisesWorkingFolders() {
         let writer = descriptor("Writer", folder: "/Users/probe/Reports")
         let reader = descriptor("Reader", folder: nil)
-        let text = SystemPromptTemplates.spawnGuidance(agents: [writer, reader])
+        let text = SystemPromptTemplates.delegationGuidance(agents: [writer, reader])
 
         #expect(text.contains("own folder: /Users/probe/Reports"))
         #expect(text.contains("Writer work in their own folder"))
-        // The child IS the agent, with its own tools (only spawning and
-        // `clarify` are removed) — no "audited subset" contract.
+        // The child IS the agent, with its own tools (only `run_workflow`
+        // and `clarify` are removed) — no "audited subset" contract.
         #expect(text.contains("Agents run with their own enabled tools"))
         #expect(!text.contains("Target-agent workers receive only their enabled tools"))
         #expect(text.contains("`share_artifact`"))
 
         // Without a launcher folder and no agent folder: nobody can write.
-        let noneHaveFolders = SystemPromptTemplates.spawnGuidance(agents: [reader])
+        let noneHaveFolders = SystemPromptTemplates.delegationGuidance(agents: [reader])
         #expect(noneHaveFolders.contains("cannot write files to disk"))
         #expect(!noneHaveFolders.contains("own folder: "))
 
         // With a launcher folder, folder-less agents inherit it.
-        let inherited = SystemPromptTemplates.spawnGuidance(
+        let inherited = SystemPromptTemplates.delegationGuidance(
             agents: [reader], launcherHasFolder: true)
         #expect(inherited.contains("work in YOUR working folder"))
         #expect(inherited.contains("save deliverables"))

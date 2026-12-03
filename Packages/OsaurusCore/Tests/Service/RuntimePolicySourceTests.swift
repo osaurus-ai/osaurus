@@ -126,7 +126,7 @@ struct RuntimePolicySourceTests {
         }
     }
 
-    @Test("chat loading is lazy: no speculative load, prefill or eviction outside a real request")
+    @Test("no speculative prefill or eviction; the only pre-Send load is the typing load")
     func chatWarmupDoesNotSkipSameModelLoadInFlight() throws {
         let warmup = try Self.source("Services/Chat/ChatWarmupController.swift")
         let sessionWarmup = try Self.source("Services/Chat/ChatSessionWarmup.swift")
@@ -134,11 +134,24 @@ struct RuntimePolicySourceTests {
 
         for (name, src) in [("ChatWarmupController", warmup), ("ChatSessionWarmup", sessionWarmup)] {
             #expect(!src.contains("streamChat("), "\(name) must not issue a hidden generation")
-            #expect(!src.contains(".preload("), "\(name) must not preload a model")
             #expect(!src.contains("unloadModelsNotIn("), "\(name) must not evict on selection")
             #expect(!src.contains("warmupPrefill"), "\(name) must not build a warm-up request")
         }
+        #expect(!sessionWarmup.contains(".preload("), "ChatSessionWarmup must not preload a model")
+        // Load Model While Typing: weights only, attributed to the chat so
+        // window close and the Idle Limit release it.
+        #expect(warmup.components(separatedBy: ".preload(").count == 2)
+        #expect(
+            warmup.contains("preload(name: model, intent: .background, source: .chatUI)"),
+            "a typing load never evicts or cancels another model's load")
+        #expect(warmup.contains("snapshot.names.isEmpty"), "a typing load only fills a free slot")
         let chatView = try Self.source("Views/Chat/ChatView.swift")
+        #expect(chatView.components(separatedBy: "handleUserStartedTyping(").count == 2)
+        let noteDraft = try #require(
+            chatView.range(of: "func noteComposerDraft(_ text: String) {").map {
+                String(chatView[$0.upperBound...].prefix(400))
+            })
+        #expect(noteDraft.contains("warmupController.handleUserStartedTyping(session: self)"))
         #expect(!chatView.contains("requireDSV4PreSendWarmupIfNeeded"))
         #expect(!chatView.contains("performModelResidencySwitch"))
         #expect(!chatView.contains("scheduleWarmup(session:"))
@@ -846,7 +859,7 @@ struct RuntimePolicySourceTests {
         // and both xcworkspace Package.resolved files. Miss one and a release
         // surface resolves a revision nobody proved. OsaurusEvals resolves
         // this manifest transitively and its local Package.resolved is ignored.
-        let expectedRuntimeHardenedRevision = "2fc6bbcb95b15f196744bdc15ffcb3726dcfc10e"
+        let expectedRuntimeHardenedRevision = "d85b7f6b14b4504943dfc0ba3600381fa176bf2c"
         let manifestRevision = try Self.vmlxPinRevision(in: manifest)
         let coreResolvedRevision = try Self.vmlxPinRevision(in: coreResolved)
         let workspaceRevision = try Self.vmlxPinRevision(in: workspaceResolved)
@@ -3217,7 +3230,9 @@ struct RuntimePolicySourceTests {
         // Eviction + idle residency live in the Server → Settings
         // tab's per-section file `ModelResidencySection`.
         #expect(settings.contains("modelIdleResidencyPolicy"))
-        #expect(settings.contains("Keep Model Loaded"))
+        #expect(settings.contains("Unload Model"))
+        #expect(settings.contains("Idle Limit"))
+        #expect(settings.contains("Load Model While Typing"))
         #expect(settings.contains("ModelIdleResidencyPolicy.presets"))
         #expect(health.contains("\"resident_models\": residentModels"))
         #expect(health.contains("\"idle_unload_at\""))
@@ -3283,12 +3298,12 @@ struct RuntimePolicySourceTests {
         #expect(chatView.contains("ChatWindowManager.shared.isChatWindowActive"))
         #expect(chatView.contains("warmupController.handleRuntimeResidencyChanged("))
         // Window close must branch on the full policy: immediate GC for
-        // `.immediately`, short-grace acceleration for `.afterSeconds`
+        // `.immediately`, short-grace acceleration for `.automatic` and `.afterSeconds`
         // (chat-sourced models only, with a fire-time reopen guard), and no
         // action for `.never`.
         #expect(windows.contains("case .immediately:"))
-        #expect(windows.contains("await ModelRuntime.shared.unloadModelsNotIn(active)"))
-        #expect(windows.contains("case .afterSeconds:"))
+        #expect(windows.contains("await ModelRuntime.shared.unloadModelsNotIn(active, cause: .windowClosed)"))
+        #expect(windows.contains("case .automatic, .afterSeconds:"))
         #expect(windows.contains("accelerateIdleUnloadAfterChatClose"))
         #expect(
             windows.contains("let found = ModelManager.findInstalledModelFromCache(named: model)")
@@ -3350,7 +3365,7 @@ struct RuntimePolicySourceTests {
             in: runtime
         )
         #expect(!acceleratedReleaseBody.contains("guard taskSource != .chatUI else { return }"))
-        #expect(acceleratedReleaseBody.contains("guard case .afterSeconds = policy else { return }"))
+        #expect(acceleratedReleaseBody.contains("guard Self.releasesForReasons(policy) else { return }"))
         #expect(acceleratedReleaseBody.contains("guard !activeNames.contains(name) else { return }"))
         #expect(
             acceleratedReleaseBody.contains("guard lastUseSource[name] == taskSource else { return }")
@@ -3430,7 +3445,7 @@ struct RuntimePolicySourceTests {
         )
         #expect(
             runtime.contains(
-                "if shouldReportModelLoad {\n            InferenceProgressManager.shared.modelLoadWillStartAsync(sessionID: parameters.sessionId)"
+                "if shouldReportModelLoad {\n            InferenceProgressManager.shared.modelLoadWillStartAsync(\n                sessionID: parameters.sessionId,"
             )
         )
         #expect(

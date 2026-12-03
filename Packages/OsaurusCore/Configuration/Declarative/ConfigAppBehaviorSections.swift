@@ -51,9 +51,9 @@ public struct DelegationSection: Codable, Equatable, Sendable {
     public var budgetMaxTurns: Int?
     /// 15...3600
     public var budgetMaxSeconds: Int?
-    /// 1...32 — local-model workers per wave (mirrors Server Concurrent Sessions).
+    /// 1...32 — local-model workers at once (mirrors Server Concurrent Sessions).
     public var budgetMaxParallelSpawns: Int?
-    /// 1...32 — remote-model workers per wave (independent of local capacity).
+    /// 1...32 — remote-model workers at once (independent of local capacity).
     public var budgetMaxRemoteParallelSpawns: Int?
     /// HIGH RISK when disabled: spawn jobs skip the RAM preflight.
     public var ramSafetyPreflight: Bool?

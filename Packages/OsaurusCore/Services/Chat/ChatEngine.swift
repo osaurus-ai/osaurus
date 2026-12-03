@@ -30,7 +30,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
     /// Source written to the Insights row: the display attribution when the
     /// owner set one (delegated subagents → Agent), else the real source.
     ///
-    /// `spawn_agent` / `spawn_batch` run the helper as a persisted
+    /// A workflow agent step runs the helper as a persisted
     /// `ChatSession(source: .delegation)`, whose `inferenceSource` is
     /// deliberately `.chatUI` for residency (the parent chat turn owns the
     /// model). That session binds `currentSessionSource` around its run, so
@@ -47,7 +47,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
     private static func loggedTurnId(_ request: ChatCompletionRequest) -> UUID? {
         request.turnId ?? ChatExecutionContext.currentAssistantTurnId
     }
-    /// The orchestrator turn that dispatched a `spawn_agent` helper session.
+    /// The orchestrator turn that dispatched a delegated helper session.
     /// Only meaningful under `.delegation`, where the helper's own turn is on
     /// the request and the parent's tool-call turn is the inherited task-local.
     /// Captured here, at request time, because task-locals are not reliable

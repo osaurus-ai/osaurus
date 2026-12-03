@@ -2,8 +2,8 @@
 //  SpawnPermissionGateTests.swift
 //  OsaurusCoreTests
 //
-//  Model-free security and cancellation coverage for spawn_agent permission
-//  ownership (direct calls; wave-level approval lives in SpawnWaveGateTests).
+//  Model-free security and cancellation coverage for delegation permission
+//  ownership (one card per agent step).
 //
 
 import Foundation
@@ -48,76 +48,6 @@ private actor SpawnPromptProbe {
         finished: Bool
     ) {
         (requests, started, sawCancellation, finished)
-    }
-}
-
-private actor DirectPermissionProbe {
-    private var permissionStarted = false
-    private var permissionCancelled = false
-    private var permissionFinished = false
-    private var runCount = 0
-
-    func waitForPermissionCancellation() async -> SubagentDecision {
-        permissionStarted = true
-        do {
-            try await Task.sleep(for: .seconds(300))
-        } catch {
-            permissionCancelled = true
-        }
-        permissionFinished = true
-        return .allow
-    }
-
-    func recordRun() {
-        runCount += 1
-    }
-
-    func snapshot() -> (
-        permissionStarted: Bool,
-        permissionCancelled: Bool,
-        permissionFinished: Bool,
-        runCount: Int
-    ) {
-        (
-            permissionStarted,
-            permissionCancelled,
-            permissionFinished,
-            runCount
-        )
-    }
-}
-
-private final class DirectPermissionKind: SubagentKind, @unchecked Sendable {
-    let capability = SubagentCapability(
-        id: "direct-permission-test",
-        toolNames: ["direct_permission_test"],
-        gate: .delegation
-    )
-    let probe: DirectPermissionProbe
-
-    init(probe: DirectPermissionProbe) {
-        self.probe = probe
-    }
-
-    func resolveModel(_ scope: SubagentScope) async throws -> ResolvedModel {
-        ResolvedModel(name: "model-free", isLocal: false)
-    }
-
-    func permission(
-        _ scope: SubagentScope,
-        _ resolved: ResolvedModel
-    ) async -> SubagentDecision {
-        await probe.waitForPermissionCancellation()
-    }
-
-    func run(
-        _ scope: SubagentScope,
-        _ resolved: ResolvedModel,
-        feed: SubagentFeed,
-        interrupt: InterruptToken
-    ) async throws -> SubagentResult {
-        await probe.recordRun()
-        return SubagentResult(payload: ["summary": "unexpected"])
     }
 }
 
@@ -691,51 +621,6 @@ struct SpawnPermissionGateTests {
         )
     }
 
-    @Test("a mixed local + workspace wave asks once, about the workspace kind only")
-    func mixedWaveAsksAboutWorkspaceKindOnly() async {
-        let lease = await acquireSubagentStoreSandbox("spawn-permission-mixed-wave")
-        defer { lease.release() }
-        // Shipped defaults: local spawn Always Allow, workspace spawn Ask.
-        SubagentConfigurationStore.save(SubagentConfiguration())
-
-        func member(_ id: String, kind: String) -> SpawnWaveGate.Member {
-            SpawnWaveGate.Member(
-                callId: id,
-                toolName: SubagentCapabilityRegistry.spawnAgentToolName,
-                scope: defaultScope,
-                argumentsJSON: "{}",
-                isLocal: kind == SubagentCapabilityRegistry.spawn.id,
-                permissionKindId: kind
-            )
-        }
-        let spawn = SubagentCapabilityRegistry.spawn.id
-        let workspace = SubagentPermissionDefaults.workspaceSpawnKindId
-
-        let localOnly = await SpawnWaveGate.wavePermissionPlan(
-            for: [member("a", kind: spawn), member("b", kind: spawn)], scope: defaultScope)
-        #expect(localOnly.policy == .alwaysAllow, "two local workers: no card")
-        #expect(localOnly.kindIds == [spawn])
-        #expect(!localOnly.description.contains("teammates"))
-
-        let mixed = await SpawnWaveGate.wavePermissionPlan(
-            for: [member("a", kind: spawn), member("b", kind: workspace)], scope: defaultScope)
-        #expect(mixed.policy == .ask, "the workspace part is on Ask → one card")
-        #expect(mixed.kindIds == [workspace], "Always Allow on that card must persist only spawn_workspace")
-        #expect(mixed.description.contains("1 of them run on teammates' Macs"))
-
-        let workspaceOnly = await SpawnWaveGate.wavePermissionPlan(
-            for: [member("a", kind: workspace), member("b", kind: workspace)], scope: defaultScope)
-        #expect(workspaceOnly.description.contains("They run on teammates' Macs"))
-
-        // Deny on the workspace kind wins over local Always Allow.
-        SubagentConfigurationStore.mutate { config in
-            config.permissionDefaults.setPolicy(.deny, for: workspace)
-        }
-        let denied = await SpawnWaveGate.wavePermissionPlan(
-            for: [member("a", kind: spawn), member("b", kind: workspace)], scope: defaultScope)
-        #expect(denied.policy == .deny)
-    }
-
     @Test("always allow on a workspace card persists spawn_workspace and leaves spawn untouched")
     func workspaceAlwaysAllowPersistsOnlyItsKind() async {
         let lease = await acquireSubagentStoreSandbox("spawn-permission-workspace-always")
@@ -891,53 +776,5 @@ struct SpawnPermissionGateTests {
                 deliberateMerge.policy(for: SubagentCapabilityRegistry.spawn.id) == .deny
             )
         }
-    }
-
-    @Test("direct Stop cancels permission and never enters the subagent body")
-    func directStopCancelsPermission() async {
-        let callID = "spawn-permission-direct-stop-\(UUID().uuidString)"
-        let probe = DirectPermissionProbe()
-        let execution = Task {
-            await ChatExecutionContext.$currentSessionId.withValue(
-                "spawn-permission-direct-stop"
-            ) {
-                await ChatExecutionContext.$currentToolCallId.withValue(callID) {
-                    await ChatExecutionContext.$currentAgentId.withValue(
-                        Agent.defaultId
-                    ) {
-                        await SubagentSession.runWithVisiblePreparation(
-                            DirectPermissionKind(probe: probe),
-                            tool: "direct_permission_test"
-                        )
-                    }
-                }
-            }
-        }
-
-        await waitUntil { (await probe.snapshot()).permissionStarted }
-        #expect(SubagentInterruptCenter.shared.interrupt(callID))
-        let result = await execution.value
-        SubagentFeedRegistry.shared.removeNow(toolCallId: callID)
-
-        let snapshot = await probe.snapshot()
-        #expect(snapshot.permissionCancelled)
-        #expect(snapshot.permissionFinished)
-        #expect(snapshot.runCount == 0)
-        #expect(ToolEnvelope.isError(result))
-        #expect(ToolEnvelope.failureMessage(result).contains("authorization"))
-        #expect(result.contains(#""cancelled":true"#))
-    }
-
-    private func waitUntil(
-        timeout: Duration = .seconds(2),
-        _ condition: @escaping @Sendable () async -> Bool
-    ) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        while clock.now < deadline {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        Issue.record("Timed out waiting for asynchronous test condition")
     }
 }

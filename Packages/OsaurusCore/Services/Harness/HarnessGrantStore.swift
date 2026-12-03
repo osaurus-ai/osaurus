@@ -69,13 +69,10 @@ final class HarnessGrantStore: @unchecked Sendable {
 
     static let configWriteToolName = "osaurus_config"
 
-    /// Never reachable with a harness token. `spawn_agent` starts a worker on
-    /// the caller's built-in model, which a harness agent does not have (the
-    /// Default agent delegates with `run_workflow` instead); the agent-loop
-    /// tools only mean something inside Osaurus's own loop; the folder picker
-    /// would restart the harness inside its own turn.
+    /// Never reachable with a harness token. The agent-loop tools only mean
+    /// something inside Osaurus's own loop; the folder picker would restart
+    /// the harness inside its own turn.
     static let deniedToolNames: Set<String> = [
-        SubagentCapabilityRegistry.spawnAgentToolName,
         "todo", "complete", "speak",
         PromptWorkingFolderTool.toolName,
     ]

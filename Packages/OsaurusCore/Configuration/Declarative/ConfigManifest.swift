@@ -523,7 +523,7 @@ public enum ConfigManifest {
                     comment: "custom agent NAMES the Orchestrator may spawn;",
                     moreComments: [
                         "REPLACES the whole pool: list every agent to keep;",
-                        "[] empties it (HIGH RISK: no spawn_agent)",
+                        "[] empties it (HIGH RISK: no hand-offs)",
                     ]),
                 ConfigKeySpec(
                     "spawnable_workspace_agents", .scalarList(.string, example: []),
@@ -555,10 +555,10 @@ public enum ConfigManifest {
                     comment: "15..3600"),
                 ConfigKeySpec(
                     "budget_max_parallel_spawns", .scalar(.integer, example: "3"),
-                    comment: "1..32 local workers per wave (mirrors Server Concurrent Sessions)"),
+                    comment: "1..32 local workers at once (mirrors Server Concurrent Sessions)"),
                 ConfigKeySpec(
                     "budget_max_remote_parallel_spawns", .scalar(.integer, example: "8"),
-                    comment: "1..32 remote workers per wave (independent of local capacity)"),
+                    comment: "1..32 remote workers at once (independent of local capacity)"),
                 ConfigKeySpec(
                     "ram_safety_preflight", .scalar(.boolean, example: "true"),
                     comment: "false skips the RAM preflight (HIGH RISK)"),
@@ -965,6 +965,10 @@ public enum ConfigManifest {
         ConfigKeySpec("reasoning_effort", .scalar(.string, example: "null", nullable: true)),
         ConfigKeySpec("template_kwargs", .jsonObject(nullable: true)),
         ConfigKeySpec("speculative_decoding", .scalar(.boolean, example: "null", nullable: true)),
+        ConfigKeySpec(
+            "keep_cache_in_ram", .scalar(.boolean, example: "null", nullable: true),
+            comment: "host-only: null inherits Server, false uses SSD cache, true keeps KV cache in RAM"
+        ),
         ConfigKeySpec(
             "context_length_cap", .scalar(.integer, example: "null", nullable: true),
             comment: "per-agent context window cap in tokens; null inherits",

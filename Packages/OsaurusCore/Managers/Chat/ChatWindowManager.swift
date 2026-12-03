@@ -1444,8 +1444,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     }
 
     public func revealTask(_ taskId: UUID) {
-        guard let state = BackgroundTaskManager.shared.taskState(for: taskId), !state.isSubagentMirror
-        else { return }
+        guard let state = BackgroundTaskManager.shared.taskState(for: taskId) else { return }
         if let shownIn = findWindow(bySessionId: state.id), let host = windowStates[shownIn.id] {
             host.focusTab(forSessionId: state.id)
             showWindow(id: shownIn.id)
@@ -1779,8 +1778,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             // Residency on window close (note: hotkey HIDE is not close — a
             // hidden window keeps its model warm for the quick-toggle flow):
             // - .immediately: unload anything no remaining window references.
-            // - .afterSeconds: evict chat-sourced models immediately (zero
-            //   grace) instead of waiting out the policy, so a closed chat
+            // - .automatic / .afterSeconds: evict chat-sourced models
+            //   immediately (zero grace) instead of waiting, so a closed chat
             //   doesn't pin gigabytes of unified memory. Models last used by
             //   the HTTP API keep their full residency; the fire-time guard
             //   re-checks lease count and open windows, so an in-flight
@@ -1792,8 +1791,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             switch idlePolicy {
             case .immediately:
                 let active = self.activeLocalModelNames()
-                await ModelRuntime.shared.unloadModelsNotIn(active)
-            case .afterSeconds:
+                await ModelRuntime.shared.unloadModelsNotIn(active, cause: .windowClosed)
+            case .automatic, .afterSeconds:
                 let active = self.activeLocalModelNames()
                 await ModelRuntime.shared.accelerateIdleUnloadAfterChatClose(
                     keeping: active,

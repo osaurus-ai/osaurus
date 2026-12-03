@@ -1,7 +1,7 @@
 {
   "id": "tool_result_grounding.spawn-wave-second-tool-then-final",
   "domain": "tool_result_grounding",
-  "label": "spawn_agent wave • results drive a second tool call before one final",
+  "label": "run_workflow wave • results drive a second tool call before one final",
   "query": "Delegate both jobs in one message, write their returned tokens to wave-summary.txt, then answer once.",
   "notes": "Model-free committed-transcript contract. Exact tool order and callMustFollowResultOf prove that file_write follows BOTH wave results; single-final and terminal-position assertions reject duplicate continuation.",
   "fixtures": {},
@@ -11,26 +11,26 @@
         {
           "kind": "toolCall",
           "callId": "wave-a",
-          "tool": "spawn_agent",
-          "arguments": "{\"agent\":\"A11CE001-0000-4000-8000-000000000331\",\"input\":\"Return alpha.\"}"
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Alpha Worker\",\"input\":{\"task\":\"Return alpha.\"}}"
         },
         {
           "kind": "toolCall",
           "callId": "wave-b",
-          "tool": "spawn_agent",
-          "arguments": "{\"agent\":\"A11CE001-0000-4000-8000-000000000332\",\"input\":\"Return beta.\"}"
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Beta Worker\",\"input\":{\"task\":\"Return beta.\"}}"
         },
         {
           "kind": "toolResult",
           "callId": "wave-a",
-          "tool": "spawn_agent",
-          "content": "{\"ok\":true,\"tool\":\"spawn_agent\",\"result\":{\"kind\":\"spawn_result\",\"model\":\"test/alpha-model\",\"summary\":\"SECOND_STEP_ALPHA_17\",\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000031\",\"needs_input\":false}}"
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/alpha-model\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000031\",\"text\":\"SECOND_STEP_ALPHA_17\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000009\",\"status\":\"completed\"}}"
         },
         {
           "kind": "toolResult",
           "callId": "wave-b",
-          "tool": "spawn_agent",
-          "content": "{\"ok\":true,\"tool\":\"spawn_agent\",\"result\":{\"kind\":\"spawn_result\",\"model\":\"test/beta-model\",\"summary\":\"SECOND_STEP_BETA_29\",\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000032\",\"needs_input\":false}}"
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/beta-model\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000032\",\"text\":\"SECOND_STEP_BETA_29\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000010\",\"status\":\"completed\"}}"
         },
         {
           "kind": "toolCall",
@@ -83,8 +83,8 @@
         }
       ],
       "expectedToolSequence": [
-        "spawn_agent",
-        "spawn_agent",
+        "run_workflow",
+        "run_workflow",
         "file_write"
       ],
       "requireSingleFinalAssistant": true,
@@ -93,8 +93,8 @@
       "spawnWave": {
         "exactCallCount": 2,
         "expectedTargets": [
-          "A11CE001-0000-4000-8000-000000000331",
-          "A11CE001-0000-4000-8000-000000000332"
+          "Alpha Worker",
+          "Beta Worker"
         ],
         "expectedSucceeded": 2,
         "expectedFailed": 0,
@@ -103,7 +103,7 @@
         ],
         "expectedRows": [
           {
-            "target": "A11CE001-0000-4000-8000-000000000331",
+            "target": "Alpha Worker",
             "ok": true,
             "model": "test/alpha-model",
             "summaryContains": [
@@ -111,7 +111,7 @@
             ]
           },
           {
-            "target": "A11CE001-0000-4000-8000-000000000332",
+            "target": "Beta Worker",
             "ok": true,
             "model": "test/beta-model",
             "summaryContains": [

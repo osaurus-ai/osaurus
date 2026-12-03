@@ -19,32 +19,28 @@ import MLXLMCommon
 
 /// Decode-friendly record of one agent-loop eval run.
 public struct AgentLoopTranscript: Sendable, Codable {
-    /// Structured observation extracted from one `spawn_agent` result
-    /// (success or failure). Several `spawn_agent` calls issued in one model
-    /// step form one wave; evals group `ToolInvocation`s by `step` to score
-    /// the fan-out, and read these rows to prove which target ran, which
-    /// model resolved, and what the worker returned — without retaining
-    /// arbitrarily large tool output.
+    /// Structured observation extracted from one `run_workflow` delegation
+    /// (success or failure). Several delegations issued in one model step
+    /// form one wave; evals group `ToolInvocation`s by `step` to score the
+    /// fan-out, and read these rows to prove which agent ran, which model
+    /// answered, and what it returned — without retaining arbitrarily large
+    /// tool output.
     public struct SpawnCallObservation: Sendable, Codable, Equatable {
-        /// `agent` argument as the model wrote it (name, UUID, or address).
+        /// `workflow` argument as the model wrote it (an agent name, or
+        /// `Name@Workspace` for a teammate's shared agent).
         public let target: String?
-        /// `continue` argument when the call resumed an earlier worker.
+        /// `input.continue` when the call resumed an earlier session.
         public let continuedSessionId: String?
         public let ok: Bool
         public let model: String?
         public let summary: String?
         public let sessionId: String?
         public let needsInput: Bool?
-        /// Failure envelope kind (`execution_error`, `user_denied`, …) when
-        /// `ok` is false.
+        /// Failure envelope kind (`execution_error`, `unavailable`, …), or the
+        /// run status of a result that did not complete, when `ok` is false.
         public let failureKind: String?
-        /// The worker the runtime actually resolved (`agent` / `agent_id` in
-        /// the settled `spawn_result`). `spawn_agent` accepts a name, a UUID
-        /// or a workspace address, so a scorer that pins a target must accept
-        /// any of them — Raptor addresses fixture workers by their visible
-        /// name ("Agent B") while cases list the fixture UUID.
+        /// The `agent` the step's output names.
         public let resolvedAgentName: String?
-        public let resolvedAgentId: String?
 
         public init(
             target: String?,
@@ -55,8 +51,7 @@ public struct AgentLoopTranscript: Sendable, Codable {
             sessionId: String? = nil,
             needsInput: Bool? = nil,
             failureKind: String? = nil,
-            resolvedAgentName: String? = nil,
-            resolvedAgentId: String? = nil
+            resolvedAgentName: String? = nil
         ) {
             self.target = target
             self.continuedSessionId = continuedSessionId
@@ -67,18 +62,13 @@ public struct AgentLoopTranscript: Sendable, Codable {
             self.needsInput = needsInput
             self.failureKind = failureKind
             self.resolvedAgentName = resolvedAgentName
-            self.resolvedAgentId = resolvedAgentId
         }
 
-        /// True when `expected` names this row's worker by the raw `agent`
-        /// argument, the resolved agent name, or the resolved agent UUID
-        /// (case-insensitive). An empty `expected` pins a row that passed no
-        /// `agent` at all (a `continue`-only follow-up).
+        /// True when `expected` names this row's agent by the `workflow`
+        /// argument or the output's agent name (case-insensitive).
         public func addresses(_ expected: String) -> Bool {
             let want = expected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let raw = target?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !want.isEmpty else { return raw.isEmpty }
-            return [target, resolvedAgentName, resolvedAgentId]
+            return [target, resolvedAgentName]
                 .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .contains(want)
         }
@@ -97,9 +87,9 @@ public struct AgentLoopTranscript: Sendable, Codable {
         /// `noToolErrors` scoring assertion without parsing previews.
         public let wasError: Bool
         /// 1-based model step that issued this call. Calls sharing a step
-        /// were emitted in one model message — one `spawn_agent` wave.
+        /// were emitted in one model message — one delegation wave.
         public let step: Int
-        /// Parsed for every `spawn_agent` result (success or failure).
+        /// Parsed for every `run_workflow` result (success or failure).
         public let spawnCall: SpawnCallObservation?
         /// Complete child digest, extracted before the forensic preview is truncated.
         public let spawnSummary: String?
@@ -303,48 +293,59 @@ public struct AgentLoopTranscript: Sendable, Codable {
         }
     }
 
-    /// Extract an exact successful single-child digest for behavioral scoring.
-    public static func spawnSummary(from envelope: String, tool: String) -> String? {
-        guard tool == SubagentCapabilityRegistry.spawnAgentToolName,
-            ToolEnvelope.isSuccess(envelope),
+    /// The tool a launcher delegates to another agent with.
+    public static let delegationToolName = RunWorkflowTool.toolName
+
+    /// The agent step's output in a completed `run_workflow` result.
+    private static func delegationOutput(_ envelope: String) -> [String: Any]? {
+        guard ToolEnvelope.isSuccess(envelope),
             let result = ToolEnvelope.resultPayload(envelope) as? [String: Any],
-            result["kind"] as? String == "spawn_result"
+            result["status"] as? String == WorkflowCallResult.Status.completed.rawValue
         else { return nil }
-        return result["summary"] as? String
+        return result["output"] as? [String: Any]
     }
 
-    /// Parse one `spawn_agent` call (arguments + result envelope) into a
-    /// structured row. Failures keep their envelope kind so evals can
-    /// inspect a settled-but-failed sibling instead of losing it behind the
-    /// outer error.
+    /// Extract an exact successful single-child digest for behavioral scoring.
+    public static func spawnSummary(from envelope: String, tool: String) -> String? {
+        guard tool == RunWorkflowTool.toolName else { return nil }
+        return delegationOutput(envelope)?["text"] as? String
+    }
+
+    /// Parse one `run_workflow` delegation (arguments + result envelope)
+    /// into a structured row. Failures keep their envelope kind and message
+    /// so evals can inspect a settled-but-failed sibling instead of losing
+    /// it behind the outer error.
     public static func spawnCallObservation(
         tool: String,
         arguments: String,
         result: String
     ) -> SpawnCallObservation? {
-        guard tool == SubagentCapabilityRegistry.spawnAgentToolName else { return nil }
+        guard tool == RunWorkflowTool.toolName else { return nil }
         let args =
             (arguments.data(using: .utf8)).flatMap {
                 try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
             } ?? [:]
-        let target = (args["agent"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let continued = (args["continue"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let input = args["input"] as? [String: Any]
+        let target = (args["workflow"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let continued = (input?[AgentWrapperCatalog.continueInput] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let envelope =
             (result.data(using: .utf8)).flatMap {
                 try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
             } ?? [:]
         if ToolEnvelope.isSuccess(result) {
-            let payload = ToolEnvelope.resultPayload(result) as? [String: Any]
+            let output = delegationOutput(result)
             return SpawnCallObservation(
                 target: target?.isEmpty == false ? target : nil,
                 continuedSessionId: continued?.isEmpty == false ? continued : nil,
-                ok: true,
-                model: payload?["model"] as? String,
-                summary: payload?["summary"] as? String,
-                sessionId: payload?["session_id"] as? String,
-                needsInput: payload?["needs_input"] as? Bool,
-                resolvedAgentName: payload?["agent"] as? String,
-                resolvedAgentId: payload?["agent_id"] as? String
+                ok: output != nil,
+                model: output?["model"] as? String,
+                summary: output?["text"] as? String,
+                sessionId: output?["session_id"] as? String,
+                needsInput: output?["needs_input"] as? Bool,
+                failureKind: output == nil
+                    ? (ToolEnvelope.resultPayload(result) as? [String: Any])?["status"] as? String : nil,
+                resolvedAgentName: output?["agent"] as? String
             )
         }
         return SpawnCallObservation(
@@ -747,7 +748,7 @@ public enum AgentLoopEvaluator {
         // inference provenance as ChatSession so ModelRuntime attributes the
         // resident parent to this invoking surface; otherwise the default
         // `.httpAPI` engine marks it as unrelated protected work and a real
-        // different-local spawn handoff is rejected before execution.
+        // different-local delegation handoff is rejected before execution.
         let sessionSource: SessionSource = .chat
 
         // Workspace context + folder tools, mirroring the chat path's
@@ -1094,20 +1095,7 @@ public enum AgentLoopEvaluator {
                 let loaded = await CapabilityLoadBuffer.shared.drain()
                 toolScope.activate(loaded)
             }
-            // Chat-surface parity: the model reads the compact spawn result
-            // (digest, handles, deliverables, one accounting line — shorter
-            // digest on a compact launcher); the transcript rows below keep
-            // the full envelope for scoring and telemetry.
-            let modelVisible =
-                inv.toolName == SubagentCapabilityRegistry.spawnAgentToolName
-                    && SpawnResultCompaction.applies(to: result)
-                ? SpawnResultCompaction.modelVisible(
-                    result,
-                    prefersCompactPrompt: ContextSizeResolver.resolve(modelId: resolvedModel)
-                        .prefersCompactPrompt
-                )
-                : result
-            pendingBatch.record(callID: callId, result: modelVisible)
+            pendingBatch.record(callID: callId, result: result)
             processedCallCount += 1
             pendingTranscript[callId] = .init(
                     name: inv.toolName,
@@ -1119,7 +1107,7 @@ public enum AgentLoopEvaluator {
                     spawnCall: AgentLoopTranscript.spawnCallObservation(
                         tool: inv.toolName, arguments: inv.jsonArguments, result: result),
                     spawnSummary: AgentLoopTranscript.spawnSummary(from: result, tool: inv.toolName),
-                    resultCharacters: modelVisible.count
+                    resultCharacters: result.count
                 )
             // Agent-loop intercepts, mirroring the chat surface: a
             // successful `complete` ends the run and a successful `clarify`
@@ -1365,18 +1353,7 @@ public enum AgentLoopEvaluator {
                 return executions
             },
             onBatchComplete: { outcomes in
-                // Preserve the production spawn-result compaction while the
-                // shared batch owner incorporates guarded results in order.
-                let modelOutcomes = outcomes.map { outcome in
-                    let visible = outcome.invocation.toolName == SubagentCapabilityRegistry.spawnAgentToolName
-                        && SpawnResultCompaction.applies(to: outcome.result)
-                        ? SpawnResultCompaction.modelVisible(outcome.result,
-                            prefersCompactPrompt: ContextSizeResolver.resolve(modelId: resolvedModel).prefersCompactPrompt)
-                        : outcome.result
-                    return AgentLoopToolOutcome(invocation: outcome.invocation, callId: outcome.callId,
-                        result: visible, wasDeduped: outcome.wasDeduped, wasError: outcome.wasError)
-                }
-                commitBatch(pendingBatch.complete(modelOutcomes))
+                commitBatch(pendingBatch.complete(outcomes))
             },
             // Production parity: chat wires the todo-staleness nudge
             // (unchecked items + N iterations without a `todo` call →

@@ -2,12 +2,13 @@
 //  ChatWarmupControllerTests.swift
 //  osaurusTests
 //
-//  Lazy chat loading: selecting a model records the choice; the first Send
-//  loads the model and prefills the real request. The controller only
-//  observes residency for the chip. Every former speculative trigger —
-//  window focus, model pick, prompt-shape change, run completion, idle
-//  unload recovery, freed-slot rewarm, DSV4 pre-send — must schedule no
-//  model work, for legacy warm-up settings absent, true and false.
+//  Selecting a model records the choice; the first Send prefills the real
+//  request. The controller observes residency for the chip. Every former
+//  speculative trigger — window focus, model pick, prompt-shape change, run
+//  completion, idle unload recovery, freed-slot rewarm, DSV4 pre-send — must
+//  schedule no model work, for legacy warm-up settings absent, true and
+//  false. The one exception is Load Model While Typing: a weights-only load
+//  into a free slot under normal memory pressure.
 //
 
 import Foundation
@@ -86,7 +87,7 @@ struct ChatConfigurationWarmModelsOnLoadTests {
     }
 }
 
-@Suite("ChatWarmupController is a residency observer only")
+@Suite("ChatWarmupController schedules no speculative work")
 @MainActor
 struct ChatWarmupControllerLazyLoadTests {
     /// The controller has no engine, runtime-load or preload seam left: the
@@ -228,5 +229,101 @@ struct ChatWarmupControllerLazyLoadTests {
         await controller.awaitRetiringWork()
         await controller.awaitInFlightWarmup()
         await controller.awaitRequiredContextWarmup()
+    }
+}
+
+@Suite("Load Model While Typing")
+@MainActor
+struct ChatWarmupControllerTypingLoadTests {
+    private actor Loads {
+        private(set) var names: [String] = []
+        func record(_ name: String) { names.append(name) }
+    }
+
+    private func controller(
+        resident: [String] = [],
+        enabled: Bool = true,
+        pressureNormal: Bool = true,
+        loads: Loads,
+        failing: Bool = false
+    ) -> ChatWarmupController {
+        let controller = ChatWarmupController()
+        controller.runtimeResidencySnapshot = { residencySnapshot(names: resident, revision: 1) }
+        controller.typingLoadEnabled = { enabled }
+        controller.memoryPressureIsNormal = { pressureNormal }
+        controller.typingPreload = { name in
+            await loads.record(name)
+            if failing { throw CancellationError() }
+        }
+        return controller
+    }
+
+    @Test("loads the selected local model into a free slot")
+    func loadsIntoFreeSlot() async {
+        let loads = Loads()
+        let controller = controller(loads: loads)
+        controller.handleUserStartedTyping(session: LazySession())
+        await controller.typingLoadTaskForTests?.value
+        #expect(await loads.names == ["org/test-model"])
+        #expect(!controller.isLoadingForTyping)
+        #expect(controller.typingLoadTaskForTests == nil)
+        #expect(controller.state == .cold, "a typing load is not a warm-up prefill")
+        #expect(!controller.needsPreSendHandshake, "Send never waits on a typing load")
+    }
+
+    @Test("refuses when any model is resident, so it never evicts")
+    func refusesWhenSlotTaken() async {
+        for resident in [["org/other-model"], ["test-model"]] {
+            let loads = Loads()
+            let controller = controller(resident: resident, loads: loads)
+            controller.handleUserStartedTyping(session: LazySession())
+            await controller.typingLoadTaskForTests?.value
+            #expect(await loads.names.isEmpty, Comment(rawValue: "\(resident)"))
+        }
+    }
+
+    @Test("refuses when off, under memory pressure, or for a session that can't use it")
+    func refusalConditions() async {
+        let off = Loads()
+        let offController = controller(enabled: false, loads: off)
+        offController.handleUserStartedTyping(session: LazySession())
+        #expect(offController.typingLoadTaskForTests == nil)
+
+        let pressure = Loads()
+        let pressureController = controller(pressureNormal: false, loads: pressure)
+        pressureController.handleUserStartedTyping(session: LazySession())
+        #expect(pressureController.typingLoadTaskForTests == nil)
+
+        let sessions: [(String, LazySession)] = [
+            ("remote model", { let s = LazySession(); s.selectedModelIsLocal = false; return s }()),
+            ("remote agent", { let s = LazySession(); s.isRemoteAgentTarget = true; return s }()),
+            ("streaming", { let s = LazySession(); s.isStreaming = true; return s }()),
+            ("no model", { let s = LazySession(); s.selectedModel = nil; return s }()),
+            ("image model", { let s = LazySession(); s.imageModels = ["org/test-model"]; return s }()),
+        ]
+        for (label, session) in sessions {
+            let loads = Loads()
+            let controller = controller(loads: loads)
+            controller.handleUserStartedTyping(session: session)
+            #expect(controller.typingLoadTaskForTests == nil, Comment(rawValue: label))
+        }
+
+        let shut = Loads()
+        let shutController = controller(loads: shut)
+        shutController.shutdown()
+        shutController.handleUserStartedTyping(session: LazySession())
+        #expect(shutController.typingLoadTaskForTests == nil)
+    }
+
+    @Test("one load at a time, and a failed load is silent")
+    func singleFlightAndSilentFailure() async {
+        let loads = Loads()
+        let controller = controller(loads: loads, failing: true)
+        controller.handleUserStartedTyping(session: LazySession())
+        controller.handleUserStartedTyping(session: LazySession())
+        await controller.typingLoadTaskForTests?.value
+        #expect(await loads.names == ["org/test-model"])
+        #expect(!controller.isLoadingForTyping)
+        #expect(controller.state == .cold)
     }
 }

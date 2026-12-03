@@ -5,7 +5,7 @@
 //  routing surface (`status`, `state`, the Configurator and Architect
 //  handoffs, `run_workflow`, `clarify`) — with the SAME
 //  `ToolSpecTokenEstimator` heuristic the budget pipeline uses, and the
-//  `spawn_agent` spec custom agents receive.
+//  `run_workflow` delegation spec custom agents receive.
 //
 //  Why a hard bound: `ContextSizeResolver` auto-disables tools below the
 //  `.tiny` ceiling (4096) and auto-enables them from `.small` (8192). The
@@ -131,55 +131,14 @@ struct OrchestratorSchemaBudgetTests {
         #expect(tokens(inline) <= 150, "inline `architect_handoff` schema is \(tokens(inline)) tokens (bound 150)")
     }
 
-    /// Keep the historical identity-only bound; routing descriptions have
-    /// their own measured payload below and must never disappear to fit it.
-    @Test("spawn_agent identity schema stays bounded with a ten-agent pool")
-    func spawnAgentSchemaBoundedWithLargePool() {
-        guard
-            let base = ToolRegistry.shared.specs(
-                forTools: [SubagentCapabilityRegistry.spawnAgentToolName]
-            ).first
-        else {
-            Issue.record("spawn_agent is not registered")
-            return
-        }
-        let ids = (1...10).map { _ in UUID() }
+    /// Names only: agent descriptions travel in the prompt's delegation
+    /// block, never in the schema.
+    @Test("a custom agent's run_workflow schema stays bounded with a ten-agent pool")
+    func delegationSchemaBoundedWithLargePool() {
         let names = (1...10).map { "Worker \($0)" }
-        let spec = SpawnAgentTool.constrainedSpec(base, allowedAgentIDs: ids, allowedAgentNames: names)
+        let spec = RunWorkflowTool.delegationSpec(RunWorkflowTool().asOpenAITool(), agentNames: names)
         let cost = tokens(spec)
-        print("[Orchestrator schema] spawn_agent with 10 workers ≈ \(cost) tokens")
-        #expect(cost <= 600, "spawn_agent with ten workers costs \(cost) tokens")
-    }
-
-    @Test("ten-agent routing metadata survives repeated composition without duplication")
-    func largePoolRetainsEveryDescription() throws {
-        let agents = (1...10).map { index in
-            SpawnAgentDescriptor(
-                id: UUID(), name: "Worker \(index)",
-                description: "Reviews task \(index): " + String(repeating: "x", count: 143),
-                modelId: nil, isLocal: nil, providerName: nil
-            )
-        }
-        let base = SpawnAgentTool().asOpenAITool()
-        let first = SpawnAgentTool.constrainedSpec(
-            base, allowedAgentIDs: agents.map(\.id), allowedAgentNames: agents.map(\.name), agents: agents
-        )
-        let repeated = SpawnAgentTool.constrainedSpec(
-            first, allowedAgentIDs: agents.map(\.id), allowedAgentNames: agents.map(\.name), agents: agents
-        )
-        #expect(tokens(first) == tokens(repeated))
-        let text = try #require(repeated.function.description)
-        let sections = text.components(separatedBy: SpawnAgentTool.routingMetadataMarker)
-        #expect(sections.count == 2)
-        let payload = try #require(sections.last)
-        let rows = try payload.split(separator: "\n").map {
-            try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String])
-        }
-        #expect(rows.count == agents.count)
-        for agent in agents {
-            #expect(!(try #require(agent.description)).isEmpty)
-            #expect(rows.contains { $0["id"] == agent.id.uuidString && $0["description"] == agent.description })
-        }
-        print("[Orchestrator schema] ten described workers ≈ \(tokens(first)) tokens; routing payload \(payload.utf8.count) bytes")
+        print("[Orchestrator schema] run_workflow delegation with 10 workers ≈ \(cost) tokens")
+        #expect(cost <= 600, "run_workflow delegation with ten workers costs \(cost) tokens")
     }
 }

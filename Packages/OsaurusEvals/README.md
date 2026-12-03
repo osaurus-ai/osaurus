@@ -1021,13 +1021,13 @@ Field notes (`expect.subagent`):
 
 - `lane` — `"scripted"` | `"spawn"` | `"spawn_model"` | `"image"` | `"computer_use"` (required; selects which inputs below apply).
 - Scripted inputs: `decision` (`"allow"` | `"deny"` | `"userDeny"` permission verdict), `resolveFailure` / `runFailure` (a `SubagentError` case thrown at resolve time vs inside `run` — `denied` / `userDenied` / `unavailable` / `invalidArgs` / `timedOut` / `iterationCap` / `toolRejected` / `overBudget` / `emptyExhausted` / `executionFailed`), `needsHandoff` (opt the scripted kind into the residency-handoff middleware), `recurse` (attempt a nested subagent so the unified guard refuses it), and `phases` (lifecycle phases the kind emits onto the feed).
-- Live `spawn` inputs (the `spawn_agent` path): `agent` (agent name), `input` (task), `seedSpawnableAgent` (auto-create + allow-list the agent for the run, then restore — makes the positive cases run on any host; leave off for not-spawnable negatives).
+- Live `spawn` inputs (the delegation path a `run_workflow` agent step runs: host + `TextSubagentKind`): `agent` (agent name), `input` (task), `seedSpawnableAgent` (auto-create + allow-list the agent for the run, then restore — makes the positive cases run on any host; leave off for not-spawnable negatives).
 - Live `spawn_model` inputs (the bare-model path, no agent): `input` (task), `model` (optional explicit target id; omit to use the run model), `seedSpawnableModel` (add the target to the spawnable model pool + enable the local handoff for the run, then restore — makes the positive cases run on any host; leave off for not-spawnable negatives).
 - Live `image` inputs: `prompt`, `sourcePaths` (1–4 local paths; **non-empty ⇒ edit mode**), `model` (optional id override).
 - Live/scripted `computer_use` inputs: `app` + `elements` (the scripted scene the in-memory driver exposes), `preset` (gate preset), `scriptedActions` (deterministic action JSON; omit for a live-model plan), `maxSteps`, plus world-state assertions `successValues` (element id → final value), `successClicked` / `failIfClicked` (element ids), and `expectVerbsInOrder` (driver verb trace as an ordered subsequence).
 - Assertions (any subset; an empty set just records): `expectSuccess`, `expectEnvelopeKind` (the `success` / failure discriminator above), `expectResultKind` (`spawn_result` / `native_image_generation_job` / the scripted kind's payload), `summaryContains`, `expectFeedKinds` (kinds that must all appear), `expectPhasesInOrder` (feed phase titles as an ordered subsequence — the live-progress proof), `expectHandoffWrapped`, `expectNestedRefused`, `expectImageMode` (`"generate"` | `"edit"`), `minImages`.
 
-The suite covers (under `Suites/Subagent/`) ten model-free scripted host cases — `scripted-happy-path`, `scripted-policy-denied`, `scripted-user-denied`, `scripted-resolve-unavailable`, `scripted-run-failure`, `scripted-handoff-wraps`, `scripted-recursion-guard`, `scripted-multi-phase-feed`, `scripted-invalid-args`, `scripted-timeout` — plus the live/real-kind cases: `spawn-live-digest` + `spawn-live-analysis` + `spawn-live-single-line` (cross-model `spawn_agent`, auto-seeded agent), `spawn-not-spawnable-refused` (negative agent allow-list guard, model-independent), `spawn-model-live-digest` (cross-model `spawn_model` on a bare auto-seeded model id, no agent), `spawn-model-not-spawnable-refused` (negative model-pool guard, model-independent), `image-generate-live` + `image-edit-routing` (`sourcePaths` → edit), `cu-scripted-toggle` + `cu-scripted-give-up` (deterministic CU through the host) and `cu-live-toggle` + `cu-live-read-report` (model planning on the scripted world).
+The suite covers (under `Suites/Subagent/`) ten model-free scripted host cases — `scripted-happy-path`, `scripted-policy-denied`, `scripted-user-denied`, `scripted-resolve-unavailable`, `scripted-run-failure`, `scripted-handoff-wraps`, `scripted-recursion-guard`, `scripted-multi-phase-feed`, `scripted-invalid-args`, `scripted-timeout` — plus the live/real-kind cases: `spawn-live-digest` + `spawn-live-analysis` + `spawn-live-single-line` (cross-model delegation, auto-seeded agent), `spawn-not-spawnable-refused` (negative agent allow-list guard, model-independent), `spawn-model-live-digest` (cross-model `spawn_model` on a bare auto-seeded model id, no agent), `spawn-model-not-spawnable-refused` (negative model-pool guard, model-independent), `image-generate-live` + `image-edit-routing` (`sourcePaths` → edit), `cu-scripted-toggle` + `cu-scripted-give-up` (deterministic CU through the host) and `cu-live-toggle` + `cu-live-read-report` (model planning on the scripted world).
 
 ```bash
 # Scripted lanes only (model-free, CI-safe) — runs everywhere:
@@ -1218,16 +1218,16 @@ to make an eval pass.
 and `make evals-deterministic`. Each case (`workspace-*.json`, lane
 `workspace`) scripts a roster — local agents by name, teammates' shared agents
 with workspace, address and presence — plus the launcher's `spawn` /
-`spawn_workspace` policies, and replays one `spawn_agent` wave per step
+`spawn_workspace` policies, and replays one set of hand-offs per step
 through `WorkspaceDelegationEvaluator` (OsaurusCore). The observation is what
 production decides: `AgentTargetResolver` resolution (`Name@Workspace`, bare
 name, `0x…` address, durable key; ambiguity → the exact retry forms), the
 typed offline refusal the parent reads (`AgentDelegationDispatcher
-.workspaceRefusal`), `SpawnWaveGate.wavePermissionPlan` (one card per wave,
-workspace Ask + local Always Allow, pool-spend copy, Deny wins) and
+.workspaceRefusal`), the permission policy each resolved target runs under
+(one card per hand-off: workspace Ask, local Always Allow, Deny wins) and
 `RemoteRunArtifactRelay.payload` caps (small files back, `too_large` /
 `directory` listed). Cases: `offline-refusal-then-replan`,
-`ambiguous-name-then-qualified`, `mixed-wave-one-card`, `deny-wins`,
+`ambiguous-name-then-qualified`, `mixed-wave-card-per-step`, `deny-wins`,
 `address-and-key-forms`, `artifacts-back-within-caps`.
 
 It does not stand in for the two-Mac release row (auto-join on roster load,

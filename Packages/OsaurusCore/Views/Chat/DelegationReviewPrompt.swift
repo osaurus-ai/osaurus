@@ -61,7 +61,7 @@ public final class DelegationReviewPromptState: ObservableObject {
         if selected == proposal.workflow, trimmedTask == proposal.task?.trimmingCharacters(in: .whitespacesAndNewlines) {
             return .run
         }
-        return .edited(.task(trimmedTask, for: selected))
+        return .edited(proposal.edited(task: trimmedTask, for: selected))
     }
 
     func run() {

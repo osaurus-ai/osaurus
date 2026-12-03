@@ -328,7 +328,7 @@ enum ArchitectSystemPromptBuilder {
         folder (the run's workspace when there is none) and may also use the folders listed under \
         Files and folders, under each tool's own permission: tools set \
         to Ask still ask, and the person can approve once for the whole run. Workflow, Architect, \
-        capability-loading, and agent-loop tools (`todo`, `complete`, `clarify`, `spawn_agent`) cannot \
+        capability-loading, and agent-loop tools (`todo`, `complete`, `clarify`) cannot \
         be called from a workflow.
         - `dialog`: asks the person with a form and waits. Spec under `dialog`: `title`, `message`, \
         `fields`. Each field: `key`, `label`, `type` (text, long_text, number, bool, choice, date, file, \
