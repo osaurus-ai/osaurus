@@ -152,7 +152,7 @@ struct ConfigurationReadScopeFunctionalTests {
             #expect(result["scope"] as? String == scope)
             #expect(result["items"] is [[String: Any]], "scope \(scope) must list rows")
             let note = try #require(result["note"] as? String)
-            #expect(note.contains("spawn_agent"))
+            #expect(note.contains("run_workflow"))
             #expect(note.contains("spawnable_workspace_agents"))
         }
         let online = try await runAsDefaultAgent(

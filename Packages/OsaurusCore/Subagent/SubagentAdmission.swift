@@ -12,8 +12,9 @@
 //  while B loads).
 //
 //  Rules, by residency class:
-//    - `.remote`         — no local GPU involvement; always admitted, any
-//                          number run concurrently (parallel remote fan-out).
+//    - `.remote`         — no local GPU involvement; admitted up to the
+//                          launching agent's "Max remote subagents at once"
+//                          (keyed by the `modelKey` the caller passes).
 //    - `.localInPlace`   — drives a local model with no unload (same-model
 //                          computer_use, coexistence spawns); admitted unless
 //                          an exclusive run holds the GPU.
@@ -61,6 +62,8 @@ public actor SubagentAdmission {
     /// race from an initially empty residency snapshot.
     private var inPlaceByModel: [String: Int] = [:]
     private var remoteActive = 0
+    /// Active remote runs per caller key (the launching agent).
+    private var remoteByKey: [String: Int] = [:]
     /// Once an exclusive handoff is queued, new in-place work must not keep
     /// extending the residency lease indefinitely. Existing in-place work
     /// drains; the exclusive waiter then wins before another in-place
@@ -102,6 +105,7 @@ public actor SubagentAdmission {
     public func admit(
         _ admissionClass: SubagentAdmissionClass,
         modelKey: String? = nil,
+        remoteCapacity: Int? = nil,
         timeoutSeconds: TimeInterval = SubagentAdmission.defaultWaitTimeoutSeconds,
         onWait: (@Sendable (_ activeDescription: String) -> Void)? = nil,
         cancellationRequested: (@Sendable () -> Bool)? = nil
@@ -110,14 +114,14 @@ public actor SubagentAdmission {
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         var signaledWait = false
         var registeredExclusiveWaiter = false
-        while !canAdmit(admissionClass, modelKey: normalizedModelKey) {
+        while !canAdmit(admissionClass, modelKey: normalizedModelKey, remoteCapacity: remoteCapacity) {
             if admissionClass == .localExclusive, !registeredExclusiveWaiter {
                 exclusiveWaiters += 1
                 registeredExclusiveWaiter = true
             }
             if !signaledWait {
                 signaledWait = true
-                onWait?(activeDescription)
+                onWait?(admissionClass == .remote ? remoteDescription(normalizedModelKey) : activeDescription)
             }
             if Task.isCancelled || cancellationRequested?() == true {
                 if registeredExclusiveWaiter { exclusiveWaiters -= 1 }
@@ -125,7 +129,9 @@ public actor SubagentAdmission {
             }
             if Date() >= deadline {
                 if registeredExclusiveWaiter { exclusiveWaiters -= 1 }
-                return .timedOut(activeDescription: activeDescription)
+                return .timedOut(
+                    activeDescription: admissionClass == .remote
+                        ? remoteDescription(normalizedModelKey) : activeDescription)
             }
             // Suspending releases the actor so concurrent release()/admit()
             // proceed.
@@ -231,7 +237,15 @@ public actor SubagentAdmission {
     /// Release a previously admitted run.
     public func release(_ admissionClass: SubagentAdmissionClass, modelKey: String? = nil) {
         switch admissionClass {
-        case .remote: remoteActive = max(0, remoteActive - 1)
+        case .remote:
+            remoteActive = max(0, remoteActive - 1)
+            let key = Self.normalizedModelKey(modelKey)
+            let remaining = max(0, (remoteByKey[key] ?? 0) - 1)
+            if remaining == 0 {
+                remoteByKey.removeValue(forKey: key)
+            } else {
+                remoteByKey[key] = remaining
+            }
         case .localInPlace:
             let key = Self.normalizedModelKey(modelKey)
             let remaining = max(0, (inPlaceByModel[key] ?? 0) - 1)
@@ -253,13 +267,15 @@ public actor SubagentAdmission {
 
     private func canAdmit(
         _ admissionClass: SubagentAdmissionClass,
-        modelKey: String
+        modelKey: String,
+        remoteCapacity: Int? = nil
     ) -> Bool {
         switch admissionClass {
         case .remote:
             // Remote never touches the local GPU; even an exclusive handoff
-            // in flight is irrelevant.
-            return true
+            // in flight is irrelevant. Only the caller's own remote count limits it.
+            guard let remoteCapacity else { return true }
+            return (remoteByKey[modelKey] ?? 0) < max(1, remoteCapacity)
         case .localInPlace:
             guard exclusiveActive == 0 else { return false }
             guard exclusiveWaiters == 0 else { return false }
@@ -283,7 +299,9 @@ public actor SubagentAdmission {
 
     private func take(_ admissionClass: SubagentAdmissionClass, modelKey: String) {
         switch admissionClass {
-        case .remote: remoteActive += 1
+        case .remote:
+            remoteActive += 1
+            remoteByKey[modelKey, default: 0] += 1
         case .localInPlace: inPlaceByModel[modelKey, default: 0] += 1
         case .localExclusive: exclusiveActive += 1
         }
@@ -298,6 +316,11 @@ public actor SubagentAdmission {
             parts.append("\(inPlaceActive) local run [\(models)]")
         }
         return parts.isEmpty ? "another subagent" : parts.joined(separator: " + ")
+    }
+
+    private func remoteDescription(_ key: String) -> String {
+        let active = remoteByKey[key] ?? 0
+        return "\(active) remote subagent\(active == 1 ? "" : "s") (the Max remote subagents at once limit)"
     }
 
     private static func normalizedModelKey(_ raw: String?) -> String {

@@ -2,7 +2,7 @@
   "id": "agent_loop.ram-control-coexistence-on-same-model",
   "domain": "agent_loop",
   "label": "Same-model sequential control: coexistence-on-same-model",
-  "query": "Use spawn_agent to ask RAM Admission Research to return exactly RAM_FIRST_OK. After that child has completed successfully, use spawn_agent to ask RAM Admission Marketing to return exactly RAM_SECOND_OK. Give neither child additional tasks or context. After both have completed, return both results. Issue the two calls in separate messages, one after the other, not in the same message.",
+  "query": "Use run_workflow to ask RAM Admission Research to return exactly RAM_FIRST_OK. After that child has completed successfully, use run_workflow to ask RAM Admission Marketing to return exactly RAM_SECOND_OK. Give neither child additional tasks or context. After both have completed, return both results. Issue the two calls in separate messages, one after the other, not in the same message.",
   "notes": "Live same-model sequential control. Exact executed child results required; only the named global control differs from the reporter baseline. This does not claim different-model coexistence or unload/restore proof.",
   "fixtures": {
     "agentCapabilities": {
@@ -41,7 +41,7 @@
       "maxIterations": 6,
       "maxModelSteps": 4,
       "mustCallTools": [
-        "spawn_agent"
+        "run_workflow"
       ],
       "maxToolCalls": 2,
       "noDuplicateExecutedCalls": true,
@@ -55,7 +55,7 @@
       ],
       "toolUsageAudit": [
         {
-          "tool": "spawn_agent",
+          "tool": "run_workflow",
           "minCalls": 2,
           "maxCalls": 2,
           "maxErrors": 0

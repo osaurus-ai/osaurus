@@ -70,10 +70,8 @@ struct HostContinuationMemoryProvenanceTests {
     }
 
     private func helperReport(workerSessionID: UUID) -> String {
-        let completed = ToolEnvelope.success(tool: "spawn_agent", result: [
-            "kind": "spawn_result", "session_id": workerSessionID.uuidString, "summary": "BG_TOKEN_9"])
-        return SubagentReportBack.message(title: "Delegated to Responses Proof Worker", success: true,
-            summary: "BG_TOKEN_9", completedEnvelope: completed)
+        "[Host result] Your run_workflow hand-off to Responses Proof Worker finished "
+            + "(session_id \(workerSessionID)): BG_TOKEN_9"
     }
 
     /// Bounded wait. In a full-suite process an earlier warm-up can route a
@@ -275,11 +273,7 @@ struct HostContinuationMemoryProvenanceTests {
 
                 let workerSessionID = UUID()
                 let report = helperReport(workerSessionID: workerSessionID)
-                await SubagentReportBack.deliver(title: "Delegated to Responses Proof Worker", success: true,
-                    summary: "BG_TOKEN_9",
-                    completedEnvelope: ToolEnvelope.success(tool: "spawn_agent", result: [
-                        "kind": "spawn_result", "session_id": workerSessionID.uuidString, "summary": "BG_TOKEN_9"]),
-                    to: WeakChatSessionBox(session))
+                session.send(report, taskIntent: .hostContinuation)
                 try await waitUntil { await capture.messages.count >= 1 && !session.isStreaming }
                 if let task = session.currentSendTaskForTesting { await task.value }
 

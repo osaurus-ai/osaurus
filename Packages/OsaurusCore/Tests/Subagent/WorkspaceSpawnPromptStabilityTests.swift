@@ -2,9 +2,9 @@
 //  WorkspaceSpawnPromptStabilityTests.swift
 //  OsaurusCoreTests — Subagent framework
 //
-//  Prefix-cache invariant for workspace spawn targets: the spawn guidance
-//  block, the resolved descriptors and the `spawn_agent` / `spawn_batch`
-//  schema derive ONLY from durable configuration (ref + roster names). No
+//  Prefix-cache invariant for workspace delegation targets: the delegation
+//  guidance block, the resolved descriptors and the `run_workflow` schema
+//  derive ONLY from durable configuration (ref + roster names). No
 //  presence flip — online, offline, unknown, relay force-offline, expired
 //  verification — may change a byte, because any change would invalidate the
 //  cache-stable system prefix on the next turn. Liveness is a runtime gate
@@ -56,18 +56,13 @@ struct WorkspaceSpawnPromptStabilityTests {
             launcherModelOverride: nil,
             workspaceAgents: [ref]
         )
-        let guidance = SystemPromptTemplates.spawnGuidance(
+        let guidance = SystemPromptTemplates.delegationGuidance(
             agents: [],
-            workspaceAgents: availability.workspaceAgents,
-            maxParallel: 2
+            workspaceAgents: availability.workspaceAgents
         )
-        let addresses = availability.runnableWorkspaceAgents.map(\.agentAddress)
-        let names = availability.workspaceAgents.map(\.name)
-        let agentSpec = SpawnAgentTool.constrainedSpec(
-            SpawnAgentTool().asOpenAITool(),
-            allowedAgentIDs: [],
-            allowedAgentNames: names,
-            allowedWorkspaceAddresses: addresses
+        let agentSpec = RunWorkflowTool.delegationSpec(
+            RunWorkflowTool().asOpenAITool(),
+            agentNames: availability.workspaceAgents.map(\.qualifiedName)
         )
         // Sorted keys: the schema is a dictionary, and only the BYTES the
         // model sees matter here, not encoder iteration order.
@@ -139,7 +134,7 @@ struct WorkspaceSpawnPromptStabilityTests {
             #expect(availability.workspaceAgentTargets.map(\.state) == [.missing])
             #expect(availability.runnableWorkspaceAgents.isEmpty)
             #expect(!availability.hasRunnableAgentTargets)
-            let guidance = SystemPromptTemplates.spawnGuidance(
+            let guidance = SystemPromptTemplates.delegationGuidance(
                 agents: [], workspaceAgents: availability.workspaceAgents
             )
             #expect(!guidance.contains(Self.address))

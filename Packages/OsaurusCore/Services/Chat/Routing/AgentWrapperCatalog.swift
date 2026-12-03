@@ -86,6 +86,8 @@ struct AgentWrapper: Sendable, Equatable {
             ])
             outputProperties["session_id"] = .object(["type": .string("string")])
             output["session_id"] = "{{nodes.\(node).output.session_id}}"
+            outputProperties["model"] = .object(["type": .array([.string("string"), .string("null")])])
+            output["model"] = "{{nodes.\(node).output.model}}"
         }
         let definition = WorkflowDefinition(
             inputSchema: .object([
@@ -281,23 +283,27 @@ enum AgentWrapperCatalog {
     @MainActor
     static func liveListing(launcher: UUID = Agent.defaultId) -> Listing {
         let manager = AgentManager.shared
+        let custom = launcher == Agent.defaultId ? nil : manager.agent(for: launcher)
+        // An unknown launcher (deleted, never saved) is not the Orchestrator.
+        if launcher != Agent.defaultId, custom == nil { return Listing(wrappers: [], shadowed: []) }
         return listing(
             agents: manager.agents, config: SubagentConfigurationStore.snapshot(),
-            launcher: launcher == Agent.defaultId ? nil : manager.agent(for: launcher),
-            sharedAgents: liveSharedAgents())
+            launcher: custom, sharedAgents: liveSharedAgents())
     }
 
-    /// Every teammate's agent shared with this Mac, named `Name@Workspace`.
+    /// Every teammate's agent shared with this Mac, named `Name@Workspace`
+    /// the way a launcher's prompt lists it (`SpawnWorkspaceAgentDescriptor`).
     @MainActor
     static func liveSharedAgents() -> [SharedAgent] {
-        let names = AgentTargetResolver.liveWorkspaceNames()
         let roster = WorkspaceRosterStore.shared
         return AgentTargetResolver.liveSharedAgents().map { entry in
-            let description = roster.agent(forAddress: entry.ref.agentAddress, workspaceId: entry.ref.workspaceId)?
+            let ref = entry.ref
+            let description = roster.agent(forAddress: ref.agentAddress, workspaceId: ref.workspaceId)?
                 .description?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = AgentTargetResolver.displayName(for: ref)
+            let workspace = AgentTargetResolver.workspaceName(for: ref) ?? ""
             return SharedAgent(
-                ref: entry.ref, name: AgentTargetResolver.qualifiedName(for: entry, workspaceNames: names),
-                summary: description ?? "")
+                ref: ref, name: workspace.isEmpty ? name : "\(name)@\(workspace)", summary: description ?? "")
         }
     }
 

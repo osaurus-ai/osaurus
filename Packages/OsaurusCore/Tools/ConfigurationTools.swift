@@ -371,7 +371,7 @@ public final class OsaurusInspectTool: OsaurusTool, @unchecked Sendable {
         + "`scope` ∈ {agents, models, providers, mcp, plugins, automations, skills, "
         + "knowledge, commands, channels, search, workspaces, shared_agents}. "
         + "shared_agents = teammates' agents you can delegate to (name, owner, workspace, "
-        + "presence, `target` for spawn_agent; describe by Name@Workspace). "
+        + "presence, `target` for run_workflow; describe by Name@Workspace). "
         + "Optional `filter` (list only): models: installed|downloading|recommended|nearby|all; "
         + "providers/mcp: enabled|disabled|connected|all; plugins: installed|available|failed; "
         + "knowledge/channels/automations: enabled|disabled; "

@@ -150,8 +150,8 @@ public final class BackgroundTaskManager: ObservableObject {
     public private(set) var sortedToastTasks: [BackgroundTaskState] = []
 
     /// Fires synchronously from `registerTask` for every run a chat window
-    /// should surface as a tab of its agent: visible (`showToast`), not a
-    /// mirror, and backed by a live `ChatSession`. `ChatWindowManager`
+    /// should surface as a tab of its agent: visible (`showToast`) and
+    /// backed by a live `ChatSession`. `ChatWindowManager`
     /// listens and attaches the run to the frontmost window's strip.
     public let taskRegistered = PassthroughSubject<BackgroundTaskState, Never>()
 
@@ -288,11 +288,6 @@ public final class BackgroundTaskManager: ObservableObject {
             // completion/failure never double-announces (or leaks into) the
             // chat the user is currently looking at.
             .filter { !isTaskAttachedToWindow($0.id) }
-            // Same rule for spawned-helper mirrors: while the launching chat
-            // is visible in a window, its in-chat spawn card already reports
-            // the run, so the Activity section stays quiet. Detached launchers
-            // (closed windows) surface the helper here.
-            .filter { !isMirrorParentVisibleInChatWindow($0) }
             .sorted { a, b in
                 let ap = Self.statusSortPriority(a.status), bp = Self.statusSortPriority(b.status)
                 if ap != bp { return ap < bp }
@@ -423,16 +418,6 @@ public final class BackgroundTaskManager: ObservableObject {
     public func isWindowDetachedToBackground(windowId: UUID) -> Bool {
         guard let id = taskIdByWindow[windowId] else { return false }
         return backgroundTasks[id] != nil
-    }
-
-    /// Whether a spawned-helper mirror's launching chat session is currently
-    /// visible in an open chat window (where the in-chat spawn card already
-    /// reports the run). Always false for non-mirror tasks.
-    private func isMirrorParentVisibleInChatWindow(_ state: BackgroundTaskState) -> Bool {
-        guard let parent = state.subagentParentSessionId,
-            let sessionId = UUID(uuidString: parent)
-        else { return false }
-        return ChatWindowManager.shared.findWindow(bySessionId: sessionId) != nil
     }
 
     /// Whether any live chat window is currently bound to (viewing) this
@@ -597,14 +582,6 @@ public final class BackgroundTaskManager: ObservableObject {
     public func openTaskWindow(_ backgroundId: UUID) {
         guard let state = backgroundTasks[backgroundId] else { return }
 
-        // A spawned-helper mirror has no chat of its own to open — its
-        // transcript lives inside the launching turn. Tapping a finished
-        // mirror just dismisses it; an active one is a no-op.
-        if state.isSubagentMirror {
-            if !state.status.isActive { finalizeTask(backgroundId) }
-            return
-        }
-
         ChatWindowManager.shared.revealTask(backgroundId)
     }
 
@@ -695,22 +672,6 @@ public final class BackgroundTaskManager: ObservableObject {
     /// Cancel a background task (queued or running)
     public func cancelTask(_ backgroundId: UUID) {
         guard let state = backgroundTasks[backgroundId] else { return }
-
-        // A spawned-helper mirror has no session to stop — trip the run's
-        // interrupt token (same path as the in-chat card's Stop button) and
-        // mark the row cancelled immediately for a responsive Activity section. The
-        // feed's terminal status arrives later and is ignored because the
-        // mirror is no longer active.
-        if let toolCallId = state.subagentToolCallId {
-            SubagentInterruptCenter.shared.interrupt(toolCallId)
-            if state.status.isActive {
-                state.status = .cancelled
-                state.appendActivity(kind: .info, title: "Stopped")
-            }
-            scheduleAutoFinalize(backgroundId)
-            recomputeSortedToastTasks()
-            return
-        }
 
         // An inbound shared-agent run: the session here is a read-only
         // transcript with no stream of its own to stop. The bridge trips the
@@ -846,7 +807,7 @@ public final class BackgroundTaskManager: ObservableObject {
     ) -> Bool {
         // Inbound shared-agent runs are the remote caller's conversation —
         // read-only on the host, never replyable from here.
-        guard let state = backgroundTasks[backgroundId], !state.isSubagentMirror, !state.isInboundRun
+        guard let state = backgroundTasks[backgroundId], !state.isInboundRun
         else { return false }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
@@ -921,7 +882,7 @@ public final class BackgroundTaskManager: ObservableObject {
     public func steerTask(_ backgroundId: UUID, text: String) -> Bool {
         // Inbound shared-agent runs belong to the remote caller; the host
         // cannot write into their conversation.
-        guard let state = backgroundTasks[backgroundId], !state.isSubagentMirror, !state.isInboundRun,
+        guard let state = backgroundTasks[backgroundId], !state.isInboundRun,
             let session = state.chatSession, session.isStreaming
         else { return false }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -977,58 +938,6 @@ public final class BackgroundTaskManager: ObservableObject {
             type: .draft,
             json: PluginHostContext.serializeDraftEvent(draftJSON: draftJSON, taskTitle: state.taskTitle)
         )
-    }
-
-    // MARK: - Subagent Mirrors
-
-    /// Register a visibility-only mirror of a live spawned-helper run.
-    /// Called by `SubagentBackgroundTaskBridge` when a spawn feed appears in
-    /// the registry. Mirrors reuse the ordinary task pipeline (Activity row,
-    /// activity feed, power assertion) but are excluded from execution-slot
-    /// accounting and relaunch persistence.
-    func registerSubagentMirror(_ state: BackgroundTaskState) {
-        guard state.isSubagentMirror else { return }
-        registerTask(state)
-    }
-
-    /// Append an activity row to a mirror and nudge the throttled view
-    /// update (mirrors have no `observeChatTask` observers forwarding
-    /// their state changes).
-    func appendSubagentMirrorActivity(
-        _ backgroundId: UUID,
-        kind: BackgroundTaskActivityItem.Kind,
-        title: String,
-        detail: String? = nil
-    ) {
-        guard let state = backgroundTasks[backgroundId], state.isSubagentMirror else { return }
-        state.appendActivity(kind: kind, title: title, detail: detail)
-        viewUpdateSubject.send()
-    }
-
-    /// Update a mirror's one-line current step (latest feed phase/progress).
-    func updateSubagentMirrorStep(_ backgroundId: UUID, step: String) {
-        guard let state = backgroundTasks[backgroundId],
-            state.isSubagentMirror,
-            state.status.isActive
-        else { return }
-        state.currentStep = step
-        viewUpdateSubject.send()
-    }
-
-    /// Transition a mirror to its terminal state when the mirrored feed
-    /// finishes. No-op once the mirror is already terminal (e.g. the user
-    /// cancelled from the Activity section and the run's own failure lands later).
-    func finishSubagentMirror(_ backgroundId: UUID, success: Bool, summary: String) {
-        guard let state = backgroundTasks[backgroundId],
-            state.isSubagentMirror,
-            state.status.isActive
-        else { return }
-        state.status = success ? .completed(summary: summary) : .failed(summary: summary)
-        state.currentStep = nil
-        state.appendActivity(kind: success ? .success : .error, title: summary)
-        scheduleAutoFinalize(backgroundId)
-        persistRetainedTabs()
-        recomputeSortedToastTasks()
     }
 
     // MARK: - Inbound Shared-Agent Runs
@@ -1711,11 +1620,10 @@ public final class BackgroundTaskManager: ObservableObject {
     }
 
     /// Wires a registered run's status to its slots and task record.
-    /// Spawned-helper mirrors are visibility-only (the spawn is admitted
-    /// inside its parent turn), and inbound shared-agent runs are admitted
-    /// by the HTTP surface's inference gate, so neither holds a slot.
+    /// Inbound shared-agent runs are admitted by the HTTP surface's
+    /// inference gate, so they hold no slot.
     private func attachScheduling(_ state: BackgroundTaskState, owned: Bool, taskId: UUID? = nil) {
-        guard !state.isSubagentMirror, !state.isInboundRun else { return }
+        guard !state.isInboundRun else { return }
         if let taskId, taskId != state.id { schedulerTaskIds[state.id] = taskId }
         if owned { ownedTaskRecords.insert(state.id) } else { ownedTaskRecords.remove(state.id) }
         state.onStatusChange = { [weak self, weak state] old, new in
@@ -1802,7 +1710,7 @@ public final class BackgroundTaskManager: ObservableObject {
     /// usage, tool calls, status), at most once per heartbeat interval. A
     /// run that stops producing anything goes Stale.
     private func renewLease(_ stateId: UUID) {
-        guard let state = backgroundTasks[stateId], !state.isSubagentMirror, !state.isInboundRun else { return }
+        guard let state = backgroundTasks[stateId], !state.isInboundRun else { return }
         let now = Date()
         let id = schedulerTaskId(stateId)
         guard let task = scheduler.store.task(id: id), task.state == .running else { return }
@@ -1948,15 +1856,14 @@ public final class BackgroundTaskManager: ObservableObject {
         }
     }
 
-    /// Whether a task belongs in a chat window's tab strip: user-visible and
-    /// not a mirror (mirrors have no chat of their own).
+    /// Whether a task belongs in a chat window's tab strip: user-visible.
     private static func isTabWorthy(_ state: BackgroundTaskState) -> Bool {
-        state.showToast && !state.isSubagentMirror
+        state.showToast
     }
 
     /// Every registered run a freshly opened chat window should surface as a
     /// tab: live runs (any status) and terminal runs retained across
-    /// relaunch. Mirrors and headless (`showToast == false`) runs excluded.
+    /// relaunch. Headless (`showToast == false`) runs excluded.
     public func tasksForTabs() -> [BackgroundTaskState] {
         backgroundTasks.values
             .filter(Self.isTabWorthy)
@@ -1966,23 +1873,22 @@ public final class BackgroundTaskManager: ObservableObject {
     /// The registry task whose run `session` displays, if any: the live
     /// instance itself, or — for a hibernated / retained stand-in — the task
     /// whose id is the session's persisted id (dispatch task id == session
-    /// id by construction). Mirrors never own a session.
+    /// id by construction).
     func task(owning session: ChatSession) -> BackgroundTaskState? {
         if let live = backgroundTasks.values.first(where: { $0.chatSession === session }) {
             return live
         }
-        guard let sessionId = session.sessionId, let byId = backgroundTasks[sessionId],
-            !byId.isSubagentMirror
+        guard let sessionId = session.sessionId, let byId = backgroundTasks[sessionId]
         else { return nil }
         return byId
     }
 
     /// Rebuild the live execution context of a retained (dehydrated)
     /// terminal task so a window can show its transcript again. Returns the
-    /// existing context for live tasks; nil for mirrors or when the chat
-    /// history row is gone.
+    /// existing context for live tasks; nil when the chat history row is
+    /// gone.
     public func executionContextForReveal(_ taskId: UUID) -> ExecutionContext? {
-        guard let state = backgroundTasks[taskId], !state.isSubagentMirror else { return nil }
+        guard let state = backgroundTasks[taskId] else { return nil }
         return state.executionContext ?? hydrateRetainedTask(state)
     }
 
@@ -2473,9 +2379,7 @@ public final class BackgroundTaskManager: ObservableObject {
         guard persistsRetainedTabs else { return }
         let records =
             backgroundTasks.values
-            // Mirrors have no persisted session to rehydrate — a retained
-            // mirror tab would be a dead row after relaunch.
-            .filter { $0.showToast && $0.status.isTerminal && !$0.isSubagentMirror }
+            .filter { $0.showToast && $0.status.isTerminal }
             .compactMap(RetainedActivityTabRecord.init(state:))
             .sorted { $0.createdAt < $1.createdAt }
         guard !records.isEmpty else {

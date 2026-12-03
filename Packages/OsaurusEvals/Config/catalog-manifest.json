@@ -94,7 +94,6 @@
       "agent_loop.route-by-agent-description",
       "agent_loop.search-inside-pdfs",
       "agent_loop.search-then-multi-file-edit",
-      "agent_loop.spawn-background-ack-carries-session-id",
       "agent_loop.spawn-continue-after-needs-input",
       "agent_loop.spawn-wave-continuous-batching-off",
       "agent_loop.spawn-wave-serialized-local-limit-one",
@@ -861,7 +860,7 @@
       "workspace_delegation.address-and-key-forms",
       "workspace_delegation.ambiguous-name-then-qualified",
       "workspace_delegation.artifacts-back-within-caps",
-      "workspace_delegation.mixed-wave-one-card",
+      "workspace_delegation.mixed-wave-card-per-step",
       "workspace_delegation.offline-refusal-then-replan",
       "workspace_delegation.workspace-deny-wins"
     ]

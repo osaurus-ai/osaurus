@@ -3,7 +3,7 @@
   "domain": "subagent",
   "label": "Workspace delegation • offline shared agent → typed refusal → re-plan",
   "query": "The Orchestrator delegates to an offline teammate agent, reads the refusal, and re-plans to an online one (then a local one).",
-  "notes": "Model-free. Step 1: Research@Acme resolves but its host is offline (last seen 2 min ago) — the tool result is the exact typed refusal with the re-plan instruction; nothing is admitted and no card is planned. Step 2: the re-plan to Writer@Acme is admitted under the workspace kind on Ask (one card, pool-spend wording). Step 3: the local fallback Coder runs under spawn on Always Allow (no card).",
+  "notes": "Model-free. Step 1: Research@Acme resolves but its host is offline (last seen 2 min ago) — the tool result is the exact typed refusal with the re-plan instruction; nothing is admitted and no card is planned. Step 2: the re-plan to Writer@Acme is admitted under the workspace kind on Ask (its own card). Step 3: the local fallback Coder runs under spawn on Always Allow (no card).",
   "fixtures": {},
   "expect": {
     "subagent": {
@@ -62,9 +62,9 @@
             "refusals": [
               "Workspace agent Research is offline (last seen 2 min ago). Its owner's Mac is not connected to the relay. Pick a different agent for this task, or report that it is unavailable."
             ],
-            "policy": "",
-            "cardKinds": [],
-            "cardDescription": "",
+            "policies": [
+              ""
+            ],
             "returnedArtifacts": [],
             "omittedArtifacts": []
           },
@@ -75,11 +75,9 @@
             "refusals": [
               ""
             ],
-            "policy": "ask",
-            "cardKinds": [
-              "spawn_workspace"
+            "policies": [
+              "ask"
             ],
-            "cardDescription": "Let this agent run 1 subagents in parallel? They run on teammates' Macs and spend those workspaces' pools.",
             "returnedArtifacts": [],
             "omittedArtifacts": []
           },
@@ -90,11 +88,9 @@
             "refusals": [
               ""
             ],
-            "policy": "always_allow",
-            "cardKinds": [
-              "spawn"
+            "policies": [
+              "always_allow"
             ],
-            "cardDescription": "Let this agent run 1 subagents in parallel?",
             "returnedArtifacts": [],
             "omittedArtifacts": []
           }

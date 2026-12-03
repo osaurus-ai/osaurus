@@ -5,8 +5,8 @@
 //  `BackgroundTaskManager.taskRegistered` is how chat windows learn that a
 //  run should appear as a tab of its agent. It must fire for visible runs
 //  backed by a chat session (dispatched, adopted, and runs hosted for a
-//  remote caller of a shared agent) and stay silent for spawned-helper
-//  mirrors (no chat of their own) and headless `showToast == false` runs.
+//  remote caller of a shared agent) and stay silent for headless
+//  `showToast == false` runs.
 //  `tasksForTabs()` applies the same filter for windows that open later.
 //
 
@@ -21,23 +21,9 @@ private func makeState(
     agentId: UUID = UUID(),
     status: BackgroundTaskStatus = .running,
     source: SessionSource = .schedule,
-    showToast: Bool = true,
-    mirror: Bool = false
+    showToast: Bool = true
 ) -> BackgroundTaskState {
     let id = UUID()
-    if mirror {
-        let state = BackgroundTaskState(
-            subagentMirrorId: id,
-            toolCallId: "call-\(id.uuidString)",
-            parentSessionId: nil,
-            taskTitle: "helper",
-            agentId: agentId
-        )
-        state.status = status
-        state.source = source
-        state.showToast = showToast
-        return state
-    }
     let context = ExecutionContext(id: id, agentId: agentId, title: "run", source: source)
     context.chatSession.chatEngineFactory = { _ in MockChatEngine() }
     return BackgroundTaskState(
@@ -74,15 +60,14 @@ struct BackgroundTaskRegistrationSignalTests {
         #expect(received == [scheduled.id, api.id, adopted.id], "one synchronous signal per registration, in order")
     }
 
-    @Test func taskRegistered_staysSilentForMirrorsAndHeadlessRuns() {
+    @Test func taskRegistered_staysSilentForHeadlessRuns() {
         var received: [UUID] = []
         let sub = mgr.taskRegistered.sink { received.append($0.id) }
         defer { sub.cancel() }
 
-        let helper = makeState(source: .delegation, mirror: true)
         let headless = makeState(source: .http, showToast: false)
-        [helper, headless].forEach { mgr.registerTaskThroughProductionPathForTesting($0) }
-        defer { [helper, headless].forEach { mgr.finalizeTask($0.id) } }
+        mgr.registerTaskThroughProductionPathForTesting(headless)
+        defer { mgr.finalizeTask(headless.id) }
 
         #expect(received.isEmpty)
     }
@@ -93,7 +78,7 @@ struct BackgroundTaskRegistrationSignalTests {
         defer { sub.cancel() }
 
         // A teammate / invite-link peer driving one of our shared agents is
-        // hosted as a real session-backed task (not a mirror): it opens as a
+        // hosted as a real session-backed task: it opens as a
         // tab of the agent and never holds a dispatch execution slot.
         let id = UUID()
         let agentId = UUID()
@@ -111,7 +96,6 @@ struct BackgroundTaskRegistrationSignalTests {
         defer { mgr.finalizeTask(inbound.id) }
 
         #expect(inbound.isInboundRun)
-        #expect(!inbound.isSubagentMirror)
         #expect(received == [inbound.id])
         #expect(mgr.tasksForTabs().map(\.id).contains(inbound.id))
         #expect(mgr.liveTask(forSessionId: id) === inbound)
@@ -119,28 +103,21 @@ struct BackgroundTaskRegistrationSignalTests {
 
     @Test func tasksForTabs_matchesTheSignalsFilter_andOrdersByCreation() {
         let first = makeState(source: .schedule)
-        let mirror = makeState(source: .delegation, mirror: true)
         let headless = makeState(showToast: false)
         let finished = makeState(status: .completed(summary: "ok"))
-        [first, mirror, headless, finished].forEach { mgr.registerTaskForTesting($0) }
-        defer { [first, mirror, headless, finished].forEach { mgr.finalizeTask($0.id) } }
+        [first, headless, finished].forEach { mgr.registerTaskForTesting($0) }
+        defer { [first, headless, finished].forEach { mgr.finalizeTask($0.id) } }
 
         let ids = mgr.tasksForTabs().map(\.id)
         #expect(ids.contains(first.id))
         #expect(ids.contains(finished.id), "finished runs stay visible as tabs until dismissed")
-        #expect(!ids.contains(mirror.id))
         #expect(!ids.contains(headless.id))
     }
 
     @Test func taskOwningSession_resolvesLiveInstanceAndIdStandIn() {
         let run = makeState()
-        let mirror = makeState(mirror: true)
         mgr.registerTaskForTesting(run)
-        mgr.registerTaskForTesting(mirror)
-        defer {
-            mgr.finalizeTask(run.id)
-            mgr.finalizeTask(mirror.id)
-        }
+        defer { mgr.finalizeTask(run.id) }
         let live = run.chatSession!
 
         #expect(mgr.task(owning: live) === run)
@@ -150,11 +127,6 @@ struct BackgroundTaskRegistrationSignalTests {
         let standIn = ChatSession()
         standIn.sessionId = run.id
         #expect(mgr.task(owning: standIn) === run)
-
-        // A session that merely shares a mirror's id is not owned by it.
-        let mirrorLookalike = ChatSession()
-        mirrorLookalike.sessionId = mirror.id
-        #expect(mgr.task(owning: mirrorLookalike) == nil)
 
         let unrelated = ChatSession()
         unrelated.sessionId = UUID()

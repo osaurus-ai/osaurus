@@ -1165,7 +1165,7 @@ public final class AgentManager: ObservableObject {
 
         // Drop the agent from the DEFAULT / main-chat spawn pool. Agent
         // UUIDs are never reused, so a stale entry would keep the
-        // orchestrator's `spawn_agent` tool visible (pool "non-empty")
+        // orchestrator's delegation surface visible (pool "non-empty")
         // while advertising a target that can no longer resolve.
         _ = SubagentConfigurationStore.mutate { config in
             config.spawnableAgentIDs.removeAll { $0 == id }

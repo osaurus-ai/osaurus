@@ -61,11 +61,9 @@
             "refusals": [
               ""
             ],
-            "policy": "ask",
-            "cardKinds": [
-              "spawn_workspace"
+            "policies": [
+              "ask"
             ],
-            "cardDescription": "Let this agent run 1 subagents in parallel? They run on teammates' Macs and spend those workspaces' pools.",
             "returnedArtifacts": [
               "report.md",
               "notes.txt"

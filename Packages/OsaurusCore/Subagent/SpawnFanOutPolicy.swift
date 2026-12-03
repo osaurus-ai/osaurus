@@ -2,10 +2,10 @@
 //  SpawnFanOutPolicy.swift
 //  OsaurusCore — Subagent framework
 //
-//  Shared fan-out policy for delegation. Several `spawn_agent` calls in one
-//  model message form one wave (`SpawnWaveGate`); this type owns the limits
-//  that wave is checked against and the local-admission bridge that decides
-//  how many same-model children may run at once.
+//  Shared fan-out policy for delegation. Several `run_workflow` agent steps
+//  in one model message run in parallel; this type owns the limits they are
+//  checked against and the local-admission bridge that decides how many
+//  same-model children may run at once.
 //
 
 import Foundation

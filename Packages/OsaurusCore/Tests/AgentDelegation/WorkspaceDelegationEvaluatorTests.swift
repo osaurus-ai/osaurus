@@ -4,7 +4,7 @@
 //
 //  The model-free bridge the `WorkspaceDelegation` eval suite rides on:
 //  a scripted roster through the production resolver, the offline refusal
-//  copy, the one-card-per-wave permission plan and the artifact relay caps.
+//  copy, each target's own permission policy and the artifact relay caps.
 //
 
 import Foundation
@@ -26,7 +26,7 @@ struct WorkspaceDelegationEvaluatorTests {
             online: online, lastSeenSecondsAgo: lastSeenSecondsAgo)
     }
 
-    @Test("offline shared agent yields the dispatcher's exact refusal and plans no card")
+    @Test("offline shared agent yields the dispatcher's exact refusal and never reaches approval")
     @MainActor
     func offlineRefusal() {
         let scenario = WorkspaceDelegationEvaluator.Scenario(
@@ -43,10 +43,9 @@ struct WorkspaceDelegationEvaluatorTests {
         #expect(observed[0].resolutions == ["workspace:Research@Acme"])
         #expect(observed[0].refusals[0].hasPrefix("Workspace agent Research is offline (last seen 2 min ago)."))
         #expect(observed[0].refusals[0].hasSuffix("Pick a different agent for this task, or report that it is unavailable."))
-        #expect(observed[0].policy == "" && observed[0].cardKinds.isEmpty)
+        #expect(observed[0].policies == [""])
         #expect(observed[1] == .init(
-            resolutions: ["local:Coder"], refusals: [""], policy: "always_allow", cardKinds: ["spawn"],
-            cardDescription: "Let this agent run 1 subagents in parallel?",
+            resolutions: ["local:Coder"], refusals: [""], policies: ["always_allow"],
             returnedArtifacts: [], omittedArtifacts: []))
     }
 
@@ -68,12 +67,11 @@ struct WorkspaceDelegationEvaluatorTests {
             "ambiguous:00000000-0000-4000-8000-000000000001|Research@Acme|Research@Beta Team"
         ])
         #expect(observed[1].resolutions == ["workspace:Research@Acme", "not_found"])
-        // Only the resolved member counts toward the wave.
-        #expect(observed[1].cardKinds == ["spawn_workspace"])
-        #expect(observed[1].policy == "ask")
+        // Only the resolved target reaches approval.
+        #expect(observed[1].policies == ["ask", ""])
     }
 
-    @Test("mixed wave: Ask on the workspace kind, Deny wins, artifacts honour the caps")
+    @Test("mixed message: each target runs under its own kind's policy, artifacts honour the caps")
     @MainActor
     func mixedWaveAndArtifacts() {
         func scenario(workspacePolicy: String) -> WorkspaceDelegationEvaluator.Scenario {
@@ -92,23 +90,11 @@ struct WorkspaceDelegationEvaluatorTests {
                 ])
         }
         let ask = WorkspaceDelegationEvaluator.run(scenario(workspacePolicy: "ask"))[0]
-        #expect(ask.policy == "ask")
-        #expect(ask.cardKinds == ["spawn_workspace"])
-        #expect(ask.cardDescription.contains("1 of them run on teammates' Macs"))
+        #expect(ask.policies == ["always_allow", "ask"])
         #expect(ask.returnedArtifacts == ["report.md"])
         #expect(ask.omittedArtifacts == ["dataset.bin:too_large", "out:directory"])
 
         let deny = WorkspaceDelegationEvaluator.run(scenario(workspacePolicy: "deny"))[0]
-        #expect(deny.policy == "deny")
-        #expect(deny.cardKinds == ["spawn", "spawn_workspace"])
-    }
-
-    @Test("the pure wave plan treats an unknown kind as Ask")
-    func purePlanDefaultsToAsk() {
-        let plan = SpawnWaveGate.wavePermissionPlan(
-            memberKinds: ["spawn", "spawn_workspace"],
-            policies: ["spawn": .alwaysAllow])
-        #expect(plan.policy == .ask)
-        #expect(plan.kindIds == ["spawn_workspace"])
+        #expect(deny.policies == ["always_allow", "deny"])
     }
 }

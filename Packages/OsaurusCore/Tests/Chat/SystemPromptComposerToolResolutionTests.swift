@@ -233,14 +233,13 @@ struct SystemPromptComposerToolResolutionTests {
         return Set(props.keys)
     }
 
-    /// Exact values published in the request-local `spawn_agent.agent` enum
-    /// (agent UUIDs, then workspace addresses, then display names).
-    private func spawnAgentEnum(_ tools: [Tool]) -> [String] {
-        guard let spawn = tools.first(where: { $0.function.name == "spawn_agent" }),
-            case .object(let root)? = spawn.function.parameters,
+    /// The agent names a custom agent's `run_workflow` schema offers.
+    private func delegationEnum(_ tools: [Tool]) -> [String] {
+        guard let tool = tools.first(where: { $0.function.name == RunWorkflowTool.toolName }),
+            case .object(let root)? = tool.function.parameters,
             case .object(let properties)? = root["properties"],
-            case .object(let agent)? = properties["agent"],
-            case .array(let values)? = agent["enum"]
+            case .object(let workflow)? = properties["workflow"],
+            case .array(let values)? = workflow["enum"]
         else { return [] }
         return values.compactMap {
             if case .string(let value) = $0 { return value }
@@ -2288,11 +2287,11 @@ struct SystemPromptComposerToolResolutionTests {
         }
     }
 
-    /// A custom agent surfaces `spawn_agent` only with its own toggle AND a
+    /// A custom agent surfaces `run_workflow` only with its own toggle AND a
     /// non-empty per-agent agent list; `image` stays hidden when its own
     /// toggle is off. There is no other delegation tool.
     @Test
-    func autoMode_customAgentSurfacesSpawnOnlyWithToggleAndTargets() async {
+    func autoMode_customAgentSurfacesDelegationOnlyWithToggleAndTargets() async {
         await withSubagentSandbox {
             let helperID = UUID(uuidString: "40000000-0000-4000-8000-000000000001")!
             let helper = Agent(id: helperID, name: "Description fixture", description: "Handles independent test tasks.")
@@ -2306,13 +2305,24 @@ struct SystemPromptComposerToolResolutionTests {
                 spawnTargets: runnableTargets([helper])
             )
             let withAgents = Set(tools.map { $0.function.name })
-            #expect(withAgents.contains("spawn_agent"))
+            #expect(withAgents.contains(RunWorkflowTool.toolName))
+            #expect(!withAgents.contains("spawn_agent"))
             #expect(!withAgents.contains("spawn_model"))
             #expect(!withAgents.contains("spawn_batch"))
             #expect(!withAgents.contains("image"))
-            #expect(spawnAgentEnum(tools) == [helperID.uuidString, helper.name])
+            #expect(delegationEnum(tools) == [helper.name])
 
-            // Toggle on but the list is empty → nothing to spawn → hidden.
+            // A delegated session never hands work on.
+            let delegated = ChatExecutionContext.$currentSessionSource.withValue(.delegation) {
+                SystemPromptComposer.resolveTools(
+                    snapshot: makeSnapshot(spawnDelegationEnabled: true, spawnableAgentIDs: [helperID]),
+                    executionMode: .none,
+                    spawnTargets: runnableTargets([helper])
+                )
+            }
+            #expect(!delegated.contains { $0.function.name == RunWorkflowTool.toolName })
+
+            // Toggle on but the list is empty → nothing to delegate to → hidden.
             let noTargets = Set(
                 SystemPromptComposer.resolveTools(
                     snapshot: makeSnapshot(
@@ -2322,7 +2332,7 @@ struct SystemPromptComposerToolResolutionTests {
                     executionMode: .none
                 ).map { $0.function.name }
             )
-            #expect(!noTargets.contains("spawn_agent"))
+            #expect(!noTargets.contains(RunWorkflowTool.toolName))
             _ = await AgentManager.shared.delete(id: helperID)
         }
     }
@@ -2359,8 +2369,8 @@ struct SystemPromptComposerToolResolutionTests {
                 spawnTargets: runnableTargets([worker])
             )
 
-            #expect(spawnAgentEnum(first) == [worker.id.uuidString, "Frozen delegation target"])
-            #expect(spawnAgentEnum(first) == spawnAgentEnum(frozenFollowup))
+            #expect(delegationEnum(first) == ["Frozen delegation target"])
+            #expect(delegationEnum(first) == delegationEnum(frozenFollowup))
             #expect(
                 PromptPrefixHasher.hash(systemContent: "prefix", tools: first)
                     == PromptPrefixHasher.hash(
@@ -2386,7 +2396,7 @@ struct SystemPromptComposerToolResolutionTests {
             let first = SystemPromptComposer.resolveTools(
                 snapshot: snapshot, executionMode: .none, spawnTargets: runnableTargets([])
             )
-            #expect(!first.contains { $0.function.name == "spawn_agent" })
+            #expect(!first.contains { $0.function.name == RunWorkflowTool.toolName })
             worker.description = "Checks arithmetic when a separate numerical review is requested."
             manager.update(worker)
             let repaired = SystemPromptComposer.resolveTools(
@@ -2394,21 +2404,21 @@ struct SystemPromptComposerToolResolutionTests {
                 frozenAlwaysLoadedNames: Set(first.map(\.function.name)),
                 frozenToolSpecs: first, spawnTargets: runnableTargets([worker])
             )
-            #expect(spawnAgentEnum(repaired).contains(worker.id.uuidString))
-            #expect(repaired.first { $0.function.name == "spawn_agent" }?
-                .function.description?.contains(worker.description) == true)
+            #expect(delegationEnum(repaired) == [worker.name])
             let unavailableAgain = SystemPromptComposer.resolveTools(
                 snapshot: snapshot, executionMode: .none,
                 frozenAlwaysLoadedNames: Set(repaired.map(\.function.name)),
                 frozenToolSpecs: repaired, spawnTargets: runnableTargets([])
             )
-            #expect(!unavailableAgain.contains { $0.function.name == "spawn_agent" })
+            #expect(!unavailableAgain.contains { $0.function.name == RunWorkflowTool.toolName })
             _ = await manager.delete(id: worker.id)
         }
     }
 
-    @Test("description edits refresh frozen routing metadata without changing target identity")
-    func descriptionEditRefreshesFrozenRoutingMetadata() async {
+    /// Descriptions live in the prompt's delegation section, so editing one
+    /// leaves the schema (names only) byte-stable.
+    @Test("description edits leave the frozen delegation schema byte-stable")
+    func descriptionEditKeepsFrozenDelegationSchema() async {
         await withSubagentSandbox {
             let manager = AgentManager.shared
             var worker = Agent(
@@ -2429,19 +2439,17 @@ struct SystemPromptComposerToolResolutionTests {
                 frozenAlwaysLoadedNames: Set(first.map(\.function.name)),
                 frozenToolSpecs: first, spawnTargets: runnableTargets([worker])
             )
-            let description = refreshed.first { $0.function.name == "spawn_agent" }?.function.description ?? ""
-            #expect(spawnAgentEnum(refreshed) == spawnAgentEnum(first))
-            #expect(description.contains(worker.description))
-            #expect(!description.contains("Reviews provided source code."))
+            #expect(delegationEnum(first) == [worker.name])
+            #expect(delegationEnum(refreshed) == delegationEnum(first))
             #expect(
                 PromptPrefixHasher.hash(systemContent: "prefix", tools: first)
-                    != PromptPrefixHasher.hash(systemContent: "prefix", tools: refreshed)
+                    == PromptPrefixHasher.hash(systemContent: "prefix", tools: refreshed)
             )
             _ = await manager.delete(id: worker.id)
         }
     }
 
-    @Test("current delegation constraints override stale frozen spawn schemas")
+    @Test("current delegation constraints override stale frozen delegation schemas")
     func currentDelegationConstraintsOverrideFrozenSpecs() async {
         await withSubagentSandbox {
             let manager = AgentManager.shared
@@ -2473,8 +2481,7 @@ struct SystemPromptComposerToolResolutionTests {
                 executionMode: .none,
                 spawnTargets: runnableTargets([oldAgent])
             )
-            // The enum carries agent UUIDs then display names (issue #2408).
-            #expect(spawnAgentEnum(frozen) == [oldAgent.id.uuidString, "Stale delegation target"])
+            #expect(delegationEnum(frozen) == ["Stale delegation target"])
 
             let updated = SubagentConfiguration(
                 spawnableAgentIDs: [newAgent.id],
@@ -2492,9 +2499,7 @@ struct SystemPromptComposerToolResolutionTests {
                 spawnTargets: runnableTargets([newAgent])
             )
 
-            #expect(spawnAgentEnum(refreshed) == [newAgent.id.uuidString, "Fresh delegation target"])
-            #expect(!spawnAgentEnum(refreshed).contains(oldAgent.id.uuidString))
-            #expect(!spawnAgentEnum(refreshed).contains("Stale delegation target"))
+            #expect(delegationEnum(refreshed) == ["Fresh delegation target"])
             #expect(
                 PromptPrefixHasher.hash(systemContent: "prefix", tools: refreshed)
                     != PromptPrefixHasher.hash(systemContent: "prefix", tools: frozen)
@@ -2522,13 +2527,6 @@ struct SystemPromptComposerToolResolutionTests {
                 scope: SubagentScope(sessionId: "s", toolCallId: "t", agentId: Agent.defaultId))
             #expect(limits.local == 2)
             #expect(limits.remote == SubagentBudgets.defaultMaxRemoteParallelSpawns)
-            let guidance = SystemPromptTemplates.spawnGuidance(
-                agents: [],
-                maxParallel: limits.local,
-                maxRemoteParallel: limits.remote
-            )
-            #expect(guidance.contains("up to 2 local"))
-            #expect(!guidance.contains("up to 7 local"))
         }
     }
 

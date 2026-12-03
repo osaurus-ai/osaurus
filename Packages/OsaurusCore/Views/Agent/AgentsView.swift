@@ -1396,9 +1396,8 @@ struct AgentDetailView: View {
     private var spawnDelegationEnabled: Bool { subagentToggles[.spawn] ?? false }
     private var imageEnabled: Bool { subagentToggles[.image] ?? false }
     private var videoEnabled: Bool { subagentToggles[.video] ?? false }
-    /// Per-agent `spawn_agent` allow-list (which agents this agent may spawn).
-    /// Mirrored from / into `AgentSettings.spawnableAgentIDs`; empty hides the
-    /// `spawn_agent` tool.
+    /// Per-agent delegation allow-list (which agents this agent may hand work
+    /// to). Mirrored from / into `AgentSettings.spawnableAgentIDs`.
     @State private var spawnableAgentIDs: [UUID] = []
     /// Per-agent shared workspace agents this agent may delegate to. Mirrored
     /// from / into `AgentSettings.spawnableWorkspaceAgents`.

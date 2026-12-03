@@ -105,10 +105,11 @@ non-agentic surface and does not inherit an Osaurus agent's capabilities.
 
 ### Spawn
 
-- Default agent: has no `spawn_agent`. Its **Allowed subagents** pool
+- Default agent: its **Allowed subagents** pool
   (`SubagentConfiguration.spawnableAgentIDs`) decides which agents
-  `run_workflow` can hand a task to.
-- Custom agent: requires `spawnDelegationEnabled` and its own pool.
+  `run_workflow` can hand a task to, alongside the built-in helpers.
+- Custom agent: requires `spawnDelegationEnabled`; its `run_workflow` lists
+  only the agents in its own pool (no helpers).
 - At least one target must be runnable. Missing local models, deleted agents,
   disconnected providers, self-only pools, and cold target discovery remain
   visible for repair but are not advertised to the model.

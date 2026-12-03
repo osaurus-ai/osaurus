@@ -210,14 +210,14 @@ enum ConfigApplier {
             results.append(await applyActiveAgent(name))
         }
 
-        await stageSpawnToolsIfPoolGrew(baseline: spawnBaseline)
+        await stageDelegationIfPoolGrew(baseline: spawnBaseline)
 
         return results
     }
 
-    // MARK: - Same-turn spawn activation
+    // MARK: - Same-turn delegation activation
 
-    /// The launching conversation's effective `spawn_agent` target pool
+    /// The launching conversation's effective delegation target pool
     /// (self excluded), or `nil` when this apply does not run inside a live
     /// `ChatSession` turn (CLI / bare HTTP completion with no session bound).
     ///
@@ -225,7 +225,7 @@ enum ConfigApplier {
     /// loop drains `CapabilityLoadBuffer` after `osaurus_config`, whatever
     /// the session's `source`. So an owner's phone / App Intent "Ask
     /// Osaurus" dispatch (`.http`, loopback or paired-phone reviewer) gets
-    /// the same "create an agent, then `spawn_agent` it in this turn" the
+    /// the same "create an agent, then hand it work in this turn" the
     /// in-app chat gets — the addendum promises it for both. Surfaces that
     /// cannot get an apply approved never reach here (`OsaurusConfigTool`
     /// denies before applying).
@@ -249,19 +249,19 @@ enum ConfigApplier {
     }
 
     /// An apply that grows the launching conversation's spawn pool (an agent
-    /// this document just created, a `delegation` edit) must make the spawn
-    /// tools callable in the SAME turn — the turn's tool schema was frozen at
+    /// this document just created, a `delegation` edit) must make
+    /// `run_workflow` callable in the SAME turn — the turn's tool schema was frozen at
     /// compose, when the pool may have been empty, and `ToolExecutionScope`
     /// rejects any tool absent from it. `osaurus_config` is an activation
     /// trigger, so specs staged here are drained by the loop's
     /// `CapabilityLoadBuffer` growth path and offered to the next iteration.
     /// Execution independently validates targets against the live pool.
     ///
-    /// Already-visible spawn tools keep their original (frozen) schema —
+    /// An already-visible `run_workflow` keeps its original (frozen) schema —
     /// `ToolExecutionScope.activate` only appends genuinely new names — so a
     /// stale target enum lasts at most the rest of the turn; the next compose
     /// re-constrains it.
-    private static func stageSpawnToolsIfPoolGrew(baseline: [UUID]?) async {
+    private static func stageDelegationIfPoolGrew(baseline: [UUID]?) async {
         guard let baseline else { return }
         let staged: [Tool] = await MainActor.run {
             guard let session = ChatExecutionContext.currentChatSessionBox?.session
@@ -273,53 +273,13 @@ enum ConfigApplier {
                 !Set(allowedAgentIDs).subtracting(baseline).isEmpty
             else { return [] }
 
-            let allowedAgentNames = allowedAgentIDs.compactMap {
-                AgentManager.shared.agent(for: $0)?.name
+            // The wrappers' names, the same the next compose puts in the
+            // agent's `run_workflow` schema.
+            let names = AgentWrapperCatalog.live(launcher: launchingAgentId).map(\.name)
+            guard !names.isEmpty else { return [] }
+            return ToolRegistry.shared.specs(forTools: [RunWorkflowTool.toolName]).map {
+                RunWorkflowTool.delegationSpec($0, agentNames: names)
             }
-            let descriptions = allowedAgentIDs.compactMap { id -> SpawnAgentDescriptor? in
-                guard let agent = AgentManager.shared.agent(for: id) else { return nil }
-                let routing = agent.routingDescription
-                return SpawnAgentDescriptor(
-                    id: agent.id, name: agent.name, description: routing.isEmpty ? nil : routing,
-                    modelId: agent.defaultModel, isLocal: nil, providerName: nil
-                )
-            }
-            let baseSpecs = ToolRegistry.shared.specs(
-                forTools: [SubagentCapabilityRegistry.spawnAgentToolName]
-            )
-            let byName = Dictionary(
-                uniqueKeysWithValues: baseSpecs.map { ($0.function.name, $0) }
-            )
-
-            var specs: [Tool] = []
-            // Workspace targets already in the pool ride along so the staged
-            // schema matches what the next compose would emit.
-            let workspaceCaps = AgentManager.shared.effectiveCapabilities(for: launchingAgentId)
-            let allowedWorkspaceAgents = SubagentToolVisibility.effectiveSpawnableWorkspaceAgents(
-                isDefault: launchingAgentId == Agent.defaultId,
-                config: SubagentConfigurationStore.snapshot(),
-                perAgentEnabled: workspaceCaps.spawnDelegationEnabled,
-                perAgentTargets: workspaceCaps.spawnableWorkspaceAgents
-            )
-            let workspaceDescriptions = SpawnDescriptors.resolveForPreview(
-                agentIDs: [], launcherModelOverride: nil, workspaceAgents: allowedWorkspaceAgents
-            ).workspaceAgents
-            let allowedWorkspaceAddresses = workspaceDescriptions.map(\.ref.agentAddress)
-            let allNames =
-                allowedAgentNames + workspaceDescriptions.map(\.name)
-            if let spawnAgent = byName[SubagentCapabilityRegistry.spawnAgentToolName] {
-                specs.append(
-                    SpawnAgentTool.constrainedSpec(
-                        spawnAgent,
-                        allowedAgentIDs: allowedAgentIDs,
-                        allowedAgentNames: allNames,
-                        allowedWorkspaceAddresses: allowedWorkspaceAddresses,
-                        agents: descriptions,
-                        workspaceAgents: workspaceDescriptions
-                    )
-                )
-            }
-            return specs
         }
         for spec in staged {
             _ = await CapabilityLoadBuffer.current.add(spec)

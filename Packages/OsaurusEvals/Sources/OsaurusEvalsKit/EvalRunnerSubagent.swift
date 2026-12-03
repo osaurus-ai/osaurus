@@ -12,8 +12,9 @@
 //      and the feed lifecycle run in CI with no tokens — the deterministic
 //      seam the whole subagent family rides on. This lane also runs as
 //      eval-kit unit tests (mirror `ComputerUseLoopEvalTests`).
-//    - spawn: live. The real `spawn_agent` path (host + `TextSubagentKind`)
-//      against a user-configured spawnable agent — the text-subagent path.
+//    - spawn: live. The real delegation path (host + `TextSubagentKind`, the
+//      kind a `run_workflow` agent step runs) against a user-configured
+//      spawnable agent — the text-subagent path.
 //    - spawn_residency: live. The PRODUCTION residency path (no eval
 //      passthrough seam) with an independent orchestrator + target model (run
 //      through a temporary spawnable agent pinned to it), proving the real
@@ -84,7 +85,7 @@ extension EvalRunner {
             let observed = await MainActor.run { WorkspaceDelegationEvaluator.run(fixture.scenario) }
             var notes = [
                 "Scripted roster and policies; production AgentTargetResolver, workspace refusal copy, "
-                    + "SpawnWaveGate.wavePermissionPlan and RemoteRunArtifactRelay.payload. "
+                    + "per-target permission policies and RemoteRunArtifactRelay.payload. "
                     + "No relay, model, or Keychain — not two-Mac proof."
             ]
             for (index, pair) in zip(observed, fixture.expected).enumerated() {
@@ -180,8 +181,8 @@ extension EvalRunner {
             includeUsageAccounting: exp.includeUsageAccounting ?? false,
             rendezvousArrivals: (exp.rendezvous ?? false) ? max(2, parallel) : 0
         )
-        // `parallel ≥ 2` drives the parallel-wave path (several `spawn_agent`
-        // calls in one message: N concurrent host runs, shared overlap probe);
+        // `parallel ≥ 2` drives the parallel-wave path (several delegations
+        // in one message: N concurrent host runs, shared overlap probe);
         // otherwise one run, optionally stopped mid-run through the real
         // interrupt center.
         let transcript: SubagentJobTranscript
@@ -306,7 +307,7 @@ extension EvalRunner {
 
     // MARK: - Live spawn residency-direction lane
 
-    /// Drive the PRODUCTION `spawn_agent` residency path (NOT the eval
+    /// Drive the PRODUCTION delegation residency path (NOT the eval
     /// passthrough seam) with an independent `orchestrator` (resident chat
     /// model) + `model` (target, pinned on a temporary spawnable agent) so the
     /// real `SubagentResidency.resolve` decision + `ResidencyHandoff` run

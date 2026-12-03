@@ -629,9 +629,9 @@ struct AgentWrapperCatalogTests {
         let resumed = AgentNodeExecutor.delegationKind(
             for: .local(UUID(), name: "Planner"), task: "Go on",
             options: .init(continueSessionID: session), step: step)
-        #expect(resumed.plannedSessionId == session)
+        #expect(resumed.continueSessionId == session)
         let fresh = AgentNodeExecutor.delegationKind(for: .local(UUID(), name: "Planner"), task: "Go", step: step)
-        #expect(fresh.plannedSessionId != nil && fresh.plannedSessionId != session)
+        #expect(fresh.continueSessionId == nil)
     }
 
     @Test func aFailedAgentStepKeepsTheRunsRetryableVerdict() {
@@ -900,6 +900,70 @@ struct AgentWrapperVisibilityTests {
                 try await RunWorkflowTool().execute(argumentsJSON: #"{"workflow":"Browser","input":{}}"#)
             }
             #expect(ToolEnvelope.isError(missing))
+        }
+    }
+
+    /// A custom agent's `run_workflow` reaches only its own agents: a listed
+    /// agent runs as one step, a name off its list (or a helper) is refused
+    /// with the names it can use, and a delegated session cannot hand off.
+    @Test func aCustomAgentsRunWorkflowRunsOnlyItsOwnAgents() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            let target = Agent(
+                name: "Writer \(UUID().uuidString.prefix(6))", description: "Writes.", systemPrompt: "",
+                defaultModel: "foundation")
+            var launcher = Agent(
+                name: "Lead \(UUID().uuidString.prefix(6))", description: "Leads.", systemPrompt: "",
+                defaultModel: "foundation")
+            launcher.settings.spawnDelegationEnabled = true
+            launcher.settings.spawnableAgentIDs = [target.id]
+            AgentManager.shared.add(target)
+            AgentManager.shared.add(launcher)
+            SetupStateStore.shared.clear(target.id)
+            let launcherID = launcher.id
+            let targetID = target.id
+            let targetName = target.name
+
+            func call(_ json: String, source: SessionSource = .chat) async throws -> String {
+                try await ChatExecutionContext.$currentSessionSource.withValue(source) {
+                    try await ChatExecutionContext.$currentAgentId.withValue(launcherID) {
+                        try await ChatExecutionContext.$currentModelName.withValue("foundation") {
+                            try await RunWorkflowTool().execute(argumentsJSON: json)
+                        }
+                    }
+                }
+            }
+
+            let seen = SeenContext()
+            try await WorkflowExecutorOverride.with({
+                ClosureExecutor { context, _ in
+                    await seen.record(context.wrapperAgentID)
+                    return WorkflowNodeOutcome(
+                        output: .object([
+                            "text": .string("Drafted."), "agent": .string(targetName), "needs_input": .bool(false),
+                            "session_id": .string(UUID().uuidString), "model": .string("test/writer-model"),
+                        ]))
+                }
+            }) {
+                let ran = try await call(#"{"workflow":"\#(targetName)","input":{"task":"Draft the intro"}}"#)
+                #expect(ToolEnvelope.isSuccess(ran), "\(ran)")
+                let output = (ToolEnvelope.resultPayload(ran) as? [String: Any])?["output"] as? [String: Any]
+                #expect(output?["model"] as? String == "test/writer-model")
+                #expect(await seen.ids == [targetID])
+
+                let unknown = try await call(#"{"workflow":"Somebody","input":{"task":"x"}}"#)
+                #expect(EnvelopeAssertions.failureKind(unknown) == "invalid_args")
+                #expect(unknown.contains(targetName))
+
+                let helper = try await call(#"{"workflow":"Browser","input":{"task":"x"}}"#)
+                #expect(EnvelopeAssertions.failureKind(helper) == "invalid_args")
+
+                let nested = try await call(
+                    #"{"workflow":"\#(targetName)","input":{"task":"x"}}"#, source: .delegation)
+                #expect(EnvelopeAssertions.failureKind(nested) == "unavailable")
+                #expect(await seen.ids == [targetID])
+            }
+            _ = await AgentManager.shared.delete(id: targetID)
+            _ = await AgentManager.shared.delete(id: launcherID)
         }
     }
 

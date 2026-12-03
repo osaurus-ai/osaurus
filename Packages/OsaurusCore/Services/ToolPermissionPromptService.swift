@@ -8,12 +8,12 @@
 //  queued entry with its own identity and continuation; exactly one entry is
 //  presented, and resolving it (button, keyboard, close, cancellation) tears
 //  down exactly its own panel and presents the next entry. Concurrent callers
-//  — parallel tool calls whose bodies prompt (`spawn_agent`, image/video
+//  — parallel tool calls whose bodies prompt (`run_workflow`, image/video
 //  billing, the config fallback) or a delegated child prompting while the
 //  parent does — therefore never overwrite each other's window.
 //
 //  History: the previous implementation kept a single static window slot. Two
-//  concurrent `spawn_agent` prompts overwrote it; the first panel stayed on
+//  concurrent delegation prompts overwrote it; the first panel stayed on
 //  screen with dead button handlers after the second resolved, and its Stop
 //  cancellation hook was lost, so its continuation could never be resumed.
 //

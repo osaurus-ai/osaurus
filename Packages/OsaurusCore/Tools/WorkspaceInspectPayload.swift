@@ -9,8 +9,9 @@
 //    shared agents into its pool).
 //  - `shared_agents`: teammates' agents shared into those workspaces (name,
 //    owner, workspace, presence, whether the agent is already in the
-//    Orchestrator's pool) plus the exact `target` string to pass to
-//    `spawn_agent` or list under `delegation.spawnable_workspace_agents`.
+//    Orchestrator's pool) plus the exact `target` string to pass as
+//    `run_workflow`'s `workflow` or list under
+//    `delegation.spawnable_workspace_agents`.
 //
 //  The Orchestrator answers "who can I delegate to" and "is X online" from
 //  these reads; the pool itself is edited through `osaurus_config`.
@@ -120,7 +121,7 @@ enum WorkspaceInspectPayload {
         let description = AgentDescriptionPolicy.normalized(agent.description ?? "")
         var row: [String: Any] = [
             "name": name,
-            // The spelling that works everywhere: `spawn_agent.agent`,
+            // The spelling that works everywhere: `run_workflow.workflow`,
             // `delegation.spawnable_workspace_agents`, the target resolver.
             "target": AgentTargetResolver.qualifiedDisplayName(for: ref),
             "address": ref.agentAddress,
@@ -154,7 +155,7 @@ enum WorkspaceInspectPayload {
     /// One-line hint appended to both list payloads so the model knows how
     /// to act on what it read.
     static let poolNote =
-        "Delegate with spawn_agent (agent: the `target` value). Edit the Orchestrator's pool via "
+        "Delegate with run_workflow (workflow: the `target` value). Edit the Orchestrator's pool via "
         + "osaurus_config `delegation.spawnable_workspace_agents` (Name@Workspace or the `key`); "
         + "shared agents run on the teammate's Mac and cannot see your folder."
 }

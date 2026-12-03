@@ -545,14 +545,6 @@ final class ChatSession: ObservableObject {
     /// The source each turn binds for its gates
     /// (`SessionSource.runtimeSource(automationKind:)`).
     var runtimeSource: SessionSource { source.runtimeSource(automationKind: automationKind) }
-    /// Tool-call ids of `background: true` spawns the CURRENT run launched.
-    /// Their workers run in unstructured tasks outside this run's task tree,
-    /// so cancelling `currentTask` cannot reach them; `stop()` trips their
-    /// interrupt tokens (the same path as the Activity row's Stop) so a user
-    /// Stop on the launching turn does not leave orphaned workers. Cleared
-    /// when the run ends normally — workers then outlive the turn by design
-    /// and report back later.
-    private var backgroundSpawnCallIdsThisRun: [String] = []
     /// True when this session's folder was restored from a bookmark that a
     /// background DISPATCH supplied (a Watcher's watched folder, a scheduled
     /// task's folder, or a plugin's `folder_bookmark`), as opposed to a
@@ -3244,9 +3236,6 @@ final class ChatSession: ObservableObject {
             isDirty = true
         }
         pendingNativeImageTurnId = nil
-        // Background workers this run launched sit outside the task tree:
-        // stop them explicitly before the run's own cancellation.
-        interruptBackgroundSpawnsOfCurrentRun()
         let task = currentTask
         task?.cancel()
         if let runId = activeRunId {
@@ -3270,17 +3259,6 @@ final class ChatSession: ObservableObject {
             turns.append(cancelledTurn)
             isDirty = true
             rebuildVisibleBlocks()
-        }
-    }
-
-    /// Trip the interrupt token of every `background: true` worker the
-    /// current run launched (`SubagentSession.dispatchInBackground` registers
-    /// one per tool call id). Idempotent; the list is cleared either way.
-    private func interruptBackgroundSpawnsOfCurrentRun() {
-        let callIds = backgroundSpawnCallIdsThisRun
-        backgroundSpawnCallIdsThisRun.removeAll()
-        for callId in callIds {
-            _ = SubagentInterruptCenter.shared.interrupt(callId)
         }
     }
 
@@ -5056,11 +5034,11 @@ final class ChatSession: ObservableObject {
         }
     }
 
-    /// Drain worker-shared artifacts deposited for this session by spawned
-    /// helpers (`SpawnArtifactCollector`) and attach them to the assistant
+    /// Drain worker-shared artifacts deposited for this session by delegated
+    /// agents (`SpawnArtifactCollector`) and attach them to the assistant
     /// turn that owns `callId` (or the latest assistant turn when the call
-    /// row is unknown — the background report-back path). Runs after every
-    /// spawn tool return — failure/cancel envelopes included, so artifacts a
+    /// row is unknown). Runs after every workflow tool return —
+    /// failure/cancel envelopes included, so artifacts a
     /// worker shared before failing still reach the user — and renders
     /// through the same `turn.sharedArtifacts` surface as generated media.
     func promoteWorkerSharedArtifacts(callId: String? = nil) async {
@@ -5456,9 +5434,6 @@ final class ChatSession: ObservableObject {
         inFlightMarkerId = nil
         ForegroundReservationCenter.shared.release(foregroundReservation)
         foregroundReservation = nil
-        // The run ended; background workers it launched now outlive it on
-        // purpose (they report back later) and stop only from Activity.
-        backgroundSpawnCallIdsThisRun.removeAll()
         // Successful run finished — drop the saved draft so a later
         // unrelated cancel doesn't accidentally repopulate the input
         // with a turn the user already sent.
@@ -9053,27 +9028,6 @@ final class ChatSession: ObservableObject {
                             // a second artifact-sharing step.
                             toolCardOverrides[callId] = resultText
                             resultText = compactResult
-                        } else if inv.toolName == SubagentCapabilityRegistry.spawnAgentToolName,
-                            SubagentSession.isBackgroundAck(resultText)
-                        {
-                            // A background worker outlives this tool call in
-                            // an unstructured task; remember it so a Stop on
-                            // THIS run can reach it (`stop()`).
-                            self.backgroundSpawnCallIdsThisRun.append(callId)
-                        } else if inv.toolName == SubagentCapabilityRegistry.spawnAgentToolName,
-                            SpawnResultCompaction.applies(to: resultText)
-                        {
-                            // The card and telemetry keep the full envelope
-                            // (structured usage/context/residency); the model
-                            // reads the digest, continuation handles and
-                            // deliverable paths with one accounting line —
-                            // and a shorter digest on a compact launcher.
-                            toolCardOverrides[callId] = resultText
-                            resultText = SpawnResultCompaction.modelVisible(
-                                resultText,
-                                prefersCompactPrompt: ContextSizeResolver.resolve(modelId: turnModelId)
-                                    .prefersCompactPrompt
-                            )
                         } else if inv.toolName == "share_artifact" {
                             resultText = await self.processShareArtifactResult(
                                 toolResult: resultText,
@@ -9107,14 +9061,13 @@ final class ChatSession: ObservableObject {
                                 }
                             }
                         }
-                        // Worker-shared artifacts: a spawned helper's
+                        // Worker-shared artifacts: a delegated agent's
                         // `share_artifact` was processed at worker time into
                         // the PARENT session's artifact store and deposited in
-                        // `SpawnArtifactCollector` (the spawn payload carries
-                        // only an `artifacts_shared` count). Drain after EVERY
-                        // spawn return and attach to the owning assistant turn.
-                        if SubagentCapabilityRegistry.spawn.toolNames.contains(inv.toolName)
-                            || WorkflowToolCall.isWorkflowCall(inv.toolName)
+                        // `SpawnArtifactCollector` (the result carries only an
+                        // `artifacts_shared` count). Drain after EVERY workflow
+                        // return and attach to the owning assistant turn.
+                        if WorkflowToolCall.isWorkflowCall(inv.toolName)
                             || GeneratedMediaToolArtifactBridge.isGeneratedMediaTool(inv.toolName)
                         {
                             await self.promoteWorkerSharedArtifacts(callId: callId)
@@ -9289,10 +9242,10 @@ final class ChatSession: ObservableObject {
                             let failedAfterMs = Int(Date().timeIntervalSince(toolStartedAt) * 1000)
                             let failureKind: String = (error is CancellationError) ? "cancelled" : String(describing: type(of: error))
                             print("[Osaurus][Tool] Elapsed: \(inv.toolName) \(failedAfterMs) ms (threw: \(failureKind))")
-                            // A spawn that threw (failed/cancelled/over-budget)
+                            // A workflow call that threw (failed/cancelled/over-budget)
                             // may still have deposited artifacts its worker
                             // shared before dying — surface them anyway.
-                            if SubagentCapabilityRegistry.spawn.toolNames.contains(inv.toolName) {
+                            if WorkflowToolCall.isWorkflowCall(inv.toolName) {
                                 await self.promoteWorkerSharedArtifacts(callId: callId)
                             }
                             return AgentLoopToolExecution(result: rejectionMessage, isError: true)
@@ -9304,10 +9257,9 @@ final class ChatSession: ObservableObject {
                     // resolve FIRST, serially and in model order; the
                     // approved set then executes concurrently (registry
                     // dispatch only). Tools that prompt from their own body
-                    // (spawn, image/video billing) still prompt during the
+                    // (agent steps, image/video billing) still prompt during the
                     // parallel phase — `ToolPermissionPromptService` queues
-                    // those cards one at a time and sibling spawn calls share
-                    // one wave card. Results post-process on the
+                    // those cards one at a time. Results post-process on the
                     // MainActor in model order. On a denial the remaining
                     // unstarted calls are skipped with a paired envelope —
                     // the chat policy (`stopOnToolRejection`) stops the
@@ -10545,9 +10497,9 @@ final class ChatSession: ObservableObject {
             // Source-scoped capabilities (proactive channel publishing) read
             // this instead of inferring provenance from surface flags.
             await ChatExecutionContext.$currentSessionSource.withValue(runtimeSource) { [self] () async -> Void in
-            // Weak handle to THIS session for the whole turn, so a
-            // `background: true` spawn dispatch can deliver its report-back
-            // digest to the exact launching conversation later.
+            // Weak handle to THIS session for the whole turn, so tools can
+            // reach the exact launching conversation (folder prompts,
+            // delegation review, same-turn config staging).
             await ChatExecutionContext.$currentChatSessionBox.withValue(WeakChatSessionBox(self)) { [self] () async -> Void in
             await ChatExecutionContext.$privacyScopeId.withValue(
                 ChatExecutionContext.privacyScopeId ?? self.sessionId?.uuidString

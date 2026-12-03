@@ -1414,8 +1414,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     }
 
     public func revealTask(_ taskId: UUID) {
-        guard let state = BackgroundTaskManager.shared.taskState(for: taskId), !state.isSubagentMirror
-        else { return }
+        guard let state = BackgroundTaskManager.shared.taskState(for: taskId) else { return }
         if let shownIn = findWindow(bySessionId: state.id), let host = windowStates[shownIn.id] {
             host.focusTab(forSessionId: state.id)
             showWindow(id: shownIn.id)

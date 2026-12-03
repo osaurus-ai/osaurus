@@ -2,9 +2,10 @@
 //  SubagentToolAvailabilityTests.swift
 //  osaurusTests
 //
-//  Pins the base-schema contract for the spawn / image delegation family. There
-//  is no global master switch anymore: the family is ALWAYS present in the base
-//  schema (a superset), and the per-agent narrowing happens in
+//  Pins the base-schema contract for the image tool and the delegation surface.
+//  There is no global master switch anymore: image is ALWAYS present in the
+//  base schema (a superset), delegation rides `run_workflow` (the retired
+//  `spawn_agent` is registered nowhere), and the per-agent narrowing happens in
 //  `SystemPromptComposer.resolveTools` (covered by
 //  `SubagentCapabilityRegistryTests.delegationVisibilitySemantics`). Here we pin
 //  the always-present base contract and the execution-time per-agent rejection.
@@ -18,23 +19,23 @@ import Testing
 @Suite("Agent delegation tool availability", .serialized)
 struct SubagentToolAvailabilityTests {
     @Test
-    func imageAndSpawnAreAlwaysInTheBaseSchema() async throws {
+    func imageIsAlwaysInTheBaseSchemaAndSpawnAgentIsGone() async throws {
         // No master switch → the base (no-agent-context) schema always carries
-        // the whole delegation family. Off-by-default is enforced per agent in
-        // `resolveTools`, not by hiding the tools from the base set.
+        // image. Off-by-default is enforced per agent in `resolveTools`, not by
+        // hiding the tools from the base set.
         try await withDelegationSandboxAsync(configuration: .default) {
             let names = await MainActor.run {
                 Set(ToolRegistry.shared.alwaysLoadedSpecs(mode: .none).map(\.function.name))
             }
             #expect(names.contains("image"))
-            #expect(names.contains("spawn_agent"))
+            #expect(!names.contains("spawn_agent"))
             #expect(!names.contains("spawn_model"))
             #expect(!names.contains("spawn_batch"))
         }
     }
 
     @Test
-    func imageAndSpawnSpecsAreAlwaysLoadable() async throws {
+    func imageSpecIsAlwaysLoadable() async throws {
         // The global spec/availability queries no longer apply a delegation
         // gate; they return the spec and carry no "agent delegation is disabled"
         // reason. The agent-scoped narrowing has the agent context these lack.
@@ -50,9 +51,9 @@ struct SubagentToolAvailabilityTests {
                 }
 
             #expect(imageSpecs == ["image"])
-            #expect(spawnAgentSpecs == ["spawn_agent"])
+            #expect(spawnAgentSpecs.isEmpty)
             #expect(!imageAvail.detail.contains("agent delegation is disabled"))
-            #expect(!spawnAgentAvail.detail.contains("agent delegation is disabled"))
+            #expect(spawnAgentAvail.primaryReason == .notRegistered)
         }
     }
 
@@ -72,12 +73,15 @@ struct SubagentToolAvailabilityTests {
     }
 
     @Test
-    func spawnAgentRejectsNonSpawnableAgentExecution() async throws {
+    func delegationRejectsAnAgentOutsideThePool() async throws {
         try await withDelegationSandboxAsync(configuration: .default) {
-            let result = try await SpawnAgentTool().execute(
-                argumentsJSON:
-                    #"{"agent":"00000000-0000-4000-8000-000000000099","input":"Summarize this small function."}"#
-            )
+            let result = await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {
+                await SubagentSession.run(
+                    TextSubagentKind(
+                        agentID: UUID(uuidString: "00000000-0000-4000-8000-000000000099")!,
+                        input: "Summarize this small function."),
+                    tool: RunWorkflowTool.toolName)
+            }
 
             #expect(ToolEnvelope.isError(result))
             #expect(ToolEnvelope.failureMessage(result).contains("not spawnable"))

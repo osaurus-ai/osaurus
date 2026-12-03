@@ -214,7 +214,7 @@ struct PromptSurfaceMatrixTests {
                 let gatedTools: Set<String> = [
                     "render_chart", "speak", "search_memory",
                     "schedule_next_run", "cancel_next_run", "notify",
-                    ComputerUseTool.toolName, "spawn_agent",
+                    ComputerUseTool.toolName, RunWorkflowTool.toolName,
                     "image",
                 ]
 
@@ -239,7 +239,7 @@ struct PromptSurfaceMatrixTests {
                 for expected in [
                     "render_chart", "speak", "search_memory",
                     "schedule_next_run", "cancel_next_run", "notify",
-                    ComputerUseTool.toolName, "spawn_agent",
+                    ComputerUseTool.toolName, RunWorkflowTool.toolName,
                 ] {
                     #expect(rows[3].toolNames.contains(expected), "missing enabled tool \(expected)")
                 }
@@ -257,12 +257,13 @@ struct PromptSurfaceMatrixTests {
                 #expect(!rows[5].sectionIds.contains("skillsGovern"))
 
                 #expect(!rows[6].sectionIds.contains("spawn"))
-                #expect(rows[6].toolNames.contains("spawn_agent"))
+                #expect(rows[6].toolNames.contains(RunWorkflowTool.toolName))
+                #expect(!rows[6].toolNames.contains("spawn_agent"))
                 #expect(!rows[6].toolNames.contains("spawn_batch"))
                 #expect(!rows[6].toolNames.contains("spawn_model"))
                 #expect((rows[6].context.enabledManifest ?? "").isEmpty)
                 #expect(rows[6].toolNames.count == rows[6].context.tools.count)
-                for spawnToolName in ["spawn_agent"] {
+                for spawnToolName in [RunWorkflowTool.toolName] {
                     let featureTool = rows[3].context.tools.first {
                         $0.function.name == spawnToolName
                     }

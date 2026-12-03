@@ -2,13 +2,12 @@
 //  HostContinuationInbox.swift
 //  OsaurusCore — Subagent framework
 //
-//  Results that come back to a chat no longer loaded on this Mac. A
-//  background helper's report is delivered into the live `ChatSession`
-//  that launched it (`SubagentReportBack.deliver`), but a chat run for the
-//  phone, an automation or a closed window is released shortly after its
-//  reply, and the report used to be dropped. It is kept here instead, on
-//  disk so a relaunch still delivers it, and the saved chat is continued
-//  with it: the same host-authored turn the live path sends, run headless.
+//  Results that come back to a chat after its turn ended: a background
+//  sandbox process exiting, a parked workflow run finishing. An open chat
+//  gets the result as a host-authored turn, but a chat run for the phone,
+//  an automation or a closed window is released shortly after its reply.
+//  The result is kept here, on disk so a relaunch still delivers it, and
+//  the saved chat is continued with it, run headless.
 //
 //  A chat another of the user's devices sees goes through `SyncHostRunner`,
 //  so the reply goes out as the agent and approvals reach those devices.
@@ -29,7 +28,7 @@ final class HostContinuationInbox {
         var id: UUID
         var sessionId: UUID
         var agentId: UUID?
-        /// The host-authored turn, as `SubagentReportBack.message` writes it.
+        /// The host-authored turn.
         var text: String
         var createdMs: Int64
         /// Continuations this entry's chat has had in a row from the inbox,

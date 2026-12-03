@@ -1,9 +1,9 @@
 {
   "id": "tool_result_grounding.spawn-wave-pending-todo-finalizes-once",
   "domain": "tool_result_grounding",
-  "label": "spawn_agent wave • grounded final does not reopen for optional pending Todos",
+  "label": "run_workflow wave • grounded final does not reopen for optional pending Todos",
   "query": "Track the delegated work and two optional follow-ups, delegate the required work in one message, then finalize while leaving optional items pending.",
-  "notes": "Model-free committed-transcript contract. The terminal Todo result explicitly leaves two optional items incomplete. Exact tool sequence, one wave of two spawn_agent calls, one final, and final-is-last reject a Todo-driven reopen or duplicate final after the grounded worker results.",
+  "notes": "Model-free committed-transcript contract. The terminal Todo result explicitly leaves two optional items incomplete. Exact tool sequence, one wave of two run_workflow delegations, one final, and final-is-last reject a Todo-driven reopen or duplicate final after the grounded worker results.",
   "fixtures": {},
   "expect": {
     "toolResultGrounding": {
@@ -23,26 +23,26 @@
         {
           "kind": "toolCall",
           "callId": "wave-a",
-          "tool": "spawn_agent",
-          "arguments": "{\"agent\":\"A11CE001-0000-4000-8000-000000000321\",\"input\":\"Return the alpha result.\"}"
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Todo Alpha\",\"input\":{\"task\":\"Return the alpha result.\"}}"
         },
         {
           "kind": "toolCall",
           "callId": "wave-b",
-          "tool": "spawn_agent",
-          "arguments": "{\"agent\":\"A11CE001-0000-4000-8000-000000000322\",\"input\":\"Return the beta result.\"}"
+          "tool": "run_workflow",
+          "arguments": "{\"workflow\":\"Todo Beta\",\"input\":{\"task\":\"Return the beta result.\"}}"
         },
         {
           "kind": "toolResult",
           "callId": "wave-a",
-          "tool": "spawn_agent",
-          "content": "{\"ok\":true,\"tool\":\"spawn_agent\",\"result\":{\"kind\":\"spawn_result\",\"model\":\"test/todo-alpha\",\"summary\":\"TODO_BATCH_ALPHA_47\",\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000021\",\"needs_input\":false}}"
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/todo-alpha\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000021\",\"text\":\"TODO_BATCH_ALPHA_47\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000007\",\"status\":\"completed\"}}"
         },
         {
           "kind": "toolResult",
           "callId": "wave-b",
-          "tool": "spawn_agent",
-          "content": "{\"ok\":true,\"tool\":\"spawn_agent\",\"result\":{\"kind\":\"spawn_result\",\"model\":\"test/todo-beta\",\"summary\":\"TODO_BATCH_BETA_83\",\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000022\",\"needs_input\":false}}"
+          "tool": "run_workflow",
+          "content": "{\"ok\":true,\"tool\":\"run_workflow\",\"result\":{\"output\":{\"model\":\"test/todo-beta\",\"needs_input\":false,\"session_id\":\"0F0F0F0F-0000-4000-8000-000000000022\",\"text\":\"TODO_BATCH_BETA_83\"},\"run_id\":\"0E0E0E0E-0000-4000-8000-000000000008\",\"status\":\"completed\"}}"
         },
         {
           "kind": "toolCall",
@@ -97,8 +97,8 @@
       ],
       "expectedToolSequence": [
         "todo",
-        "spawn_agent",
-        "spawn_agent",
+        "run_workflow",
+        "run_workflow",
         "todo"
       ],
       "requireSingleFinalAssistant": true,
@@ -107,8 +107,8 @@
       "spawnWave": {
         "exactCallCount": 2,
         "expectedTargets": [
-          "A11CE001-0000-4000-8000-000000000321",
-          "A11CE001-0000-4000-8000-000000000322"
+          "Todo Alpha",
+          "Todo Beta"
         ],
         "expectedSucceeded": 2,
         "expectedFailed": 0,
@@ -117,7 +117,7 @@
         ],
         "expectedRows": [
           {
-            "target": "A11CE001-0000-4000-8000-000000000321",
+            "target": "Todo Alpha",
             "ok": true,
             "model": "test/todo-alpha",
             "summaryContains": [
@@ -125,7 +125,7 @@
             ]
           },
           {
-            "target": "A11CE001-0000-4000-8000-000000000322",
+            "target": "Todo Beta",
             "ok": true,
             "model": "test/todo-beta",
             "summaryContains": [

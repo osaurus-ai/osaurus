@@ -217,11 +217,13 @@ struct ToolNodeModelTests {
         #expect(WorkflowValidator.validate(def, allowPlaceholders: false).isEmpty)
 
         def.nodes.append(Self.toolNode("nested", "run_workflow"))
-        def.nodes.append(Self.toolNode("steer", "spawn_agent"))
+        def.nodes.append(Self.toolNode("steer", "clarify"))
+        def.nodes.append(Self.toolNode("delegate", "spawn_agent"))
         def.nodes.append(Self.toolNode("blank", " "))
         let issues = WorkflowValidator.validate(def, allowPlaceholders: false)
         #expect(issues.contains { $0.nodeID == "nested" && $0.message.contains("is a workflow tool") })
         #expect(issues.contains { $0.nodeID == "steer" && $0.message.contains("cannot run as a workflow step") })
+        #expect(issues.contains { $0.nodeID == "delegate" && $0.message.contains("use an `agent` step") })
         #expect(issues.contains { $0.nodeID == "blank" && $0.message.contains("needs a tool name") })
         #expect(!issues.contains { $0.nodeID == "save" })
     }

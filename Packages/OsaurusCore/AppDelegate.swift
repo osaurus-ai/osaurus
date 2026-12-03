@@ -412,11 +412,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // NSWorkspace activation observer.
         FrontmostAppTracker.shared.start()
 
-        // Mirror spawned-helper runs into the sidebar Activity section so
-        // orchestrated dispatches are visible and stoppable outside the
-        // launching transcript.
-        SubagentBackgroundTaskBridge.shared.start()
-
         // Set up distributed control listeners (local-only management)
         setupControlNotifications()
 

@@ -1196,7 +1196,7 @@ extension InsightsService {
             resolvedEgress?.privacyFilterApplied = privacy.applied
             resolvedEgress?.redactedSpanCount = privacy.applied ? privacy.redactedCount : nil
         }
-        // A delegated helper session (`spawn_agent`) runs inside the parent's
+        // A delegated helper session (an agent step) runs inside the parent's
         // tool call; the engine captured the dispatching assistant turn at
         // request time (task-locals are not reliable on the stream's
         // termination path). Record it so a reviewer can walk orchestrator

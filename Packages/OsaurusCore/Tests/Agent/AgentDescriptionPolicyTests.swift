@@ -75,35 +75,32 @@ struct AgentDescriptionPolicyTests {
         #expect(long?.hasSuffix("…") == true)
     }
 
-    @Test @MainActor func routingMetadataSurvivesCompactionAndReplacesStaleText() throws {
+    @Test func delegationGuidanceCarriesRoutingMetadataAndFollowsEdits() throws {
         let id = UUID()
         func descriptor(_ description: String?) -> SpawnAgentDescriptor {
             SpawnAgentDescriptor(id: id, name: "Quoted \"Helper\"", description: description,
                 modelId: nil, isLocal: nil, providerName: nil)
         }
-        let first = SpawnAgentTool.constrainedSpec(
-            SpawnAgentTool().asOpenAITool(), allowedAgentIDs: [id],
-            agents: [descriptor("Reviews Swift changes.")])
-        let compact = SystemPromptComposer.compactBootstrapSpec(first)
-        #expect(compact.function.description?.contains("Reviews Swift changes.") == true)
-        let revised = SpawnAgentTool.constrainedSpec(
-            compact, allowedAgentIDs: [id], agents: [descriptor("Checks release documentation.")])
-        let text = try #require(revised.function.description)
-        #expect(!text.contains("Reviews Swift changes."))
-        let payload = try #require(text.components(separatedBy: SpawnAgentTool.routingMetadataMarker).last)
-        let object = try #require(JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: String])
+        func row(_ guidance: String) throws -> [String: String] {
+            let line = try #require(guidance.split(separator: "\n").first { $0.contains(id.uuidString) })
+            let json = try #require(line.firstIndex(of: "{").map { String(line[$0...]) })
+            let end = try #require(json.lastIndex(of: "}"))
+            return try #require(
+                JSONSerialization.jsonObject(with: Data(json[...end].utf8)) as? [String: String])
+        }
+        let first = SystemPromptTemplates.delegationGuidance(agents: [descriptor("Reviews Swift changes.")])
+        #expect(try row(first)["description"] == "Reviews Swift changes.")
+        let revised = SystemPromptTemplates.delegationGuidance(agents: [descriptor("Checks release documentation.")])
+        #expect(!revised.contains("Reviews Swift changes."))
+        let object = try row(revised)
         #expect(object["name"] == "Quoted \"Helper\"")
         #expect(object["description"] == "Checks release documentation.")
         #expect(object["id"] == id.uuidString)
 
         // An agent without any description still appears, by name.
-        let nameOnly = SpawnAgentTool.constrainedSpec(
-            SpawnAgentTool().asOpenAITool(), allowedAgentIDs: [id], agents: [descriptor(nil)])
-        let nameOnlyText = try #require(nameOnly.function.description)
-        let nameOnlyPayload = try #require(nameOnlyText.components(separatedBy: SpawnAgentTool.routingMetadataMarker).last)
-        let nameOnlyObject = try #require(JSONSerialization.jsonObject(with: Data(nameOnlyPayload.utf8)) as? [String: String])
-        #expect(nameOnlyObject["name"] == "Quoted \"Helper\"")
-        #expect(nameOnlyObject["description"] == nil)
+        let nameOnly = try row(SystemPromptTemplates.delegationGuidance(agents: [descriptor(nil)]))
+        #expect(nameOnly["name"] == "Quoted \"Helper\"")
+        #expect(nameOnly["description"] == nil)
     }
 
     @Test func missingLegacyDescriptionPreservesIdentity() throws {

@@ -171,7 +171,7 @@ An agent that notices drift it was not asked to fix calls `flag_knowledge_stale`
 
 ## Subagent Grant Isolation
 
-When an agent spawns another via `spawn_agent`, the child's knowledge tools must resolve grants against the **spawned** agent, not the launcher whose execution context they inherit.
+When an agent hands work to another (a `run_workflow` agent step), the child's knowledge tools must resolve grants against the **spawned** agent, not the launcher whose execution context they inherit.
 
 This is done with a task-local, `ChatExecutionContext.knowledgeGrantAgentIdOverride`, bound in `TextSubagentKind.run()` to the resolved child agent id. Every knowledge tool reads `ChatExecutionContext.knowledgeAgentId`, which returns the override when set and falls back to `currentAgentId` otherwise. The effect:
 

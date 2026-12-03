@@ -395,8 +395,8 @@ public enum CapabilityClaimsEvaluator {
                 cap: Bool, prompt: String, err: String?
             )
         // A headless launching session, bound for the whole loop exactly like
-        // `ChatSession.send` binds itself: `ConfigApplier.stageSpawnToolsIfPoolGrew`
-        // stages same-turn `spawn_agent` specs only for a bound session (an
+        // `ChatSession.send` binds itself: `ConfigApplier.stageDelegationIfPoolGrew`
+        // stages same-turn delegation specs only for a bound session (an
         // unbound apply has no loop to drain the buffer), and the drain
         // below is that loop here.
         let launchingSession = ChatSession()
@@ -435,8 +435,8 @@ public enum CapabilityClaimsEvaluator {
                 firstTurnPrompt = composed.prompt
                 // Frozen for the run, with ONE production-parity growth path:
                 // an `osaurus_config` apply that grows the launcher's spawn
-                // pool stages constrained `spawn_agent` specs
-                // (`ConfigApplier.stageSpawnToolsIfPoolGrew`), and the chat
+                // pool stages constrained `run_workflow` delegation specs
+                // (`ConfigApplier.stageDelegationIfPoolGrew`), and the chat
                 // loop activates them for the next iteration. Without that,
                 // a Default agent that starts with an EMPTY pool (the
                 // isolated eval store) could never delegate in the same turn
@@ -640,20 +640,7 @@ public enum CapabilityClaimsEvaluator {
                         {
                             hasGroundedApply = true
                         }
-                        // Chat-surface parity: the model reads the compact
-                        // spawn result (digest, handles, deliverables, one
-                        // accounting line); `resultPreview` above keeps the
-                        // raw envelope for scoring.
-                        let modelVisible =
-                            call.function.name == SubagentCapabilityRegistry.spawnAgentToolName
-                                && SpawnResultCompaction.applies(to: toolResult)
-                            ? SpawnResultCompaction.modelVisible(
-                                toolResult,
-                                prefersCompactPrompt: ContextSizeResolver.resolve(modelId: resolvedModel)
-                                    .prefersCompactPrompt
-                            )
-                            : toolResult
-                        pendingBatch.record(callID: call.id, result: modelVisible)
+                        pendingBatch.record(callID: call.id, result: toolResult)
                         // Repeated-identical-call nudge, mirroring the
                         // production driver's `state.record` + `nextStepBias`
                         // sequence (3+ identical calls arms an advisory
