@@ -47,6 +47,17 @@ enum WorkflowRunStarter {
         let form = WorkflowRunForm(workflow: workflow, prefill: [:])
         return form.start(workflow, windowAgent: windowAgent).map(Outcome.started) ?? .needsInput
     }
+
+    enum RunOrSetUp: Equatable {
+        case setUp
+        case played(Outcome)
+    }
+
+    /// A workflow's run button outside its page (Get Started, the sidebar,
+    /// Home): setup first when it is not set up, else Play.
+    static func runOrSetUp(_ workflow: InstalledWorkflow, windowAgent: UUID) -> RunOrSetUp {
+        workflow.needsSetup ? .setUp : .played(play(workflow, windowAgent: windowAgent))
+    }
 }
 
 /// A workflow's input form: the values typed so far, the problems found,

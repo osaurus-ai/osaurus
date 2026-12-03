@@ -29,10 +29,6 @@ extension WorkflowsView {
         }
     }
 
-    private func runOrSetUp(_ workflow: InstalledWorkflow) {
-        if workflow.needsSetup { setupSubject = .setup(workflow) } else { play(workflow) }
-    }
-
     /// The title, New Workflow, and ⋯ for the rest; one line under it
     /// says what is going on.
     private var homeHeader: some View {

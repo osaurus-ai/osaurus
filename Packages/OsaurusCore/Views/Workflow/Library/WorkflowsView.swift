@@ -319,9 +319,7 @@ struct WorkflowsView: View {
         case .activity?:
             WorkflowsActivityPage(
                 windowState: windowState, overview: windowState.workflowsOverview,
-                onRun: { workflow in
-                    if workflow.needsSetup { setupSubject = .setup(workflow) } else { play(workflow) }
-                },
+                onRun: runOrSetUp,
                 onSetUp: { setupSubject = .setup($0) })
             .id("activity")
             .transition(.opacity)
@@ -425,7 +423,7 @@ struct WorkflowsView: View {
         switch row.kind {
         case .installed(let id):
             guard let workflow = installed.workflow(id: id) else { return }
-            if workflow.needsSetup { setupSubject = .setup(workflow) } else { play(workflow) }
+            runOrSetUp(workflow)
         case .hosted(let id):
             runningLink = hostedLinks.link(id: id)
         }
@@ -501,6 +499,15 @@ struct WorkflowsView: View {
     }
 
     // MARK: - Running
+
+    /// Setup when the workflow is not set up, else Play.
+    func runOrSetUp(_ workflow: InstalledWorkflow) {
+        switch WorkflowRunStarter.runOrSetUp(workflow, windowAgent: windowState.agentId) {
+        case .setUp: setupSubject = .setup(workflow)
+        case .played(.started(let runID)): reveal(runID, of: workflow.id)
+        case .played(.needsInput), .played(.blocked): runSheet = RunSheetRequest(workflow: workflow)
+        }
+    }
 
     /// Play: runs at once when nothing has to be filled in, else asks.
     func play(_ workflow: InstalledWorkflow) {

@@ -122,9 +122,14 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// the remembered or full-screen size, fully transparent so the caller
     /// can crossfade it in. The frame still becomes the remembered one.
     @discardableResult
-    func createWindow(agentId: UUID? = nil, initialFrame: NSRect) -> UUID {
+    func createWindow(
+        agentId: UUID? = nil,
+        initialFrame: NSRect,
+        surface: ChatWindowState.MainSurface = .chat
+    ) -> UUID {
         let id = createWindowInternal(
             agentId: agentId, sessionData: nil, showImmediately: false, initialFrame: initialFrame)
+        if surface != .chat { windowStates[id]?.showMainSurfaceFromRail(surface) }
         nsWindows[id]?.alphaValue = 0
         showWindow(id: id)
         return id
@@ -362,8 +367,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         // quit before the post-onboarding window opened.
         FeatureTelemetry.firstTimeChatShown()
         SparkleChatGate.markChatVisible()
-        if let session = windowStates[id]?.session {
-            OnboardingFirstRun.shared.windowShown(session)
+        if let state = windowStates[id] {
+            OnboardingFirstRun.shared.windowShown(state.session, surface: state.mainSurface)
         }
     }
 
@@ -521,12 +526,13 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         let state: ChatWindowState
         if let current = shortcutTargetState {
             state = current
+            state.showMainSurface(.home)
         } else {
-            let id = createWindow()
+            let id = createWindow(showImmediately: false)
             guard let created = windowStates[id] else { return }
             state = created
+            state.showMainSurfaceFromRail(.home)
         }
-        state.showMainSurface(.home)
         showWindow(id: state.windowId)
     }
 

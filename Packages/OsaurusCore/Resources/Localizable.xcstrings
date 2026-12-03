@@ -44,6 +44,9 @@
     "%@ is on “%@”, step %lld of %lld." : {
 
     },
+    "%@ is ready. The first run asks for access to what it reads." : {
+
+    },
     "%@ is starting." : {
 
     },
@@ -66,6 +69,9 @@
 
     },
     "%@ wants to %@" : {
+
+    },
+    "%@. You can change it or turn it off anytime." : {
 
     },
     "%d stayed on this Mac, %d left this Mac" : {
@@ -1143,6 +1149,9 @@
     "From the Osaurus team" : {
 
     },
+    "Getting started" : {
+
+    },
     "Going back" : {
       "localizations" : {
         "de" : {
@@ -1353,6 +1362,9 @@
     "Learn" : {
 
     },
+    "Let %@ run on its own" : {
+
+    },
     "Longest read at once" : {
       "localizations" : {
         "de" : {
@@ -1450,6 +1462,9 @@
       }
     },
     "Needs you" : {
+
+    },
+    "New workflow" : {
 
     },
     "No page open yet" : {
@@ -2042,6 +2057,9 @@
         }
       }
     },
+    "Run it" : {
+
+    },
     "Running on this Mac" : {
       "localizations" : {
         "de" : {
@@ -2115,6 +2133,12 @@
           }
         }
       }
+    },
+    "Say what you want done and Osaurus builds the workflow." : {
+
+    },
+    "Say hello to Osaurus and pick a teammate to start with." : {
+
     },
     "Scrolling %@" : {
       "localizations" : {
@@ -2558,6 +2582,12 @@
         }
       }
     },
+    "Start" : {
+
+    },
+    "Step %lld" : {
+
+    },
     "Stop a run at any time from its card in chat or from the browser window." : {
       "localizations" : {
         "de" : {
@@ -2848,6 +2878,9 @@
           }
         }
       }
+    },
+    "Try your first workflow" : {
+
     },
     "Turn All Off" : {
       "localizations" : {
@@ -3395,6 +3428,9 @@
           }
         }
       }
+    },
+    "Welcome to Osaurus" : {
+
     },
     "What your agents and workflows do shows up here. Nothing runs until you say so." : {
 
@@ -4014,6 +4050,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "页面"
+          }
+        }
+      }
+    },
+    "Your team is set up. %lld things to get started." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your team is set up. %lld thing to get started."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your team is set up. %lld things to get started."
+                }
+              }
+            }
           }
         }
       }

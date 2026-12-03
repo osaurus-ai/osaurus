@@ -11,7 +11,8 @@
 import SwiftUI
 
 struct WorkflowsGetStarted: View {
-    typealias Step = WorkflowsGetStartedModel.Step
+    typealias Model = WorkflowsGetStartedModel
+    typealias Step = Model.Step
 
     @Environment(\.theme) private var theme
     @ObservedObject var windowState: ChatWindowState
@@ -37,20 +38,8 @@ struct WorkflowsGetStarted: View {
     }
 
     private var model: WorkflowsGetStartedModel {
-        WorkflowsGetStartedModel.make(
-            workflows: installed.workflows, lastRunAt: overview.lastRunAt,
-            hasAutomation: overview.automationFacts.values.contains { $0.contains(where: \.event.isEnabled) },
-            hasDraft: !drafts.libraryDrafts.isEmpty,
-            remembered: remembered, dismissed: dismissed, sawIncomplete: WorkflowsGetStartedStore.sawIncomplete,
-            isBuiltIn: WorkflowShareService.isBuiltInTemplate, runsAlone: runsAlone)
-    }
-
-    private func runsAlone(_ workflow: InstalledWorkflow) -> Bool {
-        guard let preset = suggestedPreset(workflow) else { return false }
-        switch preset.kind {
-        case .schedule, .pickDayAndTime: return AutomationDefaults.startsOn(workflow, kind: .schedule)
-        case .folder: return AutomationDefaults.startsOn(workflow, kind: .folder)
-        }
+        WorkflowsGetStartedModel.current(
+            remembered: remembered, dismissed: dismissed, overview: overview, installed: installed, drafts: drafts)
     }
 
     var body: some View {
@@ -173,9 +162,9 @@ struct WorkflowsGetStarted: View {
             return workflow.summary ?? L("Run \(workflow.name) and see what it makes for you.")
         case .automate:
             guard let workflow = model.automateWorkflowID.flatMap(installed.workflow(id:)),
-                let preset = suggestedPreset(workflow)
+                let preset = Model.suggestedPreset(workflow)
             else { return L("Pick a moment and Osaurus runs it for you.") }
-            return L("\(workflow.name) could run \(phrase(preset.kind)), without you asking.")
+            return L("\(workflow.name) could run \(Model.phrase(preset.kind)), without you asking.")
         case .create:
             return L("Say what you want done in your own words. Osaurus builds it and tries it with you.")
         case .store:
@@ -196,7 +185,7 @@ struct WorkflowsGetStarted: View {
             }
         case .automate:
             if let workflow = model.automateWorkflowID.flatMap(installed.workflow(id:)),
-                let preset = suggestedPreset(workflow)
+                let preset = Model.suggestedPreset(workflow)
             {
                 SettingsButton(role, "Turn it on", icon: "bolt", size: .small) {
                     WorkflowAutomationPresetAction.perform(
@@ -214,13 +203,45 @@ struct WorkflowsGetStarted: View {
             }
         }
     }
+}
 
-    private func suggestedPreset(_ workflow: InstalledWorkflow) -> AutomationPresets.Preset? {
+// MARK: - Inputs
+
+extension WorkflowsGetStartedModel {
+    /// The card from this Mac's workflows, runs, automations, and drafts.
+    /// Workflows Home and Home both build it here, so they cannot disagree.
+    @MainActor
+    static func current(
+        remembered: Set<Step>,
+        dismissed: Bool,
+        overview: WorkflowsOverviewModel,
+        installed: InstalledWorkflowStore = .shared,
+        drafts: WorkflowDraftStore = .shared
+    ) -> WorkflowsGetStartedModel {
+        make(
+            workflows: installed.workflows, lastRunAt: overview.lastRunAt,
+            hasAutomation: overview.automationFacts.values.contains { $0.contains(where: \.event.isEnabled) },
+            hasDraft: !drafts.libraryDrafts.isEmpty,
+            remembered: remembered, dismissed: dismissed, sawIncomplete: WorkflowsGetStartedStore.sawIncomplete,
+            isBuiltIn: WorkflowShareService.isBuiltInTemplate, runsAlone: runsAlone)
+    }
+
+    /// The automation Let One Run on Its Own offers for `workflow`.
+    static func suggestedPreset(_ workflow: InstalledWorkflow) -> AutomationPresets.Preset? {
         AutomationPresets.presets(name: workflow.name, summary: workflow.summary).first
     }
 
+    @MainActor
+    static func runsAlone(_ workflow: InstalledWorkflow) -> Bool {
+        guard let preset = suggestedPreset(workflow) else { return false }
+        switch preset.kind {
+        case .schedule, .pickDayAndTime: return AutomationDefaults.startsOn(workflow, kind: .schedule)
+        case .folder: return AutomationDefaults.startsOn(workflow, kind: .folder)
+        }
+    }
+
     /// "every weekday at 8:00 AM", "when a file shows up in Downloads".
-    private func phrase(_ kind: AutomationPresets.Kind) -> String {
+    static func phrase(_ kind: AutomationPresets.Kind) -> String {
         switch kind {
         case .schedule(let frequency): return AutomationPresets.schedulePhrase(frequency)
         case .folder, .pickDayAndTime:

@@ -46,7 +46,7 @@ enum OnboardingHandoff {
             window.animator().setFrame(target, display: true)
         } completionHandler: {
             Task { @MainActor in
-                let chatId = ChatWindowManager.shared.createWindow(initialFrame: target)
+                let chatId = ChatWindowManager.shared.createWindow(initialFrame: target, surface: .home)
                 let chat = ChatWindowManager.shared.getNSWindow(id: chatId)
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = OnboardingChoreography.time(0.35)

@@ -110,19 +110,26 @@ struct HomeHeader: View {
     /// "Since you were last here" is on, so its count can be read.
     var showsActivity = true
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
+    @ObservedObject private var dayOne = HomeDayOneModel.shared
 
     var body: some View {
+        let steps = dayOne.dayOne.steps.count
         HStack(alignment: .bottom, spacing: theme.space.s16) {
             TimelineView(.everyMinute) { context in
                 VStack(alignment: .leading, spacing: theme.space.s4) {
                     Text(verbatim: Self.dateLine(context.date))
                         .font(SettingsFont.rowDescription)
                         .foregroundStyle(theme.text.secondary)
-                    Text(verbatim: Self.greeting(context.date))
+                    Text(verbatim: steps > 0 ? HomeDayOne.greeting : Self.greeting(context.date))
                         .font(SettingsFont.pageTitle)
                         .foregroundStyle(theme.text.primary)
                         .accessibilityAddTraits(.isHeader)
-                    if showsActivity {
+                    if steps > 0 {
+                        Text(verbatim: HomeDayOne.statusLine(steps: steps))
+                            .font(SettingsFont.body)
+                            .foregroundStyle(theme.text.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if showsActivity {
                         HomeActivityStatusLine(needsYou: needsYou.rows.count, now: context.date)
                     } else {
                         HomeStatusText(line: .make(needsYou: needsYou.rows.count, ranOnTheirOwn: 0))
@@ -206,10 +213,12 @@ struct HomeSectionHeader<Trailing: View>: View {
             if count > 0 {
                 CountBadge(count, prominence: .attention)
             }
-            if let label {
-                StatusChip(label, tone: .neutral)
-            }
             Spacer(minLength: theme.space.s8)
+            if let label {
+                Text(verbatim: label)
+                    .font(SettingsFont.footnote)
+                    .foregroundStyle(theme.text.secondary)
+            }
             trailing()
         }
     }

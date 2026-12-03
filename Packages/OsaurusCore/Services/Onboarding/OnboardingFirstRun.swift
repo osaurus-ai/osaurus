@@ -23,6 +23,8 @@ final class OnboardingFirstRun {
 
     /// Armed by the onboarding window, consumed by the first chat shown.
     static let openingPendingKey = "onboardingOpeningPending"
+    /// Posted when the walkthrough starts or its plan changes.
+    static let stateChanged = Notification.Name("OnboardingFirstRun.stateChanged")
 
     var store: OnboardingPlanStore = .shared
     var defaults: UserDefaults = .standard
@@ -100,11 +102,14 @@ final class OnboardingFirstRun {
 
     // MARK: - Window hooks
 
-    func windowShown(_ session: ChatSession) {
+    /// A window that opens on Home leaves the walkthrough waiting for
+    /// Home's Meet your team row (`startFromHome`).
+    func windowShown(_ session: ChatSession, surface: ChatWindowState.MainSurface = .chat) {
         if ownsSession(session) {
             attach(session)
             return
         }
+        guard surface != .home else { return }
         guard defaults.bool(forKey: Self.openingPendingKey) else {
             resumeIfNeeded(in: session)
             return
@@ -112,6 +117,45 @@ final class OnboardingFirstRun {
         defaults.removeObject(forKey: Self.openingPendingKey)
         guard session.turns.isEmpty, (session.agentId ?? Agent.defaultId) == Agent.defaultId else { return }
         Task { await start(session) }
+    }
+
+    // MARK: - Home
+
+    /// Home's Meet your team row shows while the opening is armed and not
+    /// yet started, or while a started walkthrough is unfinished.
+    var isWaitingOnHome: Bool {
+        if let plan { return !plan.isFinished }
+        return defaults.bool(forKey: Self.openingPendingKey)
+    }
+
+    /// The chat of a started, unfinished walkthrough that still exists, so
+    /// Home says Continue rather than Start.
+    var resumableSessionId: UUID? {
+        guard let plan, !plan.isFinished, let id = plan.sessionId,
+            ChatWindowManager.shared.session(forSessionId: id) != nil
+                || ChatSessionsManager.shared.session(for: id) != nil
+        else { return nil }
+        return id
+    }
+
+    /// Home's Meet your team: resumes an unfinished walkthrough in its chat,
+    /// else starts one in a fresh Orchestrator chat in `window`.
+    @discardableResult
+    func startFromHome(in window: ChatWindowState) -> Task<Void, Never>? {
+        if let id = resumableSessionId {
+            window.showMainSurfaceFromRail(.chat)
+            if let data = ChatSessionsManager.shared.session(for: id) {
+                window.loadSession(data)
+            }
+            if let open = ChatWindowManager.shared.session(forSessionId: id) { attach(open) }
+            return nil
+        }
+        defaults.removeObject(forKey: Self.openingPendingKey)
+        NotificationCenter.default.post(name: Self.stateChanged, object: nil)
+        window.showMainSurfaceFromRail(.chat)
+        window.startNewChat(with: Agent.defaultId)
+        let session = window.session
+        return Task { await start(session) }
     }
 
     /// A close cancels a first load still running for this chat.
@@ -806,6 +850,7 @@ final class OnboardingFirstRun {
         cachedPlan = .some(plan)
         store.save(plan)
         session.rebuildVisibleBlocks()
+        NotificationCenter.default.post(name: Self.stateChanged, object: nil)
     }
 
     func resetForTesting(store: OnboardingPlanStore, defaults: UserDefaults) {

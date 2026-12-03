@@ -2945,7 +2945,8 @@ extension AppDelegate {
             OnboardingHandoff.run(from: window, opened: opened)
         } else {
             window.close()
-            showChatOverlay()
+            ChatWindowManager.shared.showHomeSurface()
+            chatOverlayDidShow()
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.presentAnnouncementIfEligible()
