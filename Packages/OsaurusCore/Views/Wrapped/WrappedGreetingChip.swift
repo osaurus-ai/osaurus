@@ -29,13 +29,31 @@ final class WrappedAvailability: ObservableObject {
         guard WrappedWindow.isInSeason else { return false }
         if let check { return await check.value }
         let task = Task { @MainActor in
+            // On a cold launch the chat store opens in the background. Stats
+            // computed before it is open would see no chats at all, so wait
+            // for it (bounded) rather than settle on a false "not eligible".
+            let storeOpen = await Self.waitForChatStore()
             // Stats are built off the main thread inside `compute`.
             let eligible = await WrappedStatsService.compute(year: WrappedWindow.reviewYear).isEligible
             self.isEligible = eligible
+            // Only a "no" from an open store is final; otherwise the next
+            // greeting or launch check asks again.
+            if !storeOpen && !eligible { self.check = nil }
             return eligible
         }
         check = task
         return await task.value
+    }
+
+    /// True once the chat store is open; gives up after `timeout` seconds.
+    /// Polls a lock-guarded flag, so the main thread never blocks.
+    private static func waitForChatStore(timeout: TimeInterval = 60) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !SyncService.shared.isOpen {
+            guard Date() < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return true
     }
 }
 

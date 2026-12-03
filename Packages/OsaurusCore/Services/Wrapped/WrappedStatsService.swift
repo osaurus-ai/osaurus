@@ -386,7 +386,7 @@ public enum WrappedStatsService {
             // Memory timestamps are text (ISO 8601 or SQLite datetime); both
             // start with the year.
             stats.memoriesSummarized = db.int(
-                "SELECT COUNT(*) FROM episodes WHERE substr(conversation_at, 1, 4) = ?1",
+                "SELECT COUNT(*) FROM episodes WHERE status = 'active' AND substr(conversation_at, 1, 4) = ?1",
                 [.text(yearText)]
             )
             stats.factsPinned = db.int(
@@ -395,7 +395,7 @@ public enum WrappedStatsService {
             )
             var topics: [String: Int] = [:]
             for csv in db.strings(
-                "SELECT topics_csv FROM episodes WHERE substr(conversation_at, 1, 4) = ?1",
+                "SELECT topics_csv FROM episodes WHERE status = 'active' AND substr(conversation_at, 1, 4) = ?1",
                 [.text(yearText)]
             ) {
                 for topic in csv.split(separator: ",") {

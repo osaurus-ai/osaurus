@@ -46,7 +46,7 @@ final class WrappedSnowCoordinator {
             })
         for name in [
             NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
-            NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
+            NSWindow.didDeminiaturizeNotification,
             NSWindow.didBecomeKeyNotification,
         ] {
             observers.append(
@@ -54,6 +54,14 @@ final class WrappedSnowCoordinator {
                     MainActor.assumeIsolated { WrappedSnowCoordinator.shared.recompute() }
                 })
         }
+        // A closing window is still visible when this posts, so leave it out
+        // explicitly; otherwise it would stay the owner and no other window
+        // would pick the snow up.
+        observers.append(
+            center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+                let closing = (note.object as? NSWindow).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated { WrappedSnowCoordinator.shared.recompute(excluding: closing) }
+            })
     }
 
     /// A snow view reports whether its chat currently wants snow, and again
@@ -68,11 +76,13 @@ final class WrappedSnowCoordinator {
         return window === owner
     }
 
-    private func recompute() {
+    private func recompute(excluding closing: ObjectIdentifier? = nil) {
         entries = entries.filter { $0.value.view != nil }
         let wanting = Set(
             entries.values.compactMap { entry -> ObjectIdentifier? in
-                guard entry.wantsSnow, let window = entry.view?.window, Self.isOnScreen(window) else { return nil }
+                guard entry.wantsSnow, let window = entry.view?.window, Self.isOnScreen(window),
+                    ObjectIdentifier(window) != closing
+                else { return nil }
                 return ObjectIdentifier(window)
             })
         let windows = entries.values.compactMap { $0.view?.window }

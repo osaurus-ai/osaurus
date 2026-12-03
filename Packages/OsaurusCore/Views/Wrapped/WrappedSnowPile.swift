@@ -185,6 +185,13 @@ final class SnowDriftView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Leaving the window (closed window or torn-down tab): stop the spawn
+        // timer now. The debounced wind-down holds only a weak reference, so
+        // if the view is freed first, a still-scheduled timer would fire forever.
+        if window == nil {
+            spawnTimer?.invalidate()
+            spawnTimer = nil
+        }
         gate.windowChanged()
     }
 
