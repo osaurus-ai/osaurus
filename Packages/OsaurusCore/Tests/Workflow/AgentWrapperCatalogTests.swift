@@ -629,9 +629,9 @@ struct AgentWrapperCatalogTests {
         let resumed = AgentNodeExecutor.delegationKind(
             for: .local(UUID(), name: "Planner"), task: "Go on",
             options: .init(continueSessionID: session), step: step)
-        #expect(resumed.plannedSessionId == session)
+        #expect(resumed.continueSessionId == session)
         let fresh = AgentNodeExecutor.delegationKind(for: .local(UUID(), name: "Planner"), task: "Go", step: step)
-        #expect(fresh.plannedSessionId != nil && fresh.plannedSessionId != session)
+        #expect(fresh.continueSessionId == nil)
     }
 
     @Test func aFailedAgentStepKeepsTheRunsRetryableVerdict() {

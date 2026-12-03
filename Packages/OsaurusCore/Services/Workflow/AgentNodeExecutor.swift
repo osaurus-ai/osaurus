@@ -473,7 +473,7 @@ enum AgentNodeExecutor {
         let kind = delegationKind(
             for: target, task: task, options: options,
             step: TextSubagentKind.WorkflowStep(launcherWorkingFolder: launcherFolder, maxElapsedSeconds: seconds))
-        // The same host `spawn_agent` uses: memory admission, the model swap
+        // The shared subagent host: memory admission, the model swap
         // and restore, and the launcher's turn and token budgets. The feed is
         // keyed like a helper's, so the run card finds it.
         let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"

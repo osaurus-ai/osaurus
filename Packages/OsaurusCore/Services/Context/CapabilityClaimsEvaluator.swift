@@ -396,7 +396,7 @@ public enum CapabilityClaimsEvaluator {
             )
         // A headless launching session, bound for the whole loop exactly like
         // `ChatSession.send` binds itself: `ConfigApplier.stageDelegationIfPoolGrew`
-        // stages same-turn `spawn_agent` specs only for a bound session (an
+        // stages same-turn delegation specs only for a bound session (an
         // unbound apply has no loop to drain the buffer), and the drain
         // below is that loop here.
         let launchingSession = ChatSession()
@@ -435,7 +435,7 @@ public enum CapabilityClaimsEvaluator {
                 firstTurnPrompt = composed.prompt
                 // Frozen for the run, with ONE production-parity growth path:
                 // an `osaurus_config` apply that grows the launcher's spawn
-                // pool stages constrained `spawn_agent` specs
+                // pool stages constrained `run_workflow` delegation specs
                 // (`ConfigApplier.stageDelegationIfPoolGrew`), and the chat
                 // loop activates them for the next iteration. Without that,
                 // a Default agent that starts with an EMPTY pool (the

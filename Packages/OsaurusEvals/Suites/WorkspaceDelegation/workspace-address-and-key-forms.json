@@ -43,11 +43,10 @@
               "",
               ""
             ],
-            "policy": "ask",
-            "cardKinds": [
-              "spawn_workspace"
+            "policies": [
+              "ask",
+              "ask"
             ],
-            "cardDescription": "Let this agent run 2 subagents in parallel? They run on teammates' Macs and spend those workspaces' pools.",
             "returnedArtifacts": [],
             "omittedArtifacts": []
           }

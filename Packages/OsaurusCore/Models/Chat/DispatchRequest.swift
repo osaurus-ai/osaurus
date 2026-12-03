@@ -19,7 +19,7 @@ public enum DelegationWorkspaceMode: String, Codable, Sendable, Equatable {
     /// brand new / empty. Deferred tools remain loadable via `capabilities`.
     case code
 
-    /// Parse an optional raw mode string (from `run_workflow` or `spawn_agent`).
+    /// Parse an optional raw mode string (an agent node's `workspaceMode`).
     /// Returns `nil` when absent or blank, `.code` for `"code"` (case-insensitive),
     /// or `false` (invalid) via the throwing overload.
     public enum ParseResult: Equatable, Sendable {
@@ -149,7 +149,7 @@ public struct DispatchRequest: Sendable {
     public let loadIntent: ModelLoadIntent
 
     /// True when this dispatch is a TRUE agent delegation (an orchestrating
-    /// agent's `spawn_agent` call). Derived from `source` —
+    /// agent's `run_workflow` agent step). Derived from `source` —
     /// delegation always dispatches with `source: .delegation` — so there is
     /// exactly one source of truth. The dispatcher binds the source as
     /// `ChatExecutionContext.currentSessionSource` for the run (and

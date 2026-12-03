@@ -217,17 +217,16 @@ public enum SubagentCapabilityRegistry {
         guidanceLabelKey: "Browser Use"
     )
 
-    /// Stable tool name for the one delegation tool (`spawn_agent(input,
-    /// agent)`). SSOT so the tool, registry gating, and visibility resolver agree.
+    /// The retired delegation tool's name. Saved chats still carry
+    /// `spawn_agent` calls; their cards render through this capability.
     public static let spawnAgentToolName = "spawn_agent"
 
-    /// The spawn capability — ONE tool, `spawn_agent`, which delegates a task
-    /// to a configured agent (its system prompt + model, local or a teammate's
-    /// shared workspace agent). Parallelism is "several calls in one message"
-    /// (`SpawnWaveGate`), never a second tool. No static guidance — the
-    /// composer renders one dynamic spawn block enumerating the live agents,
-    /// so `guidance == nil` keeps the generic guidance loop off it. The name
-    /// is the SSOT here; `ToolRegistry`'s derived sets read it for gating.
+    /// The delegation capability: a task handed to a configured agent (its
+    /// system prompt + model, local or a teammate's shared workspace agent)
+    /// through a `run_workflow` agent step. It keys the permission kinds,
+    /// per-agent overrides and allow-lists. No static guidance — the
+    /// composer renders one dynamic block enumerating the live agents, so
+    /// `guidance == nil` keeps the generic guidance loop off it.
     public static let spawn = SubagentCapability(
         id: "spawn",
         toolNames: [spawnAgentToolName],
@@ -398,7 +397,7 @@ public enum SubagentToolVisibility {
     /// The agents effectively spawnable from a launching agent. Default /
     /// main chat → its own global pool; a custom agent → its own per-agent
     /// allow-list, but ONLY while its `spawn` toggle is on (off → nothing). The
-    /// SSOT both the `spawn_agent` visibility gate and the guidance enumerator
+    /// SSOT both the delegation visibility gate and the guidance enumerator
     /// read, so the tool and its prompt block never list different agents.
     static func effectiveSpawnableAgents(
         isDefault: Bool,
@@ -437,7 +436,7 @@ public enum SubagentToolVisibility {
         return perAgentTargets.contains(ref)
     }
 
-    /// Whether `spawn_agent` is available for an agent — i.e. it has at least one
+    /// Whether delegation is available for an agent — i.e. it has at least one
     /// spawnable agent, local or workspace (nothing to spawn → hide the tool).
     /// There is no global master switch; each agent opts in for itself.
     static func spawnAgentAvailable(
@@ -484,7 +483,7 @@ public enum SubagentToolVisibility {
         isDefault ? false : perAgentEnabled
     }
 
-    /// Whether a specific `spawn_agent` TARGET agent is reachable from a
+    /// Whether a specific delegation TARGET agent is reachable from a
     /// launching agent — the execution-time check the spawn kind enforces.
     /// Default / main chat uses its own pool; a custom agent its own allow-list.
     /// UUID identity is exact; display names are never authorization keys.
@@ -498,7 +497,7 @@ public enum SubagentToolVisibility {
         return perAgentTargets.contains(id)
     }
 
-    /// Resolution of a `spawn_agent` target supplied as a
+    /// Resolution of a delegation target supplied as a
     /// display NAME instead of a UUID. Small local models reliably echo an
     /// agent's name but not its opaque UUID (issue #2408), so the tools accept
     /// either. Authorization stays UUID-exact downstream — this only maps a
@@ -550,7 +549,7 @@ public enum SubagentToolVisibility {
         )
     }
 
-    /// Result of resolving a `spawn_agent` agent identifier
+    /// Result of resolving a delegation agent identifier
     /// against BOTH of the launching agent's pools (local + workspace).
     public struct SpawnableAgentTargetResolution: Sendable {
         /// The uniquely-matching allow-listed target, or nil.

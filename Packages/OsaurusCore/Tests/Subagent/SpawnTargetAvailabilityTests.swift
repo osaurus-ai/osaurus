@@ -140,8 +140,8 @@ struct SpawnTargetAvailabilityTests {
         #expect(snapshot.agents.isEmpty)
     }
 
-    @Test("one availability snapshot drives the spawn_agent schema and the prompt targets")
-    func snapshotKeepsPromptAndSchemasInParity() throws {
+    @Test("one availability snapshot drives the run_workflow schema and the prompt targets")
+    @MainActor func snapshotKeepsPromptAndSchemasInParity() throws {
         let runnableAgentID = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
         let staleAgentID = UUID(uuidString: "33333333-3333-4333-8333-333333333333")!
         let runnableAgent = SpawnAgentDescriptor(
@@ -167,9 +167,9 @@ struct SpawnTargetAvailabilityTests {
             ]
         )
 
-        let agentTool = SpawnAgentTool.constrainedSpec(
-            SpawnAgentTool().asOpenAITool(),
-            allowedAgentIDs: snapshot.runnableAgentIDs
+        let agentTool = RunWorkflowTool.delegationSpec(
+            RunWorkflowTool().asOpenAITool(),
+            agentNames: snapshot.agents.map(\.name)
         )
 
         func directEnum(_ tool: Tool, field: String) -> [String] {
@@ -184,14 +184,14 @@ struct SpawnTargetAvailabilityTests {
             }
         }
 
-        #expect(directEnum(agentTool, field: "agent") == [runnableAgentID.uuidString])
+        #expect(directEnum(agentTool, field: "workflow") == ["Researcher"])
 
         let guidance = SystemPromptTemplates.delegationGuidance(agents: snapshot.agents)
         #expect(guidance.contains("Researcher"))
         #expect(!guidance.contains("Deleted Agent"))
     }
 
-    @Test("live agents: a harness agent stays out of spawn_agent while a built-in agent still spawns")
+    @Test("live agents: a harness agent stays out of run_workflow while a built-in agent is still offered")
     func liveHarnessAgentExcludedBuiltInSpawns() async {
         await SandboxTestLock.runWithStoragePaths {
             let modelId = "local/live-delegation-model"
@@ -224,14 +224,14 @@ struct SpawnTargetAvailabilityTests {
             #expect(snapshot.agentTargets.first { $0.descriptor.id == harnessed.id }?.state == .harness)
             #expect(snapshot.runnableAgentIDs == [builtIn.id])
 
-            let spawnTool = SpawnAgentTool.constrainedSpec(
-                SpawnAgentTool().asOpenAITool(),
-                allowedAgentIDs: snapshot.runnableAgentIDs
+            let delegationTool = RunWorkflowTool.delegationSpec(
+                RunWorkflowTool().asOpenAITool(),
+                agentNames: snapshot.agents.map(\.name)
             )
             var allowed: [String] = []
-            if case .object(let root)? = spawnTool.function.parameters,
+            if case .object(let root)? = delegationTool.function.parameters,
                 case .object(let properties)? = root["properties"],
-                case .object(let agentField)? = properties["agent"],
+                case .object(let agentField)? = properties["workflow"],
                 case .array(let values)? = agentField["enum"]
             {
                 allowed = values.compactMap { value -> String? in
@@ -239,40 +239,12 @@ struct SpawnTargetAvailabilityTests {
                     return nil
                 }
             }
-            #expect(allowed == [builtIn.id.uuidString])
-            #expect(!allowed.contains(harnessed.id.uuidString))
+            #expect(allowed == [builtIn.name])
+            #expect(!allowed.contains(harnessed.name))
 
             _ = await manager.delete(id: builtIn.id)
             _ = await manager.delete(id: harnessed.id)
         }
-    }
-
-    @Test("passing display names widens the schema enum to accept name or UUID")
-    func schemaEnumAcceptsAgentDisplayNames() {
-        let agentID = UUID(uuidString: "44444444-4444-4444-8444-444444444444")!
-
-        func directEnum(_ tool: Tool, field: String) -> [String] {
-            guard case .object(let root)? = tool.function.parameters,
-                case .object(let properties)? = root["properties"],
-                case .object(let target)? = properties[field],
-                case .array(let values)? = target["enum"]
-            else { return [] }
-            return values.compactMap {
-                if case .string(let value) = $0 { return value }
-                return nil
-            }
-        }
-        let agentTool = SpawnAgentTool.constrainedSpec(
-            SpawnAgentTool().asOpenAITool(),
-            allowedAgentIDs: [agentID],
-            allowedAgentNames: ["Transcript Cleaner"]
-        )
-        // Both the UUID and the display name are offered; the UUID leads so the
-        // enum stays byte-stable against the frozen-prefix cache contract.
-        #expect(
-            directEnum(agentTool, field: "agent")
-                == [agentID.uuidString, "Transcript Cleaner"]
-        )
     }
 
     @Test("missing configured agent remains visible in state but never runnable")

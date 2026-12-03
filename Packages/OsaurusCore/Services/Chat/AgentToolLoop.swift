@@ -1792,8 +1792,7 @@ enum AgentToolLoop {
             do {
                 // Every surface's tool body sees its own call id (the chat
                 // surface also binds it; headless surfaces relied on a random
-                // fallback before). Spawn siblings key their wave membership
-                // on it, so it must be the id the loop recorded.
+                // fallback before), so it must be the id the loop recorded.
                 let result = try await ChatExecutionContext.$currentToolCallId.withValue(call.callId) {
                     try await execute(call.invocation, call.callId)
                 }
@@ -1827,41 +1826,25 @@ enum AgentToolLoop {
             groups.append([index])
         }
 
-        // Two or more foreground spawn calls in one message are one fan-out
-        // wave: they share one approval card and one fan-out limit check in
-        // `SpawnWaveGate`, while each still returns its own digest.
-        let spawnWave = SpawnWaveContext.make(for: calls)
-        if let spawnWave {
-            await SpawnWaveGate.shared.open(spawnWave)
-        }
-        defer {
-            if let spawnWave {
-                let waveId = spawnWave.waveId
-                Task { await SpawnWaveGate.shared.close(waveId: waveId) }
-            }
-        }
-
-        // One batch id for the whole wave so its tool calls can be
+        // One batch id for the whole batch so its tool calls can be
         // correlated downstream.
         let indexed: [(Int, AgentLoopToolExecution)] = await ChatExecutionContext.$currentBatchId
             .withValue(UUID()) {
-                await ChatExecutionContext.$spawnWave.withValue(spawnWave) {
-                    await withTaskGroup(of: [(Int, AgentLoopToolExecution)].self) { group in
-                        for slotGroup in groups {
-                            group.addTask {
-                                var results: [(Int, AgentLoopToolExecution)] = []
-                                results.reserveCapacity(slotGroup.count)
-                                for index in slotGroup {
-                                    results.append((index, await executeOne(calls[index])))
-                                }
-                                return results
+                await withTaskGroup(of: [(Int, AgentLoopToolExecution)].self) { group in
+                    for slotGroup in groups {
+                        group.addTask {
+                            var results: [(Int, AgentLoopToolExecution)] = []
+                            results.reserveCapacity(slotGroup.count)
+                            for index in slotGroup {
+                                results.append((index, await executeOne(calls[index])))
                             }
+                            return results
                         }
-                        var collected: [(Int, AgentLoopToolExecution)] = []
-                        collected.reserveCapacity(calls.count)
-                        for await items in group { collected.append(contentsOf: items) }
-                        return collected
                     }
+                    var collected: [(Int, AgentLoopToolExecution)] = []
+                    collected.reserveCapacity(calls.count)
+                    for await items in group { collected.append(contentsOf: items) }
+                    return collected
                 }
             }
 
@@ -1877,10 +1860,9 @@ enum AgentToolLoop {
     ///   assistant `tool_use` never dangles).
     /// - Phase 2 — the approved set executes in parallel with the registry
     ///   gate pre-resolved (`permissionGateResolved: true`). Tools whose
-    ///   approval lives in their own body (`spawn_agent`,
+    ///   approval lives in their own body (`run_workflow` agent steps,
     ///   image/video billing, config fallback) still prompt here — the
-    ///   prompt service serialises those cards through one FIFO queue, and
-    ///   sibling spawn calls collapse into one wave card (`SpawnWaveGate`).
+    ///   prompt service serialises those cards through one FIFO queue.
     ///
     /// Each phase scopes `ChatExecutionContext` so tools and the gate see
     /// the same session/agent ids they would on a sequential dispatch.
@@ -2294,9 +2276,8 @@ enum AgentToolLoop {
 
     /// One batch, unique call ids. Some providers and small local models emit
     /// the same `tool_call_id` for every call in a message; downstream, the
-    /// id keys the live feed / Stop registration, the chat row, and now the
-    /// spawn wave membership, so two siblings sharing an id would overwrite
-    /// each other. The first occurrence keeps the model's id; later
+    /// id keys the live feed / Stop registration and the chat row, so two
+    /// siblings sharing an id would overwrite each other. The first occurrence keeps the model's id; later
     /// duplicates (and missing ids) are minted, in model order, so the
     /// assistant `tool_calls` record and the paired results agree.
     static func uniquelyIdentifiedInvocations(

@@ -2127,14 +2127,7 @@ public struct SystemPromptComposer: Sendable {
         // agent names and `task` contract are the schema.
         if RunWorkflowTool.isDelegationSpec(tool) { return tool }
         let name = tool.function.name
-        var description = oneLineToolDescription(tool.function.description)
-        if name == SubagentCapabilityRegistry.spawnAgentToolName,
-            let original = tool.function.description,
-            let boundary = original.range(of: SpawnAgentTool.routingMetadataMarker) {
-            // Routing data is required even when a constrained schema is
-            // compacted again by a downstream bootstrap consumer.
-            description = (description ?? "") + String(original[boundary.lowerBound...])
-        }
+        let description = oneLineToolDescription(tool.function.description)
         if constraintPreservingBootstrapToolNames.contains(name) {
             return Tool(
                 type: tool.type,
@@ -2879,7 +2872,7 @@ public struct SystemPromptComposer: Sendable {
         //     tools after provisioning) join the schema instead of being
         //     suppressed forever as "new mid-session tools".
         // Delegation is also recomputed: creating or repairing the first
-        // runnable target must make spawn_agent available in this existing
+        // runnable target must make run_workflow available in this existing
         // conversation. The current target and capability gates below still
         // remove it when delegation is unavailable or disabled.
         // Late-arriving plugin / MCP tools still need explicit
@@ -3102,14 +3095,13 @@ public struct SystemPromptComposer: Sendable {
         )
         // Recursion guard for TRUE agent delegation: a `.delegation`-sourced
         // session IS a spawned child (a real dispatched chat of the target
-        // agent), so it must never fan out further — strip every spawn tool
-        // regardless of the target agent's own spawnable configuration.
+        // agent), so it must never hand work on — strip `run_workflow`
+        // regardless of the target agent's own delegation configuration.
         // `ChatSession.send` rebinds `currentSessionSource` from the
         // session's persisted source on every turn, so the strip holds for
         // follow-up turns (background-task quick replies) too, keeping the schema
         // stable across the whole delegated session.
         if ChatExecutionContext.currentSessionSource == .delegation {
-            visibleDelegation.subtract(SubagentCapabilityRegistry.spawn.toolNames)
             visibleDelegation.remove(RunWorkflowTool.toolName)
             // `clarify` asks the USER a question, but a delegated child's
             // requester is the orchestrator model — the parent dispatcher
@@ -3145,10 +3137,6 @@ public struct SystemPromptComposer: Sendable {
             case .sandboxExec:
                 break
             }
-        }
-
-        if snapshot.agentId == Agent.defaultId {
-            visibleDelegation.subtract(SubagentCapabilityRegistry.spawn.toolNames)
         }
 
         // Orchestrator surface:
@@ -3337,37 +3325,11 @@ public struct SystemPromptComposer: Sendable {
         for target in currentTargets.agents where target.description == nil {
             AgentDescriptionBackfill.shared.scheduleIfNeeded(target.id)
         }
-        // Workspace targets enter the enum by ADDRESS (durable), never by
-        // presence or provider state — see `SpawnDescriptors` and the
-        // prefix-cache invariant in `WorkspaceAgentLiveness`.
-        let allowedWorkspaceAgents =
-            currentTargets.workspaceAgents.map { ($0.ref, $0.name) }
-        let allowedWorkspaceAddresses = allowedWorkspaceAgents.map(\.0.agentAddress)
-        // Display names for the allow-listed agents, in `allowedAgentIDs` order.
-        // Threaded into the schema enums so a strict, enum-enforcing provider
-        // accepts a name as well as a UUID (issue #2408). `constrainedSpec`
-        // sorts/normalizes, so the resolved order here need not be canonical.
-        let allowedAgentNames =
-            allowedAgentIDs.compactMap { AgentManager.shared.agent(for: $0)?.name }
-            + allowedWorkspaceAgents.map(\.1)
-
-        if let spawnAgent = byName[SubagentCapabilityRegistry.spawnAgentToolName] {
-            if allowedAgentIDs.isEmpty, allowedWorkspaceAddresses.isEmpty {
-                byName.removeValue(forKey: SubagentCapabilityRegistry.spawnAgentToolName)
-            } else {
-                byName[SubagentCapabilityRegistry.spawnAgentToolName] =
-                    SpawnAgentTool.constrainedSpec(
-                        spawnAgent,
-                        allowedAgentIDs: allowedAgentIDs,
-                        allowedAgentNames: allowedAgentNames,
-                        allowedWorkspaceAddresses: allowedWorkspaceAddresses,
-                        agents: currentTargets.agents,
-                        workspaceAgents: currentTargets.workspaceAgents
-                    )
-            }
-        }
         // A custom agent's `run_workflow` names only its own agents, the
-        // same names its wrappers answer to.
+        // same names its wrappers answer to. Workspace targets enter by
+        // durable roster name, never by presence or provider state — see
+        // `SpawnDescriptors` and the prefix-cache invariant in
+        // `WorkspaceAgentLiveness`.
         if !isDefault, let runWorkflow = byName[RunWorkflowTool.toolName] {
             let names =
                 currentTargets.agents.filter { allowedAgentIDs.contains($0.id) }.map(\.name)
@@ -3565,14 +3527,13 @@ public struct SystemPromptComposer: Sendable {
 
         let resolved = canonicalToolOrder(Array(byName.values))
 
-        // Debug aid for the delegation tool surfacing: confirms whether the
-        // spawn (`spawn_agent`) / `image` tools actually reached
-        // the model's schema, per the per-agent visibility resolved above.
-        let spawnToolNames = SubagentCapabilityRegistry.spawn.toolNames
-        let hasSpawn = resolved.contains { spawnToolNames.contains($0.function.name) }
+        // Debug aid for the delegation tool surfacing: confirms whether
+        // `run_workflow` / `image` actually reached the model's schema, per
+        // the per-agent visibility resolved above.
+        let hasDelegation = resolved.contains { $0.function.name == RunWorkflowTool.toolName }
         let hasImage = resolved.contains { $0.function.name == "image" }
         toolResolveLog.debug(
-            "resolveTools agent=\(snapshot.agentId.uuidString, privacy: .public) spawn_in_schema=\(hasSpawn, privacy: .public) image_in_schema=\(hasImage, privacy: .public) toolCount=\(resolved.count, privacy: .public)"
+            "resolveTools agent=\(snapshot.agentId.uuidString, privacy: .public) run_workflow_in_schema=\(hasDelegation, privacy: .public) image_in_schema=\(hasImage, privacy: .public) toolCount=\(resolved.count, privacy: .public)"
         )
 
         return resolved
@@ -4129,7 +4090,7 @@ public struct SystemPromptComposer: Sendable {
     /// persona slot from the ACTUAL tool names when the preview exposure
     /// guessed wrong. A no-op (byte-identical) on the common path, so the
     /// KV prefix is unaffected; when it fires, the prompt now agrees with
-    /// the `tools[]` array instead of advertising `spawn_agent` /
+    /// the `tools[]` array instead of advertising `run_workflow` /
     /// `file_read` the request would refuse.
     @MainActor
     static func reconcileOrchestratorAddendum(

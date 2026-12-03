@@ -181,8 +181,6 @@ struct AgentSetupWiringGuardTests {
     func delegation_runsTheSetupGate() throws {
         let workflows = try source("Tools/Workflow/WorkflowTools.swift")
         #expect(workflows.contains("agentSetupRefusal(agentID: id, tool: tool)"))
-        let tool = try source("Tools/SpawnAgentTool.swift")
-        #expect(tool.contains("WorkflowToolCall.agentSetupRefusal(agentID: agentID, tool: name)"))
     }
 
     @Test

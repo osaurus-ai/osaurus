@@ -281,10 +281,12 @@ enum AgentWrapperCatalog {
     @MainActor
     static func liveListing(launcher: UUID = Agent.defaultId) -> Listing {
         let manager = AgentManager.shared
+        let custom = launcher == Agent.defaultId ? nil : manager.agent(for: launcher)
+        // An unknown launcher (deleted, never saved) is not the Orchestrator.
+        if launcher != Agent.defaultId, custom == nil { return Listing(wrappers: [], shadowed: []) }
         return listing(
             agents: manager.agents, config: SubagentConfigurationStore.snapshot(),
-            launcher: launcher == Agent.defaultId ? nil : manager.agent(for: launcher),
-            sharedAgents: liveSharedAgents())
+            launcher: custom, sharedAgents: liveSharedAgents())
     }
 
     /// Every teammate's agent shared with this Mac, named `Name@Workspace`

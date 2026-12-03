@@ -1500,9 +1500,9 @@ public final class RemoteProviderManager: ObservableObject {
     /// Lowercased addresses of teammate WORKSPACE agents. Providers minted by
     /// pairing one are Mode 2 endpoints (the host runs its own agent), not a
     /// bare-model catalog. They also connect/disconnect with the teammate's
-    /// presence, and this index feeds the composed prompt + spawn schema — so
+    /// presence, and this index feeds the composed prompt + delegation schema — so
     /// including them would reset the prefix cache every time a teammate's
-    /// Mac slept. Their `spawn_agent` path is `spawnableWorkspaceAgents`.
+    /// Mac slept. Their delegation path is `spawnableWorkspaceAgents`.
     private static func currentWorkspaceManagedAddresses() -> Set<String> {
         Set(
             RemoteAgentManager.shared.remoteAgents

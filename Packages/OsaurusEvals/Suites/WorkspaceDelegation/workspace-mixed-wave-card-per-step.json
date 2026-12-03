@@ -1,9 +1,9 @@
 {
-  "id": "workspace_delegation.mixed-wave-one-card",
+  "id": "workspace_delegation.mixed-wave-card-per-step",
   "domain": "subagent",
-  "label": "Workspace delegation • mixed local + workspace wave asks once, about the workspace kind",
-  "query": "Two local agents and one shared agent issued together are one wave with one card.",
-  "notes": "Model-free. Local spawn is Always Allow and workspace spawn is Ask (shipped defaults): the wave's combined policy is Ask, the card covers only `spawn_workspace` (so Always Allow on it persists just that kind) and the copy says which members leave this Mac. A local-only wave under the same policies plans no card.",
+  "label": "Workspace delegation • a mixed local + workspace message asks only about the shared agent",
+  "query": "Two local agents and one shared agent issued together each run under their own policy.",
+  "notes": "Model-free. Local delegation is Always Allow and workspace delegation is Ask (shipped defaults): each run_workflow step gets its own approval, so only the shared agent's step shows a card (and Always Allow on it persists just `spawn_workspace`). A local-only message under the same policies shows no card.",
   "fixtures": {},
   "expect": {
     "subagent": {
@@ -56,11 +56,11 @@
               "",
               ""
             ],
-            "policy": "ask",
-            "cardKinds": [
-              "spawn_workspace"
+            "policies": [
+              "always_allow",
+              "always_allow",
+              "ask"
             ],
-            "cardDescription": "Let this agent run 3 subagents in parallel? 1 of them run on teammates' Macs and spend those workspaces' pools.",
             "returnedArtifacts": [],
             "omittedArtifacts": []
           },
@@ -73,11 +73,10 @@
               "",
               ""
             ],
-            "policy": "always_allow",
-            "cardKinds": [
-              "spawn"
+            "policies": [
+              "always_allow",
+              "always_allow"
             ],
-            "cardDescription": "Let this agent run 2 subagents in parallel?",
             "returnedArtifacts": [],
             "omittedArtifacts": []
           }

@@ -1,12 +1,12 @@
 //
-//  SpawnToolTests.swift
+//  TextSubagentKindTests.swift
 //  OsaurusCoreTests — Subagent framework
 //
-//  Model-free guardrail tests for `spawn_agent`, the one delegation tool.
-//  The full nested loop needs a live model (covered by the AgentLoop eval
-//  suite); these pin everything that must hold without one: the unified
-//  recursion guard, argument validation (incl. `continue`), the
-//  registry-timeout opt-out, and the per-agent reject-before-evict gates.
+//  Model-free guardrail tests for the delegation kind behind a
+//  `run_workflow` agent step. The full nested loop needs a live model
+//  (covered by the AgentLoop eval suite); these pin everything that must
+//  hold without one: the unified recursion guard, `continue` validation,
+//  the child tool surface, and the per-agent reject-before-evict gates.
 //
 
 import Foundation
@@ -14,7 +14,7 @@ import Testing
 
 @testable import OsaurusCore
 
-struct SpawnToolTests {
+struct TextSubagentKindTests {
 
     private func capabilities(
         webSearch: Bool = false,
@@ -103,68 +103,17 @@ struct SpawnToolTests {
     @Test func refusesRecursion() async throws {
         // The recursion guard is the unified host guard
         // (`SubagentSession.activeKindId`), shared across the whole subagent
-        // family — a running subagent of ANY kind blocks a nested spawn.
-        let agentResult = try await SubagentSession.$activeKindId.withValue("image") {
-            try await SpawnAgentTool().execute(
-                argumentsJSON:
-                    #"{"agent":"00000000-0000-4000-8000-000000000098","input":"summarize"}"#
-            )
+        // family — a running subagent of ANY kind blocks a nested agent step.
+        let helperID = UUID(uuidString: "00000000-0000-4000-8000-000000000098")!
+        let result = await SubagentSession.$activeKindId.withValue("image") {
+            await SubagentSession.run(
+                TextSubagentKind(agentID: helperID, input: "summarize"), tool: RunWorkflowTool.toolName)
         }
-        #expect(ToolEnvelope.isError(agentResult))
-        #expect(agentResult.contains("cannot be called from inside"))
-
+        #expect(ToolEnvelope.isError(result))
+        #expect(result.contains("cannot be called from inside"))
     }
 
-    @Test func spawnAgentRejectsMissingArguments() async throws {
-        let missingAgent = try await SpawnAgentTool().execute(argumentsJSON: #"{"input":"do a thing"}"#)
-        #expect(ToolEnvelope.isError(missingAgent))
-
-        // Invalid `mode` values fail fast with invalid_args naming `mode`.
-        let badMode = try await SpawnAgentTool().execute(
-            argumentsJSON:
-                #"{"agent":"00000000-0000-4000-8000-000000000098","input":"build","mode":"invalid"}"#
-        )
-        #expect(ToolEnvelope.isError(badMode))
-        #expect(badMode.contains("invalid_args"))
-        #expect(badMode.contains("mode"))
-
-        let nonStringMode = try await SpawnAgentTool().execute(
-            argumentsJSON:
-                #"{"agent":"00000000-0000-4000-8000-000000000098","input":"build","mode":123}"#
-        )
-        #expect(ToolEnvelope.isError(nonStringMode))
-        #expect(nonStringMode.contains("invalid_args"))
-
-        // Parameter schema advertises optional `mode` with enum ["code"].
-        if case .object(let schema)? = SpawnAgentTool().parameters,
-            case .object(let props)? = schema["properties"],
-            case .object(let modeProp)? = props["mode"],
-            case .array(let enumValues)? = modeProp["enum"]
-        {
-            #expect(enumValues == [.string("code")])
-        } else {
-            Issue.record("expected optional mode enum property on SpawnAgentTool")
-        }
-        #expect(missingAgent.contains("agent"))
-        // The error teaches the alternative: `continue` stands in for `agent`.
-        #expect(ToolEnvelope.failureMessage(missingAgent).contains("continue"))
-
-        let missingInput = try await SpawnAgentTool().execute(argumentsJSON: #"{"agent":"helper"}"#)
-        #expect(ToolEnvelope.isError(missingInput))
-        #expect(missingInput.contains("input"))
-
-        let malformed = try await SpawnAgentTool().execute(argumentsJSON: "not json")
-        #expect(ToolEnvelope.isError(malformed))
-    }
-
-    @Test func spawnAgentContinueRequiresAKnownSession() async throws {
-        // A malformed handle is an argument error.
-        let malformed = try await SpawnAgentTool().execute(
-            argumentsJSON: #"{"input":"next step","continue":"not-a-uuid"}"#
-        )
-        #expect(ToolEnvelope.isError(malformed))
-        #expect(malformed.contains(#""field":"continue""#))
-
+    @Test @MainActor func continueRequiresAKnownSession() async throws {
         // A well-formed handle that no delegated run produced is refused with
         // an actionable message (never silently starts a fresh worker). The
         // lookup opens the chat-history DB, so run it against an isolated
@@ -172,147 +121,18 @@ struct SpawnToolTests {
         // be re-opened inside a later suite's temp root by the storage
         // migration coordinator.
         try await ChatHistoryTestStorage.run {
-            let foreign = try await SpawnAgentTool().execute(
-                argumentsJSON:
-                    #"{"input":"next step","continue":"00000000-0000-4000-8000-0000000000AB"}"#
-            )
-            #expect(ToolEnvelope.isError(foreign))
-            #expect(ToolEnvelope.failureMessage(foreign).contains("session"))
+            let helperID = UUID(uuidString: "00000000-0000-4000-8000-000000000098")!
+            do {
+                _ = try AgentDelegationDispatcher.validateResumeSession(
+                    UUID(uuidString: "00000000-0000-4000-8000-0000000000AB")!,
+                    target: .local(helperID),
+                    targetAgentName: "Helper")
+                Issue.record("an unknown session must not be continued")
+            } catch let SubagentError.unavailable(message) {
+                #expect(message.contains("session"))
+                #expect(message.contains("omit `continue`"))
+            }
         }
-    }
-
-    @Test func bypassesRegistryTimeout() {
-        // The nested loop outlives the registry's per-tool wall clock; the
-        // spawn tool must opt out so the host owns the deadline.
-        #expect(SpawnAgentTool().bypassRegistryTimeout)
-    }
-
-    @Test func toolNamesMatchTheRegistry() {
-        // `spawn_agent` is the ONE delegation tool (spawn_model / spawn_batch
-        // were removed — several calls in one message are the fan-out).
-        #expect(SpawnAgentTool().name == "spawn_agent")
-        #expect(SubagentCapabilityRegistry.spawn.toolNames == ["spawn_agent"])
-    }
-
-    @Test func spawnAgentDescriptionStatesTheDelegatedToolBoundary() {
-        let description = SpawnAgentTool().description
-        // The child IS the target agent (a real chat session with that
-        // agent's own tools and folder, inheriting the launcher's folder when
-        // it has none); the story is short enough for small models.
-        #expect(description.contains("Delegate a task to an agent"))
-        #expect(description.contains("using its tools and working folder"))
-        #expect(description.contains("inherits yours if it has none"))
-        #expect(description.contains("`session_id`"))
-        #expect(!description.contains("cancellation-audited"))
-        #expect(!description.contains("spawn_batch"))
-        #expect(!description.contains("spawn_model"))
-    }
-
-    @Test func spawnSchemaUsesTheStandaloneInputContract() throws {
-        guard case .object(let root)? = SpawnAgentTool().parameters,
-            case .object(let properties)? = root["properties"],
-            case .object(let input)? = properties["input"],
-            case .string(let description)? = input["description"]
-        else {
-            Issue.record("Expected object tool schema with an `input` description")
-            return
-        }
-        let expected = SpawnInputContract.schemaDescription
-        #expect(description == expected)
-        #expect(expected.contains("complete standalone task"))
-        #expect(expected.contains("cannot see this chat"))
-        #expect(expected.contains("required output format"))
-
-        // `input` is the only required field: `agent` OR `continue` selects
-        // the worker.
-        if case .array(let required)? = root["required"] {
-            #expect(required == [.string("input")])
-        }
-        #expect(properties["continue"] != nil)
-        #expect(properties["agent"] != nil)
-    }
-
-    @Test func spawnAgentExposesOptionalBackgroundParameter() throws {
-        guard case .object(let root)? = SpawnAgentTool().parameters,
-            case .object(let properties)? = root["properties"],
-            case .object(let background)? = properties["background"]
-        else {
-            Issue.record("Expected a `background` property on spawn_agent")
-            return
-        }
-        // Optional: `background` must never join the required list.
-        if case .array(let required)? = root["required"] {
-            #expect(!required.contains(.string("background")))
-        }
-        #expect(background["type"] == .string("boolean"))
-        #expect(
-            background["description"]
-                == .string(SpawnInputContract.backgroundParameterDescription)
-        )
-        #expect(
-            SpawnInputContract.backgroundParameterDescription.contains("returns immediately")
-        )
-        #expect(
-            SpawnInputContract.backgroundParameterDescription.contains("follow-up message")
-        )
-    }
-
-    @Test func spawnInputDoesNotLexicallyRejectParentReferencePhrases() {
-        let inputs = [
-            (
-                input: #"Translate the quoted phrase "previous message" into French."#,
-                field: "input",
-                tool: "spawn_agent"
-            ),
-            (
-                input: #"Review this code: let label = "message above"."#,
-                field: "input",
-                tool: "spawn_agent"
-            ),
-            (
-                input: "Translate '이전 메시지' into English.",
-                field: "input",
-                tool: "spawn_agent"
-            ),
-        ]
-        for value in inputs {
-            #expect(
-                SpawnInputContract.validationFailure(
-                    input: value.input,
-                    field: value.field,
-                    tool: value.tool
-                ) == nil
-            )
-        }
-    }
-
-    @Test func nonEmptySpawnInputsPassTheStructuralContract() {
-        let accepted = [
-            "Reply exactly SCHEMA-ALPHA-7391 and nothing else.",
-            "Compare the previous and current values: previous=7, current=9.",
-            "Summarize the previous message.",
-            #"Translate "previous message" into French."#,
-            #"Explain this code: let label = "message above"."#,
-            "Translate 'предыдущего сообщения' into English.",
-        ]
-        for input in accepted {
-            #expect(
-                SpawnInputContract.validationFailure(
-                    input: input,
-                    tool: "spawn_agent"
-                ) == nil
-            )
-        }
-    }
-
-    @Test func spawnAgentRejectsBlankInputStructurally() async throws {
-        let agent = try await SpawnAgentTool().execute(
-            argumentsJSON: #"{"input":"   ","agent":"not-allowed"}"#
-        )
-        #expect(ToolEnvelope.isError(agent))
-        #expect(ToolEnvelope.failureMessage(agent).contains("cannot be blank"))
-        #expect(agent.contains(#""field":"input""#))
-        #expect(!ToolEnvelope.failureMessage(agent).contains("not spawnable"))
     }
 
     @Test func agentKindShape() {

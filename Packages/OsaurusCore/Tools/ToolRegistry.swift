@@ -334,11 +334,6 @@ public final class ToolRegistry: ObservableObject {
             // Deterministic math (`calculate`). Models get multi-digit
             // arithmetic wrong in their heads; always loaded, no side effects.
             CalculatorTool(),
-            // Delegation: `spawn_agent` hands a task to a configured agent
-            // (its prompt + model + tools). Several calls in one message form
-            // one wave (`SpawnWaveGate`). Gated per-agent (its pool) in
-            // `SystemPromptComposer.resolveTools` via `SubagentToolVisibility`.
-            SpawnAgentTool(),
             // Native local image generation/editing (one `image` tool; source_paths
             // → edit). Tool body enforces the separate Agent Delegation permission
             // defaults and low-RAM unload policy.
@@ -3871,7 +3866,8 @@ public final class ToolRegistry: ObservableObject {
         // strips them otherwise, with no capabilities_load carve-out.
         // Discovering them on an agent with the flag off produced a
         // discover→load dead loop ("gated built-in and cannot be enabled").
-        "spawn_agent",
+        // A custom agent holds `run_workflow` only while delegation is on.
+        RunWorkflowTool.toolName,
     ])
     // Built-in Apple app tools follow the same contract (per-app toggle on
     // the agent, no load carve-out) — discovering `mail_list` on an agent

@@ -523,7 +523,7 @@ public enum ConfigManifest {
                     comment: "custom agent NAMES the Orchestrator may spawn;",
                     moreComments: [
                         "REPLACES the whole pool: list every agent to keep;",
-                        "[] empties it (HIGH RISK: no spawn_agent)",
+                        "[] empties it (HIGH RISK: no hand-offs)",
                     ]),
                 ConfigKeySpec(
                     "spawnable_workspace_agents", .scalarList(.string, example: []),

@@ -2,7 +2,7 @@
 //  SpawnResultCompaction.swift
 //  osaurus
 //
-//  The model-visible form of a `spawn_agent` result.
+//  The model-visible form of a delegated agent step's result.
 //
 //  A `spawn_result` envelope carries two audiences' data at once: what the
 //  launching model needs to continue (the digest, the `session_id` for

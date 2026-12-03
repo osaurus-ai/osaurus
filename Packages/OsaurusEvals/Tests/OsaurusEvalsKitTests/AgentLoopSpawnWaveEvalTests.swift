@@ -344,20 +344,6 @@ struct AgentLoopSpawnWaveEvalTests {
         let noAskScored = EvalRunner.scoreSpawnWave(assertion, transcript: noAsk)
         #expect(!noAskScored.passed)
         #expect(noAskScored.note.contains("needs_input"))
-
-        // Background ack row: ok + session_id present, no summary.
-        let ack = SubagentSession.backgroundAck(tool: "spawn_agent", helper: "Worker", sessionId: UUID())
-        let ackAssertion = EvalCase.AgentLoopExpectations.SpawnWaveAssertion(
-            exactCallCount: 1, expectedRows: [.init(ok: true, hasSessionId: true)])
-        let ackTranscript = Self.transcript([
-            Self.call(agent: Self.mathID, input: "bg", result: ack, step: 1)
-        ])
-        #expect(EvalRunner.scoreSpawnWave(ackAssertion, transcript: ackTranscript).passed)
-        let noIdAck = SubagentSession.backgroundAck(tool: "spawn_agent", helper: "Worker", sessionId: nil)
-        let noIdTranscript = Self.transcript([
-            Self.call(agent: Self.mathID, input: "bg", result: noIdAck, step: 1)
-        ])
-        #expect(!EvalRunner.scoreSpawnWave(ackAssertion, transcript: noIdTranscript).passed)
     }
 
     @MainActor

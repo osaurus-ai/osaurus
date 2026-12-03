@@ -216,12 +216,11 @@ struct HarnessGrantStoreTests {
         #expect(store.liveGrantCount(now: now.addingTimeInterval(61)) == 0)
     }
 
-    @Test func scopeNeverReachesSpawningLoopOrBuiltInLoopTools() {
+    @Test func scopeNeverReachesLoopOrBuiltInLoopTools() {
         let wide = HarnessGrant(agentId: UUID(), allowsConfigWrites: true, allowedToolNames: nil, expiresAt: nil)
         for name in HarnessGrantStore.deniedToolNames.union(HarnessGrantStore.builtInLoopToolNames) {
             #expect(!wide.permitsTool(name), "\(name) must never be reachable with a harness token")
         }
-        #expect(HarnessGrantStore.deniedToolNames.contains(SubagentCapabilityRegistry.spawnAgentToolName))
         #expect(wide.permitsTool("osaurus_config"))
         #expect(wide.permitsTool("search_web"))
     }

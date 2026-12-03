@@ -2,11 +2,11 @@
 //  SpawnDescriptors.swift
 //  OsaurusCore — Subagent framework
 //
-//  Rich, render-ready descriptions of an agent's spawnable targets, used to
+//  Rich, render-ready descriptions of an agent's delegation targets, used to
 //  build the dynamic `spawn` system-prompt block. The composer resolves the
 //  launching agent's spawnable AGENT UUIDs + workspace refs (from
 //  `SubagentToolVisibility`) into these descriptors so the prompt can
-//  enumerate what `spawn_agent` can actually reach — with locality
+//  enumerate what `run_workflow` can actually reach — with locality
 //  (local/remote), provider, the agent's description, and its working folder
 //  — instead of bare names. Pure value types; the `@MainActor` resolver is
 //  the only piece that touches live caches.
@@ -14,48 +14,7 @@
 
 import Foundation
 
-/// Shared schema contract for the delegation tool.
-///
-/// Workers are context-isolated: an agent receives only its own prompt plus
-/// this input, never the parent transcript.
-enum SpawnInputContract {
-    static let schemaDescription =
-        "The complete standalone task. The agent cannot see this chat, so include every "
-        + "instruction, input value, constraint, and the required output format here."
-
-    static let backgroundParameterDescription =
-        "Default false. True returns immediately with the worker's session_id; the result "
-        + "arrives later as a follow-up message. Do not poll or re-send."
-
-    /// Enforce only the structural part of the standalone-input contract.
-    ///
-    /// Whether prose depends on parent-chat state cannot be decided safely by
-    /// substring matching: quoted text, translation work, and source code may
-    /// legitimately contain phrases such as “previous message”. The schema
-    /// description remains the model-facing guidance; execution rejects only a
-    /// task that is structurally empty.
-    static func validationFailure(
-        input: String,
-        field: String = "input",
-        tool: String
-    ) -> String? {
-        guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-        return ToolEnvelope.failure(
-            kind: .invalidArgs,
-            message:
-                "The worker task in `\(field)` cannot be blank. Provide the complete standalone "
-                + "instructions, input values, constraints, and required output format.",
-            field: field,
-            expected: "a non-empty standalone worker task",
-            tool: tool,
-            retryable: true
-        )
-    }
-}
-
-/// One spawnable agent (`spawn_agent` target), resolved for the prompt.
+/// One delegation target agent, resolved for the prompt.
 public struct SpawnAgentDescriptor: Sendable, Equatable {
     /// Stable execution/authorization identity.
     public let id: UUID
@@ -96,7 +55,7 @@ public struct SpawnAgentDescriptor: Sendable, Equatable {
     }
 }
 
-/// One spawnable shared WORKSPACE agent (`spawn_agent` target that runs on a
+/// One shared WORKSPACE agent a launcher can delegate to (it runs on a
 /// teammate's Mac), resolved for the prompt. Deliberately carries NO model
 /// and NO presence: the host decides the model (and may change it), and
 /// presence flips constantly — either in the prompt would reset the prefix
@@ -145,7 +104,7 @@ enum SpawnTargetState: Sendable, Equatable {
     case checking
     case disconnected
     case missing
-    /// Runs on an external harness, which `spawn_agent` can't drive.
+    /// Runs on an external harness, which delegation can't drive.
     case harness
 }
 
@@ -189,7 +148,7 @@ struct SpawnTargetAvailabilitySnapshot: Sendable, Equatable {
 
     var runnableAgentIDs: [UUID] { agents.map(\.id) }
     var runnableWorkspaceAgents: [WorkspaceAgentRef] { workspaceAgents.map(\.ref) }
-    /// Whether `spawn_agent` has anything to reach (local or workspace).
+    /// Whether delegation has anything to reach (local or workspace).
     var hasRunnableAgentTargets: Bool {
         !runnableAgentIDs.isEmpty || !runnableWorkspaceAgents.isEmpty
     }

@@ -262,7 +262,7 @@ struct WorkflowCallingTests {
     }
 
     @Test
-    func runWorkflow_isOrchestratorOnly_andResolvesOnlyVisibleWorkflows() async throws {
+    func runWorkflow_runsInstalledWorkflowsOnlyForTheOrchestrator_andResolvesOnlyVisibleWorkflows() async throws {
         try await withStore { store in
             let installed = try store.install(WF.template(WF.intake()), bindings: InstallBindings())
             let tool = RunWorkflowTool()
@@ -270,7 +270,8 @@ struct WorkflowCallingTests {
             let notOrchestrator = try await ChatExecutionContext.$currentAgentId.withValue(UUID()) {
                 try await tool.execute(argumentsJSON: #"{"workflow": "Client Intake"}"#)
             }
-            #expect(notOrchestrator.contains("Only the Orchestrator"))
+            // Another agent's `run_workflow` only hands work to its own agents.
+            #expect(notOrchestrator.contains("delegation is off for this agent"))
 
             try store.setOrchestratorVisible(false, id: installed.id)
             let hidden = try await ChatExecutionContext.$currentAgentId.withValue(Agent.defaultId) {

@@ -201,12 +201,12 @@ public struct SubagentBudgets: Codable, Equatable, Sendable {
     public var maxDelegateTurns: Int
     /// Wall-clock limit for one delegated worker, in seconds.
     public var maxElapsedSeconds: Int
-    /// Maximum LOCAL workers one wave (several `spawn_agent` calls in one
-    /// message) may run at once. Engine occupancy, continuous-batching
+    /// Maximum LOCAL workers one message (several `run_workflow` agent steps
+    /// issued together) may run at once. Engine occupancy, continuous-batching
     /// settings, RAM safety, and model-residency grouping can lower actual
     /// concurrency; different local models are serialized.
     public var maxParallelSpawns: Int
-    /// Maximum REMOTE (cloud / provider / workspace) workers one wave may fan
+    /// Maximum REMOTE (cloud / provider / workspace) workers one message may fan
     /// out to. Remote workers consume no local GPU or RAM, so this is
     /// independent of `maxParallelSpawns`, which mirrors the Server
     /// Concurrent Sessions ceiling and governs LOCAL workers only.

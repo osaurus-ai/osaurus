@@ -52,12 +52,12 @@ struct HostContinuationIntentTests {
     }
 
     @Test func hostContinuationHasNoSyntheticUserTextAndKeepsToolsAutomatic() {
-        let tool = OsaurusCore.Tool(type: "function", function: .init(name: "spawn_agent", description: nil, parameters: nil))
+        let tool = OsaurusCore.Tool(type: "function", function: .init(name: "run_workflow", description: nil, parameters: nil))
         #expect(ChatTaskIntent.hostContinuation.userText == nil)
         #expect(isAuto(ChatToolChoicePolicy.resolve(tools: [tool], taskIntent: .hostContinuation, attempt: 1)))
         #expect(ChatToolChoicePolicy.resolve(tools: [], taskIntent: .hostContinuation, attempt: 1) == nil)
         #expect(isRequired(ChatToolChoicePolicy.resolve(tools: [tool],
-            taskIntent: .init(userText: "Call spawn_agent with the task."), attempt: 1)))
+            taskIntent: .init(userText: "Call run_workflow with the task."), attempt: 1)))
     }
 
     @Test func hostContinuationStillAllowsAnActualModelToolBatch() async throws {
@@ -78,7 +78,7 @@ struct HostContinuationIntentTests {
         #expect(isAuto(entries.first?.choice))
     }
 
-    @Test func actualReportBackCallbackAndQueuedReportDoNotBecomeUserToolRequests() async throws {
+    @Test func aHostResultAndAQueuedResultDoNotBecomeUserToolRequests() async throws {
         try await ChatHistoryTestStorage.run {
             try await DynamicCatalogTestLock.shared.run {
                 let lease = await acquireSubagentStoreSandbox("host-report-intent")
@@ -131,25 +131,22 @@ struct HostContinuationIntentTests {
                 session.toolsDisabledForTestingOverride = false
                 session.chatEngineFactory = { _ in engine }
                 let workerSessionID = UUID()
-                let completed = ToolEnvelope.success(tool: "spawn_agent", result: [
-                    "kind": "spawn_result", "session_id": workerSessionID.uuidString, "summary": "BG_TOKEN_9"])
-                let report = SubagentReportBack.message(title: "Delegated to Responses Proof Worker", success: true,
-                    summary: "BG_TOKEN_9", completedEnvelope: completed)
+                let report = "[Host result] Your run_workflow hand-off to Responses Proof Worker finished "
+                    + "(session_id \(workerSessionID)): BG_TOKEN_9"
                 let composed = await SystemPromptComposer.composeChatContext(agentId: parent.id,
                     executionMode: .none, model: Self.modelID, query: report)
-                try #require(composed.tools.contains { $0.function.name == "spawn_agent" },
+                try #require(composed.tools.contains { $0.function.name == "run_workflow" },
                     "The real parent must offer the tool named in the host report")
                 #expect(isRequired(ChatToolChoicePolicy.resolve(tools: composed.tools,
                     userText: report, attempt: 1)), "Control: treating this host report as a user request reproduces the false requirement")
                 let originalTask = "Delegate a bounded task and acknowledge the running worker."
                 session.turns = [ChatTurn(role: .user, content: originalTask),
                     ChatTurn(role: .assistant, content: "The worker is running under session_id \(workerSessionID).")]
-                await SubagentReportBack.deliver(title: "Delegated to Responses Proof Worker", success: true,
-                    summary: "BG_TOKEN_9", completedEnvelope: completed, to: WeakChatSessionBox(session))
+                session.send(report, taskIntent: .hostContinuation)
                 if let task = session.currentSendTaskForTesting { await task.value }
                 var entries = await capture.entries
                 try #require(entries.count == 1)
-                #expect(entries[0].tools.contains { $0.function.name == "spawn_agent" })
+                #expect(entries[0].tools.contains { $0.function.name == "run_workflow" })
                 #expect(isAuto(entries[0].choice))
                 #expect(entries[0].messages.last(where: { $0.role == "user" })?.content?.hasSuffix(report) == true)
                 #expect(entries[0].messages.contains { $0.role == "user" && $0.content == originalTask })
@@ -171,7 +168,7 @@ struct HostContinuationIntentTests {
                 // Host provenance cannot stick to a later genuine user task.
                 // This same real engine must still reject a plain answer to
                 // an explicitly required tool call.
-                session.send("Call spawn_agent with another bounded task.")
+                session.send("Call run_workflow with another bounded task.")
                 if let task = session.currentSendTaskForTesting { await task.value }
                 entries = await capture.entries
                 try #require(entries.count == 3)

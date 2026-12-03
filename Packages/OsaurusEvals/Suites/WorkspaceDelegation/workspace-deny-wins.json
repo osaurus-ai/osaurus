@@ -1,9 +1,9 @@
 {
   "id": "workspace_delegation.workspace-deny-wins",
   "domain": "subagent",
-  "label": "Workspace delegation • Deny on the workspace kind wins over local Always Allow",
-  "query": "The user set shared-agent delegation to Deny; a mixed wave is refused as a whole.",
-  "notes": "Model-free. Deny on `spawn_workspace` combines to Deny for the wave even though the local part is Always Allow; with nothing on Ask the card would cover both kinds.",
+  "label": "Workspace delegation • Deny on the workspace kind refuses the shared agent, not the local one",
+  "query": "The user set shared-agent delegation to Deny; in a mixed message only the shared agent's step is refused.",
+  "notes": "Model-free. Each step runs under its own kind's policy: `spawn_workspace` on Deny refuses the shared agent while the local agent's Always Allow still runs it.",
   "fixtures": {},
   "expect": {
     "subagent": {
@@ -45,12 +45,10 @@
               "",
               ""
             ],
-            "policy": "deny",
-            "cardKinds": [
-              "spawn",
-              "spawn_workspace"
+            "policies": [
+              "always_allow",
+              "deny"
             ],
-            "cardDescription": "Let this agent run 2 subagents in parallel? 1 of them run on teammates' Macs and spend those workspaces' pools.",
             "returnedArtifacts": [],
             "omittedArtifacts": []
           }

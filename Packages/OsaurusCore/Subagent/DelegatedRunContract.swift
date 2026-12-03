@@ -2,9 +2,9 @@
 //  DelegatedRunContract.swift
 //  osaurus
 //
-//  The concrete, ENFORCED execution contract of a delegated spawn
-//  (`spawn_agent` → `runDelegated` → a real chat session of the target
-//  agent). Historically the launcher's `SubagentBudgets` were display
+//  The concrete, ENFORCED execution contract of a delegated run
+//  (a `run_workflow` agent step → `runDelegated` → a real chat session of
+//  the target agent). Historically the launcher's `SubagentBudgets` were display
 //  values on this path — the dispatched chat loop ignored them — so RAM
 //  admission had nothing bounded to price and fell back to the model-wide
 //  KV retention cap. On a 16 GB Mac that cap-priced charge alone turned an

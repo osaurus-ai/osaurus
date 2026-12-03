@@ -2,13 +2,12 @@
 //  SpawnPermissionGate.swift
 //  OsaurusCore
 //
-//  One permission owner for `spawn_agent` (local and workspace targets).
-//  Spawn policies live in SubagentConfiguration / AgentSettings, so "Always
-//  Allow" must persist there rather than in ToolRegistry's generic tool map.
-//  Two permission kinds share this gate: `spawn` (local agents, default
-//  Always Allow) and `spawn_workspace` (teammates' shared agents, default
-//  Ask). A mixed wave shows ONE card covering the kinds that are on Ask;
-//  "Always Allow" on that card persists exactly those kinds.
+//  One permission owner for handing a task to another agent (local and
+//  workspace targets). Delegation policies live in SubagentConfiguration /
+//  AgentSettings, so "Always Allow" must persist there rather than in
+//  ToolRegistry's generic tool map. Two permission kinds share this gate:
+//  `spawn` (local agents, default Always Allow) and `spawn_workspace`
+//  (teammates' shared agents, default Ask).
 //
 
 import Foundation
@@ -64,8 +63,8 @@ enum SpawnPermissionGate {
         )
     }
 
-    /// The strictest policy across several kinds (a mixed local + workspace
-    /// wave): Deny wins, then Ask, then Always Allow.
+    /// The strictest policy across several kinds: Deny wins, then Ask, then
+    /// Always Allow.
     static func combinedPolicy(_ policies: [SubagentPermissionPolicy]) -> SubagentPermissionPolicy {
         if policies.contains(.deny) { return .deny }
         if policies.contains(.ask) { return .ask }
@@ -77,11 +76,6 @@ enum SpawnPermissionGate {
     /// `cancellationRequested` is the visible subagent Stop token. The prompt
     /// operation is owned and drained, so a cancelled panel/test seam cannot
     /// outlive the rejected tool call.
-    ///
-    /// `waveMember` marks a `spawn_agent` call that may belong to a sibling
-    /// wave (several spawn calls in one model message). Members rendezvous in
-    /// `SpawnWaveGate` for one shared card and one fan-out limit check; the
-    /// wave's own card passes nil.
     static func authorize(
         scope: SubagentScope,
         policy: SubagentPermissionPolicy,
@@ -89,42 +83,12 @@ enum SpawnPermissionGate {
         description: String,
         argumentsJSON: String,
         cancellationRequested: @escaping @Sendable () -> Bool = { false },
-        waveMember: SpawnWaveGate.Member? = nil,
         permissionKindIds: Set<String> = [SubagentCapabilityRegistry.spawn.id]
     ) async -> SubagentDecision {
         if case .deny = policy {
             return .denied(
                 "Spawning is denied by this agent's permission settings."
             )
-        }
-
-        // Sibling wave: one approval and one limit check for the whole set.
-        // Always Allow still joins, so the fan-out limit applies to the wave
-        // rather than letting N unprompted calls each pass on their own.
-        if let waveMember,
-            let wave = ChatExecutionContext.spawnWave,
-            wave.expectedCallIds.contains(waveMember.callId)
-        {
-            let limits = await MainActor.run {
-                SpawnFanOutPolicy.effectiveFanOutLimits(scope: scope)
-            }
-            let rendezvous = OwnedSubagentOperation<SubagentDecision?> {
-                await SpawnWaveGate.shared.join(waveMember, wave: wave, limits: limits)
-            }
-            do {
-                if let decision = try await rendezvous.value(
-                    cancellationRequested: cancellationRequested
-                ) {
-                    return decision
-                }
-            } catch {
-                return .userDenied("Spawn permission was cancelled.")
-            }
-            if cancellationRequested() || Task.isCancelled {
-                return .userDenied("Spawn permission was cancelled.")
-            }
-            // Not a member after all (late arrival): fall through to the
-            // per-call path with the policy as it stands now.
         }
 
         switch policy {
@@ -197,7 +161,7 @@ enum SpawnPermissionGate {
         case .allowOnce:
             return .allow
         case .alwaysAllow:
-            // A sibling prompt in the same wave may already have persisted
+            // A sibling call's prompt from the same message may already have persisted
             // Always Allow. Writing it again would advance the launcher's
             // permission revision a second time and trip the ABA check in
             // `TextSubagentKind.revalidateAfterPermission` for this sibling.

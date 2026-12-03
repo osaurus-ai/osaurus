@@ -334,11 +334,9 @@ struct AgentDelegationDispatcherTests {
     // MARK: - Delegation gating on TextSubagentKind
 
     @Test func agentTargetsDelegateOnlyWithoutTheEvalSeam() {
-        // Production agent target → true delegation (and no duplicate Activity
-        // mirror: the dispatched run registers its own background task).
+        // Production agent target → true delegation.
         let production = TextSubagentKind(agentID: UUID(), input: "x")
         #expect(production.isDelegatedAgentTarget)
-        #expect(production.suppressActivityMirror)
 
         // The eval seam forces the deterministic in-memory runner.
         let eval = TextSubagentKind(
@@ -347,46 +345,36 @@ struct AgentDelegationDispatcherTests {
             modelOverride: "eval/forced-model"
         )
         #expect(!eval.isDelegatedAgentTarget)
-        #expect(!eval.suppressActivityMirror)
     }
 
-    // MARK: - Feed: mirror suppression + child session link
+    // MARK: - Feed: child session link
 
-    @Test func feedCarriesSuppressionFlagAndDelegatedSessionId() {
-        let plain = SubagentFeed(toolCallId: "t1", kindId: "spawn", title: "spawn → Helper")
-        #expect(!plain.suppressActivityMirror)
-
-        let suppressed = SubagentFeed(
-            toolCallId: "t2",
-            kindId: "spawn",
-            title: "spawn → Helper",
-            suppressActivityMirror: true
-        )
-        #expect(suppressed.suppressActivityMirror)
+    @Test func feedCarriesDelegatedSessionId() {
+        let feed = SubagentFeed(toolCallId: "t2", kindId: "spawn", title: "spawn → Helper")
 
         // The delegated child's session id lands on the feed (thread-safe
         // one-shot) so the in-chat card can link to the chat, and setting it
         // republishes the event snapshot so bound rows refresh.
-        #expect(suppressed.delegatedSessionId == nil)
+        #expect(feed.delegatedSessionId == nil)
         let sessionId = UUID().uuidString
         let republished = ProbeBox()
-        let cancellable = suppressed.eventsPublisher.sink { _ in
+        let cancellable = feed.eventsPublisher.sink { _ in
             republished.increment()
         }
         let before = republished.count
-        suppressed.setDelegatedSessionId(sessionId)
-        #expect(suppressed.delegatedSessionId == sessionId)
+        feed.setDelegatedSessionId(sessionId)
+        #expect(feed.delegatedSessionId == sessionId)
         #expect(republished.count > before)
         cancellable.cancel()
     }
 
-    // MARK: - Spawn-tool strip in a delegated child
+    // MARK: - Delegation-tool strip in a delegated child
 
-    /// A `.delegation`-sourced session IS a spawned child: even when the
-    /// (target) agent's own configuration would expose spawn tools in its
+    /// A `.delegation`-sourced session IS a delegated child: even when the
+    /// (target) agent's own configuration would expose `run_workflow` in its
     /// direct chat, the composed schema for a delegated run must not carry
-    /// any of them — that is the structural recursion guard.
-    @Test @MainActor func delegatedSessionsStripSpawnToolsFromTheSchema() async throws {
+    /// it — that is the structural recursion guard.
+    @Test @MainActor func delegatedSessionsStripTheDelegationToolFromTheSchema() async throws {
         let lease = await acquireSubagentStoreSandbox("delegation-spawn-strip")
         defer { lease.release() }
         // Supply a described, runnable request-local target; a random missing
@@ -399,14 +387,14 @@ struct AgentDelegationDispatcherTests {
                 modelId: worker.defaultModel, isLocal: true, providerName: nil), state: .runnable)
         ])
 
-        // A custom launcher: the Orchestrator itself never holds spawn tools.
+        // A custom launcher: its hand-offs ride `run_workflow`.
         let snapshot = AgentConfigSnapshot(
             agentId: UUID(), toolsDisabled: false, memoryDisabled: true,
             autonomousConfig: nil, toolMode: .auto, model: nil, manualToolNames: nil,
             systemPrompt: "", dbEnabled: false,
             spawnDelegationEnabled: true, spawnableAgentIDs: [worker.id]
         )
-        let spawnNames = Set(SubagentCapabilityRegistry.spawn.toolNames)
+        let spawnNames: Set<String> = [RunWorkflowTool.toolName]
 
         let direct = await ChatExecutionContext.$currentSessionSource.withValue(.chat) {
             SystemPromptComposer.resolveTools(
@@ -418,7 +406,7 @@ struct AgentDelegationDispatcherTests {
         let directNames = Set(direct.map { $0.function.name })
         #expect(
             !directNames.isDisjoint(with: spawnNames),
-            "baseline: a described runnable spawn pool must expose spawn tools in direct chat"
+            "baseline: a described runnable pool must expose run_workflow in direct chat"
         )
 
         let delegated = await ChatExecutionContext.$currentSessionSource.withValue(.delegation) {
@@ -431,7 +419,7 @@ struct AgentDelegationDispatcherTests {
         let delegatedNames = Set(delegated.map { $0.function.name })
         #expect(
             delegatedNames.isDisjoint(with: spawnNames),
-            "a delegated child must never carry spawn tools: \(delegatedNames.intersection(spawnNames))"
+            "a delegated child must never carry run_workflow: \(delegatedNames.intersection(spawnNames))"
         )
 
         // `clarify` asks the USER a question; a delegated child's requester
@@ -448,7 +436,7 @@ struct AgentDelegationDispatcherTests {
             .subtracting(["clarify", PromptWorkingFolderTool.toolName])
         #expect(
             delegatedNames == expected,
-            "delegated surface must be direct-chat minus spawn+clarify; missing: \(expected.subtracting(delegatedNames)), extra: \(delegatedNames.subtracting(expected))"
+            "delegated surface must be direct-chat minus run_workflow+clarify; missing: \(expected.subtracting(delegatedNames)), extra: \(delegatedNames.subtracting(expected))"
         )
     }
 

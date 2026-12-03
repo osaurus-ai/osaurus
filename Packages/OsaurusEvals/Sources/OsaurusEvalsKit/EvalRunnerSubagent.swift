@@ -84,7 +84,7 @@ extension EvalRunner {
             let observed = await MainActor.run { WorkspaceDelegationEvaluator.run(fixture.scenario) }
             var notes = [
                 "Scripted roster and policies; production AgentTargetResolver, workspace refusal copy, "
-                    + "SpawnWaveGate.wavePermissionPlan and RemoteRunArtifactRelay.payload. "
+                    + "per-target permission policies and RemoteRunArtifactRelay.payload. "
                     + "No relay, model, or Keychain — not two-Mac proof."
             ]
             for (index, pair) in zip(observed, fixture.expected).enumerated() {

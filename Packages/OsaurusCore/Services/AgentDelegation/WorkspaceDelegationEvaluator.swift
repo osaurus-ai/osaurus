@@ -5,8 +5,8 @@
 //  Model-free eval bridge for the Orchestrator's workspace (Mode 2)
 //  delegation seams. A scripted roster replaces the relay: local agents by
 //  name, teammates' shared agents with presence, and the launcher's two
-//  spawn policies. Each step is one wave of `spawn_agent` targets; the
-//  observation records what the PRODUCTION code decides for it:
+//  delegation policies. Each step is one message of `run_workflow` targets;
+//  the observation records what the PRODUCTION code decides for it:
 //
 //    * `AgentTargetResolver.resolve` — `Name@Workspace`, bare names,
 //      `0x…` addresses, the durable key; ambiguity lists the exact forms the
@@ -14,9 +14,9 @@
 //    * The offline refusal a shared agent produces before anything runs
 //      (`WorkspaceAgentRunError.offline` → `SubagentError.unavailable`
 //      copy), so the parent can re-plan to another target or tell the user.
-//    * `SpawnWaveGate.wavePermissionPlan` — one card per wave with the
-//      workspace kind on Ask and the local kind on Always Allow, and the
-//      pool-spend wording.
+//    * `SubagentToolVisibility`'s permission kinds — each target's own policy
+//      (its own card when on Ask): the workspace kind for a teammate's
+//      shared agent, the local kind for one of this Mac's agents.
 //    * `RemoteRunArtifactRelay.payload` — which of the run's shared files
 //      travel back to the requester and which are listed as omitted.
 //
@@ -47,8 +47,8 @@ public enum WorkspaceDelegationEvaluator {
     }
 
     public struct Step: Sendable, Codable {
-        /// The `agent` strings of one wave (several `spawn_agent` calls
-        /// issued in one assistant message).
+        /// The `workflow` names of one message (several `run_workflow` calls
+        /// issued together).
         public let targets: [String]
         /// Artifacts a remote member shared during its run (payload check).
         public let artifacts: [Artifact]?
@@ -71,11 +71,10 @@ public enum WorkspaceDelegationEvaluator {
         /// Per target: `""` when it may run, else the typed refusal the model
         /// reads in the tool result (offline shared agent).
         public let refusals: [String]
-        /// Combined wave policy for the members that resolved.
-        public let policy: String
-        /// Sorted permission kinds the one card covers.
-        public let cardKinds: [String]
-        public let cardDescription: String
+        /// Per target: the policy its own approval runs under
+        /// (`always_allow` / `ask` / `deny`), or `""` when it never reaches
+        /// approval (unresolved, or refused before anything runs).
+        public let policies: [String]
         /// Artifact names that reach the requester with bytes.
         public let returnedArtifacts: [String]
         /// `name:reason` for artifacts listed without bytes.
@@ -115,7 +114,7 @@ public enum WorkspaceDelegationEvaluator {
         return scenario.steps.map { step in
             var resolutions: [String] = []
             var refusals: [String] = []
-            var memberKinds: [String] = []
+            var memberKinds: [String?] = []
             for target in step.targets {
                 switch AgentTargetResolver.resolve(
                     target, scope: .localAndWorkspace,
@@ -145,6 +144,7 @@ public enum WorkspaceDelegationEvaluator {
                                     .message(agentName: fixture.name, now: now)
                             )
                         )
+                        memberKinds.append(nil)
                     } else {
                         refusals.append("")
                         memberKinds.append(SubagentPermissionDefaults.workspaceSpawnKindId)
@@ -152,13 +152,13 @@ public enum WorkspaceDelegationEvaluator {
                 case .failure(.ambiguous(let forms)):
                     resolutions.append("ambiguous:" + forms.joined(separator: "|"))
                     refusals.append("")
+                    memberKinds.append(nil)
                 case .failure(.notFound):
                     resolutions.append("not_found")
                     refusals.append("")
+                    memberKinds.append(nil)
                 }
             }
-
-            let plan = SpawnWaveGate.wavePermissionPlan(memberKinds: memberKinds, policies: policies)
 
             var returned: [String] = []
             var omitted: [String] = []
@@ -188,9 +188,7 @@ public enum WorkspaceDelegationEvaluator {
             return Observation(
                 resolutions: resolutions,
                 refusals: refusals,
-                policy: memberKinds.isEmpty ? "" : plan.policy.rawValue,
-                cardKinds: memberKinds.isEmpty ? [] : plan.kindIds.sorted(),
-                cardDescription: memberKinds.isEmpty ? "" : plan.description,
+                policies: memberKinds.map { kind in kind.map { (policies[$0] ?? .ask).rawValue } ?? "" },
                 returnedArtifacts: returned,
                 omittedArtifacts: omitted
             )

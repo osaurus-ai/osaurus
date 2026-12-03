@@ -199,8 +199,7 @@ struct ResponsesRunningToolPresentationTests {
         configure(id)
         try await deliverRegistrySnapshots()
         #expect(panes().isEmpty)
-        let feed = SubagentFeed(toolCallId: id, kindId: "spawn", title: "Late helper",
-            suppressActivityMirror: true)
+        let feed = SubagentFeed(toolCallId: id, kindId: "spawn", title: "Late helper")
         registry.register(feed)
         try await wait("late helper pane mounted") { panes().count == 1 }
         let first = try #require(panes().first)
@@ -223,8 +222,7 @@ struct ResponsesRunningToolPresentationTests {
         registry.register(feed)
         try await deliverRegistrySnapshots()
         #expect(panes().isEmpty, "A reused row must not display its previous call's feed")
-        let replacement = SubagentFeed(toolCallId: replacementId, kindId: "spawn", title: "Next helper",
-            suppressActivityMirror: true)
+        let replacement = SubagentFeed(toolCallId: replacementId, kindId: "spawn", title: "Next helper")
         registry.register(replacement)
         try await wait("replacement helper pane mounted") { panes().count == 1 }
         #expect(panes().first !== beforeReuse)

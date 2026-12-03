@@ -158,14 +158,14 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
     public let imageEnabled: Bool
     /// Per-agent opt-in for billable remote `video`.
     public let videoEnabled: Bool
-    /// Stable IDs of agents this agent may launch via `spawn_agent`. Drives the "is there
-    /// anything to spawn?" half of the `spawn_agent` visibility gate for custom
-    /// agents.
+    /// Stable IDs of agents this agent may delegate to. Drives the "is there
+    /// anything to delegate to?" half of the delegation visibility gate for
+    /// custom agents.
     public let spawnableAgentIDs: [UUID]
     /// Transitional legacy payload. It must be resolved uniquely against the
     /// live descriptor catalog before use and is never itself an auth key.
     let legacySpawnableAgentNames: [String]
-    /// Shared workspace agents this agent may delegate to via `spawn_agent`
+    /// Shared workspace agents this agent may delegate to
     /// (per-agent allow-list; the Default agent uses the global pool).
     public let spawnableWorkspaceAgents: [WorkspaceAgentRef]
     /// Effective Default-vs-custom spawn settings captured with this turn. Nil

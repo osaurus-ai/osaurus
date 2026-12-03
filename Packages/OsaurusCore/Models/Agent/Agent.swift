@@ -1020,15 +1020,15 @@ public struct AgentCapabilities: Sendable, Equatable {
     public var imageEnabled: Bool
     /// Video (`video`) exposed to the model — per-agent opt-in.
     public var videoEnabled: Bool
-    /// Stable IDs of agents this agent may launch via `spawn_agent`. Empty → the
-    /// `spawn_agent` tool stays hidden (nothing to spawn). The Default agent
+    /// Stable IDs of agents this agent may delegate to. Empty → no local
+    /// delegation targets. The Default agent
     /// ignores this and uses the global
     /// `SubagentConfiguration.spawnableAgentIDs` pool instead.
     public var spawnableAgentIDs: [UUID]
     /// Transitional in-memory payload for callers constructing a capability
     /// snapshot from legacy settings. It is never an authorization key.
     var legacySpawnableAgentNames: [String]
-    /// Shared workspace agents this agent may delegate to via `spawn_agent`.
+    /// Shared workspace agents this agent may delegate to.
     /// Empty → no workspace targets. The Default agent ignores this and uses
     /// the global `SubagentConfiguration.spawnableWorkspaceAgents` pool.
     public var spawnableWorkspaceAgents: [WorkspaceAgentRef]
@@ -1409,9 +1409,8 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var imageEnabled: Bool
     /// Per-agent opt-in for billable remote video generation.
     public var videoEnabled: Bool
-    /// Stable IDs of agents this agent may launch via `spawn_agent`
-    /// (per-agent allow-list).
-    /// Empty → the `spawn_agent` tool stays hidden (nothing to spawn). The
+    /// Stable IDs of agents this agent may delegate to (per-agent allow-list).
+    /// Empty → no local delegation targets. The
     /// Default agent ignores this and uses the global pool in
     /// `SubagentConfiguration`.
     public var spawnableAgentIDs: [UUID]
@@ -1419,7 +1418,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     /// authorization never matches this list directly.
     var legacySpawnableAgentNames: [String]
     /// Teammates' shared workspace agents this agent may delegate to over the
-    /// relay via `spawn_agent` (per-agent allow-list, by durable
+    /// relay (per-agent allow-list, by durable
     /// `(workspaceId, agentAddress)`). Opt-in, empty by default. The Default
     /// agent ignores this and uses `SubagentConfiguration
     /// .spawnableWorkspaceAgents`. Durable configuration only — live presence

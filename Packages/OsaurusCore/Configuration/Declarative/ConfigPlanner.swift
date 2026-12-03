@@ -88,7 +88,7 @@ enum ConfigRisk {
     }
     /// `spawnable_agents` REPLACES the pool. A document that lists none
     /// while the pool has members (or custom agents exist) takes
-    /// `spawn_agent` away from the Orchestrator until an agent is added
+    /// delegation away from the Orchestrator until an agent is added
     /// back — the silent-empty-pool failure this card must name.
     static func emptiesSpawnPool(removed: Int, customAgents: Int) -> String {
         "Empties the Orchestrator's spawn pool (`spawnable_agents` replaces the whole list; "
@@ -1873,7 +1873,7 @@ enum ConfigPlanner {
         // Replace-list semantics: an empty `spawnable_agents` wipes the pool.
         // Flag it whenever there is anything to lose — members today, or
         // custom agents that could be in it — so the approval card says
-        // "the Orchestrator loses spawn_agent" instead of a bare list diff.
+        // "the Orchestrator loses its hand-offs" instead of a bare list diff.
         if let pool = desired.spawnableAgents, pool.isEmpty {
             let removed = current.spawnableAgents?.count ?? 0
             let customAgents = AgentManager.shared.agents.filter { !$0.isBuiltIn }.count

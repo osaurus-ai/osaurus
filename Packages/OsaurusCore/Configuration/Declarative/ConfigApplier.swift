@@ -215,9 +215,9 @@ enum ConfigApplier {
         return results
     }
 
-    // MARK: - Same-turn spawn activation
+    // MARK: - Same-turn delegation activation
 
-    /// The launching conversation's effective `spawn_agent` target pool
+    /// The launching conversation's effective delegation target pool
     /// (self excluded), or `nil` when this apply does not run inside a live
     /// `ChatSession` turn (CLI / bare HTTP completion with no session bound).
     ///
@@ -225,7 +225,7 @@ enum ConfigApplier {
     /// loop drains `CapabilityLoadBuffer` after `osaurus_config`, whatever
     /// the session's `source`. So an owner's phone / App Intent "Ask
     /// Osaurus" dispatch (`.http`, loopback or paired-phone reviewer) gets
-    /// the same "create an agent, then `spawn_agent` it in this turn" the
+    /// the same "create an agent, then hand it work in this turn" the
     /// in-app chat gets — the addendum promises it for both. Surfaces that
     /// cannot get an apply approved never reach here (`OsaurusConfigTool`
     /// denies before applying).
