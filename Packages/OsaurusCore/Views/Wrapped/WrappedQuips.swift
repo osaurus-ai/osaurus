@@ -148,11 +148,10 @@ struct WrappedTypewriterText: View {
     }
 
     private func composed(elapsed: Double) -> Text {
-        var line = Text(verbatim: "")
-        for chunk in chunks {
+        // `Text` supports `+` but not `+=`, so fold instead of a loop.
+        chunks.reduce(Text(verbatim: "")) { line, chunk in
             let alpha = min(max((elapsed - chunk.at) / Self.fadeDuration, 0), 1)
-            line = line + Text(verbatim: chunk.text).foregroundColor(WrappedPalette.snow.opacity(alpha))
+            return line + Text(verbatim: chunk.text).foregroundColor(WrappedPalette.snow.opacity(alpha))
         }
-        return line
     }
 }

@@ -364,9 +364,11 @@ final class SnowDriftView: NSView {
             drift.add(grow, forKey: "grow")
             // The shadow follows the same outline. With an explicit shadow
             // path the render server never needs an offscreen pass per frame.
-            let shadow = grow.copy() as! CABasicAnimation
-            shadow.keyPath = "shadowPath"
+            let shadow = CABasicAnimation(keyPath: "shadowPath")
             shadow.fromValue = drift.presentation()?.shadowPath ?? from
+            shadow.toValue = path
+            shadow.duration = grow.duration
+            shadow.timingFunction = grow.timingFunction
             drift.add(shadow, forKey: "growShadow")
         }
         CATransaction.begin()
