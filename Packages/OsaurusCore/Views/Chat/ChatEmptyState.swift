@@ -360,6 +360,16 @@ struct ChatEmptyState: View {
                     .offset(y: hasAppeared ? 0 : 15)
                     .animation(theme.motion.springAnimation.delay(0.17), value: hasAppeared)
 
+                // Seasonal: the way into Osaurus Wrapped. Hides itself out of
+                // season and for users without enough history.
+                if !isRemoteChat {
+                    WrappedGreetingChip()
+                        .padding(.top, theme.space.s4)
+                        .opacity(hasAppeared ? 1 : 0)
+                        .offset(y: hasAppeared ? 0 : 12)
+                        .animation(theme.motion.springAnimation.delay(0.22), value: hasAppeared)
+                }
+
                 // Teammate's shared agent: who shared it and through which
                 // workspace, next to the transport/status badge — the two
                 // facts that distinguish it from a local agent of the same

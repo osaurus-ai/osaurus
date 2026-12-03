@@ -359,14 +359,6 @@ private extension osaurusApp {
             }
             .keyboardShortcut(shortcut(.keyboardShortcuts))
 
-            if WrappedWindow.isInSeason {
-                Button {
-                    Task { @MainActor in WrappedWindow.show() }
-                } label: {
-                    Text(verbatim: LCached("Osaurus Wrapped…"))
-                }
-            }
-
             Divider()
 
             Button {

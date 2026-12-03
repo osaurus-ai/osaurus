@@ -47,9 +47,8 @@ import SwiftUI
         Task { @MainActor in
             // Let launch prompts (telemetry consent, announcements) settle first.
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            // Stats are built off the main thread inside `compute`.
-            let stats = await WrappedStatsService.compute(year: reviewYear)
-            guard stats.isEligible else { return }
+            // Shared with the greeting chip; stats are built off the main thread.
+            guard await WrappedAvailability.shared.eligible() else { return }
             let busy = NSApp.modalWindow != nil || NSApp.windows.contains { $0.isVisible && $0.attachedSheet != nil }
             guard !busy, window?.isVisible != true else { return }
             UserDefaults.standard.set(true, forKey: key)

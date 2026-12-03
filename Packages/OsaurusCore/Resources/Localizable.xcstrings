@@ -2518,36 +2518,36 @@
         }
       }
     },
-    "Osaurus Wrapped…" : {
+    "Your %@ Wrapped" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus Wrapped…"
+            "value" : "Dein %@ Wrapped"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus Wrapped…"
+            "value" : "나의 %@ Wrapped"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus Wrapped…"
+            "value" : "Ваш Wrapped %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 年度回顾…"
+            "value" : "你的 %@ Wrapped"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Osaurus 年度回顧…"
+            "value" : "你的 %@ Wrapped"
           }
         }
       }
