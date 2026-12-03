@@ -67,20 +67,19 @@ struct WrappedGreetingChip: View {
     }
 }
 
-/// The chip's festive face. Fixed colors on purpose: it has to stand apart
+/// The chip's festive face, in Osaurus brand colors. Fixed on purpose: it has to stand apart
 /// from the theme's neutral chips on every theme.
 private struct WrappedFestiveChipLabel: View {
     let title: String
     let isHovered: Bool
     let animates: Bool
 
-    /// Winter night: indigo, violet, berry.
-    private static let colors = [
-        Color(red: 0.25, green: 0.27, blue: 0.80),
-        Color(red: 0.49, green: 0.23, blue: 0.86),
-        Color(red: 0.84, green: 0.22, blue: 0.53),
-    ]
-    private static let glowColor = Color(red: 0.62, green: 0.25, blue: 0.80)
+    /// Osaurus brand: dino green into lime (`BrandPalette`), with the brand
+    /// ink for text. Both greens are light, so dark ink reads where white
+    /// would not.
+    private static let colors = [BrandPalette.dinoGreen, BrandPalette.ShareCard.lime]
+    private static let ink = BrandPalette.ShareCard.ink
+    private static let glowColor = BrandPalette.dinoGreen
 
     @State private var shimmer = false
     @State private var glow = false
@@ -95,7 +94,7 @@ private struct WrappedFestiveChipLabel: View {
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .lineLimit(1)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Self.ink)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
         .background(
@@ -105,7 +104,7 @@ private struct WrappedFestiveChipLabel: View {
         .overlay(
             GeometryReader { proxy in
                 LinearGradient(
-                    colors: [.white.opacity(0), .white.opacity(0.45), .white.opacity(0)],
+                    colors: [.white.opacity(0), .white.opacity(0.6), .white.opacity(0)],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
@@ -119,7 +118,7 @@ private struct WrappedFestiveChipLabel: View {
             .allowsHitTesting(false)
             .opacity(animates ? 1 : 0)
         )
-        .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.5))
+        .overlay(Capsule().strokeBorder(BrandPalette.dinoGreenDeep.opacity(0.35), lineWidth: 0.5))
         // A soft glow that breathes.
         .shadow(color: Self.glowColor.opacity(glow ? 0.55 : 0.2), radius: glow ? 10 : 4)
         .scaleEffect(isHovered ? 1.05 : 1)
