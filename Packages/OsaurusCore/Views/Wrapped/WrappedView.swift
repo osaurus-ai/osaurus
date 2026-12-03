@@ -16,18 +16,20 @@ import SwiftUI
 @MainActor public enum WrappedWindow {
     private static var window: NSWindow?
 
-    /// Wrapped is offered through December and January. Debug builds always
-    /// offer it so the slides can be tested any time.
+    /// The season runs from December 1 through January 2, in the user's time
+    /// zone. It gates everything seasonal: the Help menu item, the one-time
+    /// auto-open and the chat snow. Debug builds are always in season so it
+    /// can be tested any time.
     public nonisolated static var isInSeason: Bool {
         #if DEBUG
             return true
         #else
-            let month = Calendar.current.component(.month, from: Date())
-            return month == 12 || month == 1
+            let today = Calendar.current.dateComponents([.month, .day], from: Date())
+            return today.month == 12 || (today.month == 1 && (today.day ?? 99) <= 2)
         #endif
     }
 
-    /// The year being reviewed: this year in December, last year in January.
+    /// The year being reviewed: this year in December, last year on January 1 and 2.
     public nonisolated static var reviewYear: Int {
         let now = Date()
         let year = Calendar.current.component(.year, from: now)
