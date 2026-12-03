@@ -304,6 +304,9 @@ struct ChatEmptyState: View {
             }
         }
         .onAppear {
+            // The Wrapped chip under the greeting waits on this check (cached
+            // after the first run; stats are built off the main thread).
+            Task { await WrappedAvailability.shared.eligible() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 withAnimation(theme.motion.slow) {
                     hasAppeared = true

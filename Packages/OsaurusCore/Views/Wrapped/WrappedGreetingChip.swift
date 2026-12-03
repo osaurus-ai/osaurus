@@ -4,7 +4,9 @@
 //
 //  The way into Osaurus Wrapped: a small chip under the new-chat greeting,
 //  shown during the season (`WrappedWindow.isInSeason`) to users with enough
-//  history. It observes `WrappedAvailability` itself, so the greeting's
+//  history. The greeting starts the eligibility check on appear (a modifier
+//  on this view would never run while it is still empty). It observes
+//  `WrappedAvailability` itself, so the greeting's
 //  equatable host never needs a new input for it.
 //
 
@@ -69,6 +71,5 @@ struct WrappedGreetingChip: View {
             }
         }
         .animation(theme.motion.springAnimation, value: availability.isEligible)
-        .task { await availability.eligible() }
     }
 }
