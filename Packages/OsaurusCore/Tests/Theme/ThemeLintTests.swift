@@ -60,6 +60,13 @@ struct ThemeLintTests {
         "Utils/MockChatData.swift",
     ]
 
+    /// Seasonal, full-window branded art with a fixed look in every theme:
+    /// its own type scale, spacing, colors and glass over photo backdrops.
+    /// Its share card also leaves the app as an image. No rule applies.
+    static let fixedLookSurfaces: Set<String> = [
+        "Views/Wrapped/"
+    ]
+
     static let deletedTypes = [
         "SettingsSidebarSearchField", "StatusBadge", "PanelStatusPill", "CircularIconButton",
         "PanelPillButtonStyle", "PillButtonStyle", "ShimmerProgressBar", "MinimalProgressViewStyle",
@@ -349,6 +356,8 @@ struct ThemeLintTests {
             let relative = String(url.path.dropFirst(packageRoot.path.count + 1))
             guard let top = relative.split(separator: "/").first, !excludedTopLevel.contains(String(top))
             else { continue }
+            // Fixed-look surfaces draw their own art on purpose.
+            if isAllowed(relative, by: fixedLookSurfaces) { continue }
             let text = try String(contentsOf: url, encoding: .utf8)
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
                 line.firstRange(of: "//").map { line[..<$0.lowerBound] } ?? line
