@@ -106,7 +106,8 @@ final class WrappedSnowGate {
     private weak var view: NSView?
     private let apply: (Bool) -> Void
     private var requested = false
-    private var observer: NSObjectProtocol?
+    // Written once in `init`, read only in `deinit`.
+    nonisolated(unsafe) private var observer: NSObjectProtocol?
 
     init(view: NSView, apply: @escaping (Bool) -> Void) {
         self.view = view
