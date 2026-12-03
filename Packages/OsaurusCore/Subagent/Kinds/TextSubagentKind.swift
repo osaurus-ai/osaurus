@@ -443,7 +443,7 @@ final class TextSubagentKind:
         }
 
         // Deny is resolved before target/provider/model work. Ask remains a
-        // real interactive gate in `permission` (one card per wave). A
+        // real interactive gate in `permission` (one card per run). A
         // teammate's shared agent is gated by its own kind
         // (`spawn_workspace`, default Ask) — the run leaves this Mac.
         self.resolvedPermissionPolicy = SubagentToolVisibility.effectivePermission(

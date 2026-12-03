@@ -150,8 +150,8 @@ delegation:
   budget_max_tokens: 8192                          # per worker turn, 256..65536
   budget_max_turns: 24                             # tool-call rounds per worker, 1..100
   budget_max_seconds: 900                          # 15..3600
-  budget_max_parallel_spawns: 3                    # local workers per wave
-  budget_max_remote_parallel_spawns: 8             # remote workers per wave
+  budget_max_parallel_spawns: 3                    # local workers at once
+  budget_max_remote_parallel_spawns: 8             # remote workers at once
   helpers:
     computer: true                                 # built-in helpers; merge (computer is off by default)
   confirm_before_delegating: true                  # a Confirm card before each run_workflow hand-off

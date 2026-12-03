@@ -511,7 +511,11 @@ public enum SubagentSession {
         }
 
         var admissionClass = prepared.admissionClass
-        let admissionModelKey = prepared.admissionModelKey
+        // Remote runs count against their launcher's remote limit, so they are
+        // keyed by the launcher rather than by model.
+        let admissionModelKey =
+            admissionClass == .remote
+            ? "remote-launcher:\(prepared.scope.agentId.uuidString)" : prepared.admissionModelKey
         var admissionHeld = false
         var admissionHeldSlots = 0
         if !skipAdmission {
@@ -565,11 +569,17 @@ public enum SubagentSession {
                     )
                 }
             } else {
+                let remoteCapacity: Int? =
+                    admissionClass == .remote
+                    ? await MainActor.run { SpawnFanOutPolicy.effectiveFanOutLimits(scope: prepared.scope).remote }
+                    : nil
+                let waitingPhase = admissionClass == .remote ? "waiting for a remote slot" : "waiting for local GPU"
                 let admission = await admissionController.admit(
                     admissionClass,
                     modelKey: admissionModelKey,
+                    remoteCapacity: remoteCapacity,
                     onWait: { [feed] active in
-                        feed.emitPhase("waiting for local GPU", detail: active)
+                        feed.emitPhase(waitingPhase, detail: active)
                     },
                     cancellationRequested: { interrupt.isInterrupted }
                 )

@@ -62,8 +62,7 @@ enum SubagentModelKind: String, Codable, CaseIterable, Sendable {
 /// from the map resolves to `defaultPolicy(for:)`.
 ///
 /// Policy meaning: `.deny` blocks the kind's job; `.ask` prompts before
-/// admission/model loading (several spawn calls in one message prompt once for
-/// the whole wave); `.alwaysAllow` skips the prompt.
+/// admission/model loading, one card per run; `.alwaysAllow` skips the prompt.
 public struct SubagentPermissionDefaults: Codable, Equatable, Sendable {
     private var policies: [String: SubagentPermissionPolicy]
 

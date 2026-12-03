@@ -567,7 +567,7 @@ struct SpawnConfigurationEditor: View {
         controlRow(
             "Permission for shared (workspace) agents",
             subtitle:
-                "A shared agent runs on a teammate's Mac and spends that workspace's credits. Ask is the default; one card covers every shared agent in a wave."
+                "A shared agent runs on a teammate's Mac and spends that workspace's credits. Ask is the default; each hand-off to a shared agent asks on its own card."
         ) {
             AssignedBaseSegmentedPicker(
                 selection: permissionSelection(for: SubagentPermissionDefaults.workspaceSpawnKindId),
@@ -620,7 +620,7 @@ struct SpawnConfigurationEditor: View {
         )
         budgetStepper(
             title: "Max local subagents at once",
-            help: "Local (on-device) subagents that may run in parallel in one wave. Shares the Server Concurrent Sessions ceiling.",
+            help: "Local (on-device) subagents this agent runs at the same time; more wait for a slot. Shares the Server Concurrent Sessions ceiling.",
             keyPath: \.maxParallelSpawns,
             range: SubagentBudgets.parallelSpawnBounds,
             step: 1,
@@ -628,7 +628,7 @@ struct SpawnConfigurationEditor: View {
         )
         budgetStepper(
             title: "Max remote subagents at once",
-            help: "Cloud, provider, and shared workspace subagents that may run in parallel in one wave.",
+            help: "Cloud, provider, and shared workspace subagents this agent runs at the same time; more wait for a slot.",
             keyPath: \.maxRemoteParallelSpawns,
             range: SubagentBudgets.remoteParallelSpawnBounds,
             step: 1,

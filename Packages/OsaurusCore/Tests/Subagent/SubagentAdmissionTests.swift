@@ -72,6 +72,32 @@ struct SubagentAdmissionTests {
         await gate.release(.localExclusive)
     }
 
+    @Test("a launcher's remote limit queues its extra remote run; other launchers are unaffected")
+    func remoteLimitIsPerLauncher() async {
+        let gate = makeGate()
+        #expect(await gate.admit(.remote, modelKey: "launcher-a", remoteCapacity: 1) == .admitted)
+        #expect(await gate.admit(.remote, modelKey: "launcher-b", remoteCapacity: 1) == .admitted)
+
+        let waited = WaitFlag()
+        let extra = Task {
+            await gate.admit(
+                .remote, modelKey: "launcher-a", remoteCapacity: 1, timeoutSeconds: 5,
+                onWait: { _ in waited.set() })
+        }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        #expect(await gate.snapshot().remote == 2)
+        #expect(waited.isSet)
+
+        await gate.release(.remote, modelKey: "launcher-a")
+        #expect(await extra.value == .admitted)
+        #expect(
+            await gate.admit(.remote, modelKey: "launcher-a", remoteCapacity: 1, timeoutSeconds: 0.05)
+                != .admitted)
+        await gate.release(.remote, modelKey: "launcher-a")
+        await gate.release(.remote, modelKey: "launcher-b")
+        #expect(await gate.snapshot().remote == 0)
+    }
+
     @Test("in-place runs coexist with each other")
     func inPlaceCoexists() async {
         let gate = makeGate()
