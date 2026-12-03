@@ -27,7 +27,10 @@ struct WrappedChatSnowfall: View {
     private static let windDown: TimeInterval = 2.4
 
     var body: some View {
-        Group {
+        ZStack {
+            // Always present, so `onAppear` fires even before any snow is drawn
+            // (modifiers on an empty container never run).
+            Color.clear
             if let startedAt, !reduceMotion {
                 TimelineView(.animation) { timeline in
                     Canvas { context, size in
@@ -85,10 +88,10 @@ struct WrappedChatSnowfall: View {
             if let stopTime, floor(travel / span) != floor((stopTime * speed + seed * 40) / span) { continue }
             let x = (sin(seed * 3.1) + 1) / 2 * size.width + sin(t * 0.6 + seed) * 12
             let y = travel.truncatingRemainder(dividingBy: span) - 10
-            let r = 1.5 + (cos(seed) + 1) * 1.5
+            let r = 2 + (cos(seed) + 1) * 1.75
             context.fill(
                 Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
-                with: .color(color.opacity(0.35 * fade))
+                with: .color(color.opacity(0.55 * fade))
             )
         }
     }
