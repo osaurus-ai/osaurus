@@ -166,13 +166,15 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         + "declare_folder {key, label, help?, access?, hint?, remove?}; "
                         + "declare_app {bundle_id, name, help?, url?, optional?, remove?} (a Mac app a step drives; "
                         + "find its bundle id with `workflow_discover` action `apps`); add_example {name, input} (or {name, remove: true}); "
-                        + "detach {}. The node format is in your instructions."),
+                        + "detach {}; request_widget {quote} (only after the person asks for a Home widget; quote "
+                        + "their words); set_widget {shape, bindings…, sample?} | {widget} | {remove: true}. The node "
+                        + "and widget formats are in your instructions."),
                 // Every op field is declared: providers that follow the
                 // schema strictly emit only declared properties.
                 "items": .object([
                     "type": .string("object"),
                     "additionalProperties": .bool(true),
-                    "properties": .object([
+                    "properties": .object(WorkflowDraftTool.withWidgetFields([
                         "op": .object([
                             "type": .string("string"),
                             "enum": .array(WorkflowDraftOp.names.map { .string($0) }),
@@ -248,7 +250,8 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         ]),
                         "needs_tool_use": .object(["type": .string("boolean")]),
                         "key": WorkflowDraftTool.stringField("Secret or folder key."),
-                        "label": WorkflowDraftTool.stringField("Secret, connection, or folder label."),
+                        "label": WorkflowDraftTool.stringField(
+                            "Secret, connection, or folder label; for `set_widget`, the words beside a number."),
                         "help": WorkflowDraftTool.stringField(nil),
                         "oauth2": WorkflowDraftTool.openObject(
                             "{authorize_url, token_url, scopes?, client_id?, requires_client_secret?, authorize_parameters?, "
@@ -293,13 +296,47 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                             "description": .string(
                                 "For `add_example`: the example input object. A node's input goes inside `node`.")
                         ]),
-                    ]),
+                    ])),
                     "required": .array([.string("op")]),
                 ]),
             ]),
         ]),
         "required": .array([.string("action")]),
     ])
+
+    private static func withWidgetFields(_ fields: [String: JSONValue]) -> [String: JSONValue] {
+        fields.merging(widgetOpFields) { current, _ in current }
+    }
+
+    /// `request_widget` and `set_widget` fields. Values are untyped: a shape
+    /// binding is an output field name or a `{"@path": …}` object.
+    static let widgetOpFields: [String: JSONValue] = {
+        func any(_ description: String) -> JSONValue { .object(["description": .string(description)]) }
+        var fields: [String: JSONValue] = [
+            "quote": WorkflowDraftTool.stringField(
+                "For `request_widget`: the person's own words asking for a Home widget, copied from their message."),
+            "shape": .object([
+                "type": .string("string"), "enum": .array(WidgetShape.names.map { .string($0) }),
+                "description": .string("For `set_widget`: a starting shape, expanded into a full widget."),
+            ]),
+            "widget": WorkflowDraftTool.openObject("For `set_widget`: a full osaurus.widget/1 block."),
+            "sample": WorkflowDraftTool.openObject(
+                "For `set_widget`: example output in the output schema's shape, personal details replaced by placeholders."),
+            "title": any("For `set_widget`: the widget's title; for shapes list and checklist, the field each row shows."),
+            "columns": .object([
+                "type": .string("array"), "description": .string("For `set_widget` shape table: field names, or {title, value, align?}."),
+            ]),
+            "series": any("For `set_widget` shape chart: a field name, or a list of them."),
+        ]
+        for key in ["value", "detail", "trend", "items", "subtitle", "leading", "trailing", "badge", "rows", "data",
+            "x", "text", "done", "kind", "icon", "description", "empty_text", "default_size"]
+        {
+            fields[key] = any("For `set_widget`: see the shape it belongs to in your instructions.")
+        }
+        for key in ["max_items", "max_rows", "max_points"] { fields[key] = .object(["type": .string("number")]) }
+        fields["sizes"] = .object(["type": .string("array"), "items": .object(["type": .string("string")])])
+        return fields
+    }()
 
     private static func stringField(_ description: String?) -> JSONValue {
         var field: [String: JSONValue] = ["type": .string("string")]
@@ -323,6 +360,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         let action = args["action"]?.stringValue ?? "get"
         let tool = name
         let query = args["query"]?.stringValue
+        let heard = ChatExecutionContext.currentUserRequest?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if action == "media_models" {
             let candidates = await MediaModelResolver.loadedLiveCandidates()
             return ToolEnvelope.success(tool: tool, result: Self.mediaModels(candidates))
@@ -363,6 +401,19 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                     } catch {
                         return ToolEnvelope.failure(kind: .invalidArgs, message: "\(error)", tool: tool)
                     }
+                }
+                // The person's words are checked where the turn binds them;
+                // without a turn (HTTP, a direct call) the quote stands.
+                for (index, op) in ops.enumerated() {
+                    guard case .requestWidget(let quote) = op, !heard.isEmpty,
+                        !WorkflowDraftOp.quote(quote, isFrom: heard)
+                    else { continue }
+                    return ToolEnvelope.failure(
+                        kind: .invalidArgs,
+                        message: "ops[\(index)]: `request_widget` `quote` must be the person's words from their latest "
+                            + "message, and they did not say \"\(quote)\". Send it only when they ask for a Home widget. "
+                            + "No ops were applied.",
+                        field: "ops", tool: tool)
                 }
                 do {
                     let result = try WorkflowDraftStore.shared.applyArchitectPatch(
@@ -453,6 +504,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         let warnings = WorkflowValidator.warnings(
             draft.definition, toolOutputSchema: WorkflowToolCatalog.publishedOutputSchema)
         if !warnings.isEmpty { out["warnings"] = ArchitectToolGate.issueList(warnings) }
+        if draft.widgetRequested { out["widget_requested"] = true }
         if let editing = editing(draft) { out["editing"] = editing }
         if let last = draft.testRunIDs.last, let run = WorkflowRunStore.shared.run(id: last) {
             var summary = WorkflowTestTool.summary(run)

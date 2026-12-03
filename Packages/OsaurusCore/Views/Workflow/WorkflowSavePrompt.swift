@@ -31,6 +31,8 @@ public final class WorkflowSavePromptState: ObservableObject {
     let trigger: WorkflowDraftTrigger?
     /// Whether Save also creates `trigger`.
     @Published var includeTrigger = true
+    /// Whether Save also puts the workflow's widget on Home.
+    @Published var includeWidget = true
     @Published var error: String?
     /// What happened to the trigger after Save, when it did not simply apply.
     @Published private(set) var triggerNote: String?
@@ -80,6 +82,7 @@ public final class WorkflowSavePromptState: ObservableObject {
             saved = existing
             WorkflowDraftTrigger.setProposed(nil, for: draftID)
             if let trigger, includeTrigger { applyTrigger(trigger, to: existing) }
+            placeWidget(existing)
             return true
         }
         do {
@@ -87,6 +90,7 @@ public final class WorkflowSavePromptState: ObservableObject {
             resolved = true
             saved = installed
             WorkflowDraftTrigger.setProposed(nil, for: draftID)
+            placeWidget(installed)
             if let trigger, includeTrigger {
                 applyTrigger(trigger, to: installed)
             }
@@ -98,6 +102,16 @@ public final class WorkflowSavePromptState: ObservableObject {
             self.error = WorkflowErrorText.text(error)
             return false
         }
+    }
+
+    /// Whether the draft has a widget to offer for Home.
+    var hasWidget: Bool { WorkflowDraftStore.shared.draft(id: draftID)?.definition.widget != nil }
+
+    private func placeWidget(_ installed: InstalledWorkflow) {
+        guard includeWidget, installed.definition.widget != nil, !HomeBoardStore.shared.contains(installed.id) else {
+            return
+        }
+        HomeBoardStore.shared.add(installed.id, size: HomeBoardStarters.defaultSize(installed))
     }
 
     private func applyTrigger(_ trigger: WorkflowDraftTrigger, to installed: InstalledWorkflow) {
@@ -196,6 +210,9 @@ struct WorkflowSavePromptOverlay: View {
                     }
                     if let trigger = state.trigger {
                         WorkflowSaveTriggerRow(trigger: trigger, isOn: $state.includeTrigger)
+                    }
+                    if state.hasWidget {
+                        WorkflowSaveWidgetRow(isOn: $state.includeWidget)
                     }
                 } else if let note = state.triggerNote {
                     Text(verbatim: note)
@@ -351,6 +368,22 @@ struct WorkflowSaveTriggerRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// "Add its widget to my Home", on both save surfaces when the draft has a
+/// widget.
+struct WorkflowSaveWidgetRow: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(verbatim: L("Add its widget to my Home"))
+                .textStyle(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .settingsCheckbox()
+        .help(L("Save also puts its widget on your board"))
     }
 }
 

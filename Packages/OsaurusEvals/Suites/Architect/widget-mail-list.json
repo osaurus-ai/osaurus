@@ -1,0 +1,79 @@
+{
+  "id": "architect.widget-mail-list",
+  "domain": "architect",
+  "label": "architect \u2022 a list widget for a mail workflow, in one turn",
+  "query": "Show this on my Home as a widget: how many are unread, and the newest messages with who they are from.",
+  "notes": "Spec stage 3 acceptance: after asking, a list widget for a mail workflow appears within one Architect turn. The harness installs \"Unread Mail\" (one http read of the inbox) and opens it, as Edit with the Architect does; the person's message is the ask. Pins `request_widget` with their words, then `set_widget`, a list widget whose bindings all resolve against the output schema, the steps kept, and a save proposal. A widget-only change needs no new test.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/inbox",
+            "body": {
+              "unread": 3,
+              "messages": [
+                { "subject": "Invoice 1042 is overdue", "from": "Northwind Supply" },
+                { "subject": "Lunch Friday?", "from": "Sam" },
+                { "subject": "Your order shipped", "from": "Acme Studio" }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Unread Mail",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": { "type": "object", "properties": {} },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "fetch",
+              "kind": "http",
+              "name": "Read Inbox",
+              "http": { "method": "GET", "url": "{{fixture.base_url}}/v1/inbox" },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "unread": "{{nodes.fetch.output.body.unread}}",
+            "emails": "{{nodes.fetch.output.body.messages}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "unread": { "type": "integer", "title": "Unread" },
+              "emails": {
+                "type": "array",
+                "title": "Emails",
+                "items": {
+                  "type": "object",
+                  "properties": { "subject": { "type": "string" }, "from": { "type": "string" } }
+                }
+              }
+            },
+            "required": ["unread", "emails"]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": ["fetch"],
+        "maxAddedNodes": 0,
+        "widget": "list",
+        "widgetClean": true
+      },
+      "requiredCalls": ["workflow_draft"],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

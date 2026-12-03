@@ -30,7 +30,6 @@ struct WidgetFrame: View {
     @ObservedObject private var model = HomeWidgetModel.shared
     @ObservedObject private var live = WorkflowLiveRuns.shared
 
-    @State private var naturalHeight: CGFloat = 0
     @State private var pendingURL: URL?
 
     init(workflow: InstalledWorkflow, size: WorkflowWidget.Size, windowState: ChatWindowState) {
@@ -79,33 +78,11 @@ struct WidgetFrame: View {
     // MARK: Header
 
     private func header(_ state: HomeWidgetState, now: Date) -> some View {
-        HStack(alignment: .top, spacing: theme.space.s8) {
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
-                    Text(verbatim: title)
-                        .textStyle(.body, weight: 600)
-                        .foregroundStyle(theme.text.primary)
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint(Text(verbatim: L("Opens the workflow")))
-                Text(verbatim: source)
-                    .textStyle(.caption)
-                    .foregroundStyle(theme.text.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: theme.space.s8)
-            Text(verbatim: HomeWidgetWords.status(state, now: now))
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.secondary)
-                .lineLimit(1)
-                .padding(.top, theme.space.s2)
-            SettingsIconButton(
-                "arrow.clockwise", isLoading: state.isRunning, help: L("Run \(workflow.name) now"), size: .compact
-            ) { HomeWidgetRunner.run(workflow, in: windowState) }
-            .accessibilityLabel(Text(verbatim: L("Run \(workflow.name) now")))
-        }
+        WidgetFrameHeader(
+            title: title, source: source, status: HomeWidgetWords.status(state, now: now),
+            workflowName: workflow.name, isRunning: state.isRunning,
+            onTitle: { windowState.selectWorkflowsPage(.workflow(workflow.id)) },
+            onRun: { HomeWidgetRunner.run(workflow, in: windowState) })
     }
 
     private var source: String {
@@ -217,18 +194,9 @@ struct WidgetFrame: View {
 
     // MARK: Result
 
-    @ViewBuilder
     private func result(_ run: WorkflowRun, now: Date) -> some View {
-        let cap = HomeWidgetLayout.contentCap(size)
-        VStack(alignment: .leading, spacing: theme.space.s8) {
+        WidgetCappedContent(size: size, onOpenResult: { open(.openResult, run: run) }) {
             resultContent(run, now: now)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight = $0 }
-                .frame(maxHeight: cap, alignment: .top)
-                .clipped()
-            if naturalHeight > cap + 1 {
-                WorkflowTextLink(title: L("Open result")) { open(.openResult, run: run) }
-            }
         }
     }
 
@@ -280,6 +248,73 @@ struct WidgetFrame: View {
 
     private func target(_ state: HomeWidgetState) -> WidgetActionPerformer.Target {
         WidgetActionPerformer.Target(workflow: workflow, run: state.shown, windowState: windowState)
+    }
+}
+
+/// The frame's top line: the title (a button), where it comes from, how
+/// it last went, and Run.
+struct WidgetFrameHeader: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let source: String
+    let status: String
+    let workflowName: String
+    var isRunning = false
+    let onTitle: () -> Void
+    let onRun: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: theme.space.s8) {
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Button(action: onTitle) {
+                    Text(verbatim: title)
+                        .textStyle(.body, weight: 600)
+                        .foregroundStyle(theme.text.primary)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint(Text(verbatim: L("Opens the workflow")))
+                Text(verbatim: source)
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: theme.space.s8)
+            Text(verbatim: status)
+                .textStyle(.caption)
+                .foregroundStyle(theme.text.secondary)
+                .lineLimit(1)
+                .padding(.top, theme.space.s2)
+            SettingsIconButton(
+                "arrow.clockwise", isLoading: isRunning, help: L("Run \(workflowName) now"), size: .compact, action: onRun)
+            .accessibilityLabel(Text(verbatim: L("Run \(workflowName) now")))
+        }
+    }
+}
+
+/// A widget's content cut at the size's height, with a link to the full
+/// result when it was cut.
+struct WidgetCappedContent<Content: View>: View {
+    @Environment(\.theme) private var theme
+    let size: WorkflowWidget.Size
+    let onOpenResult: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var naturalHeight: CGFloat = 0
+
+    var body: some View {
+        let cap = HomeWidgetLayout.contentCap(size)
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            content()
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight = $0 }
+                .frame(maxHeight: cap, alignment: .top)
+                .clipped()
+            if naturalHeight > cap + 1 {
+                WorkflowTextLink(title: L("Open result"), action: onOpenResult)
+            }
+        }
     }
 }
 

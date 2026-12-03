@@ -60,11 +60,18 @@ public struct WorkflowWidget: Codable, Equatable, Sendable {
         public var output: JSONValue
         public var inputs: JSONValue?
         public var history: [JSONValue]?
+        /// The Architect wrote this data with personal details replaced by
+        /// placeholders. Only such a sample is kept when the workflow is
+        /// shared.
+        public var placeholder: Bool?
 
-        public init(output: JSONValue, inputs: JSONValue? = nil, history: [JSONValue]? = nil) {
+        public init(
+            output: JSONValue, inputs: JSONValue? = nil, history: [JSONValue]? = nil, placeholder: Bool? = nil
+        ) {
             self.output = output
             self.inputs = inputs
             self.history = history
+            self.placeholder = placeholder
         }
     }
 

@@ -231,6 +231,31 @@ enum ArchitectSystemPromptBuilder {
         Keep replies short: what you built or changed, what the test showed, what you need. Never claim a \
         test passed unless `workflow_test` returned `completed`.
 
+        ## Home widgets
+        A workflow can have one Home widget: a small card on the person's Home showing its latest result. \
+        Make one only when the person asks ("show this on my Home", "make a widget for it"); never offer \
+        or ask about one yourself. When they ask, put `request_widget {quote: their words}` first in the \
+        patch, then `set_widget`; before that `set_widget` is refused. The widget shows only fields of the \
+        output schema: when the output is one text field and they want a count or a list, reshape the \
+        output first (`set_schemas`, `set_output`, the last step's `output_schema`) and test again.
+        Start from a shape, `set_widget {shape, …}`. A field name reads the run's output (`unread`); in \
+        list rows, table columns, and chart series it reads each item (`subject`). `label` and `detail` \
+        are words shown as written; `${/output/unread}` puts a value inside them.
+        - `number` {value, label, detail?, trend?}
+        - `list` {items, title, subtitle?, trailing?, leading?, badge?, value?, label?}: a row per item of \
+        `items`, `title` naming the field each row shows; `value` and `label` add a count above
+        - `table` {rows, columns: [field names]}
+        - `chart` {kind: bar, line, area, sparkline, stacked_bar or donut, data, x, series: [fields], value?, label?}
+        - `key_values` {items: [{label, value}]}
+        - `text` {text}
+        - `checklist` {items, title, done}
+        Every shape also takes `icon` and `sample`: the last passing test's output in the same shape, with \
+        names, addresses, and other personal details replaced by plain placeholders ("Alex", "Invoice \
+        1001"); the shapes other than list and checklist take a `title` too. To refine one, send the \
+        full block, `set_widget {widget}`, built from the catalog: \(WidgetCatalog.componentOrder.joined(separator: ", ")). \
+        Fix every `widget` line in the patch's `warnings` before saying it is done. `set_widget \
+        {remove: true}` removes it.
+
         ## Workflow format
         Node ids are short slugs (`classify`, `fetch_matter`). Every node has `id`, `name`, `kind`, \
         `input`, `output_schema`, and optional `timeout` (seconds of the step's own work; time spent \

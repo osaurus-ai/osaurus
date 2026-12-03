@@ -10,6 +10,16 @@
 
 import Foundation
 
+extension WorkflowDefinition {
+    /// Everything a run does: the definition without its Home widget, which
+    /// only changes how a result is shown.
+    var withoutWidget: WorkflowDefinition {
+        var copy = self
+        copy.widget = nil
+        return copy
+    }
+}
+
 // MARK: - Step badges
 
 /// One fact about a step worth a glance before trusting it.
@@ -385,7 +395,9 @@ public struct WorkflowTestEvidence: Equatable, Sendable {
         let current = draft.definition
         let baseDefinition = base ?? WorkflowDefinition()
         let changeLines = WorkflowDiff.plainLines(from: baseDefinition, to: current)
-        let nonTrivial = !changeLines.isEmpty && !current.nodes.isEmpty
+        let nonTrivial =
+            !current.nodes.isEmpty
+            && !WorkflowDiff.changes(from: baseDefinition.withoutWidget, to: current.withoutWidget, details: false).isEmpty
 
         let changedAt = stepsChangedAt(draft)
         let since = changedAt ?? (base == nil && !current.nodes.isEmpty ? draft.createdAt : nil)
@@ -430,11 +442,11 @@ public struct WorkflowTestEvidence: Equatable, Sendable {
 
     /// When the steps last changed: the newest history entry whose "before"
     /// differs from the current definition. Later entries changed only the
-    /// name or summary, which never invalidates a test. Nil when the steps
-    /// never changed since the draft began.
+    /// name, summary or Home widget, which never invalidates a test. Nil
+    /// when the steps never changed since the draft began.
     public static func stepsChangedAt(_ draft: WorkflowDraft) -> Date? {
-        let current = draft.definition
-        for edit in draft.history.reversed() where edit.definition != current {
+        let current = draft.definition.withoutWidget
+        for edit in draft.history.reversed() where edit.definition.withoutWidget != current {
             return edit.at
         }
         return nil
