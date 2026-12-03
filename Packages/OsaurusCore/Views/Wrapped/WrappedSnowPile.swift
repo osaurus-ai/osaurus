@@ -2,30 +2,37 @@
 //  WrappedSnowPile.swift
 //  osaurus
 //
-//  Snow that settles on the top edge of the chat composer. A small
-//  transparent SpriteKit strip sits just above the composer card; flakes fall
-//  into it as physics bodies and pile up on an edge along the card's top.
-//  Once the pile holds too many flakes, the outermost ones are nudged over
-//  the card's ends and tumble off.
+//  Snow that settles on the top edge of the chat composer as one smooth
+//  drift, like snow on a window ledge. Everything is Core Animation:
 //
-//  Only this strip runs physics. The background snowfall stays on the Core
-//  Animation emitter (`WrappedChatSnowfall`), so a main-thread hitch can at
-//  most pause the resting pile for a moment.
+//  - Flakes fall as small layers and land on the drift's current surface.
+//  - Each landing adds a soft bump to a height profile across the card. A
+//    settling pass keeps every slope under snow's angle of repose, so the
+//    drift spreads out instead of stacking up.
+//  - The drift tapers to nothing at the card's rounded ends and has a
+//    maximum depth. Snow that would rise past either limit slides off the
+//    nearest end and drops away past the corner.
+//  - The drift is drawn as a single filled shape whose outline morphs as it
+//    grows, so the pile reads as packed snow, not as separate balls.
+//
+//  The main thread only does a few hundred additions per landing (about two
+//  a second); every motion runs on the render server.
 //
 
 import AppKit
-import SpriteKit
+import QuartzCore
 import SwiftUI
 
 // MARK: - Composer geometry
 
-/// The composer card's bounds, published so the chat view can sit the pile
-/// on its top edge.
+/// The composer card's bounds and corner radius.
 struct WrappedSnowSurface {
     let bounds: Anchor<CGRect>
     let cornerRadius: CGFloat
 }
 
+/// Published by the composer card so the chat view can sit the drift on its
+/// top edge.
 struct WrappedComposerBoundsKey: PreferenceKey {
     static var defaultValue: WrappedSnowSurface? { nil }
     static func reduce(value: inout WrappedSnowSurface?, nextValue: () -> WrappedSnowSurface?) {
@@ -41,7 +48,7 @@ extension View {
         }
     }
 
-    /// Lays the snow pile over the composer card published below this view.
+    /// Lays the snow drift over the composer card published below this view.
     func wrappedSnowPile(isActive: Bool, color: Color) -> some View {
         overlayPreferenceValue(WrappedComposerBoundsKey.self) { surface in
             if WrappedWindow.isInSeason, let surface {
@@ -49,14 +56,14 @@ extension View {
                     let card = proxy[surface.bounds]
                     WrappedSnowPile(isActive: isActive, color: color, cornerRadius: surface.cornerRadius)
                         .frame(
-                            width: card.width + 2 * SnowPileScene.sideRoom,
-                            height: SnowPileScene.airHeight + SnowPileScene.dropRoom
+                            width: card.width + 2 * SnowDriftView.sideRoom,
+                            height: SnowDriftView.airHeight + SnowDriftView.dropRoom
                         )
-                        // The scene's ledge (at `dropRoom` from its bottom)
-                        // lands exactly on the card's top edge.
+                        // The view's ledge (`airHeight` from its top) lands
+                        // exactly on the card's top edge.
                         .position(
                             x: card.midX,
-                            y: card.minY + (SnowPileScene.dropRoom - SnowPileScene.airHeight) / 2
+                            y: card.minY + (SnowDriftView.dropRoom - SnowDriftView.airHeight) / 2
                         )
                 }
                 .allowsHitTesting(false)
@@ -74,87 +81,98 @@ struct WrappedSnowPile: NSViewRepresentable {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeNSView(context: Context) -> SnowPileView {
-        let view = SnowPileView()
-        view.allowsTransparency = true
-        view.ignoresSiblingOrder = true
-        let scene = SnowPileScene(size: CGSize(width: 1, height: 1))
-        scene.scaleMode = .resizeFill
-        view.presentScene(scene)
-        view.isPaused = true
-        return view
-    }
+    func makeNSView(context: Context) -> SnowDriftView { SnowDriftView() }
 
-    func updateNSView(_ view: SnowPileView, context: Context) {
-        guard let scene = view.scene as? SnowPileScene else { return }
-        scene.flakeColor = NSColor(color).withAlphaComponent(0.85)
-        scene.cornerRadius = cornerRadius
-        scene.setActive(isActive && !reduceMotion)
+    func updateNSView(_ view: SnowDriftView, context: Context) {
+        let base = NSColor(color)
+        view.flakeColor = base.withAlphaComponent(0.55).cgColor
+        view.driftColor = base.withAlphaComponent(0.8).cgColor
+        view.cornerRadius = cornerRadius
+        view.setActive(isActive && !reduceMotion)
     }
 }
 
-/// Decorative only: clicks go straight through to the composer and chat.
-final class SnowPileView: SKView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func isAccessibilityElement() -> Bool { false }
-}
+// MARK: - Drift
 
-// MARK: - Scene
-
-final class SnowPileScene: SKScene {
+final class SnowDriftView: NSView {
     /// Air above the card that flakes fall through before landing.
     static let airHeight: CGFloat = 70
-    /// Room below the card's top edge, so spilled flakes visibly fall past the
+    /// Room below the card's top edge, so shed snow visibly drops past the
     /// card's corners before fading.
     static let dropRoom: CGFloat = 60
     /// Room beside the card for the same reason.
     static let sideRoom: CGFloat = 28
 
-    var flakeColor: NSColor = .white {
-        didSet { for flake in flakes { flake.color = flakeColor } }
+    /// Spacing of the height profile, in points.
+    private static let step: CGFloat = 3
+    /// Deepest the drift gets.
+    private static let maxDepth: CGFloat = 11
+    /// Steepest slope snow holds before it slides (rise per point).
+    private static let reposeSlope: CGFloat = 0.45
+    /// How fast the drift thins toward the card's ends (depth per point).
+    private static let endTaper: CGFloat = 0.35
+    private static let windDown: CFTimeInterval = 2.4
+    private static let stopDebounce: TimeInterval = 0.25
+
+    var flakeColor: CGColor = .white
+    var driftColor: CGColor = .white {
+        didSet { drift.fillColor = driftColor }
     }
     var cornerRadius: CGFloat = 12 {
-        didSet { if cornerRadius != oldValue { rebuildLedge() } }
+        didSet { if cornerRadius != oldValue { needsLayout = true } }
     }
 
-    private var flakes: [SKSpriteNode] = []
+    /// Holds the drift and every flake; its opacity carries the wind-down.
+    private let container = CALayer()
+    private let drift = CAShapeLayer()
+    /// Snow depth at each profile sample, left to right across the ledge.
+    private var depths: [CGFloat] = []
+    /// Ledge span in view coordinates.
+    private var ledgeStart: CGFloat = 0
+    private var ledgeEnd: CGFloat = 0
+    /// Snow waiting to slide off each end, in "depth points".
+    private var overflowLeft: CGFloat = 0
+    private var overflowRight: CGFloat = 0
+
     private var isActive = false
-    private var lastSpawn: TimeInterval = 0
-    private var lastSpill: TimeInterval = 0
+    private var spawnTimer: Timer?
     private var pendingStop: DispatchWorkItem?
-    private lazy var texture = SKTexture(cgImage: Self.flakeImage)
 
-    private static let spilling = "spilling"
-    private static let windDown: TimeInterval = 2.4
-    private static let stopDebounce: TimeInterval = 0.25
-    /// Most flakes kept on the ledge, per 100 points of card width.
-    private static let pilePer100pt: CGFloat = 9
-    /// Hard ceiling on live physics bodies.
-    private static let maxFlakes = 220
-
-    override func didMove(to view: SKView) {
-        backgroundColor = .clear
-        // Snow drifts: weak gravity plus heavy air drag (`linearDamping`).
-        physicsWorld.gravity = CGVector(dx: 0, dy: -0.25)
-        rebuildLedge()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        container.opacity = 0
+        drift.fillColor = driftColor
+        // A soft edge so the drift reads as powder, not a hard sticker.
+        drift.shadowColor = .black
+        drift.shadowOpacity = 0.12
+        drift.shadowRadius = 1.5
+        drift.shadowOffset = CGSize(width: 0, height: 0.5)
+        container.addSublayer(drift)
+        layer?.addSublayer(container)
     }
 
-    override func didChangeSize(_ oldSize: CGSize) {
-        rebuildLedge()
-    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// The card's top edge, stopping short of its rounded corners so flakes
-    /// tip over where the card starts to curve away.
-    private func rebuildLedge() {
-        guard size.width > 2 * Self.sideRoom else { return }
-        let inset = Self.sideRoom + cornerRadius * 0.4
-        let ledge = SKPhysicsBody(
-            edgeFrom: CGPoint(x: inset, y: Self.dropRoom),
-            to: CGPoint(x: size.width - inset, y: Self.dropRoom)
-        )
-        ledge.friction = 0.9
-        ledge.restitution = 0
-        physicsBody = ledge
+    /// Top-left origin: the ledge is at `airHeight` from the top.
+    override var isFlipped: Bool { true }
+    // Purely decorative: never steal clicks from the composer.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        container.frame = bounds
+        drift.frame = bounds
+        CATransaction.commit()
+        let oldSpan = ledgeEnd - ledgeStart
+        resampleLedge()
+        redrawDrift(animated: false)
+        // The spawn rate follows the card width.
+        if isActive, abs((ledgeEnd - ledgeStart) - oldSpan) > 40 { startSpawning() }
     }
 
     // MARK: Lifecycle
@@ -165,7 +183,9 @@ final class SnowPileScene: SKScene {
             pendingStop = nil
             guard !isActive else { return }
             isActive = true
-            view?.isPaused = false
+            container.removeAnimation(forKey: "fade")
+            container.opacity = 1
+            startSpawning()
         } else if isActive, pendingStop == nil {
             let stop = DispatchWorkItem { [weak self] in
                 self?.pendingStop = nil
@@ -176,106 +196,262 @@ final class SnowPileScene: SKScene {
         }
     }
 
-    /// No new flakes; the pile fades away, then the scene stops ticking.
+    /// No new flakes; the drift and anything in the air fade, then reset.
     private func windDown() {
         isActive = false
-        for flake in flakes {
-            flake.run(.sequence([.fadeOut(withDuration: Self.windDown), .removeFromParent()]))
-        }
-        run(.wait(forDuration: Self.windDown + 0.1)) { [weak self] in
+        spawnTimer?.invalidate()
+        spawnTimer = nil
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = container.presentation()?.opacity ?? 1
+        fade.toValue = 0
+        fade.duration = Self.windDown
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        container.opacity = 0
+        container.add(fade, forKey: "fade")
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.windDown + 0.1) { [weak self] in
             guard let self, !self.isActive else { return }
-            self.flakes.forEach { $0.removeFromParent() }
-            self.flakes.removeAll()
-            self.view?.isPaused = true
+            self.container.sublayers?.filter { $0 !== self.drift }.forEach { $0.removeFromSuperlayer() }
+            self.depths = Array(repeating: 0, count: self.depths.count)
+            self.overflowLeft = 0
+            self.overflowRight = 0
+            self.redrawDrift(animated: false)
         }
     }
 
-    // MARK: Frame loop
-
-    override func update(_ currentTime: TimeInterval) {
-        let cardWidth = size.width - 2 * Self.sideRoom
-        guard cardWidth > 0 else { return }
-
-        if isActive, currentTime - lastSpawn > spawnInterval(cardWidth), flakes.count < Self.maxFlakes {
-            lastSpawn = currentTime
-            spawnFlake(cardWidth: cardWidth)
+    private func startSpawning() {
+        spawnTimer?.invalidate()
+        let ledge = max(1, ledgeEnd - ledgeStart)
+        // About three flakes a second on a typical composer, more on wide ones.
+        let interval = min(0.7, max(0.2, 0.35 * 600 / Double(ledge)))
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dropFlake() }
         }
-
-        // Spilled flakes that fell out of view are done.
-        flakes.removeAll { flake in
-            guard flake.position.y < -6 || flake.parent == nil else { return false }
-            flake.removeFromParent()
-            return true
-        }
-
-        if isActive { spillIfCrowded(cardWidth: cardWidth, now: currentTime) }
+        timer.tolerance = interval * 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        spawnTimer = timer
     }
 
-    /// About two flakes a second on a typical composer, more on wide ones.
-    private func spawnInterval(_ cardWidth: CGFloat) -> TimeInterval {
-        min(0.9, max(0.25, 0.5 * 600 / Double(cardWidth)))
+    // MARK: Profile
+
+    /// The ledge stops short of the card's rounded corners; snow tips over
+    /// where the card starts to curve away. Keeps the existing drift when the
+    /// card is resized.
+    private func resampleLedge() {
+        let inset = Self.sideRoom + cornerRadius * 0.4
+        let start = inset
+        let end = bounds.width - inset
+        guard end - start > Self.step * 4 else { depths = []; return }
+        let count = Int((end - start) / Self.step) + 1
+        if count != depths.count {
+            let old = depths
+            depths = (0..<count).map { i in
+                guard old.count > 1 else { return 0 }
+                let t = CGFloat(i) / CGFloat(count - 1) * CGFloat(old.count - 1)
+                let lo = Int(t), hi = min(old.count - 1, lo + 1)
+                return old[lo] + (old[hi] - old[lo]) * (t - CGFloat(lo))
+            }
+        }
+        ledgeStart = start
+        ledgeEnd = end
     }
 
-    private func spawnFlake(cardWidth: CGFloat) {
-        let radius = CGFloat.random(in: 1.4...3.2)
-        let flake = SKSpriteNode(texture: texture, size: CGSize(width: radius * 2.4, height: radius * 2.4))
-        flake.color = flakeColor
-        flake.colorBlendFactor = 1
-        flake.alpha = 0
-        flake.position = CGPoint(
-            x: Self.sideRoom + CGFloat.random(in: 0...cardWidth),
-            y: size.height + radius
+    private func x(at index: Int) -> CGFloat { ledgeStart + CGFloat(index) * Self.step }
+
+    private func depth(atX x: CGFloat) -> CGFloat {
+        guard !depths.isEmpty else { return 0 }
+        let t = min(max(0, (x - ledgeStart) / Self.step), CGFloat(depths.count - 1))
+        let lo = Int(t), hi = min(depths.count - 1, lo + 1)
+        return depths[lo] + (depths[hi] - depths[lo]) * (t - CGFloat(lo))
+    }
+
+    /// Deepest the snow may be at this sample: thin near the ends, capped in
+    /// the middle.
+    private func allowedDepth(_ index: Int) -> CGFloat {
+        let fromEnd = CGFloat(min(index, depths.count - 1 - index)) * Self.step
+        return min(Self.maxDepth, 0.6 + fromEnd * Self.endTaper)
+    }
+
+    /// Adds a landed flake as a soft bump, lets the drift settle, and sends
+    /// anything over the limits toward the nearest end.
+    private func accumulate(atX x: CGFloat, amount: CGFloat) {
+        guard !depths.isEmpty else { return }
+        let sigma: CGFloat = 5
+        for i in depths.indices {
+            let d = self.x(at: i) - x
+            depths[i] += amount * exp(-(d * d) / (2 * sigma * sigma))
+        }
+        settle()
+        redrawDrift(animated: true)
+        shedOverflow()
+    }
+
+    /// Slides snow downhill until no slope is steeper than the angle of
+    /// repose, then trims anything over the allowed depth. Trimmed snow is
+    /// owed to the nearest end, where it will slide off.
+    private func settle() {
+        let maxStep = Self.reposeSlope * Self.step
+        for _ in 0..<12 {
+            var moved = false
+            for i in 0..<(depths.count - 1) {
+                let diff = depths[i] - depths[i + 1]
+                if abs(diff) > maxStep {
+                    let transfer = (abs(diff) - maxStep) / 2
+                    if diff > 0 { depths[i] -= transfer; depths[i + 1] += transfer }
+                    else { depths[i] += transfer; depths[i + 1] -= transfer }
+                    moved = true
+                }
+            }
+            if !moved { break }
+        }
+        let middle = depths.count / 2
+        for i in depths.indices {
+            let excess = depths[i] - allowedDepth(i)
+            guard excess > 0 else { continue }
+            depths[i] -= excess
+            if i < middle { overflowLeft += excess } else { overflowRight += excess }
+        }
+    }
+
+    // MARK: Drawing
+
+    /// One closed shape: along the ledge, then back over the snow surface as
+    /// smooth curves. The point count never changes, so the outline morphs.
+    private func drawnPath() -> CGPath {
+        let path = CGMutablePath()
+        let ledge = Self.airHeight
+        guard depths.count > 1 else { return path }
+        path.move(to: CGPoint(x: ledgeStart, y: ledge))
+        var previous = CGPoint(x: ledgeStart, y: ledge - depths[0])
+        path.addLine(to: previous)
+        for i in 1..<depths.count {
+            let point = CGPoint(x: x(at: i), y: ledge - depths[i])
+            let mid = CGPoint(x: (previous.x + point.x) / 2, y: (previous.y + point.y) / 2)
+            path.addQuadCurve(to: mid, control: previous)
+            previous = point
+        }
+        path.addLine(to: previous)
+        path.addLine(to: CGPoint(x: ledgeEnd, y: ledge))
+        path.closeSubpath()
+        return path
+    }
+
+    private func redrawDrift(animated: Bool) {
+        let path = drawnPath()
+        if animated, let from = drift.presentation()?.path ?? drift.path {
+            let grow = CABasicAnimation(keyPath: "path")
+            grow.fromValue = from
+            grow.toValue = path
+            grow.duration = 0.35
+            grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            drift.add(grow, forKey: "grow")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        drift.path = path
+        CATransaction.commit()
+    }
+
+    // MARK: Flakes
+
+    private func makeFlake(diameter: CGFloat, at point: CGPoint) -> CALayer {
+        let flake = CALayer()
+        flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        flake.cornerRadius = diameter / 2
+        flake.backgroundColor = flakeColor
+        flake.position = point
+        flake.contentsScale = window?.backingScaleFactor ?? 2
+        return flake
+    }
+
+    /// A flake falls from above the strip, sways a little, and lands on the
+    /// drift's surface where it is absorbed into the pile.
+    private func dropFlake() {
+        guard isActive, ledgeEnd > ledgeStart else { return }
+        let diameter = CGFloat.random(in: 2...5.5)
+        let landingX = CGFloat.random(in: ledgeStart...ledgeEnd)
+        let startY: CGFloat = -6
+        let landingY = Self.airHeight - depth(atX: landingX) - diameter / 2
+        let speed = Double.random(in: 18...46)
+        let duration = Double(landingY - startY) / speed
+
+        let flake = makeFlake(diameter: diameter, at: CGPoint(x: landingX, y: landingY))
+        let fall = CABasicAnimation(keyPath: "position.y")
+        fall.fromValue = startY
+        fall.toValue = landingY
+        fall.duration = duration
+        let sway = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        let drift = CGFloat.random(in: 4...9) * (Bool.random() ? 1 : -1)
+        sway.values = [drift, -drift * 0.6, 0]
+        sway.keyTimes = [0, 0.55, 1]
+        sway.duration = duration
+        sway.timingFunctions = [
+            CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut),
+        ]
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak flake] in
+            flake?.removeFromSuperlayer()
+            guard let self, self.isActive else { return }
+            // Bigger flakes add more snow.
+            self.accumulate(atX: landingX, amount: diameter * 0.9)
+        }
+        flake.add(fall, forKey: "fall")
+        flake.add(sway, forKey: "sway")
+        container.addSublayer(flake)
+        CATransaction.commit()
+    }
+
+    /// Snow owed to an end slides off as a flake that rolls over the corner
+    /// and drops away, fading as it falls.
+    private func shedOverflow() {
+        let unit: CGFloat = 0.9
+        while overflowLeft >= unit {
+            overflowLeft -= unit
+            shed(fromLeft: true)
+        }
+        while overflowRight >= unit {
+            overflowRight -= unit
+            shed(fromLeft: false)
+        }
+    }
+
+    private func shed(fromLeft: Bool) {
+        let direction: CGFloat = fromLeft ? -1 : 1
+        let edgeX = fromLeft ? ledgeStart : ledgeEnd
+        let diameter = CGFloat.random(in: 2.5...4.5)
+        let top = Self.airHeight - diameter / 2
+        let start = CGPoint(x: edgeX - direction * 2, y: top)
+        let flake = makeFlake(diameter: diameter, at: start)
+
+        // Slide to the edge, tip over the corner, then fall away.
+        let path = CGMutablePath()
+        path.move(to: start)
+        let lip = CGPoint(x: edgeX + direction * 4, y: top + 1)
+        path.addQuadCurve(to: lip, control: CGPoint(x: edgeX + direction * 1, y: top - 0.5))
+        let landing = CGPoint(
+            x: edgeX + direction * CGFloat.random(in: 14...26),
+            y: Self.airHeight + Self.dropRoom + 6
         )
-        let body = SKPhysicsBody(circleOfRadius: radius)
-        body.mass = 0.002
-        body.friction = 0.95
-        body.restitution = 0
-        body.linearDamping = 1.0
-        body.angularDamping = 3
-        body.velocity = CGVector(dx: CGFloat.random(in: -8...8), dy: -CGFloat.random(in: 18...46))
-        flake.physicsBody = body
-        flake.run(.fadeIn(withDuration: 0.4))
-        addChild(flake)
-        flakes.append(flake)
+        path.addQuadCurve(to: landing, control: CGPoint(x: landing.x, y: lip.y + 6))
+        let duration = Double.random(in: 1.3...1.9)
+
+        let move = CAKeyframeAnimation(keyPath: "position")
+        move.path = path
+        move.duration = duration
+        move.calculationMode = .paced
+        move.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [1, 1, 0]
+        fade.keyTimes = [0, 0.45, 1]
+        fade.duration = duration
+
+        flake.position = landing
+        flake.opacity = 0
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak flake] in flake?.removeFromSuperlayer() }
+        flake.add(move, forKey: "shed")
+        flake.add(fade, forKey: "fade")
+        container.addSublayer(flake)
+        CATransaction.commit()
     }
-
-    /// Too much snow on the card: nudge the outermost settled flake over the
-    /// nearest end, one at a time, so the overflow trickles off naturally.
-    private func spillIfCrowded(cardWidth: CGFloat, now: TimeInterval) {
-        let capacity = Int(cardWidth / 100 * Self.pilePer100pt)
-        let settled = flakes.filter { flake in
-            guard flake.name != Self.spilling, let body = flake.physicsBody else { return false }
-            return flake.position.y >= Self.dropRoom - 1
-                && abs(body.velocity.dy) < 3 && abs(body.velocity.dx) < 3
-        }
-        guard settled.count > capacity, now - lastSpill > 0.12 else { return }
-        lastSpill = now
-
-        let mid = size.width / 2
-        // The flake closest to either end of the card.
-        guard let edgeFlake = settled.max(by: { abs($0.position.x - mid) < abs($1.position.x - mid) }) else { return }
-        let direction: CGFloat = edgeFlake.position.x < mid ? -1 : 1
-        edgeFlake.name = Self.spilling
-        // A small hop outward; physics carries it over the end of the ledge.
-        edgeFlake.physicsBody?.velocity = CGVector(
-            dx: direction * CGFloat.random(in: 28...46), dy: CGFloat.random(in: 6...14))
-        // Once past the end it is just falling: fade it as it drops.
-        edgeFlake.run(.sequence([.wait(forDuration: 0.6), .fadeOut(withDuration: 1.2), .removeFromParent()]))
-    }
-
-    /// A soft round flake, drawn once.
-    private static let flakeImage: CGImage = {
-        let size = 16
-        let context = CGContext(
-            data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        let center = CGPoint(x: CGFloat(size) / 2, y: CGFloat(size) / 2)
-        let colors = [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)] as CFArray
-        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceGray(), colors: colors, locations: [0.5, 1]) {
-            context.drawRadialGradient(
-                gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: CGFloat(size) / 2,
-                options: [])
-        }
-        return context.makeImage()!
-    }()
 }
