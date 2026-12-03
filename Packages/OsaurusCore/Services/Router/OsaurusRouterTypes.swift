@@ -528,6 +528,72 @@ struct OsaurusRouterAnnouncement: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+// MARK: - Learn (`GET /learn`)
+
+/// `GET /learn` — the published tutorials Home lists under Learn, in the
+/// operator's order. Unauthenticated.
+struct OsaurusRouterLearnResponse: Codable, Equatable, Sendable {
+    let items: [OsaurusRouterLearnItem]
+
+    enum CodingKeys: String, CodingKey { case items }
+
+    init(items: [OsaurusRouterLearnItem]) {
+        self.items = items
+    }
+
+    /// Lenient: one malformed item is dropped, never the whole list.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var list = try c.nestedUnkeyedContainer(forKey: .items)
+        var decoded: [OsaurusRouterLearnItem] = []
+        while !list.isAtEnd {
+            if let item = try? list.decode(OsaurusRouterLearnItem.self) {
+                decoded.append(item)
+            } else {
+                _ = try? list.decode(OsaurusRouterLenientJSONValue.self)
+            }
+        }
+        items = decoded
+    }
+}
+
+/// One tutorial: a link out to an `https` page with its running or
+/// reading time.
+struct OsaurusRouterLearnItem: Codable, Identifiable, Equatable, Sendable {
+    enum Kind: String, Sendable {
+        case video
+        case guide
+    }
+
+    let id: String
+    let slug: String
+    let title: String
+    /// Raw so an unknown future kind is skipped instead of failing the list.
+    let kind: String
+    let url: String
+    let minutes: Int
+
+    init(id: String, slug: String, title: String, kind: String, url: String, minutes: Int) {
+        self.id = id
+        self.slug = slug
+        self.title = title
+        self.kind = kind
+        self.url = url
+        self.minutes = minutes
+    }
+
+    var knownKind: Kind? { Kind(rawValue: kind) }
+
+    /// The page to open, when it is `https`.
+    var resolvedURL: URL? {
+        guard let url = URL(string: url), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
+        return url
+    }
+
+    /// Whether this build can show and open it.
+    var isShowable: Bool { knownKind != nil && resolvedURL != nil && !title.isEmpty && minutes > 0 }
+}
+
 struct OsaurusRouterCheckoutResponse: Decodable, Equatable, Sendable {
     let clientSecret: String
     let checkoutURL: String

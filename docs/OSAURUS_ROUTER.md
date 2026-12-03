@@ -351,6 +351,35 @@ pulled — without a release. `AnnouncementsService` owns the client side:
 - DEBUG: Dock menu → "Reset Announcements & Fetch" clears the seen flags of
   the cached slugs, bypasses the throttles and runs the production presenter
   (point `ai.osaurus.router.baseURL` at staging to test a draft campaign).
+- Home: "From the Osaurus team" shows the two most recently started standing
+  announcements. Its `New` tag is tracked separately, as
+  `ai.osaurus.home.announcement.<slug>.seen`, so showing a post on Home never
+  changes whether its dialog appears. The last successful feed is kept in
+  `~/.osaurus/cache/announcements.json`, so Home and Help still show it after
+  a relaunch without a connection; the dialog waits for this launch's own
+  fetch.
+
+## Learn
+
+Home lists up to three short tutorials under Learn, each a video or a guide
+that opens an `https` page in the browser. `LearnService` owns the client
+side:
+
+- Endpoint: `GET /learn`, unauthenticated, IP rate-limited, five-minute
+  cacheable. Returns `{ items: [{ id, slug, title, kind, url, minutes }] }`
+  in the operator's order. `kind` is `video` (shown as "Video, N min") or
+  `guide` ("Guide, N min read"); an unknown kind or a non-`https` link is
+  skipped. Like the announcements feed, the call carries no wallet headers
+  and is not logged to Insights.
+- Triggers: Home appearing. At most one fetch per 30 minutes, a 60 s floor
+  between attempts, a `429` honored via `retry-after`, and nothing while
+  **Use Osaurus Router** is off.
+- Failure handling: the last list is kept, in memory and in
+  `~/.osaurus/cache/learn.json`; nothing is shown to the user. A `404` (a
+  router that does not serve Learn) means an empty list, which hides the
+  section.
+- Operators manage the list in the router's admin console (Community →
+  Learn); see `docs/learn.md` in osaurus-router.
 
 ## Help and Bug Reports
 
@@ -563,6 +592,9 @@ Keep tests close to the contract:
   open-report limit, wallet isolation, consent). It is skipped unless
   `OSAURUS_SUPPORT_LIVE_ROUTER_URL` and `OSAURUS_SUPPORT_LIVE_ADMIN_KEY` are
   set; point it at a local or staging router, never production.
+- `AnnouncementsServiceTests` covers the feed contract, throttles and disk
+  cache; `HomeTeamTests` the Home-only `New` flag and post order;
+  `HomeLearnTests` the `/learn` decoding, throttle, `404`, and cache.
 - `OsaurusWorkspacesTests` covers the Workspaces wire types, API client,
   service (create / Checkout / reactivate / return polling), and workspace-billed
   inference; see [Osaurus Workspaces](OSAURUS_WORKSPACES.md#regression-coverage).

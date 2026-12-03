@@ -65,6 +65,7 @@ struct HomeView: View {
         .background(theme.surface.canvas)
         // Same 30-minute throttle as activation, like Help.
         .task { await AnnouncementsService.shared.refreshIfDue(trigger: .activation) }
+        .task { await LearnService.shared.refreshIfDue() }
     }
 
     @ViewBuilder
@@ -95,6 +96,7 @@ struct HomeView: View {
     private var rightLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             HomeTeamSection(windowState: windowState)
+            HomeLearnSection(windowState: windowState)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }

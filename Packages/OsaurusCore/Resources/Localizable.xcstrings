@@ -455,6 +455,9 @@
         }
       }
     },
+    "All tutorials" : {
+
+    },
     "Answer" : {
 
     },
@@ -1168,6 +1171,9 @@
         }
       }
     },
+    "Guide, %lld min read" : {
+
+    },
     "Hand this to %@?" : {
 
     },
@@ -1343,6 +1349,9 @@
           }
         }
       }
+    },
+    "Learn" : {
+
     },
     "Longest read at once" : {
       "localizations" : {
@@ -3206,6 +3215,9 @@
           }
         }
       }
+    },
+    "Video, %lld min" : {
+
     },
     "Waiting for %@, which is busy sending other files. Nothing is wrong; the copy continues when it has room." : {
 
