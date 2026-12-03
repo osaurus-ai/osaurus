@@ -42,6 +42,7 @@ final class WrappedAvailability: ObservableObject {
 struct WrappedGreetingChip: View {
     @ObservedObject private var availability = WrappedAvailability.shared
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
@@ -50,26 +51,92 @@ struct WrappedGreetingChip: View {
                 Button {
                     WrappedWindow.show()
                 } label: {
-                    HStack(spacing: theme.space.s6) {
-                        Image(systemName: "snowflake")
-                            .glyphSize(.tiny, weight: .semibold)
-                        Text(verbatim: String(format: L("Your %@ Wrapped"), String(WrappedWindow.reviewYear)))
-                            .lineLimit(1)
-                    }
-                    .textStyle(.footnote, weight: 600)
-                    .foregroundColor(theme.text.primary)
-                    .padding(.horizontal, theme.space.s12)
-                    .padding(.vertical, theme.space.s6)
-                    .background(Capsule().fill(isHovered ? theme.surface.pressed : theme.surface.hover))
-                    .contentShape(Capsule())
+                    WrappedFestiveChipLabel(
+                        title: String(format: L("Your %@ Wrapped"), String(WrappedWindow.reviewYear)),
+                        isHovered: isHovered,
+                        animates: !reduceMotion
+                    )
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
                 .onHover { isHovered = $0 }
-                .accessibilityLabel(Text(verbatim: String(format: L("Your %@ Wrapped"), String(WrappedWindow.reviewYear))))
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
         }
         .animation(theme.motion.springAnimation, value: availability.isEligible)
+    }
+}
+
+/// The chip's festive face. Fixed colors on purpose: it has to stand apart
+/// from the theme's neutral chips on every theme.
+private struct WrappedFestiveChipLabel: View {
+    let title: String
+    let isHovered: Bool
+    let animates: Bool
+
+    /// Winter night: indigo, violet, berry.
+    private static let colors = [
+        Color(red: 0.25, green: 0.27, blue: 0.80),
+        Color(red: 0.49, green: 0.23, blue: 0.86),
+        Color(red: 0.84, green: 0.22, blue: 0.53),
+    ]
+    private static let glowColor = Color(red: 0.62, green: 0.25, blue: 0.80)
+
+    @State private var shimmer = false
+    @State private var glow = false
+    @State private var spin = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "snowflake")
+                .font(.system(size: 11, weight: .bold))
+                .rotationEffect(.degrees(spin ? 360 : 0))
+            Text(verbatim: title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(
+            Capsule().fill(LinearGradient(colors: Self.colors, startPoint: .leading, endPoint: .trailing))
+        )
+        // A band of light that sweeps across now and then.
+        .overlay(
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.white.opacity(0), .white.opacity(0.45), .white.opacity(0)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: proxy.size.width * 0.45)
+                .rotationEffect(.degrees(18))
+                // Travels well past the chip, so each loop has a quiet stretch
+                // (repeating animations cannot pause between loops).
+                .offset(x: shimmer ? proxy.size.width * 4 : -proxy.size.width * 0.7)
+            }
+            .clipShape(Capsule())
+            .allowsHitTesting(false)
+            .opacity(animates ? 1 : 0)
+        )
+        .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.5))
+        // A soft glow that breathes.
+        .shadow(color: Self.glowColor.opacity(glow ? 0.55 : 0.2), radius: glow ? 10 : 4)
+        .scaleEffect(isHovered ? 1.05 : 1)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
+        .contentShape(Capsule())
+        .accessibilityElement(children: .combine)
+        .onAppear {
+            guard animates else { return }
+            withAnimation(.linear(duration: 3.6).delay(0.6).repeatForever(autoreverses: false)) {
+                shimmer = true
+            }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                glow = true
+            }
+            withAnimation(.linear(duration: 9).repeatForever(autoreverses: false)) {
+                spin = true
+            }
+        }
     }
 }
