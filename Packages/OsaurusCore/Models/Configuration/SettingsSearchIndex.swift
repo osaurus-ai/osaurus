@@ -1758,8 +1758,30 @@ public enum SettingsSearchIndex {
             id: "server.residency",
             tab: .server,
             section: "Model Memory",
-            title: "Model Residency",
-            keywords: ["eviction policy", "idle", "keep model loaded", "unload after", "30 seconds", "close window"],
+            title: "Unload Model",
+            keywords: [
+                "model residency", "automatic", "keep model loaded", "never unload", "unload after", "eviction policy",
+                "idle", "close window", "memory pressure",
+            ],
+            subTab: "modelMemory",
+            disambiguation:
+                "When a loaded model unloads. Lock Model Memory (Memory Safety) is separate: it stops macOS swapping a model while it is loaded."
+        ),
+        .init(
+            id: "server.residency.idleLimit",
+            tab: .server,
+            section: "Model Memory",
+            title: "Idle Limit",
+            keywords: ["idle timeout", "unload when idle", "sleep", "automatic unload"],
+            subTab: "modelMemory",
+            disambiguation: "Applies to chat models under Unload Model → Automatic. Power & Sleep's Deep Sleep After is not wired."
+        ),
+        .init(
+            id: "server.residency.loadWhileTyping",
+            tab: .server,
+            section: "Model Memory",
+            title: "Load Model While Typing",
+            keywords: ["preload", "warm up", "warm model", "load on typing", "faster first reply"],
             subTab: "modelMemory"
         ),
         .init(
@@ -1897,9 +1919,11 @@ public enum SettingsSearchIndex {
             id: "server.memorySafety.keepModelInMemory",
             tab: .server,
             section: "Memory Safety",
-            title: "Keep Model in Memory",
-            keywords: ["pin weights", "wired memory", "gpu residency", "page eviction"],
-            subTab: "memorySafety"
+            title: "Lock Model Memory",
+            keywords: ["keep model in memory", "pin weights", "wired memory", "gpu residency", "page eviction", "swap"],
+            subTab: "memorySafety",
+            disambiguation:
+                "Stops macOS swapping a model while it is loaded. When a model unloads is Model Memory → Unload Model."
         ),
         .init(
             id: "server.memorySafety",
@@ -2044,7 +2068,9 @@ public enum SettingsSearchIndex {
             section: "Power",
             title: "Power",
             keywords: ["power", "battery", "low power", "energy"],
-            subTab: "power"
+            subTab: "power",
+            disambiguation:
+                "Auto Sleep, Light Sleep After and Deep Sleep After are stored but not wired. To unload idle models, use Model Memory → Idle Limit."
         ),
         .init(
             id: "server.requestLimits",

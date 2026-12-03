@@ -5,10 +5,10 @@ import Testing
 
 /// Deterministic lifecycle gate for the live regression where an already
 /// selected chat retained a stale green claim after the runtime evicted its
-/// model. Under lazy chat loading the controller is a residency observer:
-/// selecting or focusing a chat never loads anything, an idle eviction turns
-/// the dot grey without scheduling a replacement load, and nothing is ever
-/// "warming". This belongs in the eval package as a release preflight, but is
+/// model. Selecting or focusing a chat never loads anything, an idle
+/// eviction turns the dot grey without scheduling a replacement load, and
+/// nothing is ever "warming". The only pre-Send load is Load Model While
+/// Typing, which fills a free slot once. This belongs in the eval package as a release preflight, but is
 /// intentionally not a CacheProof JSON case: that runner owns request/session
 /// cache telemetry and has no window-focus or ChatSession activation surface.
 @Suite("Selected-chat idle-eviction residency lifecycle")
@@ -149,6 +149,53 @@ struct SelectedChatWarmupLifecycleTests {
         #expect(controller.needsPreSendHandshake == false)
         #expect(controller.sessionActivationTaskForTests == nil)
     }
+
+    @Test("typing loads weights once into a free slot; an idle eviction afterwards loads nothing")
+    func typingLoadThenIdleEvictionLoadsNothing() async {
+        let session = EvalWarmupSession()
+        let controller = ChatWarmupController()
+        let loads = EvalLoadLog()
+        controller.typingLoadEnabled = { true }
+        controller.memoryPressureIsNormal = { true }
+        controller.typingPreload = { await loads.record($0) }
+        controller.runtimeResidencySnapshot = { evalResidencySnapshot(names: [], revision: 1) }
+        controller.handleModelSelectionChange(session: session, to: "org/test-model")
+
+        controller.handleUserStartedTyping(session: session)
+        await controller.typingLoadTaskForTests?.value
+        #expect(await loads.names == ["org/test-model"])
+        #expect(controller.state == .cold)
+        #expect(controller.needsPreSendHandshake == false)
+
+        controller.handleRuntimeResidencyChanged(
+            session: session,
+            snapshot: evalResidencySnapshot(names: ["test-model"], revision: 2),
+            isSessionActive: true
+        )
+        #expect(controller.selectedModelResident == true)
+
+        // While resident, more typing is a no-op.
+        controller.runtimeResidencySnapshot = { evalResidencySnapshot(names: ["test-model"], revision: 2) }
+        controller.handleUserStartedTyping(session: session)
+        await controller.typingLoadTaskForTests?.value
+        #expect(await loads.names.count == 1)
+
+        // Idle eviction turns the dot grey and schedules no replacement load.
+        controller.handleRuntimeResidencyChanged(
+            session: session,
+            snapshot: evalResidencySnapshot(names: [], revision: 3, reason: .idlePolicy, idleDecisionID: 5),
+            isSessionActive: true
+        )
+        await controller.awaitInFlightWarmup()
+        #expect(controller.selectedModelResident == false)
+        #expect(controller.typingLoadTaskForTests == nil)
+        #expect(await loads.names.count == 1)
+    }
+}
+
+private actor EvalLoadLog {
+    private(set) var names: [String] = []
+    func record(_ name: String) { names.append(name) }
 }
 
 private func evalResidencySnapshot(

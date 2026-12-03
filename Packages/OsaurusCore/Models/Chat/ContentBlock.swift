@@ -53,7 +53,8 @@ enum TypingIndicatorPhase: Equatable {
     case generating
     /// This turn's request is waiting on a cold model load (weights are not
     /// resident yet). Scoped to the request's session, never a global load.
-    case loadingModel
+    /// `reloadCause` says why the model had left memory, when it had.
+    case loadingModel(reloadCause: ModelUnloadCause? = nil)
     /// Output is complete but the run has not closed: the engine is draining
     /// its post-generation tail (cache store, allocator teardown) and the
     /// step's result (tool dispatch, stats, footer) lands only after it.
@@ -880,7 +881,8 @@ extension ContentBlock {
                         turnId: turn.id,
                         phase: !isStreaming
                             ? .finishing
-                            : (turn.isLoadingModel && turn.prefillProgress == nil ? .loadingModel : .generating),
+                            : (turn.isLoadingModel && turn.prefillProgress == nil
+                                ? .loadingModel(reloadCause: turn.modelReloadCause) : .generating),
                         prefillProgress: turn.prefillProgress,
                         position: .middle
                     )

@@ -3138,17 +3138,9 @@ extension FloatingInputCard {
         )
     }
 
-    private var modelWarmupDotColor: Color {
-        if !componentEnabled { return theme.assignedColor("component.library.23.disabledForeground", fallback: theme.text.disabled) }
-        // Remote models and remote agent runs execute elsewhere — there is
-        // no local load state to report.
-        guard isSelectedModelLocal, !isRemoteAgentRun else {
-            return theme.status.success.foreground
-        }
-        // Lazy loading: readiness is residency. Green only while the model is
-        // actually loaded — a merely selected model is gray until the first
-        // Send loads it, and an idle unload turns it gray again.
-        return warmupController.selectedModelResident ? theme.status.success.foreground : theme.text.tertiary
+    private var showsTypingLoadSpinner: Bool {
+        isSelectedModelLocal && !isRemoteAgentRun
+            && warmupController.isLoadingForTyping && !warmupController.selectedModelResident
     }
 
     /// Residency tooltip for the model chip, applied as a modifier so only
@@ -3177,8 +3169,11 @@ extension FloatingInputCard {
             guard isLocalModelRun else {
                 return String(localized: "Model ready", bundle: .module)
             }
-            return warmupController.selectedModelResident
-                ? String(localized: "Model loaded — ready to respond", bundle: .module)
+            if warmupController.selectedModelResident {
+                return String(localized: "Model loaded — ready to respond", bundle: .module)
+            }
+            return warmupController.isLoadingForTyping
+                ? String(localized: "Loading model…", bundle: .module)
                 : String(
                     localized: "Model not loaded — your next message loads it first",
                     bundle: .module
@@ -3493,6 +3488,10 @@ extension FloatingInputCard {
 
     private var builtInModelChipLabel: some View {
         SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s4)) {
+            if showsTypingLoadSpinner {
+                SettingsSpinner(size: .mini)
+                    .accessibilityLabel(Text("Loading model…", bundle: .module))
+            }
             Text(selectedPickerItem?.displayName ?? L("Select Model"))
                 .composerChipTextStyle(.caption)
                 .composerChipInk("foreground", fallback: theme.text.secondary)

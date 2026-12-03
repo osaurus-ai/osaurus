@@ -55,9 +55,9 @@ struct MemorySafetySection: View {
             .settingsLandingAnchor("settings.server.memorySafetyLevel")
 
             SettingsToggle(
-                title: "Keep Model in Memory",
+                title: "Lock Model Memory",
                 description:
-                    "Keeps model weights resident while loaded when they fit the GPU ceiling and OS reserve. Other apps may slow down. Takes effect after reload; the idle unload timer is unchanged.",
+                    "Stops macOS compressing or swapping the loaded model, which keeps replies fast. Up to about a third of your Mac's memory stays reserved for other apps (at least 8 GB). Released when the model unloads. Takes effect after reload.",
                 isOn: $draft.memorySafety.keepModelInMemory
             )
             .accessibilityIdentifier("server.memorySafety.keepModelInMemory")

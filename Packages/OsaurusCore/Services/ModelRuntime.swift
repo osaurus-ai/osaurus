@@ -745,6 +745,12 @@ public actor ModelRuntime {
     /// chat window closes. `nil` (never generated — e.g. a warm preload) is
     /// treated as chat-sourced, since preloads are chat-driven.
     private var lastUseSource: [String: RequestSource] = [:]
+    /// Why each model last left memory; cleared when it loads again. Read by
+    /// the next cold load to label its reply row.
+    private var unloadCauses: [String: ModelUnloadCause] = [:]
+    /// Models whose pending idle unload a chat-window close shortened (or
+    /// resolved to immediate), so that unload reads as window closed.
+    private var chatCloseReleases: Set<String> = []
     /// When each model last served a turn of the owner's phone call
     /// (`ChatExecutionContext.isVoiceCall`), or was warmed for one: kept
     /// loaded a while longer, as the phone speaks each reply before the next
@@ -1380,12 +1386,15 @@ public actor ModelRuntime {
 
     /// Warm-load an installed local model without starting generation. Used by
     /// delegated jobs that temporarily evict chat models for unified-memory
-    /// headroom, then restore the prior resident set after the helper job.
+    /// headroom, then restore the prior resident set after the helper job,
+    /// and by a chat that starts typing (`source: .chatUI`), so the model's
+    /// residency follows that chat's window.
     func preload(
         name: String,
         intent: ModelLoadIntent = .interactive,
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
-        restoreSource: RequestSource? = nil
+        restoreSource: RequestSource? = nil,
+        source: RequestSource? = nil
     ) async throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -1422,6 +1431,11 @@ public actor ModelRuntime {
             lastUseSource[found.name] == nil
         {
             lastUseSource[found.name] = restoreSource
+        }
+        if let source, intent != .handoffRestore, modelCache[found.name] === loadedHolder,
+            lastUseSource[found.name] == nil
+        {
+            lastUseSource[found.name] = source
         }
         // A preload never acquires a generation lease, so without arming the
         // idle timer here the model would stay resident FOREVER if no
@@ -1591,10 +1605,11 @@ public actor ModelRuntime {
     /// Unload every resident model with no active generation lease in
     /// response to CRITICAL OS memory pressure. Returns the unloaded names.
     ///
-    /// Respects the user's `.never` idle-residency policy: an explicit
-    /// opt-in to permanent residency is honored even under pressure (the
-    /// skip is logged so the behavior is observable). Models mid-generation
-    /// are left alone — their buffers cannot be freed anyway.
+    /// This is one of `.automatic`'s release reasons. Only the user's `.never`
+    /// policy skips it: an explicit opt-in to permanent residency is honored
+    /// even under pressure (the skip is logged so the behavior is
+    /// observable). Models mid-generation are left alone — their buffers
+    /// cannot be freed anyway.
     func unloadIdleModelsUnderMemoryPressure() async -> [String] {
         let policy =
             await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
@@ -1631,10 +1646,10 @@ public actor ModelRuntime {
     /// unload of chat-sourced resident models to `grace` seconds (default 0
     /// — evict immediately) instead of waiting out the full idle policy.
     ///
-    /// Only applies under an `.afterSeconds` idle policy — `.immediately` is
-    /// handled by the caller's existing `unloadModelsNotIn` path, and `.never`
-    /// is an explicit user opt-in to permanent residency that must be
-    /// respected. Models whose last generation came from the HTTP API, a
+    /// Only applies under the `.automatic` and `.afterSeconds` idle policies —
+    /// `.immediately` is handled by the caller's existing `unloadModelsNotIn`
+    /// path, and `.never` is an explicit user opt-in to permanent residency
+    /// that must be respected. Models whose last generation came from the HTTP API, a
     /// plugin, or P2P are left untouched: an unrelated chat window closing
     /// must never shorten residency an API client is relying on.
     ///
@@ -1651,12 +1666,13 @@ public actor ModelRuntime {
         let policy =
             await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
             ?? ServerConfiguration.default.modelIdleResidencyPolicy
-        guard case .afterSeconds = policy else { return }
+        guard Self.releasesForReasons(policy) else { return }
 
         for name in modelCache.keys where !activeNames.contains(name) {
             if let source = lastUseSource[name], source != .chatUI { continue }
             guard await ModelLease.shared.count(for: name) == 0 else { continue }
             guard let idleDecisionID = pendingIdleResidencyDecisions[name] else { continue }
+            chatCloseReleases.insert(name)
             await ModelResidencyManager.shared.accelerateIdleUnload(
                 modelName: name,
                 grace: grace,
@@ -1685,7 +1701,7 @@ public actor ModelRuntime {
     ///
     /// This is the dispatched-run mirror of `accelerateIdleUnloadAfterChatClose`
     /// and keeps every protection that path has:
-    /// - Only under an `.afterSeconds` idle policy. `.immediately` already
+    /// - Only under the `.automatic` or `.afterSeconds` idle policy. `.immediately` already
     ///   unloaded at generation end, and `.never` is an explicit user opt-in
     ///   to permanent residency that a task completion must not override.
     /// - Only the resident this task's source class owns (`lastUseSource`).
@@ -1706,7 +1722,7 @@ public actor ModelRuntime {
         let policy =
             await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
             ?? ServerConfiguration.default.modelIdleResidencyPolicy
-        guard case .afterSeconds = policy else { return }
+        guard Self.releasesForReasons(policy) else { return }
 
         guard let name = residentKey(matching: modelName) else { return }
         guard !activeNames.contains(name) else { return }
@@ -2475,6 +2491,8 @@ public actor ModelRuntime {
         }
 
         modelCache[name] = holder
+        unloadCauses.removeValue(forKey: name)
+        chatCloseReleases.remove(name)
         hasLoadedModel = true
         residentMetadata[name] = ResidentMetadata(
             identity: ModelResidencyIdentity(modelName: name, generation: UUID()),
@@ -2531,6 +2549,7 @@ public actor ModelRuntime {
     func unload(
         name: String,
         reason: ModelRuntimeResidencyChangeReason = .explicit,
+        cause: ModelUnloadCause? = nil,
         idleDecisionID: UInt64? = nil,
         leaseDrainTimeoutSeconds: Double? = nil
     ) async -> Bool {
@@ -2585,6 +2604,7 @@ public actor ModelRuntime {
             expectedIdentity: residentMetadata[key]?.identity,
             expectedOwnershipToken: nil,
             reason: reason,
+            cause: cause,
             idleDecisionID: idleDecisionID
         )
     }
@@ -2595,6 +2615,7 @@ public actor ModelRuntime {
         expectedIdentity: ModelResidencyIdentity?,
         expectedOwnershipToken: ModelResidencyOwnershipToken?,
         reason: ModelRuntimeResidencyChangeReason = .handoff,
+        cause: ModelUnloadCause? = nil,
         idleDecisionID: UInt64? = nil
     ) async -> Bool {
         guard (reason == .idlePolicy) == (idleDecisionID != nil) else { return false }
@@ -2618,6 +2639,7 @@ public actor ModelRuntime {
                 expectedIdentity: expectedIdentity,
                 expectedOwnershipToken: expectedOwnershipToken,
                 reason: reason,
+                cause: cause,
                 idleDecisionID: idleDecisionID
             )
         }
@@ -2779,11 +2801,16 @@ public actor ModelRuntime {
         }
         residentMetadata.removeValue(forKey: name)
         lastUseSource.removeValue(forKey: name)
+        let releasedByChatClose = chatCloseReleases.remove(name) != nil
         if currentModelName == name { currentModelName = nil }
         // End of the residency episode once nothing is resident.
         SwapPressureMonitor.shared.endEpisodeIfIdle(residentCount: modelCache.count, unloaded: name)
         if didRemove {
-            genLog.info("unload: model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public)")
+            let cause = cause ?? ModelUnloadCause(reason, releasedByChatClose: releasedByChatClose)
+            unloadCauses[name] = cause
+            genLog.info(
+                "unload: model=\(name, privacy: .public) reason=\(reason.rawValue, privacy: .public) cause=\(cause.rawValue, privacy: .public)"
+            )
             if let retiredCacheCounters {
                 await MLXBatchAdapter.Registry.shared.recordRetiredCacheCounters(
                     retiredCacheCounters
@@ -2874,7 +2901,8 @@ public actor ModelRuntime {
     ///   synchronous segment as the `modelCache` read below.
     func unloadModelsNotIn(
         _ activeNames: Set<String>,
-        skipIfLoadInFlight: Bool = false
+        skipIfLoadInFlight: Bool = false,
+        cause: ModelUnloadCause = .anotherModel
     ) async {
         if skipIfLoadInFlight, hasLoadInFlight() {
             genLog.info("GC: skipping residency sweep — a model load is in flight")
@@ -2885,8 +2913,13 @@ public actor ModelRuntime {
         let toUnload = modelCache.keys.filter { !keep.contains($0) }
         for name in toUnload {
             print("[ModelRuntime] GC: Unloading unused model \(name)")
-            await unload(name: name, reason: .modelSwitch)
+            await unload(name: name, reason: .modelSwitch, cause: cause)
         }
+    }
+
+    /// Why `name` last left memory, while it has not loaded again.
+    func lastUnloadCause(of name: String) -> ModelUnloadCause? {
+        unloadCauses[name]
     }
 
     /// Tear down all loaded/loading models and free GPU buffers.
@@ -2897,7 +2930,7 @@ public actor ModelRuntime {
     ///   and the cold-load drain skips its cooperative join. Callers on the
     ///   normal (settings-change / GC) path leave this `false` for the full,
     ///   correctness-first teardown.
-    func clearAll(quit: Bool = false) async {
+    func clearAll(quit: Bool = false, cause: ModelUnloadCause = .settings) async {
         isClearingAllResidency = true
         defer { isClearingAllResidency = false }
         await ModelResidencyManager.shared.cancelAll()
@@ -2986,11 +3019,17 @@ public actor ModelRuntime {
             holder.container.disableCaching()
         }
 
+        let clearedNames = Array(modelCache.keys)
         autoreleasepool {
             modelCache.removeAll()
             // The quit branch returned above without freeing GPU objects.
             // Normal clear drains all holders, so no shared drafter remains.
             DFlash2DrafterResolver.shared.evictAll()
+        }
+        chatCloseReleases.removeAll()
+        for name in clearedNames {
+            unloadCauses[name] = cause
+            genLog.info("unload: model=\(name, privacy: .public) reason=clearAll cause=\(cause.rawValue, privacy: .public)")
         }
         if hasRetiredCacheCounters {
             await MLXBatchAdapter.Registry.shared.recordRetiredCacheCounters(
@@ -3172,18 +3211,32 @@ public actor ModelRuntime {
     /// A model a running conversation loop holds (`ConversationResidencyHold`: mid-turn, waiting on a tool result or
     /// a permission prompt) is not idle either: no timer runs until the loop exits, and the configured policy then
     /// counts from the loop's end.
+    ///
+    /// Under `.automatic`, a chat model an open window still uses gets the Idle Limit (typing reloads it), and every
+    /// other source keeps no deadline: it is released by memory pressure, eviction, or its run finishing.
     nonisolated static func resolvedIdleResidencyPolicy(
         configured: ModelIdleResidencyPolicy,
         source: RequestSource?,
         referencedByChat: Bool,
         hasHandoffOwner: Bool,
-        heldByConversation: Bool = false
+        heldByConversation: Bool = false,
+        automaticIdleLimitSeconds: Int? = nil
     ) -> ModelIdleResidencyPolicy {
         if hasHandoffOwner || heldByConversation { return .never }
-        if case .afterSeconds = configured, source == .chatUI, !referencedByChat {
-            return .immediately
+        guard releasesForReasons(configured), source == .chatUI else { return configured }
+        if !referencedByChat { return .immediately }
+        if configured == .automatic, let limit = automaticIdleLimitSeconds {
+            return .afterSeconds(limit)
         }
         return configured
+    }
+
+    /// Policies that release a model when its owner is done (window close, finished run).
+    nonisolated static func releasesForReasons(_ policy: ModelIdleResidencyPolicy) -> Bool {
+        switch policy {
+        case .automatic, .afterSeconds: return true
+        case .immediately, .never: return false
+        }
     }
 
     /// How long a model stays loaded after a phone call's turn: on a call the
@@ -3198,11 +3251,20 @@ public actor ModelRuntime {
         _ policy: ModelIdleResidencyPolicy,
         configured: ModelIdleResidencyPolicy
     ) -> ModelIdleResidencyPolicy {
+        if configured == .automatic {
+            // A call's model stays loaded between turns; the Idle Limit still applies.
+            switch policy {
+            case .never: return .never
+            case .afterSeconds(let seconds): return .afterSeconds(max(seconds, voiceCallResidencySeconds))
+            case .immediately, .automatic: return .automatic
+            }
+        }
         guard case .afterSeconds(let configuredSeconds) = configured else { return policy }
         switch policy {
         case .never: return .never
         case .afterSeconds(let seconds): return .afterSeconds(max(seconds, voiceCallResidencySeconds))
         case .immediately: return .afterSeconds(max(configuredSeconds, voiceCallResidencySeconds))
+        case .automatic: return .automatic
         }
     }
 
@@ -3212,11 +3274,10 @@ public actor ModelRuntime {
             modelCache[modelName] != nil,
             await ModelLease.shared.count(for: modelName) == 0
         else { return }
-        let configured =
-            await ServerConfigurationStore.load()?.modelIdleResidencyPolicy
-            ?? ServerConfiguration.default.modelIdleResidencyPolicy
+        let configuration = await ServerConfigurationStore.load() ?? ServerConfiguration.default
+        let configured = configuration.modelIdleResidencyPolicy
         var referencedByChat = false
-        if case .afterSeconds = configured, lastUseSource[modelName] == .chatUI {
+        if Self.releasesForReasons(configured), lastUseSource[modelName] == .chatUI {
             referencedByChat = await MainActor.run {
                 ChatWindowManager.shared.activeLocalModelNames().contains(modelName)
             }
@@ -3236,11 +3297,18 @@ public actor ModelRuntime {
             source: lastUseSource[modelName],
             referencedByChat: referencedByChat,
             hasHandoffOwner: hasHandoffOwner,
-            heldByConversation: heldByConversation
+            heldByConversation: heldByConversation,
+            automaticIdleLimitSeconds: configuration.modelAutomaticIdleLimitSeconds
         )
         let policy =
             isOnVoiceCall(modelName)
             ? Self.voiceCallIdleResidency(resolved, configured: configured) : resolved
+        // A fresh decision: a chat with no open window releases at once.
+        if policy == .immediately, configured != .immediately {
+            chatCloseReleases.insert(modelName)
+        } else {
+            chatCloseReleases.remove(modelName)
+        }
         genLog.info(
             "idleResidency: model=\(modelName, privacy: .public) policy=\(String(describing: policy), privacy: .public) handoffOwned=\(hasHandoffOwner, privacy: .public) chatReferenced=\(referencedByChat, privacy: .public) conversationHeld=\(heldByConversation, privacy: .public)"
         )
@@ -6579,7 +6647,10 @@ public actor ModelRuntime {
         } ?? true
         let shouldReportModelLoad = needsPreparation && !parameters.suppressProgressUI
         if shouldReportModelLoad {
-            InferenceProgressManager.shared.modelLoadWillStartAsync(sessionID: parameters.sessionId)
+            InferenceProgressManager.shared.modelLoadWillStartAsync(
+                sessionID: parameters.sessionId,
+                reloadCause: modelCache[modelName] == nil ? unloadCauses[modelName] : nil
+            )
         }
         // Warm-up requests stay out of the global progress HUD but publish
         // their load phase to the per-model side channel for the chip tooltip.

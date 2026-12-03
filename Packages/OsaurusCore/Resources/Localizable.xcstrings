@@ -29,6 +29,40 @@
         }
       }
     },
+    "%d hours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d Stunden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d시간"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d ч"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 小时"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 小時"
+          }
+        }
+      }
+    },
     "%d stayed on this Mac, %d left this Mac" : {
       "localizations" : {
         "de" : {
@@ -251,6 +285,210 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "1 table"
+          }
+        }
+      }
+    },
+    "After %d minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach %d Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через %d мин"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%d 分鐘後"
+          }
+        }
+      }
+    },
+    "After 1 hour" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 1 Stunde"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1시간 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 1 час"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 小时后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 小時後"
+          }
+        }
+      }
+    },
+    "After 15 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 15 Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 15 минут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15 分鐘後"
+          }
+        }
+      }
+    },
+    "After 30 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 30 Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 30 минут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 分鐘後"
+          }
+        }
+      }
+    },
+    "After 30 seconds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 30 Sekunden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30초 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 30 секунд"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 秒后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30 秒後"
+          }
+        }
+      }
+    },
+    "After 5 minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nach 5 Minuten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5분 후"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Через 5 минут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5 分钟后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5 分鐘後"
           }
         }
       }
@@ -1042,6 +1280,40 @@
     "Hidden by agent %@" : {
 
     },
+    "Idle Limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Leerlauflimit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "유휴 제한"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Лимит простоя"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "闲置时限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "閒置時限"
+          }
+        }
+      }
+    },
     "Inherited from %@: %@" : {
       "localizations" : {
         "de" : {
@@ -1212,6 +1484,74 @@
         }
       }
     },
+    "Load Model While Typing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell beim Tippen laden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "입력하는 동안 모델 로드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Загружать модель во время ввода"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "输入时加载模型"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "輸入時載入模型"
+          }
+        }
+      }
+    },
+    "Lock Model Memory" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modellspeicher sperren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델 메모리 잠금"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Закрепить память модели"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "锁定模型内存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "鎖定模型記憶體"
+          }
+        }
+      }
+    },
     "Longest read at once" : {
       "localizations" : {
         "de" : {
@@ -1280,6 +1620,40 @@
         }
       }
     },
+    "Models Now Stay Loaded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modelle bleiben jetzt geladen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이제 모델이 로드된 상태로 유지됩니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Теперь модели остаются загруженными"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型现在会保持加载"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型現在會保持載入"
+          }
+        }
+      }
+    },
     "Models shared from another Mac running Osaurus" : {
       "localizations" : {
         "de" : {
@@ -1310,6 +1684,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Models shared from another Mac running Osaurus"
+          }
+        }
+      }
+    },
+    "Models stay loaded while you use them and unload for a reason, such as closing the chat or low memory. Your previous setting is shown below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modelle bleiben geladen, während du sie verwendest, und werden aus einem bestimmten Grund entladen, etwa beim Schließen des Chats oder bei knappem Speicher. Deine vorherige Einstellung wird unten angezeigt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델은 사용하는 동안 로드된 상태로 유지되며, 채팅을 닫거나 메모리가 부족할 때처럼 이유가 있을 때 언로드됩니다. 이전 설정은 아래에 표시됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модели остаются загруженными, пока вы ими пользуетесь, и выгружаются по причине, например при закрытии чата или нехватке памяти. Ваша прежняя настройка показана ниже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型在你使用时保持加载，并在有原因时卸载，例如关闭聊天或内存不足。你之前的设置显示在下方。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "模型在你使用時保持載入，並在有原因時卸載，例如關閉聊天或記憶體不足。你之前的設定顯示在下方。"
+          }
+        }
+      }
+    },
+    "Never unloads automatically, even when memory is low. Manual unload, switching models, settings that need a reload, and quitting still unload it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wird nie automatisch entladen, auch nicht bei knappem Speicher. Manuelles Entladen, ein Modellwechsel, Einstellungen, die ein Neuladen erfordern, und das Beenden entladen es weiterhin."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메모리가 부족해도 자동으로 언로드하지 않습니다. 수동 언로드, 모델 전환, 다시 로드가 필요한 설정 변경, 앱 종료 시에는 언로드됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Никогда не выгружается автоматически, даже при нехватке памяти. Ручная выгрузка, смена модели, настройки, требующие перезагрузки, и выход из приложения по-прежнему выгружают её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "从不自动卸载，即使内存不足也不会。手动卸载、切换模型、需要重新加载的设置以及退出仍会将其卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "從不自動卸載，即使記憶體不足也不會。手動卸載、切換模型、需要重新載入的設定以及結束 App 仍會將其卸載。"
           }
         }
       }
@@ -1816,6 +2258,108 @@
         }
       }
     },
+    "Reloading model. Another model needed the room." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell wird neu geladen. Ein anderes Modell brauchte den Platz."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델을 다시 불러오는 중입니다. 다른 모델에 공간이 필요했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель перезагружается. Место понадобилось другой модели."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新加载模型。另一个模型需要占用内存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新載入模型。另一個模型需要佔用記憶體。"
+          }
+        }
+      }
+    },
+    "Reloading model. It was unloaded after being idle." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell wird neu geladen. Es wurde nach Inaktivität entladen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델을 다시 불러오는 중입니다. 유휴 상태로 인해 언로드되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель перезагружается. Она была выгружена после простоя."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新加载模型。它因闲置而被卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新載入模型。它因閒置而被卸載。"
+          }
+        }
+      }
+    },
+    "Reloading model. It was unloaded because your Mac was low on memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modell wird neu geladen. Es wurde entladen, weil der Arbeitsspeicher deines Mac knapp war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모델을 다시 불러오는 중입니다. Mac의 메모리가 부족하여 언로드되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель перезагружается. Она была выгружена из-за нехватки памяти на Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新加载模型。由于 Mac 内存不足，它已被卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在重新載入模型。由於 Mac 記憶體不足，它已被卸載。"
+          }
+        }
+      }
+    },
     "Resize model details" : {
       "localizations" : {
         "de" : {
@@ -1846,6 +2390,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Resize model details"
+          }
+        }
+      }
+    },
+    "Restore Previous Setting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorherige Einstellung wiederherstellen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이전 설정 복원"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вернуть прежнюю настройку"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "恢复之前的设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "恢復之前的設定"
           }
         }
       }
@@ -2360,6 +2938,74 @@
         }
       }
     },
+    "Starts loading the selected local model when you start typing, so the reply doesn't wait for it. Only when no other model is loaded and memory isn't low." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beginnt mit dem Laden des ausgewählten lokalen Modells, sobald du zu tippen beginnst, damit die Antwort nicht darauf warten muss. Nur wenn kein anderes Modell geladen ist und der Speicher nicht knapp ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "입력을 시작하면 선택한 로컬 모델을 불러오기 시작하여 응답이 로딩을 기다리지 않게 합니다. 다른 모델이 로드되어 있지 않고 메모리가 부족하지 않을 때만 작동합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Начинает загружать выбранную локальную модель, как только вы начинаете печатать, чтобы ответу не пришлось её ждать. Только если другая модель не загружена и памяти достаточно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "开始输入时即加载所选的本地模型，让回复无需等待加载。仅在没有加载其他模型且内存充足时进行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開始輸入時即載入所選的本機模型，讓回覆不必等待載入。僅在沒有載入其他模型且記憶體充足時進行。"
+          }
+        }
+      }
+    },
+    "Stays loaded while you use it. Unloads when its last chat window closes, after the idle limit, when another model needs the room, or when macOS reports critical memory pressure." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bleibt geladen, solange du es verwendest. Wird entladen, wenn sein letztes Chatfenster geschlossen wird, nach dem Leerlauflimit, wenn ein anderes Modell den Platz braucht oder wenn macOS kritischen Speicherdruck meldet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용하는 동안 로드된 상태로 유지됩니다. 마지막 채팅 창을 닫을 때, 유휴 제한에 도달했을 때, 다른 모델에 공간이 필요할 때, 또는 macOS가 심각한 메모리 압박을 보고할 때 언로드됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Остаётся загруженной, пока вы ей пользуетесь. Выгружается, когда закрывается её последнее окно чата, по истечении лимита простоя, когда место нужно другой модели или когда macOS сообщает о критической нехватке памяти."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用期间保持加载。在其最后一个聊天窗口关闭、达到闲置时限、其他模型需要空间，或 macOS 报告严重内存压力时卸载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用期間保持載入。在其最後一個聊天視窗關閉、達到閒置時限、其他模型需要空間，或 macOS 回報嚴重記憶體壓力時卸載。"
+          }
+        }
+      }
+    },
     "Stop a run at any time from its card in chat or from the browser window." : {
       "localizations" : {
         "de" : {
@@ -2384,6 +3030,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你可以随时通过聊天中的卡片或浏览器窗口停止运行。"
+          }
+        }
+      }
+    },
+    "Stops macOS compressing or swapping the loaded model, which keeps replies fast. Up to about a third of your Mac's memory stays reserved for other apps (at least 8 GB). Released when the model unloads. Takes effect after reload." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verhindert, dass macOS das geladene Modell komprimiert oder auslagert, damit Antworten schnell bleiben. Bis zu etwa ein Drittel des Arbeitsspeichers deines Mac bleibt für andere Apps reserviert (mindestens 8 GB). Wird freigegeben, wenn das Modell entladen wird. Wirksam nach dem Neuladen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "macOS가 로드된 모델을 압축하거나 스왑하지 않도록 하여 응답 속도를 유지합니다. Mac 메모리의 약 3분의 1(최소 8GB)까지는 다른 앱을 위해 남겨 둡니다. 모델을 언로드하면 해제됩니다. 다시 로드한 후 적용됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не даёт macOS сжимать или выгружать в своп загруженную модель, чтобы ответы оставались быстрыми. До трети памяти Mac (не менее 8 ГБ) остаётся для других приложений. Освобождается при выгрузке модели. Вступает в силу после перезагрузки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "阻止 macOS 压缩或交换已加载的模型，使回复保持快速。最多约三分之一的 Mac 内存会保留给其他应用（至少 8 GB）。模型卸载时释放。重新加载后生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "阻止 macOS 壓縮或置換已載入的模型，讓回覆保持快速。最多約三分之一的 Mac 記憶體會保留給其他 App（至少 8 GB）。模型卸載時釋放。重新載入後生效。"
           }
         }
       }
@@ -2981,6 +3661,40 @@
         }
       }
     },
+    "Unloads a chat model that has had no request for this long, including time your Mac was asleep." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Entlädt ein Chatmodell, das so lange keine Anfrage hatte, einschließlich der Zeit, in der dein Mac im Ruhezustand war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 시간 동안 요청이 없었던 채팅 모델을 언로드합니다. Mac이 잠자기 상태였던 시간도 포함됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выгружает модель чата, к которой не было запросов в течение этого времени, включая время сна Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天模型在这段时间内没有请求时将其卸载，包括 Mac 睡眠的时间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "聊天模型在這段時間內沒有請求時將其卸載，包括 Mac 睡眠的時間。"
+          }
+        }
+      }
+    },
     "Use cloud models from OpenAI, Anthropic, Google and more alongside your local ones." : {
       "localizations" : {
         "de" : {
@@ -3194,6 +3908,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "正在等待“%@”出现"
+          }
+        }
+      }
+    },
+    "When to unload a loaded model from RAM, and whether to load it while you type." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wann ein geladenes Modell aus dem RAM entladen wird und ob es beim Tippen geladen wird."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "로드된 모델을 RAM에서 언로드할 시점과 입력하는 동안 모델을 로드할지 여부입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Когда выгружать загруженную модель из ОЗУ и загружать ли её во время ввода."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何时从内存中卸载已加载的模型，以及是否在输入时加载模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何時從記憶體中卸載已載入的模型，以及是否在輸入時載入模型。"
           }
         }
       }

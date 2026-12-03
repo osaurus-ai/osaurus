@@ -128,22 +128,95 @@ struct ServerConfigurationStoreTests {
         #expect(decoded.modelIdleResidencyPolicy == .afterSeconds(900))
     }
 
-    @Test func modelIdleResidencyPolicy_defaultsToThirtySecondsWithKeepLoadedOff() async throws {
-        #expect(ServerConfiguration.default.modelIdleResidencyPolicy == .afterSeconds(30))
-        #expect(!ServerConfiguration.default.modelIdleResidencyPolicy.keepsModelLoaded)
-        #expect(ModelIdleResidencyPolicy.presets.first == .afterSeconds(30))
+    @Test func modelIdleResidencyPolicy_defaultsToAutomatic() async throws {
+        #expect(ServerConfiguration.default.modelIdleResidencyPolicy == .automatic)
+        #expect(ModelIdleResidencyPolicy.standard == .automatic)
+        #expect(ModelIdleResidencyPolicy.presets.first == .automatic)
+        #expect(ModelIdleResidencyPolicy.presets.contains(.afterSeconds(30)))
         #expect(ModelIdleResidencyPolicy.presets.contains(.immediately))
+        #expect(ModelIdleResidencyPolicy.presets.contains(.never))
+        #expect(ModelIdleResidencyPolicy.automatic.seconds == nil)
+        #expect(ServerConfiguration.default.modelAutomaticIdleLimitSeconds == 3_600)
+        #expect(ServerConfiguration.default.loadModelWhileTyping)
     }
 
-    @Test func keepLoadedToggleUsesExistingStablePolicy() throws {
-        var policy = ModelIdleResidencyPolicy.defaultWarm
-        policy.keepsModelLoaded = true
-        #expect(policy == .never)
-        let saved = try JSONEncoder().encode(policy)
-        var restored = try JSONDecoder().decode(ModelIdleResidencyPolicy.self, from: saved)
-        #expect(restored.keepsModelLoaded)
-        restored.keepsModelLoaded = false
-        #expect(restored == .afterSeconds(30))
+    @Test func automaticPolicyRoundTrips() throws {
+        let saved = try JSONEncoder().encode(ModelIdleResidencyPolicy.automatic)
+        let object = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        #expect(object["mode"] as? String == "automatic")
+        #expect(try JSONDecoder().decode(ModelIdleResidencyPolicy.self, from: saved) == .automatic)
+    }
+
+    @Test func idleLimitAndTypingToggleRoundTrip() throws {
+        func decode(_ body: String) throws -> ServerConfiguration {
+            try JSONDecoder().decode(ServerConfiguration.self, from: Data("{\(body)}".utf8))
+        }
+        #expect(try decode(#""port": 1337"#).modelAutomaticIdleLimitSeconds == 3_600)
+        #expect(try decode(#""port": 1337"#).loadModelWhileTyping)
+        #expect(try decode(#""modelAutomaticIdleLimitSeconds": null"#).modelAutomaticIdleLimitSeconds == nil)
+        #expect(try decode(#""modelAutomaticIdleLimitSeconds": "soon""#).modelAutomaticIdleLimitSeconds == 3_600)
+        #expect(try decode(#""modelAutomaticIdleLimitSeconds": 5"#).modelAutomaticIdleLimitSeconds == 60)
+        #expect(try decode(#""modelAutomaticIdleLimitSeconds": 999999"#).modelAutomaticIdleLimitSeconds == 86_400)
+        #expect(try decode(#""loadModelWhileTyping": false"#).loadModelWhileTyping == false)
+
+        for limit in ServerConfiguration.automaticIdleLimitPresets {
+            var config = ServerConfiguration.default
+            config.modelAutomaticIdleLimitSeconds = limit
+            config.loadModelWhileTyping = false
+            let restored = try JSONDecoder().decode(ServerConfiguration.self, from: JSONEncoder().encode(config))
+            #expect(restored.modelAutomaticIdleLimitSeconds == limit)
+            #expect(restored.loadModelWhileTyping == false)
+        }
+    }
+
+    @Test @MainActor func thirtySecondDefaultMigratesToAutomaticWithOneTimeNotice() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("idle-migration-v3-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer {
+            ServerConfigurationStore.overrideDirectory = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+        func write(_ policy: ModelIdleResidencyPolicy, version: Int?) throws {
+            var config = ServerConfiguration.default
+            config.modelIdleResidencyPolicy = policy
+            var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as? [String: Any])
+            json["_modelIdleResidencyPolicyVersion"] = version
+            try JSONSerialization.data(withJSONObject: json).write(to: dir.appendingPathComponent("server.json"))
+            ServerConfigurationStore.overrideDirectory = dir
+        }
+
+        try write(.afterSeconds(30), version: 2)
+        #expect(ServerConfigurationStore.load()?.modelIdleResidencyPolicy == .automatic)
+        #expect(ServerConfigurationStore.residencyDefaultChangedNotice() == .afterSeconds(30))
+        // The migration saved, so the next read is stamped and leaves it alone.
+        ServerConfigurationStore.overrideDirectory = dir
+        #expect(ServerConfigurationStore.load()?.modelIdleResidencyPolicy == .automatic)
+        ServerConfigurationStore.dismissResidencyDefaultChangedNotice()
+        #expect(ServerConfigurationStore.residencyDefaultChangedNotice() == nil)
+
+        // Already on version 3: an explicit 30 s survives with no notice.
+        try write(.afterSeconds(30), version: 3)
+        #expect(ServerConfigurationStore.load()?.modelIdleResidencyPolicy == .afterSeconds(30))
+        #expect(ServerConfigurationStore.residencyDefaultChangedNotice() == nil)
+
+        // Other explicit choices in an old file survive with no notice.
+        for policy in [ModelIdleResidencyPolicy.afterSeconds(300), .never] {
+            try write(policy, version: 2)
+            #expect(ServerConfigurationStore.load()?.modelIdleResidencyPolicy == policy)
+            #expect(ServerConfigurationStore.residencyDefaultChangedNotice() == nil)
+        }
+
+        // A legacy unversioned Immediately migrates to Automatic and says so.
+        try write(.immediately, version: nil)
+        #expect(ServerConfigurationStore.load()?.modelIdleResidencyPolicy == .automatic)
+        #expect(ServerConfigurationStore.residencyDefaultChangedNotice() == .immediately)
+        ServerConfigurationStore.dismissResidencyDefaultChangedNotice()
+
+        // Saving stamps the current version.
+        let disk = try #require(
+            JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent("server.json")))
+                as? [String: Any])
+        #expect(disk["_modelIdleResidencyPolicyVersion"] as? Int == ServerConfigurationStore.idleResidencyPolicyVersion)
     }
 
     @Test @MainActor func oldFifteenMinuteDefaultMigratesOnceButExplicitPoliciesSurvive() throws {
@@ -162,7 +235,7 @@ struct ServerConfigurationStoreTests {
             ServerConfigurationStore.overrideDirectory = dir
             #expect(
                 ServerConfigurationStore.load()?.modelIdleResidencyPolicy
-                    == (policy == .afterSeconds(900) ? .defaultWarm : policy)
+                    == (policy == .afterSeconds(900) ? .automatic : policy)
             )
         }
         var explicit = ServerConfiguration.default
@@ -196,7 +269,7 @@ struct ServerConfigurationStoreTests {
         try Data(legacyJSON.utf8).write(to: dir.appendingPathComponent("server.json"))
 
         let migrated = try #require(ServerConfigurationStore.load())
-        #expect(migrated.modelIdleResidencyPolicy == .defaultWarm)
+        #expect(migrated.modelIdleResidencyPolicy == .automatic)
 
         var explicitImmediate = migrated
         explicitImmediate.modelIdleResidencyPolicy = .immediately

@@ -251,6 +251,8 @@ struct ServerSettingsTabContent: View {
             || draftLegacy.modelEvictionPolicy != server.configuration.modelEvictionPolicy
             || draftLegacy.globalProxyURL != server.configuration.globalProxyURL
             || draftLegacy.modelIdleResidencyPolicy != server.configuration.modelIdleResidencyPolicy
+            || draftLegacy.modelAutomaticIdleLimitSeconds != server.configuration.modelAutomaticIdleLimitSeconds
+            || draftLegacy.loadModelWhileTyping != server.configuration.loadModelWhileTyping
             || draftLegacy.maxRequestBodyBytes != server.configuration.maxRequestBodyBytes
             || draftLegacy.maxPairingBodyBytes != server.configuration.maxPairingBodyBytes
     }
@@ -489,6 +491,8 @@ struct ServerSettingsTabContent: View {
         var reset = draftLegacy
         reset.modelEvictionPolicy = defaults.modelEvictionPolicy
         reset.modelIdleResidencyPolicy = defaults.modelIdleResidencyPolicy
+        reset.modelAutomaticIdleLimitSeconds = defaults.modelAutomaticIdleLimitSeconds
+        reset.loadModelWhileTyping = defaults.loadModelWhileTyping
         reset.globalProxyURL = defaults.globalProxyURL
         reset.maxRequestBodyBytes = defaults.maxRequestBodyBytes
         reset.maxPairingBodyBytes = defaults.maxPairingBodyBytes
@@ -510,6 +514,8 @@ struct ServerSettingsTabContent: View {
         var updatedConfig = server.configuration
         updatedConfig.modelEvictionPolicy = draftLegacy.modelEvictionPolicy
         updatedConfig.modelIdleResidencyPolicy = draftLegacy.modelIdleResidencyPolicy
+        updatedConfig.modelAutomaticIdleLimitSeconds = draftLegacy.modelAutomaticIdleLimitSeconds
+        updatedConfig.loadModelWhileTyping = draftLegacy.loadModelWhileTyping
         updatedConfig.globalProxyURL = draftLegacy.globalProxyURL
         updatedConfig.maxRequestBodyBytes = draftLegacy.maxRequestBodyBytes
         updatedConfig.maxPairingBodyBytes = draftLegacy.maxPairingBodyBytes

@@ -2,24 +2,26 @@
 //  ChatWarmupController.swift
 //  osaurus
 //
-//  Residency observation for the chat model chip — and nothing speculative.
+//  Residency observation for the chat model chip, plus one weights-only load
+//  when the user starts typing.
 //
-//  Chat model loading is lazy: selecting a model records the choice, and the
-//  first Send loads the model and prefills the real request. This controller
-//  used to load the selected model and run a hidden one-token prefill on
-//  every window focus, model pick, prompt-shape change, run completion and
-//  idle-unload recovery (proactive warm-up, #1897 and its follow-ups). Those
-//  hidden requests are gone: every scheduling entry point below is inert and
-//  the only thing the controller still does is track whether the selected
-//  model is resident, from the runtime's monotonic residency snapshots, so
-//  the chip never claims readiness for a model that is not loaded.
+//  Selecting a model records the choice; the first Send prefills the real
+//  request. This controller used to load the selected model and run a hidden
+//  one-token prefill on every window focus, model pick, prompt-shape change,
+//  run completion and idle-unload recovery (proactive warm-up, #1897 and its
+//  follow-ups). Those hidden requests are gone and those entry points are
+//  inert. The one exception is `handleUserStartedTyping`: behind Load Model
+//  While Typing it loads weights (no prefill, no request) into a free slot
+//  under normal memory pressure. The controller otherwise tracks whether the
+//  selected model is resident, from the runtime's monotonic residency
+//  snapshots, so the chip never claims readiness for a model that is not loaded.
 //
 //  The entry points keep their names so the send handshake, window manager
 //  and stop paths need no rewiring; each documents what it no longer does.
 //
 //  Window activation reads `ModelRuntime.chatActivationResidencySnapshot`
 //  without changing idle deadlines. Focus cannot pin the selected model
-//  indefinitely: only real requests or Keep Model Loaded retain it.
+//  indefinitely: only real requests, typing loads, or Never retain it.
 //
 
 import Foundation
@@ -36,6 +38,8 @@ protocol ChatWarmupSessionContext: AnyObject {
 
 @MainActor
 final class ChatWarmupController: ObservableObject {
+    private static let log = Logger(subsystem: "com.dinoki.osaurus", category: "ChatWarmup")
+
     /// Kept for the chip's API. With lazy loading there is no speculative
     /// warm-up, so the state never leaves `.cold`; readiness is residency
     /// (`selectedModelResident`) and actual load/prefill progress after Send
@@ -266,6 +270,60 @@ final class ChatWarmupController: ObservableObject {
     /// speculative can be pending under lazy loading, so sends always take
     /// the synchronous path (the user turn is appended inside `send()`).
     var needsPreSendHandshake: Bool { false }
+
+    // MARK: - Load while typing
+
+    /// Whether Load Model While Typing is on.
+    var typingLoadEnabled: @MainActor () -> Bool = {
+        (ServerConfigurationStore.load() ?? .default).loadModelWhileTyping
+    }
+    /// Whether macOS last reported normal memory pressure.
+    var memoryPressureIsNormal: @MainActor () -> Bool = {
+        MemoryPressureResponder.shared.currentLevel == .normal
+    }
+    /// Loads weights only: no prefill and no generation request.
+    var typingPreload: @MainActor (String) async throws -> Void = { model in
+        try await ModelRuntime.shared.preload(name: model, intent: .interactive, source: .chatUI)
+    }
+
+    /// True while a load started by typing is running; the model chip shows it.
+    @Published private(set) var isLoadingForTyping = false
+    private var typingLoad: Task<Void, Never>?
+
+    #if DEBUG
+        var typingLoadTaskForTests: Task<Void, Never>? { typingLoad }
+    #endif
+
+    /// The user started typing in an empty composer. Loads the selected local
+    /// model's weights so the reply doesn't wait for them, but only into a
+    /// free slot: nothing else may be resident, so this never evicts another
+    /// model, and memory pressure must be normal. A refused or failed load is
+    /// silent; Send reports it as it would have anyway.
+    func handleUserStartedTyping(session: ChatWarmupSessionContext) {
+        guard !isShutDown, typingLoad == nil, typingLoadEnabled(), memoryPressureIsNormal() else { return }
+        guard let model = session.selectedModel, !model.isEmpty,
+            session.selectedModelIsLocal,
+            !session.isRemoteAgentTarget,
+            !session.isStreaming,
+            !session.isImageGenerationModel(model)
+        else { return }
+
+        typingLoad = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.typingLoad = nil
+                self.isLoadingForTyping = false
+            }
+            let snapshot = await self.runtimeResidencySnapshot()
+            guard !self.isShutDown, snapshot.names.isEmpty, self.memoryPressureIsNormal() else { return }
+            self.isLoadingForTyping = true
+            do {
+                try await self.typingPreload(model)
+            } catch {
+                Self.log.info("typing load skipped for \(model, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
 
     /// Nothing is scheduled; kept for the send path and Stop.
     func cancelScheduledWarmup() {

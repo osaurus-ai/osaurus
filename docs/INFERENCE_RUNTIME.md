@@ -192,14 +192,27 @@ the `LayerKind.deepseekV4` disk serializer instead of generic paged KV blocks.
 
 ## Residency policy
 
-Server → Server Settings → Model Memory → **Model Residency** has **Keep
-Model Loaded** and, when that is off, **Unload After**. The default is **30
-seconds** (`ModelIdleResidencyPolicy.defaultWarm = .afterSeconds(30)`), and the
-model also unloads when the last chat window using it closes, so a short
-follow-up doesn't pay a cold load while permanent residency stays an explicit
-opt-in. Users can choose 5, 15 or 30 minutes, 1 hour, `Immediately` (still
-useful on low-memory machines), or Keep Model Loaded (`Never`) to keep weights
-resident after the last stream releases its `ModelLease`.
+Server → Server Settings → Model Memory → **Unload Model** defaults to
+**Automatic** (`ModelIdleResidencyPolicy.standard = .automatic`): the model
+stays loaded while it is in use and unloads for a reason. A chat model unloads
+when the last chat window using it closes, or after **Idle Limit**
+(`modelAutomaticIdleLimitSeconds`, default 1 hour, Off allowed) without a
+request; wall-clock time counts, including sleep, and overdue deadlines fire on
+wake (`ModelResidencyManager.fireOverdue`). Models used by the API, plugins or
+another device have no deadline. Under every policy except `Never`, critical
+memory pressure unloads idle models, and eviction frees room for another model.
+Users can instead pick a fixed wait (30 seconds, 5, 15 or 30 minutes, 1 hour),
+`Immediately` (useful on low-memory machines), or `Never`.
+
+**Load Model While Typing** (`loadModelWhileTyping`, default on) loads the
+selected local model's weights when the user starts typing in an empty
+composer, only into a free slot (no other model resident) under normal memory
+pressure. It never prefills or sends a request.
+
+Each unload records a user-facing cause (`ModelUnloadCause`: idle, window
+closed, memory pressure, another model, manual, settings, quit), logged with
+the residency reason. The next cold load for a chat labels its reply row with
+that cause for idle, memory pressure and another model.
 
 This is an Osaurus memory-residency policy around `ModelRuntime.unload(name:)`.
 It unloads model weights and runtime buffers only; it does not delete

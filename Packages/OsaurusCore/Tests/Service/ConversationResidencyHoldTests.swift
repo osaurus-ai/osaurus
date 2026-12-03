@@ -190,7 +190,7 @@ struct ConversationResidencyHoldTests {
 
     @Test("a held model gets no idle deadline under any configured policy; unheld keeps the configured one")
     func heldModelHasNoIdleDeadline() async {
-        for configured in [ModelIdleResidencyPolicy.immediately, .defaultWarm, .afterSeconds(300), .never] {
+        for configured in [ModelIdleResidencyPolicy.immediately, .automatic, .afterSeconds(30), .afterSeconds(300), .never] {
             for source in [RequestSource.chatUI, .httpAPI] as [RequestSource?] {
                 let held = ModelRuntime.resolvedIdleResidencyPolicy(
                     configured: configured, source: source, referencedByChat: true,
@@ -212,7 +212,7 @@ struct ConversationResidencyHoldTests {
         #expect(await manager.snapshots().first?.unloadAt == nil)
         let t1 = t0.addingTimeInterval(95)  // a 95 s tool wait
         await manager.scheduleIdleUnload(
-            modelName: "m", policy: .defaultWarm, now: t1, unload: { _ in },
+            modelName: "m", policy: .afterSeconds(30), now: t1, unload: { _ in },
             leaseCount: { _ in 0 }, isResident: { _ in true })
         #expect(await manager.snapshots().first?.unloadAt == t1.addingTimeInterval(30))
         await manager.cancelAll()

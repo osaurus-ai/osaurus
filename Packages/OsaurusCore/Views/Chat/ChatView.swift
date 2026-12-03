@@ -1183,8 +1183,12 @@ final class ChatSession: ObservableObject {
                 guard let self, let turn = self.turns.last, turn.role == .assistant else { return }
                 let isLoading =
                     self.isStreaming && (sessionId.map { loading[$0.uuidString] != nil } ?? false)
-                guard turn.isLoadingModel != isLoading else { return }
+                let cause =
+                    isLoading
+                    ? sessionId.flatMap { InferenceProgressManager.shared.reloadCauses[$0.uuidString] } : nil
+                guard turn.isLoadingModel != isLoading || turn.modelReloadCause != cause else { return }
                 turn.isLoadingModel = isLoading
+                turn.modelReloadCause = cause
                 self.rebuildVisibleBlocks()
             }
 
@@ -3878,8 +3882,12 @@ final class ChatSession: ObservableObject {
     /// Composer callback: record the card's current text without touching
     /// `input`, so a keystroke never re-renders the chat.
     func noteComposerDraft(_ text: String) {
+        let wasEmpty = unsentComposerText.isEmpty
         composerDraft = text
         composerDraftIsAuthoritative = true
+        if wasEmpty, !text.isEmpty {
+            warmupController.handleUserStartedTyping(session: self)
+        }
     }
 
     /// Bring `input` up to date with the keystroke mirror so a composer

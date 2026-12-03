@@ -369,7 +369,7 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
     }
 
     func clearRuntimeCache() async {
-        await ModelRuntime.shared.clearAll()
+        await ModelRuntime.shared.clearAll(cause: .manual)
     }
 
     // MARK: - Helpers

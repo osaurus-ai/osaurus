@@ -186,8 +186,8 @@ final class NativeTypingIndicatorView: NSView {
     /// token total is in flight; hides otherwise.
     private func updatePrefillBadge(_ progress: PrefillProgressState?) {
         let text: String
-        if phase == .loadingModel {
-            text = L("Loading model…")
+        if case .loadingModel(let reloadCause) = phase {
+            text = reloadCause?.reloadLabel ?? L("Loading model…")
         } else if let progress, progress.totalUnitCount > 0 {
             text = "\(progress.stage.localizedDisplayTitle) "
                 + "\(progress.completedUnitCount)/\(progress.totalUnitCount) · \(Int(progress.percentCompleted))%"
