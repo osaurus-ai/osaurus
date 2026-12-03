@@ -322,6 +322,11 @@ public enum WorkflowDraftOp: Equatable, Sendable {
     static func parseWidget(_ o: [String: JSONValue]) throws -> WorkflowDraftOp {
         if o["remove"]?.boolValue == true { return .setWidget(nil) }
         if let raw = o["widget"], raw != .null {
+            if raw.objectValue?["shape"] != nil {
+                throw ParseError(
+                    message: "`set_widget` `widget` is a full block; put `shape` and its keys on the op itself, "
+                        + "not inside `widget`.")
+            }
             let stray = o.keys.filter { !["op", "widget"].contains($0) }.sorted()
             if !stray.isEmpty {
                 throw ParseError(

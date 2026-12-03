@@ -56,6 +56,19 @@ public enum WidgetShape {
         for key in required[shape] ?? [] where o[key] == nil || o[key] == .null {
             throw Failure(message: "shape `\(shape)` needs `\(key)`.")
         }
+        func hasTemplate(_ value: JSONValue) -> Bool {
+            switch value {
+            case .string(let s): return s.contains("{{")
+            case .array(let list): return list.contains(where: hasTemplate)
+            case .object(let o): return o.values.contains(where: hasTemplate)
+            default: return false
+            }
+        }
+        if let key = o.keys.sorted().first(where: { $0 != "sample" && hasTemplate(o[$0]!) }) {
+            throw Failure(
+                message: "shape `\(shape)` `\(key)` names a field of the workflow's output (`unread`, or `subject` "
+                    + "in a row), not a `{{…}}` template.")
+        }
         // `title` is the widget's title everywhere but list and checklist,
         // where it names the field each row shows.
         let rowTitle = shape == "list" || shape == "checklist"

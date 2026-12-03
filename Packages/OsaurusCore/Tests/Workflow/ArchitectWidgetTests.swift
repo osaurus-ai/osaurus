@@ -131,6 +131,26 @@ struct ArchitectWidgetOpTests {
     }
 
     @Test
+    func shape_saysWhereItsKeysGo_andRefusesTemplates() throws {
+        func message(_ text: String) -> String {
+            do {
+                _ = try op(text)
+                return ""
+            } catch let error as WorkflowDraftOp.ParseError {
+                return error.message
+            } catch {
+                return "\(error)"
+            }
+        }
+        #expect(
+            message(#"{"op": "set_widget", "widget": {"shape": "list", "items": "emails", "title": "subject"}}"#)
+                .contains("on the op itself"))
+        #expect(
+            message(#"{"op": "set_widget", "shape": "list", "items": "{{nodes.fetch.output.emails}}", "title": "subject"}"#)
+                .contains("`items` names a field"))
+    }
+
+    @Test
     func fullBlock_isStored_andAnUnreadableOneRefused() throws {
         let block = #"{"op": "set_widget", "widget": {"version": 1, "catalog": "osaurus.widget/1", "sizes": ["small"], "roots": {"small": "root"}, "components": [{"id": "root", "component": "Stat", "value": {"@path": "/output/unread"}}], "sample": {"output": {"unread": 3}}}}"#
         guard case .setWidget(let widget?) = try op(block) else {

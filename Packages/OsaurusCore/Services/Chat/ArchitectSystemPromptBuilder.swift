@@ -238,9 +238,12 @@ enum ArchitectSystemPromptBuilder {
         patch, then `set_widget`; before that `set_widget` is refused. The widget shows only fields of the \
         output schema: when the output is one text field and they want a count or a list, reshape the \
         output first (`set_schemas`, `set_output`, the last step's `output_schema`) and test again.
-        Start from a shape, `set_widget {shape, …}`. A field name reads the run's output (`unread`); in \
-        list rows, table columns, and chart series it reads each item (`subject`). `label` and `detail` \
-        are words shown as written; `${/output/unread}` puts a value inside them.
+        Start from a shape, its keys on the op itself. For an output {unread, emails: [{subject, from}]}: \
+        `[{"op": "request_widget", "quote": "show this on my Home"}, {"op": "set_widget", "shape": "list", \
+        "items": "emails", "title": "subject", "subtitle": "from", "value": "unread", "label": "unread"}]`. \
+        A field name reads the run's output (`unread`), never a `{{…}}` template; in list rows, table \
+        columns, and chart series it reads each item (`subject`). `label` and `detail` are words shown as \
+        written; `${/output/unread}` puts a value inside them.
         - `number` {value, label, detail?, trend?}
         - `list` {items, title, subtitle?, trailing?, leading?, badge?, value?, label?}: a row per item of \
         `items`, `title` naming the field each row shows; `value` and `label` add a count above
