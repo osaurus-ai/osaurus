@@ -249,17 +249,17 @@ enum WorkflowFailure {
             case .reviewRequiresInteractive:
                 return make(
                     "privacy_review_required", .settings,
-                    L("The Privacy Filter holds background requests for review. Turn off Settings → Privacy → Require Review for Background Requests, or pick a local model for the step."))
+                    L("The Privacy Filter holds background requests for review. Turn off Settings → Privacy & Security → Privacy Filter → Require Review for Background Requests, or pick a local model for the step."))
             case .engineUnavailable:
                 return make(
                     "privacy_engine_unavailable", .settings,
-                    L("The Privacy Filter's on-device model is not available. Download it again in Settings → Privacy, or turn the filter off."))
+                    L("The Privacy Filter's detection model is not available. Download it again in Local Models → Privacy Detection, or turn off AI detection in Settings → Privacy & Security → Privacy Filter."))
             case .reviewCanceled:
                 return make("privacy_review_canceled", .person, L("The privacy review was closed. Run again and approve it."))
             case .scrubNoOp, .scrubLeaked, .signedReasoningRedactionUnsupported:
                 return make(
                     "privacy_scrub_failed", .settings,
-                    L("The Privacy Filter could not redact this request, so it was not sent. Pick a local model for the step, or change Settings → Privacy."))
+                    L("The Privacy Filter could not redact this request, so it was not sent. Pick a local model for the step, or change Settings → Privacy & Security → Privacy Filter."))
             }
         default:
             return make("error", retryable ? .retry : .workflow)
