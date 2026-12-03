@@ -246,10 +246,10 @@ struct AgentGenerationSettingsEditor: View {
     @ViewBuilder
     private var cacheInRAMControls: some View {
         let isLocalTarget = modelIsLocal || (modelID.flatMap { LocalReasoningCapability.localDirectory(forModelId: $0) } != nil)
-        if isLocalTarget || draft.keepCacheInRAM != "inherit" {
+        if isLocalTarget || modelID == nil || draft.keepCacheInRAM != "inherit" {
             rowLabel(
                 "Keep Cache in RAM",
-                "Off uses SSD caching to keep RAM near the model's disk size. On keeps paged KV blocks in unified RAM for this agent."
+                "Off uses SSD caching to keep RAM near the model's disk size. On keeps KV cache state in unified RAM for this agent."
             )
             AssignedBaseSegmentedPicker(
                 selection: $draft.keepCacheInRAM,
@@ -258,7 +258,7 @@ struct AgentGenerationSettingsEditor: View {
             .fixedSize()
             .accessibilityLabel(Text("Keep Cache in RAM", bundle: .module))
             .settingsLandingAnchor("agents.generation.keepCacheInRAM")
-            if !isLocalTarget && draft.keepCacheInRAM != "inherit" {
+            if modelID != nil && !isLocalTarget && draft.keepCacheInRAM != "inherit" {
                 HStack {
                     Text("Saved RAM cache override requires a local model on this host.", bundle: .module)
                         .font(SettingsFont.rowDescription).foregroundColor(theme.status.warning.foreground)

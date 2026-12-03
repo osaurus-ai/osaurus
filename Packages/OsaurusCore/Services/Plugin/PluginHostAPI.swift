@@ -824,8 +824,31 @@ final class PluginHostContext: @unchecked Sendable {
         let model: String?
         let temperature: Float?
         let maxTokens: Int?
+        let generationSettings: AgentGenerationSettings?
         let tools: [Tool]?
         let executionMode: ExecutionMode
+
+        init(
+            agentId: UUID,
+            systemPrompt: String,
+            memorySection: String?,
+            model: String?,
+            temperature: Float?,
+            maxTokens: Int?,
+            generationSettings: AgentGenerationSettings? = nil,
+            tools: [Tool]?,
+            executionMode: ExecutionMode
+        ) {
+            self.agentId = agentId
+            self.systemPrompt = systemPrompt
+            self.memorySection = memorySection
+            self.model = model
+            self.temperature = temperature
+            self.maxTokens = maxTokens
+            self.generationSettings = generationSettings
+            self.tools = tools
+            self.executionMode = executionMode
+        }
 
         func withSystemPrompt(_ newPrompt: String) -> AgentContext {
             AgentContext(
@@ -835,6 +858,7 @@ final class PluginHostContext: @unchecked Sendable {
                 model: model,
                 temperature: temperature,
                 maxTokens: maxTokens,
+                generationSettings: generationSettings,
                 tools: tools,
                 executionMode: executionMode
             )
@@ -1128,6 +1152,7 @@ final class PluginHostContext: @unchecked Sendable {
                 model: agentModel,
                 temperature: mgr.effectiveTemperature(for: agentId),
                 maxTokens: mgr.effectiveMaxTokens(for: agentId),
+                generationSettings: mgr.effectiveGenerationSettings(for: agentId),
                 tools: composed.tools.isEmpty ? nil : composed.tools,
                 executionMode: execMode
             )
@@ -1187,6 +1212,11 @@ final class PluginHostContext: @unchecked Sendable {
         if request.resolvedMaxTokens == nil {
             enrichedWithRuntimeOptions.generation.maxOutputTokens = ctx.maxTokens
         }
+        HTTPHandler.applyAgentGenerationDefaults(
+            ctx.generationSettings,
+            request: request,
+            to: &enrichedWithRuntimeOptions
+        )
         enrichedWithRuntimeOptions.tools = effectiveTools
         return EnrichedInference(
             request: enrichedWithRuntimeOptions,

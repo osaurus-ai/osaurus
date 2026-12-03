@@ -52,6 +52,28 @@ struct AgentGenerationConfigurationTests {
         #expect(try ConfigYAML.decode(ConfigJSON.encode(document)).agents?.first?.generationSettings == entry.generationSettings)
     }
 
+    @Test("declarative YAML accepts and round-trips keep_cache_in_ram true/false/null")
+    func keepCacheInRAMDeclarativeRoundTrip() throws {
+        let document = try ConfigYAML.decode("""
+            version: 1
+            agents:
+              - name: RAM Agent
+                generation_settings:
+                  keep_cache_in_ram: true
+              - name: SSD Agent
+                generation_settings:
+                  keep_cache_in_ram: false
+            """)
+        let agents = try #require(document.agents)
+        #expect(agents.count == 2)
+        #expect(agents[0].generationSettings == .value(AgentGenerationSettings(keepCacheInRAM: true)))
+        #expect(agents[1].generationSettings == .value(AgentGenerationSettings(keepCacheInRAM: false)))
+        let yaml = try ConfigYAML.encode(document)
+        let roundTripped = try ConfigYAML.decode(yaml)
+        #expect(roundTripped.agents?[0].generationSettings == agents[0].generationSettings)
+        #expect(roundTripped.agents?[1].generationSettings == agents[1].generationSettings)
+    }
+
     @Test("only template_kwargs permits arbitrary nested keys")
     func rejectsUnknownAndInvalidShapes() {
         for group in [
@@ -104,7 +126,7 @@ struct AgentGenerationConfigurationTests {
         #expect(Set(fields.keys) == Set([
             "top_p", "top_k", "min_p", "repetition_penalty", "frequency_penalty",
             "presence_penalty", "seed", "stop", "enable_thinking", "reasoning_effort", "template_kwargs",
-            "speculative_decoding", "context_length_cap",
+            "speculative_decoding", "keep_cache_in_ram", "context_length_cap",
         ]))
         let kwargs = try #require(fields["template_kwargs"] as? [String: Any])
         #expect(kwargs["type"] as? [String] == ["object", "null"])

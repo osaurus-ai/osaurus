@@ -3043,6 +3043,7 @@ struct AgentDetailView: View {
                     generationSettings = values.settings
                     saveAgent(generationValues: values)
                 }
+                .id(agent.id)
             }
         }
     }
