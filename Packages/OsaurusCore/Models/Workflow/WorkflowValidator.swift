@@ -75,6 +75,7 @@ public enum WorkflowValidator {
     static let removedTools: [String: String] = [
         "applescript": "AppleScript automation was replaced by Computer Use; use a `computer_use` step",
         "mac_query": "AppleScript automation was replaced by Computer Use; use a `computer_use` step",
+        "spawn_agent": "to hand work to another agent, use an `agent` step with its name",
     ]
 
     /// Apps that come with macOS, by the name a script uses; a step that
