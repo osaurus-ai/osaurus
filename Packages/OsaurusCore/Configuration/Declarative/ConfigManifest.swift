@@ -966,6 +966,10 @@ public enum ConfigManifest {
         ConfigKeySpec("template_kwargs", .jsonObject(nullable: true)),
         ConfigKeySpec("speculative_decoding", .scalar(.boolean, example: "null", nullable: true)),
         ConfigKeySpec(
+            "keep_cache_in_ram", .scalar(.boolean, example: "null", nullable: true),
+            comment: "host-only: null inherits Server, false uses SSD cache, true keeps KV cache in RAM"
+        ),
+        ConfigKeySpec(
             "context_length_cap", .scalar(.integer, example: "null", nullable: true),
             comment: "per-agent context window cap in tokens; null inherits",
             moreComments: [

@@ -1784,6 +1784,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     disk["current_entry_count"] = diskStats.currentEntryCount
                     disk["evictions"] = diskStats.evictions
                     disk["max_size_bytes"] = diskStats.maxSizeBytes
+                    if let resident = summary.residentRAMStats {
+                        disk["resident_ram_entries"] = resident.entries
+                        disk["resident_ram_bytes"] = resident.bytes
+                        disk["resident_ram_hits"] = resident.hits
+                        disk["resident_ram_budget_bytes"] = resident.budgetBytes
+                    }
                     aggregate["disk_l2_hits", default: 0] += diskStats.hits
                     aggregate["disk_l2_misses", default: 0] += diskStats.misses
                     aggregate["disk_l2_stores", default: 0] += diskStats.stores
@@ -4732,6 +4738,28 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             request.temperature ?? manager.effectiveTemperature(for: agentId),
             request.resolvedMaxTokens ?? manager.effectiveMaxTokens(for: agentId)
         )
+    }
+
+    /// Apply an agent's saved `AgentGenerationSettings` (sampling, reasoning,
+    /// speculative decoding, and `keepCacheInRAM`) to an `/agents/{id}/run`
+    /// inference request while preserving explicit request-body overrides.
+    static func applyAgentGenerationDefaults(
+        _ agentSettings: AgentGenerationSettings?,
+        request: ChatCompletionRequest,
+        to iterationReq: inout ResponsesInferenceRequest
+    ) {
+        guard let agentSettings else { return }
+        agentSettings.applyDefaults(to: &iterationReq.generation)
+        let overrides = ChatTurnOverrides(
+            reasoningEffort: request.reasoning_effort,
+            enableThinking: request.enable_thinking,
+            templateKwargs: request.chat_template_kwargs
+        )
+        iterationReq.context.agentReasoningDefaults = AgentReasoningDefaults(
+            settings: agentSettings, overrides: overrides
+        )
+        iterationReq.context.speculativeDecoding = agentSettings.speculativeDecoding
+        iterationReq.context.keepCacheInRAM = agentSettings.keepCacheInRAM
     }
 
     static func mergeAgentContextTools(
@@ -11614,8 +11642,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             // still wins when present; the agent config is the fallback before
             // the model-bundle default. Resolved once here because the loop's
             // `modelStep` samples from `req`, not the enriched request.
-            let (effectiveTemperature, effectiveMaxTokens) = await MainActor.run {
-                Self.resolveAgentSampling(request: req, agentId: agentId)
+            let (effectiveTemperature, effectiveMaxTokens, agentGenerationSettings) = await MainActor.run {
+                let sampling = Self.resolveAgentSampling(request: req, agentId: agentId)
+                let settings = AgentManager.shared.effectiveGenerationSettings(for: agentId)
+                return (sampling.temperature, sampling.maxTokens, settings)
             }
 
             let configuredMaxToolAttempts = await MainActor.run {
@@ -12072,7 +12102,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     // turns went out unredacted. With no key at all, the
                     // run's own: its steps at least share one memory.
                     iterationReq.sessionID = continuedSessionId?.uuidString ?? req.session_id ?? requestId
-                    if let storedModelOptions, req.enable_thinking == nil, req.reasoning_effort == nil {
+                    if let storedModelOptions, req.enable_thinking == nil, req.reasoning_effort == nil,
+                        agentGenerationSettings?.hasReasoningOverride != true
+                    {
                         iterationReq.context.modelOptions = storedModelOptions
                     }
                     if let enable = req.enable_thinking {
@@ -12082,6 +12114,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                         iterationReq.generation.enableThinking = enable
                     }
                     iterationReq.generation.reasoningEffort = req.reasoning_effort
+                    Self.applyAgentGenerationDefaults(agentGenerationSettings, request: req, to: &iterationReq)
                     iterationReq.context.isAgentRequest = true
                     iterationReq.context.idempotencyKey = "\(idempotencyBase)-s\(msgs.count)-"
                         + AgentToolLoop.stepIdempotencyFingerprint(messages: msgs)

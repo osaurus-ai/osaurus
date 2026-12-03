@@ -165,4 +165,30 @@ extension AgentGenerationSettings {
         if let reasoningEffort { generation.reasoningEffort = reasoningEffort }
         if let templateKwargs { generation.templateKwargs = templateKwargs }
     }
+
+    /// Apply explicit agent values only where the request omitted them.
+    /// Request-body values always take precedence; `templateKwargs` merges
+    /// with request keys winning over agent defaults.
+    func applyDefaults(to generation: inout ResponsesGenerationOptions) {
+        if generation.topP == nil, let topP { generation.topP = topP }
+        if generation.topK == nil, let topK { generation.topK = topK }
+        if generation.minP == nil, let minP { generation.minP = minP }
+        if generation.repetitionPenalty == nil, let repetitionPenalty { generation.repetitionPenalty = repetitionPenalty }
+        if generation.frequencyPenalty == nil, let frequencyPenalty { generation.frequencyPenalty = frequencyPenalty }
+        if generation.presencePenalty == nil, let presencePenalty { generation.presencePenalty = presencePenalty }
+        if generation.seed == nil, let seed { generation.seed = seed }
+        if generation.stop == nil, let stop { generation.stop = stop }
+        if generation.enableThinking == nil, let enableThinking { generation.enableThinking = enableThinking }
+        if generation.reasoningEffort == nil, let reasoningEffort { generation.reasoningEffort = reasoningEffort }
+        if let templateKwargs {
+            if var existing = generation.templateKwargs {
+                for (key, value) in templateKwargs where existing[key] == nil {
+                    existing[key] = value
+                }
+                generation.templateKwargs = existing
+            } else {
+                generation.templateKwargs = templateKwargs
+            }
+        }
+    }
 }

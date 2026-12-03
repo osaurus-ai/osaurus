@@ -127,6 +127,116 @@ struct AgentSpeculationSettingsTests {
         let ssdForced = ModelRuntime.effectiveCacheSettings(inheriting: ramEnabled, keepCacheInRAM: false)
         #expect(ssdForced.cache.pagedKV.enabled == false)
         #expect(ModelRuntime.keepCacheInRAMResidentByteBudget(for: ssdForced) == 0)
+
+        // Clash matrix: Server prefix=false + pagedKV=true still upgrades to prefix=true when agent requests RAM.
+        var prefixOffServer = VMLXServerRuntimeSettings()
+        prefixOffServer.cache.prefix.enabled = false
+        prefixOffServer.cache.pagedKV.enabled = true
+        let upgraded = ModelRuntime.effectiveCacheSettings(inheriting: prefixOffServer, keepCacheInRAM: true)
+        #expect(upgraded.cache.prefix.enabled == true)
+        #expect(upgraded.cache.pagedKV.enabled == true)
+        #expect(ModelRuntime.keepCacheInRAMResidentByteBudget(for: upgraded) >= 512 * 1_048_576)
+
+        // Resident coordinator swap must tear down stale BatchEngine before installing new coordinator.
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let runtimeSrc = try String(contentsOf: root.appendingPathComponent("Services/ModelRuntime.swift"), encoding: .utf8)
+        let shutdownRange = try #require(
+            runtimeSrc.range(of: "await MLXBatchAdapter.Registry.shared.shutdownEngine(for: name)\n                    await Self.installCacheCoordinator(on: resident, keepCacheInRAM: keepCacheInRAM)")
+        )
+        #expect(!shutdownRange.isEmpty)
+        #expect(runtimeSrc.contains("existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled"))
+        #expect(runtimeSrc.contains("pagedRAMEnabled: $0.usePagedCache || $0.residentEntryBytes > 0"))
+
+        let agentsViewSrc = try String(contentsOf: root.appendingPathComponent("Views/Agent/AgentsView.swift"), encoding: .utf8)
+        #expect(agentsViewSrc.contains("saveAgent(generationValues: values)\n                }\n                .id(agent.id)"))
+
+        let editorSrc = try String(contentsOf: root.appendingPathComponent("Views/Agent/AgentGenerationSettingsEditor.swift"), encoding: .utf8)
+        #expect(editorSrc.contains("if isLocalTarget || modelID == nil || draft.keepCacheInRAM != \"inherit\""))
+        #expect(editorSrc.contains("if modelID != nil && !isLocalTarget && draft.keepCacheInRAM != \"inherit\""))
+    }
+
+    @Test("HTTP /agents/{id}/run and PluginHostContext apply saved agent generationSettings while preserving explicit request overrides")
+    func agentRunAndPluginApplySavedGenerationDefaults() throws {
+        let saved = AgentGenerationSettings(
+            topP: 0.85,
+            topK: 42,
+            minP: 0.05,
+            repetitionPenalty: 1.15,
+            frequencyPenalty: 0.2,
+            presencePenalty: 0.1,
+            seed: 99,
+            stop: ["END_AGENT"],
+            enableThinking: false,
+            reasoningEffort: "low",
+            templateKwargs: ["a": JSONValue.string("from_agent"), "b": JSONValue.bool(true)],
+            speculativeDecoding: true,
+            keepCacheInRAM: true
+        )
+
+        // Omitted request fields inherit every agent override.
+        let bareChat = try JSONDecoder().decode(
+            ChatCompletionRequest.self,
+            from: Data(#"{"model":"fixture-local","messages":[{"role":"user","content":"hi"}]}"#.utf8)
+        )
+        var bareReq = ResponsesInferenceRequest(chatCompletion: bareChat)
+        HTTPHandler.applyAgentGenerationDefaults(saved, request: bareChat, to: &bareReq)
+        #expect(bareReq.generation.topP == 0.85)
+        #expect(bareReq.generation.topK == 42)
+        #expect(bareReq.generation.minP == 0.05)
+        #expect(bareReq.generation.repetitionPenalty == 1.15)
+        #expect(bareReq.generation.frequencyPenalty == 0.2)
+        #expect(bareReq.generation.presencePenalty == 0.1)
+        #expect(bareReq.generation.seed == 99)
+        #expect(bareReq.generation.stop == ["END_AGENT"])
+        #expect(bareReq.generation.enableThinking == false)
+        #expect(bareReq.generation.reasoningEffort == "low")
+        #expect(bareReq.generation.templateKwargs == ["a": JSONValue.string("from_agent"), "b": JSONValue.bool(true)])
+        #expect(bareReq.context.speculativeDecoding == true)
+        #expect(bareReq.context.keepCacheInRAM == true)
+        #expect(bareReq.context.agentReasoningDefaults != nil)
+
+        // Explicit request overrides win while unset fields still inherit from agent.
+        let explicitChat = try JSONDecoder().decode(
+            ChatCompletionRequest.self,
+            from: Data(
+                #"{"model":"fixture-local","messages":[{"role":"user","content":"hi"}],"top_p":0.5,"stop":["END_REQ"],"enable_thinking":true,"chat_template_kwargs":{"a":"from_req"}}"#
+                    .utf8
+            )
+        )
+        var explicitReq = ResponsesInferenceRequest(chatCompletion: explicitChat)
+        HTTPHandler.applyAgentGenerationDefaults(saved, request: explicitChat, to: &explicitReq)
+        #expect(explicitReq.generation.topP == 0.5)
+        #expect(explicitReq.generation.topK == 42)
+        #expect(explicitReq.generation.stop == ["END_REQ"])
+        #expect(explicitReq.generation.enableThinking == true)
+        #expect(explicitReq.generation.templateKwargs == ["a": JSONValue.string("from_req"), "b": JSONValue.bool(true)])
+        #expect(explicitReq.context.keepCacheInRAM == true)
+        #expect(explicitReq.context.speculativeDecoding == true)
+
+        // PluginHostContext.enrichRequest threads agent generationSettings identically.
+        let ctx = PluginHostContext.AgentContext(
+            agentId: UUID(),
+            systemPrompt: "sys",
+            memorySection: nil,
+            model: "fixture-local",
+            temperature: 0.3,
+            maxTokens: 256,
+            generationSettings: saved,
+            tools: nil,
+            executionMode: .none
+        )
+        let enriched = PluginHostContext.enrichRequest(
+            bareChat,
+            context: ctx,
+            options: PluginHostContext.InferenceOptions(from: [:])
+        )
+        #expect(enriched.request.context.keepCacheInRAM == true)
+        #expect(enriched.request.context.speculativeDecoding == true)
+        #expect(enriched.request.generation.topK == 42)
+        #expect(enriched.request.generation.enableThinking == false)
     }
 
     @Test("missing heads prepare once; Off and returning to Default reuse a compatible graph")
@@ -263,6 +373,45 @@ struct AgentSpeculationPersistenceTests {
             #expect(AgentStore.load(id: second.id)?.generationSettings == nil)
             AgentManager.shared.updateSpeculativeDecoding(true, for: Agent.defaultId)
             #expect(AgentManager.shared.effectiveGenerationSettings(for: Agent.defaultId) == nil)
+        }
+    }
+
+    @Test("keepCacheInRAM persists independently per agent across store reload and preserves other settings")
+    func keepCacheInRAMPersistsPerAgentAcrossReload() async throws {
+        try await ChatHistoryTestStorage.run {
+            let ramAgent = Agent(
+                name: "RAM Agent",
+                defaultModel: "mlx-community/Qwen3.5-4B-nvfp4",
+                generationSettings: .init(topK: 20, keepCacheInRAM: true),
+                autonomousExec: .init(enabled: false)
+            )
+            let ssdAgent = Agent(
+                name: "SSD Agent",
+                defaultModel: "mlx-community/Qwen3.5-4B-nvfp4",
+                generationSettings: .init(topK: 30, keepCacheInRAM: false),
+                autonomousExec: .init(enabled: false)
+            )
+            let inheritAgent = Agent(
+                name: "Inherit Agent",
+                defaultModel: nil,
+                generationSettings: .init(keepCacheInRAM: true),
+                autonomousExec: .init(enabled: false)
+            )
+            AgentStore.save(ramAgent)
+            AgentStore.save(ssdAgent)
+            AgentStore.save(inheritAgent)
+            AgentManager.shared.refresh()
+
+            #expect(AgentStore.load(id: ramAgent.id)?.generationSettings?.keepCacheInRAM == true)
+            #expect(AgentStore.load(id: ramAgent.id)?.generationSettings?.topK == 20)
+            #expect(AgentManager.shared.effectiveGenerationSettings(for: ramAgent.id)?.keepCacheInRAM == true)
+
+            #expect(AgentStore.load(id: ssdAgent.id)?.generationSettings?.keepCacheInRAM == false)
+            #expect(AgentStore.load(id: ssdAgent.id)?.generationSettings?.topK == 30)
+            #expect(AgentManager.shared.effectiveGenerationSettings(for: ssdAgent.id)?.keepCacheInRAM == false)
+
+            #expect(AgentStore.load(id: inheritAgent.id)?.defaultModel == nil)
+            #expect(AgentManager.shared.effectiveGenerationSettings(for: inheritAgent.id)?.keepCacheInRAM == true)
         }
     }
 }
