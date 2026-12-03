@@ -12570,6 +12570,9 @@ struct ChatView: View {
                     .zIndex(2)
                 }
                 .environment(\.workflowSharedGrid, windowState.workflowsShowsGrid)
+                // Seasonal snow settling on the composer's top edge; it
+                // winds down with the background snow.
+                .wrappedSnowPile(isActive: showsSeasonalSnow, color: theme.text.primary)
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
