@@ -68,7 +68,9 @@ struct InferenceTextOutputTests {
                 textSteps += 1
             }
         }
-        #expect(textSteps >= 18, "6 default writers and 12 prepared asks")
+        #expect(
+            textSteps >= 16,
+            "4 default writers and 12 prepared asks; Mail Triage and Morning Brief return fields for their widgets")
     }
 
     // MARK: Decoding the text
