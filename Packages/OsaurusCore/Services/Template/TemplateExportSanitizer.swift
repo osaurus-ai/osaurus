@@ -6,8 +6,8 @@
 //  one may carry in. Saved dialog answers, secret values, install bindings,
 //  and run history are never part of a `Template`, so they cannot leak by
 //  construction; this pass removes the remaining machine-local details a
-//  payload can hold: absolute paths, and secret-looking values in examples
-//  and dialog defaults.
+//  payload can hold: absolute paths, secret-looking values in examples
+//  and dialog defaults, and a widget sample that is not placeholder data.
 //
 //  A signed template is the signer's exact content: export sanitizes
 //  before signing, so an honest file is already clean, and changing one
@@ -52,6 +52,7 @@ public enum TemplateExportSanitizer {
                 n.kind = .dialog(spec)
                 return n
             }
+            def.widget = def.widget.map(WidgetSharing.exported)
             copy.payload = .workflow(def)
         }
         copy.serverHints = copy.serverHints.map(sanitized)

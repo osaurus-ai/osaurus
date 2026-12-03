@@ -41,6 +41,9 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
     public var apps: [AppRequirement]
     /// The workflow's Home widget, when the person asked for one.
     public var widget: WorkflowWidget?
+    /// The file had a widget this build could not read, and it was left
+    /// out. Never written.
+    public var widgetLeftOut = false
 
     public init(
         inputSchema: JSONValue = .object(["type": .string("object"), "properties": .object([:])]),
@@ -116,6 +119,7 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         // A widget this build cannot read leaves the workflow as it is,
         // with the default card on Home.
         widget = (try? c.decodeIfPresent(WorkflowWidget.self, forKey: .widget)) ?? nil
+        widgetLeftOut = widget == nil && c.contains(.widget) && (try? c.decodeNil(forKey: .widget)) != true
     }
 
     public func node(_ id: String) -> WorkflowNode? {

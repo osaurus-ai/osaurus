@@ -67,6 +67,10 @@ final class HomeBoardStore: ObservableObject {
     /// The workflow ids in the last snapshot of the installed list; nil
     /// before the first.
     private var known: Set<UUID>?
+    /// Templates imported with Add its widget to my Home, whose workflow
+    /// joins the board once it is installed.
+    private var waiting: Set<UUID> = []
+    private var latestWorkflows: [InstalledWorkflow] = []
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -92,6 +96,16 @@ final class HomeBoardStore: ObservableObject {
         guard !contains(workflowID) else { return }
         entries.append(HomeBoardEntry(workflowID: workflowID, size: size))
         save()
+    }
+
+    /// Puts the workflow installed from `templateID` on the board, now or
+    /// when setup installs it.
+    func addWhenInstalled(templateID: UUID) {
+        if let workflow = latestWorkflows.first(where: { $0.templateID == templateID }) {
+            add(workflow.id, size: HomeBoardStarters.defaultSize(workflow))
+        } else {
+            waiting.insert(templateID)
+        }
     }
 
     func remove(_ workflowID: UUID) {
@@ -138,6 +152,13 @@ final class HomeBoardStore: ObservableObject {
             next.removeAll { gone.contains($0.workflowID) }
         }
         known = ids
+        latestWorkflows = workflows
+        for workflow in workflows where waiting.contains(workflow.templateID) {
+            waiting.remove(workflow.templateID)
+            if !next.contains(where: { $0.workflowID == workflow.id }) {
+                next.append(HomeBoardEntry(workflowID: workflow.id, size: HomeBoardStarters.defaultSize(workflow)))
+            }
+        }
         let seeding = HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
         if seeding.seeded != seeded {
             seeded = seeding.seeded

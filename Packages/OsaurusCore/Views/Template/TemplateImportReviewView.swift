@@ -293,6 +293,46 @@ struct TemplateImportReviewView: View {
                 }
             }
         }
+        homeWidget(def)
+    }
+
+    /// The widget the workflow brings, drawn from its sample, or why it
+    /// was left out.
+    @ViewBuilder
+    private func homeWidget(_ def: WorkflowDefinition) -> some View {
+        if WidgetSharing.leavesOut(def) {
+            HStack(alignment: .top, spacing: theme.space.s8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(theme.status.warning.foreground)
+                    .accessibilityHidden(true)
+                Text(verbatim: L("This workflow's widget could not be read and was left out."))
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(theme.space.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsChrome(.status(.warning))
+        } else if let widget = WidgetSharing.readable(def) {
+            let about = [widget.title, widget.description].compactMap { $0 }.filter { !$0.isEmpty }
+            box(icon: "house", title: L("Adds a Home widget"), tint: theme.text.secondary) {
+                Text(verbatim: about.isEmpty ? widget.kind.title : about.joined(separator: " · "))
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if widget.sample != nil {
+                    WidgetRenderer(
+                        context: WidgetContext(widget: widget, perform: { _ in }, locateFile: { _ in nil }),
+                        resolver: WidgetResolver(data: WidgetDataModel.sample(widget)), size: .small)
+                    .frame(maxHeight: HomeWidgetLayout.contentCap(.small), alignment: .top)
+                    .clipped()
+                    .padding(theme.space.s16)
+                    .frame(maxWidth: 320, alignment: .topLeading)
+                    .settingsChrome(.card)
+                    .allowsHitTesting(false)
+                }
+            }
+        }
     }
 
     /// One line on what a sub-workflow brings with it.

@@ -375,6 +375,7 @@ struct WorkflowSaveTriggerRow: View {
 /// widget.
 struct WorkflowSaveWidgetRow: View {
     @Binding var isOn: Bool
+    var help = L("Save also puts its widget on your board")
 
     var body: some View {
         Toggle(isOn: $isOn) {
@@ -383,7 +384,7 @@ struct WorkflowSaveWidgetRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .settingsCheckbox()
-        .help(L("Save also puts its widget on your board"))
+        .help(help)
     }
 }
 
