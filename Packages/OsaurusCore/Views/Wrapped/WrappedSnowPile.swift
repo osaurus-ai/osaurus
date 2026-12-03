@@ -135,7 +135,7 @@ final class SnowPileScene: SKScene {
     override func didMove(to view: SKView) {
         backgroundColor = .clear
         // Snow drifts: weak gravity plus heavy air drag (`linearDamping`).
-        physicsWorld.gravity = CGVector(dx: 0, dy: -1.1)
+        physicsWorld.gravity = CGVector(dx: 0, dy: -0.25)
         rebuildLedge()
     }
 
@@ -230,9 +230,9 @@ final class SnowPileScene: SKScene {
         body.mass = 0.002
         body.friction = 0.95
         body.restitution = 0
-        body.linearDamping = 1.4
+        body.linearDamping = 1.0
         body.angularDamping = 3
-        body.velocity = CGVector(dx: CGFloat.random(in: -8...8), dy: -CGFloat.random(in: 40...70))
+        body.velocity = CGVector(dx: CGFloat.random(in: -8...8), dy: -CGFloat.random(in: 18...46))
         flake.physicsBody = body
         flake.run(.fadeIn(withDuration: 0.4))
         addChild(flake)
