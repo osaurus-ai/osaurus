@@ -26,26 +26,12 @@ enum HomeLayout {
     }
 }
 
-/// The titlebar strip over Home. Not hit-testable, so the strip still
-/// drags the window.
-struct HomeTitleStrip: View {
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Text("Home", bundle: .module)
-            .textStyle(.label, weight: 600)
-            .foregroundStyle(theme.text.primary)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .allowsHitTesting(false)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 struct HomeView: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
     @ObservedObject private var preferences = HomePreferences.shared
+    @ObservedObject private var announcements = AnnouncementsService.shared
+    @ObservedObject private var learn = LearnService.shared
 
     @State private var width: CGFloat = 0
     @State private var customizing = false
@@ -88,15 +74,19 @@ struct HomeView: View {
         }
     }
 
+    /// Both right-lane sections hide while empty, so the lane needs one
+    /// that is on and has something to show.
     private var showsRightLane: Bool {
-        preferences.isShown(.fromTeam) || preferences.isShown(.learn)
+        let team = preferences.isShown(.fromTeam)
+            && !HomeAnnouncements.ordered(announcements.standingAnnouncements).isEmpty
+        let learning = preferences.isShown(.learn) && !HomeLearn.shown(learn.items).isEmpty
+        return team || learning
     }
 
     @ViewBuilder
     private var lanes: some View {
         if !showsRightLane {
             leftLane
-                .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
         } else if HomeLayout.stacksLanes(width: width, gap: theme.space.s32) {
             VStack(alignment: .leading, spacing: theme.space.s32) {
                 leftLane

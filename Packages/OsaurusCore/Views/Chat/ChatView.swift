@@ -12534,8 +12534,7 @@ struct ChatView: View {
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .home {
                             VStack(spacing: theme.space.s0) {
-                                HomeTitleStrip()
-                                    .frame(height: Self.headerHeight(theme))
+                                Color.clear.frame(height: Self.headerHeight(theme))
                                 HomeView(windowState: windowState)
                                     .pageArrival()
                             }

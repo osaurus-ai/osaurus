@@ -152,7 +152,17 @@ struct HomeActivityTests {
         input.stepNames[going.id] = "Read"
         let rows = HomeActivityModel.rows(input, since: now.addingTimeInterval(-hour), now: now, style: utc)
         #expect(rows.first?.sentence == "Mail Triage is on “Read”, step 1 of 2.")
-        #expect(rows.first?.action == .watch(workflowID: workflowID, runID: going.id))
+        #expect(rows.first?.action == .openRun(workflowID: workflowID, runID: going.id))
+    }
+
+    @Test func aFinishedOrFailedRunOpensThatRun() {
+        let done = run(.completed, ago: hour)
+        let failed = run(.failed, ago: 2 * hour)
+        let rows = HomeActivityModel.rows(
+            inputs(runs: [done, failed]), since: now.addingTimeInterval(-24 * hour), now: now, style: utc)
+        #expect(rows.map(\.action) == [
+            .openRun(workflowID: workflowID, runID: done.id), .openRun(workflowID: workflowID, runID: failed.id),
+        ])
     }
 
     @Test func timeLabelsFollowTheClock() {

@@ -34,7 +34,8 @@ struct HomeActivityRow: Identifiable, Equatable {
     }
 
     enum Action: Equatable {
-        case watch(workflowID: UUID, runID: UUID)
+        case openRun(workflowID: UUID, runID: UUID)
+        /// An automation that could not start has no run to open.
         case openActivity(itemID: String)
         case open(AttentionItem)
         case runNow(eventID: UUID)
@@ -131,7 +132,7 @@ final class HomeActivityModel: ObservableObject {
             return HomeActivityRow(
                 id: "running." + run.id.uuidString, kind: .running, date: nil, name: name,
                 sentence: runningSentence(run, name: name, stepName: inputs.stepNames[run.id]),
-                action: .watch(workflowID: run.workflowID, runID: run.id))
+                action: .openRun(workflowID: run.workflowID, runID: run.id))
         }
         let liveIDs = Set(inputs.live.map(\.id))
         let settled = inputs.items.compactMap { item -> HomeActivityRow? in
@@ -197,7 +198,8 @@ final class HomeActivityModel: ObservableObject {
         }
         return HomeActivityRow(
             id: "settled." + item.id, kind: kind, date: date, name: name, sentence: sentence,
-            action: .openActivity(itemID: item.id))
+            action: item.run.map { .openRun(workflowID: $0.workflowID, runID: $0.id) }
+                ?? .openActivity(itemID: item.id))
     }
 
     /// "ran on schedule", "ran when a file was added to Downloads".
@@ -265,7 +267,7 @@ final class HomeActivityModel: ObservableObject {
 enum HomeActivityActions {
     static func perform(_ action: HomeActivityRow.Action, in windowState: ChatWindowState) {
         switch action {
-        case .watch(let workflowID, let runID):
+        case .openRun(let workflowID, let runID):
             windowState.showWorkflowRun(workflowID: workflowID, runID: runID, agentId: windowState.agentId)
         case .openActivity(let itemID):
             windowState.showWorkflowsActivity(.init(focusItemID: itemID))
