@@ -362,6 +362,10 @@ public enum ConfigManifest {
                                 "artifacts_enabled", .scalar(.boolean, example: "true"),
                                 comment: "share_artifact file cards in chat; default on"),
                             ConfigKeySpec(
+                                "code_mode_enabled", .scalar(.boolean, example: "false"),
+                                comment: "Code Mode: chats start on the lean coding setup, in the folder or sandbox",
+                                moreComments: ["(default on for the Builder teammate, off otherwise)"]),
+                            ConfigKeySpec(
                                 "relay_enabled", .scalar(.boolean, example: "false"),
                                 comment: "remote access: the agent relay forwards to this agent",
                                 moreComments: ["(HIGH RISK: reachable from outside)"]),
@@ -561,6 +565,17 @@ public enum ConfigManifest {
                 ConfigKeySpec(
                     "coexistence_enabled", .scalar(.boolean, example: "false"),
                     comment: "legacy compatibility key; no effect (local_text_enabled=false keeps parent loaded)"),
+                ConfigKeySpec(
+                    "helpers",
+                    .freeformMap(.boolean, exampleKey: "computer", exampleValue: "false"),
+                    comment: "built-in helper (" + ConfigAppBehaviorEnums.helperIds.joined(separator: " | ")
+                        + ") -> on/off; merge"),
+                ConfigKeySpec(
+                    "confirm_before_delegating", .scalar(.boolean, example: "false"),
+                    comment: "each run_workflow hand-off waits for the user in the chat"),
+                ConfigKeySpec(
+                    "save_decisions", .scalar(.boolean, example: "true"),
+                    comment: "keep the user's answers in a local file for training"),
             ])),
 
         ConfigSectionSpec(
@@ -950,6 +965,10 @@ public enum ConfigManifest {
         ConfigKeySpec("reasoning_effort", .scalar(.string, example: "null", nullable: true)),
         ConfigKeySpec("template_kwargs", .jsonObject(nullable: true)),
         ConfigKeySpec("speculative_decoding", .scalar(.boolean, example: "null", nullable: true)),
+        ConfigKeySpec(
+            "keep_cache_in_ram", .scalar(.boolean, example: "null", nullable: true),
+            comment: "host-only: null inherits Server, false uses SSD cache, true keeps KV cache in RAM"
+        ),
         ConfigKeySpec(
             "context_length_cap", .scalar(.integer, example: "null", nullable: true),
             comment: "per-agent context window cap in tokens; null inherits",

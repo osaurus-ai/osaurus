@@ -59,6 +59,14 @@ public struct DelegationSection: Codable, Equatable, Sendable {
     public var ramSafetyPreflight: Bool?
     /// Legacy round-trip key; the shared swap switch now determines parent retention.
     public var coexistenceEnabled: Bool?
+    /// Built-in helper id (`BuiltInWorker.rawValue`) -> on/off
+    /// (Settings → Orchestrator → Built-in Helpers). Merge: only listed
+    /// helpers change.
+    public var helpers: [String: Bool]?
+    /// Confirm Before Delegating (`SubagentConfiguration.reviewDelegations`).
+    public var confirmBeforeDelegating: Bool?
+    /// Save My Decisions (`SubagentConfiguration.saveDelegationDecisions`).
+    public var saveDecisions: Bool?
 
     // MARK: Removed keys (decode-only, for migration hints)
 
@@ -134,6 +142,9 @@ public struct DelegationSection: Codable, Equatable, Sendable {
         case budgetMaxRemoteParallelSpawns = "budget_max_remote_parallel_spawns"
         case ramSafetyPreflight = "ram_safety_preflight"
         case coexistenceEnabled = "coexistence_enabled"
+        case helpers
+        case confirmBeforeDelegating = "confirm_before_delegating"
+        case saveDecisions = "save_decisions"
         // Removed keys — decoded, never encoded (see `encode(to:)`).
         case imageEnabled = "image_enabled"
         case videoEnabled = "video_enabled"
@@ -159,6 +170,9 @@ public struct DelegationSection: Codable, Equatable, Sendable {
             budgetMaxRemoteParallelSpawns, forKey: .budgetMaxRemoteParallelSpawns)
         try c.encodeIfPresent(ramSafetyPreflight, forKey: .ramSafetyPreflight)
         try c.encodeIfPresent(coexistenceEnabled, forKey: .coexistenceEnabled)
+        try c.encodeIfPresent(helpers, forKey: .helpers)
+        try c.encodeIfPresent(confirmBeforeDelegating, forKey: .confirmBeforeDelegating)
+        try c.encodeIfPresent(saveDecisions, forKey: .saveDecisions)
     }
 }
 
@@ -175,4 +189,6 @@ enum ConfigAppBehaviorEnums {
     static let permissionKindIds =
         SubagentCapabilityRegistry.all.map { $0.id }
         + [SubagentPermissionDefaults.workspaceSpawnKindId]
+    /// `delegation.helpers` keys.
+    static let helperIds = BuiltInWorker.allCases.map { $0.rawValue }
 }

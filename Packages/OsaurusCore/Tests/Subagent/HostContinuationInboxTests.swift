@@ -93,4 +93,25 @@ struct HostContinuationInboxTests {
         #expect(state.entries[0].resumesRun == nil)
         #expect(state.entries[0].agentId == nil)
     }
+
+    @Test("a queued save is on disk once flushed, newest state winning")
+    func backgroundSaveReadsBack() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("host-inbox-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("host-continuations.json")
+        let writer = HostContinuationInbox.Store.Writer()
+
+        var first = HostContinuationInbox.State()
+        first.chains["a"] = 1
+        var second = first
+        second.chains["b"] = 2
+        writer.enqueue(first, to: url)
+        writer.enqueue(second, to: url)
+        writer.flushSync(timeout: 5)
+
+        let data = try EncryptedFileStore.readPolicyAware(plaintextURL: url)
+        let saved = try JSONDecoder().decode(HostContinuationInbox.State.self, from: data)
+        #expect(saved == second)
+    }
 }

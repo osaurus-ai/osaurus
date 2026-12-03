@@ -8293,6 +8293,7 @@ final class ChatSession: ObservableObject {
                         orchestratorConfig: effectiveAgentId == Agent.defaultId
                             ? SessionToolState.orchestratorConfigComponent() : nil,
                         forceCodeOnly: self.delegationWorkspaceMode == .code
+                            || AgentManager.shared.effectiveCodeMode(for: effectiveAgentId)
                     )
                     let cachedSession: SessionToolState?
                     if let sid = sessionId {
@@ -8408,7 +8409,17 @@ final class ChatSession: ObservableObject {
                             // every custom agent schema-less.
                             toolsDisabled: requestToolsDisabled,
                             additionalToolNames: (cachedSession?.loadedToolNames ?? [])
-                                .union(skillReferencedTools),
+                                .union(skillReferencedTools)
+                                .union(
+                                    isRemoteAgentTarget
+                                        ? []
+                                        : AgentCallPolicy.shared.neededToolNames(
+                                            sessionId: sessionId,
+                                            agentId: effectiveAgentId,
+                                            userTexts: priorUserMessages.compactMap(\.content),
+                                            nowMs: SyncHostedRunContract.nowMs()
+                                        )
+                                ),
                             frozenAlwaysLoadedNames: cachedSession?.initialAlwaysLoadedNames,
                             frozenToolSpecs: cachedSession?.initialToolSpecs,
                             frozenManifest: cachedSession?.frozenManifest,
@@ -11728,6 +11739,10 @@ struct ChatView: View {
                     }
                 case .ownerApproval(let o):
                     OwnerApprovalPromptOverlay(state: o) {
+                        session.promptQueue.advance()
+                    }
+                case .delegationReview(let d):
+                    DelegationReviewPromptOverlay(state: d) {
                         session.promptQueue.advance()
                     }
                 case .none:

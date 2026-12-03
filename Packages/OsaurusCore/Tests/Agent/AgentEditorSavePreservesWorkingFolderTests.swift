@@ -58,6 +58,21 @@ struct AgentEditorSavePreservesWorkingFolderTests {
         #expect(rebuilt.workingFolderPath == "/Users/me/Notes")
     }
 
+    @Test func editKeepsTheTeammateItCameFrom() {
+        var live = Agent(name: "Builder", systemPrompt: "Prompt")
+        live.sourceTemplateID = Teammate.builder.templateID
+        live.sourceTemplateName = "Builder"
+        var rebuilt = Agent(id: live.id, name: "Builder", systemPrompt: "Prompt")
+        rebuilt.settings.codeModeEnabled = false
+
+        AgentDetailView.carryDirectlySavedFields(from: live, into: &rebuilt)
+
+        #expect(rebuilt.teammate == .builder)
+        #expect(rebuilt.sourceTemplateName == "Builder")
+        #expect(rebuilt.supersededWorker == .code)
+        #expect(!rebuilt.codeModeOn)
+    }
+
     @Test func clearedFolderStaysCleared() {
         let live = Agent(name: "Notes", systemPrompt: "Prompt")
         var rebuilt = Agent(id: live.id, name: "Notes", systemPrompt: "Prompt")

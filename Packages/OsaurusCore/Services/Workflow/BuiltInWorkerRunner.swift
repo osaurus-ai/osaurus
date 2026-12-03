@@ -5,11 +5,12 @@
 //  Runs a built-in worker for the one step of its wrapper workflow. The
 //  research, files, and code workers run on `HiddenAgentHandoffRunner`
 //  (fixed persona and tools, fresh context, the run's feed); the browser
-//  worker is `browser_use` itself, on its own per-agent browser session.
+//  and computer workers are `browser_use` and `computer_use` themselves.
 //  Like the Configurator, a worker skips only the spawn-pool permission:
 //  every tool it calls keeps its own ask/allow policy and approval cards.
-//  The code worker runs as its own standing sandbox member (`worker-code`)
-//  under a fixed policy, so it works with no custom agent configured.
+//  With no working folder the code worker runs as its own standing sandbox
+//  member (`worker-code`) under a fixed policy, so it works with no custom
+//  agent configured; with one, it works in that folder on this Mac.
 //
 
 import Foundation
@@ -19,7 +20,28 @@ enum BuiltInWorkerRunner {
     static func run(_ worker: BuiltInWorker, task: String, context: WorkflowNodeContext) async throws
         -> AgentNodeExecutor.Delegated
     {
-        if worker == .code {
+        // With a working folder the Code helper works in it on this Mac, so
+        // its sandbox member never starts for folder work.
+        let inFolder = context.hasWorkingFolder
+        // The Computer helper clicks and types on this Mac, so only a person
+        // at the Mac may start it: never a background task, a schedule, a
+        // channel, HTTP, or a shared agent's caller.
+        if worker == .computer, !context.caller.isAttended || context.caller.channelReply != nil {
+            throw WorkflowNodeError.toolFailed(
+                tool: "agent", kind: "unavailable",
+                message: "The Computer helper runs only from a chat open on this Mac.",
+                retryable: false)
+        }
+        // The Files helper's whole job is the chat's working folder; without
+        // one it would report an empty folder that was never there.
+        if worker == .files, !inFolder {
+            throw WorkflowNodeError.toolFailed(
+                tool: "agent", kind: "unavailable",
+                message: "The Files helper works in this chat's working folder, and none is attached. "
+                    + "Pick one with the Folder chip above the chat input.",
+                retryable: false)
+        }
+        if worker == .code, !inFolder {
             do {
                 try await SandboxToolRegistrar.shared.prepareCodeWorker()
             } catch {
@@ -36,11 +58,12 @@ enum BuiltInWorkerRunner {
                 await ChatExecutionContext.$currentFolderRoot.withValue(context.folderRoot) {
                     await ChatExecutionContext.$toolExecutionScope.withValue(nil) {
                         await SubagentSession.$activeKindId.withValue(nil) {
-                            worker == .browser
-                                ? await browse(task, shownIn: context.caller.toolCallID)
+                            worker.runsOwnTool
+                                ? await runOwnTool(worker, task: task, shownIn: context.caller.toolCallID)
                                 : await HiddenAgentHandoffRunner.run(
                                     HiddenAgentHandoffKind(
-                                        target: await target(for: worker, timeout: context.timeout),
+                                        target: await target(
+                                            for: worker, timeout: context.timeout, inFolder: inFolder),
                                         seedUserContent: task),
                                     tool: "agent")
                         }
@@ -51,18 +74,22 @@ enum BuiltInWorkerRunner {
         return try delegated(from: envelope, worker: worker)
     }
 
-    /// `browser_use` under the browser worker's own id, granted the way a
-    /// workflow step grants a tool. The run's card shows in the chat row of
-    /// the call that started the workflow.
-    private static func browse(_ task: String, shownIn hostToolCallId: String?) async -> String {
+    /// `browser_use` or `computer_use` under the helper's own id, granted the
+    /// way a workflow step grants a tool. Each tool keeps its own approval
+    /// and autonomy policy. A browser run's card shows in the chat row of the
+    /// call that started the workflow.
+    private static func runOwnTool(_ worker: BuiltInWorker, task: String, shownIn hostToolCallId: String?)
+        async -> String
+    {
         let args = JSONValue.object(["goal": .string(task)]).compactJSONString
+        let tool: any OsaurusTool = worker == .computer ? ComputerUseTool() : BrowserUseTool()
         return await BrowserRunHost.$toolCallId.withValue(hostToolCallId) {
-            await ChatExecutionContext.$currentAgentId.withValue(BuiltInWorker.browser.agentId) {
-                await ChatExecutionContext.$workflowGrantedToolNames.withValue([BrowserUseTool.toolName]) {
+            await ChatExecutionContext.$currentAgentId.withValue(worker.agentId) {
+                await ChatExecutionContext.$workflowGrantedToolNames.withValue([tool.name]) {
                     do {
-                        return try await BrowserUseTool().execute(argumentsJSON: args)
+                        return try await tool.execute(argumentsJSON: args)
                     } catch {
-                        return ToolEnvelope.fromError(error, tool: BrowserUseTool.toolName)
+                        return ToolEnvelope.fromError(error, tool: tool.name)
                     }
                 }
             }
@@ -72,7 +99,9 @@ enum BuiltInWorkerRunner {
     /// The worker's target. Steps and time follow the Orchestrator's
     /// delegation budgets, capped by the step's remaining time.
     @MainActor
-    static func target(for worker: BuiltInWorker, timeout: TimeInterval) -> HiddenAgentTarget {
+    static func target(for worker: BuiltInWorker, timeout: TimeInterval, inFolder: Bool = false)
+        -> HiddenAgentTarget
+    {
         let budgets = SpawnFanOutPolicy.effectiveBudgets(
             scope: SubagentScope(sessionId: "", toolCallId: "", agentId: Agent.defaultId))
         return HiddenAgentTarget(
@@ -81,8 +110,8 @@ enum BuiltInWorkerRunner {
             feedTitle: worker.displayName,
             maxSteps: max(1, budgets.maxDelegateTurns),
             wallClockSeconds: min(TimeInterval(max(1, budgets.maxElapsedSeconds)), max(1, timeout)),
-            systemPrompt: { worker.persona },
-            toolNames: { worker.toolNames },
+            systemPrompt: { worker.persona(inFolder: inFolder) },
+            toolNames: { worker.toolNames(inFolder: inFolder) },
             configuredModel: { nil },
             temperature: { nil },
             classify: { _, digest, _ in .answer(digest) })
@@ -92,14 +121,8 @@ enum BuiltInWorkerRunner {
     static func delegated(from envelope: String, worker: BuiltInWorker) throws -> AgentNodeExecutor.Delegated {
         guard ToolEnvelope.isSuccess(envelope), let payload = ToolEnvelope.successPayload(envelope) as? [String: Any]
         else {
-            let object = JSONValue.parse(envelope)?.objectValue
-            let message =
-                object?["message"]?.stringValue ?? object?["reason"]?.stringValue
-                ?? L("The \(worker.displayName) worker did not finish.")
-            if let object, let cause = WorkflowFailure.carriedCause(in: object, message: message) { throw cause }
-            throw WorkflowNodeError.toolFailed(
-                tool: "agent", kind: object?["kind"]?.stringValue ?? "execution_error", message: message,
-                retryable: false)
+            throw AgentNodeExecutor.stepError(
+                from: envelope, fallback: L("The \(worker.displayName) worker did not finish."))
         }
         let text =
             (payload["text"] as? String) ?? (payload["summary"] as? String) ?? (payload["result"] as? String) ?? ""

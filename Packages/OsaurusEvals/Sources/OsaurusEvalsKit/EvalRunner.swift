@@ -2169,7 +2169,14 @@ public enum EvalRunner {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("osaurus-evals-team-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        await TeamSeeder.create(teammates, workingFolder: folder.path)
+        let created = await TeamSeeder.create(teammates, workingFolder: folder.path)
+        // Builder's template leaves its project folder to the user; the
+        // Builder cases are written for a user who picked one (the scratch
+        // folder, which is not a git repository).
+        for var agent in created where agent.teammate == .builder && agent.workingFolderPath == nil {
+            agent.workingFolderPath = folder.path
+            AgentManager.shared.update(agent)
+        }
         return folder
     }
 
@@ -2308,9 +2315,14 @@ public enum EvalRunner {
             if let required = seed.required, !required.isEmpty {
                 schema["required"] = .array(required.map { .string($0) })
             }
+            // One step that does nothing, so a call with valid input runs to
+            // completion with no content (the validator refuses a workflow
+            // with no steps).
+            var definition = WorkflowDefinition(inputSchema: .object(schema))
+            definition.nodes = [WorkflowNode(id: "done", name: "Done", kind: .wait(WaitSpec(seconds: "0")))]
             let template = Template(
                 name: seed.name, summary: seed.summary ?? "Seeded by OsaurusEvals; safe to delete.",
-                payload: .workflow(WorkflowDefinition(inputSchema: .object(schema))))
+                payload: .workflow(definition))
             let workflow = InstalledWorkflow(
                 id: id, template: template, bindings: InstallBindings(),
                 orchestratorVisible: seed.orchestratorVisible ?? true)

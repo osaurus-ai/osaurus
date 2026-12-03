@@ -178,6 +178,7 @@ struct ClassicResaveRecoveryTests {
         agent.settings.enabledWorkflowIDs = [UUID(), UUID()]
         agent.settings.workingFolderReadOnly = true
         agent.settings.followUp.enabled = false
+        agent.settings.codeModeEnabled = false
         return agent
     }
 

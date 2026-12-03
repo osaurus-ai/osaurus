@@ -65,6 +65,8 @@ struct AgentAbilityContextPreview: Equatable {
         var taskChecklistEnabled: Bool? = nil
         var clarifyEnabled: Bool? = nil
         var artifactsEnabled: Bool? = nil
+        /// Live Code Mode toggle (nil = use the stored value).
+        var codeModeEnabled: Bool? = nil
         /// Full live Sandbox-tab configuration. `codeExecutionEnabled`
         /// remains the compatibility fallback for Overview-only callers.
         var autonomousConfig: AutonomousExecConfig? = nil
@@ -295,7 +297,8 @@ struct AgentAbilityContextPreview: Equatable {
             taskChecklistEnabled: draft.taskChecklistEnabled ?? base.taskChecklistEnabled,
             clarifyEnabled: draft.clarifyEnabled ?? base.clarifyEnabled,
             artifactsEnabled: draft.artifactsEnabled ?? base.artifactsEnabled,
-            workingFolderReadOnly: base.workingFolderReadOnly
+            workingFolderReadOnly: base.workingFolderReadOnly,
+            codeModeEnabled: draft.codeModeEnabled ?? base.codeModeEnabled
         )
 
         // Mirror ChatView's optimistic execution-mode estimate: autonomous-on

@@ -295,6 +295,14 @@ public actor ModelRuntime {
         /// catalog lookup that may become ambiguous when another org is imported.
         var generationDefaults: LocalGenerationDefaults.Defaults = .empty
         var cacheDiskDirectory: URL? = nil
+        var residentRAMStats: ResidentRAMStats? = nil
+    }
+
+    struct ResidentRAMStats: Equatable, Sendable {
+        let entries: Int
+        let bytes: Int
+        let hits: Int
+        let budgetBytes: Int
     }
 
     struct ActiveCachePolicy: Equatable, Sendable {
@@ -496,6 +504,8 @@ public actor ModelRuntime {
         /// Saved cache contract used to create this holder's coordinator.
         /// Notices must not replay its old quota after a settings change.
         var cacheSettings: VMLXServerCacheSettings?
+        /// Per-agent RAM cache override active when this holder's coordinator was installed.
+        var keepCacheInRAMOverride: Bool?
         /// The coarse kind of volume the bundle was loaded from
         /// (`HandledGPUFailureReport.volumeKind(of:)`): attached to a
         /// handled GPU failure so a slow restore on a removable or external
@@ -1765,13 +1775,22 @@ public actor ModelRuntime {
                     ActiveCachePolicy(
                         maxKVSize: $0.defaultMaxKVSize,
                         longPromptMultiplier: $0.longPromptMultiplier,
-                        pagedRAMEnabled: $0.usePagedCache,
+                        pagedRAMEnabled: $0.usePagedCache || $0.residentEntryBytes > 0,
                         diskL2Enabled: $0.enableDiskCache,
                         diskL2MaxGB: Double($0.diskCacheMaxGB)
                     )
                 },
                 generationDefaults: holder.generationDefaults,
-                cacheDiskDirectory: activeConfig?.diskCacheDir
+                cacheDiskDirectory: activeConfig?.diskCacheDir,
+                residentRAMStats: holder.container.cacheCoordinator?.diskCache.map { disk in
+                    let stats = disk.residentStats
+                    return ResidentRAMStats(
+                        entries: stats.entries,
+                        bytes: stats.bytes,
+                        hits: stats.hits,
+                        budgetBytes: disk.residentByteBudget
+                    )
+                }
             )
         }.sorted { lhs, rhs in
             if lhs.isCurrent != rhs.isCurrent { return lhs.isCurrent }
@@ -1817,25 +1836,26 @@ public actor ModelRuntime {
     /// the quota lock. Read the latest settings after earlier updates finish,
     /// so delayed notifications cannot replay an older saved size.
     func refreshDiskCacheCaps() async {
-        let targets = modelCache.values.compactMap { holder -> (CacheCoordinator, VMLXServerCacheSettings)? in
+        let targets = modelCache.values.compactMap { holder -> (CacheCoordinator, VMLXServerCacheSettings, Bool?)? in
             guard let previous = holder.cacheSettings,
                 let coordinator = holder.container.cacheCoordinator
             else { return nil }
-            return (coordinator, previous)
+            return (coordinator, previous, holder.keepCacheInRAMOverride)
         }
         let predecessor = diskCapRefreshTask
         let task = Task.detached(priority: .utility) {
             _ = await predecessor?.value
             let cache = ServerRuntimeSettingsStore.snapshot().cache
             var caps: [URL: Int] = [:]
-            for (coordinator, previous) in targets {
-                guard !previous.requiresModelReload(comparedTo: cache),
+            for (coordinator, previous, ramOverride) in targets {
+                let effective = Self.effectiveCache(cache, keepCacheInRAM: ramOverride)
+                guard !previous.requiresModelReload(comparedTo: effective),
                     coordinator.config.enableDiskCache,
                     let directory = coordinator.config.diskCacheDir
                 else { continue }
                 let root = directory.standardizedFileURL.resolvingSymlinksInPath()
                 let cap = caps[root] ?? Int(clamping: Self.diskCacheCap(
-                    for: cache, directory: root,
+                    for: effective, directory: root,
                     previousCapBytes: coordinator.snapshotStats().diskStats.map { Int64($0.maxSizeBytes) }
                 ).capBytes)
                 caps[root] = cap
@@ -1847,12 +1867,13 @@ public actor ModelRuntime {
         let applied = await task.value
         guard ServerRuntimeSettingsStore.snapshot().cache == applied else { return }
         for holder in modelCache.values {
+            let effective = Self.effectiveCache(applied, keepCacheInRAM: holder.keepCacheInRAMOverride)
             guard let previous = holder.cacheSettings,
-                !previous.requiresModelReload(comparedTo: applied),
+                !previous.requiresModelReload(comparedTo: effective),
                 let coordinator = holder.container.cacheCoordinator,
                 targets.contains(where: { $0.0 === coordinator })
             else { continue }
-            holder.cacheSettings = applied
+            holder.cacheSettings = effective
         }
     }
 
@@ -1909,7 +1930,11 @@ public actor ModelRuntime {
             modelName == nil || name == modelName || name == canonical
         }
         let resident = modelCache.compactMap { name, holder -> CacheCoordinator? in
-            guard matches(name), settings == nil || holder.cacheSettings == settings else { return nil }
+            guard matches(name) else { return nil }
+            if let settings {
+                let effective = Self.effectiveCache(settings, keepCacheInRAM: holder.keepCacheInRAMOverride)
+                guard holder.cacheSettings == effective else { return nil }
+            }
             return holder.container.cacheCoordinator
         }
         let retired = retiredDiskQuotas.compactMap { name, entry -> RetiredDiskQuota? in
@@ -4580,8 +4605,9 @@ public actor ModelRuntime {
 
     /// Price a memory-fitted history window from the SAME recovered sample.
     /// The caller must install the returned ceiling on the child contract
-    /// before using these facts for admission. Unknown, cold and critically
-    /// pressured models retain the existing refusal policy.
+    /// before using these facts for admission. Unknown and critically
+    /// pressured models retain the existing refusal policy; a cold model is
+    /// fitted with its weights and the full cold-load reserve charged.
     func affordableSubagentContext(
         for modelName: String,
         requested: Int,
@@ -4969,12 +4995,31 @@ public actor ModelRuntime {
                     try await strictEvict(name)
                 }
             }
-            let desiredPagedKV = keepCacheInRAM ?? ServerRuntimeSettingsStore.snapshot().cache.pagedKV.enabled
-            if let existing = modelCache[name], existing.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+            let desiredCache = Self.effectiveCacheSettings(
+                inheriting: ServerRuntimeSettingsStore.snapshot(),
+                keepCacheInRAM: keepCacheInRAM
+            ).cache
+            if let existing = modelCache[name],
+                existing.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
+                    || existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
+            {
                 try await ModelLease.shared.waitForZeroCancellable(name)
                 try Task.checkCancellation()
-                if let resident = modelCache[name], resident.cacheSettings?.pagedKV.enabled != desiredPagedKV {
+                if let resident = modelCache[name],
+                    resident.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
+                        || resident.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
+                {
+                    let wasRAMEnabled = resident.cacheSettings?.pagedKV.enabled == true
+                    // Tear down the cached BatchEngine so the next request binds to the
+                    // freshly installed CacheCoordinator instead of a stale engine reference.
+                    await MLXBatchAdapter.Registry.shared.shutdownEngine(for: name)
                     await Self.installCacheCoordinator(on: resident, keepCacheInRAM: keepCacheInRAM)
+                    if wasRAMEnabled && !desiredCache.pagedKV.enabled {
+                        await MetalGate.shared.enterModelTeardown(model: name)
+                        Stream.gpu.synchronize()
+                        Memory.clearCache()
+                        await MetalGate.shared.exitModelTeardown(model: name)
+                    }
                 }
             }
             while true {
@@ -5871,12 +5916,17 @@ public actor ModelRuntime {
         // user-configured disk directory or the writable Osaurus default;
         // when that path is unusable, disable disk cache instead of letting
         // vmlx fall back to a different implicit location.
+        let baseSSMMaxEntries = Self.ssmCompanionEntryLimit(
+            for: resolvedSettings.memorySafety.mode
+        )
+        let effectiveSSMMaxEntries =
+            (resolvedSettings.cache.prefix.enabled && resolvedSettings.cache.pagedKV.enabled)
+            ? max(baseSSMMaxEntries, 16)
+            : baseSSMMaxEntries
         var config = resolvedSettings.cacheCoordinatorConfig(
             modelKey: scopedKey,
             diskCacheDirectory: diskDirUsable ? diskCacheDir : nil,
-            ssmMaxEntries: Self.ssmCompanionEntryLimit(
-                for: resolvedSettings.memorySafety.mode
-            )
+            ssmMaxEntries: effectiveSSMMaxEntries
         )
         config.defaultKVMode = effectiveDefaultKVMode
         if config.residentEntryBytes == 0 {
@@ -6251,17 +6301,26 @@ public actor ModelRuntime {
     /// Installs (or reconfigures) the cache coordinator on a loaded holder.
     /// Per-agent `keepCacheInRAM` overrides `cache.pagedKV.enabled` without mutating the shared
     /// Server store, keeping ordinary default loads off the paged RAM cache.
+    nonisolated static func effectiveCache(
+        _ base: VMLXServerCacheSettings,
+        keepCacheInRAM: Bool?
+    ) -> VMLXServerCacheSettings {
+        var resolved = base
+        if let keepCacheInRAM {
+            if keepCacheInRAM {
+                resolved.prefix.enabled = true
+            }
+            resolved.pagedKV.enabled = keepCacheInRAM
+        }
+        return resolved
+    }
+
     nonisolated static func effectiveCacheSettings(
         inheriting base: VMLXServerRuntimeSettings,
         keepCacheInRAM: Bool?
     ) -> VMLXServerRuntimeSettings {
         var resolved = base
-        if let keepCacheInRAM {
-            if keepCacheInRAM {
-                resolved.cache.prefix.enabled = true
-            }
-            resolved.cache.pagedKV.enabled = keepCacheInRAM
-        }
+        resolved.cache = effectiveCache(base.cache, keepCacheInRAM: keepCacheInRAM)
         return resolved
     }
 
@@ -6327,6 +6386,7 @@ public actor ModelRuntime {
             settings: settings
         )
         holder.cacheSettings = settings.cache
+        holder.keepCacheInRAMOverride = keepCacheInRAM
         await holder.container.enableCachingAsync(config: cacheConfig)
         let topologyTags = cacheTopology.topologyTags.joined(separator: ",")
 

@@ -69,6 +69,25 @@ final class TextSubagentKind:
     /// newly changed `.deny` policy during resolution.
     private let permissionPreauthorized: Bool
 
+    /// A workflow agent step running this kind (`AgentNodeExecutor`). The
+    /// step has already settled Allowed subagents and the `spawn`
+    /// permission, chosen the folder a folder-less target inherits, and
+    /// copies the target's shared files into the run itself.
+    struct WorkflowStep: Sendable, Equatable {
+        /// Nil for a run someone else started: their task text must not
+        /// get the owner's folder.
+        var launcherWorkingFolder: DelegatedWorkingFolder?
+        /// The step's own timeout; the launcher's time budget is capped by it.
+        var maxElapsedSeconds: Int
+    }
+
+    private let workflowStep: WorkflowStep?
+
+    /// The dispatched session's terminal outcome, kept uncapped for a
+    /// workflow step: later steps read the agent's whole reply, not the
+    /// digest a model reader gets.
+    private(set) var delegationOutcome: AgentDelegationOutcome?
+
     /// Mutable spawn authority captured around the direct Ask boundary.
     ///
     /// The permission field itself is normalized out because choosing
@@ -296,14 +315,16 @@ final class TextSubagentKind:
         modelOverride: String? = nil,
         permissionPreauthorized: Bool = false,
         continueSessionId: UUID? = nil,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        workflowStep: WorkflowStep? = nil
     ) {
         self.target = .agent(id: agentID)
         self.input = input
         self.modelOverride = modelOverride
-        self.permissionPreauthorized = permissionPreauthorized
+        self.permissionPreauthorized = permissionPreauthorized || workflowStep != nil
         self.continueSessionId = continueSessionId
         self.workspaceMode = workspaceMode
+        self.workflowStep = workflowStep
         if let agentName, !agentName.isEmpty {
             self.resolvedAgentName = agentName
         }
@@ -319,14 +340,16 @@ final class TextSubagentKind:
         input: String,
         permissionPreauthorized: Bool = false,
         continueSessionId: UUID? = nil,
-        workspaceMode: DelegationWorkspaceMode? = nil
+        workspaceMode: DelegationWorkspaceMode? = nil,
+        workflowStep: WorkflowStep? = nil
     ) {
         self.target = .workspaceAgent(ref)
         self.input = input
         self.modelOverride = nil
-        self.permissionPreauthorized = permissionPreauthorized
+        self.permissionPreauthorized = permissionPreauthorized || workflowStep != nil
         self.continueSessionId = continueSessionId
         self.workspaceMode = workspaceMode
+        self.workflowStep = workflowStep
         if let agentName, !agentName.isEmpty {
             self.resolvedAgentName = agentName
         }
@@ -461,6 +484,9 @@ final class TextSubagentKind:
                 for: ServerRuntimeSettingsStore.snapshot()
             )
         )
+        if let workflowStep {
+            budgets.maxElapsedSeconds = min(budgets.maxElapsedSeconds, max(1, workflowStep.maxElapsedSeconds))
+        }
 
         switch target {
         case .agent(let agentID):
@@ -701,14 +727,13 @@ final class TextSubagentKind:
             let window = await AgentLoopBudget.resolveContextWindow(
                 modelId: resolved.model,
                 agentContextLengthCap: agent.generationSettings?.contextLengthCap)
+            let activeChatFolder = ChatExecutionContext.currentFolderRoot
             let resolvedChildFolder: DelegatedWorkingFolder? = await MainActor.run {
                 let own = AgentManager.shared.workingFolder(for: targetAgentId).map {
                     DelegatedWorkingFolder(bookmark: $0.bookmark, path: $0.path)
                 }
-                let launcher = Self.resolveLauncherWorkingFolder(
-                    activeChatFolder: ChatExecutionContext.currentFolderRoot,
-                    agentFolder: AgentManager.shared.workingFolder(for: scope.agentId)
-                )
+                let launcher = self.launcherWorkingFolder(
+                    activeChatFolder: activeChatFolder, launcherAgentId: scope.agentId)
                 return AgentDelegationDispatcher.resolveChildWorkingFolder(
                     targetFolder: own,
                     launcherFolder: launcher
@@ -1258,6 +1283,17 @@ final class TextSubagentKind:
         }
     }
 
+    /// The folder a folder-less target inherits: the workflow step's choice,
+    /// else the launcher's (`resolveLauncherWorkingFolder`).
+    @MainActor
+    private func launcherWorkingFolder(activeChatFolder: URL?, launcherAgentId: UUID) -> DelegatedWorkingFolder? {
+        if let workflowStep { return workflowStep.launcherWorkingFolder }
+        return Self.resolveLauncherWorkingFolder(
+            activeChatFolder: activeChatFolder,
+            agentFolder: AgentManager.shared.workingFolder(for: launcherAgentId)
+        )
+    }
+
     /// The launcher's working folder for a `spawn_agent` delegation: the active
     /// chat's bound folder first (reusing the saved agent bookmark when the
     /// standardized paths match), else the launching agent's saved Working Folder.
@@ -1349,10 +1385,7 @@ final class TextSubagentKind:
         // over the agent's global saved folder.
         let activeChatFolder = ChatExecutionContext.currentFolderRoot
         let launcherFolder: DelegatedWorkingFolder? = await MainActor.run {
-            Self.resolveLauncherWorkingFolder(
-                activeChatFolder: activeChatFolder,
-                agentFolder: AgentManager.shared.workingFolder(for: scopeAgentId)
-            )
+            self.launcherWorkingFolder(activeChatFolder: activeChatFolder, launcherAgentId: scopeAgentId)
         }
         let outcome = try await AgentDelegationDispatcher.run(
             targetAgentId: targetAgentId,
@@ -1369,12 +1402,13 @@ final class TextSubagentKind:
             model: resolved.name,
             feed: feed,
             interrupt: interrupt,
-            parentSessionId: parentSessionId,
+            parentSessionId: workflowStep == nil ? parentSessionId : nil,
             launcherWorkingFolder: launcherFolder,
             continueSessionId: continueSessionId,
             freshSessionId: freshSessionId,
             workspaceMode: workspaceMode
         )
+        delegationOutcome = outcome
         let digest = outcome.finalText
         let capped =
             digest.count > Self.digestMaxChars
@@ -1474,10 +1508,11 @@ final class TextSubagentKind:
             maxElapsedSeconds: budgets.maxElapsedSeconds,
             feed: feed,
             interrupt: interrupt,
-            parentSessionId: parentSessionId,
+            parentSessionId: workflowStep == nil ? parentSessionId : nil,
             continueSessionId: continueSessionId,
             freshSessionId: freshSessionId
         )
+        delegationOutcome = outcome
         let digest = outcome.finalText
         let capped =
             digest.count > Self.digestMaxChars

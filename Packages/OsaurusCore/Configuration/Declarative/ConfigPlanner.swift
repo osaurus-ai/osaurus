@@ -628,6 +628,12 @@ enum ConfigPlanner {
                     issues.append("delegation.spawnable_workspace_agents: " + message)
                 }
             }
+            for key in (section.helpers ?? [:]).keys.sorted()
+            where !ConfigAppBehaviorEnums.helperIds.contains(key.lowercased()) {
+                issues.append(
+                    "delegation.helpers[\(key)]: unknown helper — one of: "
+                        + ConfigAppBehaviorEnums.helperIds.joined(separator: ", ") + ".")
+            }
         }
 
         if let commands = document.commands {
@@ -1695,6 +1701,9 @@ enum ConfigPlanner {
         diff(
             "artifacts_enabled", desired: caps.artifactsEnabled,
             current: agent.settings.artifactsEnabled, into: &changes)
+        diff(
+            "code_mode_enabled", desired: caps.codeModeEnabled,
+            current: agent.codeModeOn, into: &changes)
         let currentRelay = RelayConfigurationStore.load().isEnabled(for: agent.id)
         diff("relay_enabled", desired: caps.relayEnabled, current: currentRelay, into: &changes)
         if let desiredApps = Self.appleApps(from: caps) {
@@ -1839,6 +1848,17 @@ enum ConfigPlanner {
         diff(
             "coexistence_enabled", desired: desired.coexistenceEnabled,
             current: current.coexistenceEnabled, into: &changes)
+        for (key, enabled) in (desired.helpers ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let id = key.lowercased()
+            let currentValue = current.helpers?[id] ?? BuiltInWorker(rawValue: id)?.enabledByDefault ?? true
+            if enabled != currentValue { changes.append("helpers[\(id)]: \(currentValue) → \(enabled)") }
+        }
+        diff(
+            "confirm_before_delegating", desired: desired.confirmBeforeDelegating,
+            current: current.confirmBeforeDelegating, into: &changes)
+        diff(
+            "save_decisions", desired: desired.saveDecisions,
+            current: current.saveDecisions, into: &changes)
         guard !changes.isEmpty else { return }
 
         for (kind, raw) in normalizedDefaults ?? [:]

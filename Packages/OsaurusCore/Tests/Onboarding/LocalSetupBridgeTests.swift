@@ -62,6 +62,28 @@ struct LocalSetupBridgeTests {
         #expect(LocalSetupBridge.standIn(for: Self.raptor, items: [Self.routerItem], downloadState: Self.state(nil)) == nil)
     }
 
+    /// The precomputed-snapshot overload used by `liveAgentSources` must
+    /// resolve exactly like the items-based one.
+    @Test
+    func runModel_overPrecomputedIds_matchesTheItemsBasedResolver() {
+        let local = ModelPickerItem(id: Self.raptor, displayName: "Raptor", source: .local)
+        let states: [DownloadState?] = [
+            .downloading(progress: 0.4), .paused(progress: 0.5), .failed(error: "offline"), .completed, .notStarted, nil,
+        ]
+        for items in [[Self.routerItem], [], [Self.routerItem, local], [local]] {
+            let ids = Set(items.map(\.id))
+            let standInId = ChatSession.osaurusRouterValueCandidate(in: items)?.id
+            for state in states {
+                for model in [Self.raptor, nil, ""] as [String?] {
+                    #expect(
+                        LocalSetupBridge.runModel(
+                            for: model, availableIds: ids, standInId: standInId, downloadState: Self.state(state))
+                            == LocalSetupBridge.runModel(for: model, items: items, downloadState: Self.state(state)))
+                }
+            }
+        }
+    }
+
     /// Workflow agent steps and spawned agents run on this: a teammate
     /// pinned to the downloading model moves to the stand-in, a teammate
     /// locked to it does not.

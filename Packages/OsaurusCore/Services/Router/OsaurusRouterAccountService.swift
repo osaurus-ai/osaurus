@@ -345,7 +345,9 @@ final class OsaurusRouterAccountService: ObservableObject {
 
     func refreshUsage(reset: Bool = true) async {
         guard OsaurusRouter.isEnabled else { return }
-        guard OsaurusIdentity.exists() else {
+        // Cache-backed gate: `OsaurusIdentity.exists()` issues a synchronous
+        // `SecItemCopyMatching` that can block the main actor for seconds.
+        guard identityExists() else {
             usage = []
             nextUsageCursor = nil
             lastError = OsaurusRouterAPIError.noIdentity.localizedDescription
@@ -374,7 +376,7 @@ final class OsaurusRouterAccountService: ObservableObject {
 
     func refreshTransactions(reset: Bool = true) async {
         guard OsaurusRouter.isEnabled else { return }
-        guard OsaurusIdentity.exists() else {
+        guard identityExists() else {
             transactions = []
             nextTransactionsCursor = nil
             lastError = OsaurusRouterAPIError.noIdentity.localizedDescription
@@ -406,7 +408,7 @@ final class OsaurusRouterAccountService: ObservableObject {
             lastError = OsaurusRouterAPIError.belowMinimumTopUp.localizedDescription
             return nil
         }
-        guard OsaurusIdentity.exists() else {
+        guard identityExists() else {
             lastError = OsaurusRouterAPIError.noIdentity.localizedDescription
             return nil
         }

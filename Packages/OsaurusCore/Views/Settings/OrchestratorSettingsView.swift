@@ -58,6 +58,8 @@ struct OrchestratorSettingsView: View {
                     )
                 }
                 OrchestratorWorkingFolderSection()
+                OrchestratorHelpersSection()
+                OrchestratorReviewSection()
                 subagentsLink
                 OrchestratorDelegationsSection()
                 SettingsDestructiveZone {
@@ -117,7 +119,7 @@ struct OrchestratorSettingsView: View {
             SettingsFeature(
                 icon: "point.3.connected.trianglepath.dotted",
                 title: "Delegates work",
-                caption: "Hands real tasks to the agents allowed in Agents → Delegation; each runs with its own tools."
+                caption: "Hands real tasks to your allowed agents, or to a built-in helper when none of them covers the job."
             ),
             SettingsFeature(
                 icon: "folder",

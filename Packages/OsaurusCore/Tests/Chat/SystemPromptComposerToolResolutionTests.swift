@@ -145,7 +145,8 @@ struct SystemPromptComposerToolResolutionTests {
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
         artifactsEnabled: Bool = true,
-        workingFolderReadOnly: Bool = false
+        workingFolderReadOnly: Bool = false,
+        codeModeEnabled: Bool = false
     ) -> AgentConfigSnapshot {
         AgentConfigSnapshot(
             agentId: agentId,
@@ -170,7 +171,8 @@ struct SystemPromptComposerToolResolutionTests {
             taskChecklistEnabled: taskChecklistEnabled,
             clarifyEnabled: clarifyEnabled,
             artifactsEnabled: artifactsEnabled,
-            workingFolderReadOnly: workingFolderReadOnly
+            workingFolderReadOnly: workingFolderReadOnly,
+            codeModeEnabled: codeModeEnabled
         )
     }
 
@@ -3159,6 +3161,73 @@ struct SystemPromptComposerToolResolutionTests {
             #expect(!leanPrompt.contains(".docx"))
             #expect(!leanPrompt.contains("share_artifact"))
         }
+    }
+
+    @Test("an agent's Code Mode leans the empty folder and defers web search in the sandbox")
+    func agentCodeModeAppliesInFolderAndSandbox() {
+        withRegisteredFolderTools(projectType: .unknown, hasOfficeDocuments: false) { folder in
+            let off = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true)
+            let on = makeSnapshot(webSearchEnabled: true, artifactsEnabled: true, codeModeEnabled: true)
+            let folderOn = Set(
+                SystemPromptComposer.resolveTools(snapshot: on, executionMode: .hostFolder(folder)).map(\.function.name))
+            let forced = Set(
+                SystemPromptComposer.resolveTools(
+                    snapshot: off, executionMode: .hostFolder(folder), forceCodeOnlyWorkspace: true
+                ).map(\.function.name))
+            #expect(folderOn == forced, "Code Mode is the same lean surface as a forced code session")
+
+            let sandboxOff = Set(
+                SystemPromptComposer.resolveTools(snapshot: off, executionMode: .sandbox).map(\.function.name))
+            let sandboxOn = Set(
+                SystemPromptComposer.resolveTools(snapshot: on, executionMode: .sandbox).map(\.function.name))
+            #expect(sandboxOff.contains("web_search"))
+            #expect(!sandboxOn.contains("web_search"))
+            #expect(sandboxOn.subtracting(sandboxOff).isEmpty)
+            let loaded = Set(
+                SystemPromptComposer.resolveTools(
+                    snapshot: on, executionMode: .sandbox, additionalToolNames: ["web_search"]
+                ).map(\.function.name))
+            #expect(loaded.contains("web_search"))
+
+            #expect(SystemPromptComposer.isCodeModeSandbox(toolMode: .auto, executionMode: .sandbox, force: true))
+            #expect(!SystemPromptComposer.isCodeModeSandbox(toolMode: .manual, executionMode: .sandbox, force: true))
+            #expect(!SystemPromptComposer.isCodeModeSandbox(toolMode: .auto, executionMode: .none, force: true))
+        }
+    }
+
+    @Test("Code Mode forks the sandbox fingerprint, but not in manual tool mode")
+    func codeModeForksSandboxFingerprint() {
+        let plain = SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .auto)
+        let coded = SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .auto, forceCodeOnly: true)
+        #expect(plain != coded)
+        #expect(
+            SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .manual, forceCodeOnly: true)
+                == SessionToolState.fingerprint(executionMode: .sandbox, toolMode: .manual))
+    }
+
+    @Test("Code Mode defaults on for Builder only, and never for the Orchestrator or the Architect")
+    @MainActor
+    func codeModeResolution() {
+        var builder = Agent(name: "Builder")
+        builder.sourceTemplateID = Teammate.builder.templateID
+        #expect(builder.codeModeOn)
+        builder.settings.codeModeEnabled = false
+        #expect(!builder.codeModeOn)
+
+        var writer = Agent(name: "Writer")
+        #expect(!writer.codeModeOn)
+        writer.settings.codeModeEnabled = true
+        #expect(writer.codeModeOn)
+
+        var orchestrator = Agent(id: Agent.defaultId, name: "Osaurus")
+        orchestrator.settings.codeModeEnabled = true
+        #expect(!orchestrator.codeModeOn)
+        var architect = Agent(id: Agent.architectId, name: "Architect")
+        architect.settings.codeModeEnabled = true
+        #expect(!architect.codeModeOn)
+
+        #expect(AgentManager.shared.effectiveCodeMode(for: BuiltInWorker.code.agentId))
+        #expect(!AgentManager.shared.effectiveCodeMode(for: BuiltInWorker.research.agentId))
     }
 }
 

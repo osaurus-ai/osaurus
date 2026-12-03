@@ -1022,8 +1022,11 @@ A call is a `voip` push (no `aps`, sent now or never) to each device set to ring
   `{ "v": 1, "event": "missed_call", "device", "agentId", "sessionId", "title": "<agent>",
   "body": "Missed call: <reason>" }`; the plain alert reads "Missed call".
 - One call at a time per Mac.
-- The agent is offered `call_user` and `arrange_callback` only while a device's calling grant
-  is unexpired. `call_user` counts a call, and uses up an arranged one, only when something
+- The agent can load `call_user` and `arrange_callback` only while a device's calling grant
+  is unexpired and Phone Calls is on for it. Neither is in its tools until loaded, except
+  both once the user asks for a call in that chat, and `call_user` with Call You on or while a
+  call arranged in that chat waits.
+  `call_user` counts a call, and uses up an arranged one, only when something
   rang (`answered`, `declined`, `missed`, or called off while ringing); `busy`,
   `unavailable` and a call that couldn't be sent give both back.
 

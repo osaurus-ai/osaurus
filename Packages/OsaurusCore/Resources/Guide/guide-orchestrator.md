@@ -38,7 +38,9 @@ The folder is what delegated agents inherit: an agent with no working folder of 
 
 ## Delegating
 
-The Orchestrator hands tool work to your agents and the built-in helpers (Research, Files, Browser, Code) through `run_workflow`: each agent on **Allowed subagents**, and each helper, runs as a one-step workflow that takes your message as its task. For coding or new-project tasks on a custom agent, it can also pass optional `mode: "code"` so the worker starts on the lean coding tool surface with scaffolding and verification instructions even in a brand-new empty folder (deferred tools remain loadable via `capabilities`, and the mode stays sticky for KV-cache stability). Its card shows in the chat and its answer comes back into the conversation. See the How Osaurus Helps topic.
+The Orchestrator hands tool work to your agents and the built-in helpers (Research, Files, Browser, Code, and Computer when you turn it on) through `run_workflow`: each agent on **Allowed subagents**, and each helper that is on, runs as a one-step workflow that takes your message as its task. Agents and helpers are one list in its instructions and all take the same input, `{"task": "..."}`. Whether a worker starts on the lean coding setup is the agent's own **Code Mode** (Agents → Abilities), not something the Orchestrator passes; the older `mode` input was removed and is ignored if a model still sends it. Its card shows in the chat and its answer comes back into the conversation. See the How Osaurus Helps topic.
+
+With **Confirm Before Delegating** on (Settings → Orchestrator → **Review**), each `run_workflow` hand-off from a chat open on this Mac first shows a **Confirm** card: **Run** it as proposed, pick another agent or helper or change the task and then run it, or **Don't Run**. Nothing runs until you choose. An edit runs what you chose and tells the Orchestrator what you changed; **Don't Run** ends the turn so your next message says what you want instead. Background tasks, automations, channels, the API, and the paired iPhone are never held for the card. With **Save My Decisions** on, each answer is kept on this Mac for training a model later (see Settings below).
 
 Custom agents with delegation turned on hand work to other agents with `spawn_agent`:
 
@@ -56,7 +58,7 @@ Custom agents with delegation turned on hand work to other agents with `spawn_ag
 
 Agents teammates share into a workspace you belong to are delegation targets too. Ask "who can I delegate to?" and the Configurator lists them (name, owner, workspace, online/offline, whether each is already in **Allowed subagents**). The Orchestrator addresses them as `Name@Workspace`. If a shared agent is offline the call is refused with the reason and the Orchestrator re-plans to another agent or tells you. See the Workspaces topic for sharing, workspace credits, and what comes back from a teammate's Mac.
 
-Image generation, Browser Use, and Computer Use are custom-agent abilities. Give such an agent to the Orchestrator through **Allowed subagents**; there are no Orchestrator-level toggles for them. For browsing it also has the built-in Browser helper, which uses its own browser profile.
+Image generation is a custom-agent ability: give such an agent to the Orchestrator through **Allowed subagents**. Browser Use and Computer Use are custom-agent abilities too, and also run as the Browser and Computer helpers (Settings → Orchestrator → **Built-in Helpers**). The Browser helper uses its own browser profile.
 
 ## Workflows and automations
 
@@ -78,6 +80,8 @@ Settings… (⌘,) → Agents pins **Orchestrator**, **Architect**, and **Config
 - **Identity** — **Orchestrator Name** (defaults to "Osaurus"), **Orchestrator Avatar** (upload your own image or pick a dino), and **System Prompt** (persona).
 - **Model & Generation** — the **Model Readiness** row shows the current chat model, its context window and whether tools are OK or limited, with a recommended-model hint when the window is small; then **Temperature** and **Max Output Tokens**. The model itself is picked from the chat model selector.
 - **Working Folder** — the folder described above.
+- **Built-in Helpers** — one switch per helper (**Research**, **Files**, **Browser**, **Code**, **Computer**), with its status: **On**, **Off**, **Covered by** an agent of yours that does the same job (the agent is offered instead), **Hidden by agent** when one of your agents has the helper's name, or **Needs setup** for Computer without Accessibility or a Computer Use model. Computer is off by default. Declarative: `delegation.helpers`.
+- **Review** — **Confirm Before Delegating** (off by default; `delegation.confirm_before_delegating`) and, while it is on, **Save My Decisions** (on by default; `delegation.save_decisions`). **Saved Decisions** shows how many answers are kept, **Show in Finder**, and **Delete All**.
 - **Subagents** — one row, **Allowed Subagents and Limits**, which opens Agents → **Delegation**.
 - **Delegations** — every delegated run with its status, duration, tokens, tok/s, artifacts and an **Open Chat** button. **Sent** lists the runs this Osaurus delegated; **Received** lists runs a teammate's Orchestrator asked one of *your* shared agents to do.
 - **Danger Zone** → **Restore Defaults** puts back the identity settings (and the green dino).
@@ -122,4 +126,4 @@ default_agent:
 
 ## Where its settings are stored
 
-Identity and the working folder persist to `~/.osaurus/config/default-agent.json`; delegation settings (allowed subagents, permissions, limits) to `~/.osaurus/config/agent-delegation.json`; the Configurator's to `~/.osaurus/config/configurator.json`. The new-chat agent is stored separately from the agent currently shown in the foreground window. The declarative document covers identity (`default_agent`), delegation (`delegation`), and the Configurator (`configurator`); the working folder is set from the chat Folder chip or Settings → Orchestrator → Working Folder.
+Identity and the working folder persist to `~/.osaurus/config/default-agent.json`; delegation settings (allowed subagents, permissions, limits) to `~/.osaurus/config/agent-delegation.json`; the Configurator's to `~/.osaurus/config/configurator.json`. Built-in Helpers and Review are saved with the delegation settings. Saved decisions are one JSON line each in `~/.osaurus/training/delegation-decisions.jsonl`, readable only by you and never uploaded: the request, up to six earlier messages as text, the agents, helpers, and workflows offered, the proposed call, your answer, and what ran. The new-chat agent is stored separately from the agent currently shown in the foreground window. The declarative document covers identity (`default_agent`), delegation (`delegation`), and the Configurator (`configurator`); the working folder is set from the chat Folder chip or Settings → Orchestrator → Working Folder.

@@ -214,6 +214,8 @@ enum AgentDelegationDispatcher {
         } else if let folder = workingFolderPath, !folder.isEmpty {
             contract = workingFolderDeliveryContract(
                 folderPath: folder, workspaceMode: workspaceMode, folderReadOnly: folderReadOnly)
+        } else if workspaceMode == .code {
+            contract = sandboxCodeDeliveryContract
         } else {
             contract = deliveryContract
         }
@@ -322,6 +324,21 @@ enum AgentDelegationDispatcher {
         + "final message a short summary that names the shared file(s); do NOT "
         + "paste their content again. Only when `share_artifact` is unavailable, "
         + "include the complete deliverable in your final message.\n"
+        + delegatedTaskClose
+
+    /// Code-mode contract for a child with no working folder: the code lives
+    /// in its sandbox home, which the requester cannot read, so
+    /// `share_artifact` stays the way a deliverable leaves the sandbox.
+    static let sandboxCodeDeliveryContract: String =
+        requesterFraming
+        + "Code mode, no working folder: build in your sandbox working directory with "
+        + "paths relative to it (scaffold a new project there when the task starts one). "
+        + "Run an available build, syntax, or test check with `sandbox_exec` or `shell_run` "
+        + "before finishing. The requester cannot read the sandbox, so share each file they "
+        + "need with `share_artifact`. End with a SHORT summary that lists the paths you "
+        + "created or changed, the files you shared, and what verification passed — do NOT "
+        + "paste file contents into the final message. Without sandbox tools, include the "
+        + "complete code in your final message instead.\n"
         + delegatedTaskClose
 
     /// Short reminder appended to a `continue` follow-up: the session
@@ -569,6 +586,12 @@ enum AgentDelegationDispatcher {
         let childFolderReadOnly: Bool = await MainActor.run {
             guard case .local(let agentId) = target else { return false }
             return ToolRegistry.agentHasReadOnlyWorkingFolder(agentId)
+        }
+        // A target whose Code Mode is on gets the code contract without the
+        // caller asking for it; `spawn_agent`'s `mode` stays a per-task hint.
+        let workspaceMode: DelegationWorkspaceMode? = await MainActor.run {
+            guard case .local(let agentId) = target else { return nil }
+            return workspaceMode ?? (AgentManager.shared.effectiveCodeMode(for: agentId) ? .code : nil)
         }
         if let continueSessionId {
             _ = try await MainActor.run {

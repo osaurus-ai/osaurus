@@ -1044,23 +1044,26 @@ public enum SystemPromptTemplates {
     /// own description the affordance. Editing a grant or a collection's
     /// name/summary re-renders the block (a one-time cached-prefix bust),
     /// matching the other config-driven sections.
-    /// Entries the Team section lists before pointing at `status`.
+    /// Entries the Team section lists before pointing at `status`. Agents
+    /// and helpers are always listed; only installed workflows past the
+    /// limit are left to `status`.
     static let orchestratorTeamLimit = 12
     static let orchestratorTeamSummaryLimit = 240
 
     /// The Orchestrator's Team section: who `run_workflow` can hand a task
-    /// to, the user's agents first. Nil when there is nothing to run.
+    /// to. The user's agents and the built-in helpers are one list with one
+    /// input shape, agents first; installed workflows follow. Nil when there
+    /// is nothing to run.
     public static func orchestratorTeam(_ team: OrchestratorTeam, canHandOffToConfigurator: Bool = true) -> String? {
         guard !team.isEmpty else { return nil }
         var lines: [String] = ["## Team", ""]
         lines.append(
             "`run_workflow` runs these by name. Send a request to the one whose description covers it.")
-        var remaining = orchestratorTeamLimit
-        func appendGroup(_ title: String, _ docs: [RoutableWorkflowDoc]) {
-            guard !docs.isEmpty, remaining > 0 else { return }
+        func appendGroup(_ title: String, _ docs: [RoutableWorkflowDoc], limit: Int) {
+            guard !docs.isEmpty, limit > 0 else { return }
             lines.append("")
             lines.append(title)
-            for doc in docs.prefix(remaining) {
+            for doc in docs.prefix(limit) {
                 let firstLine = doc.summary.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
                 var summary = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
                 if summary.count > orchestratorTeamSummaryLimit {
@@ -1070,18 +1073,15 @@ public enum SystemPromptTemplates {
                 }
                 lines.append(summary.isEmpty ? "- **\(doc.name)**" : "- **\(doc.name)** — \(summary)")
             }
-            remaining -= min(remaining, docs.count)
         }
+        let roster = team.agents + team.workers
         appendGroup(
-            "The user's agents (`input`: `{\"task\": \"...\"}`, optional `\"mode\": \"code\"` inside `input` for coding or new-project tasks):",
-            team.agents
-        )
-        appendGroup("Built-in workers (input `task`: the user's message):", team.workers)
-        appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows)
-        let total = team.agents.count + team.workers.count + team.workflows.count
-        if total > orchestratorTeamLimit {
+            "Agents and helpers (`input`: `{\"task\": \"the user's message\"}`):", roster, limit: roster.count)
+        let workflowLimit = max(0, orchestratorTeamLimit - roster.count)
+        appendGroup("Installed workflows (`status` shows each one's inputs):", team.workflows, limit: workflowLimit)
+        if team.workflows.count > workflowLimit {
             lines.append("")
-            lines.append("…and \(total - orchestratorTeamLimit) more; `status` lists them all.")
+            lines.append("…and \(team.workflows.count - workflowLimit) more workflows; `status` lists them all.")
         }
         if team.agents.isEmpty {
             lines.append("")

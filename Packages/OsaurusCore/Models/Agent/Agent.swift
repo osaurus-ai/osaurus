@@ -1482,6 +1482,12 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     /// Installed workflows (`InstalledWorkflow.id`) this agent may call.
     /// Each one is its own tool in the agent's tool list. Default empty.
     public var enabledWorkflowIDs: [UUID] = []
+    /// Code Mode: every chat with this agent starts on the lean coding tool
+    /// surface with the coding contract, in a folder (even an empty one) and
+    /// in the sandbox. Nil means the user never chose; it resolves through
+    /// `Agent.codeModeOn` (on for the Builder teammate, off otherwise), so a
+    /// choice either way sticks.
+    public var codeModeEnabled: Bool? = nil
     /// Per-agent opt-in for the `calculate` tool. Default off: agents whose
     /// job involves numbers (finance, budgets, data analysis) enable it.
     public var calculatorEnabled: Bool
@@ -1690,6 +1696,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         let rawAppleApps = (try? c.decodeIfPresent([String].self, forKey: .enabledAppleApps)) ?? []
         enabledAppleApps = Set(rawAppleApps.compactMap(AppleApp.init(rawValue:)))
         enabledWorkflowIDs = (try? c.decodeIfPresent([UUID].self, forKey: .enabledWorkflowIDs)) ?? []
+        codeModeEnabled = try? c.decodeIfPresent(Bool.self, forKey: .codeModeEnabled)
         // Specialist tools decode to off for agents written before the
         // toggles existed; the agent-loop tools keep their always-on past.
         calculatorEnabled = try c.decodeIfPresent(Bool.self, forKey: .calculatorEnabled) ?? false
@@ -1768,6 +1775,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         case spawnableWorkspaceAgents
         case enabledAppleApps
         case enabledWorkflowIDs
+        case codeModeEnabled
         case calculatorEnabled
         case redactionToolsEnabled
         case taskChecklistEnabled
@@ -1819,6 +1827,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         if !enabledWorkflowIDs.isEmpty {
             try c.encode(enabledWorkflowIDs, forKey: .enabledWorkflowIDs)
         }
+        try c.encodeIfPresent(codeModeEnabled, forKey: .codeModeEnabled)
         try c.encode(calculatorEnabled, forKey: .calculatorEnabled)
         try c.encode(redactionToolsEnabled, forKey: .redactionToolsEnabled)
         try c.encode(taskChecklistEnabled, forKey: .taskChecklistEnabled)
