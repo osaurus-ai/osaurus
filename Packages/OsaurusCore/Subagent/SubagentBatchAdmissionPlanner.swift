@@ -248,12 +248,14 @@ struct SubagentBatchMemoryFacts: Sendable, Equatable {
     /// evidence as incremental admission, except that elevated pressure is
     /// allowed: there `usesIncrementalResidentAdmission` is off, so the fit
     /// is priced with the full cold-load reserve and no allocator allowance.
+    /// A model that is not loaded yet fits on that same cold-load pricing,
+    /// with its weights charged as well, so it needs no allocator sample.
     /// Critical or unknown pressure never fits.
     var allowsContextFitting: Bool {
-        targetAlreadyResident && (memoryPressure == .normal || memoryPressure == .warning)
+        (memoryPressure == .normal || memoryPressure == .warning)
             && (requestBoundedChildHeadroomBytes ?? 0) > 0
             && resolvedLoadBudgetBytes != nil
-            && allocatorCacheAllowanceBytes != nil
+            && (!targetAlreadyResident || allocatorCacheAllowanceBytes != nil)
     }
 
     var effectiveOSHeadroomBytes: UInt64 {

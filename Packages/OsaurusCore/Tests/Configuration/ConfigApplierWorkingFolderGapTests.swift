@@ -10,7 +10,7 @@
 //  A live run showed what happens when it does not. The applier reported
 //  the folder as needing action but wrote nothing to the agent, so the
 //  agent looked perfectly configured: no Needs Setup badge, no folder step
-//  in the wizard, and `SpawnAgentTool.setupRefusal` found a clean report,
+//  in the wizard, and `WorkflowToolCall.agentSetupRefusal` found a clean report,
 //  cleared the marker, and let the spawn run into a sandbox with no such
 //  folder. The refusal that was supposed to stop it never fired.
 //

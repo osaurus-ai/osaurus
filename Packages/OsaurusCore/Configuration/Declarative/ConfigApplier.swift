@@ -1154,7 +1154,7 @@ enum ConfigApplier {
                 // usable bookmark is its blocking case. Dropping the path
                 // left the agent looking perfectly configured, so the Needs
                 // Setup badge never appeared, the wizard offered no folder
-                // step, and `SpawnAgentTool.setupRefusal` cleared the marker
+                // step, and `WorkflowToolCall.agentSetupRefusal` cleared the marker
                 // and let the run proceed into a sandbox with no such folder.
                 agent.workingFolderPath = expanded
                 agent.workingFolderBookmark = nil

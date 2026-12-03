@@ -53,6 +53,19 @@ struct DelegationReviewTests {
         #expect(!state.canRun)
     }
 
+    @Test @MainActor func aFollowUpKeepsItsSessionOnATaskEditButNotOnAnotherAgent() {
+        let session = UUID().uuidString
+        let proposal = DelegationReview.Proposal.task("Add Friday", for: "Planner", continuing: session)
+        let state = DelegationReviewPromptState(request: Self.request(proposal, kind: .agent)) { _ in }
+        #expect(state.decision == .run)
+        state.task = "Add Friday and Saturday"
+        #expect(state.decision == .edited(.task("Add Friday and Saturday", for: "Planner", continuing: session)))
+        state.selected = "Research"
+        #expect(state.decision == .edited(.task("Add Friday and Saturday", for: "Research")))
+        state.selected = "Planner"
+        #expect(state.decision == .edited(.task("Add Friday and Saturday", for: "Planner", continuing: session)))
+    }
+
     @Test @MainActor func aWorkflowRunsItsOwnInputsOrMovesToAnAgentWithTheRequest() {
         let proposal = DelegationReview.Proposal(workflow: "Morning Brief", input: .object(["day": .string("today")]))
         let state = DelegationReviewPromptState(request: Self.request(proposal, kind: .workflow)) { _ in }

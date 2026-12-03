@@ -2,16 +2,20 @@
 //  AgentNodeExecutor.swift
 //  osaurus
 //
-//  Agent steps: hand the rendered task to another agent through the same
-//  delegation path `spawn_agent` uses, and take its final answer. A local
-//  agent runs as a real chat session of that agent on this Mac, on its own
-//  model, in its own Working Folder or else the launcher's; a teammate's
-//  shared agent runs on their Mac over the workspace relay (liveness is
-//  probed before anything is sent, and the host bills its own run), and
-//  only the task text travels.
+//  Agent steps: hand the rendered task to another agent and take its final
+//  answer. The step runs a `TextSubagentKind` on `SubagentSession`, so memory
+//  admission, the local model swap and restore, and the launcher's turn and
+//  token budgets apply to every delegation, wrapper or installed workflow.
+//  A built-in helper runs on `BuiltInWorkerRunner` instead. A local agent
+//  runs as a real chat session of that agent on this Mac, on its own model,
+//  in its own Working Folder or else the launcher's; a teammate's shared
+//  agent runs on their Mac over the workspace relay (liveness is probed
+//  before anything is sent, and the host bills its own run), and only the
+//  task text travels.
 //
-//  The target must be on the launching agent's Allowed subagents, the
-//  same lists `spawn_agent` checks. The launching agent's `spawn` (local)
+//  The target must be on the launching agent's Allowed subagents (Agents →
+//  Delegation for the Orchestrator, the agent's Subagents tab otherwise).
+//  The launching agent's `spawn` (local)
 //  or `spawn_workspace` (shared) permission then gates the step. Ask shows a card when someone is watching;
 //  a run nobody watches (schedule, watcher, event, API) needs Always
 //  Allow, chosen on an earlier card or in the agent's Subagents settings.
@@ -144,12 +148,12 @@ enum AgentNodeExecutor {
         var dispatch:
             @Sendable (_ target: Target, _ task: String, _ seconds: Int, _ context: WorkflowNodeContext) async throws
                 -> Delegated
-        /// Mode-aware dispatch override. When set (e.g. `.live`), receives the
-        /// validated `DelegationWorkspaceMode?` alongside the task; nil falls
-        /// back to `dispatch` for unit-test mocks.
-        var dispatchWithMode:
+        /// Options-aware dispatch override. When set (e.g. `.live`), receives
+        /// the validated `StepOptions` alongside the task; nil falls back to
+        /// `dispatch` for unit-test mocks.
+        var dispatchStep:
             (@Sendable (
-                _ target: Target, _ task: String, _ seconds: Int, _ workspaceMode: DelegationWorkspaceMode?,
+                _ target: Target, _ task: String, _ seconds: Int, _ options: StepOptions,
                 _ context: WorkflowNodeContext
             ) async throws -> Delegated)? = nil
         /// Whether this step runs inside an agent's delegated session.
@@ -196,9 +200,11 @@ enum AgentNodeExecutor {
                     arguments: JSONValue.object(["agent": .string(target.name), "task": .string(task)])
                         .compactJSONString)
             },
-            dispatch: { target, task, seconds, context in try await liveDispatch(target, task, seconds, nil, context) },
-            dispatchWithMode: { target, task, seconds, workspaceMode, context in
-                try await liveDispatch(target, task, seconds, workspaceMode, context)
+            dispatch: { target, task, seconds, context in
+                try await liveDispatch(target, task, seconds, StepOptions(), context)
+            },
+            dispatchStep: { target, task, seconds, options, context in
+                try await liveDispatch(target, task, seconds, options, context)
             },
             insideDelegation: { ChatExecutionContext.currentSessionSource == .delegation }
         )
@@ -233,6 +239,20 @@ enum AgentNodeExecutor {
             throw refusal(
                 req.name, kind: "invalid_args",
                 "Invalid `mode` \"\(bad)\". Omit `mode` for automatic workspace detection, or pass \"code\".")
+        }
+        let continueSessionID: UUID?
+        switch spec.continueSession.flatMap({ BindingRenderer.renderValue($0, in: context.bindings).stringValue })?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        {
+        case nil, ""?:
+            continueSessionID = nil
+        case let raw?:
+            guard let parsed = UUID(uuidString: raw) else {
+                throw refusal(
+                    req.name, kind: "invalid_args",
+                    L("`continue` must be a `session_id` an earlier run of “\(req.name)” returned. Omit it to start a new task."))
+            }
+            continueSessionID = parsed
         }
 
         // A built-in worker is never on an Allowed subagents list and has no
@@ -289,8 +309,10 @@ enum AgentNodeExecutor {
         let delivered = deliveredTask(task, caller: context.caller)
         let clampedSeconds = context.timeout.clampedInt(in: 1...Int.max)
         let delegated: Delegated
-        if let dispatchWithMode = runtime.dispatchWithMode {
-            delegated = try await dispatchWithMode(target, delivered, clampedSeconds, workspaceMode, context)
+        if let dispatchStep = runtime.dispatchStep {
+            delegated = try await dispatchStep(
+                target, delivered, clampedSeconds,
+                StepOptions(workspaceMode: workspaceMode, continueSessionID: continueSessionID), context)
         } else {
             delegated = try await runtime.dispatch(target, delivered, clampedSeconds, context)
         }
@@ -433,42 +455,71 @@ enum AgentNodeExecutor {
 
     // MARK: - Live dispatch
 
+    /// What a step asks of its agent besides the task.
+    struct StepOptions: Sendable, Equatable {
+        var workspaceMode: DelegationWorkspaceMode? = nil
+        /// The agent's earlier session to reattach to; nil starts a new one.
+        var continueSessionID: UUID? = nil
+    }
+
     private static func liveDispatch(
-        _ target: Target, _ task: String, _ seconds: Int, _ workspaceMode: DelegationWorkspaceMode?,
-        _ context: WorkflowNodeContext
+        _ target: Target, _ task: String, _ seconds: Int, _ options: StepOptions, _ context: WorkflowNodeContext
     )
         async throws -> Delegated
     {
-        let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"
-        let feed = SubagentFeed(toolCallId: feedID, kindId: target.permissionKindId, title: task)
-        defer { SubagentFeedRegistry.shared.removeNow(toolCallId: feedID) }
         let launcherFolder = await MainActor.run {
             launcherWorkingFolder(for: context.caller) { AgentManager.shared.workingFolder(for: $0) }
         }
-        // The child's picker drops a model whose provider has not connected
-        // yet and would run on whatever else is listed; naming it keeps the
-        // agent's own model, so routing waits for the provider or says why.
-        // A local model still downloading runs on its Cloud stand-in, unless
-        // the agent is locked to it.
-        let model = await MainActor.run {
-            dispatchModel(for: target) { LocalSetupBridge.runModel(forAgent: $0) }
+        let kind = delegationKind(
+            for: target, task: task, options: options,
+            step: TextSubagentKind.WorkflowStep(launcherWorkingFolder: launcherFolder, maxElapsedSeconds: seconds))
+        // The same host `spawn_agent` uses: memory admission, the model swap
+        // and restore, and the launcher's turn and token budgets. The feed is
+        // keyed like a helper's, so the run card finds it.
+        let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"
+        let envelope = await ChatExecutionContext.$currentToolCallId.withValue(feedID) {
+            await ChatExecutionContext.$currentSessionId.withValue(context.caller.sessionID ?? context.runID.uuidString) {
+                await ChatExecutionContext.$currentAgentId.withValue(context.caller.agentID ?? Agent.defaultId) {
+                    await SubagentSession.$activeKindId.withValue(nil) {
+                        await SubagentSession.run(kind, tool: "agent")
+                    }
+                }
+            }
         }
-        let outcome = try await AgentDelegationDispatcher.run(
-            target: target.dispatchTarget, targetAgentName: target.name, input: task,
-            maxElapsedSeconds: seconds, model: model, feed: feed, interrupt: InterruptToken(),
-            launcherWorkingFolder: launcherFolder, workspaceMode: workspaceMode)
+        guard ToolEnvelope.isSuccess(envelope), let outcome = kind.delegationOutcome else {
+            throw stepError(from: envelope, fallback: L("“\(target.name)” did not finish."), keepRetryable: true)
+        }
         let artifacts = await MainActor.run { importArtifacts(of: outcome.sessionId, context: context) }
         return Delegated(
             sessionID: outcome.sessionId, text: outcome.finalText, needsInput: outcome.needsInput,
             completionTokens: outcome.completionTokens, artifacts: artifacts)
     }
 
-    /// The model a local agent step runs on: the agent's own. A teammate's
-    /// workspace agent runs on their Mac with their model.
-    static func dispatchModel(for target: Target, effectiveModel: (UUID) -> String?) -> String? {
-        guard case .local(let id, _) = target else { return nil }
-        let model = effectiveModel(id)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return model?.isEmpty == false ? model : nil
+    /// The delegation kind a step runs for `target`.
+    static func delegationKind(
+        for target: Target, task: String, options: StepOptions = StepOptions(), step: TextSubagentKind.WorkflowStep
+    ) -> TextSubagentKind {
+        switch target {
+        case .local(let id, let name):
+            return TextSubagentKind(
+                agentID: id, agentName: name, input: task, continueSessionId: options.continueSessionID,
+                workspaceMode: options.workspaceMode, workflowStep: step)
+        case .workspace(let ref, let name):
+            return TextSubagentKind(
+                workspaceAgent: ref, agentName: name, input: task, continueSessionId: options.continueSessionID,
+                workspaceMode: options.workspaceMode, workflowStep: step)
+        }
+    }
+
+    /// The step's failure for a subagent run that did not succeed. A cause
+    /// the run carried (`WorkflowFailure.attachingCause`) wins.
+    static func stepError(from envelope: String, fallback: String, keepRetryable: Bool = false) -> Error {
+        let object = JSONValue.parse(envelope)?.objectValue
+        let message = object?["message"]?.stringValue ?? object?["reason"]?.stringValue ?? fallback
+        if let object, let cause = WorkflowFailure.carriedCause(in: object, message: message) { return cause }
+        return WorkflowNodeError.toolFailed(
+            tool: "agent", kind: object?["kind"]?.stringValue ?? "execution_error", message: message,
+            retryable: keepRetryable && object?["retryable"]?.boolValue == true)
     }
 
     /// The folder a folder-less local agent inherits for this step: the

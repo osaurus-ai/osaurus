@@ -6,9 +6,11 @@
 //  user-configured agent (its system prompt, model, tools, folder). The
 //  worker runs as a real chat session of the target agent and returns only a
 //  compact digest plus its `session_id`; `continue` reattaches to that
-//  session for a follow-up. This is the ONLY delegation tool: several calls
-//  in one message run as one wave (one approval, shared limits). Each agent
-//  opts in from its Subagents tab (`spawnableAgentIDs`).
+//  session for a follow-up. Custom agents only: the Orchestrator hands work
+//  to agents through `run_workflow` (`AgentWrapperCatalog`) and never
+//  carries this tool. Several calls in one message run as one wave (one
+//  approval, shared limits). Each agent opts in from its Subagents tab
+//  (`spawnableAgentIDs`).
 //
 
 import Foundation
@@ -262,7 +264,7 @@ public final class SpawnAgentTool: OsaurusTool, @unchecked Sendable {
         // on a promise it cannot keep. Refuse with what the user has to fix,
         // and surface it to them directly, since only they can fix it.
         if case .local(let agentID) = target,
-            let refusal = await Self.setupRefusal(agentID: agentID, tool: name)
+            let refusal = await WorkflowToolCall.agentSetupRefusal(agentID: agentID, tool: name)
         {
             return refusal
         }
@@ -312,44 +314,6 @@ public final class SpawnAgentTool: OsaurusTool, @unchecked Sendable {
             return await SubagentSession.dispatchInBackground(kind, tool: name)
         }
         return await SubagentSession.runWithVisiblePreparation(kind, tool: name)
-    }
-
-    /// Non-nil when `agentID` is still flagged for first-run setup AND the
-    /// readiness check finds a blocking item. A clean check clears the flag
-    /// so this costs nothing on later spawns; advisory-only items let the
-    /// run proceed.
-    @MainActor
-    static func setupRefusal(agentID: UUID, tool: String) -> String? {
-        guard SetupStateStore.shared.needsSetup(agentID),
-            let agent = AgentManager.shared.agent(for: agentID)
-        else { return nil }
-        let report = SetupChecker.check(agent)
-        if report.isClean {
-            SetupStateStore.shared.clear(agentID)
-            return nil
-        }
-        guard report.hasBlockers else { return nil }
-        let blockers = report.blocking
-        _ = ToastManager.shared.action(
-            L("Setup needed for \(agent.name)"),
-            message: blockers.map(\.detail).joined(separator: " "),
-            action: .openSettings(tab: "agents"),
-            buttonTitle: L("Open Agent Settings")
-        )
-        return ToolEnvelope.failure(
-            kind: .unavailable,
-            message: "Agent `\(agent.name)` cannot run yet: "
-                + blockers.map { "\($0.title.lowercased()): \($0.detail)" }.joined(separator: " ")
-                + " Only the user can fix this, in Osaurus (Agents → \(agent.name)). Tell them what is "
-                + "needed and stop; do not retry until they confirm it is done.",
-            tool: tool,
-            retryable: false,
-            metadata: [
-                "needs_user_action": true,
-                "agent_id": agent.id.uuidString,
-                "blockers": blockers.map { ["kind": $0.kind.rawValue, "value": $0.value, "detail": $0.detail] },
-            ]
-        )
     }
 
     /// The agent identity (UUID or workspace address) recorded on a persisted

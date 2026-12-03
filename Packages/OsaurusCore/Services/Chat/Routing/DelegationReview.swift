@@ -35,8 +35,20 @@ enum DelegationReview {
         /// The `task` an agent or helper takes; nil for a workflow's inputs.
         var task: String? { input.objectValue?[AgentWrapperCatalog.taskInput]?.stringValue }
 
-        static func task(_ task: String, for workflow: String) -> Proposal {
-            Proposal(workflow: workflow, input: .object([AgentWrapperCatalog.taskInput: .string(task)]))
+        /// The follow-up session the call reattaches to, if any.
+        var continueSession: String? { input.objectValue?[AgentWrapperCatalog.continueInput]?.stringValue }
+
+        static func task(_ task: String, for workflow: String, continuing session: String? = nil) -> Proposal {
+            var input: [String: JSONValue] = [AgentWrapperCatalog.taskInput: .string(task)]
+            if let session { input[AgentWrapperCatalog.continueInput] = .string(session) }
+            return Proposal(workflow: workflow, input: .object(input))
+        }
+
+        /// This call with `task` handed to `workflow`. A follow-up session
+        /// belongs to the agent that produced it, so it stays only while the
+        /// same agent runs.
+        func edited(task: String, for workflow: String) -> Proposal {
+            .task(task, for: workflow, continuing: workflow == self.workflow ? continueSession : nil)
         }
     }
 
