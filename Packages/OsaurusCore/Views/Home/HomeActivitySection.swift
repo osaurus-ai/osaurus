@@ -35,7 +35,6 @@ struct HomeActivitySection: View {
                 }
             }
         }
-        .settingsLandingAnchor("home.section.sinceLastHere")
     }
 }
 

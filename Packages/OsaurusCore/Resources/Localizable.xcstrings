@@ -464,6 +464,12 @@
     "All tutorials" : {
 
     },
+    "Always first, so nothing waits on you unseen." : {
+
+    },
+    "Always on" : {
+
+    },
     "Answer" : {
 
     },
@@ -772,6 +778,9 @@
         }
       }
     },
+    "Choose what shows on Home." : {
+
+    },
     "Choosing “%@” in %@" : {
       "localizations" : {
         "de" : {
@@ -1001,6 +1010,9 @@
         }
       }
     },
+    "Customize Home" : {
+
+    },
     "Delete All" : {
 
     },
@@ -1150,6 +1162,9 @@
 
     },
     "Getting started" : {
+
+    },
+    "Go back to where I was" : {
 
     },
     "Going back" : {
@@ -2023,6 +2038,9 @@
         }
       }
     },
+    "Release notes and announcements." : {
+
+    },
     "Resize model details" : {
       "localizations" : {
         "de" : {
@@ -2199,6 +2217,9 @@
     "See what happened" : {
 
     },
+    "Short videos and guides." : {
+
+    },
     "Show %lld More" : {
       "localizations" : {
         "de" : {
@@ -2260,6 +2281,9 @@
           }
         }
       }
+    },
+    "Show Home" : {
+
     },
     "Show this agent's browser. Read-only while the agent is using it." : {
       "localizations" : {
@@ -3430,6 +3454,9 @@
       }
     },
     "Welcome to Osaurus" : {
+
+    },
+    "What your agents and workflows did." : {
 
     },
     "What your agents and workflows do shows up here. Nothing runs until you say so." : {

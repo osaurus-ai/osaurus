@@ -45,13 +45,17 @@ struct HomeTitleStrip: View {
 struct HomeView: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
+    @ObservedObject private var preferences = HomePreferences.shared
 
     @State private var width: CGFloat = 0
+    @State private var customizing = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.space.s32) {
-                HomeHeader(windowState: windowState)
+                HomeHeader(
+                    windowState: windowState, showsActivity: preferences.isShown(.sinceLastHere),
+                    onCustomize: { customizing = true })
                 lanes
             }
             .frame(maxWidth: HomeLayout.columnWidth(gap: theme.space.s32), alignment: .topLeading)
@@ -63,14 +67,37 @@ struct HomeView: View {
         }
         .scrollIndicators(.automatic)
         .background(theme.surface.canvas)
-        // Same 30-minute throttle as activation, like Help.
-        .task { await AnnouncementsService.shared.refreshIfDue(trigger: .activation) }
-        .task { await LearnService.shared.refreshIfDue() }
+        // Same 30-minute throttle as activation, like Help. A section that
+        // is off loads nothing.
+        .task(id: preferences.isShown(.fromTeam)) {
+            if preferences.isShown(.fromTeam) {
+                await AnnouncementsService.shared.refreshIfDue(trigger: .activation)
+            }
+        }
+        .task(id: preferences.isShown(.learn)) {
+            if preferences.isShown(.learn) { await LearnService.shared.refreshIfDue() }
+        }
+        .sheet(isPresented: $customizing) {
+            CustomizeHomeSheet { customizing = false }
+                .environment(\.theme, theme)
+        }
+        .onReceive(windowState.$homeCustomizeRequested) { requested in
+            guard requested else { return }
+            windowState.homeCustomizeRequested = false
+            customizing = true
+        }
+    }
+
+    private var showsRightLane: Bool {
+        preferences.isShown(.fromTeam) || preferences.isShown(.learn)
     }
 
     @ViewBuilder
     private var lanes: some View {
-        if HomeLayout.stacksLanes(width: width, gap: theme.space.s32) {
+        if !showsRightLane {
+            leftLane
+                .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
+        } else if HomeLayout.stacksLanes(width: width, gap: theme.space.s32) {
             VStack(alignment: .leading, spacing: theme.space.s32) {
                 leftLane
                 rightLane
@@ -88,15 +115,21 @@ struct HomeView: View {
     private var leftLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             HomeNeedsYouSection(windowState: windowState)
-            HomeActivitySection(windowState: windowState)
+            if preferences.isShown(.sinceLastHere) {
+                HomeActivitySection(windowState: windowState)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var rightLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
-            HomeTeamSection(windowState: windowState)
-            HomeLearnSection(windowState: windowState)
+            if preferences.isShown(.fromTeam) {
+                HomeTeamSection(windowState: windowState)
+            }
+            if preferences.isShown(.learn) {
+                HomeLearnSection(windowState: windowState)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -109,6 +142,7 @@ struct HomeHeader: View {
     let windowState: ChatWindowState
     /// "Since you were last here" is on, so its count can be read.
     var showsActivity = true
+    var onCustomize: () -> Void = {}
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
     @ObservedObject private var dayOne = HomeDayOneModel.shared
 
@@ -136,10 +170,15 @@ struct HomeHeader: View {
                     }
                 }
             }
+            .settingsLandingAnchor("home.overview")
             Spacer(minLength: theme.space.s16)
-            SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
-                windowState.showMainSurface(.chat)
-                windowState.startNewChat(with: Agent.defaultId)
+            HStack(spacing: theme.space.s8) {
+                SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
+                    windowState.showMainSurface(.chat)
+                    windowState.startNewChat(with: Agent.defaultId)
+                }
+                SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
+                    .settingsLandingAnchor("home.customize")
             }
         }
     }

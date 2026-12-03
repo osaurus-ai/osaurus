@@ -512,6 +512,8 @@ final class ChatWindowState: ObservableObject {
     @Published var workflowsSidebarScrollTarget: String?
     /// The run the Workflows home last started, so its row opens to show it.
     @Published var workflowsSpotlightRunID: UUID?
+    /// Settings search asked Home to open Customize Home; taken once.
+    @Published var homeCustomizeRequested = false
     /// What a workflow's page opens doing, asked for from outside it (the
     /// automate popover, Home); taken once.
     private var workflowsAutomationIntent: WorkflowAutomationIntent?

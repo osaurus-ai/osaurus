@@ -56,6 +56,10 @@ enum SettingsLanding {
             ChatWindowManager.shared.showInsightsSurface()
             return true
         }
+        if entry.tab == .home {
+            ChatWindowManager.shared.showHomeSurface(customizing: entry.id != "home.overview")
+            return true
+        }
         return false
     }
 

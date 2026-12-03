@@ -11,6 +11,14 @@ import Testing
 /// later inherits the guarantee instead of needing its own test.
 @Suite("settings search self-findability")
 struct SettingsSearchSelfFindProbe {
+    @Test("Home search points to the main window")
+    func homeBelongsToMainNavigation() throws {
+        let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "home.overview" })
+        #expect(entry.breadcrumb.first == "Main window › Home")
+        let launch = try #require(SettingsSearchIndex.entries.first { $0.id == "home.launch" })
+        #expect(launch.breadcrumb == ["Main window › Home", "Customize Home", "When Osaurus opens"])
+    }
+
     @Test("Workflows search points to the main window")
     func workflowsBelongToMainNavigation() throws {
         let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "workflows.overview" })
@@ -363,6 +371,16 @@ struct SettingsSearchSelfFindProbe {
             ("Review Activity in Insights", "privacy.activityLog.openInsights"),
             ("audit log", "insights.overview"),
             ("export activity", "insights.overview"),
+            // Main window → Home and Customize Home.
+            ("Home", "home.overview"),
+            ("Customize", "home.customize"),
+            ("Customize Home", "home.customize"),
+            ("Since you were last here", "home.section.sinceLastHere"),
+            ("From the Osaurus team", "home.section.fromTeam"),
+            ("Learn", "home.section.learn"),
+            ("When Osaurus opens", "home.launch"),
+            ("Show Home", "home.launch"),
+            ("Go back to where I was", "home.launch"),
             // Images: Defaults / Image Models.
             ("Live previews", "imageGeneration.previews"),
             ("Sampler", "imageGeneration.sampler"),

@@ -856,7 +856,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             } else if presentOnboarding && !silentLaunch {
                 showOnboardingWindow()
             } else if userInitiatedLaunch {
-                presentInitialWindow()
+                presentInitialWindow(coldStart: true)
             } else {
                 log.info("Non-default launch — skipping default chat window")
             }
@@ -1161,9 +1161,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     /// `AppReopenPolicy`. Opens a chat only when there is nothing to bring
     /// back.
     @MainActor
-    private func presentInitialWindow() {
+    /// `coldStart`: the launch itself, which opens on Home unless the
+    /// person chose otherwise in Customize Home (never after onboarding,
+    /// which takes another path and lands on Home itself).
+    private func presentInitialWindow(coldStart: Bool = false) {
         if NSApp.isHidden { NSApp.unhide(nil) }
         _ = NSRunningApplication.current.activate(options: .activateAllWindows)
+        let opensHome = HomePreferences.opensHomeAtLaunch(
+            setting: HomePreferences.shared.launchSurface, isColdStart: coldStart, onboardingShown: false)
 
         let chats = ChatWindowManager.shared.nsWindowsByID
         let windows = WindowFocusHistory.shared.mostRecentFirst(Array(chats.values))
@@ -1173,9 +1178,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         guard let index = AppReopenPolicy.pick(candidates),
             let chatId = chats.first(where: { $0.value === windows[index] })?.key
         else {
-            showChatOverlay()
+            if opensHome {
+                ChatWindowManager.shared.showHomeSurface()
+                chatOverlayDidShow()
+            } else {
+                showChatOverlay()
+            }
             return
         }
+        if opensHome { ChatWindowManager.shared.windowState(id: chatId)?.showMainSurfaceFromRail(.home) }
         ChatWindowManager.shared.showWindow(id: chatId)
     }
 
@@ -3177,6 +3188,10 @@ extension AppDelegate {
         }
         if initialTab == .insights {
             ChatWindowManager.shared.showInsightsSurface()
+            return
+        }
+        if initialTab == .home {
+            ChatWindowManager.shared.showHomeSurface()
             return
         }
         let state = ManagementStateManager.shared

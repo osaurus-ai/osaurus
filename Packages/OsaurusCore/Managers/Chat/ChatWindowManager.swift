@@ -522,7 +522,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
 
     /// Home in the window the person is in (else a new one): the
     /// `osaurus://home` deep link and settings search.
-    func showHomeSurface() {
+    /// `customizing` opens Customize Home over it (settings search).
+    func showHomeSurface(customizing: Bool = false) {
         let state: ChatWindowState
         if let current = shortcutTargetState {
             state = current
@@ -533,6 +534,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             state = created
             state.showMainSurfaceFromRail(.home)
         }
+        if customizing { state.homeCustomizeRequested = true }
         showWindow(id: state.windowId)
     }
 

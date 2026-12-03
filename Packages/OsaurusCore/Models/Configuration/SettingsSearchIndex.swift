@@ -66,6 +66,7 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
             switch tab {
             case .workflows: "Main window › Workflows"
             case .insights: "Main window › Insights"
+            case .home: "Main window › Home"
             default: tab.label
             }
         return section.isEmpty || section == tab.label
@@ -6011,6 +6012,68 @@ public enum SettingsSearchIndex {
             ],
             disambiguation:
                 "Main window ▸ Insights (the chart button in the window's left rail, just above Settings) is the activity log / audit dashboard; it is not in Settings. It shows every model request (local or cloud), web search, URL fetch, MCP tool call, channel delivery, Router call and inbound API request, with Local/Cloud badges, filters, Verify and Export. Retention and content policy live under Privacy & Security → Activity Log."
+        ),
+        .init(
+            id: "home.overview",
+            tab: .home,
+            title: "Home",
+            keywords: [
+                "home page", "start page", "dashboard", "overview", "needs you", "what needs me",
+                "since you were last here", "from the osaurus team", "announcements", "learn", "tutorials",
+                "getting started", "welcome", "osaurus://home",
+            ],
+            disambiguation:
+                "Main window ▸ Home (the house at the top of the window's left rail) is not in Settings. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Since you were last here, From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
+        ),
+        .init(
+            id: "home.customize",
+            tab: .home,
+            title: "Customize Home",
+            keywords: [
+                "customize", "home sections", "hide home section", "show home section", "edit home",
+                "home layout", "reset home",
+            ],
+            disambiguation:
+                "Main window ▸ Home ▸ Customize opens Customize Home: a switch for each of Since you were last here, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
+        ),
+        .init(
+            id: "home.section.sinceLastHere",
+            tab: .home,
+            section: "Customize Home",
+            title: "Since you were last here",
+            keywords: ["activity on home", "hide activity", "what happened while away", "recent activity"],
+            disambiguation:
+                "Main window ▸ Home ▸ Customize: shows or hides Since you were last here and the runs count in Home's status line. Off, its data never loads."
+        ),
+        .init(
+            id: "home.section.fromTeam",
+            tab: .home,
+            section: "Customize Home",
+            title: "From the Osaurus team",
+            keywords: ["announcements", "release notes", "news", "hide announcements", "whats new"],
+            disambiguation:
+                "Main window ▸ Home ▸ Customize: shows or hides From the Osaurus team on Home. It does not affect the announcement dialog."
+        ),
+        .init(
+            id: "home.section.learn",
+            tab: .home,
+            section: "Customize Home",
+            title: "Learn",
+            keywords: ["tutorials", "videos", "guides", "hide learn", "how to videos"],
+            disambiguation:
+                "Main window ▸ Home ▸ Customize: shows or hides Learn (short videos and guides from the Osaurus team) on Home. Off, the list is never fetched."
+        ),
+        .init(
+            id: "home.launch",
+            tab: .home,
+            section: "Customize Home",
+            title: "When Osaurus opens",
+            keywords: [
+                "open to home", "launch screen", "start screen", "show home at launch", "open last chat",
+                "go back to where i was", "startup page",
+            ],
+            disambiguation:
+                "Main window ▸ Home ▸ Customize: Show Home (default) opens the first window at launch on Home; Go back to where I was opens it as before, on a chat. A window opened by hand always starts on a chat, and the end of onboarding always lands on Home."
         ),
     ] + appleAppEntries
 

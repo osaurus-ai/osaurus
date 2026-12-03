@@ -79,7 +79,7 @@ struct ManagementTabTests {
         #expect(ManagementSection.allCases.first == .home)
         #expect(ManagementSection.home.title.isEmpty)
         #expect(ManagementSection.home.tabs == [.agents, .automations, .approvals])
-        #expect(ManagementTab.mainWindowCases == [.workflows, .insights])
+        #expect(ManagementTab.mainWindowCases == [.home, .workflows, .insights])
         #expect(ManagementTab.approvals.rawValue == "approvals")
         #expect(ManagementTab.approvals.label == "Inbox")
         #expect(ManagementTab.resolved(from: "inbox") == .approvals)

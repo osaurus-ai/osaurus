@@ -104,6 +104,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
     case connect
     case insights
     case keys
+    case home
 
     public var id: String { rawValue }
 
@@ -124,7 +125,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
     /// Destinations that open as their own surface of the main window rather
     /// than a Settings sidebar row. Their raw values still deep-link and search
     /// still lands on them (`showManagementWindow` redirects).
-    public static let mainWindowCases: [ManagementTab] = [.workflows, .insights]
+    public static let mainWindowCases: [ManagementTab] = [.home, .workflows, .insights]
 
     /// The category whose page lists this tab as an item. `nil` for sidebar
     /// categories.
@@ -238,6 +239,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .configurator: "gearshape.2.fill"
         case .delegation: "arrow.triangle.branch"
         case .keys: "key.fill"
+        case .home: "house.fill"
         }
     }
 
@@ -285,6 +287,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .configurator: LCached("Configurator")
         case .delegation: LCached("Delegation")
         case .keys: LCached("Vault")
+        case .home: LCached("Home")
         }
     }
 
