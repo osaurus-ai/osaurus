@@ -2326,7 +2326,7 @@ public enum SettingsSearchIndex {
             keywords: [
                 "trust senders", "trusted senders", "apple apps from telegram", "calendar from telegram",
                 "reminders from slack", "apple apps over channels", "channel apple apps", "calendar_events",
-                "tool call failed", "not available to external callers", "spawn_agent apple apps",
+                "tool call failed", "not available to external callers", "delegated agent apple apps",
             ],
             disambiguation:
                 "Receiving tab of a Telegram, Slack, Discord, iMessage or WhatsApp account, under the sender allowlist. Off by default. When on, runs started by that account's authorized senders (and subagents those runs start) can use Apple app tools on agents whose Apple Apps switch is on; each tool still follows its Tools policy, so tools set to Ask stay refused until set to Auto, and sends and deletes (which always ask) never run from a channel. Other personal tools (files, shell, channel tools) stay blocked. Email, n8n and custom HTTP don't offer it because their sender can't be verified."
@@ -2845,7 +2845,7 @@ public enum SettingsSearchIndex {
                 "change the task", "don't run", "confirmation card", "delegation review",
             ],
             disambiguation:
-                "A card in the chat before each Orchestrator hand-off (run_workflow): run it, pick another agent or helper, edit the task, or don't run it. Only chats open on this Mac show it. Not Agents → Delegation → Permission, which asks before spawn_agent subagents. Declarative: `delegation.confirm_before_delegating`.",
+                "A card in the chat before each Orchestrator hand-off (run_workflow): run it, pick another agent or helper, edit the task, or don't run it. Only chats open on this Mac show it. Not Agents → Delegation → Permission, which asks before each delegated agent runs. Declarative: `delegation.confirm_before_delegating`.",
             declarativeSection: "delegation"
         ),
         .init(
@@ -2882,7 +2882,7 @@ public enum SettingsSearchIndex {
                 "spawn", "delegate", "delegation", "subagent", "subagents",
                 "helper jobs", "agent delegation", "allowed agents",
                 "allowed subagents", "main chat", "orchestrator",
-                "parallel subagents", "child budgets", "spawn_agent",
+                "parallel subagents", "child budgets", "run_workflow delegation",
             ],
             declarativeSection: "delegation"
         ),
@@ -2914,7 +2914,7 @@ public enum SettingsSearchIndex {
             section: "Subagents",
             title: "Add all agents",
             keywords: [
-                "add all agents", "empty pool", "spawn pool empty", "no spawn_agent",
+                "add all agents", "empty pool", "spawn pool empty", "no delegation targets",
                 "cannot delegate", "orchestrator cannot delegate", "re-add agents",
                 "restore delegation", "agents not in list",
             ],
@@ -2930,7 +2930,7 @@ public enum SettingsSearchIndex {
             keywords: [
                 "ask before delegating", "always allow", "approval card", "spawn permission",
                 "local agents permission", "shared agents permission", "workspace permission",
-                "permission for shared (workspace) agents", "deny delegation", "one approval per wave",
+                "permission for shared (workspace) agents", "deny delegation", "one approval per hand-off",
             ],
             disambiguation: "Whether to ask before subagents run. For every tool, see Chat → Auto-allow all tools.",
             declarativeSection: "delegation"

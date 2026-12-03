@@ -106,7 +106,7 @@ Every agent creation path (create, duplicate, config apply, bundle import, backu
 
 Where it runs:
 
-- `spawn_agent` refuses a flagged agent with blocking items (`kind: unavailable`, `needs_user_action` metadata, not retryable) and posts a toast that opens the Agents tab. Advisory-only items let the run proceed. A clean check clears the marker so later spawns cost nothing.
+- A `run_workflow` agent step refuses a flagged agent with blocking items (`kind: unavailable`, `needs_user_action` metadata, not retryable) and posts a toast that opens the Agents tab. Advisory-only items let the run proceed. A clean check clears the marker so later hand-offs cost nothing.
 - The first time a chat window shows a flagged agent, `AgentSetupPromptCoordinator` runs the check and shows a checklist alert with Set Up Now / Later. Clean agents clear silently and never see a prompt.
 - Use Template opens the wizard directly on an UNSAVED draft. Steps edit the draft in memory and the primary button (Create Agent) writes the agent only when no blocking item remains, so a template this Mac cannot honour never produces a broken agent. A `preferred` template's missing model shows as an advisory Brain step with Use Default Model; `always` blocks. The Review step carries the agent name and a summary of what will be created; everything else is edited after creation. The Model step is a Default Model dropdown or one contextual action (Download for a local id, Configure Provider for a cloud one).
 - Agent cards show a Needs setup badge and a Run Setup menu item while the marker is set.

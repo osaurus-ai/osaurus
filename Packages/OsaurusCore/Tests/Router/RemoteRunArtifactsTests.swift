@@ -190,7 +190,7 @@ struct RemoteRunArtifactsTests {
         #expect(counted.count == 3)
     }
 
-    /// `spawn_agent(continue:)` resolves Mode 2 sessions too: the persisted
+    /// An agent step's `continue` resolves Mode 2 sessions too: the persisted
     /// row must be a delegated session stamped with the SAME shared agent;
     /// another teammate's agent, a local agent, or a non-delegated row is
     /// refused with a typed error, and a pre-resume row cannot be continued.

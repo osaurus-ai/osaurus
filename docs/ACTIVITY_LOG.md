@@ -169,8 +169,8 @@ P2P; the handler logs).
 **Attribution.** `source` is the producer as shown to the user. Delegated
 subagents, Computer Use and AppleScript helper loops are chat-owned for model
 residency but are shown as `Agent`. Helper loops that have no turn of their
-own inherit the dispatching turn's `turnId`. A `spawn_agent` /
-`spawn_batch` helper runs as its own persisted chat session (`.delegation`),
+own inherit the dispatching turn's `turnId`. An agent step a `run_workflow`
+hand-off starts runs as its own persisted chat session (`.delegation`),
 so its rows carry the helper's `sessionId`/`turnId` and record the
 orchestrator's turn in `egress.details.parent_turn_id` ("Delegated from
 turn" in the detail pane); either way a reviewer can walk parent turn →

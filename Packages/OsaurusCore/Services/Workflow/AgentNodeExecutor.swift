@@ -11,7 +11,9 @@
 //  in its own Working Folder or else the launcher's; a teammate's shared
 //  agent runs on their Mac over the workspace relay (liveness is probed
 //  before anything is sent, and the host bills its own run), and only the
-//  task text travels.
+//  task text travels. The step's output is the answer (`text`), `agent` and
+//  `needs_input`, plus for an agent its `session_id` (for `continue`) and the
+//  `model` it answered on.
 //
 //  The target must be on the launching agent's Allowed subagents (Agents →
 //  Delegation for the Orchestrator, the agent's Subagents tab otherwise).

@@ -114,7 +114,7 @@ On the MCP routes the token binds the agent's identity, so tools behave as they 
 - The exception is `run_workflow` while the token's chat is open in a window. The call then runs as that chat's own call (not an external surface, prompts allowed, the chat's folder), so a teammate the Default agent hands a request to shows its approvals and macOS permission panels in the app, and the run's card attaches to the harness's tool row. A harness call never parks the turn: it waits for the run, forms included. With no window open it stays external and any prompt is refused.
 - `osaurus_inspect` and `osaurus_help` (read-only, no secrets) work for any agent whose token grants them.
 - `osaurus_config` (configuration changes) is refused unless the runtime grants it, and only ever runs for the Default agent. Today that means the Default agent on Claude Code with **Allow Osaurus configuration changes** on.
-- Always refused: `spawn_agent` (it starts a worker on the agent's built-in model, which a harness agent doesn't have; the Default agent delegates with `run_workflow`), the built-in loop's control tools (`todo`, `complete`, `speak`, and `clarify` for any agent but the Architect), and `prompt_working_folder` (it would restart the harness mid-turn).
+- Always refused: the built-in loop's control tools (`todo`, `complete`, `speak`, and `clarify` for any agent but the Architect), and `prompt_working_folder` (it would restart the harness mid-turn).
 - Never listed for a Claude Code agent: the capability loaders (`capabilities*`, since Claude Code's tool list is fixed at launch, granted tools are listed directly), `configurator_handoff` and `architect_handoff` (they run a sub-loop on a built-in model), and tools whose result only becomes a chat card inside Osaurus's own loop (`share_artifact`, `image`, `video`, `render_chart`).
 - Refused with an "external harness" error: Computer Use and Browser Use. They run Osaurus's own sub-loop on the agent's model, which a harness agent doesn't have.
 - A revoked or unknown token presented on the bridge header is rejected; it never falls back to unauthenticated loopback access.
@@ -185,7 +185,7 @@ The per-agent settings below are the agent's **Claude Code Options**: on a custo
 
 ## What doesn't run on a harness (yet)
 
-- `spawn_agent` delegation to a harness agent. Harness agents are left out of the Orchestrator's roster.
+- A `run_workflow` hand-off to a harness agent. Harness agents are left out of the Orchestrator's roster.
 - `/agents/{id}/run`.
 - Computer Use and Browser Use targeting a harness agent.
 - Apple app tools called directly by a custom agent on Claude Code (they stay external-only); the Default agent reaches them by handing the request to an agent that has them.
