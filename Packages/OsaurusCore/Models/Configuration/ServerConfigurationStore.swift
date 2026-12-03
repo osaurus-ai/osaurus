@@ -32,9 +32,11 @@ enum ServerConfigurationStore {
         func encode(to encoder: Encoder) throws {
             try configuration.encode(to: encoder)
             var metadata = encoder.container(keyedBy: SaveMetadata.CodingKeys.self)
-            try metadata.encode(2, forKey: .idleResidencyPolicyVersion)
+            try metadata.encode(ServerConfigurationStore.idleResidencyPolicyVersion, forKey: .idleResidencyPolicyVersion)
         }
     }
+
+    nonisolated static let idleResidencyPolicyVersion = 3
 
     private struct SaveMetadata: Decodable {
         let idleResidencyPolicyVersion: Int?
@@ -59,18 +61,28 @@ enum ServerConfigurationStore {
             let decoder = JSONDecoder()
             var configuration = try decoder.decode(ServerConfiguration.self, from: data)
             let metadata = try decoder.decode(SaveMetadata.self, from: data)
+            let version = metadata.idleResidencyPolicyVersion ?? 0
+            let previousPolicy = configuration.modelIdleResidencyPolicy
+            var migrated = false
             // Version 1 saved the former 15-minute default without recording
             // whether that duration was user-selected. Migrate that value once;
             // explicit Never, Immediate and other custom durations stay intact.
-            if (metadata.idleResidencyPolicyVersion ?? 0) < 2,
-                configuration.modelIdleResidencyPolicy == .afterSeconds(900)
-            {
-                configuration.modelIdleResidencyPolicy = .defaultWarm
-                save(configuration)
+            if version < 2, configuration.modelIdleResidencyPolicy == .afterSeconds(900) {
+                configuration.modelIdleResidencyPolicy = .standard
+                migrated = true
             }
-            if (metadata.idleResidencyPolicyVersion ?? 0) < 1,
-                migrateLegacyImmediateIdleResidencyIfNeeded(&configuration)
-            {
+            if version < 1, migrateLegacyImmediateIdleResidencyIfNeeded(&configuration) {
+                migrated = true
+            }
+            // Version 2 saved the former 30-second default the same way.
+            if version < 3, configuration.modelIdleResidencyPolicy == .afterSeconds(30) {
+                configuration.modelIdleResidencyPolicy = .standard
+                migrated = true
+            }
+            if migrated {
+                if previousPolicy != configuration.modelIdleResidencyPolicy {
+                    writeResidencyDefaultChangedNotice(previous: previousPolicy)
+                }
                 save(configuration)
             }
             return configuration
@@ -136,7 +148,7 @@ enum ServerConfigurationStore {
             return false
         }
 
-        configuration.modelIdleResidencyPolicy = .defaultWarm
+        configuration.modelIdleResidencyPolicy = .standard
         OsaurusPaths.ensureExistsSilent(markerURL.deletingLastPathComponent())
         try? Data().write(to: markerURL, options: [.atomic])
         return true
@@ -146,5 +158,31 @@ enum ServerConfigurationStore {
         configurationFileURL()
             .deletingLastPathComponent()
             .appendingPathComponent(".model-idle-residency-warm-default-migrated")
+    }
+
+    // MARK: - Residency default notice
+
+    /// The policy a one-time migration replaced, while the Settings notice
+    /// that offers it back has not been dismissed.
+    static func residencyDefaultChangedNotice() -> ModelIdleResidencyPolicy? {
+        guard let data = try? Data(contentsOf: residencyDefaultChangedNoticeURL()) else { return nil }
+        return try? JSONDecoder().decode(ModelIdleResidencyPolicy.self, from: data)
+    }
+
+    static func dismissResidencyDefaultChangedNotice() {
+        try? FileManager.default.removeItem(at: residencyDefaultChangedNoticeURL())
+    }
+
+    private static func writeResidencyDefaultChangedNotice(previous: ModelIdleResidencyPolicy) {
+        let url = residencyDefaultChangedNoticeURL()
+        guard let data = try? JSONEncoder().encode(previous) else { return }
+        OsaurusPaths.ensureExistsSilent(url.deletingLastPathComponent())
+        try? data.write(to: url, options: [.atomic])
+    }
+
+    private static func residencyDefaultChangedNoticeURL() -> URL {
+        configurationFileURL()
+            .deletingLastPathComponent()
+            .appendingPathComponent(".model-residency-default-changed-notice")
     }
 }

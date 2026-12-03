@@ -55,6 +55,7 @@ final class BlockMemoizer {
         let completedAt: Date?
         let prefillProgress: PrefillProgressState?
         let isLoadingModel: Bool
+        let modelReloadCause: ModelUnloadCause?
         let isReasoningActive: Bool
         let thinkingDuration: TimeInterval?
 
@@ -68,6 +69,7 @@ final class BlockMemoizer {
             completedAt = turn.completedAt
             prefillProgress = turn.prefillProgress
             isLoadingModel = turn.isLoadingModel
+            modelReloadCause = turn.modelReloadCause
             isReasoningActive = turn.isReasoningActive
             thinkingDuration = turn.thinkingDuration
         }

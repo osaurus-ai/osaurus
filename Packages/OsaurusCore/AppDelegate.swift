@@ -444,6 +444,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // critical, so local models never push the system into swap while
         // sitting unused.
         MemoryPressureResponder.shared.start()
+        ModelResidencyWakeObserver.shared.start()
 
         // Initialize directory access early so security-scoped bookmark is active
         _ = DirectoryPickerService.shared

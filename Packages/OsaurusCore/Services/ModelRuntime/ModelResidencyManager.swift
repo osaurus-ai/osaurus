@@ -36,6 +36,15 @@ public actor ModelResidencyManager {
         var unloadAt: Date?
         var policy: ModelIdleResidencyPolicy
         var task: Task<Void, Never>?
+        /// The guarded fire path, kept so `fireOverdue` can run it after sleep.
+        var callbacks: Callbacks?
+    }
+
+    private struct Callbacks {
+        var unload: @Sendable (String) async -> Void
+        var leaseCount: @Sendable (String) async -> Int
+        var isResident: @Sendable (String) async -> Bool
+        var shouldStillUnload: @Sendable (String) async -> Bool
     }
 
     private var entries: [String: Entry] = [:]
@@ -61,7 +70,8 @@ public actor ModelResidencyManager {
             lastUsedAt: now,
             unloadAt: nil,
             policy: existing?.policy ?? .never,
-            task: nil
+            task: nil,
+            callbacks: nil
         )
     }
 
@@ -79,6 +89,12 @@ public actor ModelResidencyManager {
         nextGeneration &+= 1
         let generation = nextGeneration
         entries[modelName]?.task?.cancel()
+        let callbacks = Callbacks(
+            unload: unload,
+            leaseCount: leaseCount,
+            isResident: isResident,
+            shouldStillUnload: shouldStillUnload
+        )
 
         let unloadAt: Date?
         let delayNanoseconds: UInt64?
@@ -90,14 +106,17 @@ public actor ModelResidencyManager {
             let clamped = max(0, seconds)
             unloadAt = now.addingTimeInterval(TimeInterval(clamped))
             delayNanoseconds = UInt64(clamped) * 1_000_000_000
-        case .never:
+        case .never, .automatic:
+            // No deadline. An `.automatic` entry keeps its owner decision so a
+            // release reason (window close, finished run) can shorten it.
             entries[modelName] = Entry(
                 generation: generation,
                 ownerDecisionID: ownerDecisionID,
                 lastUsedAt: now,
                 unloadAt: nil,
                 policy: policy,
-                task: nil
+                task: nil,
+                callbacks: policy == .automatic ? callbacks : nil
             )
             return
         }
@@ -123,7 +142,8 @@ public actor ModelResidencyManager {
             lastUsedAt: now,
             unloadAt: unloadAt,
             policy: policy,
-            task: task
+            task: task,
+            callbacks: callbacks
         )
     }
 
@@ -131,7 +151,7 @@ public actor ModelResidencyManager {
     /// (zero fires on the next actor hop, i.e. immediately).
     ///
     /// Used when the last chat window referencing a model closes: instead of
-    /// waiting out the full idle policy (default 30 seconds), the model is
+    /// waiting out the full idle policy, the model is
     /// released right away — with the fire-time guards below still deciding
     /// whether the unload is safe.
     ///
@@ -139,8 +159,10 @@ public actor ModelResidencyManager {
     /// - Only ever SHORTENS a pending deadline; if the existing deadline is
     ///   already sooner, this is a no-op.
     /// - No-op when the model has no pending unload timer (model is actively
-    ///   generating, or policy is `.never`). An active generation's release
-    ///   re-arms the full policy afterwards, so API usage always wins.
+    ///   generating, or policy is `.never`). An idle `.automatic` entry has no
+    ///   deadline and counts as infinitely far off, so it can be shortened.
+    ///   An active generation's release re-arms the full policy afterwards,
+    ///   so API usage always wins.
     /// - Participates in the generation counter: any `markActive` (a new
     ///   chat/API generation starting) cancels the accelerated timer exactly
     ///   like a policy timer.
@@ -158,10 +180,16 @@ public actor ModelResidencyManager {
         shouldStillUnload: @Sendable @escaping (String) async -> Bool = { _ in true }
     ) {
         guard let existing = entries[modelName],
-            existing.task != nil,
-            let existingUnloadAt = existing.unloadAt,
             ownerDecisionID == nil || existing.ownerDecisionID == ownerDecisionID
         else { return }
+        let existingUnloadAt: Date
+        if existing.task != nil, let unloadAt = existing.unloadAt {
+            existingUnloadAt = unloadAt
+        } else if existing.policy == .automatic, existing.unloadAt == nil {
+            existingUnloadAt = .distantFuture
+        } else {
+            return
+        }
 
         let clampedGrace = max(0, grace)
         let target = now.addingTimeInterval(clampedGrace)
@@ -193,8 +221,39 @@ public actor ModelResidencyManager {
             lastUsedAt: existing.lastUsedAt,
             unloadAt: target,
             policy: existing.policy,
-            task: task
+            task: task,
+            callbacks: Callbacks(
+                unload: unload,
+                leaseCount: leaseCount,
+                isResident: isResident,
+                shouldStillUnload: shouldStillUnload
+            )
         )
+    }
+
+    /// Fire every timer whose deadline has already passed. Deadlines are
+    /// wall-clock dates, but a sleeping task does not advance while the Mac
+    /// is asleep, so wake calls this to apply time spent asleep. Each fire
+    /// goes through the same guards as a timer firing on its own.
+    public func fireOverdue(now: Date = Date()) async {
+        let overdue = entries.compactMap { name, entry -> (String, UInt64, Callbacks)? in
+            guard entry.task != nil, let unloadAt = entry.unloadAt, unloadAt <= now,
+                let callbacks = entry.callbacks
+            else { return nil }
+            return (name, entry.generation, callbacks)
+        }
+        for (name, generation, callbacks) in overdue {
+            guard let entry = entries[name], entry.generation == generation else { continue }
+            entry.task?.cancel()
+            await fire(
+                modelName: name,
+                generation: generation,
+                unload: callbacks.unload,
+                leaseCount: callbacks.leaseCount,
+                isResident: callbacks.isResident,
+                shouldStillUnload: callbacks.shouldStillUnload
+            )
+        }
     }
 
     /// Cancel the current entry. When an owner decision is supplied, a newer

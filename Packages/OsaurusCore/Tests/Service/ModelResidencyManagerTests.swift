@@ -43,13 +43,13 @@ private actor ResidencyUnloadRecorder {
 
 @Suite("Model idle residency manager")
 struct ModelResidencyManagerTests {
-    @Test("changing Keep Model Loaded cancels the old deadline and off restores 30 seconds")
-    func keepLoadedChangeReplacesExistingTimer() async {
+    @Test("switching to a no-deadline policy cancels the old deadline; a timed policy re-arms it")
+    func policyChangeReplacesExistingTimer() async {
         let sleeper = ResidencySleepRecorder()
         let unloads = ResidencyUnloadRecorder()
         let manager = ModelResidencyManager(sleep: { await sleeper.sleep($0) })
         let now = Date(timeIntervalSinceReferenceDate: 100)
-        for policy in [ModelIdleResidencyPolicy.defaultWarm, .never] {
+        for policy in [ModelIdleResidencyPolicy.afterSeconds(30), .automatic, .never] {
             await manager.scheduleIdleUnload(
                 modelName: "local",
                 policy: policy,
@@ -66,7 +66,7 @@ struct ModelResidencyManagerTests {
         #expect(await manager.snapshots().first?.unloadAt == nil)
         await manager.scheduleIdleUnload(
             modelName: "local",
-            policy: .defaultWarm,
+            policy: .afterSeconds(30),
             now: now,
             unload: { await unloads.unload($0) },
             leaseCount: { _ in 0 },
@@ -436,6 +436,103 @@ struct ModelResidencyManagerTests {
         #expect(await sleeper.recordedRequests().isEmpty)
         #expect(await unloads.names().isEmpty)
         #expect(await manager.snapshots().first?.policy == .never)
+    }
+
+    @Test("Automatic has no deadline, but closing its chat shortens it to the grace")
+    func accelerateShortensAutomatic() async {
+        let sleeper = ResidencySleepRecorder()
+        let unloads = ResidencyUnloadRecorder()
+        let manager = ModelResidencyManager(sleep: { await sleeper.sleep($0) })
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+
+        await manager.scheduleIdleUnload(
+            modelName: "auto",
+            policy: .automatic,
+            now: now,
+            unload: { await unloads.unload($0) },
+            leaseCount: { _ in 0 },
+            isResident: { _ in true }
+        )
+        await Self.allowTasksToRun()
+        #expect(await sleeper.recordedRequests().isEmpty)
+        #expect(await manager.snapshots().first?.policy == .automatic)
+        #expect(await manager.snapshots().first?.unloadAt == nil)
+
+        await manager.accelerateIdleUnload(
+            modelName: "auto",
+            grace: 60,
+            now: now,
+            unload: { await unloads.unload($0) },
+            leaseCount: { _ in 0 },
+            isResident: { _ in true }
+        )
+        await Self.allowTasksToRun()
+        #expect(await sleeper.recordedRequests() == [60_000_000_000])
+        #expect(await manager.snapshots().first?.unloadAt == now.addingTimeInterval(60))
+
+        await sleeper.finishAll()
+        await Self.allowTasksToRun()
+        #expect(await unloads.names() == ["auto"])
+        #expect(await manager.snapshots().isEmpty)
+    }
+
+    @Test("fireOverdue unloads deadlines that passed while the Mac slept, and only those")
+    func fireOverdueOnWake() async {
+        let sleeper = ResidencySleepRecorder()
+        let unloads = ResidencyUnloadRecorder()
+        let manager = ModelResidencyManager(sleep: { await sleeper.sleep($0) })
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+
+        for (name, policy) in [
+            ("overdue", ModelIdleResidencyPolicy.afterSeconds(3_600)),
+            ("later", .afterSeconds(7_200)),
+            ("auto", .automatic),
+            ("pinned", .never),
+        ] {
+            await manager.scheduleIdleUnload(
+                modelName: name,
+                policy: policy,
+                now: now,
+                unload: { await unloads.unload($0) },
+                leaseCount: { _ in 0 },
+                isResident: { _ in true }
+            )
+        }
+        await Self.allowTasksToRun()
+
+        // The suspended timers stand in for sleep: wall clock moved 90 minutes.
+        await manager.fireOverdue(now: now.addingTimeInterval(5_400))
+        await Self.allowTasksToRun()
+        #expect(await unloads.names() == ["overdue"])
+        let remaining = Set(await manager.snapshots().map(\.modelName))
+        #expect(remaining == ["later", "auto", "pinned"])
+
+        // A deadline that fired on wake is not fired again by its old timer.
+        await sleeper.finishAll()
+        await Self.allowTasksToRun()
+        #expect(await unloads.names().filter { $0 == "overdue" }.count == 1)
+        await manager.cancelAll()
+    }
+
+    @Test("fireOverdue keeps a model whose lease is held")
+    func fireOverdueRespectsLease() async {
+        let sleeper = ResidencySleepRecorder()
+        let unloads = ResidencyUnloadRecorder()
+        let manager = ModelResidencyManager(sleep: { await sleeper.sleep($0) })
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+        await manager.scheduleIdleUnload(
+            modelName: "busy",
+            policy: .afterSeconds(60),
+            now: now,
+            unload: { await unloads.unload($0) },
+            leaseCount: { _ in 1 },
+            isResident: { _ in true }
+        )
+        await Self.allowTasksToRun()
+        await manager.fireOverdue(now: now.addingTimeInterval(120))
+        await Self.allowTasksToRun()
+        #expect(await unloads.names().isEmpty)
+        await manager.cancelAll()
     }
 
     @Test("markActive during the grace window cancels the accelerated unload")

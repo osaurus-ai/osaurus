@@ -84,7 +84,7 @@ On macOS 26+ with Apple Intelligence, the on-device Apple Foundation model is av
 
 ## Model memory and loading
 
-- Models load on first use. Residency (keep loaded / unload when idle) is configured in Server → Server Settings → Model Memory.
+- Models load when you start typing or on first use, and stay loaded while you use them. When they unload (Unload Model, Idle Limit) and Load Model While Typing are configured in Server → Server Settings → Model Memory.
 - RAM-safety settings (Server → Server Settings → Memory Safety) govern load admission and cache caps so a large model can't take down the system.
 - If a model is too large for available RAM, Osaurus refuses the load instead of letting the system swap or crash. The reply ends with a notice: **Try Again**, **Free Up Memory** (unloads other loaded models and releases cached memory first), and **Open Setting** for Server → Memory Safety → **Mode**.
 - With no output limit set (the agent's **Max Output Tokens**, the request's `max_tokens`, or Server → Server Settings → Sampling Defaults → max tokens) and none shipped by the model, a local model's reply step may use the rest of the chat's context window: the model's window, lowered by the agent's or Server → Server Settings → Cache → **Context Window Cap**, and kept inside the KV cap from Memory Safety. A step that runs long can always be stopped with **Stop**.

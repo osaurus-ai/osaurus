@@ -50,7 +50,7 @@ An agent runs on Osaurus's own loop by default. To run it on an external harness
 
 ## What lives only in the Settings UI
 
-- Server: port, expose to network, generation defaults, batching/concurrency, prefix/paged-KV/disk cache, **Context Window Cap**, KV retention, memory safety (**Mode**, **Safety Level**, **Keep Model in Memory**, and Advanced Overrides: **Fail Closed When Estimate Is Unknown**, **Custom Physical Memory Fraction**, **Allocator Cache Cap (MB)**, **Max Concurrent Sequences**), model exposure. (Port and exposure changes restart the server; cache topology changes unload loaded models; disk-size changes update resident quotas.)
+- Server: port, expose to network, generation defaults, batching/concurrency, prefix/paged-KV/disk cache, **Context Window Cap**, KV retention, memory safety (**Mode**, **Safety Level**, **Lock Model Memory**, and Advanced Overrides: **Fail Closed When Estimate Is Unknown**, **Custom Physical Memory Fraction**, **Allocator Cache Cap (MB)**, **Max Concurrent Sequences**), model exposure. (Port and exposure changes restart the server; cache topology changes unload loaded models; disk-size changes update resident quotas.)
 - Server → Server Settings → Authentication → **Require Access Key for Local Admin Routes** (off by default): callers on this Mac must send an access key to `/sessions`, `/agents`, `/attention`, `/conversations/*`, `/devices/*`, `/mcp/*`, `/admin/config/*` and `/admin/import/*`, and browser pages are refused on those routes unless their origin is listed by name in **Allowed Origins (CORS)** under Server → Server Settings → Connection (`*` does not count). Siri and Shortcuts keep working. Takes effect on the next request; no restart. Access keys themselves are created in Server → Overview. The `osaurus` command needs no key here: the first time it is refused, Osaurus shows an **Allow** / **Don't Allow** prompt on this Mac (see **Command-Line Tool Access** below). An Osaurus bundle can set this, and add to Allowed Origins, during `osaurus import`.
 - Server → Overview → **Command-Line Tool Access**: whether the `osaurus` command was allowed to call this server without an access key (from its Allow prompt), with **Revoke**. Needed only while **Expose to Network** or **Require Access Key for Local Admin Routes** is on; with both off, commands on this Mac need nothing. Revoke makes the next command ask again. Not the Command Line Tool installer and not the access key list.
 - Orchestrator: Settings → Orchestrator (under Agents) holds **Identity** (**Name** and **Avatar**: upload your own image or pick a dino), **Instructions** (**System Prompt**), Model & Generation (with the **Model Readiness** row, which on Claude Code names the Claude model and says whether Use Osaurus Tools and Allow Osaurus configuration changes are on), **Claude Code Options** (only while the Default agent runs on Claude Code: **Claude model**, **Claude effort**, Execution mode, **Allow file changes**, **Allow shell commands**, **Use Osaurus Tools**, **Allow Osaurus configuration changes**), **Working Folder**, **Built-in Helpers** (one switch each for **Research**, **Files**, **Browser**, **Code**, and **Computer**, which is off by default, with a status chip: **On**, **Off**, **Covered by** an agent that does the same job, **Hidden by agent** for an agent with the helper's name, or **Needs setup**), **Review** (**Confirm Before Delegating**; while it is on, **Save My Decisions** and **Saved Decisions** with **Show in Finder** and **Delete All**), Subagents (one row, **Allowed Subagents and Limits**, which opens Agents → Delegation), and the **Delegations** list (Sent / Received), then **Danger Zone** → **Restore Defaults** for the identity settings. The working folder, Saved Decisions, and the Delegations list are UI-only; Built-in Helpers and Review are declarative under `delegation`; the rest is declarative (`default_agent`).
@@ -214,21 +214,47 @@ local control.
 
 ## Local model memory
 
-Server → Server Settings → Model Memory contains **Keep Model Loaded** (off by
-default) and **Unload After** (30 seconds by default). Models load when you
-send a request. With Keep Model Loaded off, idle weights unload after the
-timeout, or immediately when their last chat window closes. Active requests
-finish first; another open window or active background/API request is protected.
-Closing a chat does not shorten an unrelated API client's timeout. After an
-unload, the next message reloads the model before it answers; the reply row
-reads **Loading model…** while that chat's load runs.
+Server → Server Settings → Model Memory contains **Unload Model**, **Idle
+Limit** and **Load Model While Typing**.
 
-Enable Keep Model Loaded to retain weights across idle time and window close.
-Manual unload, model switching, changing settings that require a reload, and
-quitting can still unload them. Saving a residency change also updates models
-already idle in memory. This setting is UI-only, not declarative chat config.
-An older 15-minute default migrates once to 30 seconds; other saved durations
-and explicit Keep Model Loaded choices remain unchanged.
+**Unload Model** is **Automatic** by default: a model stays loaded while you
+use it and unloads for a reason. Those reasons are its last chat window
+closing, the Idle Limit passing, a scheduled or dispatched run finishing,
+another model needing the room, or macOS reporting critical memory pressure.
+Active requests finish first; another open window or active background/API
+request is protected. Closing a chat does not shorten an unrelated API
+client's residency.
+
+**Idle Limit** (shown under Automatic; 1 hour by default, or 30 minutes,
+4 hours, Off) unloads a chat model that has had no request for that long,
+including time the Mac was asleep. It is checked when the Mac wakes. Models
+used by the API, plugins, agents or other devices are not subject to it: under
+Automatic they stay loaded until another model needs the room or memory
+pressure turns critical. To release one sooner, click **Unload** next to it in
+the menu bar panel, or pick a fixed Unload Model wait, which applies to every
+model.
+
+The other Unload Model choices are fixed timers (30 seconds to 1 hour),
+**Immediately**, and **Never**. Never keeps a model loaded even under memory
+pressure; manual unload, model switching, settings that require a reload,
+and quitting still unload it.
+
+**Load Model While Typing** (on by default) starts loading the selected local
+model when you start typing in a chat, so the reply doesn't wait for the
+load. It only loads weights, with no hidden request, and only when no other
+local model is loaded or loading and memory pressure is normal; it never
+interrupts another chat's or an API client's load. Otherwise the model loads
+when you send. During a load the reply row reads **Loading model…**, or says
+why the model was unloaded (idle, low memory, or another model needed the
+room).
+
+Saving a residency change also updates models already idle in memory. These
+settings are UI-only, not declarative chat config. On upgrade, the former
+30-second and 15-minute defaults (and the oldest Immediately default) move
+once to Automatic, and Model Memory shows a one-time notice with
+**Restore Previous Setting**. Other saved durations, Immediately and Never
+remain unchanged. The menu bar panel lists loaded models with their size and
+an **Unload** button.
 
 macOS manages swap. Osaurus no longer shows swap warnings or requires a
 “Use Anyway” confirmation. Actual model-load failures still appear normally.
@@ -302,7 +328,7 @@ In **Local Models → Image**, open **Generate** or **Edit** for an installed mo
 
 ### Keeping model weights resident
 
-Server → Memory Safety → **Keep Model in Memory** requests GPU residency while a local model is loaded. It is on by default when the model fits the GPU working-set ceiling and the OS reserve. Other apps may slow down because wired pages cannot be reclaimed. Turning it off permits the OS to evict model pages, which can slow replies under memory pressure. Saving changes reloads the model before its next request. This setting does not change **Keep Model Loaded** or the idle unload timer. A model that does not fit still loads in Safe Auto with an advisory; Strict retains its admission checks.
+Server → Server Settings → Memory Safety → **Lock Model Memory** (formerly Keep Model in Memory) stops macOS compressing or swapping a local model while it is loaded. It is on by default on every Mac, and applies only when the whole model fits the GPU working-set ceiling while leaving about a third of RAM (at least 8 GB) for other apps. The lock is released when the model unloads. Turning it off lets macOS reclaim model pages, which can make replies much slower. Saving changes reloads the model before its next request. This setting does not change when a model unloads; that is Model Memory → **Unload Model**. A model that does not fit still loads in Safe Auto with an advisory; Strict retains its admission checks.
 
 In **Resolved Plan**, **Load Allocator Cap** is a freed-buffer reuse target during loading. Inference uses a separate process-wide target based on loaded models, the active execution path, and admitted headroom. **Allocator Cache Cap (MB)** bounds those selected targets after reload; leaving it blank preserves the profile's load target and runtime-managed inference reuse. This is MLX's soft reuse policy: a whole released buffer can cross the target, and lowering the target does not immediately purge the existing pool. The next allocation trims excess cached buffers. It does not limit live model weights, KV state, or physical RAM. `/admin/cache-stats` reports the selected process-wide target at `memory_safety.memory_status.cache_limit` and actual occupancy at `mlx_cached_bytes`; neither belongs to one model or session, and the two values can differ. The existing `load_allocator_cap` and `inference_allocator` labels remain unchanged.
 

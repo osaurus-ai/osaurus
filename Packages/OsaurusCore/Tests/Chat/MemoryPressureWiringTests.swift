@@ -51,7 +51,9 @@ final class MemoryPressureWiringTests: XCTestCase {
         XCTAssertFalse(focus.contains("removeValue"))
         XCTAssertFalse(focus.contains(".cancel("))
         let server = try source("Networking/ServerController.swift")
-        XCTAssertTrue(server.contains("previousIdlePolicy != configuration.modelIdleResidencyPolicy"))
+        XCTAssertTrue(server.contains("previous?.modelIdleResidencyPolicy != configuration.modelIdleResidencyPolicy"))
+        XCTAssertTrue(
+            server.contains("previous?.modelAutomaticIdleLimitSeconds != configuration.modelAutomaticIdleLimitSeconds"))
         XCTAssertTrue(server.contains("ModelRuntime.shared.refreshIdleResidencyPolicy()"))
         XCTAssertTrue(runtime.contains("await ModelLease.shared.count(for: modelName) == 0"))
     }

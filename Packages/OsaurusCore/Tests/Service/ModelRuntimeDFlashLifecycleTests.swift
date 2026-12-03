@@ -34,7 +34,7 @@ struct ModelRuntimeDFlashLifecycleTests {
         let synchronize = try #require(unload.range(of: "Stream.gpu.synchronize()"))
         let evict = try #require(unload.range(of: "DFlash2DrafterResolver.shared.evict(path:"))
         #expect(synchronize.lowerBound < evict.lowerBound)
-        let clearStart = try #require(source.range(of: "func clearAll(quit: Bool = false)"))
+        let clearStart = try #require(source.range(of: "func clearAll(quit: Bool = false"))
         let clear = String(source[clearStart.lowerBound...])
         let quit = try #require(clear.range(of: "if quit {\n            if hasStuckLease"))
         let gate = try #require(clear.range(of: "// Normal (non-quit) teardown"))
