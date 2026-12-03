@@ -69,15 +69,20 @@ final class HomeBoardStore: ObservableObject {
     private var known: Set<UUID>?
     private var cancellables: Set<AnyCancellable> = []
 
-    init(defaults: UserDefaults = .standard, installed: InstalledWorkflowStore? = .shared) {
+    init(
+        defaults: UserDefaults = .standard, installed: InstalledWorkflowStore? = .shared,
+        hosted: HostedWorkflowLinkStore? = .shared
+    ) {
         self.defaults = defaults
         entries =
             defaults.data(forKey: Self.entriesKey).flatMap { try? JSONDecoder().decode([HomeBoardEntry].self, from: $0) }
             ?? []
         seeded = Set((defaults.stringArray(forKey: Self.seededKey) ?? []).compactMap(UUID.init(uuidString:)))
-        installed?.$workflows
+        guard let installed else { return }
+        let links = hosted?.$links.eraseToAnyPublisher() ?? Just([]).eraseToAnyPublisher()
+        installed.$workflows.combineLatest(links)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.workflowsChanged($0) }
+            .sink { [weak self] workflows, links in self?.workflowsChanged(workflows, hostedIDs: Set(links.map(\.id))) }
             .store(in: &cancellables)
     }
 
@@ -112,17 +117,21 @@ final class HomeBoardStore: ObservableObject {
         save()
     }
 
-    /// Puts `workflowID` where `other` is, for drag and drop.
-    func move(_ workflowID: UUID, before other: UUID) {
-        guard workflowID != other, let from = entries.firstIndex(where: { $0.workflowID == workflowID }) else { return }
-        let entry = entries.remove(at: from)
-        let to = entries.firstIndex { $0.workflowID == other } ?? entries.count
-        entries.insert(entry, at: to)
+    /// Puts `workflowID` where `other` is, for drag and drop: dragged
+    /// forward it lands after `other`, dragged back before it.
+    func move(_ workflowID: UUID, onto other: UUID) {
+        guard workflowID != other,
+            let from = entries.firstIndex(where: { $0.workflowID == workflowID }),
+            let to = entries.firstIndex(where: { $0.workflowID == other })
+        else { return }
+        entries.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
         save()
     }
 
-    func workflowsChanged(_ workflows: [InstalledWorkflow]) {
-        let ids = Set(workflows.map(\.id))
+    /// `hostedIDs` are the teammates' workflows kept on this Mac, which can
+    /// sit on the board too.
+    func workflowsChanged(_ workflows: [InstalledWorkflow], hostedIDs: Set<UUID> = []) {
+        let ids = Set(workflows.map(\.id)).union(hostedIDs)
         var next = entries
         if let known {
             let gone = known.subtracting(ids)

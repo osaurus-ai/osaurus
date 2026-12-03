@@ -35,13 +35,17 @@ struct HomeView: View {
 
     @State private var width: CGFloat = 0
     @State private var customizing = false
+    @State private var editingBoard = false
+    @State private var addingWidget = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.space.s32) {
                 HomeHeader(
                     windowState: windowState, showsActivity: preferences.isShown(.sinceLastHere),
-                    onCustomize: { customizing = true })
+                    editingBoard: editingBoard,
+                    onCustomize: { customizing = true }, onAddWidget: { addingWidget = true },
+                    onDoneEditing: { editingBoard = false })
                 lanes
             }
             .frame(maxWidth: HomeLayout.columnWidth(gap: theme.space.s32), alignment: .topLeading)
@@ -67,6 +71,13 @@ struct HomeView: View {
             CustomizeHomeSheet { customizing = false }
                 .environment(\.theme, theme)
         }
+        .sheet(isPresented: $addingWidget) {
+            HomeAddWidgetSheet(windowState: windowState) { addingWidget = false }
+                .environment(\.theme, theme)
+        }
+        .onChange(of: preferences.isShown(.board)) { _, shown in if !shown { editingBoard = false } }
+        .onDisappear { editingBoard = false }
+        .animation(theme.motion.standard, value: editingBoard)
         .onReceive(windowState.$homeCustomizeRequested) { requested in
             guard requested else { return }
             windowState.homeCustomizeRequested = false
@@ -105,12 +116,16 @@ struct HomeView: View {
     private var leftLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             HomeNeedsYouSection(windowState: windowState)
+                .homeDimmed(editingBoard)
             if preferences.isShown(.board) {
-                HomeBoardSection(windowState: windowState)
-                    .settingsLandingAnchor("home.section.board")
+                HomeBoardSection(
+                    windowState: windowState, editing: $editingBoard, onAddWidget: { addingWidget = true }
+                )
+                .settingsLandingAnchor("home.section.board")
             }
             if preferences.isShown(.sinceLastHere) {
                 HomeActivitySection(windowState: windowState)
+                    .homeDimmed(editingBoard)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -126,6 +141,17 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .homeDimmed(editingBoard)
+    }
+}
+
+extension View {
+    /// The rest of Home while the board is being edited: faded and still.
+    func homeDimmed(_ dimmed: Bool) -> some View {
+        opacity(dimmed ? 0.4 : 1)
+            .disabled(dimmed)
+            .allowsHitTesting(!dimmed)
+            .accessibilityHidden(dimmed)
     }
 }
 
@@ -136,7 +162,12 @@ struct HomeHeader: View {
     let windowState: ChatWindowState
     /// "Since you were last here" is on, so its count can be read.
     var showsActivity = true
+    /// Your board is in its edit state: the buttons become Add widget and
+    /// Done, and the rest of the header fades.
+    var editingBoard = false
     var onCustomize: () -> Void = {}
+    var onAddWidget: () -> Void = {}
+    var onDoneEditing: () -> Void = {}
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
     @ObservedObject private var dayOne = HomeDayOneModel.shared
 
@@ -165,14 +196,23 @@ struct HomeHeader: View {
                 }
             }
             .settingsLandingAnchor("home.overview")
+            .homeDimmed(editingBoard)
             Spacer(minLength: theme.space.s16)
             HStack(spacing: theme.space.s8) {
-                SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
-                    windowState.showMainSurface(.chat)
-                    windowState.startNewChat(with: Agent.defaultId)
+                if editingBoard {
+                    SettingsButton(.secondary, L("Add widget"), icon: "plus", size: .compact, verbatim: true) {
+                        onAddWidget()
+                    }
+                    SettingsButton(.primary, L("Done"), size: .compact, verbatim: true) { onDoneEditing() }
+                        .keyboardShortcut(.escape, modifiers: [])
+                } else {
+                    SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
+                        windowState.showMainSurface(.chat)
+                        windowState.startNewChat(with: Agent.defaultId)
+                    }
+                    SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
+                        .settingsLandingAnchor("home.customize")
                 }
-                SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
-                    .settingsLandingAnchor("home.customize")
             }
         }
     }
@@ -233,6 +273,8 @@ struct HomeSectionHeader<Trailing: View>: View {
     /// Already localized.
     let title: String
     var count: Int = 0
+    /// A state beside the title ("Editing"). Already localized.
+    var badge: String?
     /// Already localized.
     var label: String?
     @ViewBuilder var trailing: () -> Trailing
@@ -245,6 +287,9 @@ struct HomeSectionHeader<Trailing: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if count > 0 {
                 CountBadge(count, prominence: .attention)
+            }
+            if let badge {
+                StatusChip(badge, tone: .accent)
             }
             Spacer(minLength: theme.space.s8)
             if let label {

@@ -6049,6 +6049,18 @@ public enum SettingsSearchIndex {
                 "Main window ▸ Home ▸ Customize: shows or hides Your board, the widgets with the latest result of each workflow on it. Off, no widget loads its runs."
         ),
         .init(
+            id: "home.board.edit",
+            tab: .home,
+            section: "Your board",
+            title: "Edit board",
+            keywords: [
+                "add widget", "add a widget", "remove widget", "reorder widgets", "resize widget", "widget size",
+                "small widget", "wide widget", "arrange board", "put workflow on home", "home board edit",
+            ],
+            disambiguation:
+                "Main window ▸ Home ▸ Your board ▸ Edit board (or Add a widget on an empty board) is not in Settings. Edit board turns each widget into a tile to drag into a new place, set to Small or Wide, or Remove; the header's buttons become Add widget and Done (Escape also leaves). Add widget opens a sheet listing every workflow as a card with Search your workflows, Suggested / On your board / Your workflows, and Sort by Recently run, Name or Runs on its own; Add puts one on the board and On board takes it off. Removing a widget never changes the workflow. The layout is saved on this Mac."
+        ),
+        .init(
             id: "home.section.sinceLastHere",
             tab: .home,
             section: "Customize Home",

@@ -247,7 +247,9 @@ struct WidgetFrame: View {
                     }),
                 resolver: WidgetResolver(data: data, now: now), size: widget.sizes.contains(size) ? size : widget.initialSize)
         } else {
-            WorkflowTextLink(title: L("Open result")) { open(.openResult, run: run) }
+            WidgetDefaultCard(
+                shape: WidgetDefaultShape.make(run.output, schema: workflow.definition.outputSchema), size: size,
+                onOpenResult: { open(.openResult, run: run) })
         }
     }
 
@@ -278,5 +280,48 @@ struct WidgetFrame: View {
 
     private func target(_ state: HomeWidgetState) -> WidgetActionPerformer.Target {
         WidgetActionPerformer.Target(workflow: workflow, run: state.shown, windowState: windowState)
+    }
+}
+
+/// A teammate's workflow on the board. It runs on their Mac and its
+/// results stay with the run that asked, so the card says what it does and
+/// where it runs, with no run button.
+struct HostedWidgetFrame: View {
+    @Environment(\.theme) private var theme
+    let link: HostedWorkflowLink
+    let windowState: ChatWindowState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Button { windowState.showWorkflowsHome() } label: {
+                    Text(verbatim: link.name)
+                        .textStyle(.body, weight: 600)
+                        .foregroundStyle(theme.text.primary)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHint(Text(verbatim: L("Opens Workflows")))
+                Text(verbatim: L("From \(link.agentName)"))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(1)
+            }
+            if let summary = link.summary, !summary.isEmpty {
+                Text(verbatim: summary)
+                    .textStyle(.body)
+                    .foregroundStyle(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(verbatim: L("Runs on \(link.hostLabel)."))
+                .textStyle(.caption)
+                .foregroundStyle(theme.text.secondary)
+        }
+        .padding(theme.space.s16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .settingsChrome(.card)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: link.name))
     }
 }

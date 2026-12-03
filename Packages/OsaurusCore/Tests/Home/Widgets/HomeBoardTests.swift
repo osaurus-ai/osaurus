@@ -105,11 +105,52 @@ struct HomeBoardTests {
         store.move(c, by: -1)
         #expect(store.entries.map(\.workflowID) == [a, c, b])
         store.setSize(.wide, for: a)
-        store.move(b, before: a)
+        store.move(b, onto: a)
         #expect(store.entries.map(\.workflowID) == [b, a, c])
         let reread = HomeBoardStore(defaults: defaults, installed: nil)
         #expect(reread.entries == store.entries)
         #expect(reread.entries.first { $0.workflowID == a }?.size == .wide)
+    }
+
+    @Test func draggingForwardLandsAfterTheTarget() {
+        let store = HomeBoardStore(defaults: defaults(), installed: nil)
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        for id in [a, b, c, d] { store.add(id, size: .small) }
+        store.move(a, onto: b)
+        #expect(store.entries.map(\.workflowID) == [b, a, c, d], "over the next one it swaps")
+        store.move(b, onto: d)
+        #expect(store.entries.map(\.workflowID) == [a, c, d, b])
+        store.move(b, onto: a)
+        #expect(store.entries.map(\.workflowID) == [b, a, c, d])
+        store.move(b, onto: b)
+        store.move(UUID(), onto: a)
+        #expect(store.entries.map(\.workflowID) == [b, a, c, d])
+    }
+
+    @Test func removingAWidgetSurvivesAReloadAndLeavesTheWorkflow() {
+        let defaults = defaults()
+        let store = HomeBoardStore(defaults: defaults, installed: nil)
+        let kept = workflow(), removed = workflow()
+        store.workflowsChanged([kept, removed])
+        store.add(kept.id, size: .small)
+        store.add(removed.id, size: .wide)
+        store.remove(removed.id)
+        let reread = HomeBoardStore(defaults: defaults, installed: nil)
+        reread.workflowsChanged([kept, removed])
+        #expect(reread.entries.map(\.workflowID) == [kept.id])
+        reread.add(removed.id, size: .small)
+        #expect(reread.entries.map(\.workflowID) == [kept.id, removed.id], "it can be added back by hand")
+    }
+
+    @Test func aTeammatesWorkflowStaysUntilItsLinkGoes() {
+        let store = HomeBoardStore(defaults: defaults(), installed: nil)
+        let link = UUID()
+        store.workflowsChanged([], hostedIDs: [link])
+        store.add(link, size: .small)
+        store.workflowsChanged([], hostedIDs: [link])
+        #expect(store.entries.map(\.workflowID) == [link])
+        store.workflowsChanged([], hostedIDs: [])
+        #expect(store.entries.isEmpty)
     }
 
     @Test func addingTwiceKeepsOne() {
