@@ -142,6 +142,8 @@ public actor WorkflowRunner {
     /// The model the latest finished inference step ran on. A local media
     /// step may swap it out, since this run loaded it.
     private var lastInferenceModel: String?
+    /// A person stopped a delegated step, so the run ends cancelled.
+    private var stoppedByPerson = false
     private var awaitingNodes: Set<String> = []
     private var lastProgressPublish = Date.distantPast
     /// "Allow for This Task" approvals, shared by every node of the run.
@@ -554,9 +556,11 @@ public actor WorkflowRunner {
         try? FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
 
         let failure = await schedule(def, order: order, workspace: workspace)
-        if Task.isCancelled {
+        if Task.isCancelled || stoppedByPerson {
             markUnfinished(.skipped)
-            return await finish(.cancelled, error: WorkflowRunError(reason: L("Cancelled.")))
+            return await finish(
+                .cancelled,
+                error: WorkflowRunError(reason: stoppedByPerson ? L("Stopped by the user.") : L("Cancelled.")))
         }
         if let failure {
             markUnfinished(.skipped)
@@ -778,6 +782,15 @@ public actor WorkflowRunner {
             run.artifacts += outcome.artifacts
             return nil
         case .failure(let error):
+            if error is WorkflowStepStopped {
+                stoppedByPerson = true
+                run.update(id) {
+                    $0.status = .skipped
+                    $0.error = WorkflowFailure.message(error)
+                    $0.finishedAt = Date()
+                }
+                return nil
+            }
             if error is CancellationError || Task.isCancelled {
                 run.update(id) {
                     $0.status = .skipped
@@ -789,6 +802,7 @@ public actor WorkflowRunner {
             let message = WorkflowFailure.message(error)
             var failure = WorkflowFailure.classify(error)
             if case .tool(let spec)? = node?.kind { failure.agent = spec.tool.agent }
+            if let model = WorkflowFailure.model(error) { run.update(id) { $0.model = model } }
             switch node?.onError ?? .fail {
             case .fail:
                 run.update(id) {
@@ -861,11 +875,13 @@ public actor WorkflowRunner {
                 if let error = record(id, result, node: nodesByID[id]) {
                     if failure == nil { failure = error }
                     group.cancelAll()
-                } else if case .failure(let error) = result, error is CancellationError || Task.isCancelled {
+                } else if case .failure(let error) = result,
+                    error is CancellationError || error is WorkflowStepStopped || Task.isCancelled
+                {
                     group.cancelAll()
                 }
                 launches =
-                    failure != nil || Task.isCancelled
+                    failure != nil || stoppedByPerson || Task.isCancelled
                     ? [] : startReady(def, order: order, nodesByID: nodesByID, running: &running)
             }
             return failure
@@ -1110,6 +1126,7 @@ public actor WorkflowRunner {
             }
             await setAwaitingUser(recordID, waiting: false)
             if lastError is CancellationError || Task.isCancelled { return .failure(CancellationError()) }
+            if lastError is WorkflowStepStopped { return .failure(lastError) }
             run.update(recordID) {
                 $0.logs.append(prefix + L("Attempt \(attempt) failed: \(WorkflowFailure.message(lastError))"))
             }
@@ -1207,7 +1224,11 @@ public actor WorkflowRunner {
                     if let tokens = outcome.outputTokens { merged.outputTokens = (merged.outputTokens ?? 0) + tokens }
                     if merged.model == nil { merged.model = outcome.model }
                 case .failure(let error):
-                    if error is CancellationError {
+                    if error is WorkflowStepStopped {
+                        setMapItem(node.id, index, .pending)
+                        if firstError == nil { firstError = error }
+                        group.cancelAll()
+                    } else if error is CancellationError {
                         setMapItem(node.id, index, .pending)
                         // Items we cancelled ourselves after a failure are
                         // not a cancellation of the run.

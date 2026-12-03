@@ -53,25 +53,27 @@ enum BuiltInWorkerRunner {
         }
         let feedID = "workflow-agent-\(context.runID.uuidString)-\(context.node.id)-\(context.attempt)"
         let sessionID = context.caller.sessionID ?? context.runID.uuidString
+        let handoff: HiddenAgentHandoffKind? =
+            worker.runsOwnTool
+            ? nil
+            : HiddenAgentHandoffKind(
+                target: await target(for: worker, timeout: context.timeout, inFolder: inFolder),
+                seedUserContent: task)
         let envelope = await ChatExecutionContext.$currentToolCallId.withValue(feedID) {
             await ChatExecutionContext.$currentSessionId.withValue(sessionID) {
                 await ChatExecutionContext.$currentFolderRoot.withValue(context.folderRoot) {
                     await ChatExecutionContext.$toolExecutionScope.withValue(nil) {
                         await SubagentSession.$activeKindId.withValue(nil) {
-                            worker.runsOwnTool
-                                ? await runOwnTool(worker, task: task, shownIn: context.caller.toolCallID)
-                                : await HiddenAgentHandoffRunner.run(
-                                    HiddenAgentHandoffKind(
-                                        target: await target(
-                                            for: worker, timeout: context.timeout, inFolder: inFolder),
-                                        seedUserContent: task),
-                                    tool: "agent")
+                            if let handoff {
+                                return await HiddenAgentHandoffRunner.run(handoff, tool: "agent")
+                            }
+                            return await runOwnTool(worker, task: task, shownIn: context.caller.toolCallID)
                         }
                     }
                 }
             }
         }
-        return try delegated(from: envelope, worker: worker)
+        return try delegated(from: envelope, worker: worker, model: handoff?.resolvedModelName)
     }
 
     /// `browser_use` or `computer_use` under the helper's own id, granted the
@@ -118,11 +120,13 @@ enum BuiltInWorkerRunner {
     }
 
     /// The worker's reply as an agent step's result, or the step's failure.
-    static func delegated(from envelope: String, worker: BuiltInWorker) throws -> AgentNodeExecutor.Delegated {
+    static func delegated(from envelope: String, worker: BuiltInWorker, model: String? = nil) throws
+        -> AgentNodeExecutor.Delegated
+    {
         guard ToolEnvelope.isSuccess(envelope), let payload = ToolEnvelope.successPayload(envelope) as? [String: Any]
         else {
             throw AgentNodeExecutor.stepError(
-                from: envelope, fallback: L("The \(worker.displayName) worker did not finish."))
+                from: envelope, fallback: L("The \(worker.displayName) worker did not finish."), model: model)
         }
         let text =
             (payload["text"] as? String) ?? (payload["summary"] as? String) ?? (payload["result"] as? String) ?? ""

@@ -161,6 +161,8 @@ final class TextSubagentKind:
     }
 
     // Resolved up front in `resolveModel`, read by permission/handoff/run.
+    /// The model the run resolved to, for a workflow step's failure record.
+    private(set) var resolvedModelName: String?
     private var resolvedAgentName: String = ""
     private var resolvedAgentId: UUID?
     /// Workspace display name for a `.workspaceAgent` target, when the roster
@@ -429,6 +431,12 @@ final class TextSubagentKind:
     }
 
     private func resolveCurrentModel(_ scope: SubagentScope) async throws -> ResolvedModel {
+        let resolved = try await resolveTarget(scope)
+        resolvedModelName = resolved.name
+        return resolved
+    }
+
+    private func resolveTarget(_ scope: SubagentScope) async throws -> ResolvedModel {
         invokingParentModelName = scope.parentModelName
         let config = SubagentConfigurationStore.snapshot()
         // Per-agent allow-lists: the Default / main chat uses its own pools
@@ -1147,7 +1155,8 @@ final class TextSubagentKind:
             guard !digest.isEmpty else {
                 throw SubagentError.executionFailed(
                     message: "Subagent '\(targetLabel)' finished without producing a result.",
-                    retryable: true
+                    retryable: true,
+                    reason: .noReply
                 )
             }
             let capped =
@@ -1238,23 +1247,27 @@ final class TextSubagentKind:
         case .lengthExhausted:
             throw SubagentError.executionFailed(
                 message: "Subagent '\(targetLabel)' reached its output-token limit before producing a result.",
-                retryable: false
+                retryable: false,
+                reason: .outputTokens
             )
         case .truncatedToolCallExhausted:
             throw SubagentError.executionFailed(
                 message:
                     "Subagent '\(targetLabel)' repeatedly reached its output limit inside a tool call.",
-                retryable: false
+                retryable: false,
+                reason: .outputTokens
             )
         case .repetitionLoopExhausted:
             throw SubagentError.executionFailed(
                 message: "Subagent '\(targetLabel)' got stuck repeating itself.",
-                retryable: false
+                retryable: false,
+                reason: .repetition
             )
         case .incompleteReasoningExhausted:
             throw SubagentError.executionFailed(
                 message: "Subagent '\(targetLabel)' ended in reasoning without producing a visible result.",
-                retryable: false
+                retryable: false,
+                reason: .reasoningOnly
             )
         }
     }
@@ -1550,16 +1563,18 @@ final class TextSubagentKind:
     ) -> SubagentError {
         switch cause {
         case .userInterrupt:
-            return .userDenied("Subagent '\(label)' was stopped by the user.")
+            return .userDenied("Subagent '\(label)' was stopped by the user.", reason: .userStopped)
         case .parentTask:
             return .executionFailed(
                 message: "Subagent '\(label)' was cancelled with the parent run.",
-                retryable: false
+                retryable: false,
+                reason: .parentCancelled
             )
         case .upstream:
             return .executionFailed(
                 message: "Subagent '\(label)' was cancelled by its model or provider.",
-                retryable: false
+                retryable: false,
+                reason: .upstreamCancelled
             )
         case .deadline, .none:
             return .timedOut(

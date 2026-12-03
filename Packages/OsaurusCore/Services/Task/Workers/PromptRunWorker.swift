@@ -96,8 +96,17 @@ enum PromptRunWorker: TaskWorker {
         } catch {
             return TaskOutcome(
                 status: Task.isCancelled ? .cancelled : .failed, sessionId: session.id,
-                error: error.localizedDescription, summary: ["model": model])
+                error: error.localizedDescription, reason: Task.isCancelled ? nil : failureReason(error),
+                summary: ["model": model])
         }
+    }
+
+    /// The closed reason a failed answer records: the run-outcome kind, else
+    /// the workflow failure kind when the error has one, else `turn_failed`.
+    static func failureReason(_ error: Error) -> String {
+        if let outcome = ChatRunOutcome.classify(error: error) { return outcome.kind.rawValue }
+        let kind = WorkflowFailure.classify(error).kind
+        return kind == "error" ? "turn_failed" : kind
     }
 
     private static func save(_ session: ChatSessionData) {

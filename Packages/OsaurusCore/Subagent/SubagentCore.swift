@@ -215,6 +215,54 @@ public struct SubagentResult: @unchecked Sendable {
 
 // MARK: - Errors
 
+/// Why a subagent run did not succeed, as a closed token. Failure envelopes
+/// carry it under `failure_reason`, so a workflow step and telemetry can name
+/// the cause after several causes share one envelope kind. (`reason` is a
+/// legacy message key in `ToolEnvelope.failureMessage`.)
+public enum SubagentFailureReason: String, Sendable, CaseIterable {
+    case noReply = "no_reply"
+    case parentCancelled = "parent_cancelled"
+    case upstreamCancelled = "upstream_cancelled"
+    case outputTokens = "output_tokens"
+    case repetition
+    case reasoningOnly = "reasoning_only"
+    case userStopped = "user_stopped"
+    case timeout
+    case queueTimeout = "queue_timeout"
+    case iterationCap = "iteration_cap"
+    case overBudget = "over_budget"
+    case empty
+    case toolRejected = "tool_rejected"
+    case childFailed = "child_failed"
+    case admissionTimeout = "admission_timeout"
+    case admissionCapacity = "admission_capacity"
+    case memoryRefusal = "memory_refusal"
+    case recursion
+    case policyDenied = "policy_denied"
+    case approvalDeclined = "approval_declined"
+
+    public static let envelopeKey = "failure_reason"
+
+    /// The reason a failure envelope carries, or the one its subagent
+    /// metadata implies (`cancelled`, `admission`, `recursion`).
+    static func carried(in object: [String: JSONValue]) -> SubagentFailureReason? {
+        if let raw = object[envelopeKey]?.stringValue { return SubagentFailureReason(rawValue: raw) }
+        let kind = object["kind"]?.stringValue
+        if object["recursion"]?.boolValue == true { return .recursion }
+        switch object["admission"]?.stringValue {
+        case "timeout": return .admissionTimeout
+        case "capacity_changed": return .admissionCapacity
+        case "stable_memory_refusal": return .memoryRefusal
+        case "cancelled": return kind == ToolEnvelope.Kind.userDenied.rawValue ? .userStopped : .parentCancelled
+        default: break
+        }
+        if object["cancelled"]?.boolValue == true {
+            return kind == ToolEnvelope.Kind.userDenied.rawValue ? .userStopped : .parentCancelled
+        }
+        return nil
+    }
+}
+
 /// Typed non-success outcomes a kind can throw. The host maps each to the
 /// canonical `ToolEnvelope` failure kind + retryable default, centralizing
 /// the envelope construction while letting each kind keep its own message.
@@ -222,14 +270,14 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     /// Policy refusal (configuration / not-spawnable / handoff disabled).
     case denied(String)
     /// User declined an interactive approval / stopped the run.
-    case userDenied(String)
+    case userDenied(String, reason: SubagentFailureReason? = nil)
     /// The kind cannot run right now (no model, tools not registered, agent
     /// missing). Not retryable as-is.
     case unavailable(String)
     /// Malformed arguments for the kind's contract.
     case invalidArgs(message: String, field: String? = nil, expected: String? = nil)
     /// Hit a wall-clock / elapsed-time budget.
-    case timedOut(String)
+    case timedOut(String, reason: SubagentFailureReason? = nil)
     /// Used the whole iteration budget without converging.
     case iterationCap(String)
     /// The inner loop attempted an unavailable child tool.
@@ -239,15 +287,30 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     /// Returned empty output after tool execution.
     case emptyExhausted(String)
     /// Generic runtime failure; `retryable` chosen by the kind.
-    case executionFailed(message: String, retryable: Bool = true)
+    case executionFailed(message: String, retryable: Bool = true, reason: SubagentFailureReason? = nil)
 
     public var message: String {
         switch self {
-        case .denied(let m), .userDenied(let m), .unavailable(let m), .timedOut(let m), .iterationCap(let m),
+        case .denied(let m), .userDenied(let m, _), .unavailable(let m), .timedOut(let m, _), .iterationCap(let m),
             .toolRejected(let m), .overBudget(let m), .emptyExhausted(let m):
             return m
-        case .invalidArgs(let m, _, _), .executionFailed(let m, _):
+        case .invalidArgs(let m, _, _), .executionFailed(let m, _, _):
             return m
+        }
+    }
+
+    /// The closed reason the envelope carries: the one the throw site named,
+    /// else the one the case itself implies.
+    public var reason: SubagentFailureReason? {
+        switch self {
+        case .userDenied(_, let reason), .executionFailed(_, _, let reason): return reason
+        case .timedOut(_, let reason): return reason ?? .timeout
+        case .iterationCap: return .iterationCap
+        case .toolRejected: return .toolRejected
+        case .overBudget: return .overBudget
+        case .emptyExhausted: return .empty
+        case .denied: return .policyDenied
+        case .unavailable, .invalidArgs: return nil
         }
     }
 
@@ -273,17 +336,20 @@ public enum SubagentError: Error, Sendable, LocalizedError {
         switch self {
         case .denied, .userDenied, .unavailable, .invalidArgs, .toolRejected: return false
         case .timedOut, .iterationCap, .overBudget, .emptyExhausted: return true
-        case .executionFailed(_, let retryable): return retryable
+        case .executionFailed(_, let retryable, _): return retryable
         }
     }
 
     /// Map to the canonical failure envelope JSON string.
     public func envelope(tool: String) -> String {
+        let metadata = reason.map { [SubagentFailureReason.envelopeKey: $0.rawValue] as [String: Any] }
         switch self {
         case .denied(let m):
-            return ToolEnvelope.failure(kind: .rejected, message: m, tool: tool, retryable: retryable)
-        case .userDenied(let m):
-            return ToolEnvelope.failure(kind: .userDenied, message: m, tool: tool, retryable: retryable)
+            return ToolEnvelope.failure(
+                kind: .rejected, message: m, tool: tool, retryable: retryable, metadata: metadata)
+        case .userDenied(let m, _):
+            return ToolEnvelope.failure(
+                kind: .userDenied, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .unavailable(let m):
             return ToolEnvelope.failure(kind: .unavailable, message: m, tool: tool, retryable: retryable)
         case .invalidArgs(let m, let field, let expected):
@@ -294,18 +360,22 @@ public enum SubagentError: Error, Sendable, LocalizedError {
                 expected: expected,
                 tool: tool
             )
-        case .timedOut(let m):
-            return ToolEnvelope.failure(kind: .timeout, message: m, tool: tool, retryable: retryable)
+        case .timedOut(let m, _):
+            return ToolEnvelope.failure(
+                kind: .timeout, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .iterationCap(let m), .overBudget(let m), .emptyExhausted(let m):
-            return ToolEnvelope.failure(kind: .executionError, message: m, tool: tool, retryable: retryable)
+            return ToolEnvelope.failure(
+                kind: .executionError, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .toolRejected(let m):
-            return ToolEnvelope.failure(kind: .rejected, message: m, tool: tool, retryable: retryable)
-        case .executionFailed(let m, _):
+            return ToolEnvelope.failure(
+                kind: .rejected, message: m, tool: tool, retryable: retryable, metadata: metadata)
+        case .executionFailed(let m, _, _):
             return ToolEnvelope.failure(
                 kind: .executionError,
                 message: m,
                 tool: tool,
-                retryable: retryable
+                retryable: retryable,
+                metadata: metadata
             )
         }
     }

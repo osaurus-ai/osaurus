@@ -93,10 +93,18 @@ public struct NodeRunFailure: Codable, Sendable, Equatable {
     public var tool: String?
     /// The tool step's `agent` reference, whose permission and folder it used.
     public var agent: String?
+    /// For a delegated step, why the subagent did not finish: a
+    /// `SubagentFailureReason` token. Several reasons share one `kind`.
+    public var reason: String?
+    /// For a tool step the system-permission gate refused: the
+    /// `SystemPermission` raw name, and how the person answered
+    /// (`declined`, `not_now`, `not_answered`, `add_only`).
+    public var permission: String?
+    public var permissionOutcome: String?
 
     public init(
         kind: String, retryable: Bool, errorType: String, fixIn: FixIn, hint: String? = nil, tool: String? = nil,
-        agent: String? = nil
+        agent: String? = nil, reason: String? = nil, permission: String? = nil, permissionOutcome: String? = nil
     ) {
         self.kind = kind
         self.retryable = retryable
@@ -105,12 +113,16 @@ public struct NodeRunFailure: Codable, Sendable, Equatable {
         self.hint = hint
         self.tool = tool
         self.agent = agent
+        self.reason = reason
+        self.permission = permission
+        self.permissionOutcome = permissionOutcome
     }
 
     enum CodingKeys: String, CodingKey {
-        case kind, retryable, hint, tool, agent
+        case kind, retryable, hint, tool, agent, reason, permission
         case errorType = "error_type"
         case fixIn = "fix_in"
+        case permissionOutcome = "permission_outcome"
     }
 
     public init(from decoder: Decoder) throws {
@@ -122,6 +134,9 @@ public struct NodeRunFailure: Codable, Sendable, Equatable {
         hint = try c.decodeIfPresent(String.self, forKey: .hint)
         tool = try c.decodeIfPresent(String.self, forKey: .tool)
         agent = try c.decodeIfPresent(String.self, forKey: .agent)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+        permission = try c.decodeIfPresent(String.self, forKey: .permission)
+        permissionOutcome = try c.decodeIfPresent(String.self, forKey: .permissionOutcome)
     }
 }
 

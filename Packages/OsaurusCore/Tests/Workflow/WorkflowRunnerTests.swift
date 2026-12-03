@@ -298,6 +298,31 @@ struct WorkflowRunnerTests {
     }
 
     @Test
+    func aStepThePersonStopped_cancelsTheRunWithoutRetryOrContinue() async {
+        var def = WF.intake()
+        def.nodes[1].retry = RetryPolicy(maxAttempts: 3, backoffSeconds: 0)
+        def.nodes[1].onError = .continue
+        let log = NodeCallLog()
+        let run = await WorkflowRunner(
+            request: Self.request(def),
+            executor: ClosureExecutor { ctx, _ in
+                await log.enter(ctx.node.id)
+                await log.leave()
+                if ctx.node.id == "classify" { return WorkflowNodeOutcome(output: .object(["choice": .string("new")])) }
+                if ctx.node.id == "onboard" { throw WorkflowStepStopped(message: "Stopped by the user.") }
+                return WorkflowNodeOutcome(output: .object([:]))
+            }
+        ).execute()
+        #expect(run.status == .cancelled)
+        #expect(run.error?.failure == nil)
+        #expect(run.node("onboard")?.status == .skipped)
+        #expect(run.node("onboard")?.attempts == 1)
+        #expect(run.node("notify")?.status == .skipped)
+        #expect(await log.count("onboard") == 1)
+        #expect(await log.count("notify") == 0)
+    }
+
+    @Test
     func independentNodes_runConcurrently() async {
         let def = WorkflowDefinition(
             nodes: ["a", "b", "c"].map { WF.code($0) },

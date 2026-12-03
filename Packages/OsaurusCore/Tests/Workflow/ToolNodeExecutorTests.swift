@@ -176,6 +176,35 @@ struct ToolNodeExecutorTests {
     }
 
     @Test
+    func aMissingPermission_namesThePermissionAndTheAnswer() {
+        func step(_ userInfo: [String: Any]) -> (envelope: String, failure: ClassifiedNodeFailure?) {
+            var info = userInfo
+            info[NSLocalizedDescriptionKey] = "Calendar access is off."
+            let envelope = ToolNodeExecutor.failureEnvelope(
+                for: NSError(domain: "ToolRegistry", code: 7, userInfo: info), tool: "calendar_list_events")
+            let parsed = ToolNodeExecutor.parseFailure(envelope)
+            let error = WorkflowNodeError.toolFailed(
+                tool: "calendar_list_events", kind: parsed.kind, message: parsed.message, retryable: parsed.retryable)
+            return (envelope, ToolNodeExecutor.permissionFailure(error, envelope: envelope))
+        }
+
+        let unanswered = step([
+            ToolRegistry.missingPermissionUserInfoKey: "calendar",
+            ToolRegistry.missingPermissionOutcomeUserInfoKey: "not_answered",
+        ])
+        #expect(unanswered.failure?.failure.permission == "calendar")
+        #expect(unanswered.failure?.failure.permissionOutcome == "not_answered")
+        #expect(unanswered.failure?.failure.fixIn == .settings)
+        #expect(unanswered.failure?.message.contains("Calendar access is off.") == true)
+
+        let unknownAnswer = step([ToolRegistry.missingPermissionUserInfoKey: "contacts"])
+        #expect(unknownAnswer.failure?.failure.permission == "contacts")
+        #expect(unknownAnswer.failure?.failure.permissionOutcome == nil)
+
+        #expect(step([:]).failure == nil)
+    }
+
+    @Test
     func failureHint_travelsWithTheMessage() {
         let envelope = ToolEnvelope.failure(
             kind: .notFound, message: "No results from any search provider.", tool: "search_and_extract",

@@ -27,6 +27,17 @@ struct WorkflowSettingBlock: Error, LocalizedError, Equatable {
 struct ClassifiedNodeFailure: Error, LocalizedError, Equatable {
     var message: String
     var failure: NodeRunFailure
+    /// The model the step ran on, when it failed after choosing one.
+    var model: String? = nil
+
+    var errorDescription: String? { message }
+}
+
+/// A person stopped a delegated step: from its card, the Tasks tab, or the
+/// agent's own chat. The run ends cancelled, not failed, whatever the step's
+/// `on_error`; a declined approval is still a failure.
+struct WorkflowStepStopped: Error, LocalizedError, Equatable {
+    var message: String
 
     var errorDescription: String? { message }
 }
@@ -57,16 +68,28 @@ enum WorkflowFailure {
         String(describing: type(of: error))
     }
 
+    /// The model a failed step ran on, when its error names one.
+    static func model(_ error: Error) -> String? {
+        if let recorded = error as? RecordedNodeFailure { return model(recorded.underlying) }
+        return (error as? ClassifiedNodeFailure)?.model
+    }
+
     static func classify(_ error: Error) -> NodeRunFailure {
         if let recorded = error as? RecordedNodeFailure { return classify(recorded.underlying) }
         if let classified = error as? ClassifiedNodeFailure { return classified.failure }
+        if error is WorkflowStepStopped {
+            return NodeRunFailure(
+                kind: "user_stopped", retryable: false, errorType: "WorkflowStepStopped", fixIn: .person,
+                reason: SubagentFailureReason.userStopped.rawValue)
+        }
         if let route = routeFailure(error) { return route }
         let retryable = WorkflowNodeError.isRetryable(error)
         func make(_ kind: String, _ fixIn: NodeRunFailure.FixIn, _ hint: String? = nil, type: String? = nil)
             -> NodeRunFailure
         {
             NodeRunFailure(
-                kind: kind, retryable: retryable, errorType: type ?? typeName(error), fixIn: fixIn, hint: hint)
+                kind: kind, retryable: retryable, errorType: type ?? typeName(error), fixIn: fixIn, hint: hint,
+                reason: (error as? SubagentError)?.reason?.rawValue)
         }
 
         switch error {
@@ -137,7 +160,7 @@ enum WorkflowFailure {
                 return make("timed_out", .retry, L("Retry from the failed step. If it times out again, raise the step's timeout."), type: type)
             case .iterationCap, .overBudget, .emptyExhausted, .toolRejected:
                 return make(subagent.kindName, .workflow, L("Narrow the step's task or its tools so it can finish."), type: type)
-            case .executionFailed(_, let canRetry):
+            case .executionFailed(_, let canRetry, _):
                 return canRetry
                     ? make("execution_failed", .retry, L("Retry from the failed step."), type: type)
                     : make("execution_failed", .workflow, type: type)
@@ -220,6 +243,23 @@ enum WorkflowFailure {
                 return make("provider_model_unavailable", .setup, L("Pick a provider model that is available to you."))
             case .providerUnavailable, .transport, .invalidResponse, .queuedJobContinues, .server:
                 return make("provider_error", .retry, L("Retry from the failed step."))
+            }
+        case let privacy as PrivacyFilterPipelineError:
+            switch privacy {
+            case .reviewRequiresInteractive:
+                return make(
+                    "privacy_review_required", .settings,
+                    L("The Privacy Filter holds background requests for review. Turn off Settings → Privacy → Require Review for Background Requests, or pick a local model for the step."))
+            case .engineUnavailable:
+                return make(
+                    "privacy_engine_unavailable", .settings,
+                    L("The Privacy Filter's on-device model is not available. Download it again in Settings → Privacy, or turn the filter off."))
+            case .reviewCanceled:
+                return make("privacy_review_canceled", .person, L("The privacy review was closed. Run again and approve it."))
+            case .scrubNoOp, .scrubLeaked, .signedReasoningRedactionUnsupported:
+                return make(
+                    "privacy_scrub_failed", .settings,
+                    L("The Privacy Filter could not redact this request, so it was not sent. Pick a local model for the step, or change Settings → Privacy."))
             }
         default:
             return make("error", retryable ? .retry : .workflow)

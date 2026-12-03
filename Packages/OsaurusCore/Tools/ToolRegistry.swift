@@ -1030,6 +1030,19 @@ public final class ToolRegistry: ObservableObject {
     /// `userInfo` keys on the code-7 (missing system permission) error.
     nonisolated static let missingPermissionUserInfoKey = "ai.osaurus.toolRegistry.permission"
     nonisolated static let missingPermissionSettingsURLUserInfoKey = "ai.osaurus.toolRegistry.systemSettingsURL"
+    /// How the person answered the first missing permission: `declined`,
+    /// `not_now`, `not_answered`, or `add_only`.
+    nonisolated static let missingPermissionOutcomeUserInfoKey = "ai.osaurus.toolRegistry.permissionOutcome"
+
+    /// `declined` is "Don't Allow" on the macOS dialog; `not_now` is Not Now
+    /// on the Osaurus panel, or no panel could be shown.
+    nonisolated static func permissionOutcomeToken(_ outcome: SystemPermissionGate.Outcome) -> String {
+        switch outcome {
+        case .notNow: return "not_now"
+        case .notAnswered: return "not_answered"
+        case .declined, .granted, .undetermined: return "declined"
+        }
+    }
 
     /// The permission gate shared by `execute` and `resolvePermissionGate`:
     /// system-permission prompts, the per-tool ask/deny/auto policy
@@ -1064,11 +1077,13 @@ public final class ToolRegistry: ObservableObject {
                 from: requirements
             )
             var stillMissing: [SystemPermission] = []
+            var firstAnswer: SystemPermissionGate.Outcome?
             var unanswered = false
             for permission in missingSystemPermissions {
                 let outcome = await SystemPermissionGate.ensure(permission, toolName: name)
                 guard !outcome.allowsCall else { continue }
                 stillMissing.append(permission)
+                if firstAnswer == nil { firstAnswer = outcome }
                 if outcome == .notAnswered { unanswered = true }
             }
             if !stillMissing.isEmpty {
@@ -1096,6 +1111,8 @@ public final class ToolRegistry: ObservableObject {
                 var userInfo: [String: Any] = [NSLocalizedDescriptionKey: message]
                 if let first = stillMissing.first {
                     userInfo[Self.missingPermissionUserInfoKey] = first.rawValue
+                    userInfo[Self.missingPermissionOutcomeUserInfoKey] =
+                        addOnly ? "add_only" : Self.permissionOutcomeToken(firstAnswer ?? .declined)
                     if let url = first.systemSettingsURL?.absoluteString {
                         userInfo[Self.missingPermissionSettingsURLUserInfoKey] = url
                     }

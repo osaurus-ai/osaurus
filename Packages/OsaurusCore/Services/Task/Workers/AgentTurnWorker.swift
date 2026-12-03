@@ -119,7 +119,15 @@ enum AgentTurnWorker: TaskWorker {
         case .cancelled:
             return TaskOutcome(status: .cancelled, sessionId: handle.id)
         case .failed(let message):
-            return TaskOutcome(status: .failed, sessionId: handle.id, error: message)
+            return TaskOutcome(
+                status: .failed, sessionId: handle.id, error: message,
+                reason: failureReason(manager.taskState(for: handle.id)?.chatSession?.turns.last?.runOutcome))
         }
+    }
+
+    /// The closed reason a failed turn records: how the run ended when the
+    /// chat named it, else `turn_failed`.
+    static func failureReason(_ outcome: ChatRunOutcome?) -> String {
+        outcome?.kind.rawValue ?? "turn_failed"
     }
 }

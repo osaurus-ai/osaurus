@@ -128,7 +128,8 @@ struct GenerationParameters: Sendable {
     /// choice (never accelerated) for paths that don't set it explicitly.
     let requestSource: RequestSource
     /// How the Privacy Filter confirms fresh detections for this request.
-    /// `.autoScrub` is set only by delegated loops (Computer Use) so their model steps never wait on a review sheet.
+    /// `.autoScrub` is set by callers nobody can answer a review sheet for
+    /// (Computer Use, workflow steps, Ask a Model) so they never wait on one.
     let privacyReviewMode: PrivacyReviewMode
     /// Whether this generation's model load may disturb a model someone else is
     /// using. `.interactive` (the default) keeps today's behaviour: a human is
