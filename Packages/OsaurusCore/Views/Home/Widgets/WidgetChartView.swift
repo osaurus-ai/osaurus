@@ -27,6 +27,13 @@ struct WidgetChartView: View {
     /// The order series take their colors in.
     static let inks: [DataInk] = [.blue, .orange, .green, .purple, .teal, .pink, .indigo, .cyan]
 
+    /// The rows a chart draws, at most `limit`. `/history` is newest first,
+    /// so a chart over it takes the newest and draws them oldest first.
+    static func rows(_ data: String?, limit: Int, resolver: WidgetResolver) -> [JSONValue] {
+        let rows = Array((data.flatMap(resolver.array(atPath:)) ?? []).prefix(limit))
+        return data.flatMap(WidgetPointer.root) == "history" ? rows.reversed() : rows
+    }
+
     /// Each row's value for each series; a row whose value is not a number
     /// is left out of that series.
     static func points(rows: [JSONValue], x: String?, series: [(field: String, label: String)], resolver: WidgetResolver) -> [Point] {
@@ -51,7 +58,7 @@ struct WidgetChartView: View {
 
     var body: some View {
         let limit = min(component.int("max_points") ?? WorkflowWidget.maximumPoints, WorkflowWidget.maximumPoints)
-        let rows = Array((component.string("data").flatMap(resolver.array(atPath:)) ?? []).prefix(limit))
+        let rows = Self.rows(component.string("data"), limit: limit, resolver: resolver)
         let series = series
         let points = Self.points(rows: rows, x: component.string("x"), series: series, resolver: resolver)
         if !points.isEmpty {

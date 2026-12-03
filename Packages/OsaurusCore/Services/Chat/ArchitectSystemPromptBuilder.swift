@@ -249,6 +249,9 @@ enum ArchitectSystemPromptBuilder {
         - `key_values` {items: [{label, value}]}
         - `text` {text}
         - `checklist` {items, title, done}
+        - `form` {fields: [input names], button, show?}: fields to type the workflow's inputs into and a \
+        button that runs it with them; `show` names the output field shown under it
+        A chart over earlier runs reads `data: "/history"` with series like `output.total`.
         Every shape also takes `icon` and `sample`: the last passing test's output in the same shape, with \
         names, addresses, and other personal details replaced by plain placeholders ("Alex", "Invoice \
         1001"); the shapes other than list and checklist take a `title` too. To refine one, send the \

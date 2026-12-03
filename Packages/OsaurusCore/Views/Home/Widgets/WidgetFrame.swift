@@ -29,6 +29,7 @@ struct WidgetFrame: View {
     let windowState: ChatWindowState
     @ObservedObject private var model = HomeWidgetModel.shared
     @ObservedObject private var live = WorkflowLiveRuns.shared
+    @ObservedObject private var forms = HomeWidgetFormStore.shared
 
     @State private var pendingURL: URL?
 
@@ -82,8 +83,23 @@ struct WidgetFrame: View {
             title: title, source: source, status: HomeWidgetWords.status(state, now: now),
             workflowName: workflow.name, isRunning: state.isRunning,
             onTitle: { windowState.selectWorkflowsPage(.workflow(workflow.id)) },
-            onRun: { HomeWidgetRunner.run(workflow, in: windowState) })
+            onRun: { run(from: state, now: now) })
     }
+
+    /// Run in the header: the widget's own run button when it has one, so
+    /// it passes what the person typed, else what Run does everywhere.
+    private func run(from state: HomeWidgetState, now: Date) {
+        if let widget, let button = WidgetForm.runButton(widget),
+            let action = WidgetAction.resolve(button["action"], resolver: resolver(widget, run: state.shown, now: now))
+        {
+            open(action, run: state.shown)
+        } else {
+            HomeWidgetRunner.run(workflow, in: windowState)
+        }
+    }
+
+    /// A widget with its own inputs shows them before it has a result.
+    private var hasInputs: Bool { widget?.kind == .form }
 
     private var source: String {
         HomeWidgetWords.source(
@@ -99,14 +115,14 @@ struct WidgetFrame: View {
         case .needsSetup:
             needsSetup
         case .notRunYet:
-            notRunYet(showsRun: true)
+            if hasInputs { result(nil, now: now) } else { notRunYet(showsRun: true) }
         case .running(_, let shown):
-            if let shown { result(shown, now: now) } else { notRunYet(showsRun: false) }
+            if shown != nil || hasInputs { result(shown, now: now) } else { notRunYet(showsRun: false) }
         case .upToDate(let run):
             result(run, now: now)
         case .failed(let run, let lastGood):
             failure(run, lastGood: lastGood, now: now)
-            if let lastGood { result(lastGood, now: now) }
+            if lastGood != nil || hasInputs { result(lastGood, now: now) }
         }
     }
 
@@ -194,27 +210,36 @@ struct WidgetFrame: View {
 
     // MARK: Result
 
-    private func result(_ run: WorkflowRun, now: Date) -> some View {
+    /// The widget over `run`; nil only for a widget with inputs that has
+    /// no result yet.
+    private func result(_ run: WorkflowRun?, now: Date) -> some View {
         WidgetCappedContent(size: size, onOpenResult: { open(.openResult, run: run) }) {
             resultContent(run, now: now)
         }
     }
 
+    private func resolver(_ widget: WorkflowWidget, run: WorkflowRun?, now: Date) -> WidgetResolver {
+        let data = WidgetDataModel.make(
+            run: run, history: model.history(for: workflow.id, count: widget.historyCount, after: run),
+            form: forms.values(for: workflow.id, widget: widget))
+        return WidgetResolver(data: data, now: now)
+    }
+
     @ViewBuilder
-    private func resultContent(_ run: WorkflowRun, now: Date) -> some View {
-        if widget != nil, !model.fits(run, schema: workflow.definition.outputSchema) {
+    private func resultContent(_ run: WorkflowRun?, now: Date) -> some View {
+        if widget != nil, let run, !model.fits(run, schema: workflow.definition.outputSchema) {
             earlierResult(run)
         } else if let widget {
-            let data = WidgetDataModel.make(
-                run: run, history: model.history(for: workflow.id, count: widget.historyCount, after: run))
             WidgetRenderer(
                 context: WidgetContext(
                     widget: widget, perform: { open($0, run: run) },
                     locateFile: { [folders = WidgetFileAccess.folders(of: workflow)] path in
                         WidgetFileAccess.locate(path, run: run, folders: folders)
-                    }),
-                resolver: WidgetResolver(data: data, now: now), size: widget.sizes.contains(size) ? size : widget.initialSize)
-        } else {
+                    },
+                    form: forms.values(for: workflow.id, widget: widget),
+                    setForm: { [id = workflow.id] name, value in HomeWidgetFormStore.shared.set(value, name: name, for: id) }),
+                resolver: resolver(widget, run: run, now: now), size: widget.sizes.contains(size) ? size : widget.initialSize)
+        } else if let run {
             WidgetDefaultCard(
                 shape: WidgetDefaultShape.make(run.output, schema: workflow.definition.outputSchema), size: size,
                 onOpenResult: { open(.openResult, run: run) })

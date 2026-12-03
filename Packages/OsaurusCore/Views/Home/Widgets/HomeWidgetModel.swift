@@ -209,7 +209,7 @@ final class HomeWidgetModel: ObservableObject {
         merge([run], into: run.workflowID)
     }
 
-    private func merge(_ incoming: [WorkflowRun], into workflowID: UUID) {
+    func merge(_ incoming: [WorkflowRun], into workflowID: UUID) {
         var byID = Dictionary((runs[workflowID] ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for run in incoming where !run.isTest { byID[run.id] = run }
         let merged = Array(byID.values.sorted { $0.startedAt > $1.startedAt }.prefix(Self.runLimit))

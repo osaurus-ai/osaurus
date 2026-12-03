@@ -114,6 +114,8 @@ struct ArchitectWidgetPreview: View {
     @State private var chosen: ArchitectWidgetData?
     @State private var showsNote = false
     @State private var confirmsRemove = false
+    /// What the person typed into the preview's inputs; not kept.
+    @State private var typed: [String: JSONValue] = [:]
 
     private var widget: WorkflowWidget? { draft.definition.widget }
 
@@ -226,12 +228,19 @@ struct ArchitectWidgetPreview: View {
             Text(verbatim: L("Part of the widget could not be read."))
                 .textStyle(.body)
                 .foregroundStyle(theme.text.secondary)
-        } else if let data {
+        } else if data != nil || widget.kind == .form {
+            let form = WidgetForm.values(widget, typed: typed)
             let values: JSONValue =
-                data == .lastTest ? WidgetDataModel.make(run: lastTest) : WidgetDataModel.sample(widget)
+                switch data {
+                case .lastTest?: WidgetDataModel.make(run: lastTest, form: form)
+                case .sample?: WidgetDataModel.sample(widget, form: form)
+                case nil: WidgetDataModel.make(run: nil, form: form)
+                }
             WidgetCappedContent(size: size, onOpenResult: noteInstead) {
                 WidgetRenderer(
-                    context: WidgetContext(widget: widget, perform: { _ in noteInstead() }, locateFile: { _ in nil }),
+                    context: WidgetContext(
+                        widget: widget, perform: { _ in noteInstead() }, locateFile: { _ in nil }, form: form,
+                        setForm: { name, value in typed[name] = value }),
                     resolver: WidgetResolver(data: values, now: now), size: size)
             }
         } else {

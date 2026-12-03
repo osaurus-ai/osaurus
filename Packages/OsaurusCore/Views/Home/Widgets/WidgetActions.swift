@@ -196,9 +196,11 @@ enum HomeWidgetRunner {
             return
         }
         if !inputs.isEmpty {
+            let form = WorkflowRunForm(workflow: workflow)
             switch start(workflow, inputs: inputs, windowAgent: windowState.agentId) {
             case .started: return
             case .blocked, .needsInput:
+                WorkflowRunLauncher.stagePrefill(form.values.merging(inputs) { _, new in new }, for: workflow.id)
                 WorkflowRunLauncher.openTab(workflowID: workflow.id, agentId: windowState.agentId)
                 return
             }

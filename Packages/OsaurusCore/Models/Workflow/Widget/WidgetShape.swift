@@ -11,7 +11,7 @@
 import Foundation
 
 public enum WidgetShape {
-    public static let names = ["number", "list", "table", "chart", "key_values", "text", "checklist"]
+    public static let names = ["number", "list", "table", "chart", "key_values", "text", "checklist", "form"]
 
     /// What each shape takes, for the Architect's instructions and refusals.
     public static let keys: [String: [String]] = [
@@ -22,11 +22,12 @@ public enum WidgetShape {
         "key_values": ["items"],
         "text": ["text"],
         "checklist": ["items", "title", "done", "max_items", "empty_text"],
+        "form": ["fields", "button", "show", "defaults"],
     ]
     static let required: [String: [String]] = [
         "number": ["value"], "list": ["items", "title"], "table": ["rows", "columns"],
         "chart": ["kind", "data", "series"], "key_values": ["items"], "text": ["text"],
-        "checklist": ["items", "title", "done"],
+        "checklist": ["items", "title", "done"], "form": ["fields", "button"],
     ]
     /// Keys every shape takes.
     static let commonKeys: Set<String> = ["op", "shape", "title", "description", "icon", "sample", "sizes", "default_size"]
@@ -37,8 +38,11 @@ public enum WidgetShape {
         public var message: String
     }
 
-    /// The block `shape` describes. `o` is the op's object.
-    public static func expand(_ shape: String, _ o: [String: JSONValue]) throws -> WorkflowWidget {
+    /// The block `shape` describes. `o` is the op's object; `inputSchema`
+    /// gives a `form` field its label, kind, options and default.
+    public static func expand(_ shape: String, _ o: [String: JSONValue], inputSchema: JSONValue? = nil) throws
+        -> WorkflowWidget
+    {
         guard let own = keys[shape] else {
             throw Failure(message: "`shape` must be one of \(names.joined(separator: ", ")).")
         }
@@ -58,6 +62,8 @@ public enum WidgetShape {
         var components: [WidgetComponent] = []
         var sizes: [WorkflowWidget.Size] = [.small, .wide]
         var defaultSize: WorkflowWidget.Size = .small
+        var history: Int?
+        var formDefaults: [String: JSONValue] = [:]
         func int(_ key: String, _ fallback: Int) -> JSONValue { .number(Double(o[key]?.numberValue.map(Int.init) ?? fallback)) }
         func headline() -> WidgetComponent? {
             guard let value = o["value"], value != .null else { return nil }
@@ -138,10 +144,10 @@ public enum WidgetShape {
         case "chart":
             let series: [JSONValue]
             switch o["series"]! {
-            case .string(let name): series = [.object(["value": .string(name)])]
+            case .string(let name): series = [.object(["value": .string(relative(name))])]
             case .array(let list):
                 series = list.map { item in
-                    if let name = item.stringValue { return .object(["value": .string(name)]) }
+                    if let name = item.stringValue { return .object(["value": .string(relative(name))]) }
                     return item
                 }
             default: series = [o["series"]!]
@@ -153,6 +159,10 @@ public enum WidgetShape {
                     "max_points": int("max_points", 30),
                 ])
             if let x = o["x"]?.stringValue { chart.properties["x"] = .string(relative(x)) }
+            // A chart over earlier runs asks for as many as it draws.
+            if WidgetPointer.root(path(o["data"]!)) == "history" {
+                history = min(o["max_points"]?.numberValue.map(Int.init) ?? 30, WorkflowWidget.maximumHistory)
+            }
             column([headline(), chart].compactMap { $0 })
         case "key_values":
             let items: JSONValue
@@ -189,6 +199,10 @@ public enum WidgetShape {
                 ])
             if let empty = o["empty_text"]?.stringValue { checklist.properties["empty_text"] = .string(empty) }
             components = [checklist]
+        case "form":
+            let form = try formComponents(o, inputSchema: inputSchema)
+            formDefaults = form.defaults
+            column(form.components)
         default:
             break
         }
@@ -208,10 +222,88 @@ public enum WidgetShape {
             icon: o["icon"]?.stringValue,
             sizes: sizes,
             defaultSize: defaultSize,
+            history: history,
             roots: Dictionary(uniqueKeysWithValues: sizes.map { ($0.rawValue, "root") }),
-            components: components)
+            components: components,
+            formDefaults: formDefaults.isEmpty ? nil : formDefaults)
         if let sample = o["sample"], sample != .null { widget.sample = placeholderSample(sample) }
         return widget
+    }
+
+    /// The `form` shape: an input per field, read from the input schema
+    /// unless the field says otherwise, a button that runs the workflow
+    /// with them, and the output field `show` names under it.
+    static func formComponents(_ o: [String: JSONValue], inputSchema: JSONValue?) throws
+        -> (components: [WidgetComponent], defaults: [String: JSONValue])
+    {
+        guard let fields = o["fields"]?.arrayValue, !fields.isEmpty else {
+            throw Failure(message: "shape `form` needs `fields`: input names, or {name, label?, kind?, options?, placeholder?} objects.")
+        }
+        let properties = inputSchema?.objectValue?["properties"]?.objectValue ?? [:]
+        var components: [WidgetComponent] = []
+        var defaults: [String: JSONValue] = [:]
+        var inputs: [String: JSONValue] = [:]
+        func option(_ value: JSONValue) -> JSONValue {
+            if value.objectValue != nil { return value }
+            let label: String
+            switch value {
+            case .string(let s): label = s
+            case .bool(let b): label = b ? "Yes" : "No"
+            default: label = value.compactJSONString
+            }
+            return .object(["label": .string(label), "value": value])
+        }
+        for field in fields {
+            let spec = field.objectValue ?? [:]
+            let allowed: Set<String> = ["name", "label", "kind", "options", "placeholder"]
+            guard let name = field.stringValue ?? spec["name"]?.stringValue, !name.isEmpty,
+                Set(spec.keys).isSubset(of: allowed)
+            else {
+                throw Failure(message: "shape `form` `fields` must each be an input name or {name, label?, kind?, options?, placeholder?}.")
+            }
+            let property = properties[name]?.objectValue ?? [:]
+            let options = (spec["options"]?.arrayValue ?? property["enum"]?.arrayValue)?.map(option)
+            let kind =
+                spec["kind"]?.stringValue
+                ?? (property["type"]?.stringValue == "boolean" ? "toggle" : options != nil ? "choice" : "text")
+            var properties: [String: JSONValue] = [
+                "name": .string(name),
+                "label": text(spec["label"] ?? property["title"] ?? .string(heading(name))),
+            ]
+            let type: String
+            switch kind {
+            case "text":
+                type = "TextField"
+                if let placeholder = spec["placeholder"] ?? property["description"] { properties["placeholder"] = text(placeholder) }
+            case "choice":
+                guard let options else {
+                    throw Failure(message: "shape `form` field `\(name)` is a choice, so it needs `options` (the input schema has no `enum`).")
+                }
+                type = "Choice"
+                properties["options"] = .array(options)
+            case "toggle":
+                type = "Toggle"
+            default:
+                throw Failure(message: "shape `form` field `\(name)`: `kind` must be text, choice or toggle.")
+            }
+            if let value = property["default"], value != .null { defaults[name] = value }
+            components.append(WidgetComponent(id: "field_" + name, component: type, properties: properties))
+            inputs[name] = .object(["@path": .string("/form/" + name)])
+        }
+        for (name, value) in o["defaults"]?.objectValue ?? [:] { defaults[name] = value }
+        components.append(
+            WidgetComponent(
+                id: "run", component: "Button",
+                properties: [
+                    "label": text(o["button"]!), "variant": .string("primary"),
+                    "action": .object(["type": .string("run"), "inputs": .object(inputs)]),
+                ]))
+        if let show = o["show"], show != .null {
+            components.append(WidgetComponent(id: "divider", component: "Divider"))
+            components.append(
+                WidgetComponent(id: "result", component: "Markdown", properties: ["text": binding(show), "max_lines": .number(5)]))
+        }
+        return (components, defaults)
     }
 
     /// A sample the Architect wrote: `{output, inputs?, history?}`, or the

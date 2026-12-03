@@ -20,14 +20,31 @@ struct WidgetContext {
     let perform: (WidgetAction) -> Void
     /// A path in the data as a file the widget may draw, else nil.
     let locateFile: (String) -> URL?
+    /// `/form`, as `WidgetForm.values` gives it.
+    let form: [String: JSONValue]
+    /// Keeps what the person set in an input; nil leaves inputs read-only.
+    let setForm: ((String, JSONValue) -> Void)?
 
-    init(widget: WorkflowWidget, perform: @escaping (WidgetAction) -> Void, locateFile: @escaping (String) -> URL?) {
+    init(
+        widget: WorkflowWidget, perform: @escaping (WidgetAction) -> Void, locateFile: @escaping (String) -> URL?,
+        form: [String: JSONValue] = [:], setForm: ((String, JSONValue) -> Void)? = nil
+    ) {
         self.widget = widget
         var byID: [String: WidgetComponent] = [:]
         for component in widget.components where byID[component.id] == nil { byID[component.id] = component }
         self.byID = byID
         self.perform = perform
         self.locateFile = locateFile
+        self.form = form
+        self.setForm = setForm
+    }
+
+    /// Runs the widget's own run button, as Return in a text field does.
+    func submit(_ resolver: WidgetResolver) {
+        guard let button = WidgetForm.runButton(widget),
+            let action = WidgetAction.resolve(button["action"], resolver: resolver)
+        else { return }
+        perform(action)
     }
 }
 
@@ -78,6 +95,9 @@ struct WidgetNode: View {
         case "Checklist": WidgetChecklistView(component: c, resolver: resolver, context: context)
         case "Image": WidgetImageView(component: c, resolver: resolver, context: context)
         case "Button": WidgetButtonView(component: c, resolver: resolver, context: context)
+        case "TextField": WidgetTextFieldView(component: c, resolver: resolver, context: context)
+        case "Choice": WidgetChoiceView(component: c, resolver: resolver, context: context)
+        case "Toggle": WidgetToggleView(component: c, resolver: resolver, context: context)
         default: EmptyView()
         }
     }
@@ -817,6 +837,121 @@ struct WidgetButtonView: View {
         case "primary": return .primary
         case "plain": return .tertiary
         default: return .secondary
+        }
+    }
+}
+
+// MARK: - Inputs
+
+/// An input's label, above it.
+private struct WidgetInputLabel: View {
+    @Environment(\.theme) private var theme
+    let text: String
+
+    var body: some View {
+        if !text.isEmpty {
+            Text(verbatim: text)
+                .textStyle(.caption)
+                .foregroundStyle(theme.text.secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// A line of text kept in `/form/<name>`. Return runs the widget's run
+/// button.
+struct WidgetTextFieldView: View {
+    @Environment(\.theme) private var theme
+    let component: WidgetComponent
+    let resolver: WidgetResolver
+    let context: WidgetContext
+
+    var body: some View {
+        if let name = component.string("name") {
+            let label = resolver.text(component["label"])
+            VStack(alignment: .leading, spacing: theme.space.s4) {
+                WidgetInputLabel(text: label)
+                SettingsTextField(
+                    placeholder: resolver.text(component["placeholder"]),
+                    text: Binding(
+                        get: { context.form[name]?.stringValue ?? "" },
+                        set: { context.setForm?(name, .string($0)) }),
+                    onSubmit: { context.submit(resolver) })
+                .accessibilityLabel(Text(verbatim: label))
+            }
+            .disabled(context.setForm == nil)
+        }
+    }
+}
+
+/// One of a few options kept in `/form/<name>`: segmented for up to
+/// three, a menu past that.
+struct WidgetChoiceView: View {
+    @Environment(\.theme) private var theme
+    let component: WidgetComponent
+    let resolver: WidgetResolver
+    let context: WidgetContext
+
+    private var options: [(label: String, value: JSONValue)] {
+        (component["options"]?.arrayValue ?? []).compactMap { option in
+            guard let o = option.objectValue, let label = o["label"]?.stringValue, let value = o["value"] else { return nil }
+            return (label, value)
+        }
+    }
+
+    var body: some View {
+        let options = options
+        if let name = component.string("name"), !options.isEmpty {
+            let label = resolver.text(component["label"])
+            let selection = Binding<Int>(
+                get: { options.firstIndex { $0.value == context.form[name] } ?? 0 },
+                set: { index in if options.indices.contains(index) { context.setForm?(name, options[index].value) } })
+            let pickerOptions = options.enumerated().map {
+                SettingsPickerRow<Int>.Option($0.offset, $0.element.label, verbatim: true)
+            }
+            VStack(alignment: .leading, spacing: theme.space.s4) {
+                WidgetInputLabel(text: label)
+                Group {
+                    if options.count <= 3 {
+                        AssignedBaseSegmentedPicker(selection: selection, options: pickerOptions, size: .compact)
+                    } else {
+                        SettingsMenuPicker(selection: selection, options: pickerOptions)
+                    }
+                }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: label))
+            }
+            .disabled(context.setForm == nil)
+        }
+    }
+}
+
+/// On or off, kept in `/form/<name>`.
+struct WidgetToggleView: View {
+    @Environment(\.theme) private var theme
+    let component: WidgetComponent
+    let resolver: WidgetResolver
+    let context: WidgetContext
+
+    var body: some View {
+        if let name = component.string("name") {
+            let label = resolver.text(component["label"])
+            HStack(spacing: theme.space.s8) {
+                Text(verbatim: label)
+                    .textStyle(.body)
+                    .foregroundStyle(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: theme.space.s8)
+                Toggle(
+                    isOn: Binding(
+                        get: { context.form[name]?.boolValue ?? false },
+                        set: { context.setForm?(name, .bool($0)) })
+                ) {
+                    Text(verbatim: label)
+                }
+                .settingsSwitch()
+            }
+            .disabled(context.setForm == nil)
         }
     }
 }

@@ -294,6 +294,8 @@ public enum WorkflowDraftOp: Equatable, Sendable {
     case requestWidget(quote: String)
     /// Stores the Home widget block; nil removes it.
     case setWidget(WorkflowWidget?)
+    /// The `form` shape, expanded against the input schema when applied.
+    case setWidgetForm([String: JSONValue])
 
     public static let names = [
         "plan_placeholder", "update_node", "remove_node", "add_edge", "remove_edge",
@@ -339,16 +341,21 @@ public enum WorkflowDraftOp: Equatable, Sendable {
                 message: "`set_widget` needs `shape` (\(WidgetShape.names.joined(separator: ", "))) with its "
                     + "bindings, a full `widget` block, or `remove: true`.")
         }
+        let widget = try expandWidget(shape, o, inputSchema: nil)
+        return shape == "form" ? .setWidgetForm(o) : .setWidget(widget)
+    }
+
+    static func expandWidget(_ shape: String, _ o: [String: JSONValue], inputSchema: JSONValue?) throws -> WorkflowWidget {
         let widget: WorkflowWidget
         do {
-            widget = try WidgetShape.expand(shape, o)
+            widget = try WidgetShape.expand(shape, o, inputSchema: inputSchema)
         } catch let failure as WidgetShape.Failure {
             throw ParseError(message: "`set_widget` \(failure.message)")
         }
         if let issue = WidgetValidator.shapeIssues(widget).first {
             throw ParseError(message: "`set_widget` shape `\(shape)`: \(issue.workflowIssue.message).")
         }
-        return .setWidget(widget)
+        return widget
     }
 
     public struct ParseError: Error, Equatable {
@@ -764,6 +771,13 @@ public enum WorkflowDraftPatcher {
             case .setWidget(nil):
                 guard def.widget != nil else { throw fail("There is no widget to remove.") }
                 def.widget = nil
+            case .setWidgetForm(let o):
+                guard requested else { throw fail(Self.widgetNotRequested) }
+                do {
+                    def.widget = try WorkflowDraftOp.expandWidget("form", o, inputSchema: def.inputSchema)
+                } catch let error as WorkflowDraftOp.ParseError {
+                    throw fail(error.message)
+                }
             }
         }
         var result = Result(definition: def, name: name, summary: summary, touchedNodeIDs: touched, detached: detached)

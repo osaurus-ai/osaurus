@@ -327,6 +327,13 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                 "type": .string("array"), "description": .string("For `set_widget` shape table: field names, or {title, value, align?}."),
             ]),
             "series": any("For `set_widget` shape chart: a field name, or a list of them."),
+            "fields": .object([
+                "type": .string("array"),
+                "description": .string("For `set_widget` shape form: input names, or {name, label?, kind?, options?, placeholder?}."),
+            ]),
+            "button": WorkflowDraftTool.stringField("For `set_widget` shape form: the run button's label."),
+            "show": any("For `set_widget` shape form: the output field shown under the button."),
+            "defaults": WorkflowDraftTool.openObject("For `set_widget` shape form: starting values by input name."),
         ]
         for key in ["value", "detail", "trend", "items", "subtitle", "leading", "trailing", "badge", "rows", "data",
             "x", "text", "done", "kind", "icon", "description", "empty_text", "default_size"]
