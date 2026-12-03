@@ -141,7 +141,9 @@ struct RuntimePolicySourceTests {
         // Load Model While Typing: weights only, attributed to the chat so
         // window close and the Idle Limit release it.
         #expect(warmup.components(separatedBy: ".preload(").count == 2)
-        #expect(warmup.contains("preload(name: model, intent: .interactive, source: .chatUI)"))
+        #expect(
+            warmup.contains("preload(name: model, intent: .background, source: .chatUI)"),
+            "a typing load never evicts or cancels another model's load")
         #expect(warmup.contains("snapshot.names.isEmpty"), "a typing load only fills a free slot")
         let chatView = try Self.source("Views/Chat/ChatView.swift")
         #expect(chatView.components(separatedBy: "handleUserStartedTyping(").count == 2)

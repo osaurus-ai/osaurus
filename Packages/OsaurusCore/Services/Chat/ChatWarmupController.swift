@@ -281,9 +281,12 @@ final class ChatWarmupController: ObservableObject {
     var memoryPressureIsNormal: @MainActor () -> Bool = {
         MemoryPressureResponder.shared.currentLevel == .normal
     }
-    /// Loads weights only: no prefill and no generation request.
+    /// Loads weights only: no prefill and no generation request. `.background`
+    /// makes the runtime refuse, in the same actor step as its residency check,
+    /// rather than evict a resident model or cancel another model's load in
+    /// flight (a Send in another window, an API request).
     var typingPreload: @MainActor (String) async throws -> Void = { model in
-        try await ModelRuntime.shared.preload(name: model, intent: .interactive, source: .chatUI)
+        try await ModelRuntime.shared.preload(name: model, intent: .background, source: .chatUI)
     }
 
     /// True while a load started by typing is running; the model chip shows it.
@@ -296,8 +299,10 @@ final class ChatWarmupController: ObservableObject {
 
     /// The user started typing in an empty composer. Loads the selected local
     /// model's weights so the reply doesn't wait for them, but only into a
-    /// free slot: nothing else may be resident, so this never evicts another
-    /// model, and memory pressure must be normal. A refused or failed load is
+    /// free slot: nothing else may be resident or loading, so this never
+    /// evicts or cancels another model, and memory pressure must be normal.
+    /// The snapshot check below is only an early exit; the runtime's
+    /// background refusal is the guarantee. A refused or failed load is
     /// silent; Send reports it as it would have anyway.
     func handleUserStartedTyping(session: ChatWarmupSessionContext) {
         guard !isShutDown, typingLoad == nil, typingLoadEnabled(), memoryPressureIsNormal() else { return }

@@ -3006,6 +3006,40 @@
         }
       }
     },
+    "Models loaded by the API, a plugin or an agent have no idle limit. Unload in the menu bar releases them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modelle, die über die API, ein Plugin oder einen Agenten geladen wurden, haben kein Leerlauflimit. „Entladen“ in der Menüleiste gibt sie frei."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API, 플러그인 또는 에이전트가 로드한 모델에는 유휴 제한이 없습니다. 메뉴 막대의 언로드로 해제할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Для моделей, загруженных через API, плагин или агента, лимита простоя нет. Их выгружает кнопка «Выгрузить» в строке меню."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通过 API、插件或智能体加载的模型没有闲置时限。可在菜单栏中点击“卸载”释放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "透過 API、外掛或代理程式載入的模型沒有閒置時限。可在選單列中點按「卸載」釋放。"
+          }
+        }
+      }
+    },
     "Stop a run at any time from its card in chat or from the browser window." : {
       "localizations" : {
         "de" : {

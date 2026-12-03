@@ -198,16 +198,21 @@ stays loaded while it is in use and unloads for a reason. A chat model unloads
 when the last chat window using it closes, or after **Idle Limit**
 (`modelAutomaticIdleLimitSeconds`, default 1 hour, Off allowed) without a
 request; wall-clock time counts, including sleep, and overdue deadlines fire on
-wake (`ModelResidencyManager.fireOverdue`). Models used by the API, plugins or
-another device have no deadline. Under every policy except `Never`, critical
+wake (`ModelResidencyManager.fireOverdue`). Models used by the API, plugins,
+agents or another device have no deadline under Automatic: they stay resident
+until eviction or critical memory pressure, or until the user unloads them
+from the menu bar panel. A fixed wait applies to every source. Under every
+policy except `Never`, critical
 memory pressure unloads idle models, and eviction frees room for another model.
 Users can instead pick a fixed wait (30 seconds, 5, 15 or 30 minutes, 1 hour),
 `Immediately` (useful on low-memory machines), or `Never`.
 
 **Load Model While Typing** (`loadModelWhileTyping`, default on) loads the
 selected local model's weights when the user starts typing in an empty
-composer, only into a free slot (no other model resident) under normal memory
-pressure. It never prefills or sends a request.
+composer, only into a free slot under normal memory pressure. It preloads
+with `ModelLoadIntent.background`, so the runtime refuses, in the same actor
+step as its residency check, rather than evict a resident model or cancel
+another model's load in flight. It never prefills or sends a request.
 
 Each unload records a user-facing cause (`ModelUnloadCause`: idle, window
 closed, memory pressure, another model, manual, settings, quit), logged with

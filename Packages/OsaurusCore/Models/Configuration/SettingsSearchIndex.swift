@@ -1761,11 +1761,11 @@ public enum SettingsSearchIndex {
             title: "Unload Model",
             keywords: [
                 "model residency", "automatic", "keep model loaded", "never unload", "unload after", "eviction policy",
-                "idle", "close window", "memory pressure",
+                "idle", "close window", "memory pressure", "api model stays loaded", "keep alive",
             ],
             subTab: "modelMemory",
             disambiguation:
-                "When a loaded model unloads. Lock Model Memory (Memory Safety) is separate: it stops macOS swapping a model while it is loaded."
+                "When a loaded model unloads. Under Automatic, models loaded by the API, plugins or agents have no idle limit; a fixed wait applies to them. Lock Model Memory (Memory Safety) is separate: it stops macOS swapping a model while it is loaded."
         ),
         .init(
             id: "server.residency.idleLimit",

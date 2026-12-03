@@ -228,7 +228,11 @@ client's residency.
 **Idle Limit** (shown under Automatic; 1 hour by default, or 30 minutes,
 4 hours, Off) unloads a chat model that has had no request for that long,
 including time the Mac was asleep. It is checked when the Mac wakes. Models
-used by the API, plugins or other devices are not subject to it.
+used by the API, plugins, agents or other devices are not subject to it: under
+Automatic they stay loaded until another model needs the room or memory
+pressure turns critical. To release one sooner, click **Unload** next to it in
+the menu bar panel, or pick a fixed Unload Model wait, which applies to every
+model.
 
 The other Unload Model choices are fixed timers (30 seconds to 1 hour),
 **Immediately**, and **Never**. Never keeps a model loaded even under memory
@@ -238,7 +242,8 @@ and quitting still unload it.
 **Load Model While Typing** (on by default) starts loading the selected local
 model when you start typing in a chat, so the reply doesn't wait for the
 load. It only loads weights, with no hidden request, and only when no other
-local model is loaded and memory pressure is normal. Otherwise the model loads
+local model is loaded or loading and memory pressure is normal; it never
+interrupts another chat's or an API client's load. Otherwise the model loads
 when you send. During a load the reply row reads **Loading model…**, or says
 why the model was unloaded (idle, low memory, or another model needed the
 room).

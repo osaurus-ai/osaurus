@@ -441,7 +441,8 @@ public enum ModelIdleResidencyPolicy: Codable, Equatable, Hashable, Sendable {
         case .automatic:
             return L(
                 "Stays loaded while you use it. Unloads when its last chat window closes, after the idle limit, when another model needs the room, or when macOS reports critical memory pressure."
-            )
+            ) + " "
+                + L("Models loaded by the API, a plugin or an agent have no idle limit. Unload in the menu bar releases them.")
         case .immediately:
             return L("Unloads model memory when the last generation finishes.") + " " + reloadCost
         case .afterSeconds(30):
