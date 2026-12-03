@@ -88,7 +88,7 @@ struct WrappedSnowPile: NSViewRepresentable {
         view.flakeColor = base.withAlphaComponent(0.55).cgColor
         view.driftColor = base.withAlphaComponent(0.8).cgColor
         view.cornerRadius = cornerRadius
-        view.setActive(isActive && !reduceMotion)
+        view.requestSnow(isActive && !reduceMotion)
     }
 }
 
@@ -138,6 +138,8 @@ final class SnowDriftView: NSView {
     private var spawnTimer: Timer?
     private var pendingStop: DispatchWorkItem?
 
+    private lazy var gate = WrappedSnowGate(view: self) { [weak self] active in self?.setActive(active) }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -177,7 +179,16 @@ final class SnowDriftView: NSView {
 
     // MARK: Lifecycle
 
-    func setActive(_ active: Bool) {
+    /// What the chat asks for; the coordinator decides whether this window
+    /// actually snows (one window at a time, on screen, not in Low Power Mode).
+    func requestSnow(_ wantsSnow: Bool) { gate.request(wantsSnow) }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        gate.windowChanged()
+    }
+
+    private func setActive(_ active: Bool) {
         if active {
             pendingStop?.cancel()
             pendingStop = nil
@@ -344,10 +355,17 @@ final class SnowDriftView: NSView {
             grow.duration = 0.35
             grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
             drift.add(grow, forKey: "grow")
+            // The shadow follows the same outline. With an explicit shadow
+            // path the render server never needs an offscreen pass per frame.
+            let shadow = grow.copy() as! CABasicAnimation
+            shadow.keyPath = "shadowPath"
+            shadow.fromValue = drift.presentation()?.shadowPath ?? from
+            drift.add(shadow, forKey: "growShadow")
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         drift.path = path
+        drift.shadowPath = path
         CATransaction.commit()
     }
 

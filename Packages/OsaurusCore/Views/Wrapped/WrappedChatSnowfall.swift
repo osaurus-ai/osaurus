@@ -29,7 +29,7 @@ struct WrappedChatSnowfall: NSViewRepresentable {
 
     func updateNSView(_ view: SnowfallLayerView, context: Context) {
         view.flakeColor = NSColor(color).withAlphaComponent(0.55).cgColor
-        view.setActive(isActive && !reduceMotion)
+        view.requestSnow(isActive && !reduceMotion)
     }
 }
 
@@ -53,6 +53,8 @@ final class SnowfallLayerView: NSView {
             sky.sublayers?.forEach { $0.backgroundColor = flakeColor }
         }
     }
+
+    private lazy var gate = WrappedSnowGate(view: self) { [weak self] active in self?.setActive(active) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -79,7 +81,16 @@ final class SnowfallLayerView: NSView {
         if isActive, bounds.size != builtSize { buildFlakes() }
     }
 
-    func setActive(_ active: Bool) {
+    /// What the chat asks for; the coordinator decides whether this window
+    /// actually snows (one window at a time, on screen, not in Low Power Mode).
+    func requestSnow(_ wantsSnow: Bool) { gate.request(wantsSnow) }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        gate.windowChanged()
+    }
+
+    private func setActive(_ active: Bool) {
         if active {
             pendingStop?.cancel()
             pendingStop = nil
