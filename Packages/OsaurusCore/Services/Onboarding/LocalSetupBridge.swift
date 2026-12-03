@@ -27,8 +27,15 @@ enum LocalSetupBridge {
         availableIds: [String],
         downloadState: (String) -> DownloadState? = { ModelManager.shared.downloadStates[$0] }
     ) -> Bool {
-        guard let model, !model.isEmpty, !availableIds.contains(model) else { return false }
-        switch downloadState(model) {
+        // Cheap download-state lookup first; only scan `availableIds` for a
+        // model that is actually mid-download.
+        guard let model, !model.isEmpty, isUnfinished(downloadState(model)) else { return false }
+        return !availableIds.contains(model)
+    }
+
+    /// Whether a download in `state` has not produced a usable bundle yet.
+    private static func isUnfinished(_ state: DownloadState?) -> Bool {
+        switch state {
         case .downloading, .paused, .failed:
             return true
         case .completed, .notStarted, nil:
@@ -43,8 +50,30 @@ enum LocalSetupBridge {
         items: [ModelPickerItem] = ModelPickerItemCache.shared.items,
         downloadState: (String) -> DownloadState? = { ModelManager.shared.downloadStates[$0] }
     ) -> String? {
-        guard isPending(model, availableIds: items.map(\.id), downloadState: downloadState) else { return nil }
+        // Check the download state before touching `items`, and test
+        // membership without materialising an id array: this runs once per
+        // agent on the main actor (`SpawnDescriptors.liveAgentSources`), and
+        // rebuilding `items.map(\.id)` each time hung the UI with many agents
+        // and a large picker list.
+        guard let model, !model.isEmpty, isUnfinished(downloadState(model)),
+            !items.contains(where: { $0.id == model })
+        else { return nil }
         return ChatSession.osaurusRouterValueCandidate(in: items)?.id
+    }
+
+    /// `runModel(for:items:downloadState:)` over a precomputed picker id set
+    /// and stand-in id, for callers resolving many models against one
+    /// picker snapshot (e.g. every agent in `liveAgentSources`).
+    static func runModel(
+        for model: String?,
+        availableIds: Set<String>,
+        standInId: String?,
+        downloadState: (String) -> DownloadState? = { ModelManager.shared.downloadStates[$0] }
+    ) -> String? {
+        guard let standInId, let model, !model.isEmpty, isUnfinished(downloadState(model)),
+            !availableIds.contains(model)
+        else { return model }
+        return standInId
     }
 
     /// The model to run `model`'s work on now: its stand-in while it
