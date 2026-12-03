@@ -14,6 +14,7 @@
 //  avatar) is set on the created agent afterwards.
 //
 
+import CryptoKit
 import Foundation
 import OsaurusRepository
 
@@ -285,6 +286,76 @@ public enum TeamSeeder {
         var copy = template
         copy.payload = .workflow(def)
         return copy.sealed()
+    }
+
+    // MARK: - Upgrading unedited starters
+
+    /// Fingerprints of earlier bundled definitions, by template id. An
+    /// install still holding one of them was never edited, so it may take
+    /// the bundled version.
+    nonisolated static let earlierBundledFingerprints: [UUID: Set<String>] = {
+        let versionOne: [(Int, String)] = [
+            (201, "58e255f25e22a56dcdce82dec666955ad1a64e5d85a814592f19d20d201d507e"),
+            (202, "533190c72eae434d7a36fbe15972414b3b7d13619c20cd6f8d02e11afe8943a5"),
+            (203, "1ed73b113d8d5071c0b24a0c9c329fbe9c850d9b0794bc69738a1e2275f752b4"),
+            (204, "ba1e0b34044fd0bb9592f987b80b741ea244b3dabe185c80d5ede4def5215822"),
+        ]
+        var prints: [UUID: Set<String>] = [:]
+        for (number, print) in versionOne {
+            guard let id = UUID(uuidString: "0f5c1a4e-6b7d-4c1a-9a01-000000000\(number)") else { continue }
+            prints[id, default: []].insert(print)
+        }
+        return prints
+    }()
+
+    /// A definition as the upgrade compares it: its sorted encoding with
+    /// every slot local only, since the seed opens the writer to the cloud
+    /// when the brain runs there.
+    nonisolated static func fingerprint(_ definition: WorkflowDefinition) -> String {
+        var copy = definition
+        for index in copy.modelSlots.indices { copy.modelSlots[index].locality = .localOnly }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(copy) else { return "" }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Moves each installed default workflow that still holds an earlier
+    /// bundled definition to the bundled version, keeping its slots'
+    /// locality, bindings, name and automation. One the person edited is
+    /// left alone. Returns the upgraded ids.
+    @discardableResult
+    static func upgradeUneditedDefaultWorkflows(
+        store: InstalledWorkflowStore = .shared, bundled templates: [Template]? = nil,
+        earlier earlierBundledFingerprints: [UUID: Set<String>] = earlierBundledFingerprints
+    ) -> [UUID] {
+        var upgraded: [UUID] = []
+        for bundled in templates ?? bundledDefaultWorkflows() {
+            guard let earlier = earlierBundledFingerprints[bundled.id],
+                var installed = store.workflow(templateID: bundled.id),
+                installed.templateVersion < bundled.version,
+                earlier.contains(fingerprint(installed.definition)),
+                case .workflow(var definition) = bundled.payload
+            else { continue }
+            let localities = Dictionary(
+                installed.definition.modelSlots.map { ($0.slot, $0.locality) }, uniquingKeysWith: { first, _ in first })
+            for index in definition.modelSlots.indices {
+                if let kept = localities[definition.modelSlots[index].slot] {
+                    definition.modelSlots[index].locality = kept
+                }
+            }
+            var template = bundled
+            template.payload = .workflow(definition)
+            installed.template = template.sealed()
+            installed.templateVersion = bundled.version
+            do {
+                try store.save(installed, reviewed: true)
+                upgraded.append(installed.id)
+            } catch {
+                print("[Osaurus] Default workflow \(bundled.name) did not upgrade: \(error)")
+            }
+        }
+        return upgraded
     }
 
     /// The first-run Privacy Filter: on, regex layer only, review sheet on.

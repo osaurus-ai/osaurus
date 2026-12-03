@@ -1,0 +1,81 @@
+{
+ "widget": {
+  "version": 1,
+  "catalog": "osaurus.widget/1",
+  "title": "Repo Digest",
+  "description": "Commits per day this week.",
+  "icon": "chart.bar",
+  "sizes": [
+   "small",
+   "wide"
+  ],
+  "default_size": "small",
+  "roots": {
+   "small": "root",
+   "wide": "root"
+  },
+  "components": [
+   {
+    "id": "root",
+    "component": "Column",
+    "gap": "small",
+    "children": [
+     "head",
+     "chart"
+    ]
+   },
+   {
+    "id": "head",
+    "component": "Stat",
+    "value": {
+     "@path": "/output/commit_count"
+    },
+    "label": "commits this week",
+    "trend": {
+     "@path": "/output/trend"
+    }
+   },
+   {
+    "id": "chart",
+    "component": "Chart",
+    "kind": "bar",
+    "data": "/output/by_day",
+    "x": "day",
+    "series": [
+     {
+      "value": "commits",
+      "label": "Commits"
+     }
+    ]
+   }
+  ],
+  "sample": {
+   "output": {
+    "commit_count": 23,
+    "trend": "up",
+    "by_day": [
+     {
+      "day": "Mon",
+      "commits": 4
+     },
+     {
+      "day": "Tue",
+      "commits": 7
+     },
+     {
+      "day": "Wed",
+      "commits": 3
+     },
+     {
+      "day": "Thu",
+      "commits": 6
+     },
+     {
+      "day": "Fri",
+      "commits": 3
+     }
+    ]
+   }
+  }
+ }
+}

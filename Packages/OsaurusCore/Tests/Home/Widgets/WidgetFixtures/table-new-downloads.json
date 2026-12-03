@@ -1,0 +1,63 @@
+{
+ "widget": {
+  "version": 1,
+  "catalog": "osaurus.widget/1",
+  "title": "New Download",
+  "description": "New files in Downloads and where they could go.",
+  "icon": "arrow.down.circle",
+  "sizes": [
+   "wide"
+  ],
+  "default_size": "wide",
+  "roots": {
+   "wide": "root"
+  },
+  "components": [
+   {
+    "id": "root",
+    "component": "Table",
+    "rows": "/output/files",
+    "max_rows": 5,
+    "empty_text": "No new files.",
+    "columns": [
+     {
+      "title": "File",
+      "value": {
+       "@path": "name"
+      }
+     },
+     {
+      "title": "What it is",
+      "value": {
+       "@path": "kind"
+      }
+     },
+     {
+      "title": "Suggested place",
+      "value": {
+       "@path": "suggested_folder"
+      }
+     }
+    ],
+    "row_action": {
+     "type": "open_file",
+     "file": {
+      "@path": "path"
+     }
+    }
+   }
+  ],
+  "sample": {
+   "output": {
+    "files": [
+     {
+      "name": "invoice-1042.pdf",
+      "kind": "Invoice",
+      "suggested_folder": "Finances/2026-12",
+      "path": "~/Downloads/invoice-1042.pdf"
+     }
+    ]
+   }
+  }
+ }
+}

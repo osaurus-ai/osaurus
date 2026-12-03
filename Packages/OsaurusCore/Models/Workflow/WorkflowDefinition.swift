@@ -39,6 +39,8 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
     public var folders: [FolderRequirement]
     /// Mac apps the steps drive, checked for on each Mac in setup.
     public var apps: [AppRequirement]
+    /// The workflow's Home widget, when the person asked for one.
+    public var widget: WorkflowWidget?
 
     public init(
         inputSchema: JSONValue = .object(["type": .string("object"), "properties": .object([:])]),
@@ -52,8 +54,10 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         examples: [WorkflowExample] = [],
         dependencies: [WorkflowDependency] = [],
         folders: [FolderRequirement] = [],
-        apps: [AppRequirement] = []
+        apps: [AppRequirement] = [],
+        widget: WorkflowWidget? = nil
     ) {
+        self.widget = widget
         self.inputSchema = inputSchema
         self.outputSchema = outputSchema
         self.nodes = nodes
@@ -69,15 +73,15 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case nodes, edges, output, secrets, examples, dependencies, folders, apps
+        case nodes, edges, output, secrets, examples, dependencies, folders, apps, widget
         case inputSchema = "input_schema"
         case outputSchema = "output_schema"
         case modelSlots = "model_slots"
         case requirementNotes = "requirement_notes"
     }
 
-    /// `dependencies`, `folders` and `apps` are left out when empty so
-    /// templates without any keep their content hash.
+    /// `dependencies`, `folders`, `apps` and `widget` are left out when
+    /// empty so templates without any keep their content hash.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(inputSchema, forKey: .inputSchema)
@@ -92,6 +96,7 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         if !dependencies.isEmpty { try c.encode(dependencies, forKey: .dependencies) }
         if !folders.isEmpty { try c.encode(folders, forKey: .folders) }
         if !apps.isEmpty { try c.encode(apps, forKey: .apps) }
+        try c.encodeIfPresent(widget, forKey: .widget)
     }
 
     public init(from decoder: Decoder) throws {
@@ -108,6 +113,9 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         dependencies = try c.decodeIfPresent([WorkflowDependency].self, forKey: .dependencies) ?? []
         folders = try c.decodeIfPresent([FolderRequirement].self, forKey: .folders) ?? []
         apps = try c.decodeIfPresent([AppRequirement].self, forKey: .apps) ?? []
+        // A widget this build cannot read leaves the workflow as it is,
+        // with the default card on Home.
+        widget = (try? c.decodeIfPresent(WorkflowWidget.self, forKey: .widget)) ?? nil
     }
 
     public func node(_ id: String) -> WorkflowNode? {

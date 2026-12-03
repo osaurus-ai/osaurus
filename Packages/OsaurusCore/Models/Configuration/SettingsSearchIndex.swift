@@ -6023,7 +6023,7 @@ public enum SettingsSearchIndex {
                 "getting started", "welcome", "osaurus://home",
             ],
             disambiguation:
-                "Main window ▸ Home (the house at the top of the window's left rail) is not in Settings. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Since you were last here, From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
+                "Main window ▸ Home (the house at the top of the window's left rail) is not in Settings. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Your board (a widget per workflow you pick, with its latest result), Since you were last here, From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
         ),
         .init(
             id: "home.customize",
@@ -6034,7 +6034,19 @@ public enum SettingsSearchIndex {
                 "home layout", "reset home",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Customize opens Customize Home: a switch for each of Since you were last here, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
+                "Main window ▸ Home ▸ Customize opens Customize Home: a switch for each of Your board, Since you were last here, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
+        ),
+        .init(
+            id: "home.section.board",
+            tab: .home,
+            section: "Customize Home",
+            title: "Your board",
+            keywords: [
+                "widgets", "home widgets", "board", "dashboard widgets", "hide widgets", "workflow widgets",
+                "starter widgets",
+            ],
+            disambiguation:
+                "Main window ▸ Home ▸ Customize: shows or hides Your board, the widgets with the latest result of each workflow on it. Off, no widget loads its runs."
         ),
         .init(
             id: "home.section.sinceLastHere",

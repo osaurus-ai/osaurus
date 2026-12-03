@@ -105,6 +105,10 @@ struct HomeView: View {
     private var leftLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             HomeNeedsYouSection(windowState: windowState)
+            if preferences.isShown(.board) {
+                HomeBoardSection(windowState: windowState)
+                    .settingsLandingAnchor("home.section.board")
+            }
             if preferences.isShown(.sinceLastHere) {
                 HomeActivitySection(windowState: windowState)
             }

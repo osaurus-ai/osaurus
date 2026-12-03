@@ -375,6 +375,7 @@ struct SettingsSearchSelfFindProbe {
             ("Home", "home.overview"),
             ("Customize", "home.customize"),
             ("Customize Home", "home.customize"),
+            ("Your board", "home.section.board"),
             ("Since you were last here", "home.section.sinceLastHere"),
             ("From the Osaurus team", "home.section.fromTeam"),
             ("Learn", "home.section.learn"),

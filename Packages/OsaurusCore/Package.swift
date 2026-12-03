@@ -652,7 +652,8 @@ let package = Package(
             path: "Tests",
             resources: [
                 .process("ComputerUse/Fixtures"), .copy("Identity/Fixtures"), .copy("Workflow/RegistryFixtures"),
-                .copy("Sync/SyncFixtures"),
+                .copy("Sync/SyncFixtures"), .copy("Home/Widgets/WidgetFixtures"),
+                .copy("Onboarding/StarterV1Fixtures"),
             ]
         ),
     ]

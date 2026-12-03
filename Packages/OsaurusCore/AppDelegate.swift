@@ -717,6 +717,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             await EmbeddingIndexMaintenance.shared.runAfterLaunch()
         }
 
+        // Before Home draws: an unedited default workflow takes its new
+        // bundled version, so its widget fits its output.
+        Task { @MainActor in TeamSeeder.upgradeUneditedDefaultWorkflows() }
+
         Task { @MainActor in
             await embeddingInitTask.value
             // Watch before resuming: a resumed run that fails again counts

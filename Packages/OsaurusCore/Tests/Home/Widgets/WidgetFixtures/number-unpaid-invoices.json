@@ -1,0 +1,39 @@
+{
+ "widget": {
+  "version": 1,
+  "catalog": "osaurus.widget/1",
+  "title": "Unpaid invoices",
+  "description": "How many invoices are unpaid and the oldest one.",
+  "icon": "doc.text",
+  "sizes": [
+   "small"
+  ],
+  "default_size": "small",
+  "roots": {
+   "small": "root"
+  },
+  "components": [
+   {
+    "id": "root",
+    "component": "Stat",
+    "value": {
+     "@path": "/output/unpaid_count"
+    },
+    "label": "unpaid",
+    "detail": {
+     "@call": "text",
+     "args": {
+      "value": "Oldest is ${/output/oldest_days} days"
+     }
+    },
+    "tone": "caution"
+   }
+  ],
+  "sample": {
+   "output": {
+    "unpaid_count": 3,
+    "oldest_days": 21
+   }
+  }
+ }
+}

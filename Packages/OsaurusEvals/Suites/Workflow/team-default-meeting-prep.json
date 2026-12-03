@@ -3,7 +3,7 @@
   "domain": "workflow",
   "label": "workflow • Meeting Prep finds the next meeting, then its notes and mail by title and attendee",
   "query": "Meeting Prep finds the next meeting, then its notes and mail by title and attendee",
-  "notes": "Runs the shipped file. Every tool step returns its fixture under its teammate, so nothing on this Mac is read. Fixture dates and expected arguments are `{{date:…}}` tokens on this Mac's calendar at run time.",
+  "notes": "Runs the shipped file. Every tool step returns its fixture under its teammate, so nothing on this Mac is read. Fixture dates and expected arguments are `{{date:…}}` tokens on this Mac's calendar at run time. The output is structured: the event's facts come from the calendar by code, and the writer adds the prep as a few Markdown bullets.",
   "fixtures": {},
   "expect": {
     "workflow": {
@@ -64,19 +64,32 @@
         }
       },
       "outputKeys": [
-        "prep"
+        "found",
+        "event",
+        "brief"
       ],
       "outputContains": {
-        "prep": [
+        "event.title": [
+          "Budget sync"
+        ],
+        "event.people": [
           "Priya"
+        ],
+        "brief": [
+          "travel"
         ]
       },
       "outputExcludes": {
-        "prep": [
+        "brief": [
           "{",
           "}",
           "\": \"",
           "\\n"
+        ]
+      },
+      "outputValues": {
+        "found": [
+          true
         ]
       }
     }

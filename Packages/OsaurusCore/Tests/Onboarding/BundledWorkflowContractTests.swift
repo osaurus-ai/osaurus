@@ -325,6 +325,202 @@ struct BundledWorkflowContractTests {
         #expect(none.objectValue?["files"] == .array([]))
     }
 
+    // MARK: - Starter widgets
+
+    static let starterWidgetWorkflows = [
+        "default-workflow-morning-brief", "default-workflow-mail-triage", "default-workflow-meeting-prep",
+        "default-workflow-new-download",
+    ]
+
+    /// Each Home starter carries a widget that reads, binds only fields its
+    /// output schema has, and sits at the size the board seeds it at.
+    @Test
+    func homeStarters_carryAWidgetThatFitsTheirOutput() throws {
+        for name in Self.starterWidgetWorkflows {
+            let def = try #require(try Self.template(name).workflow, "\(name)")
+            let widget = try #require(def.widget, "\(name) has no widget")
+            #expect(widget.isDrawable, "\(name)")
+            #expect(WidgetValidator.shapeIssues(widget).isEmpty, "\(name): \(WidgetValidator.shapeIssues(widget))")
+            let warnings = WorkflowValidator.widgetWarnings(def)
+            #expect(warnings.isEmpty, "\(name): \(warnings.map(\.message))")
+        }
+        let wide = try #require(try Self.template("default-workflow-new-download").workflow?.widget)
+        #expect(wide.initialSize == .wide)
+        let small = try #require(try Self.template("default-workflow-mail-triage").workflow?.widget)
+        #expect(small.initialSize == .small)
+    }
+
+    /// The writer returns only judgment by number; names, counts and dates
+    /// come from the mail itself.
+    @Test
+    func mailTriage_numbersTheMail_andBuildsTheGroupsFromIt() async throws {
+        let mail = try Self.decode(
+            """
+            {"messages": [
+              {"id": "<a@x.test>", "sender": "Legal Team <legal@acme.test>", "subject": "Contract", "dateReceived": "2026-12-02T09:00:00-08:00"},
+              {"id": "<b@x.test>", "sender": "news@example.test", "subject": "Weekly", "dateReceived": "2026-12-01T07:00:00-08:00"},
+              {"id": "<c@x.test>", "sender": "\\"Dana Lee\\" <dana@acme.test>", "subject": "Lunch?", "dateReceived": "2026-12-01T12:00:00-08:00"}
+            ], "count": 3}
+            """)
+        let numbered = try await Self.runCode(
+            "default-workflow-mail-triage", node: "number",
+            input: .object([
+                "mail": mail,
+                "excerpts": .array([.object(["id": .string("<a@x.test>"), "excerpt": .string("Please sign by Friday.")])]),
+            ]))
+        let messages = try #require(numbered.objectValue?["messages"]?.arrayValue)
+        #expect(messages.count == 3)
+        #expect(messages[0].objectValue?["n"] == .number(1))
+        #expect(messages[0].objectValue?["from"] == .string("Legal Team"))
+        #expect(messages[0].objectValue?["excerpt"] == .string("Please sign by Friday."))
+        #expect(messages[1].objectValue?["from"] == .string("news@example.test"))
+        #expect(messages[2].objectValue?["from"] == .string("Dana Lee"))
+
+        let sorted = try Self.decode(
+            """
+            [{"n": 1, "group": "needs_reply", "why": "Asks for a signature"},
+             {"n": 1, "group": "can_wait", "why": "a second entry for the same message"},
+             {"n": 2, "group": "can_wait", "why": "Newsletter"},
+             {"n": 9, "group": "needs_reply", "why": "no such message"},
+             {"n": 3, "group": "elsewhere", "why": "not a group"}]
+            """)
+        let groups = try await Self.runCode(
+            "default-workflow-mail-triage", node: "groups",
+            input: .object(["messages": .array(messages), "sorted": sorted]))
+        let out = try #require(groups.objectValue)
+        #expect(out["unread"] == .number(3))
+        #expect(out["needs_reply_count"] == .number(1))
+        #expect(
+            out["needs_reply"]
+                == .array([
+                    .object([
+                        "from": .string("Legal Team"), "subject": .string("Contract"),
+                        "why": .string("Asks for a signature"), "received_at": .string("2026-12-02T09:00:00-08:00"),
+                    ])
+                ]))
+        #expect(out["can_wait"]?.arrayValue?.count == 1)
+        #expect(out["for_information"] == .array([]))
+        let def = try #require(try Self.template("default-workflow-mail-triage").workflow)
+        #expect(JSONSchemaValidator.validate(groups, against: def.outputSchema).isEmpty)
+    }
+
+    @Test
+    func morningBrief_laysOutTheDay_andSaysWhenMailWasNotChecked() async throws {
+        let events = try Self.decode(
+            """
+            {"events": [
+              {"title": "Investor call", "start": "2026-12-02T14:00:00-08:00", "location": " Zoom "},
+              {"title": "Offsite", "start": "2026-12-02T00:00:00-08:00", "isAllDay": true}
+            ], "count": 2}
+            """)
+        let due = try Self.decode(
+            """
+            {"reminders": [
+              {"id": "r1", "title": "Renew passport", "dueDate": "2026-12-02T23:00:00-08:00"},
+              {"id": "r2", "title": "Done already", "isCompleted": true}
+            ], "count": 2}
+            """)
+        let mail = try Self.decode(#"{"messages": [{"id": "<m@x.test>", "sender": "Sam <sam@x.test>", "subject": "Notes"}], "count": 1}"#)
+        let day = try await Self.runCode(
+            "default-workflow-morning-brief", node: "agenda",
+            input: .object(["events": events, "due": due, "mail": mail]))
+        let out = try #require(day.objectValue)
+        #expect(out["events"]?.arrayValue?.first == .object([
+            "title": .string("Investor call"), "starts_at": .string("2026-12-02T14:00:00-08:00"), "location": .string("Zoom"),
+        ]))
+        #expect(out["events"]?.arrayValue?.last?.objectValue?["starts_at"] == .string(""), "an all-day event has no time")
+        #expect(out["due"] == .array([.object(["title": .string("Renew passport"), "due_at": .string("2026-12-02T23:00:00-08:00")])]))
+        #expect(out["mail"] == .array([.object(["n": .number(1), "from": .string("Sam"), "subject": .string("Notes")])]))
+        #expect(out["mail_checked"] == .bool(true))
+
+        let unchecked = try await Self.runCode(
+            "default-workflow-morning-brief", node: "agenda",
+            input: .object(["events": events, "due": due, "mail": .object(["error": .string("Mail is not allowed")])]))
+        #expect(unchecked.objectValue?["mail_checked"] == .bool(false))
+        #expect(unchecked.objectValue?["mail"] == .array([]))
+
+        let replies = try await Self.runCode(
+            "default-workflow-morning-brief", node: "replies",
+            input: .object(["mail": out["mail"] ?? .null, "picked": .array([.number(1), .number(7)])]))
+        #expect(replies.objectValue?["needs_reply"] == .array([.object(["from": .string("Sam"), "subject": .string("Notes")])]))
+    }
+
+    @Test
+    func meetingPrep_returnsTheEventsFacts_withoutTheUser() async throws {
+        let found = try await Self.runCode(
+            "default-workflow-meeting-prep", node: "who",
+            input: .object([
+                "events": try Self.decode(
+                    """
+                    {"events": [{"title": "Design review", "start": "2026-12-02T15:30:00-08:00", "end": "2026-12-02T16:00:00-08:00",
+                      "location": "Room 4", "attendees": [{"name": "Me", "isCurrentUser": true}, {"name": "Priya"}, {"email": "sam@x.test"},
+                      {"name": "Ana"}, {"name": "Lee"}]}]}
+                    """)
+            ]))
+        let event = try #require(found.objectValue?["event"]?.objectValue)
+        #expect(event["title"] == .string("Design review"))
+        #expect(event["starts_at"] == .string("2026-12-02T15:30:00-08:00"))
+        #expect(event["location"] == .string("Room 4"))
+        #expect(event["people"] == .string("Priya, sam@x.test, Ana and 1 more"))
+        #expect(found.objectValue?["person"] == .string("Priya"))
+
+        let none = try await Self.runCode(
+            "default-workflow-meeting-prep", node: "who", input: .object(["events": .object(["events": .array([])])]))
+        #expect(
+            none.objectValue?["event"]
+                == .object([
+                    "title": .string(""), "starts_at": .string(""), "ends_at": .string(""), "location": .string(""),
+                    "people": .string(""),
+                ]))
+    }
+
+    @Test
+    func newDownload_describesThePickedFiles_orTheNewestInTheListing() async throws {
+        let picked = try await Self.runCode(
+            "default-workflow-new-download", node: "candidates",
+            input: .object([
+                "files": .array([.string("/Users/u/Downloads/Lease.pdf"), .string("IMG_1.heic")]),
+                "contents": try Self.decode(#"{"items": [{"kind": "file", "content": "Residential  lease\n for 12 Elm"}, null], "count": 1}"#),
+                "listing": .object(["error": .string("not allowed")]),
+            ]))
+        let files = try #require(picked.objectValue?["files"]?.arrayValue)
+        #expect(files.map { $0.objectValue?["name"] } == [.string("Lease.pdf"), .string("IMG_1.heic")])
+        #expect(files[0].objectValue?["excerpt"] == .string("Residential lease for 12 Elm"))
+        #expect(files[0].objectValue?["read"] == .bool(true))
+        #expect(files[1].objectValue?["read"] == .bool(false))
+        #expect(picked.objectValue?["listing_failed"] == .bool(false))
+
+        let listed = try await Self.runCode(
+            "default-workflow-new-download", node: "candidates",
+            input: .object([
+                "files": .array([]), "contents": .object(["items": .array([])]),
+                "listing": try Self.decode(
+                    #"{"kind": "directory", "entries": [{"name": "a.pdf", "path": "a.pdf", "type": "file"}, {"name": "Old", "path": "Old", "type": "directory"}]}"#),
+            ]))
+        #expect(listed.objectValue?["files"] == .array([.object([
+            "n": .number(1), "name": .string("a.pdf"), "path": .string("a.pdf"), "excerpt": .string(""), "read": .bool(false),
+        ])]))
+
+        let rows = try await Self.runCode(
+            "default-workflow-new-download", node: "rows",
+            input: .object([
+                "files": .array(files), "listing_failed": .bool(false),
+                "suggested": try Self.decode(
+                    #"[{"n": 1, "kind": "Lease", "suggested_name": "Lease-12-Elm.pdf", "suggested_folder": "Home/Lease"}, {"n": 5, "kind": "x", "suggested_name": "x", "suggested_folder": "x"}]"#),
+            ]))
+        let out = try #require(rows.objectValue)
+        #expect(out["files"]?.arrayValue?.count == 1, "a file the writer left out has no row, and a made-up number none")
+        #expect(out["files"]?.arrayValue?.first?.objectValue?["path"] == .string("/Users/u/Downloads/Lease.pdf"))
+        #expect(out["note"] == .string("Suggestions only. Nothing was moved or renamed."))
+
+        let unreadable = try await Self.runCode(
+            "default-workflow-new-download", node: "rows",
+            input: .object(["files": .array([]), "listing_failed": .bool(true), "suggested": .array([])]))
+        #expect(unreadable.objectValue?["note"]?.stringValue?.hasPrefix("Downloads could not be read.") == true)
+        let def = try #require(try Self.template("default-workflow-new-download").workflow)
+        #expect(JSONSchemaValidator.validate(rows, against: def.outputSchema).isEmpty)
+    }
+
     // MARK: - git_log
 
     @Test

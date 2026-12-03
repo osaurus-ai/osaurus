@@ -24,6 +24,8 @@ struct HomeDayOne: Equatable {
     enum Step: Hashable, Identifiable {
         case meetTeam(resumes: Bool)
         case tryOne(UUID)
+        /// Runs the starter widgets on the board, in board order.
+        case fillBoard([UUID])
         case automate(UUID)
         case create
 
@@ -31,6 +33,7 @@ struct HomeDayOne: Equatable {
             switch self {
             case .meetTeam: return "meetTeam"
             case .tryOne: return "tryOne"
+            case .fillBoard: return "fillBoard"
             case .automate: return "automate"
             case .create: return "create"
             }
@@ -45,11 +48,14 @@ struct HomeDayOne: Equatable {
     /// The workflow steps come from the Get Started card unless it was
     /// hidden or there is no workflow yet; the Store step never shows here.
     /// `canAutomate` says whether a workflow has an automation to offer.
+    /// With starter widgets on the board, trying a first workflow becomes
+    /// filling the board.
     static func make(
         meetTeam: MeetTeam,
         getStarted: WorkflowsGetStartedModel,
         hasWorkflows: Bool,
         dismissed: Bool,
+        boardStarters: [UUID] = [],
         canAutomate: (UUID) -> Bool
     ) -> HomeDayOne {
         var steps: [Step] = []
@@ -60,7 +66,13 @@ struct HomeDayOne: Equatable {
         }
         if hasWorkflows, !dismissed {
             let done = getStarted.done
-            if !done.contains(.tryOne), let id = getStarted.tryWorkflowID { steps.append(.tryOne(id)) }
+            if !done.contains(.tryOne) {
+                if !boardStarters.isEmpty {
+                    steps.append(.fillBoard(boardStarters))
+                } else if let id = getStarted.tryWorkflowID {
+                    steps.append(.tryOne(id))
+                }
+            }
             if !done.contains(.automate), let id = getStarted.automateWorkflowID, canAutomate(id) {
                 steps.append(.automate(id))
             }
@@ -103,6 +115,8 @@ final class HomeDayOneModel: ObservableObject {
     private let overview: WorkflowsOverviewModel
     private let onboarding: OnboardingFirstRun
     private let defaults: UserDefaults
+    private let board: HomeBoardStore
+    private let preferences: HomePreferences
     private var cancellables: Set<AnyCancellable> = []
     private var recomputeScheduled = false
 
@@ -111,16 +125,22 @@ final class HomeDayOneModel: ObservableObject {
         drafts: WorkflowDraftStore = .shared,
         overview: WorkflowsOverviewModel? = nil,
         onboarding: OnboardingFirstRun = .shared,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        board: HomeBoardStore = .shared,
+        preferences: HomePreferences = .shared
     ) {
         self.installed = installed
         self.drafts = drafts
         self.overview = overview ?? HomeNeedsYouModel.shared.overview
         self.onboarding = onboarding
         self.defaults = defaults
+        self.board = board
+        self.preferences = preferences
         let changes: [AnyPublisher<Void, Never>] = [
             installed.$workflows.map { _ in () }.eraseToAnyPublisher(),
             drafts.$drafts.map { _ in () }.eraseToAnyPublisher(),
+            board.$entries.map { _ in () }.eraseToAnyPublisher(),
+            preferences.$hidden.map { _ in () }.eraseToAnyPublisher(),
             self.overview.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             // UserDefaults posts on whichever thread wrote the value.
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
@@ -154,10 +174,20 @@ final class HomeDayOneModel: ObservableObject {
         let next = HomeDayOne.make(
             meetTeam: HomeDayOne.meetTeam(onboarding), getStarted: getStarted,
             hasWorkflows: !installed.workflows.isEmpty, dismissed: dismissed,
+            boardStarters: boardStarters(),
             canAutomate: { [installed] id in
                 installed.workflow(id: id).flatMap(WorkflowsGetStartedModel.suggestedPreset) != nil
             })
         if next != dayOne { dayOne = next }
+    }
+
+    /// The starter workflows on a shown board, in board order.
+    private func boardStarters() -> [UUID] {
+        guard preferences.isShown(.board) else { return [] }
+        let starters = Set(HomeBoardStarters.templateIDs)
+        return board.entries.compactMap { entry in
+            installed.workflow(id: entry.workflowID).flatMap { starters.contains($0.templateID) ? $0.id : nil }
+        }
     }
 }
 
@@ -181,6 +211,8 @@ enum HomeDayOneActions {
             case .played(.needsInput), .played(.blocked):
                 WorkflowRunLauncher.openTab(workflowID: workflow.id, agentId: windowState.agentId)
             }
+        case .fillBoard(let ids):
+            HomeBoardFiller.shared.fill(ids, in: windowState)
         case .automate(let id):
             guard let workflow = InstalledWorkflowStore.shared.workflow(id: id),
                 let preset = WorkflowsGetStartedModel.suggestedPreset(workflow)
@@ -191,6 +223,42 @@ enum HomeDayOneActions {
         case .create:
             windowState.showNewWorkflow()
         }
+    }
+}
+
+/// Runs the board's starter workflows one after another, each once the
+/// one before has finished, so a local model is not loaded four times at
+/// once. One that needs setup or input is skipped; when every one does,
+/// the first one's setup opens instead.
+@MainActor
+final class HomeBoardFiller {
+    static let shared = HomeBoardFiller()
+    private var task: Task<Void, Never>?
+
+    func fill(_ ids: [UUID], in windowState: ChatWindowState) {
+        guard task == nil else { return }
+        let workflows = ids.compactMap(InstalledWorkflowStore.shared.workflow(id:))
+        let ready = workflows.filter { !$0.needsSetup }
+        guard !ready.isEmpty else {
+            if let first = workflows.first { HomeWidgetRunner.run(first, in: windowState) }
+            return
+        }
+        let agent = windowState.agentId
+        task = Task { [weak self] in
+            for workflow in ready {
+                guard !Task.isCancelled,
+                    case .started(let runID) = WorkflowRunStarter.play(workflow, windowAgent: agent)
+                else { continue }
+                await Self.finish(of: runID)
+            }
+            self?.task = nil
+        }
+    }
+
+    private static func finish(of runID: UUID) async {
+        let finished = NotificationCenter.default.notifications(named: .workflowRunFinished)
+        if WorkflowRunStore.shared.run(id: runID)?.status.isTerminal == true { return }
+        for await note in finished where note.userInfo?["runID"] as? UUID == runID { return }
     }
 }
 
@@ -229,7 +297,7 @@ struct HomeDayOneRow: View {
     private var workflow: InstalledWorkflow? {
         switch step {
         case .tryOne(let id), .automate(let id): return InstalledWorkflowStore.shared.workflow(id: id)
-        case .meetTeam, .create: return nil
+        case .meetTeam, .fillBoard, .create: return nil
         }
     }
 
@@ -237,6 +305,7 @@ struct HomeDayOneRow: View {
         switch step {
         case .meetTeam: return L("Meet your team")
         case .tryOne: return L("Try your first workflow")
+        case .fillBoard: return L("Fill your board")
         case .automate: return L("Let \(workflow?.name ?? "") run on its own")
         case .create: return L("Describe your own")
         }
@@ -252,6 +321,8 @@ struct HomeDayOneRow: View {
                 return workflow.summary ?? L("Run \(workflow.name) and see what it makes for you.")
             }
             return L("\(workflow.name) is ready. The first run asks for access to what it reads.")
+        case .fillBoard:
+            return L("Run your starter widgets once. The first run asks for access to what each one reads.")
         case .automate:
             guard let preset = workflow.flatMap(WorkflowsGetStartedModel.suggestedPreset) else { return "" }
             let when = HomeDayOne.automationSentence(preset.kind)
@@ -267,6 +338,7 @@ struct HomeDayOneRow: View {
         case .tryOne:
             if let workflow, workflow.needsSetup { return L("Set Up \(workflow.name)") }
             return L("Run it")
+        case .fillBoard: return L("Fill my board")
         case .automate: return L("Turn it on")
         case .create: return L("New workflow")
         }

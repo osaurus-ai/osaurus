@@ -21,6 +21,7 @@ struct HomeDayOneTests {
         done: Set<WorkflowsGetStartedModel.Step> = [],
         hasWorkflows: Bool = true,
         dismissed: Bool = false,
+        boardStarters: [UUID] = [],
         canAutomate: Bool = true
     ) -> HomeDayOne {
         var getStarted = WorkflowsGetStartedModel()
@@ -29,7 +30,15 @@ struct HomeDayOneTests {
         getStarted.automateWorkflowID = automateID
         return HomeDayOne.make(
             meetTeam: meetTeam, getStarted: getStarted, hasWorkflows: hasWorkflows, dismissed: dismissed,
-            canAutomate: { _ in canAutomate })
+            boardStarters: boardStarters, canAutomate: { _ in canAutomate })
+    }
+
+    @Test
+    func starterWidgetsOnTheBoard_turnTheFirstRunIntoFillingTheBoard() {
+        let starters = [UUID(), UUID()]
+        #expect(make(boardStarters: starters).steps == [.fillBoard(starters), .automate(automateID), .create])
+        #expect(make(done: [.tryOne], boardStarters: starters).steps == [.automate(automateID), .create])
+        #expect(make(dismissed: true, boardStarters: starters).steps.isEmpty)
     }
 
     @Test

@@ -1,0 +1,99 @@
+{
+ "widget": {
+  "version": 1,
+  "catalog": "osaurus.widget/1",
+  "title": "Mail Triage",
+  "description": "Unread mail that needs a reply.",
+  "icon": "envelope",
+  "sizes": [
+   "small",
+   "wide"
+  ],
+  "default_size": "small",
+  "roots": {
+   "small": "root",
+   "wide": "root"
+  },
+  "components": [
+   {
+    "id": "root",
+    "component": "Column",
+    "gap": "medium",
+    "children": [
+     "count",
+     "list"
+    ]
+   },
+   {
+    "id": "count",
+    "component": "Stat",
+    "value": {
+     "@path": "/output/unread"
+    },
+    "label": "unread",
+    "detail": {
+     "@call": "text",
+     "args": {
+      "value": "${/output/needs_reply_count} need a reply"
+     }
+    }
+   },
+   {
+    "id": "list",
+    "component": "List",
+    "max_items": 3,
+    "empty_text": "Nothing needs a reply.",
+    "children": {
+     "path": "/output/needs_reply",
+     "componentId": "row"
+    }
+   },
+   {
+    "id": "row",
+    "component": "ListItem",
+    "title": {
+     "@path": "from"
+    },
+    "subtitle": {
+     "@path": "subject"
+    },
+    "trailing": {
+     "@call": "relative_time",
+     "args": {
+      "value": {
+       "@path": "received_at"
+      }
+     }
+    },
+    "action": {
+     "type": "ask_agent",
+     "agent": "Courier",
+     "message": {
+      "@call": "text",
+      "args": {
+       "value": "Draft a reply to ${from} about ${subject}"
+      }
+     }
+    }
+   }
+  ],
+  "sample": {
+   "output": {
+    "unread": 14,
+    "needs_reply_count": 3,
+    "needs_reply": [
+     {
+      "from": "Sender One",
+      "subject": "Revised quote by Thursday?",
+      "received_at": "2026-12-02T08:10:00Z"
+     },
+     {
+      "from": "Sender Two",
+      "subject": "Two invoices waiting for approval",
+      "received_at": "2026-12-02T07:40:00Z"
+     }
+    ]
+   }
+  }
+ }
+}

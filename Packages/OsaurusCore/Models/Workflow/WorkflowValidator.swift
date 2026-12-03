@@ -65,7 +65,14 @@ public enum WorkflowValidator {
                 "is bypassed and has nothing to hand on, so steps that bind its output get empty values; "
                     + "remove `mode: \"bypass\"` or bypass the steps after it too")
         }
-        return mapReplies + bypassed + toolOutputs + undeclaredAppWarnings(def)
+        return mapReplies + bypassed + toolOutputs + undeclaredAppWarnings(def) + widgetWarnings(def)
+    }
+
+    /// The widget's problems. A widget never blocks a save: what still
+    /// resolves is shown and the rest stays empty.
+    static func widgetWarnings(_ def: WorkflowDefinition) -> [WorkflowIssue] {
+        guard let widget = def.widget else { return [] }
+        return WidgetValidator.issues(widget, definition: def).map(\.workflowIssue)
     }
 
     /// Tools that drive whichever Mac app the step names.
