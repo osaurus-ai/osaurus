@@ -64,6 +64,27 @@ enum SidebarSectionExpansion {
         UserDefaults.standard.stringArray(forKey: defaultsKey)?
             .contains(ManagementSection.developers.rawValue) ?? false
     }
+
+    /// Flips one section's switch. Switching a section off while its tab is
+    /// selected moves the selection to `fallbackSelection`; otherwise the
+    /// selected row would keep the section's tabs on screen.
+    static func toggle(
+        _ sectionId: String,
+        itemIds: [String],
+        in expanded: Set<String>,
+        selection: String,
+        fallbackSelection: String?
+    ) -> (expanded: Set<String>, selection: String?) {
+        var expanded = expanded
+        guard expanded.remove(sectionId) != nil else {
+            expanded.insert(sectionId)
+            return (expanded, nil)
+        }
+        guard itemIds.contains(selection), let fallbackSelection, fallbackSelection != selection else {
+            return (expanded, nil)
+        }
+        return (expanded, fallbackSelection)
+    }
 }
 
 // MARK: - Layout Constants
@@ -373,11 +394,17 @@ private extension SidebarNavigation {
     }
 
     func toggleSectionExpansion(_ section: SidebarSectionData) {
+        let result = SidebarSectionExpansion.toggle(
+            section.id,
+            itemIds: section.items.map(\.id),
+            in: expandedCollapsibleSections,
+            selection: selection,
+            fallbackSelection: sections.first?.items.first?.id
+        )
         withAnimation(theme.motion.quick) {
-            if expandedCollapsibleSections.contains(section.id) {
-                expandedCollapsibleSections.remove(section.id)
-            } else {
-                expandedCollapsibleSections.insert(section.id)
+            expandedCollapsibleSections = result.expanded
+            if let newSelection = result.selection {
+                selection = newSelection
             }
         }
         UserDefaults.standard.set(
@@ -401,7 +428,7 @@ private extension SidebarNavigation {
             } else if section.isCollapsible {
                 SidebarCollapsibleSectionHeader(
                     title: section.title,
-                    isExpanded: showsItems(for: section),
+                    isExpanded: expandedCollapsibleSections.contains(section.id),
                     topPadding: isFirst ? 4 : 16
                 ) {
                     toggleSectionExpansion(section)
