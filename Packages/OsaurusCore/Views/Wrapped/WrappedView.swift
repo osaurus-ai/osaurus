@@ -207,7 +207,10 @@ struct WrappedView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.rightArrow) { advance(1); return .handled }
+        .onKeyPress(.rightArrow) {
+            if quipLine != nil { finishQuip() } else { advance(1) }
+            return .handled
+        }
         .onKeyPress(.leftArrow) { advance(-1); return .handled }
         .onKeyPress(.space) {
             if quipLine != nil { finishQuip() } else { advance(1) }
@@ -393,7 +396,9 @@ struct WrappedView: View {
             HStack(spacing: 0) {
                 WrappedEdgeZone(edge: .leading, isEnabled: position > 0) { advance(-1) }
                 Spacer(minLength: 0)
-                WrappedEdgeZone(edge: .trailing, isEnabled: position < all.count - 1) { advance(1) }
+                WrappedEdgeZone(edge: .trailing, isEnabled: position < all.count - 1) {
+                    if quipLine != nil { finishQuip() } else { advance(1) }
+                }
             }
 
             WrappedProgressBar(count: all.count, index: position)
