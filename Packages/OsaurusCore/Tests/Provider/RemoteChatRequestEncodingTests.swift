@@ -3279,7 +3279,71 @@ struct RemoteChatRequestEncodingTests {
         // Router accepts `[A-Za-z0-9._:-]{1,200}`; UUID session ids fit.
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:-")
         #expect(key.unicodeScalars.allSatisfy { allowed.contains($0) })
-        #expect(key.count <= 200)
+        #expect(key.count <= RemoteProviderService.promptCacheKeyMaxLength)
+    }
+
+    private static let promptCacheKeyAllowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.:-")
+
+    private static func expectWireSafePromptCacheKey(_ key: String, _ comment: Comment? = nil) {
+        #expect(!key.isEmpty, comment)
+        #expect(key.count <= 64, comment)
+        #expect(key.unicodeScalars.allSatisfy { promptCacheKeyAllowed.contains($0) }, comment)
+    }
+
+    @Test func promptCacheKey_hashesHandoffSessionIdsToAStableValidKey() throws {
+        // The Configurator handoff's id is 65 characters and carries `_`:
+        // `osaurus-session-` + it is 81, which OpenAI 400s (max 64).
+        let sessionId = "handoff-configurator_handoff-6F9619FF-8B86-D011-B42D-00C04FC964FF"
+        let key = RemoteProviderService.promptCacheKey(forSession: sessionId)
+        Self.expectWireSafePromptCacheKey(key)
+        #expect(key.hasPrefix("osaurus-session-"))
+        #expect(key.count == "osaurus-session-".count + 32)
+        #expect(RemoteProviderService.promptCacheKey(forSession: sessionId) == key)
+    }
+
+    @Test func promptCacheKey_distinctLongSessionIdsGetDistinctKeys() throws {
+        let a = RemoteProviderService.promptCacheKey(
+            forSession: "spawn-6F9619FF-8B86-D011-B42D-00C04FC964FF-0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9")
+        let b = RemoteProviderService.promptCacheKey(
+            forSession: "spawn-6F9619FF-8B86-D011-B42D-00C04FC964FF-0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8FA")
+        Self.expectWireSafePromptCacheKey(a)
+        Self.expectWireSafePromptCacheKey(b)
+        #expect(a != b)
+    }
+
+    @Test func promptCacheKey_keepsShortValidIdsAndHashesInvalidCharset() throws {
+        // At the limit: 16-char prefix + 48-char id = 64, sent unchanged.
+        let atLimit = String(repeating: "a", count: 48)
+        #expect(RemoteProviderService.promptCacheKey(forSession: atLimit) == "osaurus-session-" + atLimit)
+        // Short but outside the Router's charset.
+        let underscored = RemoteProviderService.promptCacheKey(forSession: "eval_run")
+        Self.expectWireSafePromptCacheKey(underscored)
+        #expect(underscored != "osaurus-session-eval_run")
+    }
+
+    @Test func codexPayload_neverCarriesAnOverlongPromptCacheKey() throws {
+        let request = Self.makeRequest(model: "gpt-5.2", maxTokens: 128)
+        // Codex sends its UUIDv7 session id bare, as codex-rs does.
+        let uuid = "019f4860-9ca3-7000-81e9-08939c58b0fa"
+        let uuidPayload = try Self.decodeAsDictionary(
+            request.toCodexOpenResponsesRequest().toCodexOAuthPayloadData(
+                sessionId: uuid, usesResponsesLite: false))
+        #expect(uuidPayload["prompt_cache_key"] as? String == uuid)
+
+        for sessionId in [
+            "handoff-configurator_handoff-6F9619FF-8B86-D011-B42D-00C04FC964FF",
+            "spawn-6F9619FF-8B86-D011-B42D-00C04FC964FF-0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9",
+        ] {
+            for lite in [false, true] {
+                let payload = try Self.decodeAsDictionary(
+                    request.toCodexOpenResponsesRequest().toCodexOAuthPayloadData(
+                        sessionId: sessionId, usesResponsesLite: lite))
+                let key = try #require(payload["prompt_cache_key"] as? String)
+                Self.expectWireSafePromptCacheKey(key, Comment(rawValue: "\(sessionId) lite=\(lite)"))
+                #expect(key == RemoteProviderService.promptCacheKey(forSession: sessionId))
+            }
+        }
     }
 
     @Test func wireBody_carriesPromptCacheKeyOnlyWhenSet() throws {
