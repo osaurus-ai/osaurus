@@ -315,8 +315,8 @@ struct TeamSeedingTests {
     func seedFreshInstall_runsOnce_andADeletedTeammateIsNeverRecreated() async throws {
         try await withIsolatedTeam { folder in
             let defaults = try #require(UserDefaults(suiteName: "team-seed-\(UUID().uuidString)"))
-            PrivacyFilterStore.setOverrideDirectory(folder)
-            defer { PrivacyFilterStore.setOverrideDirectory(nil) }
+            let privacy = await acquirePrivacyStoreSandbox("TeamSeeder")
+            defer { privacy.release() }
             let before = Set(InstalledWorkflowStore.shared.workflows.map(\.id))
 
             let first = await TeamSeeder.seedFreshInstall(
@@ -354,8 +354,8 @@ struct TeamSeedingTests {
     func seedClassicUpgrade_makesTheTeamAndWorkflows_marksSeeded_andLeavesThePrivacyFilterAlone() async throws {
         try await withIsolatedTeam { folder in
             let defaults = try #require(UserDefaults(suiteName: "team-seed-\(UUID().uuidString)"))
-            PrivacyFilterStore.setOverrideDirectory(folder)
-            defer { PrivacyFilterStore.setOverrideDirectory(nil) }
+            let privacy = await acquirePrivacyStoreSandbox("TeamSeeder")
+            defer { privacy.release() }
             let before = Set(InstalledWorkflowStore.shared.workflows.map(\.id))
 
             let created = await TeamSeeder.seedClassicUpgrade(
@@ -391,8 +391,8 @@ struct TeamSeedingTests {
     func seedFreshInstall_withABundleExclusion_leavesThoseTeammatesAndTheirWorkflowsOut() async throws {
         try await withIsolatedTeam { folder in
             let defaults = try #require(UserDefaults(suiteName: "team-seed-\(UUID().uuidString)"))
-            PrivacyFilterStore.setOverrideDirectory(folder)
-            defer { PrivacyFilterStore.setOverrideDirectory(nil) }
+            let privacy = await acquirePrivacyStoreSandbox("TeamSeeder")
+            defer { privacy.release() }
             let before = Set(InstalledWorkflowStore.shared.workflows.map(\.id))
 
             let created = await TeamSeeder.seedFreshInstall(
@@ -411,8 +411,8 @@ struct TeamSeedingTests {
     func seedFreshInstall_excludingAll_makesNoTeamAndNoWorkflows_butStillWritesThePrivacyFilter() async throws {
         try await withIsolatedTeam { folder in
             let defaults = try #require(UserDefaults(suiteName: "team-seed-\(UUID().uuidString)"))
-            PrivacyFilterStore.setOverrideDirectory(folder)
-            defer { PrivacyFilterStore.setOverrideDirectory(nil) }
+            let privacy = await acquirePrivacyStoreSandbox("TeamSeeder")
+            defer { privacy.release() }
             let before = Set(InstalledWorkflowStore.shared.workflows.map(\.id))
 
             let created = await TeamSeeder.seedFreshInstall(
@@ -516,14 +516,12 @@ struct TeamSeedingTests {
     }
 
     @Test
-    func privacyFilterFile_isWrittenOnlyWhenNoneExists_andFreshInstallStaysOff() throws {
+    func privacyFilterFile_isWrittenOnlyWhenNoneExists_andFreshInstallStaysOff() async throws {
         #expect(PrivacyFilterConfiguration.freshInstall().enabled == false)
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pf-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        PrivacyFilterStore.setOverrideDirectory(folder)
+        let privacy = await acquirePrivacyStoreSandbox("TeamSeeder")
         defer {
-            PrivacyFilterStore.setOverrideDirectory(nil)
-            try? FileManager.default.removeItem(at: folder)
+            privacy.release()
+            try? FileManager.default.removeItem(at: privacy.sandbox)
         }
         var chosen = PrivacyFilterConfiguration()
         chosen.enabled = false
