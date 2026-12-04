@@ -317,7 +317,7 @@ struct ModelPickerView: View {
             quantization: model.quantization,
             isVLM: model.isVLM,
             mediaKind: media?.kind,
-            mediaPrivacy: media?.privacy.map(Self.mediaPrivacyLabel),
+            mediaPrivacy: media?.privacy.map(Self.mediaPrivacyLabel) ?? Self.chatPrivacyLabel(model),
             mediaPrice: media?.pricing?.minimumUSD.map {
                 "From \(OsaurusRouter.formatUSDAsCredits($0))"
             },
@@ -325,6 +325,16 @@ struct ModelPickerView: View {
             providerLabel: providerLabel,
             isFavorite: favoritesStore.isFavorite(model.favoriteKey)
         )
+    }
+
+    /// "Encrypted" when turns to the model go end-to-end encrypted, "TEE" when
+    /// an attested enclave runs it but the router still reads the prompt.
+    static func chatPrivacyLabel(
+        _ model: ModelPickerItem,
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> String? {
+        if model.supportsEncryptedChat, encryptedChatEnabled { return L("Encrypted") }
+        return model.privacyLevel == .tee ? L("TEE") : nil
     }
 
     static func mediaPrivacyLabel(_ value: String) -> String {

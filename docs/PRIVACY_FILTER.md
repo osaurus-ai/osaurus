@@ -231,7 +231,7 @@ Reviews are routed to the window that owns the conversation and queued there, so
 
 ### The composer chip
 
-When the filter applies to the selected cloud provider, the composer shows a privacy chip: **Review**, **Auto** or **Off**, plus the number of values redacted so far. Its menu switches the conversation policy (also before the first send), resets it to the default, lists the conversation's redactions with **Stop redacting** per value (`RedactionMap.stopRedacting`: later sends carry the value as written while its placeholder keeps resolving in replies), forgets the conversation's redactions, and opens Privacy Filter settings.
+When the filter applies to the selected cloud provider, the composer shows a privacy chip: **Review**, **Auto** or **Off**, plus the number of values redacted so far. Its menu switches the conversation policy (also before the first send), resets it to the default, lists the conversation's redactions with **Stop redacting** per value (`RedactionMap.stopRedacting`: later sends carry the value as written while its placeholder keeps resolving in replies), forgets the conversation's redactions, and opens Privacy Filter settings. When the selected model's turns will go end-to-end encrypted (see [Encrypted Models](#encrypted-models)), the chip shows a lock and its menu adds an **Encrypted Model** line naming the policy that applies instead.
 
 Cancel is a *typed* cancel: `PrivacyReviewService.review` returns `.canceled`, the pipeline throws `PrivacyFilterPipelineError.reviewCanceled`, and the request layer aborts. Earlier versions returned a sentinel `([], map)` empty-message tuple, which silently produced malformed cloud requests when callers forgot to check.
 
@@ -278,6 +278,9 @@ Settings → Privacy & Security  ← drill-in pages always render; no model requ
 │   │   │                       (AI off + all built-ins off + no presets/customs)
 │   │   ├── Detection Model (link → Local Models → Privacy Detection)
 │   │   └── Skip Code Blocks (fenced + inline)
+│   ├── End-to-End Encryption
+│   │   ├── Encrypt Chats With Attested Models (app flag `ai.osaurus.router.encryptedChat`, off by default)
+│   │   └── Filtering for Encrypted Turns (Relaxed / Same as cloud models / Off; shown when the filter and the flag are on)
 │   ├── Review  (hidden while the master toggle is off)
 │   │   ├── When New Items Are Found (Ask me / Redact automatically)
 │   │   ├── Tool Results (Ask me / Redact automatically)
@@ -320,6 +323,7 @@ The pages render immediately — the deterministic regex layer needs no model, s
 | `presetRules`            | `{}`    | Opt-in preset toggles by preset id. Missing keys → disabled.                                       |
 | `customRules`            | `[]`    | User-defined `PrivacyRule` array (name, category, `kind` + raw `pattern` or `builder` spec, `caseSensitive`, optional `placeholderLabel`, enabled). |
 | `providerOverrides`      | `{}`    | Per-provider enable map keyed by `RemoteProvider.id.uuidString`. Missing keys → true.             |
+| `confidentialModelPolicy` | `relaxed` | Filtering for turns sent end-to-end encrypted to an attested enclave: `relaxed`, `sameAsCloud` or `off`. See [Encrypted Models](#encrypted-models). Missing or unknown values decode as `relaxed`. |
 
 Stored at `~/.osaurus/config/privacy-filter.json`. The `Codable` decoder is hand-rolled (not synthesized) so new fields land with safe defaults instead of failing the whole decode when an older on-disk config file is missing them — turning on the master toggle in a future Osaurus that grows a new setting will never reset the user's other choices.
 
@@ -350,6 +354,30 @@ The Providers tab lets you disable the filter for a specific cloud provider. Com
 - Debugging — turn off scrubbing for one provider while diagnosing model behavior
 
 Overrides are keyed by `RemoteProvider.id` (UUID) so renaming or re-creating a provider doesn't accidentally drop the user's preference; missing entries default to enabled.
+
+---
+
+## Encrypted Models
+
+Some Osaurus Router models (NEAR AI) run inside a hardware enclave (Intel TDX with confidential GPUs). The router reports a privacy level per model (`standard`, `tee` or `e2ee`), and the model picker labels them **TEE** or **Encrypted**. The router contract is in the router repo's `docs/confidential-inference.md`.
+
+With **Encrypt Chats With Attested Models** on, a turn to an `e2ee` model goes through `TEEChatTransport` instead of the normal route:
+
+1. **Attest.** Fetch the enclave's attestation report with a fresh nonce and verify it on device (`TEEAttestationVerifier`): Intel quote, nonce binding, no debug mode, measured configuration, and the encryption key bound to the attested signer. Results are cached for a bounded time.
+2. **Filter.** Run this pipeline with `confidential: true`, so `confidentialModelPolicy` applies.
+3. **Encrypt.** Seal the whole chat request (messages, images, tools, sampling, `response_format`, `max_tokens`) into one Padme-padded frame to the enclave's key with a fresh reply key (`TEECipher`, [NEAR E2EE v4](https://docs.near.ai/cloud/guides/e2ee-chat-completions), ECDSA suite). Only the model id and `stream` stay readable, and both are bound into the ciphertext. The app also declares `max_tokens` to the router, which holds credits for it and cuts off a stream that runs past it. The router sees metadata (account, model, sizes, timing, token counts) but no content.
+4. **Decrypt and check.** `TEEStreamDecoder` authenticates each `encrypted_event` frame against its sequence number and the salt pinned from the first frame, and requires NEAR's authenticated `encrypted_end` (an `encrypted_abort` carries the enclave's error). That catches dropped, reordered, replayed and truncated frames, and any plaintext or unknown event in the stream. It also checks the router's trailer (byte count and SHA-256 of what was relayed) to catch framing errors.
+5. **Verify the receipt.** After the stream, fetch the enclave-signed receipt and check it against the request and response hashes and the attested key (`TEEReceiptVerifier`). Only model-signed receipts are accepted. The result shows in the reply's **…** menu: *Verified by the model enclave*, *Verifying receipt…* or *Receipt not verified*. The trailer hash alone proves nothing, because the router computes it; the receipt is the authenticity check.
+
+`confidentialModelPolicy`:
+
+| Value | Behaviour on an encrypted turn |
+| ----- | ------------------------------ |
+| `relaxed` (default) | No review sheet (`.autoScrub`). People, emails, phones, addresses, dates and URLs go as written. Secrets, account numbers, and anything an enabled preset or custom rule matches are still redacted, even when the category is otherwise relaxed. |
+| `sameAsCloud` | Same filtering as any cloud provider. |
+| `off` | Not filtered. Existing redaction maps still resolve placeholders in replies. |
+
+**Fallback.** If encryption can't be set up (flag off, attestation fails, or the router or enclave refuses the request before any output), the turn is resent once on the normal route under `TEEChatTransport.plaintextOnly`, which re-runs the **full** filter with cloud rules and shows the turn as not encrypted. A failure after output has started is reported as an error and never resent in plaintext.
 
 ---
 
@@ -496,6 +524,7 @@ the limitation stays documented above and in the master-toggle copy.
 
 - [Memory](MEMORY.md) — what Osaurus *keeps* about your conversations (orthogonal to what gets scrubbed on send)
 - [Remote Providers](REMOTE_PROVIDERS.md) — provider configuration; per-provider overrides in Privacy live alongside provider records
+- [Osaurus Router](OSAURUS_ROUTER.md) — the router provider, including per-model privacy levels
 - [Developer Tools](DEVELOPER_TOOLS.md) — Insights surface used to verify wire-level redaction
 - [Activity Log](ACTIVITY_LOG.md) — What the Insights log records, how it is chained, and how bodies are clipped and credential-redacted before storage
 - [Localization](LOCALIZATION.md) — adding new languages for the Privacy settings and review sheet

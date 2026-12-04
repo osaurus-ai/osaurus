@@ -133,7 +133,9 @@ enum ContentBlockKind: Equatable {
     /// `imageOnly` marks an image-generation result (content is just the rendered
     /// image), so Read-aloud and the overflow "…" Inspect — which have nothing to
     /// act on — are hidden. `timestamp` backs the overflow menu's "arrived at" header.
-    case assistantActions(turnId: UUID, imageOnly: Bool, timestamp: Date)
+    /// `encryptedRequestId`: the router request id when the turn went end-to-end
+    /// encrypted (its receipt state lives in `TEEVerificationCenter`).
+    case assistantActions(turnId: UUID, imageOnly: Bool, timestamp: Date, encryptedRequestId: String?)
     /// Shown when the Osaurus Router billed a turn that produced no visible
     /// text (and no reasoning/tools). Surfaces the charge honestly with a Retry
     /// affordance instead of silently dropping the turn. `costMicro` is the raw
@@ -229,10 +231,10 @@ enum ContentBlockKind: Equatable {
             return lDiff == rDiff
 
         case let (
-            .assistantActions(lId, lImageOnly, lTime),
-            .assistantActions(rId, rImageOnly, rTime)
+            .assistantActions(lId, lImageOnly, lTime, lEncrypted),
+            .assistantActions(rId, rImageOnly, rTime, rEncrypted)
         ):
-            return lId == rId && lImageOnly == rImageOnly && lTime == rTime
+            return lId == rId && lImageOnly == rImageOnly && lTime == rTime && lEncrypted == rEncrypted
 
         case let (
             .emptyResponseNotice(lId, lTokens, lCost, lStatus),
@@ -538,13 +540,22 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         return ContentBlock(id: "spacer-\(afterTurnId.uuidString)", turnId: turnId, kind: .groupSpacer, position: .only)
     }
 
-    static func assistantActions(turnId: UUID, imageOnly: Bool, timestamp: Date, position: BlockPosition)
-        -> ContentBlock
-    {
+    static func assistantActions(
+        turnId: UUID,
+        imageOnly: Bool,
+        timestamp: Date,
+        encryptedRequestId: String? = nil,
+        position: BlockPosition
+    ) -> ContentBlock {
         ContentBlock(
             id: "actions-\(turnId.uuidString)",
             turnId: turnId,
-            kind: .assistantActions(turnId: turnId, imageOnly: imageOnly, timestamp: timestamp),
+            kind: .assistantActions(
+                turnId: turnId,
+                imageOnly: imageOnly,
+                timestamp: timestamp,
+                encryptedRequestId: encryptedRequestId
+            ),
             position: position
         )
     }
@@ -1200,6 +1211,9 @@ extension ContentBlock {
                         turnId: turn.id,
                         imageOnly: imageOnly,
                         timestamp: turn.createdAt,
+                        encryptedRequestId: turn.routerBilling.flatMap {
+                            $0.privacyLevel == .e2ee ? ($0.requestId ?? "") : nil
+                        },
                         position: .last
                     )
                 )

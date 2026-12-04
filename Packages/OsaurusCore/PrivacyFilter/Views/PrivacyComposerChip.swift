@@ -19,6 +19,9 @@ struct PrivacyComposerContext {
     var scopeId: String?
     /// Remote provider of the selected model; `nil` for local models.
     var providerId: UUID?
+    /// The selected model's turns go end-to-end encrypted when they can,
+    /// so `confidentialModelPolicy` applies instead of the cloud rules.
+    var encryptedChat: Bool = false
     /// Mint the conversation id so a policy can be set before the first send.
     var ensureScopeId: @MainActor () -> String?
     /// Clear this conversation's redactions (map and chat highlights).
@@ -108,6 +111,14 @@ struct PrivacyComposerChip: View {
                 Button(L("Use Default (\(defaultPolicy.menuTitle))")) { setPolicy(nil) }
             }
 
+            if isEncrypted {
+                Section {
+                    Text(verbatim: configuration.confidentialModelPolicy.summary)
+                } header: {
+                    Text(localized: "Encrypted Model")
+                }
+            }
+
             Divider()
 
             Button(L("Redactions in This Conversation (\(redactionCount))…")) {
@@ -128,7 +139,7 @@ struct PrivacyComposerChip: View {
             }
         } label: {
             SharedChipContent(spacing: theme.space.s4) {
-                Image(systemName: policy.chipIcon)
+                Image(systemName: isEncrypted ? "lock.shield" : policy.chipIcon)
                     .composerChipTextStyle(.caption, property: "caption")
                     .composerChipInk(policy == .off ? "error" : "secondary", fallback: policy == .off ? theme.status.warning.foreground : theme.text.secondary)
                 Text(verbatim: policy.chipTitle)
@@ -156,8 +167,13 @@ struct PrivacyComposerChip: View {
         }
     }
 
+    private var isEncrypted: Bool { context?.encryptedChat == true }
+
     private var helpText: String {
-        let state = L("Privacy Filter: \(policy.menuTitle)")
+        let state =
+            isEncrypted
+            ? L("Privacy Filter: \(policy.menuTitle) · Encrypted model: \(configuration.confidentialModelPolicy.title)")
+            : L("Privacy Filter: \(policy.menuTitle)")
         guard redactionCount > 0 else { return state }
         return state + " · " + L("\(redactionCount) redacted in this conversation")
     }

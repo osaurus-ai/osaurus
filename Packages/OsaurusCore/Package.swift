@@ -428,6 +428,8 @@ let package = Package(
         .package(path: "../OsaurusNetworking"),
         // osaurus-sync's Swift package, vendored by scripts/update-osaurus-sync.sh.
         .package(path: "../Vendor/OsaurusSync"),
+        // TDX quote verification for confidential models, built by scripts/build-osaurus-tee.sh.
+        .package(path: "../Vendor/OsaurusTEE"),
         .package(path: "../OsaurusRepository"),
         .package(url: "https://github.com/mgriebling/SwiftMath", from: "1.7.3"),
         .package(url: "https://github.com/raspu/Highlightr", from: "2.3.0"),
@@ -582,6 +584,7 @@ let package = Package(
                 .product(name: "OsaurusNetworking", package: "OsaurusNetworking"),
                 .product(name: "OsaurusRepository", package: "OsaurusRepository"),
                 .product(name: "OsaurusSync", package: "OsaurusSync"),
+                .product(name: "OsaurusTEE", package: "OsaurusTEE"),
                 .product(name: "P256K", package: "swift-secp256k1"),
                 .product(name: "libsecp256k1", package: "swift-secp256k1"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
@@ -652,7 +655,7 @@ let package = Package(
             path: "Tests",
             resources: [
                 .process("ComputerUse/Fixtures"), .copy("Identity/Fixtures"), .copy("Workflow/RegistryFixtures"),
-                .copy("Sync/SyncFixtures"),
+                .copy("Sync/SyncFixtures"), .copy("TEE/TEEFixtures"),
             ]
         ),
     ]

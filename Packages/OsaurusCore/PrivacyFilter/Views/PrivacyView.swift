@@ -405,6 +405,7 @@ private struct PrivacyOverviewTab: View {
     let forgetAllRedactions: () -> Void
 
     @State private var showsNeverRedactEditor = false
+    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = false
 
     /// Usage-analytics consent. Mirrors `TelemetryService.shared.isEnabled`
     /// (opt-in: true only once granted). Applied immediately on change.
@@ -508,6 +509,8 @@ private struct PrivacyOverviewTab: View {
 
             }
 
+            encryptedModelsSection
+
             if configuration.enabled {
                 reviewSection
                 neverRedactSection
@@ -600,6 +603,41 @@ private struct PrivacyOverviewTab: View {
                     }
                 )
             )
+        }
+    }
+
+    // MARK: - End-to-End Encryption
+
+    /// The transport switch, and how the filter treats turns it encrypts.
+    private var encryptedModelsSection: some View {
+        SettingsSection(title: "End-to-End Encryption", anchorId: "privacy.filter.encrypted") {
+            SettingsToggle(
+                title: "Encrypt Chats With Attested Models",
+                description: L(
+                    "Osaurus Router models marked Encrypted run in a verified hardware enclave. Osaurus checks the enclave first, encrypts the conversation so only it can read it, then checks its signed receipt. Turns that can't be encrypted use the normal route."
+                ),
+                anchorId: "privacy.filter.encryptedChat",
+                isOn: $encryptedChatEnabled
+            )
+
+            if configuration.enabled, encryptedChatEnabled {
+                SettingsPickerRow(
+                    title: "Filtering for Encrypted Turns",
+                    description: L(
+                        "Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written. Secrets, account numbers, presets and your custom rules are still redacted. Turns that fall back to the normal route get the full filter."
+                    ),
+                    anchorId: "privacy.filter.confidentialPolicy",
+                    style: .menu,
+                    selection: Binding(
+                        get: { configuration.confidentialModelPolicy },
+                        set: { newValue in
+                            configuration.confidentialModelPolicy = newValue
+                            save()
+                        }
+                    ),
+                    options: ConfidentialModelPolicy.allCases.map { .init($0, $0.title) }
+                )
+            }
         }
     }
 
@@ -1260,3 +1298,22 @@ private struct CustomRuleEditorContext: Identifiable {
         PrivacyView()
     }
 #endif
+
+extension ConfidentialModelPolicy {
+    var title: String {
+        switch self {
+        case .relaxed: return L("Relaxed")
+        case .sameAsCloud: return L("Same as cloud models")
+        case .off: return L("Off")
+        }
+    }
+
+    /// One line for the composer's privacy menu.
+    var summary: String {
+        switch self {
+        case .relaxed: return L("Personal details go as written; secrets and your rules are still redacted.")
+        case .sameAsCloud: return L("Filtered like any cloud model.")
+        case .off: return L("Not filtered.")
+        }
+    }
+}
