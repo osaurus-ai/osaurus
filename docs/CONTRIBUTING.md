@@ -20,6 +20,7 @@ Requirements:
 - Apple Silicon (M1 or newer)
 - Xcode 26+ (the packages use Swift tools 6.2; CI builds with Xcode 26.4.1)
 - [Git LFS](https://git-lfs.com) (`brew install git-lfs && git lfs install`) — the OsaurusSync FFI libraries and the sandbox init image are stored in LFS
+- The Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`) — Xcode 26+ doesn't ship it, and the MLX Metal kernels won't compile without it (CI installs it the same way)
 
 Build and run:
 
