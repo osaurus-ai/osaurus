@@ -1381,18 +1381,30 @@ struct ModelDetailView: View, Identifiable {
         return L("Unknown")
     }
 
-    /// Fetches download size estimation from the model manager if not already calculated
+    /// Fetches download size estimation and SSD-resident table metadata if not already calculated
     private func estimateIfNeeded(force: Bool = false) async {
         if isEstimating { return }
-        if !force, let est = estimatedSize, est > 0 { return }
+        if !force, let est = estimatedSize, est > 0, model.ssdResidentBytes != nil { return }
         isEstimating = true
         estimateError = nil
         let target = model
-        let size = await modelManager.estimateDownloadSize(for: target)
-        // Installed bundles already carry their header-scanned value; otherwise read the Hub index (cached).
+        let size: Int64?
+        if !force, let est = estimatedSize, est > 0 {
+            size = est
+        } else {
+            size = await modelManager.estimateDownloadSize(for: target)
+        }
+        // Installed bundles scan headers off-main if not yet cached; remote repos read the Hub index (cached).
         var ssd = target.ssdResidentBytes
-        if ssd == nil, !target.isDownloaded {
-            ssd = await ModelSSDResidency.remoteNGramBytes(repoId: target.id, revision: nil)
+        if ssd == nil {
+            if target.isDownloaded {
+                let dir = target.localDirectory
+                ssd = await Task.detached(priority: .utility) {
+                    ModelSSDResidency.localSSDResidentBytes(at: dir)
+                }.value
+            } else {
+                ssd = await ModelSSDResidency.remoteNGramBytes(repoId: target.id, revision: nil)
+            }
         }
         await MainActor.run {
             guard isCurrent(target.id) else { return }

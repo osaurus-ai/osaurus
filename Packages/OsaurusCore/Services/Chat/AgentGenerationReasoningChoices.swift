@@ -80,10 +80,14 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
 
     /// Check raw saved controls before a model profile can normalize them away.
     func reasoningIssue(settings: AgentGenerationSettings) -> ReasoningIssue? {
-        if let effort = settings.reasoningEffort,
-            efforts?.levels.contains(where: { $0.id == effort }) != true
-        {
-            return .effort(effort)
+        if let effort = settings.reasoningEffort {
+            let normalized = effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let accepted =
+                efforts?.levels.contains(where: { $0.id == effort || $0.id == normalized }) == true
+                || (normalized == "off" && efforts?.levels.contains(where: { $0.id == "none" }) == true)
+            if !accepted {
+                return .effort(effort)
+            }
         }
         if settings.enableThinking != nil, !supportsThinking {
             return .thinking

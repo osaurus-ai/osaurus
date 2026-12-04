@@ -395,7 +395,11 @@ public final class ModelManager: NSObject, ObservableObject {
                             id: directId,
                             name: ModelMetadataParser.friendlyName(from: directId),
                             description: L("Imported from input"),
-                            downloadURL: "https://huggingface.co/\(directId)"
+                            downloadURL: "https://huggingface.co/\(directId)",
+                            downloadSizeBytes: ModelSizeCache.bytes(forId: directId),
+                            weightSizeBytes: ModelSizeCache.bytes(
+                                forId: ModelSSDResidency.weightFilesCacheKey(directId)),
+                            ssdResidentBytes: ModelSSDResidency.cachedBytes(repoId: directId)
                         )
                     )
                 }
@@ -448,6 +452,10 @@ public final class ModelManager: NSObject, ObservableObject {
                     name: ModelMetadataParser.friendlyName(from: hf.id),
                     description: "Discovered on Hugging Face",
                     downloadURL: "https://huggingface.co/\(hf.id)",
+                    downloadSizeBytes: ModelSizeCache.bytes(forId: hf.id),
+                    weightSizeBytes: ModelSizeCache.bytes(
+                        forId: ModelSSDResidency.weightFilesCacheKey(hf.id)),
+                    ssdResidentBytes: ModelSSDResidency.cachedBytes(repoId: hf.id),
                     releasedAt: Self.parseHFTimestamp(hf.lastModified),
                     downloads: hf.downloads
                 )
@@ -467,11 +475,17 @@ public final class ModelManager: NSObject, ObservableObject {
         let probe = MLXModel(id: trimmed, name: "", description: "", downloadURL: "")
         if probe.isDownloaded {
             if let existing = findExistingModel(id: trimmed).model { return existing }
+            let resolvedDir = probe.localDirectory.resolvingSymlinksInPath()
             let localModel = MLXModel(
                 id: trimmed,
                 name: ModelMetadataParser.friendlyName(from: trimmed),
                 description: L("Local model (detected)"),
-                downloadURL: "https://huggingface.co/\(trimmed)"
+                downloadURL: "https://huggingface.co/\(trimmed)",
+                downloadSizeBytes: MLXModel.localBundleDownloadSizeBytes(at: resolvedDir)
+                    ?? MLXModel.localBundleWeightSizeBytes(at: resolvedDir),
+                weightSizeBytes: MLXModel.localBundleWeightSizeBytes(at: resolvedDir),
+                ssdResidentBytes: ModelSSDResidency.localSSDResidentBytes(at: resolvedDir),
+                modelType: VLMDetection.readModelType(at: resolvedDir)
             )
             insertModel(localModel)
             return localModel

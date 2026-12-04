@@ -69,13 +69,20 @@ enum LocalGenerationDefaults {
         var suppressTokens: [Int]?
         var doSample: Bool?
 
-        /// Optional bundle-owned overlay for thinking turns. Keep the complete
-        /// sampling object so selecting a mode cannot drop one of its fields.
+        /// Optional bundle-owned overlays for thinking and non-thinking/instruct turns.
+        /// Keep the complete sampling objects so selecting a mode cannot drop any field.
         var thinkingSamplingData: Data?
+        var instructSamplingData: Data?
         var defaultThinkingEnabled: Bool?
 
         func resolvingThinking(_ enabled: Bool?) -> Defaults {
-            guard enabled == true, let data = thinkingSamplingData,
+            let modeData: Data?
+            switch enabled {
+            case true?: modeData = thinkingSamplingData
+            case false?: modeData = instructSamplingData
+            case nil: modeData = nil
+            }
+            guard let data = modeData,
                 let sampling = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { return self }
             return LocalGenerationDefaults.merge(
@@ -615,15 +622,39 @@ enum LocalGenerationDefaults {
             return .empty
         }
         var defaults = extractSamplingFields(from: chat["sampling_defaults"] as? [String: Any] ?? [:])
-        if let thinking = chat["sampling_thinking"] as? [String: Any] {
+        let samplingModes = chat["sampling_modes"] as? [String: Any]
+        if let thinking = (chat["sampling_thinking"] as? [String: Any])
+            ?? (samplingModes?["thinking"] as? [String: Any])
+        {
             defaults.thinkingSamplingData = try? JSONSerialization.data(withJSONObject: thinking)
-            let reasoning = chat["reasoning"] as? [String: Any]
+        }
+        if let instruct = (chat["sampling_instruct"] as? [String: Any])
+            ?? (samplingModes?["instruct"] as? [String: Any])
+            ?? (samplingModes?["non_thinking"] as? [String: Any])
+        {
+            defaults.instructSamplingData = try? JSONSerialization.data(withJSONObject: instruct)
+        }
+        if defaults.thinkingSamplingData != nil || defaults.instructSamplingData != nil {
+            let reasoning = (chat["reasoning"] as? [String: Any]) ?? (root["reasoning"] as? [String: Any])
             let splitThinking = chat["thinking"] as? [String: Any]
             let templateDefaults = chat["template_kwargs_defaults"] as? [String: Any]
+            let modeDefault: Bool? = {
+                switch (chat["default_sampling_mode"] as? String)?.lowercased() {
+                case "thinking": return true
+                case "instruct", "non_thinking", "chat": return false
+                default: break
+                }
+                switch (reasoning?["default"] as? String)?.lowercased() {
+                case "on", "thinking": return true
+                case "off", "chat": return false
+                default: return nil
+                }
+            }()
             defaults.defaultThinkingEnabled =
                 templateDefaults?["enable_thinking"] as? Bool
                 ?? reasoning?["default_enabled"] as? Bool
                 ?? splitThinking?["default"] as? Bool
+                ?? modeDefault
         }
         return defaults
     }
@@ -646,6 +677,7 @@ enum LocalGenerationDefaults {
         if out.suppressTokens == nil { out.suppressTokens = fallback.suppressTokens }
         if out.doSample == nil { out.doSample = fallback.doSample }
         if out.thinkingSamplingData == nil { out.thinkingSamplingData = fallback.thinkingSamplingData }
+        if out.instructSamplingData == nil { out.instructSamplingData = fallback.instructSamplingData }
         if out.defaultThinkingEnabled == nil { out.defaultThinkingEnabled = fallback.defaultThinkingEnabled }
         return out
     }

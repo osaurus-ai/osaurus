@@ -203,7 +203,7 @@ public struct ShowCommand: Command {
         if response.capabilities == nil, let arch = architecture?.lowercased() {
             let vlmArchitectures = [
                 "paligemma", "qwen2_vl", "qwen2_5_vl", "qwen3_vl",
-                "qwen3_5", "qwen3_5_moe", "idefics3", "gemma3", "gemma4",
+                "qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe", "idefics3", "gemma3", "gemma4",
                 "smolvlm", "fastvlm", "llava_qwen2", "pixtral", "mistral3",
                 "lfm2_vl", "lfm2-vl", "glm_ocr",
             ]

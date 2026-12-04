@@ -178,8 +178,19 @@ extension AgentGenerationSettings {
         if generation.presencePenalty == nil, let presencePenalty { generation.presencePenalty = presencePenalty }
         if generation.seed == nil, let seed { generation.seed = seed }
         if generation.stop == nil, let stop { generation.stop = stop }
-        if generation.enableThinking == nil, let enableThinking { generation.enableThinking = enableThinking }
-        if generation.reasoningEffort == nil, let reasoningEffort { generation.reasoningEffort = reasoningEffort }
+        // Do not cross-pollute `enableThinking` and `reasoningEffort` when the incoming request
+        // explicitly set the opposing reasoning control (prevents Qwen4 Jinja conflict errors),
+        // while preserving all saved agent defaults when the request omitted both fields.
+        let requestSetEnableThinking = generation.enableThinking != nil
+        let requestSetReasoningEffort = generation.reasoningEffort != nil
+        if !requestSetEnableThinking, !requestSetReasoningEffort, let enableThinking {
+            generation.enableThinking = enableThinking
+        }
+        if !requestSetReasoningEffort, !(requestSetEnableThinking && generation.enableThinking == false),
+            let reasoningEffort
+        {
+            generation.reasoningEffort = reasoningEffort
+        }
         if let templateKwargs {
             if var existing = generation.templateKwargs {
                 for (key, value) in templateKwargs where existing[key] == nil {
