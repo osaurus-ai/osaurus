@@ -33,7 +33,8 @@ public final class WorkflowRunService {
     /// What `workflow_run_finished` needs about each in-flight run: when it
     /// started on this launch (a resumed run's `startedAt` is the earlier
     /// launch's), whether it was resumed, and its step kinds by node id.
-    private var launchRecords: [UUID: (startedAt: Date, resumed: Bool, stepKinds: [String: String])] = [:]
+    private var launchRecords:
+        [UUID: (startedAt: Date, resumed: Bool, stepKinds: [String: String], agentTargets: [String: String])] = [:]
     private var parkWaiters: [UUID: [CheckedContinuation<WorkflowRun, Never>]] = [:]
     private var resumePassDone = false
     private var resumePassWaiters: [CheckedContinuation<Void, Never>] = []
@@ -330,7 +331,9 @@ public final class WorkflowRunService {
             Date(), request.resuming != nil,
             Dictionary(
                 (request.template.workflow?.nodes ?? []).map { ($0.id, $0.kindName) },
-                uniquingKeysWith: { first, _ in first })
+                uniquingKeysWith: { first, _ in first }),
+            WorkflowRunTelemetry.agentTargets(
+                request.template.workflow?.nodes ?? [], wrapperAgentID: request.wrapperAgentID)
         )
         WorkflowActivityLogger.shared.begin(runID: runID, definition: request.template.workflow)
         WorkflowTaskRecorder.began(request, resuming: request.resuming != nil)
@@ -382,8 +385,11 @@ public final class WorkflowRunService {
             resumed: resumed,
             retry: run.retryOf != nil,
             sinceLaunch: launch.map { max(0, $0.startedAt.timeIntervalSince(ProcessLaunch.date)) },
+            nodeCount: run.nodes.count,
+            trigger: WorkflowRunTelemetry.liveTrigger(run),
             failure: WorkflowRunTelemetry.failure(
-                run, stepKinds: launch?.stepKinds ?? [:], route: WorkflowRunTelemetry.liveRoute)
+                run, stepKinds: launch?.stepKinds ?? [:], agentTargets: launch?.agentTargets ?? [:],
+                route: WorkflowRunTelemetry.liveRoute, isBuiltInTool: WorkflowRunTelemetry.liveIsBuiltInTool)
         )
         tasks[run.id] = nil
         stepTimeouts[run.id] = nil

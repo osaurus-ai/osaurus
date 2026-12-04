@@ -311,6 +311,8 @@ public actor CoreModelService {
     /// `requestSource` owns a local model the call cold-loads (an existing
     /// owner is kept); it also gates interactive privacy review for cloud
     /// models, so pass a non-API source only for local ones.
+    /// `privacyReviewMode` `.autoScrub` redacts every fresh detection
+    /// without a review sheet, for a caller nobody can answer one for.
     func generateStructured(
         model: String,
         prompt: String,
@@ -321,6 +323,7 @@ public actor CoreModelService {
         timeout: TimeInterval,
         purpose: String = "workflow_node",
         requestSource: RequestSource,
+        privacyReviewMode: PrivacyReviewMode = .interactive,
         onDelta: (@Sendable (String) -> Void)? = nil
     ) async throws -> String {
         let messages = buildMessages(prompt: prompt, systemPrompt: systemPrompt)
@@ -333,6 +336,7 @@ public actor CoreModelService {
             maxTokens: maxTokens,
             modelOptions: [:],
             requestSource: requestSource,
+            privacyReviewMode: privacyReviewMode,
             loadIntent: .interactive,
             preserveExistingResidencyOwner: true,
             auxiliaryCacheIntent: true
@@ -366,6 +370,7 @@ public actor CoreModelService {
         timeout: TimeInterval,
         purpose: String = "workflow_node",
         requestSource: RequestSource,
+        privacyReviewMode: PrivacyReviewMode = .interactive,
         onDelta: (@Sendable (String) -> Void)? = nil
     ) async throws -> String {
         let messages = buildMessages(prompt: prompt, systemPrompt: systemPrompt)
@@ -379,6 +384,7 @@ public actor CoreModelService {
             maxTokens: maxTokens,
             modelOptions: local ? ["disableThinking": .bool(true)] : [:],
             requestSource: requestSource,
+            privacyReviewMode: privacyReviewMode,
             loadIntent: .interactive,
             preserveExistingResidencyOwner: true,
             auxiliaryCacheIntent: true,

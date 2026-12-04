@@ -834,7 +834,8 @@ enum AgentDelegationDispatcher {
                 throw SubagentError.executionFailed(
                     message:
                         "Delegated agent '\(targetAgentName)' finished without producing a result.",
-                    retryable: true
+                    retryable: true,
+                    reason: .noReply
                 )
             }
             outcome.artifactsShared = artifactsShared
@@ -843,7 +844,7 @@ enum AgentDelegationDispatcher {
             switch reasonBox.value {
             case .interrupt:
                 throw SubagentError.userDenied(
-                    "Delegated run for '\(targetAgentName)' was stopped by the user."
+                    "Delegated run for '\(targetAgentName)' was stopped by the user.", reason: .userStopped
                 )
             case .deadline:
                 throw SubagentError.timedOut(
@@ -853,18 +854,20 @@ enum AgentDelegationDispatcher {
                 throw SubagentError.timedOut(
                     "Delegated run for '\(targetAgentName)' waited \(Int(queueGrace))s "
                         + "for a background task slot without starting. "
-                        + "Retry when fewer background tasks are running."
+                        + "Retry when fewer background tasks are running.",
+                    reason: .queueTimeout
                 )
             case .parentTask:
                 throw SubagentError.executionFailed(
                     message: "Delegated run for '\(targetAgentName)' was cancelled with the parent run.",
-                    retryable: false
+                    retryable: false,
+                    reason: .parentCancelled
                 )
             case .none:
                 // Cancelled from outside this dispatcher (Activity Stop on the
                 // child task itself, app shutdown).
                 throw SubagentError.userDenied(
-                    "Delegated run for '\(targetAgentName)' was stopped."
+                    "Delegated run for '\(targetAgentName)' was stopped.", reason: .userStopped
                 )
             }
         case .failed(let message):
@@ -879,11 +882,12 @@ enum AgentDelegationDispatcher {
         terminalFailure: DelegatedToolFailure?) -> SubagentError
     {
         if let terminalFailure, terminalFailure.kind == .userDenied {
-            return .userDenied("Delegated agent '\(targetAgentName)' stopped: \(terminalFailure.message)")
+            return .userDenied(
+                "Delegated agent '\(targetAgentName)' stopped: \(terminalFailure.message)", reason: .approvalDeclined)
         }
         let cause = terminalFailure.map(\.message).flatMap { $0.isEmpty ? nil : $0 } ?? message
         return .executionFailed(message: "Delegated agent '\(targetAgentName)' failed: \(cause)",
-            retryable: terminalFailure?.retryable ?? true)
+            retryable: terminalFailure?.retryable ?? true, reason: .childFailed)
     }
 
     /// Read the persisted child session (saved by `markCompleted` before the

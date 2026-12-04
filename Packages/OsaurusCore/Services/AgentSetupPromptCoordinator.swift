@@ -44,6 +44,9 @@ public final class AgentSetupPromptCoordinator {
             SetupStateStore.shared.clear(agentId)
             return
         }
+        // Nothing to finish yet: the chat runs on the stand-in, and the
+        // check runs again once the download lands.
+        if report.items.allSatisfy(\.isModelDownloading) { return }
         guard promptedThisLaunch.insert(agentId).inserted else { return }
         present(report, for: agent, scope: scope)
     }

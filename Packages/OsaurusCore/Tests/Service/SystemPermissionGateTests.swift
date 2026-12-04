@@ -250,6 +250,13 @@ struct SystemPermissionGateTests {
 
     // MARK: - Through the tool registry
 
+    @Test("a refusal names how the person answered: Don't Allow, Not Now, or no answer")
+    func refusalOutcome_tokens() {
+        #expect(ToolRegistry.permissionOutcomeToken(.declined) == "declined")
+        #expect(ToolRegistry.permissionOutcomeToken(.notNow) == "not_now")
+        #expect(ToolRegistry.permissionOutcomeToken(.notAnswered) == "not_answered")
+    }
+
     @Test("the registry runs a permissioned tool after Try Again, and Not Now keeps today's permission_denied error")
     func registryGate_usesThePanel() async {
         await DynamicCatalogTestLock.shared.run {
@@ -272,6 +279,7 @@ struct SystemPermissionGateTests {
                     } catch let error as NSError {
                         #expect(error.code == 7)
                         #expect(error.userInfo[ToolRegistry.missingPermissionUserInfoKey] as? String == "calendar")
+                        #expect(error.userInfo[ToolRegistry.missingPermissionOutcomeUserInfoKey] as? String == "not_now")
                     }
                 }
             }
@@ -302,6 +310,7 @@ struct SystemPermissionGateTests {
                     } catch let error as NSError {
                         #expect(error.code == 7)
                         #expect(error.localizedDescription.contains("choose Full Access"), "\(error)")
+                        #expect(error.userInfo[ToolRegistry.missingPermissionOutcomeUserInfoKey] as? String == "add_only")
                     }
                 }
             }

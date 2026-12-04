@@ -384,7 +384,8 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             guard !digest.isEmpty else {
                 throw SubagentError.executionFailed(
                     message: "Browser Use finished without producing a result.",
-                    retryable: true
+                    retryable: true,
+                    reason: .noReply
                 )
             }
             return Self.result(
@@ -416,16 +417,18 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         case .cancelled:
             switch result.cancelCause {
             case .userInterrupt:
-                throw SubagentError.userDenied("Browser Use was stopped by the user.")
+                throw SubagentError.userDenied("Browser Use was stopped by the user.", reason: .userStopped)
             case .parentTask:
                 throw SubagentError.executionFailed(
                     message: "Browser Use was cancelled with the parent run.",
-                    retryable: false
+                    retryable: false,
+                    reason: .parentCancelled
                 )
             case .upstream:
                 throw SubagentError.executionFailed(
                     message: "Browser Use was cancelled by its model or provider.",
-                    retryable: false
+                    retryable: false,
+                    reason: .upstreamCancelled
                 )
             case .deadline, .none:
                 throw SubagentError.timedOut(
@@ -445,22 +448,26 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         case .lengthExhausted:
             throw SubagentError.executionFailed(
                 message: "Browser Use reached its output-token limit before producing a result.",
-                retryable: false
+                retryable: false,
+                reason: .outputTokens
             )
         case .truncatedToolCallExhausted:
             throw SubagentError.executionFailed(
                 message: "Browser Use repeatedly reached its output limit inside a tool call.",
-                retryable: false
+                retryable: false,
+                reason: .outputTokens
             )
         case .repetitionLoopExhausted:
             throw SubagentError.executionFailed(
                 message: "Browser Use got stuck repeating itself.",
-                retryable: false
+                retryable: false,
+                reason: .repetition
             )
         case .incompleteReasoningExhausted:
             throw SubagentError.executionFailed(
                 message: "Browser Use ended in reasoning without producing a visible result.",
-                retryable: false
+                retryable: false,
+                reason: .reasoningOnly
             )
         }
     }

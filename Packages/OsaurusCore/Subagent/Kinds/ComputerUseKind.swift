@@ -424,9 +424,9 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
                 summary: summary
             )
         case .interrupted:
-            throw SubagentError.userDenied("Computer Use was stopped by the user.")
+            throw SubagentError.userDenied("Computer Use was stopped by the user.", reason: .userStopped)
         case .declined:
-            throw SubagentError.userDenied(result.outcome.summary)
+            throw SubagentError.userDenied(result.outcome.summary, reason: .approvalDeclined)
         case .gaveUp, .deadEnd, .stepCapReached, .failed:
             throw SubagentError.executionFailed(message: result.outcome.summary, retryable: false)
         }

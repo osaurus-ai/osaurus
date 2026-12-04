@@ -79,4 +79,41 @@ struct PrivacyReviewModeTests {
         #expect(!text.contains(phone))
         #expect(text.contains("[PHONE_1]"))
     }
+
+    /// A workflow inference step on a cloud model sends as `.httpAPI` with
+    /// nobody to show a sheet to. Under `.interactive` the default "Require
+    /// Review for Background Requests" blocks it; `.autoScrub` redacts it.
+    @MainActor
+    @Test func aBackgroundRequest_blocksUnderInteractive_andIsRedactedUnderAutoScrub() async throws {
+        let guard_ = await acquirePrivacyStoreSandbox("PrivacyReviewMode-background")
+        defer { guard_.release() }
+        PrivacyFilterStore.save(Self.reviewRequiredConfig())
+
+        let email = "dana.reyes@example.com"
+        let messages = [ChatMessage(role: "user", content: "Summarize: a note from \(email) about Friday.")]
+        await #expect(throws: PrivacyFilterPipelineError.self) {
+            _ = try await PrivacyFilterPipeline.applyOutbound(
+                messages: messages, sessionId: "review-mode-bg-\(UUID().uuidString)", providerId: UUID(),
+                requestSource: .httpAPI, reviewMode: .interactive)
+        }
+        let (scrubbed, map) = try await PrivacyFilterPipeline.applyOutbound(
+            messages: messages, sessionId: "review-mode-bg-\(UUID().uuidString)", providerId: UUID(),
+            requestSource: .httpAPI, reviewMode: .autoScrub)
+        #expect(map != nil)
+        #expect(scrubbed.first?.content?.contains(email) == false)
+    }
+
+    @Test func workflowModelSteps_sendWithAutoScrub() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func source(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        }
+        let inference = try source("Services/Workflow/WorkflowNodeExecutor.swift")
+        #expect(inference.components(separatedBy: "privacyReviewMode: .autoScrub").count - 1 == 2)
+        let agentic = try source("Services/Workflow/AgenticNodeExecutor.swift")
+        #expect(agentic.components(separatedBy: "privacyReviewMode: .autoScrub").count - 1 == 3)
+        let core = try source("Services/Inference/CoreModelService.swift")
+        #expect(core.components(separatedBy: "privacyReviewMode: privacyReviewMode,").count - 1 == 2)
+    }
 }

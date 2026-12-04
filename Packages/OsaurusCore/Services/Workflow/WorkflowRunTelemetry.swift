@@ -36,11 +36,14 @@ enum WorkflowRunTelemetry {
     }
 
     /// The failure fields for a failed run, nil otherwise. `stepKinds` maps
-    /// node ids to `WorkflowNode.kindName`; `route` names the model source
-    /// and provider type for a step's model id.
+    /// node ids to `WorkflowNode.kindName`; `agentTargets` maps agent steps
+    /// to their `agentTarget` token; `route` names the model source and
+    /// provider type for a step's model id; `isBuiltInTool` says whether a
+    /// tool name is Osaurus's own, so a plugin's never reaches the wire.
     static func failure(
-        _ run: WorkflowRun, stepKinds: [String: String],
-        route: (String) -> (source: String, provider: String)
+        _ run: WorkflowRun, stepKinds: [String: String], agentTargets: [String: String] = [:],
+        route: (String) -> (source: String, provider: String),
+        isBuiltInTool: (String) -> Bool = { _ in false }
     ) -> FeatureTelemetry.WorkflowRunFailure? {
         guard run.status == .failed else { return nil }
         let failedNode = run.error?.nodeID.flatMap(run.node) ?? run.nodes.first { $0.status == .failed }
@@ -56,7 +59,51 @@ enum WorkflowRunTelemetry {
             stepKind: nodeID.flatMap { stepKinds[$0] },
             stepsDone: run.nodes.filter { $0.status == .done }.count,
             modelSource: modelRoute?.source,
-            providerType: modelRoute?.provider)
+            providerType: modelRoute?.provider,
+            subagentReason: classified?.reason,
+            agentTarget: nodeID.flatMap { agentTargets[$0] },
+            toolName: classified?.tool.map { toolToken($0, isBuiltIn: isBuiltInTool) },
+            failedNodeIndex: nodeID.flatMap { id in run.nodes.firstIndex { $0.nodeID == id } },
+            permission: classified?.permission,
+            permissionOutcome: classified?.permissionOutcome)
+    }
+
+    /// Who an agent step delegates to, by node id: `helper_<worker>` for a
+    /// built-in helper's wrapper, `workspace` for a teammate's shared agent,
+    /// else `custom`.
+    static func agentTargets(_ nodes: [WorkflowNode], wrapperAgentID: UUID?) -> [String: String] {
+        var targets: [String: String] = [:]
+        for node in nodes {
+            guard case .agent(let spec)? = node.kind else { continue }
+            targets[node.id] = agentTarget(wrapperAgentID: wrapperAgentID, sharedAgent: spec.workspace != nil)
+        }
+        return targets
+    }
+
+    static func agentTarget(wrapperAgentID: UUID?, sharedAgent: Bool) -> String {
+        if let worker = wrapperAgentID.flatMap(BuiltInWorker.worker(for:)) { return "helper_" + worker.rawValue }
+        return sharedAgent ? "workspace" : "custom"
+    }
+
+    /// A failed step's tool name: Osaurus's own tools and step kinds by
+    /// name, a nested workflow as `workflow`, anything else `other`.
+    static func toolToken(_ tool: String, isBuiltIn: (String) -> Bool) -> String {
+        if ["agent", "http", "reply"].contains(tool) || isBuiltIn(tool) { return tool }
+        if tool.hasPrefix("workflow_") { return "workflow" }
+        return "other"
+    }
+
+    @MainActor
+    static func liveIsBuiltInTool(_ tool: String) -> Bool {
+        ToolRegistry.shared.builtInToolNames.contains(tool) || ToolRegistry.shared.runtimeManagedToolNames.contains(tool)
+    }
+
+    /// The `EventSourceKind` token of the event that started `run`, when an
+    /// event did.
+    @MainActor
+    static func liveTrigger(_ run: WorkflowRun) -> String? {
+        guard run.caller.kind == .event, let id = run.caller.eventID else { return nil }
+        return EventManager.shared.event(for: id)?.sourceKind.rawValue ?? "unknown"
     }
 
     /// The `message_sent` provider tokens for a slot model id: Foundation,

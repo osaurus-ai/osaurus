@@ -572,7 +572,7 @@ struct AgentWrapperCatalogTests {
 
     @Test func aFailedWorkerEnvelopeIsAStepFailure() {
         let envelope = ToolEnvelope.failure(kind: .unavailable, message: "No sandbox.", tool: "agent", retryable: false)
-        #expect(throws: WorkflowNodeError.self) { try BuiltInWorkerRunner.delegated(from: envelope, worker: .code) }
+        #expect(throws: ClassifiedNodeFailure.self) { try BuiltInWorkerRunner.delegated(from: envelope, worker: .code) }
         let ok = ToolEnvelope.success(tool: "agent", result: ["text": "Done.", "usage": ["completion_tokens": 3]])
         #expect((try? BuiltInWorkerRunner.delegated(from: ok, worker: .research))?.text == "Done.")
         let browser = ToolEnvelope.success(tool: "browser_use", result: ["summary": "Signed in."])
@@ -634,18 +634,34 @@ struct AgentWrapperCatalogTests {
         #expect(fresh.continueSessionId == nil)
     }
 
-    @Test func aFailedAgentStepKeepsTheRunsRetryableVerdict() {
+    @Test func aFailedAgentStepKeepsTheRunsRetryableVerdict() throws {
         let retryable = ToolEnvelope.failure(kind: .unavailable, message: "Busy", tool: "agent", retryable: true)
-        guard case .toolFailed(_, let kind, let message, let isRetryable)? =
-            AgentNodeExecutor.stepError(from: retryable, fallback: "x", keepRetryable: true) as? WorkflowNodeError
-        else { Issue.record("expected a tool failure"); return }
-        #expect(kind == "unavailable")
-        #expect(message == "Busy")
-        #expect(isRetryable)
-        guard case .toolFailed(_, _, _, let helperRetryable)? =
-            AgentNodeExecutor.stepError(from: retryable, fallback: "x") as? WorkflowNodeError
-        else { Issue.record("expected a tool failure"); return }
-        #expect(!helperRetryable)
+        let kept = AgentNodeExecutor.stepError(from: retryable, fallback: "x", keepRetryable: true)
+        let failure = try #require(kept as? ClassifiedNodeFailure)
+        #expect(failure.failure.kind == "unavailable")
+        #expect(failure.message.contains("Busy"))
+        #expect(failure.failure.retryable)
+        #expect(WorkflowNodeError.isRetryable(kept))
+        let helper = AgentNodeExecutor.stepError(from: retryable, fallback: "x")
+        #expect(!WorkflowNodeError.isRetryable(helper))
+    }
+
+    @Test func aStepTheUserStoppedEndsAsAStopNotAFailure() throws {
+        let stopped = ToolEnvelope.failure(
+            kind: .userDenied, message: "Stopped by the user.", tool: "agent",
+            metadata: [SubagentFailureReason.envelopeKey: "user_stopped"])
+        #expect(AgentNodeExecutor.stepError(from: stopped, fallback: "x") is WorkflowStepStopped)
+        let legacy = ToolEnvelope.failure(
+            kind: .userDenied, message: "Run stopped by the user.", tool: "agent",
+            metadata: ["cancelled": true])
+        #expect(AgentNodeExecutor.stepError(from: legacy, fallback: "x") is WorkflowStepStopped)
+        let declined = ToolEnvelope.failure(
+            kind: .userDenied, message: "Declined.", tool: "agent",
+            metadata: [SubagentFailureReason.envelopeKey: "approval_declined"])
+        let failure = try #require(
+            AgentNodeExecutor.stepError(from: declined, fallback: "x", model: "foundation") as? ClassifiedNodeFailure)
+        #expect(failure.failure.reason == "approval_declined")
+        #expect(failure.model == "foundation")
     }
 
     @MainActor
@@ -682,6 +698,42 @@ struct AgentWrapperCatalogTests {
             #expect(refused.reason == "harness_unsupported")
             #expect(ToolEnvelope.isError(refused.envelope))
             _ = await AgentManager.shared.delete(id: harnessed.id)
+        }
+    }
+
+    /// A fresh install's teammate is pinned to the model still downloading:
+    /// the hand-off runs on the stand-in instead of being refused, and a
+    /// real blocker still refuses it.
+    @Test func aTeammateWhoseModelIsDownloadingIsNotRefused() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            let teammate = Agent(
+                name: "Planner \(UUID().uuidString.prefix(6))", description: "", systemPrompt: "",
+                defaultModel: "mlx-community/Gemma-4-4bit")
+            AgentManager.shared.add(teammate)
+            SetupStateStore.shared.markNeedsSetup(teammate.id)
+            let wrapper = try #require(
+                AgentWrapperCatalog.wrappers(agents: [teammate], config: Self.config(pool: [teammate.id])).first {
+                    $0.agentID == teammate.id
+                })
+            @MainActor func preflight(_ item: SetupItem) -> (reason: String, envelope: String)? {
+                WorkflowToolCall.wrapperPreflight(
+                    wrapper, caller: WorkflowCaller(kind: .orchestrator), parentModel: "foundation",
+                    tool: "run_workflow", agentModel: { _ in "mlx-community/Gemma-4-4bit" },
+                    setupCheck: { SetupReport(subjectId: $0.id, items: [item]) })
+            }
+            let downloading = SetupItem(
+                kind: .model, severity: .advisory, title: "Model", detail: "Still downloading.",
+                value: "mlx-community/Gemma-4-4bit", isModelDownloading: true)
+            #expect(preflight(downloading) == nil)
+            #expect(SetupStateStore.shared.needsSetup(teammate.id), "the check runs again once the download lands")
+            let locked = SetupItem(
+                kind: .model, severity: .blocking, title: "Model", detail: "Still downloading.",
+                value: "mlx-community/Gemma-4-4bit")
+            let refused = try #require(preflight(locked))
+            #expect(refused.reason == "needs_setup")
+            #expect(WorkflowToolCall.setupBlocker(inRefusal: refused.envelope) == "model")
+            SetupStateStore.shared.clear(teammate.id)
+            _ = await AgentManager.shared.delete(id: teammate.id)
         }
     }
 

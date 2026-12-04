@@ -226,12 +226,13 @@ struct SpawnToolsetTests {
             label: "worker",
             maxElapsedSeconds: 120
         )
-        guard case .userDenied(let userMessage) = userStop else {
+        guard case .userDenied(let userMessage, let userReason) = userStop else {
             Issue.record("user interrupt mapped to \(userStop), expected .userDenied")
             return
         }
         #expect(userMessage.contains("stopped by the user"))
         #expect(!userMessage.contains("time budget"))
+        #expect(userReason == .userStopped)
 
         // Parent task cancel → execution failure tied to the parent run.
         let parent = TextSubagentKind.cancelError(
@@ -239,12 +240,13 @@ struct SpawnToolsetTests {
             label: "worker",
             maxElapsedSeconds: 120
         )
-        guard case .executionFailed(let parentMessage, let retryable) = parent else {
+        guard case .executionFailed(let parentMessage, let retryable, let parentReason) = parent else {
             Issue.record("parent cancel mapped to \(parent), expected .executionFailed")
             return
         }
         #expect(parentMessage.contains("cancelled with the parent run"))
         #expect(retryable == false)
+        #expect(parentReason == .parentCancelled)
 
         // Deadline (and the unknown-cause fallback) → the time-budget copy.
         for cause in [SubagentCancelCause.deadline, nil] {
@@ -253,7 +255,7 @@ struct SpawnToolsetTests {
                 label: "worker",
                 maxElapsedSeconds: 120
             )
-            guard case .timedOut(let deadlineMessage) = deadline else {
+            guard case .timedOut(let deadlineMessage, _) = deadline else {
                 Issue.record("\(String(describing: cause)) mapped to \(deadline), expected .timedOut")
                 return
             }

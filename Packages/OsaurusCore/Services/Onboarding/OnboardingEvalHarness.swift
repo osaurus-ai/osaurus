@@ -539,6 +539,17 @@ public enum OnboardingEvalHarness {
             }
             probe.expect(blocked(template), "\(ask.id): waits for the private model")
         }
+
+        env.modelDownloading = { LocalSetupBridge.isPending($0, availableIds: [router.id], downloadState: downloading) }
+        env.modelStandIn = { LocalSetupBridge.standIn(for: $0, items: [router], downloadState: downloading) }
+        var teammate = Agent(name: "Bridge Eval", systemPrompt: "", defaultModel: local)
+        probe.expect(
+            !SetupChecker.check(teammate, environment: env).hasBlockers,
+            "the setup check does not refuse a hand-off to a teammate pinned to the downloading model")
+        teammate.modelLocked = true
+        probe.expect(
+            SetupChecker.check(teammate, environment: env).hasBlockers,
+            "a locked teammate's hand-off waits for the download")
     }
 
     static func skipSetup(_ probe: inout Probe) {

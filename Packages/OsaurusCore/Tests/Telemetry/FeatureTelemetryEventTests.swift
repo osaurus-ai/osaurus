@@ -780,16 +780,109 @@ struct FeatureTelemetryEventTests {
         #expect(sanitized["model_source"] == nil)
     }
 
+    @Test func workflowRunFinished_attributes_the_failed_step() {
+        let (service, rec, cleanup) = makeRecordingService()
+        defer { cleanup() }
+
+        FeatureTelemetry.workflowRunFinished(
+            caller: "event", status: "failed", duration: 3, nodeCount: 4, trigger: "schedule",
+            failure: .init(
+                stage: "step", kind: "subagent_failed", errorType: "ClassifiedNodeFailure", fixIn: "setup",
+                stepKind: "agent", stepsDone: 1, modelSource: "local", providerType: nil,
+                subagentReason: "admission_capacity", agentTarget: "helper_research", toolName: "agent",
+                failedNodeIndex: 1),
+            service: service)
+        FeatureTelemetry.workflowRunFinished(
+            caller: "event", status: "failed", duration: 3, nodeCount: 1, trigger: "Folder Watch!",
+            failure: .init(
+                stage: "step", kind: "permission_denied", errorType: "WorkflowNodeError", fixIn: "settings",
+                stepKind: "tool", stepsDone: 0, modelSource: nil, providerType: nil,
+                subagentReason: "free text reason", agentTarget: "My Agent", toolName: "calendar_list_events",
+                failedNodeIndex: 0, permission: "calendar", permissionOutcome: "not_answered"),
+            service: service)
+        FeatureTelemetry.workflowRunFinished(caller: "user", status: "completed", duration: 3, service: service)
+
+        let agent = rec.events[0].props
+        #expect(agent["node_count"] as? String == "2_5")
+        #expect(agent["trigger"] as? String == "schedule")
+        #expect(agent["subagent_reason"] as? String == "admission_capacity")
+        #expect(agent["agent_target"] as? String == "helper_research")
+        #expect(agent["tool_name"] as? String == "agent")
+        #expect(agent["failed_node_index"] as? String == "1")
+        #expect(agent["permission"] == nil)
+
+        let tool = rec.events[1].props
+        #expect(tool["node_count"] as? String == "1")
+        #expect(tool["trigger"] as? String == "other")
+        #expect(tool["subagent_reason"] as? String == "other")
+        #expect(tool["agent_target"] as? String == "other")
+        #expect(tool["tool_name"] as? String == "calendar_list_events")
+        #expect(tool["failed_node_index"] as? String == "0")
+        #expect(tool["permission"] as? String == "calendar")
+        #expect(tool["permission_outcome"] as? String == "not_answered")
+
+        let done = rec.events[2].props
+        for key in ["node_count", "trigger", "subagent_reason", "agent_target", "tool_name", "failed_node_index"] {
+            #expect(done[key] == nil, "\(key)")
+        }
+    }
+
+    @Test func automationRunFinished_carries_action_reason_and_the_runs_failure() {
+        let (service, rec, cleanup) = makeRecordingService()
+        defer { cleanup() }
+
+        FeatureTelemetry.automationRunFinished(
+            trigger: "schedule", status: "failed", action: "workflow", reason: "workflow_failed",
+            failure: NodeRunFailure(kind: "provider_disconnected", retryable: true, errorType: "", fixIn: .setup),
+            service: service)
+        FeatureTelemetry.automationRunFinished(
+            trigger: "webhook", status: "cancelled", action: "agent", reason: "rule_mismatch:sender is not on the list",
+            service: service)
+        FeatureTelemetry.automationRunFinished(
+            trigger: "folder", status: "failed", action: "prompt", reason: "Free text: a plugin said no",
+            service: service)
+
+        let failed = rec.events[0].props
+        #expect(failed["action"] as? String == "workflow")
+        #expect(failed["reason"] as? String == "workflow_failed")
+        #expect(failed["failure_kind"] as? String == "provider_disconnected")
+        #expect(failed["error_type"] as? String == "unknown")
+        #expect(rec.events[1].props["reason"] as? String == "rule_mismatch")
+        #expect(rec.events[1].props["failure_kind"] == nil)
+        #expect(rec.events[2].props["reason"] as? String == "other")
+    }
+
     @Test func workflowRunRefused_has_documented_shape() {
         let (service, rec, cleanup) = makeRecordingService()
         defer { cleanup() }
 
-        FeatureTelemetry.workflowRunRefused(caller: "orchestrator", target: "wrapper", reason: "no_model", service: service)
+        FeatureTelemetry.workflowRunRefused(
+            caller: "orchestrator", target: "wrapper", reason: "no_model", sinceLaunch: 30, service: service)
+        FeatureTelemetry.workflowRunRefused(
+            caller: "orchestrator", target: "wrapper", reason: "needs_setup", agentTarget: "custom",
+            setupBlocker: "working_folder", sinceLaunch: 900, service: service)
 
-        #expect(rec.events.map(\.name) == ["workflow_run_refused"])
-        #expect(business(rec.events[0].props).count == 3)
+        #expect(rec.events.map(\.name) == ["workflow_run_refused", "workflow_run_refused"])
+        #expect(business(rec.events[0].props).count == 4)
         #expect(rec.events[0].props["reason"] as? String == "no_model")
         #expect(rec.events[0].props["target"] as? String == "wrapper")
+        #expect(rec.events[0].props["since_launch_bucket"] as? String == "lt_2m")
+        #expect(rec.events[0].props["agent_target"] == nil)
+        #expect(rec.events[1].props["agent_target"] as? String == "custom")
+        #expect(rec.events[1].props["setup_blocker"] as? String == "working_folder")
+        #expect(rec.events[1].props["since_launch_bucket"] as? String == "10_60m")
+    }
+
+    @Test func setupBlockerToken_folds_requirement_kinds() {
+        #expect(FeatureTelemetry.setupBlockerToken(TemplateRequirement.Kind.model.rawValue) == "model")
+        #expect(FeatureTelemetry.setupBlockerToken(TemplateRequirement.Kind.mediaModel.rawValue) == "model")
+        #expect(FeatureTelemetry.setupBlockerToken(TemplateRequirement.Kind.folder.rawValue) == "working_folder")
+        #expect(
+            FeatureTelemetry.setupBlockerToken(TemplateRequirement.Kind.workingFolder.rawValue) == "working_folder")
+        #expect(
+            FeatureTelemetry.setupBlockerToken(TemplateRequirement.Kind.systemPermission.rawValue)
+                == "system_permission")
+        #expect(FeatureTelemetry.setupBlockerToken("a plugin's own kind") == "other")
     }
 
     @Test func deviceTemplateAccountAndSharingEvents_have_documented_shapes() {

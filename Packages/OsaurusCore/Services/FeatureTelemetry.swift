@@ -951,14 +951,27 @@ enum FeatureTelemetry {
         var stepsDone: Int
         var modelSource: String?
         var providerType: String?
+        /// A delegated step's `SubagentFailureReason` token.
+        var subagentReason: String? = nil
+        /// `helper_<worker>`, `custom`, or `workspace` for an agent step.
+        var agentTarget: String? = nil
+        /// A built-in tool or step kind, else `other`.
+        var toolName: String? = nil
+        /// The failed step's position in the run.
+        var failedNodeIndex: Int? = nil
+        /// The `SystemPermission` a tool step lacked, and how the person
+        /// answered (`declined`, `not_now`, `not_answered`, `add_only`).
+        var permission: String? = nil
+        var permissionOutcome: String? = nil
     }
 
     /// A workflow run's task ended. `status` is the `WorkflowRunStatus`
     /// token; `duration_bucket` uses the `waitBucket` buckets and, for a
     /// resumed run, counts only this launch. `run_kind` is `installed`,
     /// `wrapper`, `ephemeral`, or `test`; `since_launch_bucket` is how long
-    /// after the app launched the run started. A failed run adds the
-    /// `failure_*` fields.
+    /// after the app launched the run started; `node_count` buckets its
+    /// steps; `trigger` is the `EventSourceKind` token when an event started
+    /// it. A failed run adds the `failure_*` fields.
     static func workflowRunFinished(
         caller: String,
         status: String,
@@ -967,6 +980,8 @@ enum FeatureTelemetry {
         resumed: Bool = false,
         retry: Bool = false,
         sinceLaunch: TimeInterval? = nil,
+        nodeCount: Int? = nil,
+        trigger: String? = nil,
         failure: WorkflowRunFailure? = nil,
         service: TelemetryService = .shared
     ) {
@@ -975,6 +990,8 @@ enum FeatureTelemetry {
             "run_kind": runKind, "resumed": resumed, "retry": retry,
         ]
         if let sinceLaunch { props["since_launch_bucket"] = sinceLaunchBucket(sinceLaunch) }
+        if let nodeCount { props["node_count"] = countBucket(nodeCount) }
+        if let trigger { props["trigger"] = closedToken(trigger, maxLength: 32, allowsUppercase: false) }
         if let failure {
             props["failure_stage"] = failure.stage
             props["failure_kind"] = closedToken(failure.kind, maxLength: 40, allowsUppercase: false)
@@ -984,6 +1001,20 @@ enum FeatureTelemetry {
             if let step = failure.stepKind { props["step_kind"] = step }
             if let source = failure.modelSource { props["model_source"] = source }
             if let provider = failure.providerType { props["provider_type"] = provider }
+            if let reason = failure.subagentReason {
+                props["subagent_reason"] = closedToken(reason, maxLength: 32, allowsUppercase: false)
+            }
+            if let target = failure.agentTarget {
+                props["agent_target"] = closedToken(target, maxLength: 32, allowsUppercase: false)
+            }
+            if let tool = failure.toolName { props["tool_name"] = closedToken(tool, maxLength: 64, allowsUppercase: false) }
+            if let index = failure.failedNodeIndex { props["failed_node_index"] = countBucket(index) }
+            if let permission = failure.permission {
+                props["permission"] = closedToken(permission, maxLength: 32, allowsUppercase: true)
+            }
+            if let outcome = failure.permissionOutcome {
+                props["permission_outcome"] = closedToken(outcome, maxLength: 32, allowsUppercase: false)
+            }
         }
         service.track("workflow_run_finished", props)
     }
@@ -994,11 +1025,35 @@ enum FeatureTelemetry {
     /// `unknown` (the name matched nothing); `reason` is one of `needs_setup`,
     /// `no_model`, `missing_keys`, `agent_unavailable`, `invalid_input`,
     /// `not_installed`, `not_visible`, `not_enabled`,
-    /// `not_open_to_teammates`, `unknown_workflow`.
+    /// `not_open_to_teammates`, `unknown_workflow`. `agent_target` names a
+    /// wrapper's agent as `workflow_run_finished` does; `setup_blocker` is
+    /// `model`, `working_folder`, `system_permission`, or `other` for a
+    /// setup refusal; `since_launch_bucket` is how long after the app
+    /// launched it came.
     static func workflowRunRefused(
-        caller: String, target: String, reason: String, service: TelemetryService = .shared
+        caller: String, target: String, reason: String, agentTarget: String? = nil, setupBlocker: String? = nil,
+        sinceLaunch: TimeInterval = max(0, Date().timeIntervalSince(ProcessLaunch.date)),
+        service: TelemetryService = .shared
     ) {
-        service.track("workflow_run_refused", ["caller": caller, "target": target, "reason": reason])
+        var props: [String: Value] = [
+            "caller": caller, "target": target, "reason": reason,
+            "since_launch_bucket": sinceLaunchBucket(sinceLaunch),
+        ]
+        if let agentTarget { props["agent_target"] = closedToken(agentTarget, maxLength: 32, allowsUppercase: false) }
+        if let setupBlocker { props["setup_blocker"] = setupBlockerToken(setupBlocker) }
+        service.track("workflow_run_refused", props)
+    }
+
+    /// A blocking setup item's `TemplateRequirement.Kind` token, folded to
+    /// the `setup_blocker` set.
+    nonisolated static func setupBlockerToken(_ kind: String) -> String {
+        switch kind {
+        case TemplateRequirement.Kind.model.rawValue, TemplateRequirement.Kind.mediaModel.rawValue: return "model"
+        case TemplateRequirement.Kind.workingFolder.rawValue, TemplateRequirement.Kind.folder.rawValue:
+            return "working_folder"
+        case TemplateRequirement.Kind.systemPermission.rawValue: return "system_permission"
+        default: return "other"
+        }
     }
 
     nonisolated static func sinceLaunchBucket(_ interval: TimeInterval) -> String {
@@ -1062,9 +1117,25 @@ enum FeatureTelemetry {
     }
 
     /// An automation run settled. `status` is the `EventRunStatus` token;
-    /// filtered and duplicate deliveries never reach this.
-    static func automationRunFinished(trigger: String, status: String, service: TelemetryService = .shared) {
-        service.track("automation_run_finished", ["trigger": trigger, "status": status])
+    /// filtered and duplicate deliveries never reach this. `action` is the
+    /// `EventActionKind` token; `reason` the run's machine reason (its part
+    /// before any `:`). A failed workflow action adds its run's
+    /// `failure_kind` and `error_type`.
+    static func automationRunFinished(
+        trigger: String, status: String, action: String? = nil, reason: String? = nil,
+        failure: NodeRunFailure? = nil, service: TelemetryService = .shared
+    ) {
+        var props: [String: Value] = ["trigger": trigger, "status": status]
+        if let action { props["action"] = action }
+        if let reason, let head = reason.split(separator: ":").first {
+            props["reason"] = closedToken(String(head), maxLength: 40, allowsUppercase: false)
+        }
+        if let failure {
+            props["failure_kind"] = closedToken(failure.kind, maxLength: 40, allowsUppercase: false)
+            props["error_type"] = closedToken(
+                failure.errorType.isEmpty ? "unknown" : failure.errorType, maxLength: 64, allowsUppercase: true)
+        }
+        service.track("automation_run_finished", props)
     }
 
     // MARK: - Phone

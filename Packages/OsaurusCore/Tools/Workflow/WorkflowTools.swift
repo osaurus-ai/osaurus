@@ -170,13 +170,15 @@ enum WorkflowToolCall {
         -> String
     {
         guard caller.onBehalfOf == nil || caller.kind == .agent else {
-            await recordRefusal(caller: caller, target: "wrapper", reason: "not_open_to_teammates")
+            await recordRefusal(
+                caller: caller, target: "wrapper", reason: "not_open_to_teammates", agentTarget: wrapperAgentTarget(wrapper))
             return teammateRefusal(workflow: wrapper.name, tool: tool)
         }
         let installed = wrapper.installed
         let issues = JSONSchemaValidator.validate(input, against: installed.definition.inputSchema)
         if let first = issues.first {
-            await recordRefusal(caller: caller, target: "wrapper", reason: "invalid_input")
+            await recordRefusal(
+                caller: caller, target: "wrapper", reason: "invalid_input", agentTarget: wrapperAgentTarget(wrapper))
             let shape =
                 wrapper.worker == nil
                 ? "`\(AgentWrapperCatalog.taskInput)` (the request in the user's words) and, for a follow-up, "
@@ -192,7 +194,11 @@ enum WorkflowToolCall {
             wrapperPreflight(wrapper, caller: caller, parentModel: parentModel, tool: tool)
         }
         if let refusal {
-            await recordRefusal(caller: caller, target: "wrapper", reason: refusal.reason)
+            await MainActor.run {
+                FeatureTelemetry.workflowRunRefused(
+                    caller: caller.kind.rawValue, target: "wrapper", reason: refusal.reason,
+                    agentTarget: wrapperAgentTarget(wrapper), setupBlocker: setupBlocker(inRefusal: refusal.envelope))
+            }
             return refusal.envelope
         }
         let runID = await MainActor.run { WorkflowRunService.shared.startWrapper(wrapper, input: input, caller: caller) }
@@ -209,7 +215,8 @@ enum WorkflowToolCall {
     @MainActor
     static func wrapperPreflight(
         _ wrapper: AgentWrapper, caller: WorkflowCaller, parentModel: String?, tool: String,
-        agentModel: (UUID) -> String? = { AgentManager.shared.effectiveModel(for: $0) }
+        agentModel: (UUID) -> String? = { AgentManager.shared.effectiveModel(for: $0) },
+        setupCheck: (Agent) -> SetupReport = { SetupChecker.check($0) }
     ) -> (reason: String, envelope: String)? {
         let model: String?
         if wrapper.worker != nil {
@@ -239,7 +246,9 @@ enum WorkflowToolCall {
                     )
                 }
                 if case .local(let id, _) = target {
-                    if let refusal = agentSetupRefusal(agentID: id, tool: tool) { return ("needs_setup", refusal) }
+                    if let refusal = agentSetupRefusal(agentID: id, tool: tool, check: setupCheck) {
+                        return ("needs_setup", refusal)
+                    }
                     if let harness = AgentManager.shared.harnessUnsupportedError(for: id) {
                         return (
                             "harness_unsupported",
@@ -269,11 +278,13 @@ enum WorkflowToolCall {
     /// so this costs nothing on later hand-offs; advisory-only items let the
     /// run proceed.
     @MainActor
-    static func agentSetupRefusal(agentID: UUID, tool: String) -> String? {
+    static func agentSetupRefusal(
+        agentID: UUID, tool: String, check: (Agent) -> SetupReport = { SetupChecker.check($0) }
+    ) -> String? {
         guard SetupStateStore.shared.needsSetup(agentID),
             let agent = AgentManager.shared.agent(for: agentID)
         else { return nil }
-        let report = SetupChecker.check(agent)
+        let report = check(agent)
         if report.isClean {
             SetupStateStore.shared.clear(agentID)
             return nil
@@ -302,21 +313,44 @@ enum WorkflowToolCall {
         )
     }
 
-    /// `workflow_run_refused` for a request turned away before a run
-    /// started. `target` is `installed`, `wrapper`, or `prepared`.
-    static func recordRefusal(caller: WorkflowCaller, target: String, reason: String) async {
-        await recordRefusal(callerKind: caller.kind, target: target, reason: reason)
+    /// The `agent_target` token of a wrapper's agent.
+    static func wrapperAgentTarget(_ wrapper: AgentWrapper) -> String {
+        if let worker = wrapper.worker { return "helper_" + worker.rawValue }
+        return wrapper.workspace != nil ? "workspace" : "custom"
     }
 
-    static func recordRefusal(callerKind: WorkflowCaller.Kind, target: String, reason: String) async {
+    /// The first blocker's kind in an `agentSetupRefusal` envelope.
+    static func setupBlocker(inRefusal envelope: String) -> String? {
+        guard let object = JSONValue.parse(envelope)?.objectValue,
+            case .array(let blockers)? = object["blockers"]
+        else { return nil }
+        return blockers.first?.objectValue?["kind"]?.stringValue
+    }
+
+    /// `workflow_run_refused` for a request turned away before a run
+    /// started. `target` is `installed`, `wrapper`, or `prepared`.
+    static func recordRefusal(
+        caller: WorkflowCaller, target: String, reason: String, agentTarget: String? = nil
+    ) async {
+        await recordRefusal(callerKind: caller.kind, target: target, reason: reason, agentTarget: agentTarget)
+    }
+
+    static func recordRefusal(
+        callerKind: WorkflowCaller.Kind, target: String, reason: String, agentTarget: String? = nil
+    ) async {
         await MainActor.run {
-            FeatureTelemetry.workflowRunRefused(caller: callerKind.rawValue, target: target, reason: reason)
+            FeatureTelemetry.workflowRunRefused(
+                caller: callerKind.rawValue, target: target, reason: reason, agentTarget: agentTarget)
         }
     }
 
     @MainActor
-    static func recordRefusalNow(caller: WorkflowCaller, target: String, reason: String) {
-        FeatureTelemetry.workflowRunRefused(caller: caller.kind.rawValue, target: target, reason: reason)
+    static func recordRefusalNow(
+        caller: WorkflowCaller, target: String, reason: String, report: SetupReport? = nil
+    ) {
+        FeatureTelemetry.workflowRunRefused(
+            caller: caller.kind.rawValue, target: target, reason: reason,
+            setupBlocker: report?.blocking.first?.kind.rawValue)
     }
 
     /// The `workflow_run_refused` reason for a blocking setup report.
@@ -339,7 +373,7 @@ enum WorkflowToolCall {
             let report = SetupChecker.check(
                 workflow, secrets: .caller(caller.credentialAgentID), attended: caller.isAttended)
             if !report.blocking.isEmpty {
-                recordRefusalNow(caller: caller, target: "prepared", reason: refusalReason(report))
+                recordRefusalNow(caller: caller, target: "prepared", reason: refusalReason(report), report: report)
                 return envelope(setupResult(report), workflow: workflow.name, tool: tool)
             }
             let issues = JSONSchemaValidator.validate(input, against: workflow.definition.inputSchema)
@@ -425,7 +459,7 @@ enum WorkflowToolCall {
                 // another agent, or the shared Keys, may have it.
                 let keysOnly = SetupChecker.onlyKeysMissing(report)
                 if !keysOnly { InstalledWorkflowStore.shared.setNeedsSetup(true, id: workflow.id) }
-                recordRefusalNow(caller: caller, target: "installed", reason: refusalReason(report))
+                recordRefusalNow(caller: caller, target: "installed", reason: refusalReason(report), report: report)
                 return .failure(
                     .init(envelope(setupResult(report), workflow: workflow.name, tool: tool, keysOnly: keysOnly)))
             }

@@ -29,6 +29,62 @@
         }
       }
     },
+    "%@ is still downloading. The agent can run once it finishes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ wird noch heruntergeladen. Der Agent kann laufen, sobald der Download abgeschlossen ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 다운로드가 아직 진행 중입니다. 다운로드가 끝나면 에이전트를 실행할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ещё загружается. Агент сможет работать, когда загрузка завершится."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 仍在下载。下载完成后即可运行此智能体。"
+          }
+        }
+      }
+    },
+    "%@ is still downloading. The agent runs on Osaurus Cloud until it finishes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ wird noch heruntergeladen. Bis dahin läuft der Agent auf Osaurus Cloud."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 다운로드가 아직 진행 중입니다. 다운로드가 끝날 때까지 에이전트는 Osaurus Cloud에서 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ещё загружается. До завершения загрузки агент работает в Osaurus Облако."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 仍在下载。下载完成前，此智能体在 Osaurus 云上运行。"
+          }
+        }
+      }
+    },
     "%d hours" : {
       "localizations" : {
         "de" : {
@@ -3068,6 +3124,34 @@
         }
       }
     },
+    "Stopped by the user." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vom Benutzer gestoppt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "사용자가 중지했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Остановлено пользователем."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已被用户停止。"
+          }
+        }
+      }
+    },
     "Stops macOS compressing or swapping the loaded model, which keeps replies fast. Up to about a third of your Mac's memory stays reserved for other apps (at least 8 GB). Released when the model unloads. Takes effect after reload." : {
       "localizations" : {
         "de" : {
@@ -3160,6 +3244,118 @@
     },
     "The file of saved decisions is removed from this Mac." : {
 
+    },
+    "The Privacy Filter could not redact this request, so it was not sent. Pick a local model for the step, or change Settings → Privacy & Security → Privacy Filter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Datenschutzfilter konnte diese Anfrage nicht schwärzen, daher wurde sie nicht gesendet. Wähle ein lokales Modell für den Schritt oder ändere Einstellungen → Privacy & Security → Datenschutzfilter."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "개인정보 필터가 이 요청을 가릴 수 없어 전송하지 않았습니다. 이 단계에 로컬 모델을 선택하거나 설정 → Privacy & Security → 개인정보 필터를 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Фильтр конфиденциальности не смог скрыть данные в этом запросе, поэтому он не отправлен. Выберите для шага локальную модель или измените «Настройки» → «Privacy & Security» → «Фильтр конфиденциальности»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "隐私过滤器无法遮盖此请求，因此未发送。请为此步骤选择本地模型，或更改“设置”→“隐私与安全”→“隐私过滤器”。"
+          }
+        }
+      }
+    },
+    "The Privacy Filter holds background requests for review. Turn off Settings → Privacy & Security → Privacy Filter → Require Review for Background Requests, or pick a local model for the step." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Datenschutzfilter hält Hintergrundanfragen zur Überprüfung zurück. Deaktiviere Einstellungen → Privacy & Security → Datenschutzfilter → Überprüfung für Hintergrundanfragen verlangen oder wähle ein lokales Modell für den Schritt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "개인정보 필터가 백그라운드 요청을 검토를 위해 보류합니다. 설정 → Privacy & Security → 개인정보 필터 → 백그라운드 요청에 검토 필요를 끄거나, 이 단계에 로컬 모델을 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Фильтр конфиденциальности задерживает фоновые запросы для проверки. Отключите «Настройки» → «Privacy & Security» → «Фильтр конфиденциальности» → «Требовать проверку для фоновых запросов» или выберите для шага локальную модель."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "隐私过滤器会暂扣后台请求以待审核。请在“设置”→“隐私与安全”→“隐私过滤器”中关闭“后台请求需要审核”，或为此步骤选择本地模型。"
+          }
+        }
+      }
+    },
+    "The Privacy Filter's detection model is not available. Download it again in Local Models → Privacy Detection, or turn off AI detection in Settings → Privacy & Security → Privacy Filter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Erkennungsmodell des Datenschutzfilters ist nicht verfügbar. Lade es unter Lokale Modelle → Datenschutzerkennung erneut herunter oder deaktiviere die KI-Erkennung unter Einstellungen → Privacy & Security → Datenschutzfilter."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "개인정보 필터의 감지 모델을 사용할 수 없습니다. 로컬 모델 → 개인정보 감지에서 다시 다운로드하거나, 설정 → Privacy & Security → 개인정보 필터에서 AI 감지를 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Модель обнаружения фильтра конфиденциальности недоступна. Загрузите её снова в разделе «Локальные модели» → «Обнаружение личных данных» или отключите ИИ-обнаружение в «Настройки» → «Privacy & Security» → «Фильтр конфиденциальности»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "隐私过滤器的检测模型不可用。请在“本地模型”→“隐私检测”中重新下载，或在“设置”→“隐私与安全”→“隐私过滤器”中关闭 AI 检测。"
+          }
+        }
+      }
+    },
+    "The privacy review was closed. Run again and approve it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Datenschutzprüfung wurde geschlossen. Führe den Vorgang erneut aus und bestätige sie."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "개인정보 검토 창이 닫혔습니다. 다시 실행한 뒤 승인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Проверка конфиденциальности закрыта. Запустите снова и подтвердите её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "隐私审核已关闭。请重新运行并批准。"
+          }
+        }
+      }
     },
     "Think step by step" : {
       "localizations" : {
