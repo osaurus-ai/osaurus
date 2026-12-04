@@ -1,42 +1,43 @@
 //
-//  SpaceKeychainScope.swift
+//  InstanceKeychainScope.swift
 //  osaurus
 //
-//  Gives every non-Default Space its own Keychain entries. Default keeps the
+//  Gives every non-Default Instance its own Keychain entries. Default keeps the
 //  bare service names it has always used, so existing installs see no change.
+//  Other Instances keep the `.space.<id>` suffix they were first stored with.
 //
 
 import Foundation
 import OsaurusRepository
 import Security
 
-enum SpaceKeychainScope {
+enum InstanceKeychainScope {
     /// The service name every Security-framework query must use for `base`
-    /// in the active Space.
+    /// in the active Instance.
     static func service(_ base: String) -> String {
-        service(base, spaceId: SpaceRegistry.activeSpaceId())
+        service(base, instanceId: InstanceRegistry.activeInstanceId())
     }
 
-    static func service(_ base: String, spaceId: String) -> String {
-        spaceId == SpaceRegistry.defaultSpaceId ? base : "\(base).space.\(spaceId)"
+    static func service(_ base: String, instanceId: String) -> String {
+        instanceId == InstanceRegistry.defaultInstanceId ? base : "\(base).space.\(instanceId)"
     }
 
     /// Only Default may write synchronizable or shared-group items: a test
-    /// Space's identity must never reach iCloud Keychain or other devices.
+    /// Instance's identity must never reach iCloud Keychain or other devices.
     static var allowsSharedAndSyncedItems: Bool {
-        SpaceRegistry.isDefaultActive
+        InstanceRegistry.isDefaultActive
     }
 
     static let wipedServices: [String] =
         OsaurusKeychainServices.all + [RegistryReviewWatchTokens.keychainService]
 
-    /// Delete every Osaurus Keychain item belonging to a non-Default Space.
+    /// Delete every Osaurus Keychain item belonging to a non-Default Instance.
     /// Never touches Default's bare service names.
-    static func wipe(spaceId: String) {
-        guard spaceId != SpaceRegistry.defaultSpaceId, SpaceRegistry.isValidSpaceId(spaceId) else { return }
+    static func wipe(instanceId: String) {
+        guard instanceId != InstanceRegistry.defaultInstanceId, InstanceRegistry.isValidInstanceId(instanceId) else { return }
         guard !KeychainQueryHelpers.disablesKeychainForProcess else { return }
         for base in wipedServices {
-            let scoped = service(base, spaceId: spaceId)
+            let scoped = service(base, instanceId: instanceId)
             for useDataProtection in [false, true] {
                 var query: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
@@ -48,7 +49,7 @@ enum SpaceKeychainScope {
                 }
                 let status = deleteAllItems(matching: query)
                 if status != errSecSuccess && status != errSecItemNotFound {
-                    print("[Spaces] Failed to wipe Keychain service \(scoped): \(status)")
+                    print("[Instances] Failed to wipe Keychain service \(scoped): \(status)")
                 }
             }
         }

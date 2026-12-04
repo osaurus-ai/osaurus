@@ -158,6 +158,7 @@ struct WidgetDefaultCard: View {
                             .textStyle(.body, weight: 600)
                             .foregroundStyle(theme.text.primary)
                             .lineLimit(2)
+                            .help(pair.value)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .accessibilityElement(children: .combine)
@@ -182,6 +183,7 @@ struct WidgetDefaultCard: View {
                         .textStyle(.body)
                         .foregroundStyle(theme.text.primary)
                         .lineLimit(1)
+                        .help(item)
                         .padding(.vertical, theme.space.s4)
                 }
                 if count > items.count {

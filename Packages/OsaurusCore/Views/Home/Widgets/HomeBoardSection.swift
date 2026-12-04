@@ -2,9 +2,10 @@
 //  HomeBoardSection.swift
 //  osaurus
 //
-//  Home ▸ Your board: the person's widgets, two columns, in their order. A
-//  full widget takes a row of its own; a narrow lane shows one column.
-//  Rows draw as they scroll into view. Edit board keeps each widget live
+//  A board of widgets, Home ▸ Widgets or a Space's: two columns, in the
+//  person's order. A full widget takes a row of its own; a narrow lane
+//  shows one column.
+//  Rows draw as they scroll into view. Edit Widgets keeps each widget live
 //  under a toolbar to drag, resize, remove or move it; Add widget and Done
 //  sit in the board's own title row, pinned while it scrolls.
 //
@@ -50,7 +51,7 @@ extension HomeBoardLayout {
     }
 
     /// Where a dragged widget lands on `target`: after it when dragged
-    /// forward, before it when dragged back (`HomeBoardStore.move(_:onto:)`).
+    /// forward, before it when dragged back (`SpaceBoardStore.move(_:onto:in:)`).
     static func landsAfter(from: Int?, target: Int) -> Bool {
         guard let from else { return false }
         return target > from
@@ -89,9 +90,16 @@ enum HomeBoardEditWords {
 struct HomeBoardSection: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
+    let board: SpaceBoard
     @Binding var editing: Bool
+    /// Stands in for the "Widgets" heading on a Space's page, where the
+    /// Space's name is the heading.
+    var title: AnyView?
+    /// Off while the title is being renamed, so Return and Escape reach
+    /// its field instead of Done.
+    var finishesWithKeys = true
     let onAddWidget: () -> Void
-    @ObservedObject private var board = HomeBoardStore.shared
+    @ObservedObject private var store = SpaceBoardStore.shared
     @ObservedObject private var installed = InstalledWorkflowStore.shared
     @ObservedObject private var overview = HomeNeedsYouModel.shared.overview
 
@@ -106,7 +114,7 @@ struct HomeBoardSection: View {
 
     /// The entries whose workflow is still here, with it.
     private var shown: [(entry: HomeBoardEntry, workflow: InstalledWorkflow)] {
-        board.entries.compactMap { entry in installed.workflow(id: entry.workflowID).map { (entry, $0) } }
+        store.entries(in: board).compactMap { entry in installed.workflow(id: entry.workflowID).map { (entry, $0) } }
     }
 
     var body: some View {
@@ -162,7 +170,7 @@ struct HomeBoardSection: View {
         .task(id: Set(shown.map(\.entry.workflowID))) {
             HomeWidgetModel.shared.track(shown.map(\.entry.workflowID))
         }
-        .animation(theme.motion.quick, value: board.entries)
+        .animation(theme.motion.quick, value: store.entries(in: board))
         .onChange(of: editing) { _, now in
             if !now {
                 dragging = nil
@@ -173,58 +181,86 @@ struct HomeBoardSection: View {
 
     // MARK: Title row
 
-    /// "Your board" with Edit board at its right edge; editing, Add widget
-    /// and Done take that place. Return and Escape both finish.
-    @ViewBuilder
+    /// "Widgets" (or the Space's title) with Edit Widgets at its right
+    /// edge; editing, Add widget and Done take that place. Return and
+    /// Escape both finish.
     private func header(isEmpty: Bool, pinned: Bool) -> some View {
-        HomeSectionHeader(title: L("Your board"), badge: editing ? L("Editing") : nil) {
-            if editing {
-                SettingsButton(.secondary, L("Add widget"), icon: "plus", size: .compact, verbatim: true) {
-                    onAddWidget()
+        Group {
+            if let title {
+                HStack(alignment: .center, spacing: theme.space.s8) {
+                    title
+                    Spacer(minLength: theme.space.s8)
+                    if editing { StatusChip(L("Editing"), tone: .accent) }
+                    controls(isEmpty: isEmpty)
                 }
-                .fixedSize()
-                SettingsButton(.primary, L("Done"), size: .compact, verbatim: true) { editing = false }
-                    .keyboardShortcut(.defaultAction)
-                    .fixedSize()
-                    .background {
-                        Button { editing = false } label: { EmptyView() }
-                            .keyboardShortcut(.cancelAction)
-                            .opacity(0)
-                            .accessibilityHidden(true)
-                    }
-            } else if !isEmpty {
-                SettingsButton(.secondary, L("Edit board"), size: .compact, verbatim: true) { editing = true }
-                    .fixedSize()
-                    .settingsLandingAnchor("home.board.edit")
+            } else {
+                HomeSectionHeader(title: L("Widgets"), badge: editing ? L("Editing") : nil) {
+                    controls(isEmpty: isEmpty)
+                }
             }
         }
-        .padding(.vertical, editing ? theme.space.s8 : theme.space.s0)
+        // While pinned the row covers the widgets under it with room above
+        // and below; the room is drawn outside it, so editing moves nothing.
         .background {
-            if editing { theme.surface.canvas }
+            if editing { theme.surface.canvas.padding(.vertical, -theme.space.s8) }
         }
         .overlay(alignment: .bottom) {
-            if pinned { ThemeHairlineDivider(color: theme.border.subtle) }
+            if pinned { ThemeHairlineDivider(color: theme.border.subtle).offset(y: theme.space.s8) }
         }
     }
 
-    private var empty: some View {
-        HStack(spacing: theme.space.s12) {
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                Text(verbatim: L("Your board is empty"))
-                    .textStyle(.body, weight: 600)
-                    .foregroundStyle(theme.text.primary)
-                Text(verbatim: L("Add the results you want to see every day."))
-                    .textStyle(.body)
-                    .foregroundStyle(theme.text.secondary)
+    @ViewBuilder
+    private func controls(isEmpty: Bool) -> some View {
+        if editing {
+            SettingsButton(.secondary, L("Add widget"), icon: "plus", size: .compact, verbatim: true) {
+                onAddWidget()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            SettingsButton(.secondary, L("Edit board"), size: .compact, verbatim: true) { editing = true }
+            .fixedSize()
+            SettingsButton(.primary, L("Done"), size: .compact, verbatim: true) { editing = false }
+                .keyboardShortcut(finishesWithKeys ? .defaultAction : nil)
+                .fixedSize()
+                .background {
+                    Button { editing = false } label: { EmptyView() }
+                        .keyboardShortcut(finishesWithKeys ? .cancelAction : nil)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
+        } else if !isEmpty {
+            SettingsButton(.secondary, L("Edit Widgets"), size: .compact, verbatim: true) { editing = true }
                 .fixedSize()
                 .settingsLandingAnchor("home.board.edit")
         }
-        .padding(.horizontal, theme.space.s16)
-        .padding(.vertical, theme.space.s12)
-        .settingsChrome(.card)
+    }
+
+    @ViewBuilder
+    private var empty: some View {
+        if board == .home {
+            HStack(spacing: theme.space.s12) {
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    Text(verbatim: L("No widgets yet"))
+                        .textStyle(.body, weight: 600)
+                        .foregroundStyle(theme.text.primary)
+                    Text(verbatim: L("Add the results you want to see every day."))
+                        .textStyle(.body)
+                        .foregroundStyle(theme.text.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                SettingsButton(.secondary, L("Edit Widgets"), size: .compact, verbatim: true) { editing = true }
+                    .fixedSize()
+                    .settingsLandingAnchor("home.board.edit")
+            }
+            .padding(.horizontal, theme.space.s16)
+            .padding(.vertical, theme.space.s12)
+            .settingsChrome(.card)
+        } else {
+            SettingsEmptyState(
+                inline: "square.grid.2x2", title: "This Space is empty",
+                hint: "Add widgets from your workflows to see their latest results together.",
+                action: .init(title: L("Add widget"), icon: "plus", handler: onAddWidget)
+            )
+            .frame(maxWidth: .infinity, minHeight: Self.slotHeight * 2)
+            .overlay { Self.dashedOutline(theme) }
+        }
     }
 
     /// The end of the grid while editing: a dashed tile where the next
@@ -244,7 +280,7 @@ struct HomeBoardSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(L("Add a widget to your board"))
+        .help(L("Add widget"))
     }
 
     static func dashedOutline(_ theme: any ThemeProtocol) -> some View {
@@ -273,7 +309,7 @@ struct HomeBoardSection: View {
                 .overlay { Self.dashedOutline(theme) }
                 .overlay(alignment: .topTrailing) {
                     HomeBoardEditToolbar(
-                        entry: entry, name: name, line: line(workflow, name: name), board: board,
+                        entry: entry, name: name, line: line(workflow, name: name), store: store, board: board,
                         canMoveUp: canMoveUp, canMoveDown: canMoveDown, onRemove: { remove(entry, name: name) }
                     )
                     .padding(theme.space.s8)
@@ -286,8 +322,8 @@ struct HomeBoardSection: View {
                 .opacity(dragging == entry.id && dropTarget != nil ? 0.4 : 1)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: name))
-                .accessibilityAction(named: Text(verbatim: L("Move up"))) { board.move(entry, by: -1) }
-                .accessibilityAction(named: Text(verbatim: L("Move down"))) { board.move(entry, by: 1) }
+                .accessibilityAction(named: Text(verbatim: L("Move up"))) { store.move(entry, by: -1, in: board) }
+                .accessibilityAction(named: Text(verbatim: L("Move down"))) { store.move(entry, by: 1, in: board) }
                 .onDrag {
                     dragging = entry.id
                     return NSItemProvider(object: entry.id as NSString)
@@ -295,7 +331,7 @@ struct HomeBoardSection: View {
                 .onDrop(
                     of: [.text],
                     delegate: HomeBoardDropDelegate(
-                        target: entry, dragging: $dragging, dropTarget: $dropTarget, board: board))
+                        target: entry, dragging: $dragging, dropTarget: $dropTarget, store: store, board: board))
         } else {
             WidgetFrame(workflow: workflow, entry: entry, windowState: windowState)
         }
@@ -321,17 +357,20 @@ struct HomeBoardSection: View {
 
     /// Removes the widget, never the workflow, with Undo in a toast.
     private func remove(_ entry: HomeBoardEntry, name: String) {
-        guard let index = board.entries.firstIndex(where: { $0.same(entry) }) else { return }
-        board.remove(entry)
+        guard let index = store.entries(in: board).firstIndex(where: { $0.same(entry) }) else { return }
+        store.remove(entry, from: board)
+        let board = board
         let actionID = "home.board.undo.\(UUID().uuidString)"
         ToastManager.shared.registerActionHandler(for: actionID) { _ in
             Task { @MainActor in
-                HomeBoardStore.shared.insert(entry, at: index)
+                SpaceBoardStore.shared.insert(entry, at: index, in: board)
                 ToastManager.shared.unregisterActionHandler(for: actionID)
             }
         }
-        ToastManager.shared.action(
-            L("Removed \(name) from your board"), action: .custom(id: actionID), buttonTitle: L("Undo"))
+        let message =
+            board == .home
+            ? L("Removed \(name) from Home") : L("Removed \(name) from \(store.name(of: board))")
+        ToastManager.shared.action(message, action: .custom(id: actionID), buttonTitle: L("Undo"))
     }
 }
 
@@ -341,7 +380,8 @@ private struct HomeBoardDropDelegate: DropDelegate {
     let target: HomeBoardEntry
     @Binding var dragging: String?
     @Binding var dropTarget: String?
-    let board: HomeBoardStore
+    let store: SpaceBoardStore
+    let board: SpaceBoard
 
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging != target.id else { return }
@@ -361,8 +401,8 @@ private struct HomeBoardDropDelegate: DropDelegate {
         }
         guard let dragging, dragging != target.id else { return false }
         Task { @MainActor in
-            guard let moving = board.entries.first(where: { $0.id == dragging }) else { return }
-            board.move(moving, onto: target)
+            guard let moving = store.entries(in: board).first(where: { $0.id == dragging }) else { return }
+            store.move(moving, onto: target, in: board)
         }
         return true
     }
@@ -377,7 +417,8 @@ private struct HomeBoardEditToolbar: View {
     let name: String
     /// Where it comes from and how it runs.
     let line: String
-    let board: HomeBoardStore
+    let store: SpaceBoardStore
+    let board: SpaceBoard
     let canMoveUp: Bool
     let canMoveDown: Bool
     let onRemove: () -> Void
@@ -394,16 +435,19 @@ private struct HomeBoardEditToolbar: View {
             SettingsIconButton(
                 half ? "arrow.left.and.right" : "arrow.right.and.line.vertical.and.arrow.left",
                 help: half ? L("Full width") : L("Half width"), size: .compact
-            ) { board.setSize(half ? .full : .half, for: entry) }
+            ) { store.setSize(half ? .full : .half, for: entry, in: board) }
             .accessibilityLabel(Text(verbatim: half ? L("Make \(name) full width") : L("Make \(name) half width")))
             SettingsIconButton(
-                "minus.circle", help: L("Remove from your board"), size: .compact, isDestructive: true, action: onRemove
+                "minus.circle", help: L("Remove Widget"), size: .compact, isDestructive: true, action: onRemove
             )
-            .accessibilityLabel(Text(verbatim: L("Remove \(name) from your board")))
+            .accessibilityLabel(
+                Text(
+                    verbatim: board == .home
+                        ? L("Remove \(name) from Home") : L("Remove \(name) from \(store.name(of: board))")))
             SettingsOverflowMenu(help: "More", size: .compact) {
-                Button { board.move(entry, by: -1) } label: { Label(L("Move up"), systemImage: "arrow.up") }
+                Button { store.move(entry, by: -1, in: board) } label: { Label(L("Move up"), systemImage: "arrow.up") }
                     .disabled(!canMoveUp)
-                Button { board.move(entry, by: 1) } label: { Label(L("Move down"), systemImage: "arrow.down") }
+                Button { store.move(entry, by: 1, in: board) } label: { Label(L("Move down"), systemImage: "arrow.down") }
                     .disabled(!canMoveDown)
             }
         }

@@ -2,7 +2,7 @@
 //  HomeBoardTests.swift
 //  osaurusTests
 //
-//  Home ▸ Your board: the rows, the starter widgets joining once, entries
+//  Home ▸ Widgets: the rows, the starter widgets joining once, entries
 //  keyed by workflow and widget, a widget or workflow that goes leaving,
 //  and the order and sizes the person sets.
 //
@@ -37,8 +37,8 @@ struct HomeBoardTests {
         return defaults
     }
 
-    private func store(_ defaults: UserDefaults? = nil) -> HomeBoardStore {
-        HomeBoardStore(defaults: defaults ?? self.defaults(), installed: nil)
+    private func store(_ defaults: UserDefaults? = nil) -> SpaceBoardStore {
+        SpaceBoardStore(defaults: defaults ?? self.defaults(), installed: nil)
     }
 
     // MARK: Entries
@@ -125,78 +125,78 @@ struct HomeBoardTests {
     @Test func severalWidgetsOfOneWorkflowButEachOnce() {
         let board = store()
         let id = UUID()
-        board.add(id, widgetID: "a", size: .half)
-        board.add(id, widgetID: "b", size: .full)
-        board.add(id, widgetID: "a", size: .full)
-        #expect(board.entries.map(\.widgetID) == ["a", "b"])
-        #expect(board.entries.first?.size == .half, "adding again leaves it as it was")
-        #expect(board.contains(id, widgetID: "b"))
-        #expect(board.contains(id))
-        #expect(!board.contains(id, widgetID: "c"))
+        board.add(id, widgetID: "a", size: .half, to: .home)
+        board.add(id, widgetID: "b", size: .full, to: .home)
+        board.add(id, widgetID: "a", size: .full, to: .home)
+        #expect(board.homeEntries.map(\.widgetID) == ["a", "b"])
+        #expect(board.homeEntries.first?.size == .half, "adding again leaves it as it was")
+        #expect(board.contains(id, widgetID: "b", in: .home))
+        #expect(board.contains(id, in: .home))
+        #expect(!board.contains(id, widgetID: "c", in: .home))
     }
 
     @Test func uninstalledWorkflowLeavesTheBoard() {
         let board = store()
         let kept = workflow(widgets: [stat("a")]), gone = workflow(widgets: [stat("a")])
         board.workflowsChanged([kept, gone])
-        board.add(kept.id, widgetID: "a", size: .half)
-        board.add(gone.id, widgetID: "a", size: .full)
+        board.add(kept.id, widgetID: "a", size: .half, to: .home)
+        board.add(gone.id, widgetID: "a", size: .full, to: .home)
         board.workflowsChanged([kept])
-        #expect(board.entries.map(\.workflowID) == [kept.id])
+        #expect(board.homeEntries.map(\.workflowID) == [kept.id])
     }
 
     @Test func aWidgetTheWorkflowNoLongerHasLeavesItsSiblingsStay() {
         let board = store()
         let before = workflow(widgets: [stat("a"), stat("b")])
         board.workflowsChanged([before])
-        board.add(before.id, widgetID: "a", size: .half)
-        board.add(before.id, widgetID: "b", size: .half)
-        board.add(before.id, widgetID: HomeBoardEntry.lastResultID, size: .half)
+        board.add(before.id, widgetID: "a", size: .half, to: .home)
+        board.add(before.id, widgetID: "b", size: .half, to: .home)
+        board.add(before.id, widgetID: HomeBoardEntry.lastResultID, size: .half, to: .home)
         var after = before
         after.template.payload = .workflow(WorkflowDefinition(widgets: [stat("b")]))
         board.workflowsChanged([after])
-        #expect(board.entries.map(\.widgetID) == ["b", HomeBoardEntry.lastResultID])
+        #expect(board.homeEntries.map(\.widgetID) == ["b", HomeBoardEntry.lastResultID])
     }
 
     @Test func firstSnapshotNeverPrunesAWorkflow() {
         let defaults = defaults()
         let id = UUID()
-        store(defaults).add(id, widgetID: "a", size: .half)
+        store(defaults).add(id, widgetID: "a", size: .half, to: .home)
         let board = store(defaults)
         board.workflowsChanged([])
-        #expect(board.entries.map(\.workflowID) == [id], "the list may not have loaded yet")
+        #expect(board.homeEntries.map(\.workflowID) == [id], "the list may not have loaded yet")
     }
 
     @Test func orderAndSizePersist() {
         let defaults = defaults()
         let board = store(defaults)
         let a = entry(.half), b = entry(.half), c = entry(.half)
-        for e in [a, b, c] { board.add(e.workflowID, widgetID: e.widgetID, size: e.size) }
-        board.move(c, by: -1)
-        #expect(board.entries.map(\.workflowID) == [a.workflowID, c.workflowID, b.workflowID])
-        board.move(a, by: -1)
-        #expect(board.entries.first?.workflowID == a.workflowID, "the first stays first")
-        board.setSize(.full, for: a)
-        board.move(b, onto: a)
-        #expect(board.entries.map(\.workflowID) == [b.workflowID, a.workflowID, c.workflowID])
+        for e in [a, b, c] { board.add(e.workflowID, widgetID: e.widgetID, size: e.size, to: .home) }
+        board.move(c, by: -1, in: .home)
+        #expect(board.homeEntries.map(\.workflowID) == [a.workflowID, c.workflowID, b.workflowID])
+        board.move(a, by: -1, in: .home)
+        #expect(board.homeEntries.first?.workflowID == a.workflowID, "the first stays first")
+        board.setSize(.full, for: a, in: .home)
+        board.move(b, onto: a, in: .home)
+        #expect(board.homeEntries.map(\.workflowID) == [b.workflowID, a.workflowID, c.workflowID])
         let reread = store(defaults)
-        #expect(reread.entries == board.entries)
-        #expect(reread.entries.first { $0.same(a) }?.size == .full)
+        #expect(reread.homeEntries == board.homeEntries)
+        #expect(reread.homeEntries.first { $0.same(a) }?.size == .full)
     }
 
     @Test func draggingForwardLandsAfterTheTarget() {
         let board = store()
         let a = entry(.half), b = entry(.half), c = entry(.half), d = entry(.half)
-        for e in [a, b, c, d] { board.add(e.workflowID, widgetID: e.widgetID, size: e.size) }
-        func order() -> [UUID] { board.entries.map(\.workflowID) }
-        board.move(a, onto: b)
+        for e in [a, b, c, d] { board.add(e.workflowID, widgetID: e.widgetID, size: e.size, to: .home) }
+        func order() -> [UUID] { board.homeEntries.map(\.workflowID) }
+        board.move(a, onto: b, in: .home)
         #expect(order() == [b, a, c, d].map(\.workflowID), "over the next one it swaps")
-        board.move(b, onto: d)
+        board.move(b, onto: d, in: .home)
         #expect(order() == [a, c, d, b].map(\.workflowID))
-        board.move(b, onto: a)
+        board.move(b, onto: a, in: .home)
         #expect(order() == [b, a, c, d].map(\.workflowID))
-        board.move(b, onto: b)
-        board.move(entry(.half), onto: a)
+        board.move(b, onto: b, in: .home)
+        board.move(entry(.half), onto: a, in: .home)
         #expect(order() == [b, a, c, d].map(\.workflowID))
     }
 
@@ -205,14 +205,14 @@ struct HomeBoardTests {
         let board = store(defaults)
         let w = workflow(widgets: [stat("a"), stat("b")])
         board.workflowsChanged([w])
-        board.add(w.id, widgetID: "a", size: .half)
-        board.add(w.id, widgetID: "b", size: .half)
-        board.remove(HomeBoardEntry(workflowID: w.id, widgetID: "a", size: .half))
+        board.add(w.id, widgetID: "a", size: .half, to: .home)
+        board.add(w.id, widgetID: "b", size: .half, to: .home)
+        board.remove(HomeBoardEntry(workflowID: w.id, widgetID: "a", size: .half), from: .home)
         let reread = store(defaults)
         reread.workflowsChanged([w])
-        #expect(reread.entries.map(\.widgetID) == ["b"])
-        reread.add(w.id, widgetID: "a", size: .half)
-        #expect(reread.entries.map(\.widgetID) == ["b", "a"], "it can be added back by hand")
+        #expect(reread.homeEntries.map(\.widgetID) == ["b"])
+        reread.add(w.id, widgetID: "a", size: .half, to: .home)
+        #expect(reread.homeEntries.map(\.widgetID) == ["b", "a"], "it can be added back by hand")
     }
 
     @Test func addWhenInstalledWaitsForSetup() {
@@ -220,16 +220,16 @@ struct HomeBoardTests {
         board.workflowsChanged([])
         let templateID = UUID()
         board.addWhenInstalled(templateID: templateID)
-        #expect(board.entries.isEmpty, "waits until setup installs it")
+        #expect(board.homeEntries.isEmpty, "waits until setup installs it")
         let installed = workflow(templateID: templateID, widgets: [stat("main", size: .full)])
         board.workflowsChanged([installed])
-        #expect(board.entries == [HomeBoardEntry(workflowID: installed.id, widgetID: "main", size: .full)])
-        board.remove(board.entries[0])
+        #expect(board.homeEntries == [HomeBoardEntry(workflowID: installed.id, widgetID: "main", size: .full)])
+        board.remove(board.homeEntries[0], from: .home)
         board.workflowsChanged([installed])
-        #expect(board.entries.isEmpty, "joins once")
+        #expect(board.homeEntries.isEmpty, "joins once")
 
         board.addWhenInstalled(templateID: templateID)
-        #expect(board.entries.count == 1, "already installed, it joins now")
+        #expect(board.homeEntries.count == 1, "already installed, it joins now")
     }
 
     // MARK: Edit tiles
@@ -248,12 +248,12 @@ struct HomeBoardTests {
         let board = store()
         let w = workflow(widgets: [stat("a"), stat("b"), stat("c")])
         let entries = ["a", "b", "c"].map { HomeBoardEntry(workflowID: w.id, widgetID: $0, size: .half) }
-        entries.forEach { board.add($0.workflowID, widgetID: $0.widgetID, size: $0.size) }
-        board.remove(entries[1])
-        board.insert(entries[1], at: 1)
-        #expect(board.entries.map(\.widgetID) == ["a", "b", "c"])
-        board.insert(entries[1], at: 0)
-        #expect(board.entries.map(\.widgetID) == ["a", "b", "c"], "already on the board, it stays put")
+        entries.forEach { board.add($0.workflowID, widgetID: $0.widgetID, size: $0.size, to: .home) }
+        board.remove(entries[1], from: .home)
+        board.insert(entries[1], at: 1, in: .home)
+        #expect(board.homeEntries.map(\.widgetID) == ["a", "b", "c"])
+        board.insert(entries[1], at: 0, in: .home)
+        #expect(board.homeEntries.map(\.widgetID) == ["a", "b", "c"], "already on the board, it stays put")
     }
 
     @Test func editBoardTitleRowPinsInsideTheBoard() {

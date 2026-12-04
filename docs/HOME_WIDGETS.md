@@ -1,6 +1,6 @@
 # Home widgets
 
-A workflow can declare up to five Home widgets. Each draws the workflow's latest result on Home ▸ Your board. The format is `osaurus.home/1`, a small subset of [A2UI](https://a2ui.org) components: a flat list of components with ids, with data bound by JSON Pointer into the run's output. A widget never runs code, fetches anything, or chooses colors, fonts, or sizes. The theme draws every component.
+A workflow can declare up to five Home widgets. Each draws the workflow's latest result on Home ▸ Widgets. The format is `osaurus.home/1`, a small subset of [A2UI](https://a2ui.org) components: a flat list of components with ids, with data bound by JSON Pointer into the run's output. A widget never runs code, fetches anything, or chooses colors, fonts, or sizes. The theme draws every component.
 
 The format lives in `Packages/OsaurusCore/Models/Workflow/Widget/`. The renderer is in `Views/Home/Widgets/`.
 
@@ -100,6 +100,10 @@ The seven default widgets follow one pattern, and the Architect's presets aim fo
 A widget shows the newest finished run. It leaves out Architect tests, runs made as a step of another workflow, and, when `run_input` is set, runs made with other input. A cancelled run changes nothing. When no path the widget reads resolves against the run's output, for example a result from before the output changed shape, it draws as the Last result card.
 
 On the board, an `Image` or `FileChip` draws only a file the run wrote or one in the workflow's declared folders. Previews (the Architect, Add widget, and the import review) draw sample data no run made, so they show a file's name and an image placeholder instead.
+
+## Spaces
+
+Home's board is one of several. Main window → Spaces lists Home, the default Space, then the Spaces the person makes, each a named board of widgets (`SpaceBoardStore`). Home's entries stay under `home.board.widgets`; Spaces are an ordered list under `spaces.boards`, each `{ id, name, entries }`, in the same per-Instance preferences. Every board call names its board (`.home` or `.space(id)`). The same widget can sit on Home and on several Spaces, once per board. Starter widgets and offers (the Architect, the save dialog, setup) only ever add to Home. A workflow that is uninstalled, or a widget it no longer has, leaves every board. `osaurus://spaces/<id>` opens one Space; a Space that is gone shows Home.
 
 ## The Architect
 

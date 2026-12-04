@@ -30,12 +30,12 @@ struct HomePreferencesTests {
         let store = defaults()
         let preferences = HomePreferences(defaults: store)
         preferences.setShown(.learn, false)
-        preferences.setShown(.sinceLastHere, false)
+        preferences.setShown(.board, false)
         preferences.launchSurface = .restore
 
         let relaunched = HomePreferences(defaults: store)
         #expect(!relaunched.isShown(.learn))
-        #expect(!relaunched.isShown(.sinceLastHere))
+        #expect(!relaunched.isShown(.board))
         #expect(relaunched.isShown(.fromTeam))
         #expect(relaunched.launchSurface == .restore)
         #expect(store.object(forKey: "home.section.learn") as? Bool == false)

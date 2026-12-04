@@ -11719,7 +11719,7 @@ struct ChatView: View {
                 case .workflowSave(let w):
                     WorkflowSavePromptOverlay(
                         state: w, onSend: { session.send($0) },
-                        onShowHome: { session.windowState?.showMainSurface(.home) }
+                        onShowHome: { session.windowState?.selectSpace(.home) }
                     ) {
                         session.promptQueue.advance()
                     }
@@ -12458,7 +12458,11 @@ struct ChatView: View {
                                 isGenerating: session.isStreaming,
                                 onAsk: { session.input = $0 },
                                 onSend: { session.send($0) },
-                                onBrowse: { windowState.showWorkflowsHome(tab: .all) })
+                                onBrowse: { windowState.showWorkflowsHome(tab: .all) },
+                                onDelete: { draft in
+                                    ArchitectLauncher.delete(draft, stopping: session)
+                                    windowState.showWorkflowsHome()
+                                })
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))
                         }
@@ -12489,7 +12493,7 @@ struct ChatView: View {
 
                     ZStack {
                         if windowState.mainSurface == .workflows && windowState.showsWorkflowLibrary {
-                            let workflowsLayout = ChatShellLayout.workflows(
+                            let workflowsLayout = ChatShellLayout.sidebarDestination(
                                 windowWidth: proxy.size.width,
                                 showsSidebar: windowState.showWorkflowsSidebar,
                                 isDrawerPresented: windowState.isWorkflowsDrawerPresented,
@@ -12529,11 +12533,23 @@ struct ChatView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .home {
-                            VStack(spacing: theme.space.s0) {
-                                Color.clear.frame(height: Self.headerHeight(theme))
-                                HomeView(windowState: windowState)
-                                    .pageArrival()
-                            }
+                            let spacesLayout = ChatShellLayout.sidebarDestination(
+                                windowWidth: proxy.size.width,
+                                showsSidebar: windowState.showSpacesSidebar,
+                                isDrawerPresented: windowState.isSpacesDrawerPresented,
+                                preferredSidebarWidth: clampedSidebarWidth,
+                                railWidth: isEmbedded ? 0 : ChatShellLayout.railWidth)
+                            SpacesMainDestination(
+                                windowState: windowState,
+                                sidebarMode: spacesLayout.sidebarMode,
+                                sidebarWidth: spacesLayout.sidebarWidth,
+                                sidebarWidthRange: Self.sidebarWidthRange,
+                                storedSidebarWidth: $storedSidebarWidth,
+                                liveSidebarWidth: $liveSidebarWidth
+                            )
+                            .equatable()
+                            .pageArrival()
+                            .padding(.top, Self.headerHeight(theme))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .insights {
@@ -14257,11 +14273,12 @@ private struct MainNavigationRail: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// Home, with a dot while something waits on the person. The dot never
-    /// carries the meaning alone: VoiceOver reads the count.
+    /// Spaces (Home and the person's own boards), with a dot while
+    /// something waits on the person. The dot never carries the meaning
+    /// alone: VoiceOver reads the count.
     private var homeDestination: some View {
         let count = needsYou.rows.count
-        return destination(.home, symbol: "house", label: "Home")
+        return destination(.home, symbol: "square.grid.2x2", label: "Spaces")
             .overlay(alignment: .topTrailing) {
                 if count > 0 {
                     Circle()

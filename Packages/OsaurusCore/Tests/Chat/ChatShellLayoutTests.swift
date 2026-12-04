@@ -152,7 +152,7 @@ struct ChatShellLayoutTests {
         // The draft's column stops at 880; the chat takes what it can't use,
         // up to the thread's readable width.
         #expect(chat(1600) == 696)
-        #expect(chat(2400) == 800)
+        #expect(chat(2400) == ChatShellLayout.readableColumnWidth)
     }
 
     @Test("a dragged workflow-creation chat keeps its width, inside what leaves the draft usable")
@@ -227,7 +227,7 @@ struct ChatShellLayoutTests {
     }
 
     private func workflows(_ width: CGFloat, shows: Bool = true, drawer: Bool = false) -> ChatShellLayout {
-        .workflows(windowWidth: width, showsSidebar: shows, isDrawerPresented: drawer, preferredSidebarWidth: 260)
+        .sidebarDestination(windowWidth: width, showsSidebar: shows, isDrawerPresented: drawer, preferredSidebarWidth: 260)
     }
 
     @Test("Workflows: compact keeps the sidebar in a drawer, closed until opened")
@@ -261,7 +261,7 @@ struct ChatShellLayoutTests {
             #expect(hidden.sidebarMode == .hidden, "the drawer flag means nothing outside compact")
             #expect(hidden.contentWidth == width - Self.rail)
         }
-        let narrowRegular = ChatShellLayout.workflows(
+        let narrowRegular = ChatShellLayout.sidebarDestination(
             windowWidth: 760 + Self.rail, showsSidebar: true, isDrawerPresented: false, preferredSidebarWidth: 460)
         #expect(narrowRegular.sidebarMode == .docked)
         #expect(narrowRegular.contentWidth >= ChatShellLayout.minimumContentWidth, "a wide sidebar gives way first")

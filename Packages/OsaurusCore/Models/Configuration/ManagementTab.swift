@@ -239,7 +239,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .configurator: "gearshape.2.fill"
         case .delegation: "arrow.triangle.branch"
         case .keys: "key.fill"
-        case .home: "house.fill"
+        case .home: "square.grid.2x2.fill"
         }
     }
 
@@ -287,7 +287,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .configurator: LCached("Configurator")
         case .delegation: LCached("Delegation")
         case .keys: LCached("Vault")
-        case .home: LCached("Home")
+        case .home: LCached("Spaces")
         }
     }
 

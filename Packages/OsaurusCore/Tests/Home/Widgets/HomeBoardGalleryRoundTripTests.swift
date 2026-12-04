@@ -21,17 +21,17 @@ struct HomeBoardGalleryRoundTripTests {
             let installed = InstalledWorkflowStore.shared
             installed.reload()
             let state = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
-            let board = HomeBoardStore.shared
-            let before = board.entries
+            let board = SpaceBoardStore.shared
+            let before = board.homeEntries
             defer {
-                board.entries.forEach(board.remove)
-                for (index, entry) in before.enumerated() { board.insert(entry, at: index) }
+                board.homeEntries.forEach { board.remove($0, from: .home) }
+                for (index, entry) in before.enumerated() { board.insert(entry, at: index, in: .home) }
                 for workflow in installed.workflows { WorkflowRunStore.shared.deleteRuns(workflowID: workflow.id) }
                 WorkflowRunStore.shared.resetForTesting()
                 installed.resetForTesting()
                 state.cleanup()
             }
-            board.entries.forEach(board.remove)
+            board.homeEntries.forEach { board.remove($0, from: .home) }
             let names = ["morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download"]
             let all = try names.map { name in
                 try installed.install(
@@ -39,13 +39,13 @@ struct HomeBoardGalleryRoundTripTests {
             }
             for workflow in all.prefix(3) {
                 let entry = HomeBoardStarters.firstEntry(workflow)
-                board.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size)
+                board.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
             }
 
             let theme = ThemeManager.shared.currentTheme
             let root = HStack(alignment: .top, spacing: 0) {
                 ScrollView {
-                    HomeBoardSection(windowState: state, editing: .constant(true), onAddWidget: {})
+                    HomeBoardSection(windowState: state, board: .home, editing: .constant(true), onAddWidget: {})
                 }
                 .frame(width: HomeLayout.leftLaneWidth, height: 900)
                 HomeAddWidgetSheet(windowState: state, initialSelection: all[3].id, onClose: {})
@@ -69,13 +69,13 @@ struct HomeBoardGalleryRoundTripTests {
             let added = HomeBoardStarters.firstEntry(all[3])
             for round in 0..<3 {
                 withAnimation(theme.motion.quick) {
-                    board.add(added.workflowID, widgetID: added.widgetID, size: added.size)
+                    board.add(added.workflowID, widgetID: added.widgetID, size: added.size, to: .home)
                 }
                 try await settle()
-                withAnimation(theme.motion.quick) { board.remove(added) }
+                withAnimation(theme.motion.quick) { board.remove(added, from: .home) }
                 try await settle()
             }
-            #expect(!board.contains(added.workflowID, widgetID: added.widgetID))
+            #expect(!board.contains(added.workflowID, widgetID: added.widgetID, in: .home))
         }
     }
 }

@@ -98,7 +98,7 @@ struct WorkflowSetupWizardView: View {
     @State private var glowingStep: Step?
     @State private var glowClearTask: Task<Void, Never>?
     @State private var hasAppeared = false
-    /// Add its widget to your board, on the last screen.
+    /// Add its widget to Home, on the last screen.
     @State private var addsWidget = true
     /// Example to run once installed; nil runs nothing.
     @State private var exampleToRun: String?
@@ -375,7 +375,7 @@ struct WorkflowSetupWizardView: View {
         do {
             guard let result = try working.commit() else { return }
             if addsWidget, let templateID = SetupWidgetOfferRow.offered([working]).first {
-                HomeBoardStore.shared.addWhenInstalled(templateID: templateID)
+                SpaceBoardStore.shared.addWhenInstalled(templateID: templateID)
             }
             switch working.mode {
             case .install: _ = ToastManager.shared.success(L("Installed \(result.name)"))

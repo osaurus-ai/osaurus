@@ -243,7 +243,7 @@ struct HelpColumn<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.settingsSectionGap) { content }
             .frame(
-                maxWidth: WorkflowLibraryLayout.columnWidth + (header ? 2 * theme.settingsPageInset : 0),
+                maxWidth: MainPageLayout.contentWidth + (header ? 2 * theme.settingsPageInset : 0),
                 alignment: .leading
             )
             .frame(maxWidth: .infinity)

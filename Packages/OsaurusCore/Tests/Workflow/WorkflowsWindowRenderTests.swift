@@ -106,10 +106,27 @@ struct WorkflowsWindowRenderTests {
 
         var body: some View {
             GeometryReader { proxy in
-                let layout = ChatShellLayout.workflows(
+                let layout = ChatShellLayout.sidebarDestination(
                     windowWidth: proxy.size.width, showsSidebar: true, isDrawerPresented: false,
                     preferredSidebarWidth: 260, railWidth: 0)
                 WorkflowsView(
+                    windowState: window, sidebar: WorkflowsSidebarColumn(mode: layout.sidebarMode, width: layout.sidebarWidth))
+            }
+        }
+    }
+
+    /// Spaces with its sidebar laid out for the window's width, as
+    /// `ChatView` does.
+    private struct SpacesWithSidebar: View {
+        let window: ChatWindowState
+        let drawer: Bool
+
+        var body: some View {
+            GeometryReader { proxy in
+                let layout = ChatShellLayout.sidebarDestination(
+                    windowWidth: proxy.size.width, showsSidebar: true, isDrawerPresented: drawer,
+                    preferredSidebarWidth: 260, railWidth: 0)
+                SpacesView(
                     windowState: window, sidebar: WorkflowsSidebarColumn(mode: layout.sidebarMode, width: layout.sidebarWidth))
             }
         }
@@ -491,7 +508,7 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
-    /// Home ▸ Your board on a new setup: the starter widgets and Research
+    /// Home ▸ Widgets on a new setup: the starter widgets and Research
     /// Brief's ask field, none run yet, each drawn as its own shape with its
     /// labels and no values.
     @Test func homeBoard_beforeAnyRun_drawsEachWidgetsShape() async throws {
@@ -499,15 +516,15 @@ struct WorkflowsWindowRenderTests {
             let installed = InstalledWorkflowStore.shared
             installed.reload()
             let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
-            let board = HomeBoardStore.shared
-            let before = board.entries
+            let board = SpaceBoardStore.shared
+            let before = board.homeEntries
             defer {
-                board.entries.forEach(board.remove)
-                for (index, entry) in before.enumerated() { board.insert(entry, at: index) }
+                board.homeEntries.forEach { board.remove($0, from: .home) }
+                for (index, entry) in before.enumerated() { board.insert(entry, at: index, in: .home) }
                 Self.tearDown(nil)
                 window.cleanup()
             }
-            board.entries.forEach(board.remove)
+            board.homeEntries.forEach { board.remove($0, from: .home) }
             let names = [
                 "morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download", "research-brief", "repo-digest",
             ]
@@ -516,15 +533,119 @@ struct WorkflowsWindowRenderTests {
                     try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
             }
             for entry in HomeBoardStarters.seed([], seeded: [], workflows: all).entries {
-                board.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size)
+                board.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
             }
             let research = HomeBoardStarters.firstEntry(try #require(all.first { $0.name == "Research Brief" }))
-            board.add(research.workflowID, widgetID: research.widgetID, size: .full)
+            board.add(research.workflowID, widgetID: research.widgetID, size: .full, to: .home)
             try await renderLooks("21-home-board-first-day", width: HomeLayout.leftLaneWidth, height: 640) {
                 ScrollView {
-                    HomeBoardSection(windowState: window, editing: .constant(false), onAddWidget: {})
+                    HomeBoardSection(windowState: window, board: .home, editing: .constant(false), onAddWidget: {})
                         .padding(.vertical, 16)
                 }
+            }
+            // Editing must not move the title row or the widgets.
+            for editing in [false, true] {
+                try await renderLooks(
+                    "21-home-board-\(editing ? "editing" : "viewing")", width: HomeLayout.leftLaneWidth, height: 320
+                ) {
+                    VStack(alignment: .leading, spacing: 24) {
+                        HomeBoardSection(windowState: window, board: .home, editing: .constant(editing), onAddWidget: {})
+                            .frame(height: 120, alignment: .top)
+                            .clipped()
+                        HomeBoardSection(
+                            windowState: window, board: .home, editing: .constant(editing),
+                            title: AnyView(Text(verbatim: "Untitled Space").font(SettingsFont.pageTitle)),
+                            onAddWidget: {}
+                        )
+                        .frame(height: 120, alignment: .top)
+                        .clipped()
+                    }
+                    .padding(.vertical, 16)
+                }
+            }
+        }
+    }
+
+    /// Spaces: the sidebar beside Home, a Space with widgets, a new empty
+    /// Space with the cursor in its name, and a narrow window with the
+    /// sidebar as a drawer.
+    @Test func spaces_sidebarHomeSpacesAndDrawer() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let store = SpaceBoardStore.shared
+            let homeBefore = store.homeEntries
+            let spacesBefore = Set(store.spaces.map(\.id))
+            defer {
+                for space in store.spaces where !spacesBefore.contains(space.id) { store.delete(space.id) }
+                store.homeEntries.forEach { store.remove($0, from: .home) }
+                for (index, entry) in homeBefore.enumerated() { store.insert(entry, at: index, in: .home) }
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            store.homeEntries.forEach { store.remove($0, from: .home) }
+            let all = try ["morning-brief", "meeting-prep", "end-of-day", "repo-digest"].map { name in
+                try installed.install(
+                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
+            }
+            for entry in HomeBoardStarters.seed([], seeded: [], workflows: all).entries {
+                store.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
+            }
+            let work = try #require(store.createSpace(named: "Work"))
+            for workflow in all.suffix(2) {
+                let entry = HomeBoardStarters.firstEntry(workflow)
+                store.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .space(work.id))
+            }
+            let meeting = HomeBoardStarters.firstEntry(all[1])
+            store.add(meeting.workflowID, widgetID: meeting.widgetID, size: .full, to: .space(work.id))
+            store.createSpace(named: "Errands")
+
+            window.selectSpace(.home)
+            try await renderLooks("22-spaces-home", width: 1200, height: 820) {
+                SpacesWithSidebar(window: window, drawer: false)
+            }
+            window.selectSpace(.space(work.id))
+            try await renderLooks("23-space-filled", width: 1200, height: 820) {
+                SpacesWithSidebar(window: window, drawer: false)
+            }
+            window.createSpace()
+            let untitled = window.spacesSelection
+            var editors: [ChatWindowState] = []
+            defer { editors.forEach { $0.cleanup() } }
+            try await renderLooks("24-space-new-naming", width: 1200, height: 640) {
+                // Earlier looks' hosts stay alive and would take the rename request first.
+                let editor = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+                editor.spacesSelection = untitled
+                if case .space(let id) = untitled { editor.spaceRenameRequest = id }
+                editors.append(editor)
+                return SpacesWithSidebar(window: editor, drawer: false)
+            }
+            window.selectSpace(.space(work.id))
+            try await renderLooks("25-spaces-narrow-drawer", width: 640, height: 720) {
+                SpacesWithSidebar(window: window, drawer: true)
+            }
+        }
+    }
+
+    /// A workflow's page leads with its widget, drawn as Home draws it.
+    @Test func workflowPage_latestResultWidget() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer {
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            let workflow = try installed.install(
+                try #require(TeamSeeder.loadBundled("default-workflow-morning-brief")), bindings: InstallBindings())
+            #expect(!workflow.definition.widgets.isEmpty)
+            try await renderLooks("26-workflow-page-latest-result", width: 1200, height: 900) {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onDone: {}, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
             }
         }
     }

@@ -122,7 +122,7 @@ struct WorkflowBundleSetupView: View {
     @State private var jobIDs: [UUID] = []
     @State private var showsDetails = false
     @State private var isPlanning = false
-    /// Add their widgets to your board, on the last screen.
+    /// Add their widgets to Home, on the last screen.
     @State private var addsWidgets = true
     @ObservedObject private var coordinator = WorkflowInstallCoordinator.shared
 
@@ -380,7 +380,7 @@ struct WorkflowBundleSetupView: View {
                 bundle.discardScratch()
                 if addsWidgets {
                     for templateID in SetupWidgetOfferRow.offered(subjects) {
-                        HomeBoardStore.shared.addWhenInstalled(templateID: templateID)
+                        SpaceBoardStore.shared.addWhenInstalled(templateID: templateID)
                     }
                 }
                 if !installed.isEmpty {

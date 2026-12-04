@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  Main window → Home: what needs the person, what their workflows did,
-//  and what is new. A centered column under a header, with a wide left
+//  and what is new. The main page column under a header, with a wide left
 //  lane and a narrow right lane that stack in a narrow window.
 //
 
@@ -19,10 +19,6 @@ enum HomeLayout {
     /// Whether the lanes stack in a column `width` wide (insets removed).
     static func stacksLanes(width: CGFloat, gap: CGFloat) -> Bool {
         width < leftLaneMinimumWidth + gap + rightLaneWidth
-    }
-
-    static func columnWidth(gap: CGFloat) -> CGFloat {
-        leftLaneWidth + gap + rightLaneWidth
     }
 }
 
@@ -41,19 +37,13 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.space.s32) {
-                HomeHeader(
-                    windowState: windowState, showsActivity: preferences.isShown(.sinceLastHere),
-                    onCustomize: { customizing = true }
-                )
+                HomeHeader(windowState: windowState, onCustomize: { customizing = true })
                 .homeDimmed(editingBoard)
                 lanes
             }
-            .frame(maxWidth: HomeLayout.columnWidth(gap: theme.space.s32), alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .padding(.horizontal, theme.space.s32)
-            .padding(.top, theme.space.s24)
-            .padding(.bottom, theme.space.s64)
-            .frame(maxWidth: .infinity)
+            .mainPageColumn(theme)
         }
         .scrollIndicators(.automatic)
         .background(theme.surface.canvas)
@@ -72,7 +62,7 @@ struct HomeView: View {
                 .environment(\.theme, theme)
         }
         .sheet(isPresented: $addingWidget) {
-            HomeAddWidgetSheet(windowState: windowState) { addingWidget = false }
+            HomeAddWidgetSheet(windowState: windowState, board: .home) { addingWidget = false }
                 .environment(\.theme, theme)
         }
         .onChange(of: preferences.isShown(.board)) { _, shown in if !shown { editingBoard = false } }
@@ -119,13 +109,10 @@ struct HomeView: View {
                 .homeDimmed(editingBoard)
             if preferences.isShown(.board) {
                 HomeBoardSection(
-                    windowState: windowState, editing: $editingBoard, onAddWidget: { addingWidget = true }
+                    windowState: windowState, board: .home, editing: $editingBoard,
+                    onAddWidget: { addingWidget = true }
                 )
                 .settingsLandingAnchor("home.section.board")
-            }
-            if preferences.isShown(.sinceLastHere) {
-                HomeActivitySection(windowState: windowState)
-                    .homeDimmed(editingBoard)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -160,8 +147,6 @@ extension View {
 struct HomeHeader: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
-    /// "Since you were last here" is on, so its count can be read.
-    var showsActivity = true
     var onCustomize: () -> Void = {}
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
     @ObservedObject private var dayOne = HomeDayOneModel.shared
@@ -183,10 +168,8 @@ struct HomeHeader: View {
                             .font(SettingsFont.body)
                             .foregroundStyle(theme.text.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                    } else if showsActivity {
-                        HomeActivityStatusLine(needsYou: needsYou.rows.count, now: context.date)
                     } else {
-                        HomeStatusText(line: .make(needsYou: needsYou.rows.count, ranOnTheirOwn: 0))
+                        HomeActivityStatusLine(needsYou: needsYou.rows.count, now: context.date)
                     }
                 }
             }
@@ -214,8 +197,7 @@ struct HomeHeader: View {
     }
 }
 
-/// The status line with the count of runs automations started, read from
-/// the activity feed's model (only built while that section is on).
+/// The status line with the count of runs automations started.
 private struct HomeActivityStatusLine: View {
     @ObservedObject private var activity = HomeActivityModel.shared
     let needsYou: Int

@@ -6,20 +6,20 @@ import Testing
 
 @testable import OsaurusCore
 
-@Suite("Per-Space Keychain entries")
-struct SpaceKeychainScopeTests {
-    @Test("Default keeps bare service names; other Spaces get a suffix")
+@Suite("Per-Instance Keychain entries")
+struct InstanceKeychainScopeTests {
+    @Test("Default keeps bare service names; other Instances get a suffix")
     func serviceNames() {
-        let id = SpaceRegistry.newSpaceId()
-        #expect(SpaceKeychainScope.service("com.osaurus.account", spaceId: SpaceRegistry.defaultSpaceId)
+        let id = InstanceRegistry.newInstanceId()
+        #expect(InstanceKeychainScope.service("com.osaurus.account", instanceId: InstanceRegistry.defaultInstanceId)
             == "com.osaurus.account")
-        #expect(SpaceKeychainScope.service("com.osaurus.account", spaceId: id) == "com.osaurus.account.space.\(id)")
+        #expect(InstanceKeychainScope.service("com.osaurus.account", instanceId: id) == "com.osaurus.account.space.\(id)")
     }
 
     @Test("Test processes always run in Default, so wrapper names are unchanged")
     func testProcessUsesDefault() {
-        #expect(SpaceKeychainScope.service(OsaurusKeychainServices.storage) == OsaurusKeychainServices.storage)
-        #expect(SpaceKeychainScope.allowsSharedAndSyncedItems)
+        #expect(InstanceKeychainScope.service(OsaurusKeychainServices.storage) == OsaurusKeychainServices.storage)
+        #expect(InstanceKeychainScope.allowsSharedAndSyncedItems)
     }
 
     @Test("Outside Default, identity writes are one device-only attempt")
@@ -32,21 +32,21 @@ struct SpaceKeychainScopeTests {
         #expect(normal[0].first == OsaurusKeychainGroup.WriteTarget(accessGroup: nil, synchronizable: true))
     }
 
-    @Test("Only update and language preferences carry into a new Space")
+    @Test("Only update and language preferences carry into a new Instance")
     func carriedOverKeys() {
-        #expect(SpaceLauncher.isCarriedOverKey("SUEnableAutomaticChecks"))
-        #expect(SpaceLauncher.isCarriedOverKey("AppleLanguages"))
-        #expect(!SpaceLauncher.isCarriedOverKey("hasCompletedOnboarding"))
-        #expect(!SpaceLauncher.isCarriedOverKey("com.osaurus.device.deviceId"))
+        #expect(InstanceLauncher.isCarriedOverKey("SUEnableAutomaticChecks"))
+        #expect(InstanceLauncher.isCarriedOverKey("AppleLanguages"))
+        #expect(!InstanceLauncher.isCarriedOverKey("hasCompletedOnboarding"))
+        #expect(!InstanceLauncher.isCarriedOverKey("com.osaurus.device.deviceId"))
     }
 
     /// Every Security-framework query names its service through
-    /// `SpaceKeychainScope`, or a new store would silently share entries
-    /// across Spaces.
-    @Test("Every kSecAttrService query goes through SpaceKeychainScope")
+    /// `InstanceKeychainScope`, or a new store would silently share entries
+    /// across Instances.
+    @Test("Every kSecAttrService query goes through InstanceKeychainScope")
     func everyServiceQueryIsScoped() throws {
         let packageRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()  // Spaces/
+            .deletingLastPathComponent()  // Instances/
             .deletingLastPathComponent()  // Tests/
             .deletingLastPathComponent()  // OsaurusCore/
         let enumerator = try #require(FileManager.default.enumerator(at: packageRoot, includingPropertiesForKeys: nil))
@@ -58,8 +58,8 @@ struct SpaceKeychainScopeTests {
             let text = try String(contentsOf: url, encoding: .utf8)
             for (index, line) in text.components(separatedBy: "\n").enumerated()
             where line.contains("kSecAttrService as String:") || line.contains("KeychainKeyStore(") {
-                let isWipeOfScopedName = relative == "Services/Spaces/SpaceKeychainScope.swift"
-                if line.contains("SpaceKeychainScope.service(") || isWipeOfScopedName {
+                let isWipeOfScopedName = relative == "Services/Instances/InstanceKeychainScope.swift"
+                if line.contains("InstanceKeychainScope.service(") || isWipeOfScopedName {
                     scopedQueries += 1
                 } else {
                     offenders.append("\(relative):\(index + 1)")
@@ -70,9 +70,9 @@ struct SpaceKeychainScopeTests {
         #expect(scopedQueries > 10)
     }
 
-    /// Reset and delete wipe a Space's Keychain entries by service name, so a
-    /// store whose service is missing from the list would outlive its Space.
-    @Test("Every Keychain service constant is wiped with its Space")
+    /// Reset and delete wipe an Instance's Keychain entries by service name, so a
+    /// store whose service is missing from the list would outlive its Instance.
+    @Test("Every Keychain service constant is wiped with its Instance")
     func everyServiceConstantIsWiped() throws {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -93,12 +93,12 @@ struct SpaceKeychainScopeTests {
                 guard let valueRange = Range(match.range(at: 1), in: text) else { continue }
                 let service = String(text[valueRange])
                 found += 1
-                if !SpaceKeychainScope.wipedServices.contains(service) {
+                if !InstanceKeychainScope.wipedServices.contains(service) {
                     missing.append("\(relative): \(service)")
                 }
             }
         }
-        #expect(missing.isEmpty, "Keychain services not wiped with their Space: \(missing)")
+        #expect(missing.isEmpty, "Keychain services not wiped with their Instance: \(missing)")
         #expect(found > 5)
     }
 }

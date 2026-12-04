@@ -88,7 +88,7 @@ struct WorkflowRunView: View {
                         .textStyle(.caption, weight: 500)
                         .foregroundColor(theme.text.secondary)
                     if field.isStructured {
-                        WorkflowValueView(value: field.value, maxHeight: 220)
+                        WorkflowValueView(value: field.value, maxHeight: 220, full: true)
                     } else {
                         Text(field.text)
                             .textStyle(.bodySmall)

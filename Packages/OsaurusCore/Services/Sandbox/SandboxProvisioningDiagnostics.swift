@@ -1038,7 +1038,7 @@ public enum SandboxProvisioningDiagnostics {
         {
             return .environmentOverride
         }
-        if !SpaceRegistry.isDefaultActive {
+        if !InstanceRegistry.isDefaultActive {
             return .space
         }
         return .defaultHome

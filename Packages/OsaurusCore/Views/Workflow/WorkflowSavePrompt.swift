@@ -151,7 +151,7 @@ public final class WorkflowSavePromptState: ObservableObject {
 
     private func placeWidget(_ installed: InstalledWorkflow) {
         guard includeWidget, let widget = installed.definition.widgets.first else { return }
-        HomeBoardStore.shared.add(installed.id, widgetID: widget.id, size: widget.size)
+        SpaceBoardStore.shared.add(installed.id, widgetID: widget.id, size: widget.size, to: .home)
         placedWidget = true
     }
 

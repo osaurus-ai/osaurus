@@ -14,9 +14,9 @@ struct SettingsSearchSelfFindProbe {
     @Test("Home search points to the main window")
     func homeBelongsToMainNavigation() throws {
         let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "home.overview" })
-        #expect(entry.breadcrumb.first == "Main window › Home")
+        #expect(entry.breadcrumb.first == "Main window › Spaces")
         let launch = try #require(SettingsSearchIndex.entries.first { $0.id == "home.launch" })
-        #expect(launch.breadcrumb == ["Main window › Home", "Customize Home", "When Osaurus opens"])
+        #expect(launch.breadcrumb == ["Main window › Spaces", "Customize Home", "When Osaurus opens"])
     }
 
     @Test("Workflows search points to the main window")
@@ -375,12 +375,16 @@ struct SettingsSearchSelfFindProbe {
             ("Review Activity in Insights", "privacy.activityLog.openInsights"),
             ("audit log", "insights.overview"),
             ("export activity", "insights.overview"),
-            // Main window → Home and Customize Home.
+            // Main window → Spaces, Home and Customize Home.
             ("Home", "home.overview"),
+            ("New Space", "spaces.new"),
+            ("Delete Space", "spaces.new"),
+            ("Rename Space", "spaces.rename"),
+            ("Space name", "spaces.rename"),
             ("Customize", "home.customize"),
             ("Customize Home", "home.customize"),
-            ("Your board", "home.section.board"),
-            ("Edit board", "home.board.edit"),
+            ("Widgets", "home.section.board"),
+            ("Edit Widgets", "home.board.edit"),
             ("Add widget", "home.board.edit"),
             ("Half widget", "home.board.edit"),
             ("Full widget", "home.board.edit"),
@@ -388,8 +392,7 @@ struct SettingsSearchSelfFindProbe {
             ("Half width", "home.board.edit"),
             ("Move widget up", "home.board.edit"),
             ("Design a widget", "home.board.edit"),
-            ("Add to board", "home.board.edit"),
-            ("Since you were last here", "home.section.sinceLastHere"),
+            ("Remove Widget", "home.board.edit"),
             ("From the Osaurus team", "home.section.fromTeam"),
             ("Learn", "home.section.learn"),
             ("When Osaurus opens", "home.launch"),

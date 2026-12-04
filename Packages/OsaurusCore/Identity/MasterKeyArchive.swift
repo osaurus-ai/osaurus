@@ -46,7 +46,7 @@ public enum MasterKeyArchive {
     nonisolated(unsafe) static var serviceOverrideForTesting: String?
 
     /// Unscoped service name; every query passes it through
-    /// `SpaceKeychainScope.service(_:)`.
+    /// `InstanceKeychainScope.service(_:)`.
     static var baseService: String {
         serviceOverrideForTesting ?? OsaurusKeychainServices.accountArchive
     }
@@ -94,7 +94,7 @@ public enum MasterKeyArchive {
         guard let generic = try? JSONEncoder().encode(metadata) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(baseService),
+            kSecAttrService as String: InstanceKeychainScope.service(baseService),
             kSecAttrAccount as String: account,
             kSecAttrLabel as String: label,
             kSecAttrGeneric as String: generic,
@@ -112,7 +112,7 @@ public enum MasterKeyArchive {
         guard !isDisabled else { return [] }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(baseService),
+            kSecAttrService as String: InstanceKeychainScope.service(baseService),
             kSecMatchLimit as String: kSecMatchLimitAll,
             kSecReturnAttributes as String: true,
             kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
@@ -144,7 +144,7 @@ public enum MasterKeyArchive {
         guard !isDisabled else { throw OsaurusIdentityError.keychainReadFailed }
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(baseService),
+            kSecAttrService as String: InstanceKeychainScope.service(baseService),
             kSecAttrAccount as String: address.lowercased(),
             kSecReturnData as String: true,
             kSecUseAuthenticationContext as String: context,
@@ -170,10 +170,10 @@ public enum MasterKeyArchive {
         let account = address.lowercased()
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(baseService),
+            kSecAttrService as String: InstanceKeychainScope.service(baseService),
             kSecAttrAccount as String: account,
         ]
-        let status = SpaceKeychainScope.deleteAllItems(matching: query)
+        let status = InstanceKeychainScope.deleteAllItems(matching: query)
         rememberLock.lock()
         rememberedThisProcess.remove(account)
         rememberLock.unlock()
@@ -192,7 +192,7 @@ public enum MasterKeyArchive {
     private static func metadata(account: String) -> Metadata? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(baseService),
+            kSecAttrService as String: InstanceKeychainScope.service(baseService),
             kSecAttrAccount as String: account,
             kSecReturnAttributes as String: true,
             kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
@@ -209,7 +209,7 @@ public enum MasterKeyArchive {
         guard let generic = try? JSONEncoder().encode(metadata) else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(baseService),
+            kSecAttrService as String: InstanceKeychainScope.service(baseService),
             kSecAttrAccount as String: account,
         ]
         let attributes: [String: Any] = [kSecAttrGeneric as String: generic]

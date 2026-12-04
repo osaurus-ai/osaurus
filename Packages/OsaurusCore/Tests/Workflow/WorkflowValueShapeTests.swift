@@ -74,6 +74,59 @@ struct WorkflowValueShapeTests {
         #expect(shown[0][0] == "File 1")
     }
 
+    @Test func aCutTable_opensToEveryRow() throws {
+        var rows: [String] = []
+        for i in 1...8 { rows.append(#"{"name": "File \#(i)", "kind": "pdf"}"#) }
+        let value = try Self.json(#"{"files": [\#(rows.joined(separator: ","))], "note": "ok"}"#)
+        #expect(WorkflowValueShape.make(value).isCut, "a table inside a field counts as cut")
+        let all = WorkflowValueShape.make(value, rowLimit: WorkflowValueShape.expandedRowLimit)
+        #expect(!all.isCut)
+        guard case .fields(let fields) = all, case .table(_, let shown, 0)? = fields.last?.shape else {
+            Issue.record("not a table under fields")
+            return
+        }
+        #expect(shown.count == 8)
+    }
+
+    @Test func recordsInFull_keepEveryColumnAndValue_sortAndCopy() throws {
+        let long = String(repeating: "long name ", count: 12)
+        let value = try Self.json(
+            #"[{"name": "b.zip", "size": 10, "kind": "zip", "path": "/tmp", "owner": "me", "note": "\#(long)"},"#
+                + #"{"name": "a.gif", "size": 9, "kind": "gif\tanimated", "path": "/nowhere/at/all", "owner": "you"},"#
+                + #"{"name": "c.pdf", "size": 100, "kind": "pdf", "path": "https://example.com/c", "owner": "me"}]"#)
+        guard case .records(let table) = WorkflowValueShape.make(value, full: true) else {
+            Issue.record("not records in full")
+            return
+        }
+        #expect(table.keys.count == 6, "no column cap in full")
+        #expect(table.titles.first == "Name")
+        let note = try #require(table.keys.firstIndex(of: "note"))
+        #expect(WorkflowRecordTable.text(table.rows[0][note]) == long.trimmingCharacters(in: .whitespaces), "no cell cut")
+        #expect(WorkflowRecordTable.text(table.rows[1][note]).isEmpty)
+
+        let size = try #require(table.keys.firstIndex(of: "size"))
+        #expect(table.order(.init(key: size, ascending: true)) == [1, 0, 2], "numbers sort by value")
+        #expect(table.order(.init(key: size, ascending: false)) == [2, 0, 1])
+        #expect(table.order(.init(key: note, ascending: true)) == [0, 1, 2], "blanks last, ties as given")
+        #expect(table.order(nil) == [0, 1, 2])
+
+        let lines = table.tsv([1]).split(separator: "\n")
+        #expect(lines.count == 2)
+        #expect(lines[0].split(separator: "\t").first == "Name")
+        #expect(lines[1].contains("gif animated"), "a tab inside a value doesn't split the column")
+        #expect(table.tsvRow(1).split(separator: "\t", omittingEmptySubsequences: false).count == 6)
+
+        #expect(WorkflowRecordTable.link("/tmp") == .file(URL(fileURLWithPath: "/tmp")))
+        #expect(WorkflowRecordTable.link("/nowhere/at/all") == nil)
+        #expect(WorkflowRecordTable.link("https://example.com/c") == .web(URL(string: "https://example.com/c")!))
+        #expect(WorkflowRecordTable.link("javascript:alert(1)") == nil)
+
+        #expect(WorkflowValueShape.make(value) != .records(table), "compact stays a cut table")
+        let schema = try Self.json(#"{"type": "object", "properties": {"files": {"type": "array"}}}"#)
+        let copied = WorkflowResultCard.copyText(.object(["files": value]), schema: schema)
+        #expect(copied.hasPrefix("Files\nName\t"), "Copy gives a table that pastes into a spreadsheet")
+    }
+
     @Test func words_areBullets_deepNesting_isCounted() throws {
         let words = try Self.json(#"["a", "b", "c", "d", "e", "f"]"#)
         #expect(WorkflowValueShape.make(words) == .bullets(["a", "b", "c", "d", "e"], more: 1))

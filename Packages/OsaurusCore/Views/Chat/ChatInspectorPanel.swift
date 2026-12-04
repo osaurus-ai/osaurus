@@ -64,7 +64,8 @@ struct ChatInspectorPanel: View {
                 isGenerating: windowState.session.isStreaming,
                 onAsk: { windowState.session.input = $0 },
                 onSend: { windowState.session.send($0) },
-                onBrowse: { windowState.showInspector(.workflows) })
+                onBrowse: { windowState.showInspector(.workflows) },
+                onDelete: { ArchitectLauncher.delete($0, stopping: windowState.session) })
         }
     }
 }

@@ -46,8 +46,7 @@ struct CustomizeHomeSheet: View {
     /// Catalog keys, as on the page.
     static func title(_ section: HomePreferences.Section) -> String {
         switch section {
-        case .board: "Your board"
-        case .sinceLastHere: "Since you were last here"
+        case .board: "Widgets"
         case .fromTeam: "From the Osaurus team"
         case .learn: "Learn"
         }
@@ -56,7 +55,6 @@ struct CustomizeHomeSheet: View {
     static func description(_ section: HomePreferences.Section) -> String {
         switch section {
         case .board: "Widgets with the latest results of the workflows you pick."
-        case .sinceLastHere: "What your agents and workflows did."
         case .fromTeam: "Release notes and announcements."
         case .learn: "Short videos and guides."
         }

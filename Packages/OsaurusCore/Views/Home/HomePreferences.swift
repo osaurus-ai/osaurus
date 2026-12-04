@@ -16,7 +16,7 @@ final class HomePreferences: ObservableObject {
     /// The sections that can be turned off, in page order. Needs you is
     /// always on.
     enum Section: String, CaseIterable, Identifiable {
-        case board, sinceLastHere, fromTeam, learn
+        case board, fromTeam, learn
 
         var id: String { rawValue }
         /// Also the section's settings search id.

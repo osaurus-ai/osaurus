@@ -57,14 +57,14 @@ public enum OsaurusPaths {
         {
             return URL(fileURLWithPath: envRoot, isDirectory: true)
         }
-        if let spaceRoot = SpaceRegistry.activeDataRoot() {
-            return spaceRoot
+        if let instanceRoot = InstanceRegistry.activeDataRoot() {
+            return instanceRoot
         }
         return defaultRoot
     }
 
-    /// The Default Space's root (`~/.osaurus`), whichever Space is active.
-    public static func defaultSpaceRoot() -> URL {
+    /// The Default Instance's root (`~/.osaurus`), whichever Instance is active.
+    public static func defaultInstanceRoot() -> URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".osaurus", isDirectory: true)
     }
 

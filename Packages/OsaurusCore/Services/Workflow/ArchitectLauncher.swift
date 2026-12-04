@@ -187,6 +187,13 @@ enum ArchitectLauncher {
         if let id = state.session.sessionId { WorkflowDraftStore.shared.bind(draft.id, to: id.uuidString) }
     }
 
+    /// Delete Draft… on the Architect's card. A reply still writing the
+    /// draft stops first, so it cannot bring the draft back.
+    static func delete(_ draft: WorkflowDraft, stopping session: ChatSession) {
+        if session.isStreaming { session.stop() }
+        WorkflowDraftStore.shared.delete(draft.id)
+    }
+
     /// A blank Architect chat is reused for the next pick; its draft goes
     /// with it when nobody changed it.
     private static func discardUntouchedDraft(in state: ChatWindowState) {

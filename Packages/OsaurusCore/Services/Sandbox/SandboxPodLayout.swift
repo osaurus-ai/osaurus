@@ -72,9 +72,9 @@ public enum SandboxPodLayout {
 
     /// Directory holding one data root's bridge sockets. Lives under the
     /// per-user temporary directory (mode 0700) rather than the container
-    /// root: a Space's root (`~/.osaurus-spaces/<uuid>/data/container`) is
+    /// root: an Instance's root (`~/.osaurus-instances/<uuid>/data/container`) is
     /// deep enough that a socket beneath it overflows `sun_path`. Keyed by
-    /// the container root so Spaces never share sockets.
+    /// the container root so Instances never share sockets.
     public static func bridgeSocketDirectory(
         containerRoot: URL,
         runtimeRoot: URL = FileManager.default.temporaryDirectory

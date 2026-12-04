@@ -66,7 +66,7 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
             switch tab {
             case .workflows: "Main window › Workflows"
             case .insights: "Main window › Insights"
-            case .home: "Main window › Home"
+            case .home: "Main window › Spaces"
             default: tab.label
             }
         return section.isEmpty || section == tab.label
@@ -5425,7 +5425,7 @@ public enum SettingsSearchIndex {
                 "resume draft",
             ],
             subTab: "workflows.drafts",
-            disambiguation: "A section of the Workflows sidebar, shown while any draft is unfinished, newest first. Click a draft to continue it in the Architect; right-click for Continue Editing and Delete Draft…."
+            disambiguation: "A section of the Workflows sidebar, shown while any draft is unfinished, newest first. Click a draft to continue it in the Architect; right-click for Continue Editing and Delete Draft…. The draft card's … menu in the Architect also has Delete Draft…."
         ),
         .init(
             id: "workflows.workspaces",
@@ -6082,11 +6082,11 @@ public enum SettingsSearchIndex {
             title: "Home",
             keywords: [
                 "home page", "start page", "dashboard", "overview", "needs you", "what needs me",
-                "since you were last here", "from the osaurus team", "announcements", "learn", "tutorials",
-                "getting started", "welcome", "osaurus://home",
+                "from the osaurus team", "announcements", "learn", "tutorials",
+                "getting started", "welcome", "osaurus://home", "spaces", "default space",
             ],
             disambiguation:
-                "Main window ▸ Home (the house at the top of the window's left rail) is not in Settings. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Your board (the workflow widgets you pick, each with its latest result), Since you were last here, From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
+                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
         ),
         .init(
             id: "home.customize",
@@ -6097,42 +6097,33 @@ public enum SettingsSearchIndex {
                 "home layout", "reset home",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Customize opens Customize Home: a switch for each of Your board, Since you were last here, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
+                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Widgets, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
         ),
         .init(
             id: "home.section.board",
             tab: .home,
             section: "Customize Home",
-            title: "Your board",
+            title: "Widgets",
             keywords: [
-                "widgets", "home widgets", "board", "dashboard widgets", "hide widgets", "workflow widgets",
+                "your board", "home widgets", "board", "dashboard widgets", "hide widgets", "workflow widgets",
                 "starter widgets",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Customize: shows or hides Your board, the widgets that show the latest result of the workflows you put on it. Off, no widget loads its runs."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Widgets, the widgets that show the latest result of the workflows you put on Home. Off, no widget loads its runs."
         ),
         .init(
             id: "home.board.edit",
             tab: .home,
-            section: "Your board",
-            title: "Edit board",
+            section: "Widgets",
+            title: "Edit Widgets",
             keywords: [
-                "add widget", "add a widget", "widget gallery", "add to board", "remove widget", "reorder widgets", "resize widget", "widget size",
+                "edit board", "your board", "add widget", "add a widget", "widget gallery", "add to board", "remove widget", "reorder widgets", "resize widget", "widget size",
                 "half widget", "full widget", "half width", "full width", "move widget up", "move widget down",
                 "arrange board", "undo remove widget",
                 "put workflow on home", "home board edit", "last result", "design a widget",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Your board ▸ Edit board (also on the empty board's card) is not in Settings. Edit board keeps each widget live with a toolbar at its corner: a handle to drag it into a new place (a bar shows where it lands), Full width or Half width, Remove from your board (with Undo), and More with Move up and Move down. Add widget and Done take Edit board's place beside the title and stay at the top while the board scrolls (Return or Escape also finishes); a dashed Add widget slot ends the board. Add widget opens a gallery: workflows on the left with Search workflows and widgets (a check marks one already on the board); pick one to see each of its widgets drawn at its board size from its latest run (or its sample, tagged Sample), with Half width or Full width and Add to board (On your board with Remove once added). A workflow with no widget offers its Last result card and Design a widget. Removing a widget never changes the workflow. The layout is saved on this Mac."
-        ),
-        .init(
-            id: "home.section.sinceLastHere",
-            tab: .home,
-            section: "Customize Home",
-            title: "Since you were last here",
-            keywords: ["activity on home", "hide activity", "what happened while away", "recent activity"],
-            disambiguation:
-                "Main window ▸ Home ▸ Customize: shows or hides Since you were last here and the runs count in Home's status line. Off, its data never loads."
+                "Main window ▸ Spaces ▸ Home ▸ Widgets ▸ Edit Widgets (also on the No widgets yet card) is not in Settings. A Space you make has the same Edit Widgets beside its name, and its Add widget adds to that Space. Edit Widgets keeps each widget live with a toolbar at its corner: a handle to drag it into a new place (a bar shows where it lands), Full width or Half width, Remove Widget (with Undo), and More with Move up and Move down. Add widget and Done take Edit Widgets' place beside the title and stay at the top while the widgets scroll (Return or Escape also finishes); a dashed Add widget slot ends them. Add widget opens a gallery: workflows on the left with Search workflows and widgets (a check marks one already added); pick one to see each of its widgets drawn at its size from its latest run (or its sample, tagged Sample), with Half width or Full width and Add (On Home, or In this Space, with Remove once added). A workflow with no widget offers its Last result card and Design a widget. Removing a widget never changes the workflow. The layout is saved on this Mac."
         ),
         .init(
             id: "home.section.fromTeam",
@@ -6141,7 +6132,7 @@ public enum SettingsSearchIndex {
             title: "From the Osaurus team",
             keywords: ["announcements", "release notes", "news", "hide announcements", "whats new"],
             disambiguation:
-                "Main window ▸ Home ▸ Customize: shows or hides From the Osaurus team on Home. It does not affect the announcement dialog."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides From the Osaurus team on Home. It does not affect the announcement dialog."
         ),
         .init(
             id: "home.section.learn",
@@ -6150,7 +6141,7 @@ public enum SettingsSearchIndex {
             title: "Learn",
             keywords: ["tutorials", "videos", "guides", "hide learn", "how to videos"],
             disambiguation:
-                "Main window ▸ Home ▸ Customize: shows or hides Learn (short videos and guides from the Osaurus team) on Home. Off, the list is never fetched."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Learn (short videos and guides from the Osaurus team) on Home. Off, the list is never fetched."
         ),
         .init(
             id: "home.launch",
@@ -6162,7 +6153,29 @@ public enum SettingsSearchIndex {
                 "go back to where i was", "startup page",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Customize: Show Home (default) opens the first window at launch on Home; Go back to where I was opens it as before, on a chat. A window opened by hand always starts on a chat, and the end of onboarding always lands on Home."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: Show Home (default) opens the first window at launch on Home; Go back to where I was opens it as before, on a chat. A window opened by hand always starts on a chat, and the end of onboarding always lands on Home."
+        ),
+        .init(
+            id: "spaces.new",
+            tab: .home,
+            section: "Spaces",
+            title: "New Space",
+            keywords: [
+                "create space", "add space", "make a space", "new board", "widget board", "group widgets",
+                "another board", "multiple boards", "spaces", "delete space", "reorder spaces", "move space",
+                "osaurus://spaces",
+            ],
+            disambiguation:
+                "Main window ▸ Spaces sidebar ▸ the + beside Spaces (or New Space while there are none) is not in Settings. A Space is a board of widgets from your workflows with a name of its own: New Space makes an Untitled Space and opens it with the cursor in its name; an empty Space offers Add widget. Each Space's row shows how many widgets it holds; its ⋯ (on hover, or right-click) has Rename Space and Delete Space (Undo in the toast brings it back), and dragging a row reorders the Spaces. The same widget can be on Home and on several Spaces. Home is the default Space and keeps its other sections. Spaces are saved on this Mac. Not to be confused with Instances, the separate Osaurus environments in the Dock menu, which used to be called Spaces."
+        ),
+        .init(
+            id: "spaces.rename",
+            tab: .home,
+            section: "Spaces",
+            title: "Rename Space",
+            keywords: ["space name", "rename board", "board title", "nav title", "space title", "change space name"],
+            disambiguation:
+                "Main window ▸ Spaces: a Space's name is the title at the top of its board and its row in the sidebar. Click the title to edit it in place (or use Rename Space in the row's menu), then type and press Return or click away. Names are up to 60 characters, unique, and can't be Home; a name it can't take keeps the old one and says why under the title."
         ),
     ] + appleAppEntries
 

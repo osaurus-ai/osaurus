@@ -286,6 +286,7 @@ struct WorkflowsView: View {
         switch windowState.workflowsPath.last {
         case .workflow(let id)?:
             WorkflowDetailPage(
+                windowState: windowState,
                 workflowID: id,
                 onSetUp: { setupSubject = .setup($0) },
                 onRun: { play($0) },
@@ -432,11 +433,7 @@ struct WorkflowsView: View {
     private func workspacePage(_ id: String) -> some View {
         ScrollView {
             WorkflowsWorkspacesTab(windowState: windowState, workspaceID: id, onSetUp: { setupSubject = .setup($0) })
-                .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
-                .padding(.horizontal, theme.space.s24)
-                .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                .padding(.bottom, theme.space.s64)
-                .frame(maxWidth: .infinity, alignment: .top)
+                .mainPageColumn(theme)
         }
     }
 
@@ -451,11 +448,7 @@ struct WorkflowsView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     workflowsHome
-                        .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
-                        .padding(.horizontal, theme.space.s24)
-                        .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                        .padding(.bottom, theme.space.s64)
-                        .frame(maxWidth: .infinity, alignment: .top)
+                        .mainPageColumn(theme)
                 }
                 .onAppear { scrollHome(proxy, to: windowState.takeWorkflowsHomeScrollTarget()) }
                 .onReceive(NotificationCenter.default.publisher(for: .workflowsHomeScroll)) { _ in

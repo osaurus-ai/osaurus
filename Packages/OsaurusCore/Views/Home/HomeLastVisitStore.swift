@@ -4,14 +4,14 @@
 //
 //  When Home was last on screen. Written when the person leaves Home (to
 //  another page, by closing the window, or by quitting), never when they
-//  arrive, so "Since you were last here" does not empty while they read it.
+//  arrive, so the status line's count does not reset while they read it.
 //
 
 import Foundation
 
 enum HomeLastVisitStore {
     static let key = "home.lastVisitedAt"
-    /// The feed never covers less than this.
+    /// The count never covers less than this.
     static let minimumWindow: TimeInterval = 24 * 60 * 60
 
     static func lastVisit(defaults: UserDefaults = .standard) -> Date? {

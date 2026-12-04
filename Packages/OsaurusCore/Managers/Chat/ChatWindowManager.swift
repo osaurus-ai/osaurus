@@ -520,10 +520,11 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// Whether any window has Home on screen.
     var isShowingHome: Bool { windowStates.values.contains { $0.mainSurface == .home } }
 
-    /// Home in the window the person is in (else a new one): the
-    /// `osaurus://home` deep link and settings search.
-    /// `customizing` opens Customize Home over it (settings search).
-    func showHomeSurface(customizing: Bool = false) {
+    /// Spaces in the window the person is in (else a new one): the
+    /// `osaurus://home` and `osaurus://spaces/<id>` deep links and settings
+    /// search. `board` picks the board it shows (nil keeps the one picked
+    /// last); `customizing` opens Customize Home over Home (settings search).
+    func showHomeSurface(board: SpaceBoard? = nil, customizing: Bool = false) {
         let state: ChatWindowState
         if let current = shortcutTargetState {
             state = current
@@ -534,6 +535,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             state = created
             state.showMainSurfaceFromRail(.home)
         }
+        if let board = customizing ? .home : board { state.selectSpace(board) }
         if customizing { state.homeCustomizeRequested = true }
         showWindow(id: state.windowId)
     }
@@ -561,9 +563,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             withAnimation(state.theme.motion.springAnimation) { state.isSettingsSidebarCollapsed.toggle() }
             return
         }
-        if state.mainSurface == .home || state.mainSurface == .insights || state.mainSurface == .help
-            || state.mainSurface == .newAgent
-        {
+        if state.mainSurface == .insights || state.mainSurface == .help || state.mainSurface == .newAgent {
             return
         }
         withAnimation(state.theme.motion.quick) {
@@ -2203,6 +2203,14 @@ private struct ChatToolbarSidebarView: View {
         } else if windowState.mainSurface == .workflows {
             WorkflowsTitleBarControls(windowState: windowState)
                 .environment(\.theme, windowState.theme)
+        } else if windowState.mainSurface == .home {
+            HeaderActionButton(
+                icon: "sidebar.left",
+                help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
+            ) {
+                withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
+            }
+            .environment(\.theme, windowState.theme)
         } else if windowState.mainSurface == .settings {
             HeaderActionButton(
                 icon: "sidebar.left",

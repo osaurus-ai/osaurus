@@ -310,6 +310,7 @@ final class ChatWindowState: ObservableObject {
         guard crossesCompact else { return }
         isCompactSidebarPresented = false
         isWorkflowsDrawerPresented = false
+        isSpacesDrawerPresented = false
         if breakpoint == .compact {
             contextPanelWantedBeforeCompact = inspectorPane != nil
             inspectorPane = nil
@@ -335,6 +336,15 @@ final class ChatWindowState: ObservableObject {
     /// The Workflows sidebar drawer over a compact window's content.
     @Published var isWorkflowsDrawerPresented = false
 
+    /// The Spaces destination's sidebar, docked in regular and wide windows.
+    @Published var showSpacesSidebar = true
+    /// The Spaces sidebar drawer over a compact window's content.
+    @Published var isSpacesDrawerPresented = false
+    /// The board Spaces shows: Home, or one of the person's Spaces.
+    @Published var spacesSelection: SpaceBoard = .home
+    /// A Space whose title takes the cursor (New Space, Rename).
+    @Published var spaceRenameRequest: UUID?
+
     /// Whether the docked context panel was wanted when the window
     /// narrowed into compact, so widening brings it back.
     private var contextPanelWantedBeforeCompact = false
@@ -351,6 +361,10 @@ final class ChatWindowState: ObservableObject {
         }
         if isWorkflowsDrawerPresented {
             isWorkflowsDrawerPresented = false
+            return true
+        }
+        if isSpacesDrawerPresented {
+            isSpacesDrawerPresented = false
             return true
         }
         if inspectorPane != nil {
@@ -376,6 +390,10 @@ final class ChatWindowState: ObservableObject {
     func toggleSidebar() {
         if mainSurface == .workflows {
             if shellBreakpoint == .compact { isWorkflowsDrawerPresented.toggle() } else { showWorkflowsSidebar.toggle() }
+            return
+        }
+        if mainSurface == .home {
+            if shellBreakpoint == .compact { isSpacesDrawerPresented.toggle() } else { showSpacesSidebar.toggle() }
             return
         }
         if shellBreakpoint == .compact {
@@ -657,6 +675,32 @@ final class ChatWindowState: ObservableObject {
         shellBreakpoint == .compact ? isWorkflowsDrawerPresented : showWorkflowsSidebar
     }
 
+    /// Whether the Spaces sidebar is on screen.
+    var isSpacesSidebarVisible: Bool {
+        shellBreakpoint == .compact ? isSpacesDrawerPresented : showSpacesSidebar
+    }
+
+    /// What the Spaces sidebar picked, or a link to a Space: shows its
+    /// board and gets a compact window's drawer out of the way.
+    func selectSpace(_ board: SpaceBoard) {
+        spacesSelection = SpacesNavigation.resolve(board, spaces: SpaceBoardStore.shared.spaces)
+        isSpacesDrawerPresented = false
+        showMainSurface(.home)
+    }
+
+    /// New Space: makes an untitled one and opens it to name.
+    func createSpace() {
+        guard let space = SpaceBoardStore.shared.createSpace() else { return }
+        spaceRenameRequest = space.id
+        selectSpace(.space(space.id))
+    }
+
+    /// Rename: shows the Space with the cursor in its title.
+    func renameSpace(_ id: UUID) {
+        spaceRenameRequest = id
+        selectSpace(.space(id))
+    }
+
     /// New Workflow (⌘N): its page over the one on screen, so Back returns
     /// there, its composer focused. With no workflows and no drafts the
     /// home already is that page, so nothing is pushed.
@@ -850,7 +894,7 @@ final class ChatWindowState: ObservableObject {
 
         @MainActor var title: String {
             switch surface {
-            case .home: L("Home")
+            case .home: L("Spaces")
             case .chat: L("Chat")
             case .insights: L("Insights")
             case .help: L("Help")

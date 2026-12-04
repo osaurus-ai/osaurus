@@ -275,14 +275,15 @@ Troubleshooting so users can self-report).
 
 Emitted once at launch. Carries the three install-cohort dimensions below
 (see "Install cohort and age") so launches can be segmented by cohort, plus
-which kind of Space the app opened in.
+which kind of Instance the app opened in (Instances were called Spaces when
+the property was named).
 
 | Property | Type | Values / meaning |
 |----------|------|------------------|
 | `install_cohort` | string | ISO week the install belongs to, e.g. `2026-W38` |
 | `install_age_days` | string | Whole local calendar days since the install's first launch: `0`, `1`, … `364`, or `365+` |
 | `install_cohort_source` | string | How the install date was determined: `install`, `inferred`, or `unknown` |
-| `space` | string | `default` for the Default Space, `custom` for any other Space. A new Space has its own preferences, so it reports as a fresh install; filter on `custom` to drop those runs from the fresh-install funnel |
+| `space` | string | `default` for the Default Instance, `custom` for any other Instance. A new Instance has its own preferences, so it reports as a fresh install; filter on `custom` to drop those runs from the fresh-install funnel |
 
 ### `daily_active`
 
@@ -466,9 +467,10 @@ Never the site, account, key, label, or value.
 | `credential_saved` | `scope`: `shared` or `agent`; `origin`: `user`, `mcp`, `plugin`, `channel`, `workflow`, `sandboxPrompt`, or `config`. New credentials only; updates and legacy migrations are not counted |
 | `credential_deleted` | `scope`, as above. The bulk removal when an agent is deleted is not counted |
 
-### Spaces, workspaces, and sharing
+### Instances, workspaces, and sharing
 
-No names, codes, or prices are attached.
+No names, codes, or prices are attached. The `space_*` events describe
+Instances; they keep the names they had when Instances were called Spaces.
 
 | Event | Properties |
 |-------|------------|

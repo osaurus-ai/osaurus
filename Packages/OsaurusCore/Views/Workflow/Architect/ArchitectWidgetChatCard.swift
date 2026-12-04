@@ -18,7 +18,7 @@ struct ArchitectWidgetChatCard: View {
 
     @ObservedObject private var drafts = WorkflowDraftStore.shared
     @ObservedObject private var installed = InstalledWorkflowStore.shared
-    @ObservedObject private var board = HomeBoardStore.shared
+    @ObservedObject private var board = SpaceBoardStore.shared
     @Environment(\.theme) private var theme
 
     enum Mode: Equatable {
@@ -50,7 +50,7 @@ struct ArchitectWidgetChatCard: View {
 
     var body: some View {
         let draft = draft
-        let mode = Self.mode(draft, workflow: workflow, isOnBoard: board.contains(_:widgetID:))
+        let mode = Self.mode(draft, workflow: workflow, isOnBoard: { board.contains($0, widgetID: $1, in: .home) })
         Group {
             switch mode {
             case .offer?:
@@ -104,12 +104,12 @@ struct ArchitectWidgetChatCard: View {
                     SettingsButton(.secondary, L("View Home"), icon: "house", size: .compact, verbatim: true) {
                         ChatWindowManager.shared.lastFocusedWindowId
                             .flatMap { ChatWindowManager.shared.windowState(id: $0) }?
-                            .showMainSurface(.home)
+                            .selectSpace(.home)
                     }
                     .fixedSize()
                 } else {
                     SettingsButton(.primary, L("Add to Home"), icon: "plus", size: .compact, verbatim: true) {
-                        board.add(workflowID, widgetID: widget.id, size: widget.size)
+                        board.add(workflowID, widgetID: widget.id, size: widget.size, to: .home)
                     }
                     .fixedSize()
                 }

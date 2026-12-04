@@ -28,6 +28,9 @@ struct WidgetFrame: View {
     let workflow: InstalledWorkflow
     let entry: HomeBoardEntry
     let windowState: ChatWindowState
+    /// Off on the workflow's own page, where the title and Open workflow
+    /// would lead back to it.
+    var linksToWorkflow = true
     @ObservedObject private var model = HomeWidgetModel.shared
     @ObservedObject private var live = WorkflowLiveRuns.shared
 
@@ -114,18 +117,24 @@ struct WidgetFrame: View {
                     .foregroundStyle(theme.text.secondary)
                     .accessibilityHidden(true)
             }
-            Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
-                Text(verbatim: title)
-                    .textStyle(.body, weight: 600)
-                    .foregroundStyle(theme.text.primary)
-                    .lineLimit(1)
+            if linksToWorkflow {
+                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: { titleText }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHint(Text(verbatim: L("Opens the workflow")))
+            } else {
+                titleText.accessibilityAddTraits(.isHeader)
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityHint(Text(verbatim: L("Opens the workflow")))
             Spacer(minLength: theme.space.s8)
             menu(state)
         }
+    }
+
+    private var titleText: some View {
+        Text(verbatim: title)
+            .textStyle(.body, weight: 600)
+            .foregroundStyle(theme.text.primary)
+            .lineLimit(1)
     }
 
     private func menu(_ state: HomeWidgetState) -> some View {
@@ -135,13 +144,17 @@ struct WidgetFrame: View {
             } else {
                 Button { run(state) } label: { Label(L("Run now"), systemImage: "arrow.clockwise") }
             }
-            Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
-                Label(L("Open workflow"), systemImage: "arrow.up.right.square")
+            if linksToWorkflow {
+                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
+                    Label(L("Open workflow"), systemImage: "arrow.up.right.square")
+                }
             }
             Button { open(.openRun, run: latestRun(state)) } label: {
                 Label(L("See last run"), systemImage: "clock")
             }
             .disabled(latestRun(state) == nil)
+            Button { copyResult(state) } label: { Label(L("Copy Result"), systemImage: "doc.on.doc") }
+                .disabled(state.shown?.output == nil)
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -246,6 +259,15 @@ struct WidgetFrame: View {
         .padding(theme.space.s12)
         .settingsChrome(.status(.warning))
         .onChange(of: report.hasBlockers) { _, stillBlocked in if !stillBlocked { blocked = false } }
+    }
+
+    /// The result the widget draws, as the run page's Copy All copies it.
+    private func copyResult(_ state: HomeWidgetState) {
+        guard let output = state.shown?.output else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(
+            WorkflowResultCard.copyText(output, schema: workflow.definition.outputSchema), forType: .string)
+        ToastManager.shared.success(L("Result copied"))
     }
 
     private func latestRun(_ state: HomeWidgetState) -> WorkflowRun? {

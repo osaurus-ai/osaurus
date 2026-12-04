@@ -349,7 +349,7 @@ struct EmbeddingRestartBanner: View {
                     tone: .info
                 ) {
                     SettingsButton(.primary, "Restart Now", size: .compact) {
-                        SpaceActions.relaunch()
+                        InstanceActions.relaunch()
                     }
                 }
             }

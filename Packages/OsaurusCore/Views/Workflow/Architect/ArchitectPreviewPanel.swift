@@ -22,6 +22,8 @@ struct ArchitectPreviewPanel: View {
     var onSetUp: ((WorkflowDraft) -> Void)?
     /// Shows the Workflows lens, to pick a saved workflow to change.
     var onBrowse: (() -> Void)?
+    /// Deletes the draft, once the person confirms.
+    var onDelete: ((WorkflowDraft) -> Void)?
 
     enum MoreSection: Hashable { case files, uses, changes }
 
@@ -43,7 +45,7 @@ struct ArchitectPreviewPanel: View {
     /// Shows the form again after a try, to change what it is given.
     @State private var editsInput = false
     @State private var includeTrigger = true
-    /// Add to your board, once the person flips it; until then on only
+    /// Show on Home, once the person flips it; until then on only
     /// when they asked for a widget.
     @State private var includeWidget: Bool?
     @State private var addError: String?
@@ -51,6 +53,7 @@ struct ArchitectPreviewPanel: View {
     @State private var celebrates = false
     @State private var openMore: Set<MoreSection> = []
     @State private var editingNodeID: String?
+    @State private var confirmsDelete = false
 
     private var draft: WorkflowDraft? { drafts.draft(forSession: sessionId?.uuidString) }
 
@@ -107,6 +110,14 @@ struct ArchitectPreviewPanel: View {
                 WorkflowNodeEditor(draftID: draft.id, node: node) { editingNodeID = nil }
             }
         }
+        .themedAlert(
+            L("Delete Draft"),
+            isPresented: $confirmsDelete,
+            message: L("Delete this unfinished workflow and its test history?"),
+            primaryButton: .destructive(L("Delete"), action: {
+                if let draft = self.draft { onDelete?(draft) }
+            }),
+            secondaryButton: .cancel(L("Cancel")))
     }
 
     // MARK: - Card
@@ -190,31 +201,46 @@ struct ArchitectPreviewPanel: View {
 
     @ViewBuilder
     private func menu(_ draft: WorkflowDraft?) -> some View {
-        if let draft, !ArchitectSidebarPanel.hasNothingDrafted(draft.definition) {
+        let drafted = draft.map { !ArchitectSidebarPanel.hasNothingDrafted($0.definition) } ?? false
+        let deletes = draft != nil && onDelete != nil
+        if drafted || onBrowse != nil || deletes {
             SettingsOverflowMenu(help: "More", size: .small) {
-                Button {
-                    drafts.undo(draft.id)
-                } label: {
-                    Text(verbatim: WorkflowStepActions.undoTitle(draft) ?? L("Undo"))
+                if let draft, drafted {
+                    draftedItems(draft)
+                } else if let onBrowse {
+                    Button(action: onBrowse) { Text("Change a Saved Workflow…", bundle: .module) }
                 }
-                .disabled(draft.history.isEmpty)
-                Button {
-                    onSetUp?(draft)
-                } label: {
-                    Text("Set Up…", bundle: .module)
-                }
-                if draft.templateID != nil {
+                if deletes {
                     Divider()
-                    Button {
-                        drafts.detach(draft.id)
+                    Button(role: .destructive) {
+                        confirmsDelete = true
                     } label: {
-                        Text("Save as New Workflow", bundle: .module)
+                        Text("Delete Draft…", bundle: .module)
                     }
                 }
             }
-        } else if let onBrowse {
-            SettingsOverflowMenu(help: "More", size: .small) {
-                Button(action: onBrowse) { Text("Change a Saved Workflow…", bundle: .module) }
+        }
+    }
+
+    @ViewBuilder
+    private func draftedItems(_ draft: WorkflowDraft) -> some View {
+        Button {
+            drafts.undo(draft.id)
+        } label: {
+            Text(verbatim: WorkflowStepActions.undoTitle(draft) ?? L("Undo"))
+        }
+        .disabled(draft.history.isEmpty)
+        Button {
+            onSetUp?(draft)
+        } label: {
+            Text("Set Up…", bundle: .module)
+        }
+        if draft.templateID != nil {
+            Divider()
+            Button {
+                drafts.detach(draft.id)
+            } label: {
+                Text("Save as New Workflow", bundle: .module)
             }
         }
     }

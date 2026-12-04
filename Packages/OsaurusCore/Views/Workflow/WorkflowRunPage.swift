@@ -456,11 +456,7 @@ struct WorkflowRunPage: View {
                             formContent(workflow, form: form)
                         }
                     }
-                    .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
-                    .padding(.horizontal, theme.space.s24)
-                    .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                    .padding(.bottom, theme.space.s48)
-                    .frame(maxWidth: .infinity)
+                    .mainPageColumn(theme)
                 }
             } else {
                 Spacer()

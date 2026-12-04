@@ -45,13 +45,17 @@ struct SettingsTitleField: View {
     var focus: FocusState<Bool>.Binding
     /// Called when editing ends: focus left, Return, or a click elsewhere.
     var onCommit: () -> Void = {}
+    /// `.page` sets it in the page-title face, for a name that is the
+    /// page's heading.
+    var size: Size = .subheading
+
+    enum Size { case subheading, page }
 
     @State private var isHovered = false
 
     var body: some View {
-        TextField(text: $text, prompt: Text(verbatim: placeholder)) { Text(verbatim: placeholder) }
-            .textFieldStyle(.plain)
-            .assignedTypography("type.subheading", fallback: SettingsFont.rowTitle)
+        typed(TextField(text: $text, prompt: Text(verbatim: placeholder)) { Text(verbatim: placeholder) }
+            .textFieldStyle(.plain))
             .foregroundStyle(theme.text.primary)
             .focused(focus)
             .onSubmit { focus.wrappedValue = false }
@@ -67,6 +71,14 @@ struct SettingsTitleField: View {
             .onHover { isHovered = $0 }
             .animation(theme.motion.quick, value: focus.wrappedValue || isHovered)
             .endsEditingOnOutsideClick(focus.wrappedValue) { focus.wrappedValue = false }
+    }
+
+    @ViewBuilder
+    private func typed(_ field: some View) -> some View {
+        switch size {
+        case .subheading: field.assignedTypography("type.subheading", fallback: SettingsFont.rowTitle)
+        case .page: field.font(SettingsFont.pageTitle)
+        }
     }
 }
 

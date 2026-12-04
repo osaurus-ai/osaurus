@@ -333,6 +333,7 @@ struct WidgetTextView: View {
                 .foregroundStyle(WidgetTone.ink(component.string("tone"), theme: theme, fallback: color))
                 .lineLimit(component.int("max_lines"))
                 .fixedSize(horizontal: false, vertical: true)
+                .help(component.int("max_lines") == nil ? "" : text)
                 .accessibilityAddTraits(style == "title" ? .isHeader : [])
                 .widgetLabel(component["text"])
         }
@@ -722,12 +723,14 @@ struct WidgetItemView: View {
                                 .textStyle(.body, weight: 600)
                                 .foregroundStyle(theme.text.primary)
                                 .lineLimit(1)
+                                .help(title)
                         }
                         if !detail.isEmpty {
                             Text(verbatim: detail)
                                 .textStyle(.caption)
                                 .foregroundStyle(theme.text.secondary)
                                 .lineLimit(2)
+                                .help(detail)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -815,6 +818,7 @@ struct WidgetTableView: View {
                                         .foregroundStyle(theme.text.primary)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
+                                        .help(item.text(column.value))
                                         .frame(maxWidth: index == 0 ? .infinity : nil, alignment: .leading)
                                 }
                             }
@@ -901,11 +905,13 @@ struct WidgetTimelineView: View {
                                 .textStyle(.body, weight: 600)
                                 .foregroundStyle(theme.text.primary)
                                 .lineLimit(1)
+                                .help(item.text(component["title"]))
                             if !detail.isEmpty {
                                 Text(verbatim: detail)
                                     .textStyle(.caption)
                                     .foregroundStyle(theme.text.secondary)
                                     .lineLimit(2)
+                                    .help(detail)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1025,6 +1031,7 @@ struct WidgetFileChipView: View {
                 .foregroundStyle(theme.text.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help(name)
         }
         .padding(.horizontal, theme.space.s8)
         .padding(.vertical, theme.space.s4)

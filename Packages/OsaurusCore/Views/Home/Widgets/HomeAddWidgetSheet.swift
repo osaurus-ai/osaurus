@@ -2,10 +2,10 @@
 //  HomeAddWidgetSheet.swift
 //  osaurus
 //
-//  Home ▸ Your board ▸ Add widget: a gallery. Workflows on the left, newest
+//  Add widget, for Home's board or a Space's: a gallery. Workflows on the left, newest
 //  run first, with search; the picked one's widgets on the right, drawn at
 //  the size they take on the board from its latest run (or their sample,
-//  tagged Sample), each with Add to board. A workflow with no widget offers
+//  tagged Sample), each with Add. A workflow with no widget offers
 //  its Last result and Design a widget. It stays open, so several can be
 //  added in one visit.
 //
@@ -15,11 +15,13 @@ import SwiftUI
 struct HomeAddWidgetSheet: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
+    /// The board widgets are added to.
+    var board: SpaceBoard = .home
     /// The workflow it opens on; nil picks the first with something to add.
     var initialSelection: UUID?
     let onClose: () -> Void
 
-    @ObservedObject private var board = HomeBoardStore.shared
+    @ObservedObject private var store = SpaceBoardStore.shared
     @ObservedObject private var installed = InstalledWorkflowStore.shared
     @ObservedObject private var overview = HomeNeedsYouModel.shared.overview
 
@@ -32,7 +34,7 @@ struct HomeAddWidgetSheet: View {
 
     private func groups(now: Date) -> [HomeAddWidgetGroup] {
         HomeAddWidgetModel.groups(
-            workflows: installed.workflows, onBoard: Set(board.entries.map(\.id)),
+            workflows: installed.workflows, onBoard: Set(store.entries(in: board).map(\.id)),
             lastRunAt: overview.lastRunAt, automations: overview.automationFacts,
             isDrawable: { HomeWidgetModel.shared.isDrawable($0) }, now: now)
     }
@@ -44,7 +46,10 @@ struct HomeAddWidgetSheet: View {
             VStack(spacing: theme.space.s0) {
                 SettingsSheetHeader(
                     icon: "square.grid.2x2", title: "Add widget",
-                    subtitle: "Pick a workflow to see its widget, then add it to your board.", onClose: onClose)
+                    subtitleText: board == .home
+                        ? L("Pick a workflow to see its widget, then add it to Home.")
+                        : L("Pick a workflow to see its widget, then add it to \(store.name(of: board))."),
+                    onClose: onClose)
                 HStack(spacing: theme.space.s0) {
                     sidebar(shown, selected: selected?.workflowID)
                         .frame(width: Self.sidebarWidth)
@@ -74,7 +79,9 @@ struct HomeAddWidgetSheet: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: theme.space.s2) {
                         ForEach(shown) { group in
-                            HomeAddWidgetRow(group: group, isSelected: group.workflowID == selected) {
+                            HomeAddWidgetRow(
+                                group: group, isSelected: group.workflowID == selected, onBoardLabel: onBoardLabel
+                            ) {
                                 selection = group.workflowID
                             }
                         }
@@ -136,7 +143,8 @@ struct HomeAddWidgetSheet: View {
                     if !group.hasWidgets { noWidget(workflow) }
                     ForEach(group.items) { item in
                         HomeAddWidgetOption(
-                            item: item, workflow: workflow, now: now, board: board,
+                            item: item, workflow: workflow, now: now, store: store, board: board,
+                            onBoardLabel: onBoardLabel,
                             showsTitle: HomeAddWidgetModel.showsTitle(item, in: group))
                     }
                 }
@@ -147,6 +155,8 @@ struct HomeAddWidgetSheet: View {
             .task(id: group.workflowID) { HomeWidgetModel.shared.track([group.workflowID]) }
         }
     }
+
+    private var onBoardLabel: String { board == .home ? L("On Home") : L("In this Space") }
 
     private func noWidget(_ workflow: InstalledWorkflow) -> some View {
         HStack(alignment: .center, spacing: theme.space.s12) {
@@ -177,6 +187,7 @@ private struct HomeAddWidgetRow: View {
     @Environment(\.theme) private var theme
     let group: HomeAddWidgetGroup
     let isSelected: Bool
+    let onBoardLabel: String
     let action: () -> Void
     @State private var hovering = false
 
@@ -198,8 +209,8 @@ private struct HomeAddWidgetRow: View {
                     Image(systemName: "checkmark.circle.fill")
                         .glyphSize(.label)
                         .foregroundStyle(theme.text.secondary)
-                        .help(L("On your board"))
-                        .accessibilityLabel(Text(verbatim: L("On your board")))
+                        .help(onBoardLabel)
+                        .accessibilityLabel(Text(verbatim: onBoardLabel))
                 }
             }
             .padding(.horizontal, theme.space.s10)
@@ -214,14 +225,16 @@ private struct HomeAddWidgetRow: View {
 }
 
 /// One widget the picked workflow offers: its name and what it shows, its
-/// size and where the preview comes from, Add to board (or On your board
+/// size and where the preview comes from, Add (or On Home
 /// with Remove), and the widget drawn as the board will draw it.
 private struct HomeAddWidgetOption: View {
     @Environment(\.theme) private var theme
     let item: HomeAddWidgetItem
     let workflow: InstalledWorkflow
     let now: Date
-    @ObservedObject var board: HomeBoardStore
+    @ObservedObject var store: SpaceBoardStore
+    let board: SpaceBoard
+    let onBoardLabel: String
     /// Off for a workflow's only widget named like the workflow.
     var showsTitle = true
     @ObservedObject private var model = HomeWidgetModel.shared
@@ -292,27 +305,34 @@ private struct HomeAddWidgetOption: View {
     private var action: some View {
         if item.isOnBoard {
             HStack(spacing: theme.space.s8) {
-                Label(L("On your board"), systemImage: "checkmark.circle.fill")
+                Label(onBoardLabel, systemImage: "checkmark.circle.fill")
                     .textStyle(.caption, weight: 600)
                     .foregroundStyle(theme.text.secondary)
                 SettingsButton(.tertiary, L("Remove"), size: .compact, verbatim: true) {
-                    if let entry = board.entries.first(where: {
+                    if let entry = store.entries(in: board).first(where: {
                         $0.workflowID == item.workflowID && $0.widgetID == item.widgetID
                     }) {
-                        withAnimation(theme.motion.quick) { board.remove(entry) }
+                        withAnimation(theme.motion.quick) { store.remove(entry, from: board) }
                     }
                 }
                 .fixedSize()
-                .accessibilityLabel(Text(verbatim: L("Remove \(item.title) from your board")))
+                .accessibilityLabel(
+                    Text(
+                        verbatim: board == .home
+                            ? L("Remove \(item.title) from Home")
+                            : L("Remove \(item.title) from \(store.name(of: board))")))
             }
         } else {
-            SettingsButton(.primary, L("Add to board"), icon: "plus", size: .compact, verbatim: true) {
+            SettingsButton(.primary, L("Add"), icon: "plus", size: .compact, verbatim: true) {
                 withAnimation(theme.motion.quick) {
-                    board.add(item.workflowID, widgetID: item.widgetID, size: item.size)
+                    store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
                 }
             }
             .fixedSize()
-            .accessibilityLabel(Text(verbatim: L("Add \(item.title) to your board")))
+            .accessibilityLabel(
+                Text(
+                    verbatim: board == .home
+                        ? L("Add \(item.title) to Home") : L("Add \(item.title) to \(store.name(of: board))")))
         }
     }
 

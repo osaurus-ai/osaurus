@@ -231,7 +231,7 @@ struct PermissionsStep: View {
 
 
 /// The last screen's offer: put the first widget of each workflow being
-/// installed on Home ▸ Your board. On by default.
+/// installed on Home ▸ Widgets. On by default.
 struct SetupWidgetOfferRow: View {
     @Environment(\.theme) private var theme
     @Binding var isOn: Bool
@@ -239,7 +239,7 @@ struct SetupWidgetOfferRow: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            Text(verbatim: count == 1 ? L("Add its widget to your board") : L("Add their widgets to your board"))
+            Text(verbatim: count == 1 ? L("Add its widget to Home") : L("Add their widgets to Home"))
                 .textStyle(.body)
                 .fixedSize(horizontal: false, vertical: true)
         }

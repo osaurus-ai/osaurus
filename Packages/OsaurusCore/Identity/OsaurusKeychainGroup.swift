@@ -99,7 +99,7 @@ public enum OsaurusKeychainGroup {
     /// one master. The shared group is an *additional* copy of the same
     /// bytes for same-team clients (iOS); it is never the only copy.
     ///
-    /// `allowsSynced == false` (a non-Default Space) yields one device-only
+    /// `allowsSynced == false` (a non-Default Instance) yields one device-only
     /// default-group write, so the item never leaves this Mac.
     static func writeAttemptGroups(sharedGroup: String?, allowsSynced: Bool = true) -> [[WriteTarget]] {
         guard allowsSynced else {

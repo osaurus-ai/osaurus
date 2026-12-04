@@ -29,6 +29,8 @@ struct ArchitectSidebarPanel: View {
     var onSend: ((String) -> Void)?
     /// Shows the Workflows lens, to pick a saved workflow to change.
     var onBrowse: (() -> Void)?
+    /// Deletes the draft, once the person confirms.
+    var onDelete: ((WorkflowDraft) -> Void)?
 
     /// How long the preview stays in Building after a turn ends, so it
     /// doesn't flicker between the Architect's tool rounds.
@@ -53,7 +55,7 @@ struct ArchitectSidebarPanel: View {
         ArchitectPreviewPanel(
             sessionId: sessionId, isGenerating: isBuilding, onAsk: onAsk, onSend: onSend,
             onSetUp: { draft in setupSubject = .draft(draft) },
-            onBrowse: onBrowse)
+            onBrowse: onBrowse, onDelete: onDelete)
             .onAppear {
                 isBuilding = isGenerating
                 presentRequestedSetup()

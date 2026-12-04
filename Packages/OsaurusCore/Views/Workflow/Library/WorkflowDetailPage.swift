@@ -4,7 +4,7 @@
 //
 //  Workflows → one workflow. It answers four questions and keeps the rest
 //  out of the way: how do I run it (the header's one button), did it work
-//  (Recent Runs), when does it run (When It Runs, each automation as a
+//  (its widgets drawn from the latest run, then Recent Runs), when does it run (When It Runs, each automation as a
 //  sentence you change in place) and what does it do (its steps). Setup,
 //  who can start it, saved answers, stored data, tags and its technical
 //  name sit under More Options, closed until asked for or until a search
@@ -26,6 +26,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     @ObservedObject private var highlight = SettingsHighlightCoordinator.shared
     @StateObject private var model: WorkflowDetailModel
 
+    let windowState: ChatWindowState
     let workflowID: UUID
     let onSetUp: (InstalledWorkflow) -> Void
     let onRun: (InstalledWorkflow) -> Void
@@ -53,6 +54,7 @@ struct WorkflowDetailPage<Actions: View>: View {
     }
 
     init(
+        windowState: ChatWindowState,
         workflowID: UUID,
         onSetUp: @escaping (InstalledWorkflow) -> Void,
         onRun: @escaping (InstalledWorkflow) -> Void,
@@ -63,6 +65,7 @@ struct WorkflowDetailPage<Actions: View>: View {
         takeIntent: @escaping () -> WorkflowAutomationIntent? = { nil },
         actionMenu: @escaping (InstalledWorkflow) -> Actions
     ) {
+        self.windowState = windowState
         self.workflowID = workflowID
         self.onSetUp = onSetUp
         self.onRun = onRun
@@ -79,7 +82,8 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     /// Room for the reading column and the runs column beside it.
     private var isWide: Bool {
-        pageWidth >= WorkflowLibraryLayout.columnWidth + Self.runsColumnWidth + theme.space.s32 * 3
+        pageWidth >= HomeLayout.leftLaneMinimumWidth + Self.runsColumnWidth + theme.space.s32
+            + 2 * MainPageLayout.horizontalInset(theme)
     }
 
     var body: some View {
@@ -93,27 +97,20 @@ struct WorkflowDetailPage<Actions: View>: View {
                             nameNotice(workflow)
                             HStack(alignment: .top, spacing: theme.space.s32) {
                                 VStack(alignment: .leading, spacing: theme.space.s32) {
+                                    latestResult(workflow)
                                     if !isWide { recentRuns(workflow, needsSetup: needsSetup) }
                                     WorkflowAutomationsSection(workflow: workflow, needsSetup: needsSetup, takeIntent: takeIntent)
                                     whatItDoes(workflow)
                                     moreOptions(workflow)
                                 }
-                                .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 if isWide {
                                     recentRuns(workflow, needsSetup: needsSetup)
                                         .frame(width: Self.runsColumnWidth)
                                 }
                             }
                         }
-                        .frame(
-                            maxWidth: WorkflowLibraryLayout.columnWidth
-                                + (isWide ? Self.runsColumnWidth + theme.space.s32 : 0),
-                            alignment: .leading
-                        )
-                        .padding(.horizontal, theme.space.s24)
-                        .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                        .padding(.bottom, theme.space.s48)
-                        .frame(maxWidth: .infinity)
+                        .mainPageColumn(theme)
                     }
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
                     .onAppear { scrollToLanding(highlight.pending, proxy: proxy) }
@@ -227,6 +224,28 @@ struct WorkflowDetailPage<Actions: View>: View {
                     WorkflowErrorText.saving(L("Couldn’t keep the name")) { try store.keepName(id: workflow.id) }
                 }
             }
+        }
+    }
+
+    // MARK: - Latest Result
+
+    /// Its widgets as Home draws them, from the latest run, one per row at
+    /// the column's width. Nothing when it has no widget.
+    @ViewBuilder
+    private func latestResult(_ workflow: InstalledWorkflow) -> some View {
+        let widgets = workflow.definition.widgets
+        if !widgets.isEmpty {
+            SettingsSection(title: "Latest Result", layout: .plain) {
+                ForEach(widgets, id: \.id) { widget in
+                    WidgetFrame(
+                        workflow: workflow,
+                        entry: HomeBoardEntry(workflowID: workflow.id, widgetID: widget.id, size: widget.size),
+                        windowState: windowState, linksToWorkflow: false
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .task(id: workflow.id) { HomeWidgetModel.shared.track([workflow.id]) }
         }
     }
 

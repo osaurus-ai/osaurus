@@ -73,7 +73,7 @@ final class HomeNeedsYouModel: ObservableObject {
 
     private let attention: AttentionCenter
     private let installed: InstalledWorkflowStore
-    /// Shared with "Since you were last here".
+    /// Shared with the status line's count.
     let overview: WorkflowsOverviewModel
     private var cancellables: Set<AnyCancellable> = []
     private var recomputeScheduled = false
