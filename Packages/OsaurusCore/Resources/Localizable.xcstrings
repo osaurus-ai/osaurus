@@ -1197,36 +1197,36 @@
         }
       }
     },
-    "Tasks run" : {
+    "Recent tasks run" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ausgeführte Aufgaben"
+            "value" : "Kürzlich ausgeführte Aufgaben"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "실행한 작업"
+            "value" : "최근 실행한 작업"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выполнено задач"
+            "value" : "Недавно выполнено задач"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已运行任务"
+            "value" : "近期运行任务"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已執行任務"
+            "value" : "近期執行任務"
           }
         }
       }
@@ -1469,36 +1469,36 @@
         }
       }
     },
-    "Workflow runs" : {
+    "Recent workflow runs" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workflow-Ausführungen"
+            "value" : "Letzte Workflow-Ausführungen"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "워크플로 실행"
+            "value" : "최근 워크플로 실행"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запусков воркфлоу"
+            "value" : "Недавних запусков воркфлоу"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作流运行次数"
+            "value" : "近期工作流运行次数"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作流程執行次數"
+            "value" : "近期工作流程執行次數"
           }
         }
       }
@@ -1673,36 +1673,36 @@
         }
       }
     },
-    "Your agents did %@ tasks. None of them asked for a standup." : {
+    "Your agents did %@ tasks lately. None of them asked for a standup." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine Agenten haben %@ Aufgaben erledigt. Keiner wollte ein Standup."
+            "value" : "Deine Agenten haben zuletzt %@ Aufgaben erledigt. Keiner wollte ein Standup."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "에이전트가 작업 %@개를 해냈어요. 스탠드업 회의를 요청한 에이전트는 없었어요."
+            "value" : "에이전트가 최근 작업 %@개를 해냈어요. 스탠드업 회의를 요청한 에이전트는 없었어요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваши агенты выполнили задач: %@. Ни один не попросил стендап."
+            "value" : "Недавно ваши агенты выполнили задач: %@. Ни один не попросил стендап."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的智能体完成了 %@ 个任务。没有一个要求开站会。"
+            "value" : "你的智能体最近完成了 %@ 个任务。没有一个要求开站会。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的代理完成了 %@ 個任務。沒有一個要求開站立會議。"
+            "value" : "你的代理最近完成了 %@ 個任務。沒有一個要求開站立會議。"
           }
         }
       }

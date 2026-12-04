@@ -711,8 +711,8 @@ private struct WrappedSlideView: View {
         case .agents:
             VStack(alignment: .leading, spacing: 24) {
                 Kicker(L("Agents at work"))
-                if stats.tasksRun > 0 { BigStat(value: stats.tasksRun, label: L("Tasks run"), size: 64) }
-                if stats.workflowRuns > 0 { BigStat(value: stats.workflowRuns, label: L("Workflow runs"), size: 56) }
+                if stats.tasksRun > 0 { BigStat(value: stats.tasksRun, label: L("Recent tasks run"), size: 64) }
+                if stats.workflowRuns > 0 { BigStat(value: stats.workflowRuns, label: L("Recent workflow runs"), size: 56) }
                 if stats.filesChanged > 0 { BigStat(value: stats.filesChanged, label: L("Files changed"), size: 56) }
             }
 

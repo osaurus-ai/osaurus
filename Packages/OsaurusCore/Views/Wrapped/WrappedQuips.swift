@@ -74,7 +74,7 @@ enum WrappedQuips {
             if stats.filesChanged > 0 {
                 return L("\(n(stats.filesChanged)) files changed. Somewhere, a code reviewer just felt a chill.")
             }
-            return L("Your agents did \(n(stats.tasksRun)) tasks. None of them asked for a standup.")
+            return L("Your agents did \(n(stats.tasksRun)) tasks lately. None of them asked for a standup.")
 
         case .summary:
             return nil
