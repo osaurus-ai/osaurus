@@ -1406,10 +1406,13 @@ public enum SubagentSession {
     }
 
     /// Map a thrown error to the canonical failure envelope. `SubagentError`
-    /// carries its own kind/retryable; anything else falls back to
-    /// `ToolEnvelope.fromError`. Inside a workflow run the envelope also
-    /// carries the error's classification (`cause_*`), which the step
-    /// records in place of the envelope's generic kind.
+    /// carries its own kind/retryable; a provider or route failure takes
+    /// `retryable` from `WorkflowFailure.routeFailure`, so a deterministic
+    /// HTTP 4xx rejection is not offered to the model as worth retrying;
+    /// anything else falls back to `ToolEnvelope.fromError`. Inside a
+    /// workflow run the envelope also carries the error's classification
+    /// (`cause_*`), which the step records in place of the envelope's
+    /// generic kind.
     static func envelope(for error: Error, tool: String) -> String {
         if let se = error as? SubagentError { return se.envelope(tool: tool) }
         let envelope: String
@@ -1417,6 +1420,10 @@ public enum SubagentSession {
             envelope = ToolEnvelope.failure(
                 kind: .executionError, message: WorkflowFailure.message(error), tool: tool,
                 retryable: WorkflowFailure.classify(error).retryable, metadata: metadata)
+        } else if let route = WorkflowFailure.routeFailure(error) {
+            envelope = ToolEnvelope.failure(
+                kind: .executionError, message: WorkflowFailure.message(error), tool: tool,
+                retryable: route.retryable)
         } else {
             envelope = ToolEnvelope.fromError(error, tool: tool)
         }

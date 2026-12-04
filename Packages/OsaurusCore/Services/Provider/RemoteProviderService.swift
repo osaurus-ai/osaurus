@@ -2119,12 +2119,46 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         }
     }
 
+    /// OpenAI rejects a longer `prompt_cache_key` with HTTP 400.
+    static let promptCacheKeyMaxLength = 64
+
     /// Wire value for `prompt_cache_key`. Stable per conversation so every
     /// turn (and every agent-loop tool round) of one session hashes to the
-    /// same upstream cache shard. The Osaurus Router validates this against
-    /// `[A-Za-z0-9._:-]{1,200}`; conversation ids are UUIDs, so it fits.
+    /// same upstream cache shard. OpenAI caps the key at
+    /// `promptCacheKeyMaxLength` characters and the Osaurus Router accepts
+    /// only `[A-Za-z0-9._:-]`. A chat UUID fits as `osaurus-session-<uuid>`;
+    /// worker ids such as `handoff-configurator_handoff-<uuid>` (contains
+    /// `_`, 81 characters with the prefix) or `spawn-<uuid>-<uuid>` do not,
+    /// so they send a digest of the id instead.
     static func promptCacheKey(forSession sessionId: String) -> String {
-        "osaurus-session-\(sessionId)"
+        let key = "osaurus-session-\(sessionId)"
+        if isValidPromptCacheKey(key) { return key }
+        return "osaurus-session-" + promptCacheKeyDigest(sessionId)
+    }
+
+    /// Codex's `prompt_cache_key` is the bare session id, as codex-rs sends
+    /// it, under the same length and charset limits as `promptCacheKey`.
+    static func codexPromptCacheKey(forSession sessionId: String) -> String {
+        isValidPromptCacheKey(sessionId) ? sessionId : promptCacheKey(forSession: sessionId)
+    }
+
+    static func isValidPromptCacheKey(_ key: String) -> Bool {
+        guard !key.isEmpty, key.utf8.count <= promptCacheKeyMaxLength else { return false }
+        return key.utf8.allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "A") ... UInt8(ascii: "Z"), UInt8(ascii: "a") ... UInt8(ascii: "z"),
+                UInt8(ascii: "0") ... UInt8(ascii: "9"), UInt8(ascii: "."), UInt8(ascii: ":"), UInt8(ascii: "-"):
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// First 32 hex characters of SHA-256(`sessionId`).
+    private static func promptCacheKeyDigest(_ sessionId: String) -> String {
+        let hex = SHA256.hash(data: Data(sessionId.utf8)).map { String(format: "%02x", $0) }.joined()
+        return String(hex.prefix(32))
     }
 
     /// OpenRouter-hosted endpoints (`openrouter.ai` and subdomains).
@@ -6406,7 +6440,7 @@ extension OpenResponsesRequest {
         object.removeValue(forKey: "max_output_tokens")
 
         if let sessionId {
-            object["prompt_cache_key"] = sessionId
+            object["prompt_cache_key"] = RemoteProviderService.codexPromptCacheKey(forSession: sessionId)
             let turnMetadata = try JSONSerialization.data(
                 withJSONObject: [
                     "session_id": sessionId,
