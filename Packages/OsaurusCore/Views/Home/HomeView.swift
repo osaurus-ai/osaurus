@@ -285,6 +285,7 @@ struct HomeSectionHeader<Trailing: View>: View {
                 .font(SettingsFont.sectionTitle)
                 .foregroundStyle(theme.text.primary)
                 .accessibilityAddTraits(.isHeader)
+            // swiftlint:disable:next empty_count
             if count > 0 {
                 CountBadge(count, prominence: .attention)
             }
