@@ -27,7 +27,7 @@ public enum ChatColumnWidth: String, CaseIterable, Sendable {
         }
     }
 
-    var label: String {
+    public var label: String {
         switch self {
         case .standard: return "Standard"
         case .wide: return "Wide"

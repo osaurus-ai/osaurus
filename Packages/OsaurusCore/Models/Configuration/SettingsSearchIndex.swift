@@ -1092,7 +1092,9 @@ public enum SettingsSearchIndex {
                 "chat width", "column width", "full width", "wide chat", "message width",
                 "readable width", "centered", "fixed width", "margins", "wider messages",
             ],
-            disambiguation: "How wide the centered conversation column may grow. Not Text Size, which scales the type."
+            disambiguation:
+                "How wide the centered conversation column may grow; also in View → Chat Width. "
+                + "Not Text Size, which scales the type."
         ),
         .init(
             id: "settings.chat.activityRollup",
