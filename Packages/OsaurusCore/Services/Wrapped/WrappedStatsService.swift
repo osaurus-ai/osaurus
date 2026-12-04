@@ -334,8 +334,11 @@ public enum WrappedStatsService {
     private static func isLocal(_ model: String, installed: Set<String>, cloudPrefixes: Set<String>) -> Bool {
         let id = model.lowercased()
         let parts = id.split(separator: "/").map(String.init)
-        if installed.contains(id) || parts.last.map(installed.contains) == true { return true }
+        if installed.contains(id) { return true }
+        // A cloud prefix wins over a bare-name match, so openrouter/qwen/qwen3-8b
+        // is not counted as local just because mlx-community/qwen3-8b is installed.
         if parts.count > 1, cloudPrefixes.contains(parts[0]) { return false }
+        if parts.last.map(installed.contains) == true { return true }
         if parts.count > 1, localModelOrgs.contains(parts[0]) { return true }
         return localModelMarkers.contains { id.contains($0) }
     }
