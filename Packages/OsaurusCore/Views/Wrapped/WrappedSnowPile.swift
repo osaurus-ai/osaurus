@@ -202,7 +202,12 @@ final class SnowDriftView: NSView {
         if active {
             pendingStop?.cancel()
             pendingStop = nil
-            guard !isActive else { return }
+            // Already active: restart the timer if leaving the window stopped it
+            // during the stop debounce, or the snow would stay frozen.
+            guard !isActive else {
+                if spawnTimer == nil, window != nil { startSpawning() }
+                return
+            }
             isActive = true
             container.removeAnimation(forKey: "fade")
             container.opacity = 1
