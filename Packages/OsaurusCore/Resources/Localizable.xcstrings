@@ -4402,6 +4402,12 @@
             "value" : "Resize model details"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデル詳細のサイズを変更"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -9350,6 +9356,12 @@
             "value" : "Macs in diesem Netzwerk können dieses Modell kopieren."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このネットワーク上のMacはこのモデルをコピーできます。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -9382,6 +9394,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "In der Nähe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "近くのMac"
           }
         },
         "ko" : {
@@ -9450,6 +9468,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Nicht geprüft"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未確認"
           }
         },
         "ko" : {
@@ -37658,6 +37682,12 @@
             "value" : "25 europäische Sprachen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ヨーロッパの25言語"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47217,6 +47247,12 @@
             "value" : "Zu Favoriten hinzufügen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "お気に入りに追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47249,6 +47285,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zu Favoriten hinzufügen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "お気に入りに追加"
           }
         },
         "ko" : {
@@ -57554,6 +57596,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Direkt antworten, ohne vorher nachzudenken"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推論を行わずに直接回答"
           }
         },
         "ko" : {
@@ -69094,6 +69142,12 @@
             "value" : "Based on"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ベースモデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69595,6 +69649,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Benchmark-Nachweis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ベンチマーク証明"
           }
         },
         "ko" : {
@@ -72086,6 +72146,12 @@
             "value" : "Verfügbare durchsuchen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "利用可能なモデルを見る"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73860,6 +73926,12 @@
             "value" : "Bundle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バンドル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73927,6 +73999,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bundle-Standard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バンドルのデフォルト"
           }
         },
         "ko" : {
@@ -75921,6 +75999,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird abgebrochen…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キャンセル中…"
           }
         },
         "ko" : {
@@ -82742,6 +82826,12 @@
             "value" : "Wähle einen Anbieter, um seine Modelle zu entdecken."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルを見るプロバイダを選択してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85769,6 +85859,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suche löschen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索をクリア"
           }
         },
         "ko" : {
@@ -89443,6 +89539,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fertig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "完了"
           }
         },
         "ko" : {
@@ -97521,6 +97623,12 @@
             "value" : "Copy details"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "詳細をコピー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -100284,6 +100392,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Bild konnte nicht fertiggestellt werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を完成できませんでした"
           }
         },
         "ko" : {
@@ -107037,6 +107151,12 @@
             "value" : "Entscheidung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "判定"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -112094,6 +112214,12 @@
             "value" : "Beschreibe das Bild, das du erstellen möchtest"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作成したい画像を説明"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -112198,6 +112324,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beschreibe, was geändert werden soll"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更内容を説明"
           }
         },
         "ko" : {
@@ -117649,6 +117781,12 @@
             "value" : "Download size"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロードサイズ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -117681,6 +117819,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heruntergeladen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロード済み"
           }
         },
         "ko" : {
@@ -117755,6 +117899,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird heruntergeladen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロード中"
           }
         },
         "ko" : {
@@ -126704,6 +126854,12 @@
             "value" : "Nur Englisch"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "英語のみ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -130460,6 +130616,12 @@
             "value" : "Alle Modelle sind bereits auf diesem Mac"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのモデルがすでにこのMacにあります"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -132624,6 +132786,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entdecken"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "探す"
           }
         },
         "ko" : {
@@ -136171,6 +136339,12 @@
             "value" : "Favoriten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "お気に入り"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -137993,6 +138167,12 @@
             "value" : "Modelle filtern"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルを絞り込み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -138426,6 +138606,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modell finden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルを探す"
           }
         },
         "ko" : {
@@ -155187,6 +155373,12 @@
             "value" : "Bild"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -155287,6 +155479,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bild → Video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像 → 動画"
           }
         },
         "ko" : {
@@ -158627,6 +158825,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Verwendung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用中"
           }
         },
         "ko" : {
@@ -171635,6 +171839,12 @@
             "value" : "Let the model reason before it answers"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回答前にモデルに推論させる"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -171944,6 +172154,12 @@
             "value" : "Lizenz"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライセンス"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -172161,6 +172377,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Likes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "いいね"
           }
         },
         "ko" : {
@@ -173403,6 +173625,12 @@
             "value" : "Live-Vorschau"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライブプレビュー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -173436,6 +173664,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Live-Vorschau"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライブプレビュー"
           }
         },
         "ko" : {
@@ -187981,6 +188215,12 @@
             "value" : "Modell nicht unterstützt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルはサポートされていません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -188013,6 +188253,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modelloptionen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルオプション"
           }
         },
         "ko" : {
@@ -188619,6 +188865,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Modelltyp"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルタイプ"
           }
         },
         "ko" : {
@@ -189568,6 +189820,12 @@
             "value" : "Weitere lokale Modelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その他のローカルモデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -189600,6 +189858,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weitere Modelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その他のモデル"
           }
         },
         "ko" : {
@@ -189666,6 +189930,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weitere Osaurus Cloud-Modelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その他のOsaurus Cloudモデル"
           }
         },
         "ko" : {
@@ -190261,6 +190531,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mehrsprachig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "多言語"
           }
         },
         "ko" : {
@@ -191877,6 +192153,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Namen, Adressen, IDs und Geheimnisse"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前、住所、ID、シークレット"
           }
         },
         "ko" : {
@@ -201073,6 +201355,12 @@
             "value" : "Keine passenden Modelle. Versuche einen anderen Namen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一致するモデルがありません。別の名前で試してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -201641,6 +201929,12 @@
             "value" : "Keine Modelle verfügbar"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "利用可能なモデルがありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -201811,6 +202105,12 @@
             "value" : "Keine Modelle entsprechen deiner Suche"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索に一致するモデルがありません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -201877,6 +202177,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch keine Modelle auf diesem Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacにはまだモデルがありません"
           }
         },
         "ko" : {
@@ -207856,6 +208162,12 @@
             "value" : "Not ready"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "準備ができていません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -208107,6 +208419,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Not saved"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未保存"
           }
         },
         "ko" : {
@@ -208461,6 +208779,12 @@
             "value" : "Nicht unterstützt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サポート対象外"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -208493,6 +208817,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht unterstützt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サポート対象外"
           }
         },
         "ko" : {
@@ -212110,6 +212440,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf diesem Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMac上"
           }
         },
         "ko" : {
@@ -220512,6 +220848,12 @@
             "value" : "Original"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オリジナル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -225609,6 +225951,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parameter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パラメータ"
           }
         },
         "ko" : {
@@ -234784,6 +235132,12 @@
             "value" : "Preflight"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プリフライト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -235380,6 +235734,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Preparing…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "準備中…"
           }
         },
         "ko" : {
@@ -236750,6 +237110,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datenschutzerkennung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライバシー検出"
           }
         },
         "ko" : {
@@ -246534,6 +246900,12 @@
             "value" : "Prompt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロンプト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -247049,6 +247421,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anbieter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダ"
           }
         },
         "ko" : {
@@ -249591,6 +249969,12 @@
             "value" : "Qwen-Image-2.1 uses at least 2 steps."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Qwen-Image-2.1は最低2ステップを使用します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -250096,6 +250480,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zufällig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ランダム"
           }
         },
         "ko" : {
@@ -256215,6 +256605,12 @@
             "value" : "Aktualisieren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -259486,6 +259882,12 @@
             "value" : "Aus Favoriten entfernen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "お気に入りから削除"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -259518,6 +259920,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus Favoriten entfernen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "お気に入りから削除"
           }
         },
         "ko" : {
@@ -267051,6 +267459,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf Standard zurücksetzen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デフォルトに戻す"
           }
         },
         "ko" : {
@@ -280406,6 +280820,12 @@
             "value" : "Save As…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "別名で保存…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -281044,6 +281464,12 @@
             "value" : "Token speichern"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "トークンを保存"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -281120,6 +281546,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gespeichert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存済み"
           }
         },
         "ko" : {
@@ -288992,6 +289424,12 @@
             "value" : "Selected"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -295032,6 +295470,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Geteilt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有済み"
           }
         },
         "ko" : {
@@ -303534,6 +303978,12 @@
             "value" : "Kleinster Download"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最小のダウンロード"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -310516,6 +310966,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speicher"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストレージ"
           }
         },
         "ko" : {
@@ -317878,6 +318334,12 @@
             "value" : "Text"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テキスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -317944,6 +318406,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text → Video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テキスト → 動画"
           }
         },
         "ko" : {
@@ -337916,6 +338384,12 @@
             "value" : "Tight fit"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "容量がぎりぎりです"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -338401,6 +338875,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Zeitschrittverschiebung muss eine endliche Zahl sein."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タイムステップシフトは有限の数値でなければなりません。"
           }
         },
         "ko" : {
@@ -339643,6 +340123,12 @@
             "value" : "Zu groß"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "大きすぎます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -340606,6 +341092,12 @@
             "value" : "Tool use"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツール使用"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -341435,6 +341927,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top-Empfehlung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "おすすめ"
           }
         },
         "ko" : {
@@ -345217,6 +345715,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Type"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タイプ"
           }
         },
         "ko" : {
@@ -349162,6 +349666,12 @@
             "value" : "Aktualisiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更新日"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -350674,6 +351184,12 @@
             "value" : "Use a structured JSON caption."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "構造化されたJSONキャプションを使用してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -351678,6 +352194,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Standard-Denkmodus des Modells verwenden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデル自体の思考のデフォルトを使用"
           }
         },
         "ko" : {
@@ -354140,6 +354662,12 @@
             "value" : "Verifying…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検証中…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -354172,6 +354700,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バージョン"
           }
         },
         "ko" : {
@@ -361838,6 +362372,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was weggelassen werden soll"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "除外するもの"
           }
         },
         "ko" : {
@@ -379872,6 +380412,12 @@
             "value" : "Videos erstellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "動画を作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -380006,6 +380552,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suche & Gedächtnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索とメモリ"
           }
         },
         "ko" : {
@@ -380212,6 +380764,12 @@
             "value" : "Bilder bearbeiten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -380244,6 +380802,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilder erstellen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を作成"
           }
         },
         "ko" : {
@@ -380346,6 +380910,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilder hochskalieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像をアップスケール"
           }
         },
         "ko" : {
@@ -380586,6 +381156,12 @@
             "value" : "Diese Version wird heruntergeladen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このバージョンはダウンロード中です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -380688,6 +381264,12 @@
             "value" : "Noch nicht auf diesem Mac."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まだこのMacにはありません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -380788,6 +381370,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilder erstellen und bearbeiten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像の作成と編集"
           }
         },
         "ko" : {
@@ -380992,6 +381580,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modelldateien"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルファイル"
           }
         },
         "ko" : {
@@ -381538,6 +382132,12 @@
             "value" : "Diese Version ist auf diesem Mac."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このバージョンはこのMacにあります。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -381604,6 +382204,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text + Bilder"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テキスト + 画像"
           }
         },
         "ko" : {
@@ -381706,6 +382312,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beste Qualität"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最高品質"
           }
         },
         "ko" : {
