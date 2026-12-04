@@ -304,6 +304,9 @@ struct ChatEmptyState: View {
             }
         }
         .onAppear {
+            // The Wrapped chip under the greeting waits on this check (cached
+            // after the first run; stats are built off the main thread).
+            Task { await WrappedAvailability.shared.eligible() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 withAnimation(theme.motion.slow) {
                     hasAppeared = true
@@ -359,6 +362,16 @@ struct ChatEmptyState: View {
                     .opacity(hasAppeared ? 1 : 0)
                     .offset(y: hasAppeared ? 0 : 15)
                     .animation(theme.motion.springAnimation.delay(0.17), value: hasAppeared)
+
+                // Seasonal: the way into Osaurus Wrapped. Hides itself out of
+                // season and for users without enough history.
+                if !isRemoteChat {
+                    WrappedGreetingChip()
+                        .padding(.top, theme.space.s4)
+                        .opacity(hasAppeared ? 1 : 0)
+                        .offset(y: hasAppeared ? 0 : 12)
+                        .animation(theme.motion.springAnimation.delay(0.22), value: hasAppeared)
+                }
 
                 // Teammate's shared agent: who shared it and through which
                 // workspace, next to the transport/status badge — the two

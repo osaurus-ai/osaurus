@@ -876,6 +876,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             // silently deciding for them. New users / re-onboarders made the
             // choice in onboarding, so this is gated to the no-onboarding path.
             if !keychainDisabledTestMode && !presentOnboarding {
+                // Year in review: opens on its own once per season for users
+                // with enough history. Menu-bar-only launches skip it.
+                if userInitiatedLaunch {
+                    WrappedWindow.presentOnceIfEligible()
+                }
                 if silentLaunch {
                     // No window to host the alert yet; ask on the first
                     // foreground activation instead so upgraders whose only
