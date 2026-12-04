@@ -10,6 +10,12 @@
 //
 
 enum SettingsKitLintBaseline {
+    /// Wrapped (`Views/Wrapped/`) is a fixed-look festive surface, like
+    /// onboarding: it keeps its own type, colors and motion on every theme.
+    static let wrappedTokenExceptions: Set<String> = [
+        "rawSystemFont", "fontBridge", "styleArithmetic", "namedColor", "themeOpacityTone", "rawLineWidth", "handAnimation", "handShadow", "literalRadius", "glyphTextStyle",
+    ]
+
     static let allowlist: [String: Set<String>] = [
         // Chat-shared components (chat header, code blocks, markdown, global dialogs).
         "Views/Common/AnimatedProgressComponents.swift": ["rawTextFont"],
@@ -61,13 +67,17 @@ enum SettingsKitLintBaseline {
         // Documented exceptions to the design-token rules.
         "Views/Common/CategoryPalettes.swift": ["namedColor"],  // brand, category, mascot, model-family and chart-series palettes
         "Views/Onboarding/DesignSystem/OnboardingDesign.swift": ["namedColor", "rawSystemFont"],  // onboarding brand constants (dino green, comic bubble, glass highlights) and display type ramp
-        "Views/Wrapped/WrappedGlassChip.swift": ["rawSystemFont", "rawLineWidth"],  // Wrapped: fixed festive look on every theme, like onboarding
-        "Views/Wrapped/WrappedGreetingChip.swift": ["rawSystemFont", "rawLineWidth", "handAnimation", "handShadow"],  // Wrapped: fixed festive look on every theme, like onboarding
-        "Views/Wrapped/WrappedPodium.swift": ["rawSystemFont", "handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
-        "Views/Wrapped/WrappedQuips.swift": ["rawSystemFont"],  // Wrapped: fixed festive look on every theme, like onboarding
-        "Views/Wrapped/WrappedShareCard.swift": ["rawSystemFont", "namedColor", "handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
-        "Views/Wrapped/WrappedSnowPile.swift": ["handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
-        "Views/Wrapped/WrappedView.swift": ["rawSystemFont", "namedColor", "handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedBackdrop.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedChatSnowfall.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedDino.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedGlassChip.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedGreetingChip.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedPodium.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedQuips.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedShareCard.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedSnowCoordinator.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedSnowPile.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedView.swift": wrappedTokenExceptions,  // Wrapped: fixed festive look on every theme, like onboarding
         "Views/DesignSystem/SettingsSearchHighlight.swift": ["themeOpacityTone", "handShadow"],  // animated focus glow on the search landing target
     ]
 
