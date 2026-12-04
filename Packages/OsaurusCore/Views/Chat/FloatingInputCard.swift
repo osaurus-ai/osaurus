@@ -2723,6 +2723,8 @@ extension FloatingInputCard {
             nativeMTPManuallyBlockedModels.formUnion(
                 summaries.filter {
                     $0.nativeMTPStatus?.contains("manual=blocked") == true
+                        && $0.dflash2BlockSize == nil
+                        && $0.draftStrategyDescription == nil
                 }
                 .map { Self.mtpIdentity($0.name) }
             )

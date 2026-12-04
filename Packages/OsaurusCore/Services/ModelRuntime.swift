@@ -4040,7 +4040,7 @@ public actor ModelRuntime {
 
     private static func isQwenHybridDecoder(_ modelType: String) -> Bool {
         ["qwen3_5", "qwen3_5_text", "qwen3_5_moe", "qwen3_5_moe_text",
-         "qwen3_next", "qwen4_exp", "qwen4_exp_text"].contains(modelType)
+         "qwen3_next", "qwen4_exp", "qwen4_exp_text", "qwen4_moe", "qwen4_moe_text"].contains(modelType)
     }
 
     /// Resolve the decoder-shaped config for VLM wrappers that nest it under
@@ -6489,7 +6489,7 @@ public actor ModelRuntime {
         if lower.contains("qwen3.5") || lower.contains("qwen3.6") || lower.contains("qwen3.8")
             || lower.contains("qwen3_5") || lower.contains("qwen3_6") || lower.contains("qwen3_8")
             || lower.contains("qwen35") || lower.contains("qwen36") || lower.contains("qwen38")
-            || lower.contains("holo3") || lower.contains("holo-3")
+            || lower.contains("qwen4") || lower.contains("holo3") || lower.contains("holo-3")
         {
             return true
         }
@@ -7623,12 +7623,19 @@ public actor ModelRuntime {
             inspectBundleFacts: true
         )
 
+        let effectiveReason: String = {
+            if let width = dflash2BlockSize, case .dflash2 = draftStrategy {
+                return "Bundled DFlash 2 drafter active (block \(width))"
+            }
+            return launch.reason
+        }()
+
         return NativeMTPLaunchPlan(
             loadConfiguration: memorySafetyPlan.loadConfiguration,
             draftStrategy: draftStrategy,
             dflash2BlockSize: dflash2BlockSize,
             statusLine: status?.statusLine,
-            reason: launch.reason,
+            reason: effectiveReason,
             memorySafetySummary: memorySafetyPlan.displaySummary,
             admission: admission
         )

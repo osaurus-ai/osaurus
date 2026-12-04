@@ -460,16 +460,52 @@ enum DeclaredReasoningEffort {
         guard let raw = reasoning["supported_reasoning_efforts"] as? [String] else {
             return .noEffortControl
         }
-        let levels = raw
+        let cleaned = raw
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty }
-        guard !levels.isEmpty,
+        guard !cleaned.isEmpty,
             transportIsChatTemplateKwarg(reasoning, key: "reasoning_effort_transport")
         else {
             return .noEffortControl
         }
-        let defaultLevel = (reasoning["default_reasoning_effort"] as? String)?
+        let offTokens: Set<String> = ["off", "none", "no_think", "disabled"]
+        let declaredOffEffort = (reasoning["off_effort"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let inlineOff = cleaned.first { offTokens.contains($0) }
+        let offEffort = (declaredOffEffort?.isEmpty == false ? declaredOffEffort : nil) ?? inlineOff
+        let levels = cleaned.filter { !offTokens.contains($0) && $0 != offEffort }
+        guard !levels.isEmpty else { return .noEffortControl }
+
+        let rawDefault = (reasoning["default_reasoning_effort"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let defaultLevel: String? = {
+            guard let rawDefault, !rawDefault.isEmpty else { return nil }
+            if rawDefault == offEffort || offTokens.contains(rawDefault) { return "none" }
+            return rawDefault
+        }()
+        let supportsDisabling = reasoning["supports_disabling"] as? Bool
+        let templateKey = ((reasoning["reasoning_effort_template_key"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? "reasoning_effort"
+
+        // When the bundle declares an explicit `off_effort` (e.g. Qwen4's `off_effort: "off"`),
+        // an explicit `supports_disabling: false`, or a non-default template key, emit an exact
+        // `.modeKwargs` table so Off/On dispatch never collides with `enable_thinking` and never
+        // synthesizes an unsupported `none` segment.
+        if offEffort != nil || supportsDisabling == false || templateKey != "reasoning_effort" {
+            var kwargs: [String: [String: ReasoningModeValue]] = [:]
+            if supportsDisabling != false {
+                if let offEffort {
+                    kwargs["none"] = [templateKey: .string(offEffort)]
+                } else {
+                    kwargs["none"] = ["enable_thinking": .bool(false)]
+                }
+            }
+            for level in levels {
+                kwargs[level] = [templateKey: .string(level)]
+            }
+            return .modeKwargs(levels, defaultLevel: defaultLevel, kwargs: kwargs)
+        }
         return .levels(levels, defaultLevel: defaultLevel)
     }
 
@@ -502,7 +538,7 @@ enum DeclaredReasoningEffort {
         if let mapped = effortMapDeclaration(template: template) { return mapped }
         guard
             let setRegex = try? NSRegularExpression(
-                pattern: #"reasoning_effort[^\n]{0,160}?not\s+in\s*\(([^)]*)\)"#),
+                pattern: #"reasoning_effort[^\n]{0,160}?not\s+in\s*[\(\[]([^\)\]]*)[\)\]]"#),
             let match = setRegex.firstMatch(in: template, range: full),
             match.numberOfRanges > 1
         else { return nil }
@@ -511,9 +547,12 @@ enum DeclaredReasoningEffort {
         guard let quoted = try? NSRegularExpression(pattern: #"['"]([^'"]+)['"]"#) else {
             return nil
         }
-        var levels = quoted.matches(
+        let rawLevels = quoted.matches(
             in: tuple, range: NSRange(location: 0, length: tupleNS.length)
         ).map { tupleNS.substring(with: $0.range(at: 1)).lowercased() }
+        let offTokens: Set<String> = ["off", "none", "no_think"]
+        let offEffort = rawLevels.first { offTokens.contains($0) }
+        var levels = rawLevels.filter { !offTokens.contains($0) }
         guard !levels.isEmpty else { return nil }
         levels.sort { (ladderRank($0) ?? Int.max) < (ladderRank($1) ?? Int.max) }
 
@@ -524,11 +563,30 @@ enum DeclaredReasoningEffort {
             dm.numberOfRanges > 1
         {
             defaultLevel = ns.substring(with: dm.range(at: 1)).lowercased()
+        } else if let elseDefaultRegex = try? NSRegularExpression(
+            pattern: #"else\s+['"]([A-Za-z_]+)['"]"#),
+            let dm = elseDefaultRegex.firstMatch(in: template, range: full),
+            dm.numberOfRanges > 1
+        {
+            let candidate = ns.substring(with: dm.range(at: 1)).lowercased()
+            if levels.contains(candidate) { defaultLevel = candidate }
+        }
+        let preserve = template.contains("preserve_thinking")
+            ? PreserveThinking(defaultOn: nil) : nil
+        if let offEffort {
+            var kwargs: [String: [String: ReasoningModeValue]] = [
+                "none": ["reasoning_effort": .string(offEffort)]
+            ]
+            for level in levels {
+                kwargs[level] = ["reasoning_effort": .string(level)]
+            }
+            return Declaration(
+                control: .modeKwargs(levels, defaultLevel: defaultLevel, kwargs: kwargs),
+                preserveThinking: preserve)
         }
         return Declaration(
             control: .levels(levels, defaultLevel: defaultLevel),
-            preserveThinking: template.contains("preserve_thinking")
-                ? PreserveThinking(defaultOn: nil) : nil
+            preserveThinking: preserve
         )
     }
 
