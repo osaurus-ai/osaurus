@@ -19,6 +19,8 @@ struct WorkflowsGetStarted: View {
     @ObservedObject var overview: WorkflowsOverviewModel
     @ObservedObject private var installed = InstalledWorkflowStore.shared
     @ObservedObject private var drafts = WorkflowDraftStore.shared
+    /// Home's Start card is the one guide while it is up.
+    @ObservedObject private var firstRun = HomeFirstRunStore.shared
 
     @AppStorage(WorkflowsGetStartedStore.dismissedKey) private var dismissed = false
     @AppStorage(WorkflowsGetStartedStore.doneKey(.tryOne)) private var triedOne = false
@@ -39,7 +41,8 @@ struct WorkflowsGetStarted: View {
 
     private var model: WorkflowsGetStartedModel {
         WorkflowsGetStartedModel.current(
-            remembered: remembered, dismissed: dismissed, overview: overview, installed: installed, drafts: drafts)
+            remembered: remembered, dismissed: dismissed || firstRun.isPending, overview: overview,
+            installed: installed, drafts: drafts)
     }
 
     var body: some View {

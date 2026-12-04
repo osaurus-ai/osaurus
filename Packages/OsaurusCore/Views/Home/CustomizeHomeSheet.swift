@@ -10,6 +10,7 @@ import SwiftUI
 
 struct CustomizeHomeSheet: View {
     @ObservedObject private var preferences = HomePreferences.shared
+    @ObservedObject private var firstRun = HomeFirstRunStore.shared
     let onClose: () -> Void
 
     var body: some View {
@@ -32,6 +33,20 @@ struct CustomizeHomeSheet: View {
                         isOn: Binding(
                             get: { preferences.isShown(section) },
                             set: { preferences.setShown(section, $0) }))
+                }
+                SettingsRow(
+                    title: "Getting started",
+                    description: "What would you like to try first, and the first steps after it.",
+                    anchorId: "home.gettingStarted"
+                ) {
+                    if firstRun.isPending {
+                        StatusChip(L("On Home"), tone: .neutral)
+                    } else {
+                        SettingsButton(.secondary, "Show Again", size: .compact) {
+                            HomeFirstRunModel.shared.showAgain()
+                            onClose()
+                        }
+                    }
                 }
             }
             SettingsSection {

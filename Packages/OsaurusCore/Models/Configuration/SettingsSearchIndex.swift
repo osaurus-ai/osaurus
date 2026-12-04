@@ -5311,7 +5311,7 @@ public enum SettingsSearchIndex {
                 "onboarding", "first time",
             ],
             subTab: "workflows",
-            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it for good, and it says You're all set once all four are done, then leaves after the next relaunch. Done steps and the hide stay on this Mac."
+            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it, together with Home's Getting started section (Customize Home ▸ Getting started ▸ Show Again brings both back), and it says You're all set once all four are done, then leaves after the next relaunch. It waits while Home's Start card is up, so a new setup has one guide at a time. Done steps and the hide stay on this Mac."
         ),
         .init(
             id: "workflows.yourWorkflows",
@@ -6083,10 +6083,10 @@ public enum SettingsSearchIndex {
             keywords: [
                 "home page", "start page", "dashboard", "overview", "needs you", "what needs me",
                 "from the osaurus team", "announcements", "learn", "tutorials",
-                "getting started", "welcome", "osaurus://home", "spaces", "default space",
+                "welcome", "osaurus://home", "spaces", "default space",
             ],
             disambiguation:
-                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
+                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Getting started (the first steps with workflows on a new setup, with Hide), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home. Right after setup, Home shows only the Start card (What would you like to try first?: See my day, Catch up on email, Look something up, Ask a question, More ideas, Skip for now) and Needs you when something waits; the rest of Home and the Spaces sidebar come back when the card ends."
         ),
         .init(
             id: "home.customize",
@@ -6142,6 +6142,19 @@ public enum SettingsSearchIndex {
             keywords: ["tutorials", "videos", "guides", "hide learn", "how to videos"],
             disambiguation:
                 "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Learn (short videos and guides from the Osaurus team) on Home. Off, the list is never fetched."
+        ),
+        .init(
+            id: "home.gettingStarted",
+            tab: .home,
+            section: "Customize Home",
+            title: "Getting started",
+            keywords: [
+                "start card", "first run", "first task", "what would you like to try first", "try first",
+                "show again", "skip for now", "bring back getting started", "welcome card", "first steps",
+                "see my day", "catch up on email", "look something up", "onboarding on home",
+            ],
+            disambiguation:
+                "Main window ▸ Spaces ▸ Home ▸ Customize ▸ Getting started ▸ Show Again puts Home's Start card back (What would you like to try first?, shown after setup until Done or Skip for now) and the Getting started steps that Hide put away. While the card is up the row says On Home. Each task on the card says what it reads, what it never does and where the answer is written before macOS asks for access; its widget is added to Home when it finishes."
         ),
         .init(
             id: "home.launch",

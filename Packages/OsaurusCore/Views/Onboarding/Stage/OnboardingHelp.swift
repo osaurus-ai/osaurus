@@ -36,15 +36,18 @@ enum OnboardingHelp {
         let reason: String?
     }
 
-    static func pages(_ topic: Topic, pick: Pick?) -> [String] {
+    /// `skipStartsOnCloud`: Skip setup would start on Osaurus Cloud (no
+    /// model chosen or kept), which the help then says.
+    static func pages(_ topic: Topic, pick: Pick?, skipStartsOnCloud: Bool = false) -> [String] {
+        let skip = skipStartsOnCloud ? [skipLine] : []
         switch topic {
         case .welcome:
             return [
-                L("Hi! Click me any time you want to know more. Osaurus gives you a team of AI helpers that chat, write, plan, and get things done on your Mac."),
+                L("Hi. Click me any time you want to know more. Osaurus is an AI assistant for your Mac: ask it anything, or have it handle jobs like your schedule and email."),
                 L("Your chats, files, and keys can stay right here on this Mac. There's no account to make."),
                 L("The usage data switch is up to you. It sends anonymous counts, like which setup steps people finish. Never your chats, prompts, files, or keys."),
                 L("Press Get started and I'll help you choose how Osaurus thinks."),
-            ]
+            ] + skip
         case .paths:
             return [
                 L("To think, Osaurus needs a model: the AI brain that reads your messages and writes the replies."),
@@ -52,7 +55,7 @@ enum OnboardingHelp {
                 localLine(pick),
                 L("In the cloud you can start right away with nothing to download. Osaurus Cloud comes with free credit, or you can use an AI account you already pay for."),
                 notSureLine(pick),
-            ]
+            ] + skip
         case .localModel:
             var pages = [
                 L("This model runs right here on your Mac, so nothing you type leaves it and it works offline.")
@@ -86,6 +89,12 @@ enum OnboardingHelp {
             }
             return pages
         }
+    }
+
+    /// Skip setup quietly starts on Osaurus Cloud, so the help says so
+    /// before anyone presses it.
+    static var skipLine: String {
+        L("If you skip setup, you start on Osaurus Cloud with free credit, and your chats go there. You can switch to this Mac any time in Settings.")
     }
 
     private static func localLine(_ pick: Pick?) -> String {

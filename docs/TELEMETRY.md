@@ -491,8 +491,8 @@ name/index and a completion reason. They are defined in
 [`OnboardingTelemetry`](../Packages/OsaurusCore/Views/Onboarding/OnboardingTelemetry.swift).
 
 **Note on `step_index` (1.0).** The 1.0 onboarding window has two steps,
-`welcome` (index 0) and `configure_ai` (index 1); the rest of setup moved to
-the first-run chat below. An install updated from Classic opens on
+`welcome` (index 0) and `configure_ai` (index 1); the rest of setup happens
+on Home's Start card below (earlier 1.0 builds used the first-run chat). An install updated from Classic opens on
 `classic_upgrade` (index 2) instead of `welcome`. Earlier versions had more steps, so the same index
 named a different step. Key funnels on `step`, which is stable across
 versions, not on `step_index`.
@@ -521,6 +521,22 @@ The Classic upgrade screen reports through the same funnel: its step is
 boolean `raptor_download` — whether its Download Raptor 0.7 switch started
 a download. `raptor_upgrade_applied` fires once that download has landed,
 with `agents`: how many agents on a retired Raptor moved to Raptor 0.7.
+
+#### Start card on Home
+
+After setup, Home's Start card offers a first task. Every property is a
+closed token, a boolean or a count: no topic, file or folder name, workflow
+output, or model id is attached. These events carry `distribution` too.
+`task` is one of `see_my_day`, `catch_up_on_email`, `look_something_up`,
+`tidy_downloads`, or `catch_up_on_project`.
+
+| Event | Properties |
+|-------|------------|
+| `home_start_card_shown` | `brain`: where answers are written, as for `onboarding_agent_opening_shown` — once per launch while the card is up |
+| `home_first_task_picked` | `task` |
+| `home_first_task_access` | `task`; `outcome`: `granted` or `denied` (macOS refused, or the project folder panel was cancelled) |
+| `home_first_task_finished` | `task`; `next`: whether it was a Try next run; `outcome`: `completed` or `failed` |
+| `home_start_card_ended` | `via`: `finished` (Done, or Skip for now after a task finished), `skipped`, `asked` (Ask a question), or `unavailable` (setup made no agent a task needs); `tried`: how many first tasks finished |
 
 #### First run in chat and discovery
 

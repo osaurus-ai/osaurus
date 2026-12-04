@@ -1,6 +1,7 @@
 # Onboarding Eval Suite
 
-Deterministic rows for the Onboarding agent's first run, through
+Deterministic rows for the first run (Home's Start card, and the Onboarding
+agent's chat walkthrough until it is retired), through
 `OnboardingEvalHarness` in OsaurusCore. No model, no network: each case
 names one `check`, and every assertion it makes is one `PASS`/`FAIL` line in
 the report. `Config/floors.json` pins the suite at 1.0.
@@ -32,6 +33,10 @@ Files worker choice per model in `Suites/Orchestrator`
 | `prompt_budget` | The walkthrough prompt stays within its token budget over 20 long turns. |
 | `discovery` | One new card a day, a dismissed card never returns, done items are done. |
 | `bundled_contracts` | Every default workflow and prepared ask passes the strict validator, and each tool step sends only arguments its registered tool declares, with every required one. |
+| `start_card_tasks` | Each Start card task runs a bundled default workflow of its own agent with a widget; Try next stays with that agent; a task whose agent or workflow is missing is not offered. |
+| `start_card_readiness` | No model, the download and missing setup are said in place; the access step's permission or folder never blocks; a provider disclosure shows for personal tasks only. |
+| `start_card_starters` | The starter widgets wait while the card is up; Skip for now with nothing tried adds them, a finished task adds only its own. |
+| `start_card_wording` | Card words have no jargon, exclamation marks or emoji; every access step says who reads what, what it never does, and where it runs. |
 
 ## Run
 

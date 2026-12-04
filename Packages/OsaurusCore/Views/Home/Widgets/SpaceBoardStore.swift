@@ -11,8 +11,9 @@
 //  is uninstalled, or a widget its workflow no longer has, leaves every board.
 //  Two default workflows' widgets start Home, Morning Brief and Meeting
 //  Prep, joining once each the first time their workflow is installed and
-//  never coming back after the person removes one. The other defaults'
-//  widgets wait in Add widget.
+//  never coming back after the person removes one. While Home's Start card
+//  is up they wait; a first task that finishes puts its own widget there
+//  instead. The other defaults' widgets wait in Add widget.
 //
 
 import Combine
@@ -308,6 +309,25 @@ final class SpaceBoardStore: ObservableObject {
 
     // MARK: - Installed workflows
 
+    /// The starter widgets wait while Home's Start card is up, so a
+    /// newcomer is not greeted by results that have not run yet.
+    private var holdsStarters: Bool { defaults.bool(forKey: HomeFirstRunStore.pendingKey) }
+
+    /// The Start card ended. `seed`: the starters join as they would have;
+    /// otherwise the person's first task put its own widget on Home and the
+    /// starters never join.
+    func releaseStarters(seed: Bool) {
+        if seed {
+            // Before the first snapshot, that snapshot seeds them.
+            if known != nil { workflowsChanged(latestWorkflows) }
+            return
+        }
+        let all = seeded.union(HomeBoardStarters.templateIDs)
+        guard all != seeded else { return }
+        seeded = all
+        defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)
+    }
+
     func workflowsChanged(_ workflows: [InstalledWorkflow]) {
         let byID = Dictionary(workflows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let gone = known.map { $0.subtracting(byID.keys) } ?? []
@@ -320,7 +340,8 @@ final class SpaceBoardStore: ObservableObject {
             let entry = HomeBoardStarters.firstEntry(workflow)
             if !next.contains(where: { $0.same(entry) }) { next.append(entry) }
         }
-        let seeding = HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
+        let seeding =
+            holdsStarters ? (entries: next, seeded: seeded) : HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
         if seeding.seeded != seeded {
             seeded = seeding.seeded
             defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)

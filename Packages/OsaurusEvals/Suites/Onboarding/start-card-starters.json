@@ -1,0 +1,12 @@
+{
+  "id": "onboarding.start-card-starters",
+  "domain": "onboarding",
+  "label": "onboarding • the starter widgets wait for the Start card",
+  "query": "start_card_starters",
+  "fixtures": {},
+  "expect": {
+    "onboarding": {
+      "check": "start_card_starters"
+    }
+  }
+}

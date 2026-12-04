@@ -49,6 +49,15 @@ struct HomeLearnTests {
         #expect(HomeLearn.shown(items).map(\.slug) == ["a", "b", "c"])
     }
 
+    /// "All tutorials" only when Home leaves one out; items this build
+    /// cannot open do not count.
+    @Test func allTutorials_onlyWhenHomeLeavesSomeOut() {
+        let three = ["a", "b", "c"].map { item($0) }
+        #expect(!HomeLearn.hasMore(three))
+        #expect(!HomeLearn.hasMore(three + [item("pod", kind: "podcast"), item("x", url: "http://osaurus.ai/x")]))
+        #expect(HomeLearn.hasMore(three + [item("d")]))
+    }
+
     @Test func kindLine_saysVideoOrGuide() {
         #expect(HomeLearn.kindLine(item("v", kind: "video", minutes: 3)) == "Video, 3 min")
         #expect(HomeLearn.kindLine(item("g", kind: "guide", minutes: 5)) == "Guide, 5 min read")

@@ -28,6 +28,7 @@ struct HomeView: View {
     @ObservedObject private var preferences = HomePreferences.shared
     @ObservedObject private var announcements = AnnouncementsService.shared
     @ObservedObject private var learn = LearnService.shared
+    @ObservedObject private var firstRun = HomeFirstRunStore.shared
 
     @State private var width: CGFloat = 0
     @State private var customizing = false
@@ -37,10 +38,17 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.space.s32) {
-                HomeHeader(windowState: windowState, onCustomize: { customizing = true })
+                HomeHeader(
+                    windowState: windowState, firstRun: firstRun.isPending, onCustomize: { customizing = true }
+                )
                 .homeDimmed(editingBoard)
-                lanes
+                if firstRun.isPending {
+                    firstRunLane
+                } else {
+                    lanes
+                }
             }
+            .animation(theme.motion.standard, value: firstRun.isPending)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .mainPageColumn(theme)
@@ -49,6 +57,9 @@ struct HomeView: View {
         .background(theme.surface.canvas)
         // Same 30-minute throttle as activation, like Help. A section that
         // is off loads nothing.
+        .onChange(of: firstRun.isPending) { _, pending in
+            if pending { editingBoard = false }
+        }
         .task(id: preferences.isShown(.fromTeam)) {
             if preferences.isShown(.fromTeam) {
                 await AnnouncementsService.shared.refreshIfDue(trigger: .activation)
@@ -103,9 +114,21 @@ struct HomeView: View {
         }
     }
 
+    /// While the Start card is up: the card, and Needs you only when
+    /// something real waits. The rest of Home follows when it ends.
+    private var firstRunLane: some View {
+        VStack(alignment: .leading, spacing: theme.space.s32) {
+            HomeStartCard(windowState: windowState)
+            HomeNeedsYouSection(windowState: windowState, hidesWhenEmpty: true)
+        }
+        .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
+    }
+
     private var leftLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             HomeNeedsYouSection(windowState: windowState)
+                .homeDimmed(editingBoard)
+            HomeGettingStartedSection(windowState: windowState)
                 .homeDimmed(editingBoard)
             if preferences.isShown(.board) {
                 HomeBoardSection(
@@ -124,7 +147,7 @@ struct HomeView: View {
                 HomeTeamSection(windowState: windowState)
             }
             if preferences.isShown(.learn) {
-                HomeLearnSection(windowState: windowState)
+                HomeLearnSection()
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -147,24 +170,24 @@ extension View {
 struct HomeHeader: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
+    /// The Start card is up: a welcome, and no buttons beside it.
+    var firstRun = false
     var onCustomize: () -> Void = {}
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
-    @ObservedObject private var dayOne = HomeDayOneModel.shared
 
     var body: some View {
-        let steps = dayOne.dayOne.steps.count
         HStack(alignment: .bottom, spacing: theme.space.s16) {
             TimelineView(.everyMinute) { context in
                 VStack(alignment: .leading, spacing: theme.space.s4) {
                     Text(verbatim: Self.dateLine(context.date))
                         .font(SettingsFont.rowDescription)
                         .foregroundStyle(theme.text.secondary)
-                    Text(verbatim: steps > 0 ? HomeDayOne.greeting : Self.greeting(context.date))
+                    Text(verbatim: firstRun ? Self.welcome(context.date) : Self.greeting(context.date))
                         .font(SettingsFont.pageTitle)
                         .foregroundStyle(theme.text.primary)
                         .accessibilityAddTraits(.isHeader)
-                    if steps > 0 {
-                        Text(verbatim: HomeDayOne.statusLine(steps: steps))
+                    if firstRun {
+                        Text(verbatim: Self.firstRunLine)
                             .font(SettingsFont.body)
                             .foregroundStyle(theme.text.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -175,16 +198,25 @@ struct HomeHeader: View {
             }
             .settingsLandingAnchor("home.overview")
             Spacer(minLength: theme.space.s16)
-            HStack(spacing: theme.space.s8) {
-                SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
-                    windowState.showMainSurface(.chat)
-                    windowState.startNewChat(with: Agent.defaultId)
+            if !firstRun {
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
+                        windowState.showMainSurface(.chat)
+                        windowState.startNewChat(with: Agent.defaultId)
+                    }
+                    SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
+                        .settingsLandingAnchor("home.customize")
                 }
-                SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
-                    .settingsLandingAnchor("home.customize")
             }
         }
     }
+
+    /// "Good morning. Welcome to Osaurus.", while the Start card is up.
+    static func welcome(_ date: Date, calendar: Calendar = .current) -> String {
+        L("\(greeting(date, calendar: calendar)). Welcome to Osaurus.")
+    }
+
+    static var firstRunLine: String { L("Pick one thing to try. It takes about a minute.") }
 
     /// "Wednesday, December 2", in the person's locale.
     static func dateLine(_ date: Date, locale: Locale = .current) -> String {

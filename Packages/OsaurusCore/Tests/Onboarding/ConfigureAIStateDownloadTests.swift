@@ -132,6 +132,7 @@ struct ConfigureAIStateDownloadTests {
         #expect(state.selectedBrainSource == .local)
         #expect(state.localDefaultModelIdToPin == model.id)
         #expect(state.hasStartedLocalDownload == true)
+        #expect(state.continuesDuringDownload)
         if case .downloading = ModelManager.shared.downloadStates[model.id] {
             // Background download stays in flight after onboarding advances.
         } else {
@@ -230,6 +231,9 @@ struct ConfigureAIStateDownloadTests {
         // The commit never leaves the current screen — there is no blocking
         // downloading sub-screen anymore.
         #expect(state.screen == .home)
+        // Use this model is the way on, so no Continue appears behind it
+        // while the window closes.
+        #expect(!state.continuesDuringDownload)
     }
 
     /// Onboarding offers only the preferred model; another Top Pick already

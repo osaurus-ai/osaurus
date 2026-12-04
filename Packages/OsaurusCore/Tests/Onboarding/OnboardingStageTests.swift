@@ -112,6 +112,17 @@ struct OnboardingStageTests {
         #expect(pages.last?.contains("32 GB") == true)
     }
 
+    /// Skip setup starts on Osaurus Cloud when nothing is chosen, so the
+    /// welcome and model help say so; a re-run that keeps its model does not.
+    @Test func theHelpSaysSkipStartsOnCloud_onlyWhenItDoes() {
+        for topic: OnboardingHelp.Topic in [.welcome, .paths] {
+            let skipping = OnboardingHelp.pages(topic, pick: Self.pick, skipStartsOnCloud: true)
+            #expect(skipping.last == OnboardingHelp.skipLine, "\(topic)")
+            #expect(skipping.last?.contains("free credit") == true, "\(topic)")
+            #expect(!OnboardingHelp.pages(topic, pick: Self.pick).contains(OnboardingHelp.skipLine), "\(topic)")
+        }
+    }
+
     @Test func theLocalHelpNamesThePick_andNeverOffersAChooser() {
         let pick = OnboardingHelp.Pick(name: "Raptor 0.7 4B", downloadSize: "3.68 GB", isDownloaded: false, reason: nil)
         let pages = OnboardingHelp.pages(.localModel, pick: pick)

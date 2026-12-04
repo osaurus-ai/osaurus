@@ -316,6 +316,11 @@ public enum TeamSeeder {
             (205, "ac4e5b6058fc2988d3204cc8f07122a00981f4c68dad5c46a91778c093246e77"),
             (206, "21aff8c3bd3a29fbc157de219d5d9d86eeadc4fae667ee74f3b65f0e768b9275"),
             (207, "5128df18d7fa18554f05627aab21661e9a5127952a87adb50be4783ed2eb7183"),
+            // Shipped in 1.0.0 to 1.0.4: Research Brief's first version and
+            // Repo Digest's first two wordings.
+            (206, "fb19639f5d365f9cce5f9b00540fa7ac0ab87223c8644082fe6bedbb0708ec93"),
+            (207, "5012a20d7c1f83bc0531025f379d17607b8e5720303cebf5bef83a87a5430267"),
+            (207, "efe7bfe7ab09f5de76c6243a68b9b6682a6b3ac42e559233a64859720325930c"),
         ]
         var prints: [UUID: Set<String>] = [:]
         for (number, print) in earlier {
@@ -348,31 +353,43 @@ public enum TeamSeeder {
     ) -> [UUID] {
         var upgraded: [UUID] = []
         for bundled in templates ?? bundledDefaultWorkflows() {
-            guard let earlier = earlierBundledFingerprints[bundled.id],
-                var installed = store.workflow(templateID: bundled.id),
-                installed.templateVersion < bundled.version,
-                earlier.contains(fingerprint(installed.definition)),
-                case .workflow(var definition) = bundled.payload
+            guard let installed = store.workflow(templateID: bundled.id),
+                let next = upgrade(installed, to: bundled, earlier: earlierBundledFingerprints)
             else { continue }
-            let localities = Dictionary(
-                installed.definition.modelSlots.map { ($0.slot, $0.locality) }, uniquingKeysWith: { first, _ in first })
-            for index in definition.modelSlots.indices {
-                if let kept = localities[definition.modelSlots[index].slot] {
-                    definition.modelSlots[index].locality = kept
-                }
-            }
-            var template = bundled
-            template.payload = .workflow(definition)
-            installed.template = template.sealed()
-            installed.templateVersion = bundled.version
             do {
-                try store.save(installed, reviewed: true)
-                upgraded.append(installed.id)
+                try store.save(next, reviewed: true)
+                upgraded.append(next.id)
             } catch {
                 print("[Osaurus] Default workflow \(bundled.name) did not upgrade: \(error)")
             }
         }
         return upgraded
+    }
+
+    /// `installed` on the bundled version, keeping its slots' locality; nil
+    /// when it is edited, already current, or not a default.
+    static func upgrade(
+        _ installed: InstalledWorkflow, to bundled: Template,
+        earlier earlierBundledFingerprints: [UUID: Set<String>] = earlierBundledFingerprints
+    ) -> InstalledWorkflow? {
+        guard let earlier = earlierBundledFingerprints[bundled.id],
+            installed.templateVersion < bundled.version,
+            earlier.contains(fingerprint(installed.definition)),
+            case .workflow(var definition) = bundled.payload
+        else { return nil }
+        let localities = Dictionary(
+            installed.definition.modelSlots.map { ($0.slot, $0.locality) }, uniquingKeysWith: { first, _ in first })
+        for index in definition.modelSlots.indices {
+            if let kept = localities[definition.modelSlots[index].slot] {
+                definition.modelSlots[index].locality = kept
+            }
+        }
+        var template = bundled
+        template.payload = .workflow(definition)
+        var next = installed
+        next.template = template.sealed()
+        next.templateVersion = bundled.version
+        return next
     }
 
     /// The first-run Privacy Filter: on, regex layer only, review sheet on.

@@ -43,11 +43,14 @@ struct SpacesView: View {
     @ObservedObject var windowState: ChatWindowState
     let sidebar: WorkflowsSidebarColumn
     @ObservedObject private var store = SpaceBoardStore.shared
+    /// While Home's Start card is up there is only Home: no sidebar.
+    @ObservedObject private var firstRun = HomeFirstRunStore.shared
 
     var body: some View {
-        let selection = SpacesNavigation.resolve(windowState.spacesSelection, spaces: store.spaces)
+        let selection =
+            firstRun.isPending ? .home : SpacesNavigation.resolve(windowState.spacesSelection, spaces: store.spaces)
         HStack(spacing: theme.space.s0) {
-            if sidebar.mode == .docked {
+            if sidebar.mode == .docked, !firstRun.isPending {
                 sidebarView(selection, width: sidebar.width)
                     .overlay(alignment: .trailing) { sidebar.resizeHandle }
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -89,7 +92,7 @@ struct SpacesView: View {
     @ViewBuilder
     private func compactDrawer(_ selection: SpaceBoard) -> some View {
         ZStack(alignment: .leading) {
-            if sidebar.mode == .overlay {
+            if sidebar.mode == .overlay, !firstRun.isPending {
                 theme.scrimSubtle
                     .contentShape(Rectangle())
                     .onTapGesture {

@@ -21,6 +21,9 @@ private enum StarterV1 {
         "default-workflow-research-brief-v2", "default-workflow-repo-digest-v1", "default-workflow-morning-brief-v3",
         "default-workflow-meeting-prep-v3", "default-workflow-mail-triage-v3", "default-workflow-new-download-v3",
         "default-workflow-end-of-day-v2", "default-workflow-research-brief-v3", "default-workflow-repo-digest-v2",
+        // Shipped in 1.0.0 to 1.0.4, before the files the others came from.
+        "default-workflow-research-brief-v1", "default-workflow-repo-digest-v1-1.0.0",
+        "default-workflow-repo-digest-v1-1.0.3",
     ]
 
     static func template(_ name: String, version: Int = 1) throws -> Template {
@@ -89,6 +92,29 @@ struct StarterUpgradeTests {
 
         let again = TeamSeeder.upgradeUneditedDefaultWorkflows(store: store, bundled: [new], earlier: earlier)
         #expect(again.isEmpty, "an upgraded install is not upgraded twice")
+    }
+
+    /// What Home seeds after launch: an unedited earlier starter, upgraded
+    /// first, joins with its widget. Seeded before the upgrade it would
+    /// have joined as a Last result card and stayed one.
+    @Test
+    func anUpgradedStarter_joinsHomeWithItsWidget() throws {
+        for name in ["default-workflow-morning-brief", "default-workflow-meeting-prep"] {
+            let installed = InstalledWorkflow(
+                template: TeamSeeder.allowingCloudWriter(try StarterV1.template(name)), bindings: InstallBindings())
+            let bundled = try #require(TeamSeeder.loadBundled(name))
+            let upgraded = try #require(TeamSeeder.upgrade(installed, to: bundled), "\(name)")
+            let widget = try #require(upgraded.definition.widgets.first, "\(name)")
+
+            let suite = "starter-seed-\(UUID().uuidString)"
+            let board = SpaceBoardStore(defaults: UserDefaults(suiteName: suite)!, installed: nil)
+            board.workflowsChanged([upgraded])
+            #expect(board.homeEntries.map(\.widgetID) == [widget.id], "\(name)")
+
+            let early = SpaceBoardStore(defaults: UserDefaults(suiteName: suite + "-early")!, installed: nil)
+            early.workflowsChanged([installed])
+            #expect(early.homeEntries.map(\.widgetID) == [HomeBoardEntry.lastResultID], "\(name): why the order matters")
+        }
     }
 
     @Test

@@ -398,6 +398,8 @@ struct SettingsSearchSelfFindProbe {
             ("When Osaurus opens", "home.launch"),
             ("Show Home", "home.launch"),
             ("Go back to where I was", "home.launch"),
+            ("Getting started", "home.gettingStarted"),
+            ("Show Again", "home.gettingStarted"),
             // Images: Defaults / Image Models.
             ("Live previews", "imageGeneration.previews"),
             ("Sampler", "imageGeneration.sampler"),

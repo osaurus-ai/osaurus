@@ -12,36 +12,25 @@ struct HomeNeedsYouSection: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
     @ObservedObject private var model = HomeNeedsYouModel.shared
-    @ObservedObject private var dayOne = HomeDayOneModel.shared
+    /// While the Start card is up, an empty Needs you stays off the page.
+    var hidesWhenEmpty = false
 
     @State private var expanded = false
 
     var body: some View {
         let rows = model.rows
-        let steps = dayOne.dayOne.steps
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            HomeSectionHeader(
-                title: L("Needs you"), count: rows.count, label: steps.isEmpty ? nil : L("Getting started"))
-            if rows.isEmpty, steps.isEmpty {
-                HomeEmptyCard(
-                    title: "Nothing right now",
-                    message: "When an agent or workflow needs a decision from you, it shows up here first.")
-            } else {
-                if !rows.isEmpty { list(rows) }
-                if !steps.isEmpty { stepList(steps) }
+        if !(hidesWhenEmpty && rows.isEmpty) {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                HomeSectionHeader(title: L("Needs you"), count: rows.count)
+                if rows.isEmpty {
+                    HomeEmptyCard(
+                        title: "Nothing right now",
+                        message: "When an agent or workflow needs a decision from you, it shows up here first.")
+                } else {
+                    list(rows)
+                }
             }
-        }
-        .animation(theme.motion.quick, value: rows.map(\.id))
-        .animation(theme.motion.quick, value: steps)
-    }
-
-    /// Below the real items, which never count them.
-    private func stepList(_ steps: [HomeDayOne.Step]) -> some View {
-        WorkflowRowList(items: steps) { step in
-            let index = steps.firstIndex(of: step) ?? 0
-            HomeDayOneRow(step: step, number: index + 1, isNext: index == 0) {
-                HomeDayOneActions.perform(step, in: windowState)
-            }
+            .animation(theme.motion.quick, value: rows.map(\.id))
         }
     }
 

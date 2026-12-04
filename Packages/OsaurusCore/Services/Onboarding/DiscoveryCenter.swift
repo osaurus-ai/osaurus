@@ -125,12 +125,17 @@ final class DiscoveryCenter {
         )
     }
 
-    /// Never during the first run, including before its opening lands.
+    /// Never while Home's Start card is up, or during a chat walkthrough
+    /// (including before its opening lands). The first task tried leads.
     static func liveFirstRun() -> (inProgress: Bool, startedWith: Teammate?) {
+        let home = HomeFirstRunStore.shared
         let run = OnboardingFirstRun.shared
         let plan = run.plan
         let pending = run.defaults.bool(forKey: OnboardingFirstRun.openingPendingKey)
-        return (pending || plan.map { !$0.isFinished } == true, plan?.path?.teammate)
+        return (
+            home.isPending || pending || plan.map { !$0.isFinished } == true,
+            home.firstTried?.teammate ?? plan?.path?.teammate
+        )
     }
 
     /// Skip setup under a new chat's greeting: the same switch as Settings →

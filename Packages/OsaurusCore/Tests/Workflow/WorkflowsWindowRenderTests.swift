@@ -628,6 +628,163 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    /// Home right after setup: the welcome header over the Start card, as
+    /// `HomeView` lays it out while the card is up.
+    private struct FirstRunHome: View {
+        @Environment(\.theme) private var theme
+        let window: ChatWindowState
+        let model: HomeFirstRunModel
+        var flat: Bool?
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.space.s32) {
+                    HomeHeader(windowState: window, firstRun: true)
+                    HomeStartCard(windowState: window, model: model, reducesTransparency: flat)
+                        .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .mainPageColumn(theme)
+            }
+        }
+    }
+
+    private static func startCardModel(
+        _ byTemplate: [UUID: InstalledWorkflow],
+        brain: OnboardingBrainState = .local(comfortable: true),
+        readiness: @escaping (FirstTask) -> FirstTaskReadiness = { _ in .ready },
+        granted: Bool = true,
+        skippedToCloud: Bool = false
+    ) -> HomeFirstRunModel {
+        let store = HomeFirstRunStore(
+            defaults: UserDefaults(suiteName: "start-card-render-\(UUID().uuidString)")!, releaseStarters: { _ in })
+        store.arm()
+        if skippedToCloud { store.noteSkippedToCloud() }
+        let model = HomeFirstRunModel(store: store, observesRuns: false)
+        let team = Teammate.allCases.map { Agent(name: $0.rawValue.capitalized, sourceTemplateID: $0.templateID) }
+        model.agents = { team }
+        model.workflow = { byTemplate[$0] }
+        model.installed = { id in byTemplate.values.first { $0.id == id } }
+        model.access = FirstTaskAccess(
+            requestPermission: { _ in granted }, isPermissionGranted: { _ in false }, readDownloads: { granted },
+            pickProjectFolder: { nil }, setBuilderFolder: { _ in true })
+        model.start = { _, _, _ in .started(UUID()) }
+        model.addToHome = { _ in }
+        model.currentBrain = { brain }
+        model.welcomeCredit = { nil }
+        model.computeReadiness = { task, _, _, _ in readiness(task) }
+        model.refresh(windowAgent: Agent.defaultId)
+        return model
+    }
+
+    /// Home's Start card in each state: the choices (ready, More ideas
+    /// open, no model, a private model downloading), an access step on this
+    /// Mac and on a cloud model, the topic field, a calm refusal, a run
+    /// going, and the first result with its agent and Try next. The choices
+    /// also render in each time of day, and the choices and the result
+    /// with Reduce Transparency.
+    @Test func homeStartCard_everyState() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let hourKey = OnboardingScene.hourOverrideKey
+            let hourBefore = UserDefaults.standard.object(forKey: hourKey)
+            defer {
+                if let hourBefore { UserDefaults.standard.set(hourBefore, forKey: hourKey) }
+                else { UserDefaults.standard.removeObject(forKey: hourKey) }
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            var byTemplate: [UUID: InstalledWorkflow] = [:]
+            for name in [
+                "morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download", "research-brief",
+                "repo-digest",
+            ] {
+                let workflow = try installed.install(
+                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
+                byTemplate[workflow.templateID] = workflow
+            }
+            let brief = try #require(byTemplate[FirstTask.Template.morningBrief])
+            UserDefaults.standard.set(8, forKey: hourKey)
+
+            try await renderEverywhere("30-start-choose") { FirstRunHome(window: window, model: Self.startCardModel(byTemplate)) }
+            try await renderEverywhere("30-start-choose-more") {
+                let model = Self.startCardModel(byTemplate)
+                model.showsMore = true
+                return FirstRunHome(window: window, model: model)
+            }
+            try await renderEverywhere("30-start-choose-skipped-to-cloud") {
+                FirstRunHome(
+                    window: window,
+                    model: Self.startCardModel(
+                        byTemplate, brain: .provider(OnboardingBrainState.osaurusCloudName), skippedToCloud: true))
+            }
+            try await renderEverywhere("30-start-choose-no-model") {
+                FirstRunHome(
+                    window: window, model: Self.startCardModel(byTemplate, brain: .none, readiness: { _ in .noModel }))
+            }
+            try await renderEverywhere("30-start-choose-downloading") {
+                FirstRunHome(
+                    window: window,
+                    model: Self.startCardModel(
+                        byTemplate, brain: .bridged,
+                        readiness: { $0.readsPersonalData ? .waitsForDownload : .ready }))
+            }
+            try await renderEverywhere("31-start-access-local") {
+                let model = Self.startCardModel(byTemplate)
+                model.pick(.seeMyDay)
+                return FirstRunHome(window: window, model: model)
+            }
+            try await renderEverywhere("31-start-access-cloud") {
+                let model = Self.startCardModel(byTemplate, brain: .provider(OnboardingBrainState.osaurusCloudName))
+                model.pick(.catchUpOnEmail)
+                return FirstRunHome(window: window, model: model)
+            }
+            try await renderEverywhere("31-start-access-topic") {
+                let model = Self.startCardModel(byTemplate)
+                model.pick(.lookSomethingUp)
+                return FirstRunHome(window: window, model: model)
+            }
+            // The refusal and the run need the access step to settle first.
+            let refused = Self.startCardModel(byTemplate, granted: false)
+            refused.pick(.seeMyDay)
+            await refused.allowAndStart(.seeMyDay, windowAgent: Agent.defaultId)
+            #expect(refused.phase == .denied(.seeMyDay))
+            try await renderEverywhere("32-start-refused") { FirstRunHome(window: window, model: refused) }
+
+            let running = Self.startCardModel(byTemplate)
+            running.pick(.seeMyDay)
+            await running.allowAndStart(.seeMyDay, windowAgent: Agent.defaultId)
+            WorkflowRunStore.shared.record(Self.run(brief, .running, ago: 0, took: nil))
+            try await renderEverywhere("33-start-running") { FirstRunHome(window: window, model: running) }
+
+            WorkflowRunStore.shared.deleteRuns(workflowID: brief.id)
+            var done = Self.run(brief, .completed, ago: 0, took: 9)
+            done.output = brief.definition.widgets.first?.sample
+            WorkflowRunStore.shared.record(done)
+            NotificationCenter.default.post(name: .workflowRunFinished, object: nil, userInfo: ["runID": done.id])
+            running.runFinished(done)
+            #expect(running.isFirstResult)
+            try await renderEverywhere("34-start-first-result", height: 1200) {
+                FirstRunHome(window: window, model: running)
+            }
+
+            for (hour, scene) in [(8, "morning"), (13, "day"), (18, "evening"), (23, "night")] {
+                UserDefaults.standard.set(hour, forKey: hourKey)
+                try await renderEverywhere("35-start-scene-\(scene)") {
+                    FirstRunHome(window: window, model: Self.startCardModel(byTemplate))
+                }
+            }
+            try await renderEverywhere("36-start-reduce-transparency-choose") {
+                FirstRunHome(window: window, model: Self.startCardModel(byTemplate), flat: true)
+            }
+            try await renderEverywhere("36-start-reduce-transparency-result", height: 1200) {
+                FirstRunHome(window: window, model: running, flat: true)
+            }
+        }
+    }
+
     /// A workflow's page leads with its widget, drawn as Home draws it.
     @Test func workflowPage_latestResultWidget() async throws {
         try await ChatHistoryTestStorage.run {

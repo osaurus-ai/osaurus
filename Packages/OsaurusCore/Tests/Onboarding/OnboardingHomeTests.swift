@@ -2,9 +2,9 @@
 //  OnboardingHomeTests.swift
 //  OsaurusCoreTests
 //
-//  The walkthrough waits on Home: a window shown on Home leaves the opening
-//  armed, Meet your team starts it in a fresh Orchestrator chat or resumes
-//  it, and the row shows only while there is a walkthrough to do.
+//  The chat walkthrough on Home, for anyone who armed it before Home's
+//  Start card replaced it: a window shown on Home leaves the opening armed,
+//  and starting it from Home opens a fresh Orchestrator chat or resumes it.
 //
 
 import Foundation
@@ -36,21 +36,21 @@ extension OnboardingAgentTurnTests {
 
         #expect(defaults.bool(forKey: OnboardingFirstRun.openingPendingKey))
         #expect(run.plan == nil)
-        #expect(HomeDayOne.meetTeam(run) == .start)
+        #expect(run.isWaitingOnHome)
     }
 
     @Test
-    func meetYourTeam_isHidden_withoutTheOpeningOrAPlan_andOnceThePlanFinished() {
+    func nothingWaitsOnHome_withoutTheOpeningOrAPlan_andOnceThePlanFinished() {
         let (run, store, defaults) = isolatedRun()
         defer { run.resetForTesting(store: .shared, defaults: .standard) }
-        #expect(HomeDayOne.meetTeam(run) == .hidden)
+        #expect(!run.isWaitingOnHome)
 
         var plan = OnboardingPlan(sessionId: UUID())
         plan.finishReason = .dismissed
         store.save(plan)
         defaults.set(true, forKey: OnboardingFirstRun.openingPendingKey)
         run.resetForTesting(store: store, defaults: defaults)
-        #expect(HomeDayOne.meetTeam(run) == .hidden)
+        #expect(!run.isWaitingOnHome)
     }
 
     @Test
@@ -61,7 +61,7 @@ extension OnboardingAgentTurnTests {
         run.resetForTesting(store: store, defaults: defaults)
 
         #expect(run.resumableSessionId == nil)
-        #expect(HomeDayOne.meetTeam(run) == .start)
+        #expect(run.isWaitingOnHome)
     }
 
     @Test
@@ -89,8 +89,7 @@ extension OnboardingAgentTurnTests {
             window.showMainSurfaceFromRail(.home)
             window.startNewChat(with: Agent.defaultId)
             #expect(run.resumableSessionId == sessionId)
-            #expect(HomeDayOne.meetTeam(run) == .resume)
-            #expect(run.startFromHome(in: window) == nil, "resuming starts nothing new")
+                        #expect(run.startFromHome(in: window) == nil, "resuming starts nothing new")
             #expect(window.mainSurface == .chat)
             #expect(window.session.sessionId == sessionId)
         }

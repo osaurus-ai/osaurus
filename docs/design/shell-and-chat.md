@@ -26,9 +26,9 @@ Rules that follow from this:
 - The first window at launch opens on Home unless Customize Home's
   `When Osaurus opens` says `Go back to where I was`
   (`HomePreferences.opensHomeAtLaunch`). The end of onboarding always
-  lands on Home, where `Meet your team` starts the walkthrough
-  (`OnboardingFirstRun.startFromHome`). A window opened by hand starts on
-  Chat.
+  lands on Home, where the Start card (`HomeStartCard`,
+  `HomeFirstRunStore`) offers a first task and the rest of Home waits
+  until it ends. A window opened by hand starts on Chat.
 - A destination owns the sidebar column and the content area. Chat's
   sidebar lists chats; Workflows has its own sidebar
   (`WorkflowsSidebar`) in the same column, at the same width and with the

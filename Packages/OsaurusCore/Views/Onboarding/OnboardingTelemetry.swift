@@ -135,13 +135,13 @@ enum OnboardingTelemetry {
         /// Finished the flow through Configure AI (download, provider
         /// connect, or "Set up later").
         case finishButton = "finish_button"
-        /// Left early via Skip setup: no walkthrough in chat follows.
+        /// Left early via Skip setup; Home's Start card still follows.
         case skipButton = "skip_button"
         /// Finished Configure AI after an installed bundle skipped the
-        /// welcome step; no walkthrough in chat follows.
+        /// welcome step; Home opens without its Start card.
         case bundleSkip = "bundle_skip"
         /// The Classic upgrade screen's Add starter team: the team and
-        /// default workflows were added, and the walkthrough follows.
+        /// default workflows were added, and Home's Start card follows.
         case classicInstall = "classic_install"
         /// The Classic upgrade screen's Keep my setup (or Skip setup):
         /// nothing was created.
@@ -207,6 +207,69 @@ enum OnboardingTelemetry {
         service: TelemetryService = .shared
     ) {
         service.track("onboarding_brain_chooser_opened", withDistribution([:], distribution))
+    }
+
+    // MARK: - Start card on Home
+
+    // Closed tokens and counts only: no topic, file, folder, result or
+    // model id.
+
+    /// Home's Start card appeared, once per launch. `brain` is where the
+    /// answers are written, as for the chat opening.
+    static func startCardShown(
+        brain: OnboardingBrainState,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("home_start_card_shown", withDistribution(["brain": brain.telemetryName], distribution))
+    }
+
+    /// A first task was picked on the card.
+    static func firstTaskPicked(
+        _ task: FirstTask,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("home_first_task_picked", withDistribution(["task": task.rawValue], distribution))
+    }
+
+    /// The access step settled: `granted` or `denied` (a refused macOS
+    /// dialog or a cancelled project panel).
+    static func firstTaskAccess(
+        _ task: FirstTask,
+        granted: Bool,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track(
+            "home_first_task_access",
+            withDistribution(["task": task.rawValue, "outcome": granted ? "granted" : "denied"], distribution))
+    }
+
+    /// A run started from the card settled. `next` is true for a Try next
+    /// run; `outcome` is `completed` or `failed`.
+    static func firstTaskFinished(
+        _ task: FirstTask,
+        next: Bool,
+        completed: Bool,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track(
+            "home_first_task_finished",
+            withDistribution(
+                ["task": task.rawValue, "next": next, "outcome": completed ? "completed" : "failed"], distribution))
+    }
+
+    /// The card ended. `via` is `finished`, `skipped`, `asked` or
+    /// `unavailable`; `tried` counts the first tasks that finished.
+    static func startCardEnded(
+        via: HomeFirstRunStore.Ending,
+        tried: Int,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("home_start_card_ended", withDistribution(["via": via.rawValue, "tried": tried], distribution))
     }
 
     // MARK: - Discovery

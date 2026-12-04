@@ -2,9 +2,9 @@
 //  HomeDayOneTests.swift
 //  osaurusTests
 //
-//  Home on day one: which step rows show for each done state, that the
-//  Store step never does, the status line, and the greeting switching
-//  back once nothing is left.
+//  Home ▸ Getting started: which step rows show for each done state, that
+//  the Store step never does, and that Hide and Show Again use the Get
+//  Started card's flag.
 //
 
 import Foundation
@@ -17,7 +17,6 @@ struct HomeDayOneTests {
     private let automateID = UUID()
 
     private func make(
-        meetTeam: HomeDayOne.MeetTeam = .hidden,
         done: Set<WorkflowsGetStartedModel.Step> = [],
         hasWorkflows: Bool = true,
         dismissed: Bool = false,
@@ -28,16 +27,15 @@ struct HomeDayOneTests {
         getStarted.tryWorkflowID = tryID
         getStarted.automateWorkflowID = automateID
         return HomeDayOne.make(
-            meetTeam: meetTeam, getStarted: getStarted, hasWorkflows: hasWorkflows, dismissed: dismissed,
+            getStarted: getStarted, hasWorkflows: hasWorkflows, dismissed: dismissed,
             canAutomate: { _ in canAutomate })
     }
 
     @Test
-    func aFreshInstall_listsMeetYourTeam_thenTheThreeWorkflowSteps() {
-        let dayOne = make(meetTeam: .start)
-        #expect(dayOne.steps == [.meetTeam(resumes: false), .tryOne(tryID), .automate(automateID), .create])
+    func aFreshInstall_listsTheThreeWorkflowSteps() {
+        let dayOne = make()
+        #expect(dayOne.steps == [.tryOne(tryID), .automate(automateID), .create])
         #expect(dayOne.isActive)
-        #expect(make(meetTeam: .resume).steps.first == .meetTeam(resumes: true))
     }
 
     @Test
@@ -51,10 +49,9 @@ struct HomeDayOneTests {
     }
 
     @Test
-    func aHiddenCard_orNoWorkflows_leavesOnlyMeetYourTeam() {
-        #expect(make(meetTeam: .start, dismissed: true).steps == [.meetTeam(resumes: false)])
-        #expect(make(meetTeam: .start, hasWorkflows: false).steps == [.meetTeam(resumes: false)])
+    func aHiddenSection_orNoWorkflows_listsNothing() {
         #expect(!make(dismissed: true).isActive)
+        #expect(!make(hasWorkflows: false).isActive)
     }
 
     @Test
@@ -63,15 +60,24 @@ struct HomeDayOneTests {
     }
 
     @Test
-    func theGreeting_switchesBack_onceEveryStepIsDone() {
-        #expect(make(meetTeam: .start, done: [.tryOne, .automate, .create]).isActive)
-        #expect(!make(meetTeam: .hidden, done: [.tryOne, .automate, .create]).isActive)
+    func hideAndShowAgain_shareTheGetStartedCardsFlag() throws {
+        let suite = "HomeDayOneTests.hide.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        HomeDayOne.setHidden(true, defaults)
+        #expect(defaults.bool(forKey: WorkflowsGetStartedStore.dismissedKey))
+        HomeDayOne.setHidden(false, defaults)
+        #expect(!defaults.bool(forKey: WorkflowsGetStartedStore.dismissedKey))
     }
 
     @Test
-    func theStatusLine_countsTheSteps() {
-        #expect(HomeDayOne.statusLine(steps: 3) == "Your team is set up. 3 things to get started.")
-        #expect(HomeDayOne.statusLine(steps: 1) == "Your team is set up. 1 thing to get started.")
+    @MainActor
+    func theWelcomeHeader_namesTheTimeOfDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
+        #expect(HomeHeader.welcome(morning, calendar: calendar) == "Good morning. Welcome to Osaurus.")
+        #expect(HomeHeader.firstRunLine == "Pick one thing to try. It takes about a minute.")
     }
 
     @Test
@@ -92,9 +98,8 @@ struct HomeDayOneTests {
         let model = HomeDayOneModel(defaults: defaults)
         nonisolated(unsafe) let writer = defaults
         await Task.detached { writer.set(true, forKey: WorkflowsGetStartedStore.dismissedKey) }.value
-        let onlyMeetTeam = { model.dayOne.steps.allSatisfy { if case .meetTeam = $0 { true } else { false } } }
-        for _ in 0 ..< 100 where !onlyMeetTeam() { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(onlyMeetTeam())
+        for _ in 0 ..< 100 where model.dayOne.isActive { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!model.dayOne.isActive)
     }
 
     @Test

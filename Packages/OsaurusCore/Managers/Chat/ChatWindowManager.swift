@@ -2204,13 +2204,8 @@ private struct ChatToolbarSidebarView: View {
             WorkflowsTitleBarControls(windowState: windowState)
                 .environment(\.theme, windowState.theme)
         } else if windowState.mainSurface == .home {
-            HeaderActionButton(
-                icon: "sidebar.left",
-                help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
-            ) {
-                withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
-            }
-            .environment(\.theme, windowState.theme)
+            SpacesTitleBarSidebarControl(windowState: windowState)
+                .environment(\.theme, windowState.theme)
         } else if windowState.mainSurface == .settings {
             HeaderActionButton(
                 icon: "sidebar.left",
@@ -2239,6 +2234,24 @@ private struct SurfaceBackButton: View {
             shortcut: windowState.showsPageSurface ? nil : KeyboardShortcut("[", modifiers: .command)
         ) {
             _ = windowState.returnToPreviousSurface()
+        }
+    }
+}
+
+/// The Spaces sidebar's toggle, except while Home's Start card is up and
+/// there is no sidebar.
+private struct SpacesTitleBarSidebarControl: View {
+    @ObservedObject var windowState: ChatWindowState
+    @ObservedObject private var firstRun = HomeFirstRunStore.shared
+
+    var body: some View {
+        if !firstRun.isPending {
+            HeaderActionButton(
+                icon: "sidebar.left",
+                help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
+            ) {
+                withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
+            }
         }
     }
 }

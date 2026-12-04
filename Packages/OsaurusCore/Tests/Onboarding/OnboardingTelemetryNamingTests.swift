@@ -40,6 +40,18 @@ struct OnboardingTelemetryNamingTests {
         #expect(OnboardingTelemetry.Completion.classicKeep.rawValue == "classic_keep")
     }
 
+    /// Home's Start card: `task` on the first-task events and `via` on
+    /// `home_start_card_ended`.
+    @Test func start_card_values_match_the_documented_contract() {
+        #expect(FirstTask.allCases.map(\.rawValue) == [
+            "see_my_day", "catch_up_on_email", "look_something_up", "tidy_downloads", "catch_up_on_project",
+        ])
+        #expect(HomeFirstRunStore.Ending.finished.rawValue == "finished")
+        #expect(HomeFirstRunStore.Ending.skipped.rawValue == "skipped")
+        #expect(HomeFirstRunStore.Ending.asked.rawValue == "asked")
+        #expect(HomeFirstRunStore.Ending.unavailable.rawValue == "unavailable")
+    }
+
     /// `brain_source_selected`'s `source` dimension is a dashboard contract:
     /// `hosted` (managed Osaurus default), `local`, and `provider_key` must
     /// stay distinguishable and stable.

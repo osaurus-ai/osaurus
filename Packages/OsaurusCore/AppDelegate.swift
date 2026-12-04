@@ -714,9 +714,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             await EmbeddingIndexMaintenance.shared.runAfterLaunch()
         }
 
-        // Before Home draws: an unedited default workflow takes its new
-        // bundled version, so its widget fits its output.
-        Task { @MainActor in TeamSeeder.upgradeUneditedDefaultWorkflows() }
+        // Before any window, so Home seeds from the upgraded workflows: an
+        // unedited default workflow takes its new bundled version, so its
+        // widget fits its output; a walkthrough left from an earlier build
+        // gives way to the Start card.
+        TeamSeeder.upgradeUneditedDefaultWorkflows()
+        HomeFirstRunUpgrade.moveWalkthroughToStartCard()
 
         Task { @MainActor in
             await embeddingInitTask.value
