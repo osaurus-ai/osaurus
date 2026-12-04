@@ -177,6 +177,11 @@ struct WrappedView: View {
     @State private var quipsPlayed: Set<WrappedSlide> = []
     @StateObject private var dino = DinoDirector(costume: WrappedDino.loading.costume)
     @Namespace private var stage
+    /// Costume change "poof": the dino shrinks away and springs back.
+    @State private var poofed = false
+    /// The look picked on the summary slide; nil keeps the slide's own.
+    @State private var summaryCostume: DinoCostume?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -232,7 +237,9 @@ struct WrappedView: View {
     private var pose: WrappedDino.Pose {
         guard let stats else { return WrappedDino.loading }
         guard let slide = currentSlide else { return WrappedDino.notEligible }
-        return WrappedDino.pose(for: slide, stats: stats)
+        var pose = WrappedDino.pose(for: slide, stats: stats)
+        if slide == .summary, let summaryCostume { pose.costume = summaryCostume }
+        return pose
     }
 
     /// The line still to play on this slide before its stats.
@@ -262,6 +269,28 @@ struct WrappedView: View {
     /// On arrival: tell the slide's line (dressed for the slide, mouthing the
     /// words), or strike the slide's pose.
     private func land() {
+        guard !reduceMotion, pose.costume != dino.costume else {
+            // A poof cut short (quick clicks) can leave the dino hidden.
+            if poofed {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.65)) { poofed = false }
+            }
+            dress()
+            return
+        }
+        // Poof out, swap the outfit while it's gone, then pop back in.
+        withAnimation(.easeIn(duration: Self.poofOut)) { poofed = true }
+        travel = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(Int(Self.poofOut * 1000)))
+            guard !Task.isCancelled else { return }
+            travel = nil
+            dress()
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.65)) { poofed = false }
+        }
+    }
+
+    private static let poofOut = 0.08
+
+    private func dress() {
         if let line = quipLine {
             dino.wear(pose.costume)
             dino.face(left: false)
@@ -291,6 +320,8 @@ struct WrappedView: View {
 
     private var dinoLayer: some View {
         DinoView(director: dino, size: anchor.size)
+            .scaleEffect(poofed ? 0.2 : 1, anchor: .bottom)
+            .opacity(poofed ? 0 : 1)
             .matchedGeometryEffect(id: "dino", in: stage, properties: .position, isSource: false)
             .allowsHitTesting(false)
     }
@@ -336,7 +367,15 @@ struct WrappedView: View {
                     .id("quip-\(current)")
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
-                WrappedSlideView(slide: current, stats: stats, year: year)
+                WrappedSlideView(
+                    slide: current,
+                    stats: stats,
+                    year: year,
+                    summaryCostume: Binding(
+                        get: { summaryCostume ?? WrappedDino.pose(for: .summary, stats: stats).costume },
+                        set: { summaryCostume = $0 }
+                    )
+                )
                     .id(current)
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             }
@@ -520,6 +559,8 @@ private struct WrappedSlideView: View {
     let slide: WrappedSlide
     let stats: WrappedStats
     let year: Int
+    /// The dino's look on the summary slide.
+    @Binding var summaryCostume: DinoCostume
 
     var body: some View {
         Group {
@@ -671,7 +712,11 @@ private struct WrappedSlideView: View {
             }
 
         case .summary:
-            WrappedSummarySlide(stats: stats, year: year)
+            WrappedSummarySlide(
+                stats: stats,
+                year: year,
+                costume: $summaryCostume
+            )
         }
     }
 }
@@ -830,3 +875,4 @@ enum WrappedFormat {
         }
     }
 }
+

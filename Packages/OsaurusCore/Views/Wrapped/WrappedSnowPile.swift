@@ -49,9 +49,12 @@ extension View {
     }
 
     /// Lays the snow drift over the composer card published below this view.
-    func wrappedSnowPile(isActive: Bool, color: Color) -> some View {
+    /// The overlay sits above every page the window can show, so `isShown`
+    /// must be false whenever another page covers the chat; the drift is then
+    /// removed at once instead of winding down on top of that page.
+    func wrappedSnowPile(isActive: Bool, isShown: Bool, color: Color) -> some View {
         overlayPreferenceValue(WrappedComposerBoundsKey.self) { surface in
-            if WrappedWindow.isInSeason, let surface {
+            if WrappedWindow.isInSeason, isShown, let surface {
                 GeometryReader { proxy in
                     let card = proxy[surface.bounds]
                     WrappedSnowPile(isActive: isActive, color: color, cornerRadius: surface.cornerRadius)

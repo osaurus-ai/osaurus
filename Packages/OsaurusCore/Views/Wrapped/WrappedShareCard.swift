@@ -193,6 +193,8 @@ enum WrappedShareCard {
 struct WrappedSummarySlide: View {
     let stats: WrappedStats
     let year: Int
+    /// The dino's look; changing it twirls the dino into the new outfit.
+    @Binding var costume: DinoCostume
 
     @State private var image: NSImage?
     @State private var sharing = false
@@ -215,6 +217,8 @@ struct WrappedSummarySlide: View {
                     .font(.system(size: 44, weight: .black, design: .rounded))
                 // The dino stands here; its anchor lives in the root view.
                 Spacer(minLength: 200)
+                dressUp
+                    .padding(.bottom, 16)
                 VStack(alignment: .leading, spacing: 10) {
                     pill(L("Share…"), systemImage: "square.and.arrow.up") { sharing = true }
                         .background(SharingServicePresenter(isPresented: $sharing, items: image.map { [$0] } ?? []))
@@ -244,6 +248,41 @@ struct WrappedSummarySlide: View {
         .onChange(of: cardImage) { renderCard() }
     }
 
+    /// Pick which dino stands on the summary; its winter outfit stays.
+    private var dressUp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: L("Pick your dino").uppercased())
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .tracking(1.4)
+                .opacity(0.8)
+            HStack(spacing: 6) {
+                ForEach(DinoSpecies.allCases, id: \.self) { species in
+                    speciesChip(species)
+                }
+            }
+        }
+    }
+
+    private func speciesChip(_ species: DinoSpecies) -> some View {
+        let selected = costume.species == species
+        return Button {
+            costume.species = species
+        } label: {
+            Text(verbatim: species.displayName)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .foregroundStyle(selected ? WrappedPalette.night : WrappedPalette.snow)
+                .background(
+                    Capsule().fill(selected ? WrappedPalette.snow : .clear)
+                )
+                .overlay(Capsule().strokeBorder(WrappedPalette.snow.opacity(0.35), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .pointerStyle(.link)
+        .animation(.easeOut(duration: 0.15), value: selected)
+    }
+
     private func pill(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label {
@@ -258,6 +297,17 @@ struct WrappedSummarySlide: View {
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
+    }
+}
+
+private extension DinoSpecies {
+    /// Proper names, the same in every language.
+    var displayName: String {
+        switch self {
+        case .rex: return "Rex"
+        case .trice: return "Trice"
+        case .bronto: return "Bronto"
+        }
     }
 }
 

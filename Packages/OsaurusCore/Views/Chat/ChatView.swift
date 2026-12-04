@@ -12587,7 +12587,11 @@ struct ChatView: View {
                 .environment(\.workflowSharedGrid, windowState.workflowsShowsGrid)
                 // Seasonal snow settling on the composer's top edge; it
                 // winds down with the background snow.
-                .wrappedSnowPile(isActive: showsSeasonalSnow, color: theme.text.primary)
+                .wrappedSnowPile(
+                    isActive: showsSeasonalSnow,
+                    isShown: isChatSurfaceShown,
+                    color: theme.text.primary
+                )
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
@@ -13058,9 +13062,15 @@ struct ChatView: View {
     /// waking a saved transcript, and not a workflow, agent-creation or
     /// workflow-run surface.
     private var showsSeasonalSnow: Bool {
-        !session.hasVisibleThreadMessages && !session.isHydratingTranscript
+        isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
             && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
             && !isWorkflowCreation && !isAgentCreation
+    }
+
+    /// Settings, Insights, Help, New Agent and the workflow library cover the
+    /// chat but keep it alive underneath; snow must not run (or draw) there.
+    private var isChatSurfaceShown: Bool {
+        windowState.mainSurface == .chat
     }
 
     private var isWorkflowCreation: Bool {
