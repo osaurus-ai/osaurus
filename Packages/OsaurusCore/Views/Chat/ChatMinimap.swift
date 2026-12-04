@@ -48,9 +48,12 @@ struct ChatMinimap: View {
     /// scroller, which sits at the thread's right edge. A wide gutter clears
     /// the whole scroller track; a narrow one puts the ticks between the
     /// message column and the idle overlay knob (about 10pt from the edge).
-    static func trailingInset(threadWidth: CGFloat) -> CGFloat {
+    static func trailingInset(
+        threadWidth: CGFloat,
+        maxContentWidth: CGFloat = CenteredMessageScrollView.defaultMaxContentWidth
+    ) -> CGFloat {
         let gutter =
-            max(0, (threadWidth - CenteredMessageScrollView.defaultMaxContentWidth) / 2)
+            max(0, (threadWidth - maxContentWidth) / 2)
             + CenteredMessageScrollView.minimumSideInset
         let scroller = NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle)
         if gutter >= scroller + collapsedWidth + 4 { return scroller + 2 }

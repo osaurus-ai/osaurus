@@ -197,6 +197,10 @@ final class CenteredMessageScrollView: NSScrollView {
 
 struct MessageTableRepresentable: NSViewRepresentable {
     @Environment(\.workflowThreadFullWidth) private var workflowFullWidth
+    /// Settings → Chat → Chat Width. Read here (not threaded through
+    /// `MessageThreadView`) so a change re-runs `updateNSView` and re-centers.
+    @AppStorage(ChatColumnWidthSetting.defaultsKey) private var columnWidth: ChatColumnWidth =
+        ChatColumnWidthSetting.defaultValue
 
     // Content
     let blocks: [ContentBlock]
@@ -271,6 +275,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
         let tableView = Self.makeTableView()
         let scrollView = Self.makeScrollView(documentView: tableView)
         scrollView.sideInset = workflowFullWidth ? theme.space.s16 : CenteredMessageScrollView.minimumSideInset
+        scrollView.maxContentWidth = columnWidth.maxWidth
         scrollView.configureWorkflowScrollbar(workflowFullWidth)
         if workflowFullWidth {
             scrollView.contentInsets = NSEdgeInsetsZero
@@ -316,6 +321,11 @@ struct MessageTableRepresentable: NSViewRepresentable {
         let coordinator = context.coordinator
         if let centered = scrollView as? CenteredMessageScrollView {
             centered.configureWorkflowScrollbar(workflowFullWidth)
+            if centered.maxContentWidth != columnWidth.maxWidth {
+                centered.maxContentWidth = columnWidth.maxWidth
+                centered.refitColumn()
+                coordinator.scrollAnchor.checkPinnedState()
+            }
             let inset = workflowFullWidth ? theme.space.s16 : CenteredMessageScrollView.minimumSideInset
             let top: CGFloat = workflowFullWidth ? 0 : 32
             let bottom: CGFloat = workflowFullWidth ? 0 : 60
