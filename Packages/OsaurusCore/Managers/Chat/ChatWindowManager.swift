@@ -1560,12 +1560,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             defer: false
         )
 
-        // Transparent window: `WindowMaterialView` (behind-window material +
-        // canvas tint) is the base layer and must be able to blur the desktop
-        // behind the window. The clear backgroundColor also keeps the
-        // full-size titlebar strip consistent with the content material.
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
+        Self.applyOpaqueChrome(to: panel)
         panel.hasShadow = true
         panel.animationBehavior = .none
         panel.becomesKeyOnlyIfNeeded = false
@@ -1855,6 +1850,19 @@ private struct ChatFullScreenHeaderView: View {
 // MARK: - Chat Panel
 
 /// Custom panel that keeps native traffic lights and hosts a unified toolbar.
+extension ChatWindowManager {
+    /// Opaque on purpose (#3620). A transparent window makes WindowServer
+    /// re-blend the whole window against the desktop on every frame that
+    /// anything in it changes; the text cursor's fade alone kept it near 50%
+    /// GPU on an idle window. Behind-window blending still shows the blurred
+    /// desktop from an opaque window, so `WindowMaterialView` keeps its
+    /// frosted look and repaints this background in the theme's color.
+    static func applyOpaqueChrome(to window: NSWindow) {
+        window.isOpaque = true
+        window.backgroundColor = .windowBackgroundColor
+    }
+}
+
 private final class ChatPanel: NSPanel {
     /// Keep toolbar delegate alive (NSToolbar's delegate is weak).
     var chatToolbarDelegate: ChatToolbarDelegate?

@@ -120,9 +120,24 @@ final class WindowMaterialContainerView: NSView {
         NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let current { matchWindowBackground(to: current) }
+    }
+
+    /// The chat window is opaque (#3620), so its background shows wherever
+    /// content has not drawn yet, such as during a live resize. Paint it the
+    /// theme's opaque fallback instead of the system gray.
+    private func matchWindowBackground(to spec: WindowMaterialRepresentable) {
+        guard let window, window.isOpaque else { return }
+        let color = spec.fallback.withAlphaComponent(1)
+        if window.backgroundColor != color { window.backgroundColor = color }
+    }
+
     func apply(_ spec: WindowMaterialRepresentable) {
         current = spec
         appearance = NSAppearance(named: spec.isDark ? .darkAqua : .aqua)
+        matchWindowBackground(to: spec)
 
         if Self.reduceTransparencyEnabled {
             effectView.isHidden = true
