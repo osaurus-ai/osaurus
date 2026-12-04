@@ -68,11 +68,21 @@ public enum WorkflowValidator {
         return mapReplies + bypassed + toolOutputs + undeclaredAppWarnings(def) + widgetWarnings(def)
     }
 
-    /// The widget's problems. A widget never blocks a save: what still
-    /// resolves is shown and the rest stays empty.
+    /// The widgets' problems that stop a save: a widget whose paths the
+    /// output no longer has, or whose shape is wrong. Runs and tests do not
+    /// look at widgets, so these never stop either.
+    public static func widgetIssues(_ def: WorkflowDefinition) -> [WorkflowIssue] {
+        WidgetValidator.issues(def).filter(\.blocksSave).map(\.workflowIssue)
+    }
+
+    /// Everything that stops a save: the graph's issues and the widgets'.
+    public static func saveIssues(_ def: WorkflowDefinition, allowPlaceholders: Bool = false) -> [WorkflowIssue] {
+        validate(def, allowPlaceholders: allowPlaceholders) + widgetIssues(def)
+    }
+
+    /// The widgets' lints, which never block.
     static func widgetWarnings(_ def: WorkflowDefinition) -> [WorkflowIssue] {
-        guard let widget = def.widget else { return [] }
-        return WidgetValidator.issues(widget, definition: def).map(\.workflowIssue)
+        WidgetValidator.issues(def).filter { !$0.blocksSave }.map(\.workflowIssue)
     }
 
     /// Tools that drive whichever Mac app the step names.

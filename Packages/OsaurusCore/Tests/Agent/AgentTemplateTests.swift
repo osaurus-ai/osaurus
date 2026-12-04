@@ -135,9 +135,10 @@ struct AgentTemplateParseTests {
         #expect(throws: AgentTemplateError.self) {
             _ = try AgentTemplate.parse(#"{"format": "osaurus.knowledge-template", "name": "K", "agent": {"name": "K"}}"#)
         }
-        #expect(throws: AgentTemplateError.unsupportedVersion(7)) {
+        let newer = Template.currentFormatVersion + 1
+        #expect(throws: AgentTemplateError.unsupportedVersion(newer)) {
             _ = try AgentTemplate.parse(
-                #"{"format": "osaurus.template", "format_version": 7, "name": "K", "agent": {"name": "K"}}"#)
+                #"{"format": "osaurus.template", "format_version": \#(newer), "name": "K", "agent": {"name": "K"}}"#)
         }
     }
 

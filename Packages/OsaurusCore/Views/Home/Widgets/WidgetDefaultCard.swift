@@ -145,10 +145,10 @@ struct WidgetDefaultCard: View {
     var body: some View {
         switch shape {
         case .text(let text):
-            WidgetMarkdownView(text: text, maxLines: size == .small ? 4 : 6)
+            WidgetMarkdownView(text: text, maxLines: size == .half ? 4 : 6)
         case .pairs(let pairs):
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: theme.space.s16, verticalSpacing: theme.space.s6) {
-                ForEach(Array(pairs.prefix(size == .small ? 4 : WidgetDefaultShape.maximumPairs).enumerated()), id: \.offset) {
+                ForEach(Array(pairs.prefix(size == .half ? 4 : WidgetDefaultShape.maximumPairs).enumerated()), id: \.offset) {
                     _, pair in
                     GridRow {
                         Text(verbatim: pair.label)

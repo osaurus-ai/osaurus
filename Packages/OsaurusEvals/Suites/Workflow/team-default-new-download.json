@@ -49,7 +49,8 @@
       },
       "outputKeys": [
         "files",
-        "note"
+        "note",
+        "count"
       ],
       "outputContains": {
         "files.0.name": [

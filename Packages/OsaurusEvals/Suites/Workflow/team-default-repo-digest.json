@@ -24,8 +24,27 @@
         }
       },
       "outputKeys": [
-        "digest"
+        "digest",
+        "headline",
+        "ready",
+        "commit_count",
+        "uncommitted",
+        "commits"
       ],
+      "outputValues": {
+        "ready": [
+          true
+        ],
+        "commit_count": [
+          1
+        ],
+        "uncommitted": [
+          1
+        ],
+        "branch": [
+          "main"
+        ]
+      },
       "outputContains": {
         "digest": [
           "Parser"

@@ -137,7 +137,7 @@ struct DraftStatus {
         let def = draft.definition
         issues =
             def.nodes.isEmpty
-            ? [] : WorkflowValidator.validate(def, allowPlaceholders: false).map(\.message)
+            ? [] : WorkflowValidator.saveIssues(def).map(\.message)
         blockers =
             SetupChecker.check(DraftRevisionCache.template(draft), bindings: draft.bindings, subjectId: draft.id, agentsByName: true).blocking
         nameMissing = draft.name.trimmingCharacters(in: .whitespaces).isEmpty

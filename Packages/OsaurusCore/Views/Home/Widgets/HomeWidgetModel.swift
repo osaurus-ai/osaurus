@@ -24,8 +24,9 @@ enum HomeWidgetState: Equatable {
     /// No run ever finished.
     case notRunYet
 
-    /// `runs` newest first. A cancelled run changes nothing: the person
-    /// stopped it, so the result before it still stands.
+    /// `runs` newest first, already the ones the widget may show. A
+    /// cancelled run changes nothing: the person stopped it, so the result
+    /// before it still stands.
     static func make(needsSetup: Bool, going: WorkflowLiveRuns.Summary?, runs: [WorkflowRun]) -> HomeWidgetState {
         if needsSetup { return .needsSetup }
         let settled = HomeWidgetModel.settled(runs)
@@ -50,40 +51,59 @@ enum HomeWidgetState: Equatable {
         if case .running = self { return true }
         return false
     }
+
+    var isWaitingOnYou: Bool {
+        if case .running(let going, _) = self { return going.isWaitingOnYou }
+        return false
+    }
 }
 
 /// The frame's words.
 enum HomeWidgetWords {
-    /// "Ran today, 8:00 AM", "Running, step 2 of 4", "Failed today".
-    static func status(_ state: HomeWidgetState, now: Date, style: AutomationSentence.Style = .current) -> String {
+    /// The line at the foot of the frame: "Updated 5 minutes ago", "Not run
+    /// yet", nil when there is nothing to say.
+    static func footer(_ state: HomeWidgetState, now: Date, style: AutomationSentence.Style = .current) -> String? {
         switch state {
         case .needsSetup:
-            return L("Needs setup")
-        case .running(let going, _):
-            if going.isWaitingOnYou { return L("Waiting for you") }
-            guard going.stepCount > 0 else { return L("Starting") }
-            return L("Running, step \(going.step) of \(going.stepCount)")
-        case .upToDate(let run):
-            return ran(run.finishedAt ?? run.startedAt, now: now, style: style)
-        case .failed(let run, _):
-            return L("Failed \(WorkflowRunWords.day(run.finishedAt ?? run.startedAt, now: now, style: style))")
+            return nil
         case .notRunYet:
             return L("Not run yet")
+        case .running:
+            // The step and its bar sit above the result.
+            return nil
+        case .upToDate(let run):
+            return updated(run.finishedAt ?? run.startedAt, now: now, style: style)
+        case .failed(_, let lastGood):
+            return lastGood.map { updated($0.finishedAt ?? $0.startedAt, now: now, style: style) }
         }
     }
 
-    /// "Ran today, 8:00 AM", "Ran yesterday, 8:00 AM", "Ran Friday, 4:00 PM".
+    /// "Updated 5 minutes ago".
+    static func updated(_ date: Date, now: Date, style: AutomationSentence.Style = .current) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = style.locale
+        formatter.dateTimeStyle = .named
+        formatter.unitsStyle = .full
+        let relative = now.timeIntervalSince(date) < 60 ? L("just now") : formatter.localizedString(for: date, relativeTo: now)
+        return L("Updated \(relative)")
+    }
+
+    /// "Ran today, 8:00 AM".
     static func ran(_ date: Date, now: Date, style: AutomationSentence.Style = .current) -> String {
         L("Ran \(WorkflowRunWords.day(date, now: now, style: style)), \(style.time(date))")
     }
 
-    /// The line under the title: the agent most of the steps run as, else
-    /// the workflow when the widget's title is not its name, else nothing
-    /// more than that it is a workflow.
-    static func source(title: String, workflowName: String, agentName: String?) -> String {
-        if let agentName, !agentName.isEmpty { return L("From \(agentName)") }
-        if title != workflowName { return L("From \(workflowName)") }
-        return L("Workflow")
+    /// The absolute time, for the hover over `Updated …`.
+    static func exactly(_ date: Date, now: Date, style: AutomationSentence.Style = .current) -> String {
+        L("\(WorkflowRunWords.day(date, now: now, style: style)), \(style.time(date))")
+    }
+
+    /// The placeholder while a first run goes: "Read the inbox, step 2 of 4".
+    static func progress(_ going: WorkflowLiveRuns.Summary, stepName: String?) -> String {
+        if going.isWaitingOnYou { return L("Waiting on you") }
+        guard going.stepCount > 0 else { return L("Starting") }
+        guard let stepName, !stepName.isEmpty else { return L("Running, step \(going.step) of \(going.stepCount)") }
+        return L("\(stepName), step \(going.step) of \(going.stepCount)")
     }
 
     /// The agent named by most of the steps, ties going to the first.
@@ -125,8 +145,9 @@ enum HomeWidgetWords {
 final class HomeWidgetModel: ObservableObject {
     static let shared = HomeWidgetModel()
 
-    /// Enough settled runs for a widget's state and the longest history.
-    static let runLimit = WorkflowWidget.maximumHistory + 10
+    /// Enough settled runs for a widget's state and the longest chart over
+    /// runs.
+    static let runLimit = WorkflowWidget.maximumRuns + 10
 
     /// Settled runs by workflow, newest first, tests left out.
     @Published private(set) var runs: [UUID: [WorkflowRun]] = [:]
@@ -159,17 +180,33 @@ final class HomeWidgetModel: ObservableObject {
         }
     }
 
-    /// The state of `workflow`'s widget, with the run going now when there is one.
-    func state(for workflow: InstalledWorkflow, live: WorkflowLiveRuns) -> HomeWidgetState {
+    /// Whether a widget may show `run`: not a test, not a step of another
+    /// workflow, and, for a widget with `run_input`, made with that input.
+    nonisolated static func shows(_ run: WorkflowRun, runInput: JSONValue?) -> Bool {
+        guard !run.isTest, run.caller.kind != .workflow else { return false }
+        guard let wanted = runInput?.objectValue, !wanted.isEmpty else { return true }
+        let given = run.input.objectValue ?? [:]
+        return wanted.allSatisfy { given[$0.key] == $0.value }
+    }
+
+    /// The runs a widget with `runInput` shows, newest first.
+    func runs(for workflowID: UUID, runInput: JSONValue?) -> [WorkflowRun] {
+        (runs[workflowID] ?? []).filter { Self.shows($0, runInput: runInput) }
+    }
+
+    /// The state of a widget of `workflow`, with the run going now when
+    /// there is one.
+    func state(for workflow: InstalledWorkflow, runInput: JSONValue?, live: WorkflowLiveRuns) -> HomeWidgetState {
         HomeWidgetState.make(
-            needsSetup: workflow.needsSetup, going: live.going(of: workflow.id).first,
-            runs: runs[workflow.id] ?? [])
+            needsSetup: workflow.needsSetup,
+            going: live.going(of: workflow.id).first { $0.caller.kind != .workflow && $0.caller.kind != .test },
+            runs: runs(for: workflow.id, runInput: runInput))
     }
 
     private var shapeChecked: [(widget: WorkflowWidget, drawable: Bool)] = []
 
-    /// Whether a stored block may be drawn: this build's catalog and a
-    /// shape that holds. A block that fails gets the default card.
+    /// Whether a stored widget may be drawn: this build's catalog and a
+    /// shape that holds. One that fails gets the Last result card.
     func isDrawable(_ widget: WorkflowWidget) -> Bool {
         if let known = shapeChecked.first(where: { $0.widget == widget }) { return known.drawable }
         let drawable = widget.isDrawable && WidgetValidator.shapeIssues(widget).isEmpty
@@ -178,30 +215,13 @@ final class HomeWidgetModel: ObservableObject {
         return drawable
     }
 
-    private var fitChecked: [String: Bool] = [:]
-
-    /// Whether `run`'s output has the shape `schema` asks for now. A result
-    /// from before the workflow's output changed would draw as empty.
-    func fits(_ run: WorkflowRun, schema: JSONValue) -> Bool {
-        let key = run.id.uuidString + schema.compactJSONString
-        if let known = fitChecked[key] { return known }
-        let fits = Self.fits(run.output, schema: schema)
-        if fitChecked.count > 256 { fitChecked.removeAll() }
-        fitChecked[key] = fits
-        return fits
-    }
-
-    nonisolated static func fits(_ output: JSONValue?, schema: JSONValue) -> Bool {
-        guard let output else { return false }
-        return JSONSchemaValidator.validate(output, against: schema).isEmpty
-    }
-
-    /// The earlier good results a widget with `history` reads, newest first.
-    func history(for workflowID: UUID, count: Int, after shown: WorkflowRun?) -> [WorkflowRun] {
+    /// The earlier good results a chart over runs reads, oldest first,
+    /// ending with `shown`.
+    func earlierRuns(for workflowID: UUID, runInput: JSONValue?, count: Int, upTo shown: WorkflowRun?) -> [WorkflowRun] {
         guard count > 0 else { return [] }
-        let good = Self.settled(runs[workflowID] ?? []).filter { $0.status == .completed }
-        let start = shown.flatMap { run in good.firstIndex { $0.id == run.id } }.map { $0 + 1 } ?? 0
-        return Array(good.dropFirst(start).prefix(count))
+        let good = Self.settled(runs(for: workflowID, runInput: runInput)).filter { $0.status == .completed }
+        let start = shown.flatMap { run in good.firstIndex { $0.id == run.id } } ?? 0
+        return Array(good.dropFirst(start).prefix(count)).reversed()
     }
 
     private func take(_ run: WorkflowRun) {

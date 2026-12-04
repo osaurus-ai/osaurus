@@ -294,14 +294,31 @@ public enum TeamSeeder {
     /// install still holding one of them was never edited, so it may take
     /// the bundled version.
     nonisolated static let earlierBundledFingerprints: [UUID: Set<String>] = {
-        let versionOne: [(Int, String)] = [
+        // An install saved with the earlier single `widget` reads without
+        // it, so these are the earlier files' definitions with no widget.
+        let earlier: [(Int, String)] = [
             (201, "58e255f25e22a56dcdce82dec666955ad1a64e5d85a814592f19d20d201d507e"),
             (202, "533190c72eae434d7a36fbe15972414b3b7d13619c20cd6f8d02e11afe8943a5"),
             (203, "1ed73b113d8d5071c0b24a0c9c329fbe9c850d9b0794bc69738a1e2275f752b4"),
             (204, "ba1e0b34044fd0bb9592f987b80b741ea244b3dabe185c80d5ede4def5215822"),
+            (201, "60509b5f0fe16c6d8cb25a2f52e478d2418fef6e1ef7f8f41c04e2ac01403c68"),
+            (202, "881772f266e01d8862d0bea87b4fa7b22477340e67df74aa36a0bdf489065183"),
+            (203, "d67b5e91e23fe5d3ae871791756e920a5e46a4ff46927c31e16d03fe7cf2ab98"),
+            (204, "06199c28cdcf694f795a8be6575061b395c60a3eb95ec496e2f3d4c990f751aa"),
+            (205, "a9f5c7deb19a46eb78f9123edf80cac458e370445b1a54cd9cacd32b60a4dea6"),
+            (206, "348432f43001651e5b01cae74accebc17d93ee63e045ac5a75ecbfbdfdea651f"),
+            (207, "e9d04c4daf190a71c33ce7c975c1f8b260e72352511e61bb3cab2e46d2acfa9e"),
+            // The first versions with widgets, before the house style.
+            (201, "886b1d25fa9a02463f679739aef443f362c46b64ca36c32a61563b32ebbf5e01"),
+            (202, "7b441550f4917af5473f8f540cde4a7dc7286422a2911a93b2ad6a20e61c27b0"),
+            (203, "e911119cc7ad59a74764ac2dd1766bfe79564149cdf0200065d612df94743eb7"),
+            (204, "56faa19382aef46955c4eb97a4ea4a38ae6c34b8265c7d4ab84713245bfdba06"),
+            (205, "ac4e5b6058fc2988d3204cc8f07122a00981f4c68dad5c46a91778c093246e77"),
+            (206, "21aff8c3bd3a29fbc157de219d5d9d86eeadc4fae667ee74f3b65f0e768b9275"),
+            (207, "5128df18d7fa18554f05627aab21661e9a5127952a87adb50be4783ed2eb7183"),
         ]
         var prints: [UUID: Set<String>] = [:]
-        for (number, print) in versionOne {
+        for (number, print) in earlier {
             guard let id = UUID(uuidString: "0f5c1a4e-6b7d-4c1a-9a01-000000000\(number)") else { continue }
             prints[id, default: []].insert(print)
         }

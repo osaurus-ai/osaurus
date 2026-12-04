@@ -84,22 +84,16 @@ struct WorkflowResultCard: View {
                             SettingsIconButton("doc.on.doc", help: "Copy", size: .compact) { copy(field.text) }
                         }
                         if field.isStructured {
-                            Text(verbatim: field.text)
-                                .font(SettingsFont.monoSmall)
-                                .foregroundColor(theme.text.primary)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
+                            WorkflowValueView(value: field.value, maxHeight: 240)
                         } else {
                             MarkdownDocument(text: field.text)
                         }
                     }
                 }
+            } else if case .string(let text) = output {
+                MarkdownDocument(text: text)
             } else {
-                Text(verbatim: output.prettyJSONString)
-                    .font(SettingsFont.monoSmall)
-                    .foregroundColor(theme.text.primary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                WorkflowValueView(value: output, maxHeight: 240)
             }
             if !files.isEmpty {
                 WorkflowRunFiles(files: files)

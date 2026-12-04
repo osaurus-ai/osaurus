@@ -2,10 +2,11 @@
 //  ArchitectWidgetTests.swift
 //  osaurus
 //
-//  The Architect's widget contract: the opt-in record and its refusal, the
-//  starting shapes expanding into full blocks, full blocks and removal,
-//  the change lines, a widget change leaving a passing test standing, and
-//  the preview's words.
+//  The Architect's widget contract: never unasked, the presets and
+//  `parts` expanding into full widgets, full widgets, replacing and
+//  removing by id, a broken path blocking the save, the change lines, a
+//  widget-only change keeping test evidence, a sample that is a real test
+//  output refused, and the preview's words.
 //
 
 import Foundation
@@ -21,6 +22,22 @@ private func op(_ text: String) throws -> WorkflowDraftOp {
     try WorkflowDraftOp.parse(try json(text))
 }
 
+private func widget(_ text: String) throws -> WorkflowWidget {
+    guard case .setWidget(let widget) = try op(text) else { throw WorkflowDraftOp.ParseError(message: "not a widget") }
+    return widget
+}
+
+private func message(_ text: String) -> String {
+    do {
+        _ = try op(text)
+        return ""
+    } catch let error as WorkflowDraftOp.ParseError {
+        return error.message
+    } catch {
+        return "\(error)"
+    }
+}
+
 private func mail() throws -> WorkflowDefinition {
     var def = WorkflowDefinition()
     def.outputSchema = try json(
@@ -34,7 +51,8 @@ private func mail() throws -> WorkflowDefinition {
     return def
 }
 
-private let listWidget = #"{"op": "set_widget", "shape": "list", "items": "emails", "title": "subject", "subtitle": "from", "value": "unread", "label": "unread", "sample": {"unread": 2, "emails": [{"subject": "Invoice 1001", "from": "Alex"}]}}"#
+private let listWidget =
+    #"{"op": "set_widget", "id": "inbox", "title": "Inbox", "preset": "list", "items": "emails", "row_title": "subject", "detail": "from", "value": "unread", "label": "unread", "sample": {"unread": 2, "emails": [{"subject": "Invoice 1001", "from": "Alex"}]}}"#
 
 @Suite
 struct ArchitectWidgetOpTests {
@@ -46,10 +64,10 @@ struct ArchitectWidgetOpTests {
         }
         let asked = try WorkflowDraftPatcher.apply([.requestWidget(quote: "show this on my Home"), set], to: try mail())
         #expect(asked.widgetRequested)
-        #expect(asked.definition.widget != nil)
+        #expect(asked.definition.widgets.map(\.id) == ["inbox"])
         let recorded = try WorkflowDraftPatcher.apply([set], to: try mail(), widgetRequested: true)
         #expect(!recorded.widgetRequested)
-        #expect(recorded.definition.widget != nil)
+        #expect(recorded.definition.widgets.count == 1)
     }
 
     @Test
@@ -68,142 +86,197 @@ struct ArchitectWidgetOpTests {
         #expect(throws: WorkflowDraftOp.ParseError.self) { try op(#"{"op": "request_widget"}"#) }
     }
 
+    // MARK: Presets
+
     @Test
-    func listShape_expandsIntoACountOverRows() throws {
-        guard case .setWidget(let widget?) = try op(listWidget) else {
-            Issue.record("not a widget")
-            return
-        }
+    func listPreset_expandsIntoACountOverRows() throws {
+        let widget = try widget(listWidget)
         #expect(WidgetValidator.shapeIssues(widget).isEmpty)
-        #expect(WidgetValidator.bindingIssues(widget, definition: try mail()).isEmpty)
+        var def = try mail()
+        def.widgets = [widget]
+        #expect(WidgetValidator.issues(def).filter(\.blocksSave).isEmpty, "\(WidgetValidator.issues(def).map(\.message))")
         #expect(widget.kind == .list)
-        #expect(Set(widget.roots.values) == ["root"])
+        #expect(widget.size == .half)
+        #expect(widget.catalog == WorkflowWidget.catalogID)
         #expect(widget.component("root")?.component == "Column")
-        #expect(widget.component("headline")?.properties["value"] == .object(["@path": .string("/output/unread")]))
-        #expect(widget.component("list")?.children == .template(path: "/output/emails", componentID: "row"))
+        #expect(widget.component("headline")?.properties["value"] == .object(["@path": .string("/unread")]))
+        #expect(widget.component("headline")?.properties["detail"] == nil)
+        #expect(widget.component("row")?.properties["detail"] == .object(["@path": .string("from")]))
+        #expect(widget.component("list")?.children == .template(path: "/emails", componentID: "row"))
         #expect(widget.component("row")?.properties["title"] == .object(["@path": .string("subject")]))
-        #expect(widget.sample?.placeholder == true)
-        #expect(widget.sample?.output.objectValue?["unread"] == .number(2))
+        #expect(widget.sample?.objectValue?["unread"] == .number(2))
     }
 
     @Test
-    func everyShape_expandsIntoAReadableBlock() throws {
-        let shapes = [
-            #"{"op": "set_widget", "shape": "number", "value": "/output/unread", "label": "unread", "detail": "${/output/unread} new", "trend": "up"}"#,
-            #"{"op": "set_widget", "shape": "list", "items": "emails", "title": "subject", "leading": "envelope", "badge": "from"}"#,
-            #"{"op": "set_widget", "shape": "table", "rows": "emails", "columns": ["subject", {"title": "From", "value": "from"}]}"#,
-            #"{"op": "set_widget", "shape": "chart", "kind": "bar", "data": "emails", "x": "from", "series": "unread"}"#,
-            #"{"op": "set_widget", "shape": "key_values", "items": [{"label": "Unread", "value": "unread"}]}"#,
-            #"{"op": "set_widget", "shape": "text", "text": "summary"}"#,
-            #"{"op": "set_widget", "shape": "checklist", "items": "tasks", "title": "name", "done": "done"}"#,
+    func everyPreset_expandsIntoAReadableWidget() throws {
+        let presets: [(String, WidgetKind)] = [
+            (#""preset": "stat", "value": "unread", "label": "unread", "change": "delta", "format": "compact""#, .stat),
+            (#""preset": "stat", "stats": [{"value": "unread", "label": "Unread"}, {"value": "flagged", "label": "Flagged"}]"#, .stat),
+            (#""preset": "list", "items": "emails", "row_title": "subject", "leading": "envelope", "tag": "from""#, .list),
+            (#""preset": "grouped_list", "groups": "folders", "heading": "name", "items": "emails", "row_title": "subject""#, .list),
+            (#""preset": "table", "rows": "emails", "columns": ["subject", {"title": "From", "value": "from"}]"#, .table),
+            (#""preset": "chart", "kind": "bar", "data": "days", "x": "day", "series": "count""#, .chart),
+            (#""preset": "chart", "kind": "sparkline", "over": "runs", "series": "output/unread""#, .chart),
+            (#""preset": "digest", "text": "summary", "heading": "Today""#, .digest),
+            (#""preset": "agenda", "items": "events", "time": "starts_at", "row_title": "title""#, .agenda),
+            (#""preset": "progress", "value": "done", "total": 10, "label": "Done""#, .progress),
+            (#""preset": "media", "file": "cover""#, .media),
+            (#""preset": "media", "files": "attachments", "label": "name""#, .list),
+            (#""preset": "quick_action", "button": "Check now", "input": {"force": true}"#, .quickAction),
+            (#""preset": "capture", "fields": ["topic"], "button": "Research", "show": "summary""#, .capture),
         ]
-        let kinds: [WidgetKind] = [.number, .list, .table, .chart, .text, .text, .list]
-        for (text, kind) in zip(shapes, kinds) {
-            guard case .setWidget(let widget?) = try op(text) else {
-                Issue.record("not a widget: \(text)")
-                continue
-            }
-            #expect(WidgetValidator.shapeIssues(widget).isEmpty, "\(text)")
-            #expect(widget.kind == kind, "\(text)")
+        for (fields, kind) in presets {
+            let text = #"{"op": "set_widget", "title": "Test", "#.appending(fields).appending("}")
+            let built = try widget(text)
+            #expect(WidgetValidator.shapeIssues(built).isEmpty, "\(text): \(WidgetValidator.shapeIssues(built).map(\.message))")
+            #expect(built.kind == kind, "\(text)")
+            #expect(built.component(WorkflowWidget.rootID) != nil, "\(text)")
         }
     }
 
     @Test
-    func tableShape_startsWide() throws {
-        guard case .setWidget(let widget?) = try op(#"{"op": "set_widget", "shape": "table", "rows": "emails", "columns": ["received_at"]}"#)
-        else {
-            Issue.record("not a widget")
-            return
-        }
-        #expect(widget.initialSize == .wide)
-        let columns = widget.component("root")?.properties["columns"]?.arrayValue
-        #expect(columns?.first?.objectValue?["title"] == .string("Received at"))
+    func tablesAndAgendasStartFull() throws {
+        let table = try widget(#"{"op": "set_widget", "title": "Mail", "preset": "table", "rows": "emails", "columns": ["received_at"]}"#)
+        #expect(table.size == .full)
+        #expect(table.component("root")?.properties["columns"]?.arrayValue?.first?.objectValue?["title"] == .string("Received at"))
+        let sized = try widget(
+            #"{"op": "set_widget", "title": "Mail", "size": "half", "preset": "table", "rows": "emails", "columns": ["subject"]}"#)
+        #expect(sized.size == .half, "a declared size wins")
     }
 
     @Test
-    func shape_refusesKeysItDoesNotTake_andNeedsItsBindings() throws {
-        #expect(throws: WorkflowDraftOp.ParseError.self) {
-            try op(#"{"op": "set_widget", "shape": "number", "value": "unread", "rows": "emails"}"#)
-        }
-        #expect(throws: WorkflowDraftOp.ParseError.self) { try op(#"{"op": "set_widget", "shape": "list", "items": "emails"}"#) }
-        #expect(throws: WorkflowDraftOp.ParseError.self) { try op(#"{"op": "set_widget", "shape": "gauge", "value": "x"}"#) }
-        #expect(throws: WorkflowDraftOp.ParseError.self) { try op(#"{"op": "set_widget"}"#) }
+    func parts_composeOneWidget() throws {
+        let ticker = try widget(
+            #"""
+            {"op": "set_widget", "id": "aapl", "title": "AAPL", "icon": "chart.line.uptrend.xyaxis", "run_input": {"symbol": "AAPL"},
+             "parts": [
+               {"preset": "stat", "value": "price", "format": "currency", "currency": "USD", "change": "change_percent", "label": "AAPL"},
+               {"preset": "chart", "caption": "Last 5 days", "kind": "line", "data": "history", "x": "date", "series": "close"}]}
+            """#)
+        #expect(WidgetValidator.shapeIssues(ticker).isEmpty, "\(WidgetValidator.shapeIssues(ticker).map(\.message))")
+        #expect(ticker.kind == .chart)
+        #expect(ticker.runInput == .object(["symbol": .string("AAPL")]))
+        #expect(ticker.component("root")?.children == .ids(["p1_stat", "p2_caption", "p2_chart"]))
+        #expect(ticker.component("p2_chart")?.properties["data"] == .string("/history"))
+        #expect(ticker.component("p1_stat")?.properties["format"] == .string("currency"))
+        let def = try WidgetFixtures.definition("stock-ticker")
+        var withParts = def
+        withParts.widgets = [ticker]
+        #expect(WidgetValidator.issues(withParts).filter(\.blocksSave).isEmpty)
     }
 
     @Test
-    func shape_saysWhereItsKeysGo_andRefusesTemplates() throws {
-        func message(_ text: String) -> String {
-            do {
-                _ = try op(text)
-                return ""
-            } catch let error as WorkflowDraftOp.ParseError {
-                return error.message
-            } catch {
-                return "\(error)"
-            }
-        }
+    func parts_refuseWhatDoesNotFit() {
+        #expect(message(#"{"op": "set_widget", "title": "T", "parts": [{"preset": "stat", "value": "a"}]}"#).contains("2 to 4"))
         #expect(
-            message(#"{"op": "set_widget", "widget": {"shape": "list", "items": "emails", "title": "subject"}}"#)
+            message(#"{"op": "set_widget", "title": "T", "preset": "stat", "parts": [{"preset": "stat", "value": "a"}, {"preset": "stat", "value": "b"}]}"#)
+                .contains("not both"))
+        #expect(
+            message(#"{"op": "set_widget", "title": "T", "value": "a", "parts": [{"preset": "stat", "value": "a"}, {"preset": "stat", "value": "b"}]}"#)
+                .contains("inside the part"))
+        #expect(
+            message(#"{"op": "set_widget", "title": "T", "parts": [{"preset": "stat", "value": "a"}, {"preset": "gauge"}]}"#)
+                .contains("parts[1]"))
+    }
+
+    @Test
+    func preset_refusesKeysItDoesNotTake_andNeedsItsFields() {
+        #expect(message(#"{"op": "set_widget", "title": "T", "preset": "stat", "value": "unread", "rows": "emails"}"#).contains("has no `rows`"))
+        #expect(message(#"{"op": "set_widget", "title": "T", "preset": "list", "items": "emails"}"#).contains("needs `row_title`"))
+        #expect(message(#"{"op": "set_widget", "title": "T", "preset": "gauge", "value": "x"}"#).contains("must be one of"))
+        #expect(message(#"{"op": "set_widget"}"#).contains("needs `preset`"))
+        #expect(message(#"{"op": "set_widget", "preset": "stat", "value": "a"}"#).contains("needs `title`"))
+        #expect(message(#"{"op": "set_widget", "title": "T", "size": "small", "preset": "stat", "value": "a"}"#).contains("half or full"))
+        #expect(message(#"{"op": "set_widget", "title": "T", "preset": "checklist", "items": "x"}"#).contains("must be one of"))
+    }
+
+    @Test
+    func preset_saysWhereItsKeysGo_andRefusesTemplates() {
+        #expect(
+            message(#"{"op": "set_widget", "widget": {"preset": "list", "items": "emails", "row_title": "subject"}}"#)
                 .contains("on the op itself"))
         #expect(
-            message(#"{"op": "set_widget", "shape": "list", "items": "{{nodes.fetch.output.emails}}", "title": "subject"}"#)
-                .contains("`items` names a field"))
+            message(#"{"op": "set_widget", "title": "T", "preset": "list", "items": "{{nodes.fetch.output.emails}}", "row_title": "subject"}"#)
+                .contains("names a field of the workflow's output"))
+        #expect(message(#"{"op": "set_widget", "remove": true}"#).contains("remove_widget"))
     }
 
     @Test
-    func fullBlock_isStored_andAnUnreadableOneRefused() throws {
-        let block = #"{"op": "set_widget", "widget": {"version": 1, "catalog": "osaurus.widget/1", "sizes": ["small"], "roots": {"small": "root"}, "components": [{"id": "root", "component": "Stat", "value": {"@path": "/output/unread"}}], "sample": {"output": {"unread": 3}}}}"#
-        guard case .setWidget(let widget?) = try op(block) else {
-            Issue.record("not a widget")
-            return
+    func fullWidget_isStored_andAnUnreadableOneRefused() throws {
+        let full = try widget(
+            #"{"op": "set_widget", "widget": {"id": "n", "title": "Unread", "catalog": "osaurus.home/1", "components": [{"id": "root", "component": "Stat", "value": {"@path": "/unread"}}], "sample": {"unread": 3}}}"#
+        )
+        #expect(full.id == "n" && full.sample == .object(["unread": .number(3)]))
+        #expect(
+            message(
+                #"{"op": "set_widget", "widget": {"id": "n", "title": "T", "catalog": "osaurus.home/1", "components": [{"id": "root", "component": "Gauge"}]}}"#
+            ).contains("could not be read"))
+        #expect(message(#"{"op": "set_widget", "preset": "stat", "value": "unread", "widget": {}}"#).contains("not both"))
+    }
+
+    // MARK: Replace and remove
+
+    @Test
+    func setReplacesByID_andAtMostFive() throws {
+        var def = try WorkflowDraftPatcher.apply([try op(listWidget)], to: try mail(), widgetRequested: true).definition
+        let retitled = try op(listWidget.replacingOccurrences(of: #""title": "Inbox""#, with: #""title": "Mail""#))
+        def = try WorkflowDraftPatcher.apply([retitled], to: def, widgetRequested: true).definition
+        #expect(def.widgets.map(\.title) == ["Mail"])
+        for n in 2...5 {
+            let another = try op(listWidget.replacingOccurrences(of: #""id": "inbox""#, with: #""id": "w\#(n)""#))
+            def = try WorkflowDraftPatcher.apply([another], to: def, widgetRequested: true).definition
         }
-        #expect(widget.sample?.placeholder == true)
-        #expect(throws: WorkflowDraftOp.ParseError.self) {
-            try op(#"{"op": "set_widget", "widget": {"version": 1, "catalog": "osaurus.widget/1", "sizes": ["small"], "roots": {"small": "root"}, "components": [{"id": "root", "component": "Gauge"}]}}"#)
-        }
-        #expect(throws: WorkflowDraftOp.ParseError.self) {
-            try op(#"{"op": "set_widget", "shape": "number", "value": "unread", "widget": {}}"#)
-        }
+        #expect(def.widgets.count == 5)
+        let sixth = try op(listWidget.replacingOccurrences(of: #""id": "inbox""#, with: #""id": "w6""#))
+        #expect(throws: WorkflowDraftPatcher.Failure.self) { try WorkflowDraftPatcher.apply([sixth], to: def, widgetRequested: true) }
     }
 
     @Test
-    func remove_deletesTheBlock_andNeedsOne() throws {
-        let set = try op(listWidget)
-        let def = try WorkflowDraftPatcher.apply([set], to: try mail(), widgetRequested: true).definition
-        let removed = try WorkflowDraftPatcher.apply([try op(#"{"op": "set_widget", "remove": true}"#)], to: def)
-        #expect(removed.definition.widget == nil)
-        #expect(throws: WorkflowDraftPatcher.Failure.self) {
-            try WorkflowDraftPatcher.apply([.setWidget(nil)], to: removed.definition)
-        }
-    }
-
-    @Test
-    func brokenBinding_isAWarningNamingTheField() throws {
+    func removeDeletesByID_andNamesTheOthers() throws {
         let def = try WorkflowDraftPatcher.apply([try op(listWidget)], to: try mail(), widgetRequested: true).definition
-        var reshaped = def
-        reshaped.outputSchema = try json(#"{"type": "object", "properties": {"unread": {"type": "integer"}}}"#)
-        let issues = WidgetValidator.issues(try #require(reshaped.widget), definition: reshaped)
+        do {
+            _ = try WorkflowDraftPatcher.apply([try op(#"{"op": "remove_widget", "id": "nope"}"#)], to: def)
+            Issue.record("removed a widget that is not there")
+        } catch let failure as WorkflowDraftPatcher.Failure {
+            #expect(failure.message.contains("`inbox`"))
+        }
+        let removed = try WorkflowDraftPatcher.apply([try op(#"{"op": "remove_widget", "id": "inbox"}"#)], to: def)
+        #expect(removed.definition.widgets.isEmpty)
+        #expect(throws: WorkflowDraftPatcher.Failure.self) {
+            try WorkflowDraftPatcher.apply([.removeWidget(id: "inbox")], to: removed.definition)
+        }
+    }
+
+    // MARK: Paths, changes, preview
+
+    @Test
+    func aBrokenPathBlocksTheSaveInPlainWords() throws {
+        var def = try WorkflowDraftPatcher.apply([try op(listWidget)], to: try mail(), widgetRequested: true).definition
+        def.outputSchema = try json(#"{"type": "object", "properties": {"unread": {"type": "integer"}}}"#)
+        def.widgets[0].sample = nil
+        let issues = WidgetValidator.issues(def)
         let missing = issues.first { if case .missingField = $0.kind { true } else { false } }
-        let sentence = try #require(missing.map(ArchitectWidgetWords.sentence))
-        #expect(sentence == "The list reads \"emails\", which the workflow does not return.")
-        #expect(WorkflowValidator.warnings(reshaped).contains { $0.message.contains("emails") })
+        #expect(try #require(missing.map(ArchitectWidgetWords.sentence)) == "The list reads \"emails\", which the workflow does not return.")
+        #expect(WorkflowValidator.saveIssues(def).contains { $0.message.contains("emails") })
     }
 
     @Test
-    func diff_namesTheWidgetChange() throws {
+    func diff_namesEachWidgetChange() throws {
         let before = try mail()
         let after = try WorkflowDraftPatcher.apply([try op(listWidget)], to: before, widgetRequested: true).definition
-        #expect(WorkflowDiff.plainLines(from: before, to: after) == ["Added a Home widget"])
-        #expect(WorkflowDiff.plainLines(from: after, to: before) == ["Removed the Home widget"])
+        #expect(WorkflowDiff.plainLines(from: before, to: after) == ["Added the Home widget Inbox"])
+        #expect(WorkflowDiff.plainLines(from: after, to: before) == ["Removed the Home widget Inbox"])
+        var resized = after
+        resized.widgets[0].size = .full
+        #expect(WorkflowDiff.plainLines(from: after, to: resized) == ["Changed the Home widget Inbox"])
     }
 
     @Test
-    func previewData_followsThePick_thenTheLastTest() {
-        #expect(ArchitectWidgetWords.shown(nil, hasSample: true, hasLastTest: false) == .sample)
-        #expect(ArchitectWidgetWords.shown(nil, hasSample: true, hasLastTest: true) == .lastTest)
-        #expect(ArchitectWidgetWords.shown(.sample, hasSample: true, hasLastTest: true) == .sample)
-        #expect(ArchitectWidgetWords.shown(.sample, hasSample: false, hasLastTest: true) == .lastTest)
-        #expect(ArchitectWidgetWords.shown(nil, hasSample: false, hasLastTest: false) == nil)
+    func previewData_isTheLastTestElseTheSample() {
+        #expect(ArchitectWidgetWords.shown(hasSample: true, hasLastTest: false) == .sample)
+        #expect(ArchitectWidgetWords.shown(hasSample: true, hasLastTest: true) == .lastTest)
+        #expect(ArchitectWidgetWords.shown(hasSample: false, hasLastTest: true) == .lastTest)
+        #expect(ArchitectWidgetWords.shown(hasSample: false, hasLastTest: false) == nil)
     }
 
     @Test
@@ -225,12 +298,19 @@ struct ArchitectWidgetOpTests {
         draft.widgetRequested = true
         draft.widgetOfferDismissed = true
         let data = try JSONEncoder().encode(draft)
-        let text = String(decoding: data, as: UTF8.self)
-        #expect(text.contains("\"widget_requested\":true"))
+        #expect(String(decoding: data, as: UTF8.self).contains("\"widget_requested\":true"))
         let back = try JSONDecoder().decode(WorkflowDraft.self, from: data)
         #expect(back.widgetRequested && back.widgetOfferDismissed)
         let old = try JSONDecoder().decode(WorkflowDraft.self, from: Data(#"{"id": "\#(UUID().uuidString)"}"#.utf8))
         #expect(!old.widgetRequested && !old.widgetOfferDismissed)
+    }
+
+    @Test
+    func aSampleThatIsARunsOutputIsCaught() {
+        let output = JSONValue.object(["unread": .number(4)])
+        #expect(WidgetSharing.isRunOutput(output, output))
+        #expect(!WidgetSharing.isRunOutput(.object(["unread": .number(2)]), output))
+        #expect(!WidgetSharing.isRunOutput(.object([:]), .object([:])), "an empty sample says nothing")
     }
 }
 
@@ -247,6 +327,16 @@ struct ArchitectWidgetStoreTests {
         }
     }
 
+    private func testRun(_ draftID: UUID, output: JSONValue) -> WorkflowRun {
+        var run = WorkflowRun(
+            workflowID: draftID, workflowName: "Mail", templateID: UUID(), templateVersion: 1,
+            caller: WorkflowCaller(kind: .test), input: .object([:]), nodeIDs: [], startedAt: Date())
+        run.status = .completed
+        run.output = output
+        run.finishedAt = Date()
+        return run
+    }
+
     @Test
     func requestAlone_recordsTheAsk_withoutAnEdit_andUndoKeepsIt() throws {
         let store = WorkflowDraftStore.shared
@@ -258,22 +348,38 @@ struct ArchitectWidgetStoreTests {
         #expect(store.draft(id: draft.id)?.widgetRequested == true)
         #expect(store.draft(id: draft.id)?.history.count == edits)
         try store.applyArchitectPatch(draft.id, ops: [try op(listWidget)])
-        #expect(store.draft(id: draft.id)?.history.last?.lines == ["Added a Home widget"])
+        #expect(store.draft(id: draft.id)?.history.last?.lines == ["Added the Home widget Inbox"])
         store.undo(draft.id)
-        #expect(store.draft(id: draft.id)?.definition.widget == nil)
+        #expect(store.draft(id: draft.id)?.definition.widgets.isEmpty == true)
         #expect(store.draft(id: draft.id)?.widgetRequested == true)
     }
 
     @Test
-    func widgetChange_leavesAPassingTestStanding() throws {
+    func widgetOnlyChanges_keepAPassingTestStanding() throws {
         let store = WorkflowDraftStore.shared
         let draft = store.create(sessionID: "architect-\(UUID().uuidString)")
         defer { store.delete(draft.id) }
-        store.applyUserEdit(draft.id) { $0.definition = try! mail() }
-        let stepsAt = WorkflowTestEvidence.stepsChangedAt(try #require(store.draft(id: draft.id)))
+        store.applyUserEdit(draft.id) {
+            $0.definition = try! mail()
+            let intake = WF.intake()
+            $0.definition.nodes = intake.nodes
+            $0.definition.edges = intake.edges
+        }
+        let start = try #require(store.draft(id: draft.id))
+        let stepsAt = WorkflowTestEvidence.stepsChangedAt(start)
+        let passed = testRun(draft.id, output: .object(["unread": .number(1), "emails": .array([])]))
+        let before = WorkflowTestEvidence.evidence(for: start, runs: [passed], base: nil)
+        #expect(before.passed == 1)
+
         store.requestWidget(draft.id)
         try store.applyArchitectPatch(draft.id, ops: [try op(listWidget)])
-        #expect(WorkflowTestEvidence.stepsChangedAt(try #require(store.draft(id: draft.id))) == stepsAt)
+        store.applyUserEdit(draft.id) { $0.definition.widgets[0].size = .full }
+        try store.applyArchitectPatch(draft.id, ops: [try op(#"{"op": "remove_widget", "id": "inbox"}"#)])
+        let after = try #require(store.draft(id: draft.id))
+        #expect(WorkflowTestEvidence.stepsChangedAt(after) == stepsAt)
+        let evidence = WorkflowTestEvidence.evidence(for: after, runs: [passed], base: nil)
+        #expect(evidence.passed == 1, "a widget change never asks for another test")
+        #expect(evidence.satisfied)
     }
 
     @Test
@@ -287,7 +393,7 @@ struct ArchitectWidgetStoreTests {
             try await WorkflowDraftTool().execute(argumentsJSON: ops)
         }
         #expect(refused.contains("did not say"), "\(refused.prefix(400))")
-        #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.definition.widget == nil)
+        #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.definition.widgets.isEmpty == true)
 
         let unasked = try await asArchitect(session: session, heard: "Find my unread mail.") {
             try await WorkflowDraftTool().execute(argumentsJSON: #"{"action": "patch", "ops": [\#(listWidget)]}"#)
@@ -297,9 +403,44 @@ struct ArchitectWidgetStoreTests {
         let applied = try await asArchitect(session: session, heard: "Nice. Can you make a widget for it?") {
             try await WorkflowDraftTool().execute(argumentsJSON: ops)
         }
-        #expect(JSONValue.parse(applied)?.objectValue?["ok"] == .bool(true), "\(applied.prefix(400))")
+        let result = try #require(JSONValue.parse(applied)?.objectValue, "\(applied.prefix(400))")
+        #expect(result["ok"] == .bool(true), "\(applied.prefix(400))")
+        let preview = result["result"]?.objectValue?["widget_preview"]?.objectValue?["inbox"]?.objectValue
+        #expect(preview?["from"] == .string("sample"), "\(applied.prefix(600))")
+        #expect(preview?["lines"]?.arrayValue?.contains(.string("  Item: Invoice 1001 · Alex")) == true, "\(applied.prefix(800))")
         let after = try #require(WorkflowDraftStore.shared.draft(id: draft.id))
         #expect(after.widgetRequested)
-        #expect(after.definition.widget?.kind == .list)
+        #expect(after.definition.widgets.first?.kind == .list)
+    }
+
+    @Test
+    func tool_refusesASampleThatIsTheLatestTestsOutput() async throws {
+        let session = "architect-\(UUID().uuidString)"
+        let store = WorkflowDraftStore.shared
+        let draft = store.create(sessionID: session)
+        defer {
+            store.delete(draft.id)
+            WorkflowRunStore.shared.resetForTesting()
+        }
+        store.applyUserEdit(draft.id) { $0.definition = try! mail() }
+        store.requestWidget(draft.id)
+        let real = try json(#"{"unread": 2, "emails": [{"subject": "Invoice 1001", "from": "Alex"}]}"#)
+        let run = testRun(draft.id, output: real)
+        WorkflowRunStore.shared.record(run)
+        store.recordTestRun(draft.id, runID: run.id)
+
+        let refused = try await asArchitect(session: session, heard: nil) {
+            try await WorkflowDraftTool().execute(argumentsJSON: #"{"action": "patch", "ops": [\#(listWidget)]}"#)
+        }
+        #expect(refused.contains("latest test's real output"), "\(refused.prefix(400))")
+        #expect(store.draft(id: draft.id)?.definition.widgets.isEmpty == true)
+
+        let invented = listWidget.replacingOccurrences(of: "Invoice 1001", with: "Example invoice")
+        let applied = try await asArchitect(session: session, heard: nil) {
+            try await WorkflowDraftTool().execute(argumentsJSON: #"{"action": "patch", "ops": [\#(invented)]}"#)
+        }
+        #expect(JSONValue.parse(applied)?.objectValue?["ok"] == .bool(true), "\(applied.prefix(400))")
+        let preview = JSONValue.parse(applied)?.objectValue?["result"]?.objectValue?["widget_preview"]?.objectValue?["inbox"]
+        #expect(preview?.objectValue?["from"] == .string("last test"), "the preview reads the real test once there is one")
     }
 }

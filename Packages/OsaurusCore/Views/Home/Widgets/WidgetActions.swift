@@ -2,82 +2,15 @@
 //  WidgetActions.swift
 //  osaurus
 //
-//  What a widget's buttons and rows may do, resolved against the data the
-//  widget shows. A widget only ever runs its own workflow, opens only
-//  `https` links (after the frame shows the host), opens only files its
-//  run produced or that sit in a folder the workflow declares, and puts a
+//  Carries out what a widget's buttons and rows do (`WidgetAction`). A
+//  widget only ever runs its own workflow, opens only `https` links (after
+//  the frame shows the host) and Osaurus pages, opens only files its run
+//  produced or that sit in a folder the workflow declares, and puts a
 //  message in a chat's composer without sending it.
 //
 
 import AppKit
 import Foundation
-
-enum WidgetAction: Equatable {
-    /// Run this workflow now, with these inputs when there are any.
-    case run(inputs: [String: JSONValue])
-    case openResult
-    case openWorkflow
-    /// A path as the output gives it: absolute, `~`, or inside one of the
-    /// workflow's folders.
-    case openFile(String)
-    case openURL(URL)
-    case askAgent(agent: String, message: String)
-    case copy(String)
-
-    /// The action an `action` value names, read with `resolver`; nil when
-    /// it is malformed or its target is not allowed.
-    static func resolve(_ value: JSONValue?, resolver: WidgetResolver) -> WidgetAction? {
-        guard case .object(let o)? = value, let type = o["type"]?.stringValue else { return nil }
-        switch type {
-        case "run":
-            var inputs: [String: JSONValue] = [:]
-            for (name, field) in o["inputs"]?.objectValue ?? [:] {
-                if let resolved = resolver.resolve(field), resolved != .null { inputs[name] = resolved }
-            }
-            return .run(inputs: inputs)
-        case "open_result":
-            return .openResult
-        case "open_workflow":
-            return .openWorkflow
-        case "open_file":
-            let path = resolver.text(o["file"]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !path.isEmpty, !path.contains("://") else { return nil }
-            return .openFile(path)
-        case "open_url":
-            guard let url = httpsURL(resolver.text(o["url"])) else { return nil }
-            return .openURL(url)
-        case "ask_agent":
-            guard let agent = o["agent"]?.stringValue, !agent.isEmpty else { return nil }
-            return .askAgent(agent: agent, message: resolver.text(o["message"]))
-        case "copy":
-            let text = resolver.text(o["text"])
-            return text.isEmpty ? nil : .copy(text)
-        default:
-            return nil
-        }
-    }
-
-    /// `text` as an `https` link with a host, else nil.
-    static func httpsURL(_ text: String) -> URL? {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-            url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty
-        else { return nil }
-        return url
-    }
-
-    /// The words a screen reader says for a row or button that does this.
-    var accessibilityHint: String {
-        switch self {
-        case .run: return L("Runs the workflow")
-        case .openResult: return L("Opens the result")
-        case .openWorkflow: return L("Opens the workflow")
-        case .openFile(let path): return L("Opens \((path as NSString).lastPathComponent)")
-        case .openURL(let url): return L("Opens \(url.host ?? "") in your browser")
-        case .askAgent(let agent, _): return L("Starts a message to \(agent)")
-        case .copy: return L("Copies the text")
-        }
-    }
-}
 
 /// Which files a widget may show or open.
 enum WidgetFileAccess {
@@ -150,12 +83,12 @@ enum WidgetActionPerformer {
         let workflow = target.workflow
         let windowState = target.windowState
         switch action {
-        case .run(let inputs):
-            HomeWidgetRunner.run(workflow, inputs: inputs, in: windowState)
-        case .openResult:
+        case .run(let input, _):
+            HomeWidgetRunner.run(workflow, inputs: input, windowAgent: windowState.agentId)
+        case .openRun:
             windowState.showWorkflowRun(workflowID: workflow.id, runID: target.run?.id, agentId: windowState.agentId)
-        case .openWorkflow:
-            windowState.selectWorkflowsPage(.workflow(workflow.id))
+        case .openRoute(let url):
+            NSWorkspace.shared.open(url)
         case .openFile(let path):
             guard
                 let url = WidgetFileAccess.locate(
@@ -170,7 +103,7 @@ enum WidgetActionPerformer {
             }
         case .openURL(let url):
             NSWorkspace.shared.open(url)
-        case .askAgent(let name, let message):
+        case .ask(let name, let message):
             let agents = AgentManager.shared.agents
             let agent =
                 WorkflowStepAgent.resolve(name, in: agents)
@@ -178,38 +111,35 @@ enum WidgetActionPerformer {
             windowState.showMainSurface(.chat)
             windowState.startNewChat(with: agent?.id ?? Agent.defaultId)
             windowState.session.input = message
-        case .copy(let text):
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
         }
     }
 }
 
-/// The run button on a widget: what Run does everywhere else, staying on
-/// Home when the run starts so the widget shows it going.
+/// The run button on a widget: what Run does everywhere else, without
+/// leaving Home. A run that starts shows in the widget; one that needs
+/// input or setup does not start, and the widget asks for what is missing.
 @MainActor
 enum HomeWidgetRunner {
-    static func run(_ workflow: InstalledWorkflow, inputs: [String: JSONValue] = [:], in windowState: ChatWindowState) {
-        if workflow.needsSetup {
-            ManagementStateManager.shared.pendingSetupSubject = .workflow(.setup(workflow))
-            windowState.showWorkflowsHome()
+    @discardableResult
+    static func run(
+        _ workflow: InstalledWorkflow, inputs: [String: JSONValue] = [:], windowAgent: UUID
+    ) -> WorkflowRunStarter.Outcome {
+        if workflow.needsSetup { return .blocked }
+        if inputs.isEmpty { return WorkflowRunStarter.play(workflow, windowAgent: windowAgent) }
+        return start(workflow, inputs: inputs, windowAgent: windowAgent)
+    }
+
+    /// Set Up: the keys in Vault when only keys are missing, else the
+    /// workflow's setup.
+    static func openSetup(_ workflow: InstalledWorkflow, in windowState: ChatWindowState) {
+        let report = WorkflowRunStarter.setupReport(workflow, windowAgent: windowState.agentId)
+        if !workflow.needsSetup, SetupChecker.onlyKeysMissing(report) {
+            WorkflowRunLauncher.openKeys(
+                agentId: WorkflowRunLauncher.runAgent(for: workflow.id, windowAgent: windowState.agentId))
             return
         }
-        if !inputs.isEmpty {
-            let form = WorkflowRunForm(workflow: workflow)
-            switch start(workflow, inputs: inputs, windowAgent: windowState.agentId) {
-            case .started: return
-            case .blocked, .needsInput:
-                WorkflowRunLauncher.stagePrefill(form.values.merging(inputs) { _, new in new }, for: workflow.id)
-                WorkflowRunLauncher.openTab(workflowID: workflow.id, agentId: windowState.agentId)
-                return
-            }
-        }
-        switch WorkflowRunStarter.play(workflow, windowAgent: windowState.agentId) {
-        case .started: break
-        case .needsInput, .blocked:
-            WorkflowRunLauncher.openTab(workflowID: workflow.id, agentId: windowState.agentId)
-        }
+        ManagementStateManager.shared.pendingSetupSubject = .workflow(.setup(workflow))
+        windowState.showWorkflowsHome()
     }
 
     /// Starts with `inputs` over the saved answers; the form opens when

@@ -313,25 +313,43 @@ struct TemplateImportReviewView: View {
             .padding(theme.space.s12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .settingsChrome(.status(.warning))
-        } else if let widget = WidgetSharing.readable(def) {
-            let about = [widget.title, widget.description].compactMap { $0 }.filter { !$0.isEmpty }
-            box(icon: "house", title: L("Adds a Home widget"), tint: theme.text.secondary) {
-                Text(verbatim: about.isEmpty ? widget.kind.title : about.joined(separator: " · "))
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(theme.text.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if widget.sample != nil {
-                    WidgetRenderer(
-                        context: WidgetContext(widget: widget, perform: { _ in }, locateFile: { _ in nil }),
-                        resolver: WidgetResolver(data: WidgetDataModel.sample(widget)), size: .small)
-                    .frame(maxHeight: HomeWidgetLayout.contentCap(.small), alignment: .top)
-                    .clipped()
-                    .padding(theme.space.s16)
-                    .frame(maxWidth: 320, alignment: .topLeading)
-                    .settingsChrome(.card)
-                    .allowsHitTesting(false)
+        } else {
+            let widgets = WidgetSharing.readable(def)
+            if !widgets.isEmpty {
+                box(
+                    icon: "house", title: widgets.count == 1 ? L("Adds a Home widget") : L("Adds \(widgets.count) Home widgets"),
+                    tint: theme.text.secondary
+                ) {
+                    ForEach(widgets, id: \.id) { widget in
+                        widgetPreview(widget)
+                    }
                 }
             }
+        }
+    }
+
+    /// A widget drawn from its sample, tagged Sample.
+    @ViewBuilder
+    private func widgetPreview(_ widget: WorkflowWidget) -> some View {
+        let about = [widget.title, widget.summary ?? ""].filter { !$0.isEmpty }
+        Text(verbatim: about.isEmpty ? widget.kind.title : about.joined(separator: " · "))
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+        if let sample = widget.sample {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                StatusChip(L("Sample"), tone: .info)
+                WidgetRenderer(
+                    context: WidgetContext(widget: widget, perform: { _ in }, locateFile: { _ in nil }, isPreview: true),
+                    resolver: WidgetResolver(output: sample, runs: [], now: Date()))
+                    .environment(\.widgetSize, widget.size)
+                    .frame(maxHeight: HomeWidgetLayout.contentCap(widget.size), alignment: .top)
+                    .clipped()
+            }
+            .padding(theme.space.s16)
+            .frame(maxWidth: widget.size == .half ? 320 : 560, alignment: .topLeading)
+            .settingsChrome(.card)
+            .allowsHitTesting(false)
         }
     }
 

@@ -123,7 +123,7 @@ The Architect is `Agent.architectId` with `ArchitectSystemPromptBuilder` as its 
 
 The Architect also gets `clarify` and `osaurus_inspect` limited to the `models`, `mcp`, and `plugins` scopes.
 
-**Draft ops** (`WorkflowDraftOp`): `plan_placeholder`, `update_node`, `remove_node`, `add_edge`, `remove_edge`, `set_schemas`, `set_output`, `set_info`, `declare_slot`, `declare_secret`, `declare_connection`, `declare_dependency`, `declare_folder`, `declare_app`, `add_example`, `declare_server`, `detach`. Every patch records a `WorkflowDiff` entry (nodes, edges, schemas, dependencies, folders, servers) for the draft's **Changes** list and the sidebar's Undo.
+**Draft ops** (`WorkflowDraftOp`): `plan_placeholder`, `update_node`, `remove_node`, `add_edge`, `remove_edge`, `set_schemas`, `set_output`, `set_info`, `declare_slot`, `declare_secret`, `declare_connection`, `declare_dependency`, `declare_folder`, `declare_app`, `add_example`, `declare_server`, `detach`, and, once the person asks for a Home widget, `request_widget`, `set_widget` and `remove_widget` (see [HOME_WIDGETS.md](HOME_WIDGETS.md)). Every patch records a `WorkflowDiff` entry (nodes, edges, schemas, dependencies, folders, servers) for the draft's **Changes** list and the sidebar's Undo.
 
 **Model contract**: a slot's `strictness` is `always` (the `preferred` model is a prerequisite: the validator requires it, `SetupChecker.resolvedModel` resolves only to it, setup blocks any other binding, and the wizard's picker is locked) or `preferred` (a suggestion: the person's choice, then the suggested model, then their default). A `needs_tool_use` slot bound to a model that cannot call tools blocks setup. Save evidence counts a test only when its inference steps ran on the declared models (`NodeRun.model`).
 
@@ -140,6 +140,7 @@ The Architect also gets `clarify` and `osaurus_inspect` limited to the `models`,
 | Runtime | `Services/Workflow/WorkflowRunner.swift`, `WorkflowRunService.swift`, `WorkflowRunStore.swift`, `WorkflowNodeExecutor.swift` and the per-kind executors, `WorkflowStateStore.swift`, `WorkflowConnections.swift`, `WorkflowCallFeed.swift`, `WorkflowTrust.swift`, `Storage/WorkflowRunDatabase.swift` |
 | Architect | `Services/Chat/ArchitectSystemPromptBuilder.swift`, `Services/Workflow/WorkflowDraftStore.swift`, `WorkflowDraftSaver.swift`, `WorkflowDraftTester.swift`, `WorkflowSelfHealMonitor.swift`, `WorkflowRepetitionDetector.swift`, `Tools/Workflow/*` |
 | UI | `Views/Workflow/` (run tab, run view, detail sheet, setup wizard, connections sheet, Architect sidebar and graph); `Views/Workflow/Library/` (the Workflows destination: sidebar, Home, Activity, a workflow's page, workspace pages) |
+| Home widgets | `Models/Workflow/Widget/` (format, catalog, presets, validator, resolver); `Views/Home/Widgets/` (renderer, frame, board, Add widget). See [HOME_WIDGETS.md](HOME_WIDGETS.md). |
 | Keychain | `Services/Credentials/Consumers/WorkflowCredentials.swift`; `Services/Keychain/WorkflowSecretsKeychain.swift` (legacy values, read until imported) |
 
 ## Tests and evals

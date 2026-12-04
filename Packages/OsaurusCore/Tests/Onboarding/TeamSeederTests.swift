@@ -132,7 +132,7 @@ struct BundledTeamTests {
             let def = try #require(template.workflow, "\(template.name)")
             let slow = def.nodes.filter { $0.kindName != "code" }.count
             #expect(slow <= 6, "\(template.name) has \(slow) model or tool steps")
-            #expect(template.formatVersion == 5, "\(template.name)")
+            #expect(template.formatVersion == 7, "\(template.name) carries widgets")
             let refs = def.nodes.flatMap(\.calledTools)
             #expect(!refs.isEmpty)
             for ref in refs {

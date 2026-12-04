@@ -167,8 +167,8 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         + "declare_app {bundle_id, name, help?, url?, optional?, remove?} (a Mac app a step drives; "
                         + "find its bundle id with `workflow_discover` action `apps`); add_example {name, input} (or {name, remove: true}); "
                         + "detach {}; request_widget {quote} (only after the person asks for a Home widget; quote "
-                        + "their words); set_widget {shape, bindings…, sample?} | {widget} | {remove: true}. The node "
-                        + "and widget formats are in your instructions."),
+                        + "their words); set_widget {id?, title, preset, …its fields, sample} | {id?, title, parts, "
+                        + "sample} | {widget}; remove_widget {id}. The node and widget formats are in your instructions."),
                 // Every op field is declared: providers that follow the
                 // schema strictly emit only declared properties.
                 "items": .object([
@@ -179,11 +179,11 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                             "type": .string("string"),
                             "enum": .array(WorkflowDraftOp.names.map { .string($0) }),
                         ]),
-                        "id": WorkflowDraftTool.stringField("Node id (slug)."),
+                        "id": WorkflowDraftTool.stringField("Node id (slug); for set_widget and remove_widget, the widget's id."),
                         "name": WorkflowDraftTool.stringField(
                             "Placeholder, workflow, example, MCP server, or app name (a node's new name goes inside `node`)."),
                         "intent": WorkflowDraftTool.stringField("One line: what the placeholder step does."),
-                        "summary": WorkflowDraftTool.stringField("One-line workflow summary."),
+                        "summary": WorkflowDraftTool.stringField("One-line workflow summary; for set_widget, the widget's."),
                         "node": .object([
                             "type": .string("object"),
                             "additionalProperties": .bool(true),
@@ -251,7 +251,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         "needs_tool_use": .object(["type": .string("boolean")]),
                         "key": WorkflowDraftTool.stringField("Secret or folder key."),
                         "label": WorkflowDraftTool.stringField(
-                            "Secret, connection, or folder label; for `set_widget`, the words beside a number."),
+                            "Secret, connection, or folder label; for `set_widget`, the words beside a number or in a stat."),
                         "help": WorkflowDraftTool.stringField(nil),
                         "oauth2": WorkflowDraftTool.openObject(
                             "{authorize_url, token_url, scopes?, client_id?, requires_client_secret?, authorize_parameters?, "
@@ -294,7 +294,8 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         // op parser's "move it into `node`" answer.
                         "input": .object([
                             "description": .string(
-                                "For `add_example`: the example input object. A node's input goes inside `node`.")
+                                "For `add_example`: the example input object; for `set_widget` presets quick_action and "
+                                    + "capture: the input the run gets. A node's input goes inside `node`.")
                         ]),
                     ])),
                     "required": .array([.string("op")]),
@@ -308,40 +309,51 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         fields.merging(widgetOpFields) { current, _ in current }
     }
 
-    /// `request_widget` and `set_widget` fields. Values are untyped: a shape
-    /// binding is an output field name or a `{"@path": …}` object.
+    /// `request_widget` and `set_widget` fields. Values are untyped: a
+    /// preset's field is an output field name or a `{"@path": …}` object.
     static let widgetOpFields: [String: JSONValue] = {
         func any(_ description: String) -> JSONValue { .object(["description": .string(description)]) }
         var fields: [String: JSONValue] = [
             "quote": WorkflowDraftTool.stringField(
                 "For `request_widget`: the person's own words asking for a Home widget, copied from their message."),
-            "shape": .object([
-                "type": .string("string"), "enum": .array(WidgetShape.names.map { .string($0) }),
-                "description": .string("For `set_widget`: a starting shape, expanded into a full widget."),
+            "preset": .object([
+                "type": .string("string"), "enum": .array(WidgetPreset.names.map { .string($0) }),
+                "description": .string("For `set_widget`: a preset, expanded into a full widget."),
             ]),
-            "widget": WorkflowDraftTool.openObject("For `set_widget`: a full osaurus.widget/1 block."),
-            "sample": WorkflowDraftTool.openObject(
-                "For `set_widget`: example output in the output schema's shape, personal details replaced by placeholders."),
-            "title": any("For `set_widget`: the widget's title; for shapes list and checklist, the field each row shows."),
+            "parts": .object([
+                "type": .string("array"),
+                "description": .string(
+                    "For `set_widget`: 2 to 4 presets stacked in one widget, each {preset, caption?, …its fields}."),
+            ]),
+            "widget": WorkflowDraftTool.openObject("For `set_widget`: a full osaurus.home/1 widget."),
+            "sample": any(
+                "For `set_widget`: invented output in the output schema's shape, never a test's real output."),
+            "run_input": WorkflowDraftTool.openObject(
+                "For `set_widget`: the input a run from the widget gets; Home shows only runs with it."),
+            "title": any("For `set_widget`: the widget's title."),
+            "size": .object(["type": .string("string"), "enum": .array([.string("half"), .string("full")])]),
             "columns": .object([
-                "type": .string("array"), "description": .string("For `set_widget` shape table: field names, or {title, value, align?}."),
+                "type": .string("array"), "description": .string("For `set_widget` preset table: field names, or {title, value, align?}."),
             ]),
-            "series": any("For `set_widget` shape chart: a field name, or a list of them."),
+            "stats": .object([
+                "type": .string("array"),
+                "description": .string("For `set_widget` preset stat: 1 to 4 {value, label?, change?, format?, currency?}."),
+            ]),
+            "series": any("For `set_widget` preset chart: a field of each row, or a list of them."),
             "fields": .object([
                 "type": .string("array"),
-                "description": .string("For `set_widget` shape form: input names, or {name, label?, kind?, options?, placeholder?}."),
+                "description": .string("For `set_widget` preset capture: input names, or {name, label?, kind?, options?, placeholder?}."),
             ]),
-            "button": WorkflowDraftTool.stringField("For `set_widget` shape form: the run button's label."),
-            "show": any("For `set_widget` shape form: the output field shown under the button."),
-            "defaults": WorkflowDraftTool.openObject("For `set_widget` shape form: starting values by input name."),
+            "button": WorkflowDraftTool.stringField("For `set_widget` presets quick_action and capture: the run button's label."),
+            "show": any("For `set_widget` presets quick_action and capture: the output field shown above the button."),
         ]
-        for key in ["value", "detail", "trend", "items", "subtitle", "leading", "trailing", "badge", "rows", "data",
-            "x", "text", "done", "kind", "icon", "description", "empty_text", "default_size"]
+        for key in ["row_title", "value", "detail", "meta", "change", "direction", "format", "currency", "items", "groups", "heading",
+            "leading", "tag", "open", "rows", "data", "over", "x", "text", "time", "total", "style", "file", "files",
+            "kind", "icon", "empty_text"]
         {
-            fields[key] = any("For `set_widget`: see the shape it belongs to in your instructions.")
+            fields[key] = any("For `set_widget`: see the preset it belongs to in your instructions.")
         }
-        for key in ["max_items", "max_rows", "max_points"] { fields[key] = .object(["type": .string("number")]) }
-        fields["sizes"] = .object(["type": .string("array"), "items": .object(["type": .string("string")])])
+        for key in ["limit", "max_lines"] { fields[key] = .object(["type": .string("number")]) }
         return fields
     }()
 
@@ -422,10 +434,24 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                             + "No ops were applied.",
                         field: "ops", tool: tool)
                 }
+                // A sample travels with the workflow when it is shared, so
+                // it is invented, never a run's real output.
+                let lastOutput = draft.testRunIDs.last.flatMap { WorkflowRunStore.shared.run(id: $0) }?.output
+                for (index, op) in ops.enumerated() {
+                    guard case .setWidget(let widget) = op, let sample = widget.sample, let lastOutput,
+                        WidgetSharing.isRunOutput(sample, lastOutput)
+                    else { continue }
+                    return ToolEnvelope.failure(
+                        kind: .invalidArgs,
+                        message: "ops[\(index)]: `set_widget` `sample` is the latest test's real output. A sample "
+                            + "travels with the workflow when it is shared, so invent one in the output schema's shape "
+                            + "with made-up names and numbers. No ops were applied.",
+                        field: "ops", tool: tool)
+                }
                 do {
                     let result = try WorkflowDraftStore.shared.applyArchitectPatch(
                         draft.id, ops: ops, why: args["why"]?.stringValue)
-                    let issues = WorkflowValidator.validate(result.definition, allowPlaceholders: true)
+                    let issues = WorkflowValidator.saveIssues(result.definition, allowPlaceholders: true)
                     var out: [String: Any] = [
                         "applied": ops.count,
                         "touched_nodes": result.touchedNodeIDs,
@@ -436,6 +462,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                     let warnings = WorkflowValidator.warnings(
                         result.definition, toolOutputSchema: WorkflowToolCatalog.publishedOutputSchema)
                     if !warnings.isEmpty { out["warnings"] = ArchitectToolGate.issueList(warnings) }
+                    if let preview = Self.widgetPreview(result.definition, draft: draft) { out["widget_preview"] = preview }
                     if let editing = ArchitectToolGate.currentDraft().flatMap(Self.editing) {
                         out["editing"] = editing
                     }
@@ -486,7 +513,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
     @MainActor
     static func describe(_ draft: WorkflowDraft) -> [String: Any] {
         let template = draft.template()
-        let issues = WorkflowValidator.validate(draft.definition, allowPlaceholders: false)
+        let issues = WorkflowValidator.saveIssues(draft.definition)
         let bindings = WorkflowDraftStore.shared.testBindings(draft.id)
         let report = SetupChecker.check(template, bindings: bindings, subjectId: draft.id, agentsByName: true)
         let catalog = ConfigModelReference.liveCatalog()
@@ -512,12 +539,30 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
             draft.definition, toolOutputSchema: WorkflowToolCatalog.publishedOutputSchema)
         if !warnings.isEmpty { out["warnings"] = ArchitectToolGate.issueList(warnings) }
         if draft.widgetRequested { out["widget_requested"] = true }
+        if let preview = widgetPreview(draft.definition, draft: draft) { out["widget_preview"] = preview }
         if let editing = editing(draft) { out["editing"] = editing }
         if let last = draft.testRunIDs.last, let run = WorkflowRunStore.shared.run(id: last) {
             var summary = WorkflowTestTool.summary(run)
             let notes = WorkflowRunObservations.notes(run, definition: draft.definition)
             if !notes.isEmpty { summary["observations"] = notes }
             out["last_test"] = summary
+        }
+        return out
+    }
+
+    /// What each widget shows, line by line, read against the last test's
+    /// output, or the widget's `sample` before any test.
+    @MainActor
+    static func widgetPreview(_ definition: WorkflowDefinition, draft: WorkflowDraft) -> [String: Any]? {
+        guard !definition.widgets.isEmpty else { return nil }
+        let lastOutput = draft.testRunIDs.last.flatMap { WorkflowRunStore.shared.run(id: $0) }?.output
+        var out: [String: Any] = [:]
+        for widget in definition.widgets {
+            let source = lastOutput != nil ? "last test" : widget.sample != nil ? "sample" : "nothing yet"
+            out[widget.id] = [
+                "from": source,
+                "lines": WidgetTextPreview.lines(widget, output: lastOutput ?? widget.sample),
+            ] as [String: Any]
         }
         return out
     }
@@ -1195,7 +1240,7 @@ final class WorkflowProposeSaveTool: OsaurusTool, @unchecked Sendable {
                 return ToolEnvelope.failure(
                     kind: .rejected, message: "Name the workflow first (`set_info`).", tool: tool)
             }
-            let issues = WorkflowValidator.validate(draft.definition, allowPlaceholders: false)
+            let issues = WorkflowValidator.saveIssues(draft.definition)
             guard issues.isEmpty else {
                 return ToolEnvelope.failure(
                     kind: .rejected,

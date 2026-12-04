@@ -43,9 +43,9 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: theme.space.s32) {
                 HomeHeader(
                     windowState: windowState, showsActivity: preferences.isShown(.sinceLastHere),
-                    editingBoard: editingBoard,
-                    onCustomize: { customizing = true }, onAddWidget: { addingWidget = true },
-                    onDoneEditing: { editingBoard = false })
+                    onCustomize: { customizing = true }
+                )
+                .homeDimmed(editingBoard)
                 lanes
             }
             .frame(maxWidth: HomeLayout.columnWidth(gap: theme.space.s32), alignment: .topLeading)
@@ -148,7 +148,7 @@ struct HomeView: View {
 extension View {
     /// The rest of Home while the board is being edited: faded and still.
     func homeDimmed(_ dimmed: Bool) -> some View {
-        opacity(dimmed ? 0.4 : 1)
+        opacity(dimmed ? 0.6 : 1)
             .disabled(dimmed)
             .allowsHitTesting(!dimmed)
             .accessibilityHidden(dimmed)
@@ -162,12 +162,7 @@ struct HomeHeader: View {
     let windowState: ChatWindowState
     /// "Since you were last here" is on, so its count can be read.
     var showsActivity = true
-    /// Your board is in its edit state: the buttons become Add widget and
-    /// Done, and the rest of the header fades.
-    var editingBoard = false
     var onCustomize: () -> Void = {}
-    var onAddWidget: () -> Void = {}
-    var onDoneEditing: () -> Void = {}
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
     @ObservedObject private var dayOne = HomeDayOneModel.shared
 
@@ -196,23 +191,14 @@ struct HomeHeader: View {
                 }
             }
             .settingsLandingAnchor("home.overview")
-            .homeDimmed(editingBoard)
             Spacer(minLength: theme.space.s16)
             HStack(spacing: theme.space.s8) {
-                if editingBoard {
-                    SettingsButton(.secondary, L("Add widget"), icon: "plus", size: .compact, verbatim: true) {
-                        onAddWidget()
-                    }
-                    SettingsButton(.primary, L("Done"), size: .compact, verbatim: true) { onDoneEditing() }
-                        .keyboardShortcut(.escape, modifiers: [])
-                } else {
-                    SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
-                        windowState.showMainSurface(.chat)
-                        windowState.startNewChat(with: Agent.defaultId)
-                    }
-                    SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
-                        .settingsLandingAnchor("home.customize")
+                SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
+                    windowState.showMainSurface(.chat)
+                    windowState.startNewChat(with: Agent.defaultId)
                 }
+                SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
+                    .settingsLandingAnchor("home.customize")
             }
         }
     }

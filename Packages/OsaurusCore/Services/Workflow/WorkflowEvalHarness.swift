@@ -194,11 +194,11 @@ public enum WorkflowEvalHarness {
             public var folderInput = false
             /// The draft has at most this many more steps than the seed.
             public var maxAddedNodes: Int?
-            /// The Home widget's kind (`list`, `number`, …), or `none` for no
-            /// widget and no word of one in the replies or questions.
+            /// A Home widget's kind (`list`, `stat`, `chart`, …), or `none` for
+            /// no widget and no word of one in the replies or questions.
             public var widget: String?
-            /// The widget reads only what the workflow returns: no widget
-            /// warnings.
+            /// The widgets read only what the workflow returns: no widget
+            /// issues, and no text that should have been a path.
             public var widgetClean = false
 
             public init() {}
@@ -1162,11 +1162,17 @@ public enum WorkflowEvalHarness {
             checks.append((added <= limit, "\(added) step(s) added (at most \(limit))"))
         }
         if let kind = want.widget {
-            let has = definition.widget?.kind.rawValue ?? "none"
-            checks.append((has == kind, "the Home widget is \(has) (want \(kind))"))
+            let kinds = definition.widgets.map(\.kind.rawValue)
+            let has = kinds.isEmpty ? "none" : kinds.joined(separator: ", ")
+            let matches = kind == "none" ? kinds.isEmpty : kinds.contains(kind)
+            checks.append((matches, "the Home widget is \(has) (want \(kind))"))
         }
-        if want.widgetClean, let widget = definition.widget {
-            let issues = WidgetValidator.issues(widget, definition: definition).map(\.message)
+        if want.widgetClean, !definition.widgets.isEmpty {
+            // A missing sample only leaves the preview empty; every other
+            // lint is a literal that should have been a path.
+            let issues = WidgetValidator.issues(definition)
+                .filter { $0.blocksSave || !$0.message.contains("`sample`") }
+                .map(\.workflowIssue.message)
             checks.append(
                 (
                     issues.isEmpty,

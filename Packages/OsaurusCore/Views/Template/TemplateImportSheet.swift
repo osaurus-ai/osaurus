@@ -38,7 +38,6 @@ struct TemplateImportSheet: View {
     @State private var keepBoth = true
     @State private var copyName = ""
     @State private var isDropTargeted = false
-    @State private var addsWidget = true
     @State private var hasAppeared = false
 
     private var disposition: TemplateStore.ImportDisposition? {
@@ -66,9 +65,6 @@ struct TemplateImportSheet: View {
                     }
                     if let parsed {
                         TemplateImportReviewView(template: parsed)
-                        if offersWidget(parsed) {
-                            WorkflowSaveWidgetRow(isOn: $addsWidget, help: L("Importing also puts its widget on your board"))
-                        }
                         dispositionBox(parsed)
                     } else {
                         dropZone
@@ -240,7 +236,6 @@ struct TemplateImportSheet: View {
 
     private func performImport() {
         guard let parsed else { return }
-        let addWidget = addsWidget && offersWidget(parsed)
         do {
             let bundled = try parsed.bundled.filter { try TemplateBundleImport.importBundled($0, into: store) }
             let name = copyName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -252,9 +247,6 @@ struct TemplateImportSheet: View {
                 }
             }()
             let saved = try store.importTemplate(parsed, resolution: resolution)
-            if addWidget, saved.workflow?.widget != nil {
-                HomeBoardStore.shared.addWhenInstalled(templateID: saved.id)
-            }
             FeatureTelemetry.templateImported(
                 kind: parsed.kind.rawValue,
                 origin: sourceHost == nil ? "file" : "registry",
@@ -262,17 +254,6 @@ struct TemplateImportSheet: View {
             onImported(saved, bundled)
         } catch {
             parseError = error.localizedDescription
-        }
-    }
-
-    /// A workflow this import adds as a new one, with a widget this build
-    /// can draw.
-    private func offersWidget(_ template: Template) -> Bool {
-        guard let definition = template.workflow, WidgetSharing.readable(definition) != nil else { return false }
-        switch disposition {
-        case .new?, .signerMismatch?: return true
-        case .conflict?: return keepBoth
-        default: return false
         }
     }
 

@@ -74,7 +74,9 @@
         "needs_reply_count",
         "needs_reply",
         "for_information",
-        "can_wait"
+        "can_wait",
+        "for_information_count",
+        "can_wait_count"
       ],
       "outputContains": {
         "needs_reply.0.subject": [

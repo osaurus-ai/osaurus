@@ -2,103 +2,66 @@
 //  WidgetResolver.swift
 //  osaurus
 //
-//  Turns a widget's values into what it shows. The data model is one
-//  object: `/output` (the latest successful run's result), `/run`,
-//  `/inputs`, `/history` and `/form`. A value is a literal, a binding
-//  (`{"@path": …}`) or a function (`{"@call": …, "args": …}`). A binding
-//  that does not resolve, or resolves to the wrong type, gives an empty
-//  value; nothing here throws.
+//  Turns a widget's values into what it shows. Paths are JSON Pointers
+//  into the run's output (`/count`, `/items/0/title`); inside a repeated
+//  component a path without a leading `/` reads the current item. A value
+//  is a literal, `{"@path": …}`, or `{"@call": "<function>", …arguments}`.
+//  A path that does not resolve, or resolves to the wrong type, gives an
+//  empty value; nothing here throws.
 //
 
 import Foundation
 
-public enum WidgetDataModel {
-    /// The model for `run`. A result that is not an object is wrapped as
-    /// `{ "value": … }` so every binding starts at an object.
-    public static func make(
-        run: WorkflowRun?, history: [WorkflowRun] = [], form: [String: JSONValue] = [:]
-    ) -> JSONValue {
-        var root: [String: JSONValue] = [
-            "output": wrapped(run?.output),
-            "inputs": run?.input ?? .object([:]),
-            "history": .array(history.map(historyEntry)),
-            "form": .object(form),
-        ]
-        if let run { root["run"] = runFacts(run) }
-        return .object(root)
-    }
-
-    /// The model a widget's `sample` describes, for previews.
-    public static func sample(_ widget: WorkflowWidget, form: [String: JSONValue] = [:]) -> JSONValue {
-        let sample = widget.sample
-        return .object([
-            "output": wrapped(sample?.output),
-            "inputs": sample?.inputs ?? .object([:]),
-            "history": .array(sample?.history ?? []),
-            "form": .object(form),
-        ])
-    }
-
-    /// The model for a result that came from somewhere other than a stored
-    /// run (the Architect's last test).
-    public static func make(output: JSONValue?, inputs: JSONValue? = nil, form: [String: JSONValue] = [:]) -> JSONValue {
-        .object([
-            "output": wrapped(output), "inputs": inputs ?? .object([:]), "history": .array([]), "form": .object(form),
-        ])
-    }
-
-    public static func wrapped(_ output: JSONValue?) -> JSONValue {
-        switch output {
-        case nil, .null?: return .object([:])
-        case .object?: return output!
-        case let other?: return .object(["value": other])
+/// One earlier run a chart over runs reads: when it finished and what it
+/// returned.
+public enum WidgetRunRows {
+    /// `{"ran_at": <ISO 8601>, "output": <output>}` per run, oldest first.
+    public static func make(_ runs: [WorkflowRun]) -> [JSONValue] {
+        runs.sorted { ($0.finishedAt ?? $0.startedAt) < ($1.finishedAt ?? $1.startedAt) }.map { run in
+            .object([
+                "ran_at": .string((run.finishedAt ?? run.startedAt).formatted(.iso8601)),
+                "output": run.output ?? .null,
+            ])
         }
     }
 
-    static func historyEntry(_ run: WorkflowRun) -> JSONValue {
+    /// The schema of one row, for the validator.
+    static func schema(output: JSONValue) -> JSONValue {
         .object([
-            "finished_at": iso8601(run.finishedAt ?? run.startedAt),
-            "output": wrapped(run.output),
+            "type": .string("object"),
+            "properties": .object(["ran_at": .object(["type": .string("string")]), "output": output]),
         ])
     }
-
-    static func runFacts(_ run: WorkflowRun) -> JSONValue {
-        var facts: [String: JSONValue] = [
-            "status": .string(run.status.rawValue),
-            "started_at": iso8601(run.startedAt),
-            "started_by": .string(run.caller.kind.rawValue),
-        ]
-        if let finished = run.finishedAt {
-            facts["finished_at"] = iso8601(finished)
-            facts["duration_seconds"] = .number(max(0, finished.timeIntervalSince(run.startedAt).rounded()))
-        }
-        return .object(facts)
-    }
-
-    static func iso8601(_ date: Date) -> JSONValue { .string(date.formatted(.iso8601)) }
-
-    /// The `/run` fields a binding may read.
-    public static let runFields: Set<String> = ["status", "started_at", "finished_at", "duration_seconds", "started_by"]
-    public static let roots: Set<String> = ["output", "run", "inputs", "history", "form"]
 }
 
 public struct WidgetResolver: Sendable {
+    /// The run's output.
     public var data: JSONValue
     /// The current item inside a repeated component.
     public var item: JSONValue?
+    /// Earlier runs, for a chart with `over: "runs"`.
+    public var runs: [JSONValue]
     public var now: Date
     var style: AutomationSentence.Style
 
-    init(data: JSONValue, item: JSONValue? = nil, now: Date = Date(), style: AutomationSentence.Style = .current) {
+    init(
+        data: JSONValue, item: JSONValue? = nil, runs: [JSONValue] = [], now: Date = Date(),
+        style: AutomationSentence.Style = .current
+    ) {
         self.data = data
         self.item = item
+        self.runs = runs
         self.now = now
         self.style = style
     }
 
-    public init(data: JSONValue, now: Date = Date()) {
-        self.init(data: data, item: nil, now: now, style: .current)
+    public init(output: JSONValue?, runs: [JSONValue] = [], now: Date = Date()) {
+        self.init(data: output ?? .null, item: nil, runs: runs, now: now, style: .current)
     }
+
+    /// Whether there is a run's output to read; before a first run there
+    /// is none, and nothing in it can be called empty.
+    public var hasResult: Bool { data != .null }
 
     /// The same resolver reading `item` for relative paths.
     public func reading(_ item: JSONValue) -> WidgetResolver {
@@ -109,8 +72,8 @@ public struct WidgetResolver: Sendable {
 
     // MARK: Lookup
 
-    /// An absolute path reads the data model; a relative one the current
-    /// item ("" is the item itself).
+    /// An absolute path reads the output; a relative one the current item
+    /// ("" is the item itself).
     public func lookup(_ path: String) -> JSONValue? {
         if WidgetPointer.isAbsolute(path) { return data.value(atPointer: path) }
         guard let item else { return nil }
@@ -121,8 +84,8 @@ public struct WidgetResolver: Sendable {
 
     // MARK: Values
 
-    /// What a property's value resolves to: the literal, the bound value,
-    /// or the function's result.
+    /// What a property's value resolves to: the literal, the value at its
+    /// path, or the function's result.
     public func resolve(_ value: JSONValue?) -> JSONValue? {
         guard let value else { return nil }
         if let path = Self.bindingPath(value) { return lookup(path) }
@@ -135,20 +98,42 @@ public struct WidgetResolver: Sendable {
 
     public func number(_ value: JSONValue?) -> Double? { Self.number(resolve(value)) }
 
+    /// Whether a `visible` value shows its component: false, empty text,
+    /// zero, an empty list and a missing value hide it.
+    public func isVisible(_ value: JSONValue?) -> Bool {
+        guard let value else { return true }
+        return Self.isTruthy(resolve(value))
+    }
+
+    static func isTruthy(_ value: JSONValue?) -> Bool {
+        switch value {
+        case nil, .null?: return false
+        case .bool(let b)?: return b
+        case .number(let n)?: return n != 0
+        case .string(let s)?: return !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .array(let a)?: return !a.isEmpty
+        case .object?: return true
+        }
+    }
+
     public static func bindingPath(_ value: JSONValue) -> String? {
         guard case .object(let o) = value, o.count == 1, case .string(let path)? = o["@path"] else { return nil }
         return path
     }
 
+    /// A call's function name and its arguments, written beside `@call`.
     public static func call(_ value: JSONValue) -> (String, [String: JSONValue])? {
-        guard case .object(let o) = value, case .string(let name)? = o["@call"] else { return nil }
-        return (name, o["args"]?.objectValue ?? [:])
+        guard case .object(var o) = value, case .string(let name)? = o.removeValue(forKey: "@call") else { return nil }
+        return (name, o)
     }
 
     static func number(_ value: JSONValue?) -> Double? {
         switch value {
         case .number(let n)?: return n.isFinite ? n : nil
-        case .string(let s)?: return Double(s.trimmingCharacters(in: .whitespaces))
+        case .string(let s)?:
+            let trimmed = s.trimmingCharacters(in: .whitespaces)
+            guard let n = Double(trimmed), n.isFinite else { return nil }
+            return n
         default: return nil
         }
     }
@@ -187,7 +172,7 @@ public struct WidgetResolver: Sendable {
         return n.formatted(.number.precision(.fractionLength(0...2)).locale(style.locale))
     }
 
-    /// `${/output/unread} unread`: each `${path}` replaced by its text.
+    /// `${/unread} unread`: each `${path}` replaced by its text.
     public func interpolate(_ template: String) -> String {
         var out = ""
         var rest = Substring(template)
@@ -206,7 +191,7 @@ public struct WidgetResolver: Sendable {
         return Self.capped(out)
     }
 
-    /// The paths a `text` template reads.
+    /// The paths a `formatString` template reads.
     public static func interpolatedPaths(_ template: String) -> [String] {
         var paths: [String] = []
         var rest = Substring(template)
@@ -223,30 +208,21 @@ public struct WidgetResolver: Sendable {
 
     func call(_ name: String, args: [String: JSONValue]) -> JSONValue? {
         switch name {
-        case "text":
+        case "formatString":
             guard let value = resolve(args["value"]) else { return nil }
             if case .string(let template) = value { return .string(interpolate(template)) }
             return .string(display(value))
-        case "number":
+        case "formatNumber":
             guard let n = number(args["value"]) else { return nil }
-            return .string(formatNumber(n, style: args["style"]?.stringValue, digits: args["digits"]?.numberValue))
-        case "currency":
+            return .string(
+                formatNumber(n, style: resolve(args["style"])?.stringValue, digits: number(args["digits"])))
+        case "formatCurrency":
             guard let n = number(args["value"]) else { return nil }
-            let code = resolve(args["code"])?.stringValue ?? style.locale.currency?.identifier ?? "USD"
-            return .string(n.formatted(.currency(code: code).locale(style.locale)))
-        case "date":
+            return .string(formatCurrency(n, code: resolve(args["currency"])?.stringValue))
+        case "formatDate":
             guard let date = Self.date(resolve(args["value"])) else { return nil }
-            return .string(formatDate(date, style: args["style"]?.stringValue))
-        case "relative_time":
-            guard let date = Self.date(resolve(args["value"])) else { return nil }
-            return .string(relative(date))
-        case "count":
-            switch resolve(args["value"]) {
-            case .array(let list)?: return .number(Double(list.count))
-            case .object(let o)?: return .number(Double(o.count))
-            default: return nil
-            }
-        case "plural":
+            return .string(formatDate(date, style: resolve(args["style"])?.stringValue))
+        case "pluralize":
             guard let count = number(args["count"]) else { return nil }
             let form: JSONValue?
             if count == 0, let zero = args["zero"] {
@@ -259,21 +235,14 @@ public struct WidgetResolver: Sendable {
             guard let chosen = resolve(form) else { return nil }
             let text = interpolate(display(chosen)).replacingOccurrences(of: "{count}", with: formatNumber(count))
             return .string(text)
-        case "default":
-            let value = resolve(args["value"])
-            if Self.isEmpty(value) { return resolve(args["fallback"]) }
-            return value
+        case "and":
+            return .bool((args["values"]?.arrayValue ?? []).allSatisfy { Self.isTruthy(resolve($0)) })
+        case "or":
+            return .bool((args["values"]?.arrayValue ?? []).contains { Self.isTruthy(resolve($0)) })
+        case "not":
+            return .bool(!Self.isTruthy(resolve(args["value"])))
         default:
             return nil
-        }
-    }
-
-    static func isEmpty(_ value: JSONValue?) -> Bool {
-        switch value {
-        case nil, .null?: return true
-        case .string(let s)?: return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .array(let a)?: return a.isEmpty
-        default: return false
         }
     }
 
@@ -291,13 +260,20 @@ public struct WidgetResolver: Sendable {
         }
     }
 
-    /// `date`, `time`, `weekday`, or both date and time (the default).
+    func formatCurrency(_ n: Double, code: String?) -> String {
+        let code = code.flatMap { $0.count == 3 ? $0.uppercased() : nil } ?? style.locale.currency?.identifier ?? "USD"
+        return n.formatted(.currency(code: code).locale(style.locale))
+    }
+
+    /// `date`, `time`, `weekday`, `long`, `relative`, or date and time
+    /// (`datetime`, the default).
     func formatDate(_ date: Date, style name: String?) -> String {
         switch name {
         case "time": return style.time(date)
         case "date": return style.date(date, template: "MMMd")
         case "weekday": return style.date(date, template: "EEEE")
-        case "long_date": return style.date(date, template: "yMMMMEEEEd")
+        case "long": return style.date(date, template: "yMMMMEEEEd")
+        case "relative": return relative(date)
         default: return L("\(style.date(date, template: "MMMd")), \(style.time(date))")
         }
     }

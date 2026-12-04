@@ -3,8 +3,9 @@
 //  osaurus
 //
 //  Pieces both setup wizards share (agent and workflow): the step rail,
-//  done and issue banners, inline action buttons, and the permissions
-//  step. Each wizard owns its own steps and what they edit.
+//  done and issue banners, inline action buttons, the permissions step,
+//  and the last screen's offer to put a widget on Home. Each wizard owns
+//  its own steps and what they edit.
 //
 
 import AppKit
@@ -228,3 +229,32 @@ struct PermissionsStep: View {
     }
 }
 
+
+/// The last screen's offer: put the first widget of each workflow being
+/// installed on Home ▸ Your board. On by default.
+struct SetupWidgetOfferRow: View {
+    @Environment(\.theme) private var theme
+    @Binding var isOn: Bool
+    let count: Int
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(verbatim: count == 1 ? L("Add its widget to your board") : L("Add their widgets to your board"))
+                .textStyle(.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .settingsCheckbox()
+        .padding(theme.space.s8)
+    }
+
+    /// The templates whose widgets the offer adds: new installs with a
+    /// widget this build can draw.
+    static func offered(_ subjects: [WorkflowSetupSubject]) -> [UUID] {
+        subjects.compactMap { subject in
+            guard subject.mode == .install, let definition = subject.template.workflow,
+                !WidgetSharing.readable(definition).isEmpty
+            else { return nil }
+            return subject.template.id
+        }
+    }
+}

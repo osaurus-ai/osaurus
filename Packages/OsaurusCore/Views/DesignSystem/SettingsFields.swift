@@ -96,6 +96,9 @@ struct SettingsTextField: View {
     var focus: FocusState<Bool>.Binding?
     var onEditingChanged: ((Bool) -> Void)?
     var onSubmit: (() -> Void)?
+    /// A control inside the field at its trailing edge, such as a send
+    /// button.
+    var trailing: AnyView?
 
     @Environment(\.inspectorInputPreviewState) private var previewState
     private var displaysFocus: Bool {
@@ -124,7 +127,8 @@ struct SettingsTextField: View {
         autofocus: Bool = false,
         focus: FocusState<Bool>.Binding? = nil,
         onEditingChanged: ((Bool) -> Void)? = nil,
-        onSubmit: (() -> Void)? = nil
+        onSubmit: (() -> Void)? = nil,
+        trailing: AnyView? = nil
     ) {
         self.placeholder = placeholder
         self._text = text
@@ -140,6 +144,7 @@ struct SettingsTextField: View {
         self.focus = focus
         self.onEditingChanged = onEditingChanged
         self.onSubmit = onSubmit
+        self.trailing = trailing
     }
 
     private var valueFont: SettingsFont {
@@ -181,6 +186,7 @@ struct SettingsTextField: View {
                 .help(reveals ? L("Hide password") : L("Show password"))
                 .accessibilityLabel(reveals ? L("Hide password") : L("Show password"))
             }
+            if let trailing { trailing.padding(.trailing, -theme.space.s4) }
         }
         .padding(.horizontal, theme.assignedMetric("component.input.paddingX", fallback: theme.settingsFieldInset))
         .padding(.vertical, theme.assignedMetric("component.input.paddingY", fallback: axis == .vertical ? theme.space.s8 : 0))

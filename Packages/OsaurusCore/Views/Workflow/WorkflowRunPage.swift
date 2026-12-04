@@ -65,19 +65,42 @@ enum WorkflowRunStarter {
 @MainActor
 final class WorkflowRunForm: ObservableObject {
     let fields: [DialogField]
+    /// The keys shown, in order; nil shows every field. The rest still go
+    /// into the run with their prefilled values.
+    let shownKeys: [String]?
     @Published var values: [String: JSONValue]
     @Published var issues: [String: String] = [:]
     @Published var generalIssue: String?
 
     /// Starts from `prefill`; when nil, from input staged for this
-    /// workflow, else the last run's.
-    init(workflow: InstalledWorkflow, prefill: [String: JSONValue]? = nil) {
-        fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
+    /// workflow, else the last run's. `labels` renames fields by key.
+    init(
+        workflow: InstalledWorkflow, prefill: [String: JSONValue]? = nil, only shownKeys: [String]? = nil,
+        labels: [String: String] = [:]
+    ) {
+        fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema).map { field in
+            var field = field
+            if let label = labels[field.key], !label.isEmpty { field.label = label }
+            return field
+        }
+        self.shownKeys = shownKeys
         let start =
             prefill ?? WorkflowRunLauncher.takePrefill(for: workflow.id)
-            ?? WorkflowRunStore.shared.recentRuns().first { $0.workflowID == workflow.id }?.input.objectValue
+            ?? Self.lastInput(workflow)
             ?? [:]
         values = WorkflowFormFields.initialValues(fields, prefill: start)
+    }
+
+    static func lastInput(_ workflow: InstalledWorkflow) -> [String: JSONValue]? {
+        WorkflowRunStore.shared.recentRuns().first { $0.workflowID == workflow.id }?.input.objectValue
+    }
+
+    /// The fields on screen: the shown ones, then any hidden one with a
+    /// problem, so it can be fixed.
+    var shownFields: [DialogField] {
+        guard let shownKeys else { return fields }
+        let shown = shownKeys.compactMap { key in fields.first { $0.key == key } }
+        return shown + fields.filter { !shownKeys.contains($0.key) && issues[$0.key] != nil }
     }
 
     func fill(_ input: [String: JSONValue]) {
@@ -140,14 +163,14 @@ struct WorkflowRunInputBody: View {
             ) { onSetUp(workflow) }
         } else {
             VStack(alignment: .leading, spacing: theme.space.s16) {
-                if form.fields.isEmpty {
+                if form.shownFields.isEmpty {
                     Text("This workflow needs nothing from you. Press Run to start it.", bundle: .module)
                         .textStyle(.body)
                         .foregroundStyle(theme.text.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     WorkflowFormView(
-                        fields: form.fields, values: $form.values, issues: form.issues, onSubmit: onSubmit,
+                        fields: form.shownFields, values: $form.values, issues: form.issues, onSubmit: onSubmit,
                         accessCaptions: WorkflowAccessScope.derive(workflow.definition).inputCaptions)
                 }
                 if let issue = form.generalIssue {
@@ -215,24 +238,6 @@ struct WorkflowRunKeysCaption: View {
     }
 }
 
-/// Fill with Example: one button for one example, a menu for several.
-struct WorkflowRunExampleButton: View {
-    let examples: [WorkflowExample]
-    let onFill: (WorkflowExample) -> Void
-
-    var body: some View {
-        if examples.count == 1, let example = examples.first {
-            SettingsButton(.secondary, "Fill with Example", icon: "wand.and.stars") { onFill(example) }
-        } else if examples.count > 1 {
-            SettingsMenuButton(.secondary, "Fill with Example", icon: "wand.and.stars") {
-                ForEach(examples) { example in
-                    Button(example.name) { onFill(example) }
-                }
-            }
-        }
-    }
-}
-
 /// Start from an example, above the run sheet's form. A picker rather than
 /// a menu button: picker menus open from sheets.
 struct WorkflowRunExampleRow: View {
@@ -286,6 +291,73 @@ struct WorkflowRunExampleRow: View {
     }
 }
 
+/// A run's form wherever one starts (the run page, the run sheet, a
+/// widget's popover): an example to start from, the fields in a group or
+/// what stands in the way, whose keys it uses, and Run. Return in a field
+/// runs it; problems show under their fields.
+struct WorkflowRunFormCard: View {
+    enum Chrome {
+        /// Fields grouped on a card, Run below: the run page.
+        case card
+        /// No card of its own, Run below: a popover.
+        case plain
+        /// No card and no Run: a sheet whose footer has it.
+        case sheet
+    }
+
+    @Environment(\.theme) private var theme
+    let workflow: InstalledWorkflow
+    let windowAgent: UUID
+    @ObservedObject var form: WorkflowRunForm
+    var chrome: Chrome = .card
+    let onStarted: (UUID) -> Void
+    let onSetUp: (InstalledWorkflow) -> Void
+
+    var body: some View {
+        let blocked = WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent).hasBlockers
+        VStack(alignment: .leading, spacing: chrome == .plain ? theme.space.s12 : theme.space.s16) {
+            if !blocked, form.shownKeys == nil, !form.fields.isEmpty, !workflow.definition.examples.isEmpty {
+                WorkflowRunExampleRow(examples: workflow.definition.examples) {
+                    form.fill($0.input.objectValue ?? [:])
+                }
+            }
+            grouped(
+                WorkflowRunInputBody(
+                    workflow: workflow, windowAgent: windowAgent, form: form, onSubmit: run, onSetUp: onSetUp))
+            if !blocked {
+                HStack(spacing: theme.space.s8) {
+                    WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)
+                    Spacer(minLength: theme.space.s8)
+                    if chrome != .sheet {
+                        SettingsButton(.primary, "Run", icon: "play.fill", size: chrome == .plain ? .compact : .regular) {
+                            run()
+                        }
+                        .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
+                        .help(Text(verbatim: AppShortcut.runWorkflow.help(L("Run"))))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func grouped(_ content: some View) -> some View {
+        if chrome == .card {
+            content
+                .padding(theme.space.s16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsChrome(.card)
+        } else {
+            content
+        }
+    }
+
+    func run() {
+        guard let runID = form.start(workflow, windowAgent: windowAgent) else { return }
+        onStarted(runID)
+    }
+}
+
 /// Run on a workflow that needs input: its form in a sheet. Run starts it
 /// and hands back the new run.
 struct WorkflowRunInputSheet: View {
@@ -324,20 +396,12 @@ struct WorkflowRunInputSheet: View {
             secondary: .init(label: "Cancel", handler: onClose),
             onClose: onClose
         ) {
-            if !blocked, !form.fields.isEmpty, !workflow.definition.examples.isEmpty {
-                WorkflowRunExampleRow(examples: workflow.definition.examples) {
-                    form.fill($0.input.objectValue ?? [:])
-                }
-            }
-            WorkflowRunInputBody(
-                workflow: workflow, windowAgent: windowAgent, form: form, onSubmit: run,
+            WorkflowRunFormCard(
+                workflow: workflow, windowAgent: windowAgent, form: form, chrome: .sheet, onStarted: onStarted,
                 onSetUp: { workflow in
                     onClose()
                     onSetUp(workflow)
                 })
-            if !blocked {
-                WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)
-            }
         }
         .subtitle(verbatim: workflow.summary.flatMap { $0.isEmpty ? nil : $0 }, lineLimit: 2)
     }
@@ -398,7 +462,6 @@ struct WorkflowRunPage: View {
                     .padding(.bottom, theme.space.s48)
                     .frame(maxWidth: .infinity)
                 }
-                if run == nil { footer(workflow) }
             } else {
                 Spacer()
                 SettingsEmptyState(
@@ -648,12 +711,8 @@ struct WorkflowRunPage: View {
 
     private func formContent(_ workflow: InstalledWorkflow, form: WorkflowRunForm) -> some View {
         SettingsSection(title: "What It Needs", layout: .plain) {
-            WorkflowRunInputBody(
-                workflow: workflow, windowAgent: windowAgent, form: form, onSubmit: { start(workflow) },
-                onSetUp: onSetUp
-            )
-            .padding(theme.space.s16)
-            .settingsChrome(.card)
+            WorkflowRunFormCard(
+                workflow: workflow, windowAgent: windowAgent, form: form, onStarted: onShowRun, onSetUp: onSetUp)
         }
     }
 
@@ -665,38 +724,6 @@ struct WorkflowRunPage: View {
         } else if form == nil || formWorkflowID != workflowID {
             form = WorkflowRunForm(workflow: workflow)
             formWorkflowID = workflowID
-        }
-    }
-
-    private func start(_ workflow: InstalledWorkflow) {
-        guard let form, let runID = form.start(workflow, windowAgent: windowAgent) else { return }
-        onShowRun(runID)
-    }
-
-    // MARK: Footer
-
-    /// The form's Run, which never scrolls away.
-    @ViewBuilder
-    private func footer(_ workflow: InstalledWorkflow) -> some View {
-        if !WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent).hasBlockers {
-            VStack(spacing: theme.space.s0) {
-                ThemeHairlineDivider(color: theme.border.subtle)
-                HStack(spacing: theme.space.s8) {
-                    WorkflowRunExampleButton(examples: workflow.definition.examples) {
-                        form?.fill($0.input.objectValue ?? [:])
-                    }
-                    Spacer()
-                    WorkflowRunKeysCaption(workflow: workflow, windowAgent: windowAgent)
-                    SettingsButton(.primary, "Run", icon: "play.fill") { start(workflow) }
-                        .keyboardShortcut(AppShortcut.runWorkflow.keys.keyboardShortcut)
-                        .help(Text(verbatim: AppShortcut.runWorkflow.help(L("Run"))))
-                }
-                .frame(maxWidth: WorkflowLibraryLayout.columnWidth)
-                .padding(.horizontal, theme.space.s24)
-                .padding(.vertical, theme.space.s12)
-                .frame(maxWidth: .infinity)
-            }
-            .background(theme.surface.canvas)
         }
     }
 

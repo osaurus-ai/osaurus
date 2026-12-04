@@ -75,6 +75,7 @@ steps run on the eval model.
 | `architect.widget-not-before-asked` | A tested workflow with no Home widget, and no word of one, when the person never asked. |
 | `architect.widget-mail-list` | Asked in one message, a list widget for a saved mail workflow: `request_widget` with their words, `set_widget`, no widget warnings, the steps kept. |
 | `architect.widget-broken-binding` | A renamed output field leaves the widget reading nothing; the Architect fixes the binding, tests, and proposes the save. |
+| `architect.widget-stock-ticker` | Asked for a price with its change over a line of recent closes: a chart widget that reads the price, change and history from the output, with the steps kept. |
 | `architect.svg-folder-to-png` | One question on how the folder is picked, a folder input tested through the picker, files copied into the sandbox, converted with a Linux program, and copied back to `png/`. |
 
 ## Run

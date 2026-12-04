@@ -292,16 +292,15 @@ public enum WorkflowDraftOp: Equatable, Sendable {
     case detach
     /// The person asked for a Home widget; `quote` is their words.
     case requestWidget(quote: String)
-    /// Stores the Home widget block; nil removes it.
-    case setWidget(WorkflowWidget?)
-    /// The `form` shape, expanded against the input schema when applied.
-    case setWidgetForm([String: JSONValue])
+    /// Adds the widget, or replaces the one with its id.
+    case setWidget(WorkflowWidget)
+    case removeWidget(id: String)
 
     public static let names = [
         "plan_placeholder", "update_node", "remove_node", "add_edge", "remove_edge",
         "set_schemas", "set_output", "set_info", "declare_slot", "declare_secret", "declare_connection",
         "declare_dependency", "declare_folder", "declare_app", "add_example", "declare_server", "detach",
-        "request_widget", "set_widget",
+        "request_widget", "set_widget", "remove_widget",
     ]
 
     /// Whether `quote` is the person's own words in `request`: every word
@@ -317,50 +316,41 @@ public enum WorkflowDraftOp: Equatable, Sendable {
         return (0...(heard.count - said.count)).contains { Array(heard[$0..<($0 + said.count)]) == said }
     }
 
-    /// `set_widget`: a starting `shape` with a few bindings, a full
-    /// `widget` block, or `remove: true`.
+    /// `set_widget`: a `preset` or `parts` with a few fields of the
+    /// output, or a full `widget`.
     static func parseWidget(_ o: [String: JSONValue]) throws -> WorkflowDraftOp {
-        if o["remove"]?.boolValue == true { return .setWidget(nil) }
+        if o["remove"] != nil {
+            throw ParseError(message: "to remove a widget, send {\"op\": \"remove_widget\", \"id\": …}.")
+        }
         if let raw = o["widget"], raw != .null {
-            if raw.objectValue?["shape"] != nil {
+            if raw.objectValue?["preset"] != nil || raw.objectValue?["parts"] != nil {
                 throw ParseError(
-                    message: "`set_widget` `widget` is a full block; put `shape` and its keys on the op itself, "
-                        + "not inside `widget`.")
+                    message: "`set_widget` `widget` is a full widget; put `preset` or `parts` and their fields on the "
+                        + "op itself, not inside `widget`.")
             }
             let stray = o.keys.filter { !["op", "widget"].contains($0) }.sorted()
             if !stray.isEmpty {
                 throw ParseError(
-                    message: "`set_widget` takes a `shape` or a full `widget` block, not both; move "
+                    message: "`set_widget` takes a `preset` or a full `widget`, not both; move "
                         + stray.map { "`\($0)`" }.joined(separator: ", ") + " into `widget` or drop them.")
             }
             let read = WidgetValidator.read(raw)
-            guard var widget = read.widget else {
+            guard let widget = read.widget else {
                 let reasons = read.issues.prefix(4).map(\.workflowIssue.message).joined(separator: "; ")
                 throw ParseError(message: "`set_widget` `widget` could not be read: \(reasons).")
             }
-            if widget.sample != nil { widget.sample?.placeholder = true }
             return .setWidget(widget)
         }
-        guard let shape = o["shape"]?.stringValue else {
-            throw ParseError(
-                message: "`set_widget` needs `shape` (\(WidgetShape.names.joined(separator: ", "))) with its "
-                    + "bindings, a full `widget` block, or `remove: true`.")
-        }
-        let widget = try expandWidget(shape, o, inputSchema: nil)
-        return shape == "form" ? .setWidgetForm(o) : .setWidget(widget)
-    }
-
-    static func expandWidget(_ shape: String, _ o: [String: JSONValue], inputSchema: JSONValue?) throws -> WorkflowWidget {
         let widget: WorkflowWidget
         do {
-            widget = try WidgetShape.expand(shape, o, inputSchema: inputSchema)
-        } catch let failure as WidgetShape.Failure {
+            widget = try WidgetPreset.expand(o)
+        } catch let failure as WidgetPreset.Failure {
             throw ParseError(message: "`set_widget` \(failure.message)")
         }
         if let issue = WidgetValidator.shapeIssues(widget).first {
-            throw ParseError(message: "`set_widget` shape `\(shape)`: \(issue.workflowIssue.message).")
+            throw ParseError(message: "`set_widget`: \(issue.workflowIssue.message).")
         }
-        return widget
+        return .setWidget(widget)
     }
 
     public struct ParseError: Error, Equatable {
@@ -600,6 +590,8 @@ public enum WorkflowDraftOp: Equatable, Sendable {
             return .requestWidget(quote: try string("quote").trimmingCharacters(in: .whitespacesAndNewlines))
         case "set_widget":
             return try parseWidget(o)
+        case "remove_widget":
+            return .removeWidget(id: try string("id"))
         default:
             throw ParseError(message: "Unknown op `\(op)`. Use one of \(names.joined(separator: ", ")).")
         }
@@ -770,19 +762,24 @@ public enum WorkflowDraftPatcher {
             case .requestWidget:
                 requested = true
                 requestedNow = true
-            case .setWidget(let widget?):
+            case .setWidget(let widget):
                 guard requested else { throw fail(Self.widgetNotRequested) }
-                def.widget = widget
-            case .setWidget(nil):
-                guard def.widget != nil else { throw fail("There is no widget to remove.") }
-                def.widget = nil
-            case .setWidgetForm(let o):
-                guard requested else { throw fail(Self.widgetNotRequested) }
-                do {
-                    def.widget = try WorkflowDraftOp.expandWidget("form", o, inputSchema: def.inputSchema)
-                } catch let error as WorkflowDraftOp.ParseError {
-                    throw fail(error.message)
+                if let index = def.widgets.firstIndex(where: { $0.id == widget.id }) {
+                    def.widgets[index] = widget
+                } else {
+                    guard def.widgets.count < WorkflowWidget.maximumWidgets else {
+                        throw fail(
+                            "A workflow has at most \(WorkflowWidget.maximumWidgets) widgets; replace one by its id "
+                                + "(\(def.widgets.map(\.id).joined(separator: ", "))) or remove one first.")
+                    }
+                    def.widgets.append(widget)
                 }
+            case .removeWidget(let id):
+                guard def.widgets.contains(where: { $0.id == id }) else {
+                    let ids = def.widgets.map { "`\($0.id)`" }.joined(separator: ", ")
+                    throw fail(def.widgets.isEmpty ? "There is no widget to remove." : "No widget `\(id)`; the widgets are \(ids).")
+                }
+                def.widgets.removeAll { $0.id == id }
             }
         }
         var result = Result(definition: def, name: name, summary: summary, touchedNodeIDs: touched, detached: detached)
@@ -933,11 +930,12 @@ public enum WorkflowDiff {
                 case .changed: return L("Changed when \(path) is taken")
                 }
             }
-            if change.subject == "widget" {
+            if change.subject.hasPrefix("widget ") {
+                let title = change.fields.first ?? String(change.subject.dropFirst("widget ".count))
                 switch change.kind {
-                case .added: return L("Added a Home widget")
-                case .removed: return L("Removed the Home widget")
-                case .changed: return L("Changed the Home widget")
+                case .added: return L("Added the Home widget \(title)")
+                case .removed: return L("Removed the Home widget \(title)")
+                case .changed: return L("Changed the Home widget \(title)")
                 }
             }
             switch change.subject {
@@ -1009,15 +1007,20 @@ public enum WorkflowDiff {
         compare(old.folders, new.folders, "folders")
         compare(old.apps, new.apps, "apps")
         compare(old.requirementNotes, new.requirementNotes, "requirement notes")
-        switch (old.widget, new.widget) {
-        case (nil, let widget?):
-            out.append(Change(kind: .added, subject: "widget", fields: [], after: shown(widget)))
-        case (let widget?, nil):
-            out.append(Change(kind: .removed, subject: "widget", fields: [], before: shown(widget)))
-        case (let a?, let b?) where a != b:
-            out.append(Change(kind: .changed, subject: "widget", fields: [], before: shown(a), after: shown(b)))
-        default:
-            break
+        let oldWidgets = Dictionary(old.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let newWidgets = Dictionary(new.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for widget in new.widgets {
+            let subject = "widget \(widget.id)"
+            if let before = oldWidgets[widget.id] {
+                if before != widget {
+                    out.append(Change(kind: .changed, subject: subject, fields: [widget.title], before: shown(before), after: shown(widget)))
+                }
+            } else {
+                out.append(Change(kind: .added, subject: subject, fields: [widget.title], after: shown(widget)))
+            }
+        }
+        for widget in old.widgets where newWidgets[widget.id] == nil {
+            out.append(Change(kind: .removed, subject: "widget \(widget.id)", fields: [widget.title], before: shown(widget)))
         }
         return out
     }

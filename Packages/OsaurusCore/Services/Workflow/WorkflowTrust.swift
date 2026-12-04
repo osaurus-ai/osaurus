@@ -11,11 +11,11 @@
 import Foundation
 
 extension WorkflowDefinition {
-    /// Everything a run does: the definition without its Home widget, which
-    /// only changes how a result is shown.
+    /// Everything a run does: the definition without its Home widgets,
+    /// which only change how a result is shown.
     var withoutWidget: WorkflowDefinition {
         var copy = self
-        copy.widget = nil
+        copy.widgets = []
         return copy
     }
 }

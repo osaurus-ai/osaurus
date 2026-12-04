@@ -943,7 +943,7 @@ struct WorkflowMapItemsGrid: View {
                     .foregroundColor(theme.statusInk(.error))
                     .fixedSize(horizontal: false, vertical: true)
             } else if items.results.indices.contains(index) {
-                WorkflowFlowValueView(value: items.results[index], maxHeight: Self.detailHeight)
+                WorkflowValueView(value: items.results[index], maxHeight: Self.detailHeight)
             }
         }
         .padding(theme.space.s8)
@@ -968,93 +968,6 @@ struct WorkflowMapItemsGrid: View {
         case .done: return theme.statusInk(.success)
         case .failed: return theme.statusInk(.error)
         }
-    }
-}
-
-// MARK: - Values
-
-/// A step's input or output as a person reads it: text as text, a list as
-/// its first few entries, an object as labelled fields. The raw data is a
-/// click away.
-struct WorkflowFlowValueView: View {
-    let value: JSONValue
-    var maxHeight: CGFloat = 280
-
-    @State private var showsRaw = false
-    @Environment(\.theme) private var theme
-
-    private static let listLimit = 5
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            if showsRaw {
-                WorkflowJSONText(text: value.prettyJSONString, maxHeight: maxHeight)
-            } else {
-                readable
-            }
-            if isStructured {
-                Button(showsRaw ? L("Show as Text") : L("Show Raw Data")) { showsRaw.toggle() }
-                    .buttonStyle(.link)
-                    .textStyle(.footnote)
-            }
-        }
-    }
-
-    private var isStructured: Bool {
-        switch value {
-        case .array, .object: return true
-        default: return false
-        }
-    }
-
-    @ViewBuilder
-    private var readable: some View {
-        switch value {
-        case .object(let fields):
-            VStack(alignment: .leading, spacing: theme.space.s6) {
-                ForEach(fields.keys.sorted(), id: \.self) { key in
-                    VStack(alignment: .leading, spacing: theme.space.s0) {
-                        Text(verbatim: WorkflowFormFields.humanized(key))
-                            .textStyle(.micro, weight: 500)
-                            .foregroundColor(theme.text.tertiary)
-                        text(WorkflowFlowStory.peek(fields[key], limit: 400) ?? "—")
-                    }
-                }
-            }
-        case .array(let items):
-            VStack(alignment: .leading, spacing: theme.space.s4) {
-                Text(verbatim: items.count == 1 ? L("1 item") : L("\(items.count) items"))
-                    .textStyle(.micro, weight: 500)
-                    .foregroundColor(theme.text.tertiary)
-                ForEach(Array(items.prefix(Self.listLimit).enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
-                        Text(verbatim: "•").foregroundColor(theme.text.tertiary)
-                        text(WorkflowSummary.preview(item, limit: 160))
-                    }
-                }
-                if items.count > Self.listLimit {
-                    Text(verbatim: L("and \(items.count - Self.listLimit) more"))
-                        .textStyle(.micro)
-                        .foregroundColor(theme.text.tertiary)
-                }
-            }
-        case .string(let string):
-            ScrollView {
-                text(string).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: maxHeight)
-            .fixedSize(horizontal: false, vertical: true)
-        default:
-            text(WorkflowSummary.preview(value))
-        }
-    }
-
-    private func text(_ string: String) -> some View {
-        Text(verbatim: string)
-            .textStyle(.caption)
-            .foregroundColor(theme.text.primary)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -1088,7 +1001,7 @@ struct WorkflowFlowEdgeDetail: View {
                     Text(verbatim: L("What it passed on"))
                         .textStyle(.footnote, weight: 500)
                         .foregroundColor(theme.text.tertiary)
-                    WorkflowFlowValueView(value: output, maxHeight: Self.dataHeight)
+                    WorkflowValueView(value: output, maxHeight: Self.dataHeight)
                 } else {
                     Text(verbatim: run == nil ? L("Run it to see what goes along this line.") : L("Nothing has gone along this line yet."))
                         .textStyle(.caption)

@@ -340,6 +340,8 @@ struct InstalledWorkflowCard: View {
     let onSetUp: () -> Void
     let onUpdate: () -> Void
     let onEdit: () -> Void
+    /// Opens the Architect on the workflow with a brief for a Home widget.
+    var onDesignWidget: (() -> Void)? = nil
     let onVersionHistory: () -> Void
     let onToggleOrchestrator: () -> Void
     let onRename: () -> Void
@@ -457,6 +459,9 @@ struct InstalledWorkflowCard: View {
             }
             Button(action: onRun) { Label(L("Run…"), systemImage: "play") }
             Button(action: onEdit) { Label(L("Edit…"), systemImage: "pencil.and.outline") }
+            if let onDesignWidget {
+                Button(action: onDesignWidget) { Label(L("Design a widget…"), systemImage: "square.grid.2x2") }
+            }
             if update != nil {
                 Button(action: onUpdate) { Label(L("Update…"), systemImage: "arrow.up.circle") }
             }

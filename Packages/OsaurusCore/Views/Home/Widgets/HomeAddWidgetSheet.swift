@@ -2,9 +2,12 @@
 //  HomeAddWidgetSheet.swift
 //  osaurus
 //
-//  Home ▸ Your board ▸ Add widget: every workflow as a card to put on the
-//  board, with search, sources and a sort. It stays open, so several can
-//  be added in one visit; On board takes one off again.
+//  Home ▸ Your board ▸ Add widget: a gallery. Workflows on the left, newest
+//  run first, with search; the picked one's widgets on the right, drawn at
+//  the size they take on the board from its latest run (or their sample,
+//  tagged Sample), each with Add to board. A workflow with no widget offers
+//  its Last result and Design a widget. It stays open, so several can be
+//  added in one visit.
 //
 
 import SwiftUI
@@ -12,234 +15,354 @@ import SwiftUI
 struct HomeAddWidgetSheet: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
+    /// The workflow it opens on; nil picks the first with something to add.
+    var initialSelection: UUID?
     let onClose: () -> Void
 
     @ObservedObject private var board = HomeBoardStore.shared
     @ObservedObject private var installed = InstalledWorkflowStore.shared
-    @ObservedObject private var hostedLinks = HostedWorkflowLinkStore.shared
     @ObservedObject private var overview = HomeNeedsYouModel.shared.overview
 
     @State private var query = ""
-    @State private var source: HomeAddWidgetSource?
-    @State private var sort: HomeAddWidgetSort = .recentlyRun
+    @State private var selection: UUID?
 
-    static let width: CGFloat = 900
-    static let height: CGFloat = 600
-    static let sourcesWidth: CGFloat = 220
+    static let width: CGFloat = 980
+    static let height: CGFloat = 680
+    static let sidebarWidth: CGFloat = 280
 
-    private func items(now: Date) -> [HomeAddWidgetItem] {
-        HomeAddWidgetModel.items(
-            workflows: installed.workflows, hostedLinks: hostedLinks.links, onBoard: Set(board.entries.map(\.workflowID)),
+    private func groups(now: Date) -> [HomeAddWidgetGroup] {
+        HomeAddWidgetModel.groups(
+            workflows: installed.workflows, onBoard: Set(board.entries.map(\.id)),
             lastRunAt: overview.lastRunAt, automations: overview.automationFacts,
             isDrawable: { HomeWidgetModel.shared.isDrawable($0) }, now: now)
     }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let items = items(now: context.date)
-            let source = source ?? HomeAddWidgetModel.initialSource(items)
+            let shown = HomeAddWidgetModel.shown(groups(now: context.date), query: query)
+            let selected = shown.first { $0.workflowID == selection } ?? shown.first
             VStack(spacing: theme.space.s0) {
-                header
+                SettingsSheetHeader(
+                    icon: "square.grid.2x2", title: "Add widget",
+                    subtitle: "Pick a workflow to see its widget, then add it to your board.", onClose: onClose)
                 HStack(spacing: theme.space.s0) {
-                    sources(items, selected: source)
-                    ThemeHairlineDivider(axis: .vertical)
-                    grid(HomeAddWidgetModel.shown(items, source: source, query: query, sort: sort), source: source)
+                    sidebar(shown, selected: selected?.workflowID)
+                        .frame(width: Self.sidebarWidth)
+                    ThemeHairlineDivider(axis: .vertical, color: theme.border.default)
+                    detail(selected, now: context.date)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+                .frame(maxHeight: .infinity)
+                SettingsSheetFooter(primary: .init(label: "Done", handler: onClose))
             }
         }
         .frame(width: Self.width, height: Self.height)
         .settingsSheetSurface()
+        .onAppear { selection = initialSelection ?? HomeAddWidgetModel.firstSelection(groups(now: Date())) }
     }
 
-    private var header: some View {
+    // MARK: Workflows
+
+    private func sidebar(_ shown: [HomeAddWidgetGroup], selected: UUID?) -> some View {
         VStack(spacing: theme.space.s0) {
-            HStack(spacing: theme.space.s16) {
-                Text(verbatim: L("Add widget"))
-                    .font(SettingsFont.cardTitle)
-                    .foregroundStyle(theme.text.primary)
-                    .accessibilityAddTraits(.isHeader)
-                SearchField(text: $query, placeholder: "Search your workflows", fillsAvailableWidth: true, autofocus: true)
-                SettingsButton(.primary, L("Done"), size: .compact, verbatim: true, action: onClose)
-                    .keyboardShortcut(.escape, modifiers: [])
+            SearchField(
+                text: $query, placeholder: "Search workflows and widgets", fillsAvailableWidth: true, autofocus: true)
+                .padding(theme.space.s12)
+            if shown.isEmpty {
+                noMatches
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: theme.space.s2) {
+                        ForEach(shown) { group in
+                            HomeAddWidgetRow(group: group, isSelected: group.workflowID == selected) {
+                                selection = group.workflowID
+                            }
+                        }
+                    }
+                    .padding(.horizontal, theme.space.s8)
+                    .padding(.bottom, theme.space.s12)
+                }
             }
-            .padding(.horizontal, theme.settingsSheetInset)
-            .padding(.vertical, theme.space.s12)
-            .background(theme.surface.subtle)
-            ThemeHairlineDivider(color: theme.border.default)
         }
-    }
-
-    private func sources(_ items: [HomeAddWidgetItem], selected: HomeAddWidgetSource) -> some View {
-        let counts = HomeAddWidgetModel.counts(items, query: query)
-        return VStack(alignment: .leading, spacing: theme.space.s4) {
-            ForEach(HomeAddWidgetSource.allCases) { option in
-                HomeAddWidgetSourceRow(
-                    title: option.title, count: counts[option] ?? 0, isSelected: option == selected
-                ) { source = option }
-            }
-            Spacer(minLength: theme.space.s0)
-        }
-        .padding(theme.space.s12)
-        .frame(width: Self.sourcesWidth, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(theme.surface.subtle)
     }
 
-    private func grid(_ shown: [HomeAddWidgetItem], source: HomeAddWidgetSource) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s0) {
-            HStack(spacing: theme.space.s12) {
-                Text(verbatim: source.title)
-                    .font(SettingsFont.sectionTitle)
-                    .foregroundStyle(theme.text.primary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: theme.space.s8)
-                Text(verbatim: L("Sort"))
-                    .font(SettingsFont.footnote)
-                    .foregroundStyle(theme.text.secondary)
-                AssignedBaseSegmentedPicker(
-                    selection: $sort,
-                    options: HomeAddWidgetSort.allCases.map { .init($0, $0.title, verbatim: true) },
-                    size: .compact)
-                    .fixedSize()
-                    .accessibilityLabel(Text(verbatim: L("Sort")))
-            }
-            .padding(.horizontal, theme.space.s20)
-            .padding(.top, theme.space.s16)
-            .padding(.bottom, theme.space.s12)
-            ScrollView {
-                VStack(alignment: .leading, spacing: theme.space.s16) {
-                    if shown.isEmpty {
-                        Text(verbatim: emptyText(source))
-                            .textStyle(.body)
-                            .foregroundStyle(theme.text.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, theme.space.s12)
-                    } else {
-                        LazyVGrid(
-                            columns: Array(repeating: GridItem(.flexible(), spacing: theme.space.s12, alignment: .top), count: 3),
-                            alignment: .leading, spacing: theme.space.s12
-                        ) {
-                            ForEach(shown) { item in
-                                HomeAddWidgetCard(item: item) { toggle(item) }
-                            }
-                        }
-                    }
-                    architectFooter
-                }
-                .padding(.horizontal, theme.space.s20)
-                .padding(.bottom, theme.space.s20)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func emptyText(_ source: HomeAddWidgetSource) -> String {
-        if !query.trimmingCharacters(in: .whitespaces).isEmpty { return L("No workflow matches “\(query)”.") }
-        switch source {
-        case .suggested: return L("Every workflow with a widget is on your board.")
-        case .onBoard: return L("Nothing on your board yet.")
-        case .all: return L("No workflows yet.")
-        }
-    }
-
-    private var architectFooter: some View {
-        HStack(spacing: theme.space.s12) {
-            Text(verbatim: L("Want one that does not exist? Describe it to the Architect."))
-                .textStyle(.body)
+    private var noMatches: some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            Text(verbatim: installed.workflows.isEmpty ? L("No workflows yet") : L("Nothing matches"))
+                .textStyle(.body, weight: 600)
                 .foregroundStyle(theme.text.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: theme.space.s8)
-            SettingsButton(.secondary, L("New workflow"), size: .compact, verbatim: true) {
+            if installed.workflows.isEmpty {
+                Text(verbatim: L("Workflows you add show here with their widgets."))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+            } else {
+                Text(verbatim: L("Try a different word."))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                SettingsButton(.secondary, L("Clear search"), size: .compact, verbatim: true) { query = "" }
+                    .fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, theme.space.s16)
+        .padding(.vertical, theme.space.s8)
+    }
+
+    // MARK: The picked workflow
+
+    @ViewBuilder
+    private func detail(_ group: HomeAddWidgetGroup?, now: Date) -> some View {
+        if let group, let workflow = installed.workflow(id: group.workflowID) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.space.s24) {
+                    VStack(alignment: .leading, spacing: theme.space.s4) {
+                        Text(verbatim: group.name)
+                            .font(SettingsFont.cardTitle)
+                            .foregroundStyle(theme.text.primary)
+                            .accessibilityAddTraits(.isHeader)
+                        if let summary = workflow.summary, !summary.isEmpty {
+                            Text(verbatim: summary)
+                                .textStyle(.body)
+                                .foregroundStyle(theme.text.secondary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text(verbatim: group.line)
+                            .textStyle(.caption)
+                            .foregroundStyle(theme.text.tertiary)
+                    }
+                    if !group.hasWidgets { noWidget(workflow) }
+                    ForEach(group.items) { item in
+                        HomeAddWidgetOption(
+                            item: item, workflow: workflow, now: now, board: board,
+                            showsTitle: HomeAddWidgetModel.showsTitle(item, in: group))
+                    }
+                }
+                .padding(theme.space.s24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .id(group.workflowID)
+            .task(id: group.workflowID) { HomeWidgetModel.shared.track([group.workflowID]) }
+        }
+    }
+
+    private func noWidget(_ workflow: InstalledWorkflow) -> some View {
+        HStack(alignment: .center, spacing: theme.space.s12) {
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: L("No widget yet"))
+                    .textStyle(.body, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                Text(verbatim: L("Show its latest result as it is, or have the Architect design a widget for it."))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsButton(.secondary, L("Design a widget"), icon: "wand.and.stars", size: .compact, verbatim: true) {
                 onClose()
-                windowState.showNewWorkflow()
+                ArchitectLauncher.designWidget(workflow, in: windowState)
             }
             .fixedSize()
         }
-        .padding(.horizontal, theme.space.s16)
-        .padding(.vertical, theme.space.s12)
-        .settingsChrome(.card)
-    }
-
-    private func toggle(_ item: HomeAddWidgetItem) {
-        withAnimation(theme.motion.quick) {
-            if item.isOnBoard {
-                board.remove(item.id)
-            } else {
-                board.add(item.id, size: item.size)
-            }
-        }
+        .padding(theme.space.s12)
+        .settingsChrome(.subtle)
     }
 }
 
-private struct HomeAddWidgetSourceRow: View {
+/// A workflow in the gallery's list: its name, how many widgets it has and
+/// when it last ran, and a check when something of it is on the board.
+private struct HomeAddWidgetRow: View {
     @Environment(\.theme) private var theme
-    let title: String
-    let count: Int
+    let group: HomeAddWidgetGroup
     let isSelected: Bool
     let action: () -> Void
-
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: theme.space.s8) {
-                Text(verbatim: title)
-                    .textStyle(.body, weight: isSelected ? 600 : nil)
-                    .foregroundStyle(theme.text.primary)
-                Spacer(minLength: theme.space.s8)
-                Text(verbatim: count.formatted(.number))
-                    .textStyle(.caption, monospacedDigit: true)
-                    .foregroundStyle(theme.text.secondary)
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    Text(verbatim: group.name)
+                        .textStyle(.body, weight: 600)
+                        .foregroundStyle(theme.text.primary)
+                        .lineLimit(1)
+                    Text(verbatim: HomeAddWidgetModel.rowLine(group))
+                        .textStyle(.caption)
+                        .foregroundStyle(theme.text.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: theme.space.s4)
+                if group.onBoardCount > 0 {
+                    Image(systemName: "checkmark.circle.fill")
+                        .glyphSize(.label)
+                        .foregroundStyle(theme.text.secondary)
+                        .help(L("On your board"))
+                        .accessibilityLabel(Text(verbatim: L("On your board")))
+                }
             }
-            .padding(.horizontal, theme.space.s12)
+            .padding(.horizontal, theme.space.s10)
             .padding(.vertical, theme.space.s8)
-            .contentShape(Rectangle())
-            .settingsChrome(isSelected ? .selected : hovering ? .hover : nil)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sidebarRowChrome(isSelected: isSelected, isHovered: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-private struct HomeAddWidgetCard: View {
+/// One widget the picked workflow offers: its name and what it shows, its
+/// size and where the preview comes from, Add to board (or On your board
+/// with Remove), and the widget drawn as the board will draw it.
+private struct HomeAddWidgetOption: View {
     @Environment(\.theme) private var theme
     let item: HomeAddWidgetItem
-    let onToggle: () -> Void
+    let workflow: InstalledWorkflow
+    let now: Date
+    @ObservedObject var board: HomeBoardStore
+    /// Off for a workflow's only widget named like the workflow.
+    var showsTitle = true
+    @ObservedObject private var model = HomeWidgetModel.shared
+
+    private var widget: WorkflowWidget? {
+        item.isLastResult ? nil : workflow.definition.widgets.first { $0.id == item.widgetID }
+    }
+
+    /// The latest finished run, when the widget can draw it; one from
+    /// before the output changed falls back to the sample.
+    private var run: WorkflowRun? {
+        guard
+            let latest = HomeWidgetModel.settled(model.runs(for: workflow.id, runInput: widget?.runInput))
+                .first(where: { $0.status == .completed })
+        else { return nil }
+        if let widget, !WidgetFit.draws(widget, output: latest.output) { return nil }
+        return latest
+    }
+
+    private var previewWidth: CGFloat {
+        item.size == .full ? HomeLayout.leftLaneWidth : (HomeLayout.leftLaneWidth - theme.space.s16) / 2
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s6) {
-            HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
-                Text(verbatim: item.title)
-                    .textStyle(.body, weight: 600)
-                    .foregroundStyle(theme.text.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(item.title)
-                Spacer(minLength: theme.space.s4)
-                StatusChip(item.kind.title, tone: .neutral)
+        let run = run
+        let source = HomeAddWidgetModel.PreviewSource.make(
+            hasRun: run != nil, hasSample: widget?.sample != nil,
+            drawsWithoutResult: widget.map { $0.kind == .capture || $0.kind == .quickAction } ?? false)
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(alignment: .top, spacing: theme.space.s12) {
+                VStack(alignment: .leading, spacing: theme.space.s4) {
+                    if showsTitle {
+                        Text(verbatim: item.title)
+                            .textStyle(.body, weight: 600)
+                            .foregroundStyle(theme.text.primary)
+                    }
+                    if let summary = item.summary ?? (item.isLastResult ? L("Shows its latest result as it is.") : nil),
+                        !summary.isEmpty
+                    {
+                        Text(verbatim: summary)
+                            .textStyle(.caption)
+                            .foregroundStyle(theme.text.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    facts(source)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                action
             }
-            Text(verbatim: item.line)
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.secondary)
-                .lineLimit(1)
-            Group {
-                if item.isOnBoard {
-                    SettingsButton(
-                        .secondary, L("On board"), icon: "checkmark", size: .compact, verbatim: true,
-                        help: L("Remove \(item.title) from your board"), action: onToggle)
-                } else {
-                    SettingsButton(.secondary, L("Add"), icon: "plus", size: .compact, verbatim: true, action: onToggle)
-                        .accessibilityLabel(Text(verbatim: L("Add \(item.title) to your board")))
+            preview(run: run, source: source)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: item.title))
+    }
+
+    private func facts(_ source: HomeAddWidgetModel.PreviewSource) -> some View {
+        HStack(spacing: theme.space.s6) {
+            Text(verbatim: item.size == .full ? L("Full width") : L("Half width"))
+            Text(verbatim: "·").accessibilityHidden(true)
+            if source == .sample { StatusChip(L("Sample"), tone: .info) }
+            Text(verbatim: source.caption)
+        }
+        .textStyle(.caption)
+        .foregroundStyle(theme.text.tertiary)
+    }
+
+    @ViewBuilder
+    private var action: some View {
+        if item.isOnBoard {
+            HStack(spacing: theme.space.s8) {
+                Label(L("On your board"), systemImage: "checkmark.circle.fill")
+                    .textStyle(.caption, weight: 600)
+                    .foregroundStyle(theme.text.secondary)
+                SettingsButton(.tertiary, L("Remove"), size: .compact, verbatim: true) {
+                    if let entry = board.entries.first(where: {
+                        $0.workflowID == item.workflowID && $0.widgetID == item.widgetID
+                    }) {
+                        withAnimation(theme.motion.quick) { board.remove(entry) }
+                    }
+                }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: L("Remove \(item.title) from your board")))
+            }
+        } else {
+            SettingsButton(.primary, L("Add to board"), icon: "plus", size: .compact, verbatim: true) {
+                withAnimation(theme.motion.quick) {
+                    board.add(item.workflowID, widgetID: item.widgetID, size: item.size)
                 }
             }
             .fixedSize()
-            .padding(.top, theme.space.s4)
+            .accessibilityLabel(Text(verbatim: L("Add \(item.title) to your board")))
         }
-        .padding(theme.space.s12)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// The widget in the board's own card, at the board's width for its
+    /// size and cut where the board cuts it.
+    private func preview(run: WorkflowRun?, source: HomeAddWidgetModel.PreviewSource) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s8) {
+                if let icon = widget?.icon, WidgetCatalog.icons.contains(icon) {
+                    Image(systemName: icon)
+                        .glyphSize(.label, weight: .medium)
+                        .foregroundStyle(theme.text.secondary)
+                }
+                Text(verbatim: widget == nil ? workflow.name : item.title)
+                    .textStyle(.body, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                    .lineLimit(1)
+                Spacer(minLength: theme.space.s0)
+            }
+            content(run: run, source: source)
+        }
+        .environment(\.widgetSize, item.size)
+        .padding(theme.space.s16)
+        .frame(width: previewWidth, alignment: .topLeading)
         .settingsChrome(.card)
-        .accessibilityElement(children: .contain)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func content(run: WorkflowRun?, source: HomeAddWidgetModel.PreviewSource) -> some View {
+        switch source {
+        case .latestRun, .sample, .noResultNeeded:
+            if let widget {
+                WidgetCappedContent(size: item.size, onOpenResult: {}) {
+                    WidgetRenderer(
+                        context: WidgetContext(
+                            widget: widget, perform: { _ in }, locateFile: { _ in nil },
+                            inputSchema: workflow.definition.inputSchema, isPreview: true),
+                        resolver: WidgetResolver(output: run?.output ?? widget.sample, runs: [], now: now))
+                }
+            } else if let run {
+                WidgetDefaultCard(
+                    shape: WidgetDefaultShape.make(run.output, schema: workflow.definition.outputSchema), size: .half,
+                    onOpenResult: {})
+            }
+        case .none:
+            Text(verbatim: L("Run it once to fill this in."))
+                .textStyle(.caption)
+                .foregroundStyle(theme.text.secondary)
+        }
     }
 }

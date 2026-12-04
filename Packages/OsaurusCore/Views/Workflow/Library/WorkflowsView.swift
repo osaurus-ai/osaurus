@@ -558,6 +558,7 @@ struct WorkflowsView: View {
             onSetUp: { setupSubject = .setup(workflow) },
             onUpdate: { if let update { setupSubject = .update(workflow, to: update) } },
             onEdit: { ArchitectLauncher.edit(workflow, in: windowState) },
+            onDesignWidget: { ArchitectLauncher.designWidget(workflow, in: windowState) },
             onVersionHistory: { history = templates.latest(id: workflow.templateID) },
             onToggleOrchestrator: {
                 try? installed.setOrchestratorVisible(!workflow.orchestratorVisible, id: workflow.id)

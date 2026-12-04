@@ -87,11 +87,15 @@ struct WorkflowRunView: View {
                     Text(field.label)
                         .textStyle(.caption, weight: 500)
                         .foregroundColor(theme.text.secondary)
-                    Text(field.text)
-                        .textStyle(field.isStructured ? .code : .bodySmall)
-                        .foregroundColor(theme.text.primary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if field.isStructured {
+                        WorkflowValueView(value: field.value, maxHeight: 220)
+                    } else {
+                        Text(field.text)
+                            .textStyle(.bodySmall)
+                            .foregroundColor(theme.text.primary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -575,8 +579,10 @@ enum WorkflowOutputLayout {
         let key: String
         let label: String
         let text: String
-        /// Nested objects, shown as JSON.
+        /// Nested objects and lists, drawn by `WorkflowValueView`; `text`
+        /// is their JSON, for Copy.
         let isStructured: Bool
+        var value: JSONValue = .null
         var id: String { key }
     }
 
@@ -601,7 +607,7 @@ enum WorkflowOutputLayout {
                 title = t
             }
             let (text, structured) = render(value)
-            return Field(key: key, label: title ?? humanize(key), text: text, isStructured: structured)
+            return Field(key: key, label: title ?? humanize(key), text: text, isStructured: structured, value: value)
         }
     }
 
@@ -641,7 +647,7 @@ enum WorkflowOutputLayout {
         case .array(let items) where items.allSatisfy(isScalar):
             return (items.map { "• " + render($0).0 }.joined(separator: "\n"), false)
         case .array(let items) where items.allSatisfy(isFlatObject):
-            return (items.map { "• " + line($0) }.joined(separator: "\n"), false)
+            return (items.map { "• " + line($0) }.joined(separator: "\n"), true)
         case .array, .object: return (value.prettyJSONString, true)
         }
     }

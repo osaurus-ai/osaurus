@@ -65,8 +65,22 @@
         "events",
         "due",
         "needs_reply",
-        "mail_checked"
+        "mail_checked",
+        "events_count",
+        "due_count",
+        "needs_reply_count"
       ],
+      "outputValues": {
+        "mail_checked": [
+          true
+        ],
+        "events_count": [
+          1
+        ],
+        "due_count": [
+          1
+        ]
+      },
       "outputContains": {
         "events.0.title": [
           "Dana"
@@ -84,11 +98,6 @@
           "}",
           "\": \"",
           "\\n"
-        ]
-      },
-      "outputValues": {
-        "mail_checked": [
-          true
         ]
       }
     }

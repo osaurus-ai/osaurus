@@ -43,7 +43,9 @@ struct ArchitectPreviewPanel: View {
     /// Shows the form again after a try, to change what it is given.
     @State private var editsInput = false
     @State private var includeTrigger = true
-    @State private var includeWidget = true
+    /// Add to your board, once the person flips it; until then on only
+    /// when they asked for a widget.
+    @State private var includeWidget: Bool?
     @State private var addError: String?
     @State private var lastAdd: WorkflowSavePromptState?
     @State private var celebrates = false
@@ -62,8 +64,15 @@ struct ArchitectPreviewPanel: View {
         ScrollView {
             VStack(spacing: theme.space.s20) {
                 WorkflowStageStepper(stage: phase.stage, isActive: phase.isActive, isComplete: phase == .live)
-                card(draft, phase: phase, status: status, latest: latest)
-                if let draft { homeWidget(draft, phase: phase) }
+                // Once a try passes, the widget it feeds leads: that is what
+                // the person will see every day.
+                if let draft, Self.widgetLeads(draft, phase: phase) {
+                    homeWidget(draft, phase: phase)
+                    card(draft, phase: phase, status: status, latest: latest)
+                } else {
+                    card(draft, phase: phase, status: status, latest: latest)
+                    if let draft { homeWidget(draft, phase: phase) }
+                }
             }
             .frame(maxWidth: Self.columnWidth)
             .padding(.horizontal, theme.space.s8)
@@ -84,7 +93,8 @@ struct ArchitectPreviewPanel: View {
             if let draft, let latest = latestRun(draft) { adopt(latest, draft: draft) }
         }
         .onChange(of: phase) { old, new in
-            if new == .added, old == .worked || old == .trying {
+            let firstPass = new == .worked && old == .trying && draft.map(passedTests) == 1
+            if firstPass || new == .added && (old == .worked || old == .trying) {
                 celebrates = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { celebrates = false }
             }
@@ -466,7 +476,7 @@ struct ArchitectPreviewPanel: View {
     @ViewBuilder
     private func result(_ draft: WorkflowDraft, latest: WorkflowRun?) -> some View {
         if let output = latest?.output {
-            section(L("Result")) {
+            section(draft.definition.widgets.isEmpty ? L("Result") : L("Full result")) {
                 WorkflowResultCard(
                     output: output, schema: draft.definition.outputSchema, showsTitle: false,
                     files: latest?.artifacts ?? [])
@@ -476,6 +486,31 @@ struct ArchitectPreviewPanel: View {
                 .architectGlowIn(trigger: latest?.id)
             }
         }
+        if let onSend, ArchitectWidgetOffer.shows(draft, phase: .worked) {
+            widgetOffer(draft, onSend: onSend, chrome: .inset)
+        }
+    }
+
+    /// Tests of this draft that passed.
+    private func passedTests(_ draft: WorkflowDraft) -> Int {
+        draft.testRunIDs.lazy.compactMap { runs.run(id: $0) }.filter { $0.status == .completed }.count
+    }
+
+    /// Whether the widget preview sits above the card: it has a widget and
+    /// a try has passed.
+    static func widgetLeads(_ draft: WorkflowDraft, phase: ArchitectPreviewPhase) -> Bool {
+        !draft.definition.widgets.isEmpty && (phase == .worked || phase == .added || phase == .live)
+    }
+
+    private func widgetOffer(_ draft: WorkflowDraft, onSend: @escaping (String) -> Void, chrome: SettingsChrome)
+        -> some View
+    {
+        ArchitectWidgetOffer(
+            name: draft.name, chrome: chrome,
+            onDismiss: { drafts.dismissWidgetOffer(draft.id) },
+            onDesign: { ArchitectWidgetOffer.design(draft.id, onSend: onSend) }
+        )
+        .transition(.opacity)
     }
 
     private func addNotes(_ draft: WorkflowDraft) -> some View {
@@ -488,8 +523,9 @@ struct ArchitectPreviewPanel: View {
             if let trigger {
                 WorkflowSaveTriggerRow(trigger: trigger, isOn: $includeTrigger)
             }
-            if draft.definition.widget != nil {
-                WorkflowSaveWidgetRow(isOn: $includeWidget)
+            if !draft.definition.widgets.isEmpty {
+                WorkflowSaveWidgetRow(
+                    isOn: Binding(get: { includeWidget ?? draft.widgetRequested }, set: { includeWidget = $0 }))
             }
             if let blocker = evidence.blocker {
                 note(blocker)
@@ -507,21 +543,24 @@ struct ArchitectPreviewPanel: View {
 
     @ViewBuilder
     private func homeWidget(_ draft: WorkflowDraft, phase: ArchitectPreviewPhase) -> some View {
-        if draft.definition.widget != nil {
-            ArchitectWidgetPreview(
-                draft: draft,
-                lastTest: draft.testRunIDs.reversed().lazy.compactMap { runs.run(id: $0) }.first { $0.status == .completed },
-                onSend: onSend,
-                onRemove: { drafts.applyUserEdit(draft.id) { $0.definition.widget = nil } })
+        if !draft.definition.widgets.isEmpty {
+            let lastTest = draft.testRunIDs.reversed().lazy.compactMap { runs.run(id: $0) }.first { $0.status == .completed }
+            ForEach(draft.definition.widgets, id: \.id) { widget in
+                ArchitectWidgetPreview(
+                    draft: draft, widget: widget, lastTest: lastTest, onSend: onSend,
+                    onSize: { size in
+                        drafts.applyUserEdit(draft.id) { draft in
+                            guard let index = draft.definition.widgets.firstIndex(where: { $0.id == widget.id }) else {
+                                return
+                            }
+                            draft.definition.widgets[index].size = size
+                        }
+                    },
+                    onRemove: { drafts.applyUserEdit(draft.id) { $0.definition.widgets.removeAll { $0.id == widget.id } } })
+            }
             .transition(.opacity)
-        } else if let onSend, ArchitectWidgetOffer.shows(draft, phase: phase) {
-            ArchitectWidgetOffer(
-                onDismiss: { drafts.dismissWidgetOffer(draft.id) },
-                onDesign: {
-                    drafts.requestWidget(draft.id)
-                    onSend(L("Design a widget for my Home."))
-                })
-            .transition(.opacity)
+        } else if let onSend, phase != .worked, ArchitectWidgetOffer.shows(draft, phase: phase) {
+            widgetOffer(draft, onSend: onSend, chrome: .canvas)
         }
     }
 
@@ -934,7 +973,7 @@ struct ArchitectPreviewPanel: View {
             changelog: version > 1 ? L("Updated") : L("First version"),
             updates: DraftEditing(draft)?.name, evidence: evidence, trigger: trigger)
         state.includeTrigger = includeTrigger
-        state.includeWidget = includeWidget
+        state.includeWidget = includeWidget ?? draft.widgetRequested
         if state.save() {
             lastAdd = state
         } else {

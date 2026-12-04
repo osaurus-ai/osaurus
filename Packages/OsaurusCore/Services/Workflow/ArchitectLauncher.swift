@@ -89,6 +89,25 @@ enum ArchitectLauncher {
         state.session.send(WorkflowRepairBrief.message(run, definition: workflow.definition))
     }
 
+    /// "Design a widget" from Add widget or the workflow page: opens the
+    /// workflow for editing, records that the person asked for a widget,
+    /// and sends the brief.
+    static func designWidget(_ workflow: InstalledWorkflow, in state: ChatWindowState) {
+        edit(workflow, in: state)
+        guard let sessionID = ensureSessionID(state.session),
+            let draft = WorkflowDraftStore.shared.draft(forSession: sessionID)
+        else { return }
+        WorkflowDraftStore.shared.requestWidget(draft.id)
+        state.session.send(designWidgetBrief(workflow.definition))
+    }
+
+    /// What the person asks for when they press Design a widget.
+    static func designWidgetBrief(_ definition: WorkflowDefinition) -> String {
+        definition.widgets.isEmpty
+            ? L("Design a Home widget for this workflow that shows its latest result at a glance.")
+            : L("Design another Home widget for this workflow that shows its latest result at a glance.")
+    }
+
     /// The same, from outside a chat window (the Workflows library): the
     /// last focused chat window comes forward, or a new one opens.
     static func repair(_ run: WorkflowRun, of workflow: InstalledWorkflow) {

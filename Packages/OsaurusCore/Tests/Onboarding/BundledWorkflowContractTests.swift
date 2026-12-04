@@ -329,25 +329,94 @@ struct BundledWorkflowContractTests {
 
     static let starterWidgetWorkflows = [
         "default-workflow-morning-brief", "default-workflow-mail-triage", "default-workflow-meeting-prep",
-        "default-workflow-new-download",
+        "default-workflow-new-download", "default-workflow-end-of-day", "default-workflow-repo-digest",
+        "default-workflow-research-brief",
     ]
 
-    /// Each Home starter carries a widget that reads, binds only fields its
-    /// output schema has, and sits at the size the board seeds it at.
+    /// Each default workflow carries a widget that reads, reads only
+    /// fields its output schema has, has an invented sample in that shape,
+    /// and sits at the size the board seeds it at.
     @Test
-    func homeStarters_carryAWidgetThatFitsTheirOutput() throws {
+    func defaultWorkflows_carryAWidgetThatFitsTheirOutput() throws {
         for name in Self.starterWidgetWorkflows {
-            let def = try #require(try Self.template(name).workflow, "\(name)")
-            let widget = try #require(def.widget, "\(name) has no widget")
+            let template = try Self.template(name)
+            let def = try #require(template.workflow, "\(name)")
+            let widget = try #require(def.widgets.first, "\(name) has no widget")
+            #expect(def.widgets.count == 1, "\(name)")
             #expect(widget.isDrawable, "\(name)")
-            #expect(WidgetValidator.shapeIssues(widget).isEmpty, "\(name): \(WidgetValidator.shapeIssues(widget))")
-            let warnings = WorkflowValidator.widgetWarnings(def)
-            #expect(warnings.isEmpty, "\(name): \(warnings.map(\.message))")
+            #expect(widget.sample != nil, "\(name)")
+            #expect(widget.icon != nil, "\(name)")
+            let issues = WidgetValidator.issues(def)
+            #expect(issues.isEmpty, "\(name): \(issues.map(\.message))")
+            #expect(template.formatVersion == 7, "\(name)")
         }
-        let wide = try #require(try Self.template("default-workflow-new-download").workflow?.widget)
-        #expect(wide.initialSize == .wide)
-        let small = try #require(try Self.template("default-workflow-mail-triage").workflow?.widget)
-        #expect(small.initialSize == .small)
+        let full = try #require(try Self.template("default-workflow-new-download").workflow?.widgets.first)
+        #expect(full.size == .full)
+        let half = try #require(try Self.template("default-workflow-mail-triage").workflow?.widgets.first)
+        #expect(half.size == .half)
+    }
+
+    /// The widgets' counts come from the tools' own results, never the writer.
+    @Test
+    func endOfDay_countsTheDayFromTheCalendarAndReminders() async throws {
+        let today = try Self.decode(#"{"events": [{"title": "Standup"}, {"title": "Offsite", "isAllDay": true}], "count": 2}"#)
+        let due = try Self.decode(
+            #"{"reminders": [{"title": " Book dentist ", "dueDate": "2026-12-03T12:00:00-08:00"}, {"title": "Done", "isCompleted": true}, {"title": ""}]}"#)
+        let tomorrow = try Self.decode(
+            #"{"events": [{"title": "Design review", "start": "2026-12-04T13:00:00-08:00", "location": " 4B "}]}"#)
+        let out = try #require(
+            try await Self.runCode(
+                "default-workflow-end-of-day", node: "tally",
+                input: .object(["today": today, "due": due, "tomorrow": tomorrow])
+            ).objectValue)
+        #expect(out["meetings"] == .number(2))
+        #expect(out["carry_over_count"] == .number(1))
+        #expect(out["carry_over"] == .array([.object(["title": .string("Book dentist"), "due_at": .string("2026-12-03T12:00:00-08:00")])]))
+        #expect(out["has_tomorrow"] == .bool(true))
+        #expect(out["tomorrow"]?.objectValue?["location"] == .string("4B"))
+
+        let quiet = try #require(
+            try await Self.runCode("default-workflow-end-of-day", node: "tally", input: .object([:])).objectValue)
+        #expect(quiet["meetings"] == .number(0))
+        #expect(quiet["has_tomorrow"] == .bool(false))
+    }
+
+    @Test
+    func repoDigest_countsTheWeeksCommitsAndUncommittedFiles() async throws {
+        let log = """
+            a1b2c3d 2026-12-02 Alex Kim
+                Read CSV headers in any order
+             Sources/Importer.swift | 12 ++++++------
+            e4f5a6b 2026-12-01 Priya Shah
+                Fix the save button
+            """
+        let status = """
+            On branch main
+            Changes not staged for commit:
+            \tmodified:   Sources/Importer.swift
+            Untracked files:
+            \tNotes.md
+            """
+        let out = try #require(
+            try await Self.runCode(
+                "default-workflow-repo-digest", node: "tally",
+                input: .object(["week": .object(["text": .string(log)]), "status": .object(["text": .string(status)])])
+            ).objectValue)
+        #expect(out["ready"] == .bool(true))
+        #expect(out["commit_count"] == .number(2))
+        #expect(out["uncommitted"] == .number(2))
+        #expect(out["branch"] == .string("main"))
+        #expect(out["commits"]?.arrayValue?.first == .object([
+            "subject": .string("Read CSV headers in any order"), "author": .string("Alex Kim"), "date": .string("2026-12-02"),
+        ]))
+
+        let noFolder = try #require(
+            try await Self.runCode(
+                "default-workflow-repo-digest", node: "tally",
+                input: .object(["status": .object(["error": .string("No working folder")])])
+            ).objectValue)
+        #expect(noFolder["ready"] == .bool(false), "the counts stay hidden without a folder")
+        #expect(noFolder["commit_count"] == .number(0))
     }
 
     /// The writer returns only judgment by number; names, counts and dates
@@ -400,6 +469,8 @@ struct BundledWorkflowContractTests {
                 ]))
         #expect(out["can_wait"]?.arrayValue?.count == 1)
         #expect(out["for_information"] == .array([]))
+        #expect(out["for_information_count"] == .number(0))
+        #expect(out["can_wait_count"] == .number(1))
         let def = try #require(try Self.template("default-workflow-mail-triage").workflow)
         #expect(JSONSchemaValidator.validate(groups, against: def.outputSchema).isEmpty)
     }
@@ -432,6 +503,8 @@ struct BundledWorkflowContractTests {
         #expect(out["due"] == .array([.object(["title": .string("Renew passport"), "due_at": .string("2026-12-02T23:00:00-08:00")])]))
         #expect(out["mail"] == .array([.object(["n": .number(1), "from": .string("Sam"), "subject": .string("Notes")])]))
         #expect(out["mail_checked"] == .bool(true))
+        #expect(out["events_count"] == .number(2))
+        #expect(out["due_count"] == .number(1))
 
         let unchecked = try await Self.runCode(
             "default-workflow-morning-brief", node: "agenda",
@@ -443,6 +516,7 @@ struct BundledWorkflowContractTests {
             "default-workflow-morning-brief", node: "replies",
             input: .object(["mail": out["mail"] ?? .null, "picked": .array([.number(1), .number(7)])]))
         #expect(replies.objectValue?["needs_reply"] == .array([.object(["from": .string("Sam"), "subject": .string("Notes")])]))
+        #expect(replies.objectValue?["needs_reply_count"] == .number(1))
     }
 
     @Test

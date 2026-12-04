@@ -13,14 +13,23 @@ import Testing
 @testable import OsaurusCore
 
 private enum StarterV1 {
-    static let names = [
-        "default-workflow-morning-brief", "default-workflow-meeting-prep", "default-workflow-mail-triage",
-        "default-workflow-new-download",
+    /// Every earlier bundled file kept as a fixture, `<name>-v<version>`.
+    static let earlier = [
+        "default-workflow-morning-brief-v1", "default-workflow-meeting-prep-v1", "default-workflow-mail-triage-v1",
+        "default-workflow-new-download-v1", "default-workflow-morning-brief-v2", "default-workflow-meeting-prep-v2",
+        "default-workflow-mail-triage-v2", "default-workflow-new-download-v2", "default-workflow-end-of-day-v1",
+        "default-workflow-research-brief-v2", "default-workflow-repo-digest-v1", "default-workflow-morning-brief-v3",
+        "default-workflow-meeting-prep-v3", "default-workflow-mail-triage-v3", "default-workflow-new-download-v3",
+        "default-workflow-end-of-day-v2", "default-workflow-research-brief-v3", "default-workflow-repo-digest-v2",
     ]
 
-    static func template(_ name: String) throws -> Template {
+    static func template(_ name: String, version: Int = 1) throws -> Template {
+        try fixture("\(name)-v\(version)")
+    }
+
+    static func fixture(_ file: String) throws -> Template {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("StarterV1Fixtures/\(name)-v1.json")
+            .appendingPathComponent("StarterV1Fixtures/\(file).json")
         return try Template.parse(String(contentsOf: url, encoding: .utf8))
     }
 }
@@ -30,8 +39,8 @@ private enum StarterV1 {
 struct StarterUpgradeTests {
     @Test
     func keptFingerprintsMatchTheEarlierBundledFiles() throws {
-        for name in StarterV1.names {
-            let template = try StarterV1.template(name)
+        for name in StarterV1.earlier {
+            let template = try StarterV1.fixture(name)
             let def = try #require(template.workflow, "\(name)")
             let print = TeamSeeder.fingerprint(def)
             #expect(TeamSeeder.earlierBundledFingerprints[template.id]?.contains(print) == true, "\(name): \(print)")
@@ -74,7 +83,7 @@ struct StarterUpgradeTests {
         #expect(upgraded == [installed.id])
         let saved = try #require(store.workflow(id: installed.id))
         #expect(saved.templateVersion == new.version)
-        #expect(saved.definition.widget != nil)
+        #expect(!saved.definition.widgets.isEmpty)
         #expect(saved.definition.modelSlots.first?.locality == .cloudAllowed, "the cloud writer stays open")
         #expect(saved.name == installed.name)
 
@@ -97,6 +106,6 @@ struct StarterUpgradeTests {
         #expect(TeamSeeder.upgradeUneditedDefaultWorkflows(store: store, bundled: [new], earlier: earlier).isEmpty)
         let saved = try #require(store.workflow(id: installed.id))
         #expect(saved.templateVersion == old.version)
-        #expect(saved.definition.widget == nil)
+        #expect(saved.definition.widgets.isEmpty)
     }
 }

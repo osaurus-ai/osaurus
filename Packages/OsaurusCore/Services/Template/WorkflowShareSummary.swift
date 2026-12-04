@@ -3,7 +3,8 @@
 //  osaurus
 //
 //  The two lists above who can see a shared workflow: what gets shared
-//  (its steps and what it needs access to), and what stays on this Mac.
+//  (its steps, what it needs access to, and its Home widgets with their
+//  made-up sample data), and what stays on this Mac.
 //  Each "stays" line holds for what `TemplateExportSanitizer` sends:
 //  a template has no run records or install bindings, and secret values
 //  are stripped from its examples, form defaults and server hints. Run
@@ -33,6 +34,12 @@ struct WorkflowShareSummary: Equatable {
             let more = access.count - accessNameLimit
             shared.append(
                 more > 0 ? L("What it needs access to: \(shown), and \(more) more") : L("What it needs access to: \(shown)"))
+        }
+        if let count = template.workflow?.widgets.count, count > 0 {
+            shared.append(
+                count == 1
+                    ? L("Its Home widget, with sample data, not your results")
+                    : L("Its \(count) Home widgets, with sample data, not your results"))
         }
         var stays: [String] = []
         if !includesExampleRuns { stays.append(L("Your results and run history")) }

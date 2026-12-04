@@ -888,6 +888,9 @@ final class ChatSession: ObservableObject {
     /// message.
     @Published var followUpSuggestions: [String] = []
     @Published var followUpTurnId: UUID?
+    /// The turn that proposed saving a draft, and the draft: its Home widget
+    /// card goes under that turn. Transient, like the follow-ups.
+    var widgetOfferAnchor: (turnId: UUID, draftID: UUID)?
     /// Latches per completed turn so a re-entrant cleanup can't fire a second
     /// generation for the same turn. A failed attempt clears it (see
     /// `maybeGenerateFollowUps`) so the next clean completion may retry.
@@ -2478,13 +2481,15 @@ final class ChatSession: ObservableObject {
         let newBlocks = insertConversationEventsIfNeeded(
             into: insertOnboardingBlocksIfNeeded(
                 into: insertFollowUpSuggestionsIfNeeded(
-                    into: insertCompactionMarkerIfNeeded(
-                        into: blockMemoizer.blocks(
-                            from: effectiveTurns,
-                            streamingTurnId: streamingTurnId,
-                            activeTurnId: activeTurnId,
-                            agentName: displayName,
-                            sessionSource: runtimeSource
+                    into: insertWidgetOfferIfNeeded(
+                        into: insertCompactionMarkerIfNeeded(
+                            into: blockMemoizer.blocks(
+                                from: effectiveTurns,
+                                streamingTurnId: streamingTurnId,
+                                activeTurnId: activeTurnId,
+                                agentName: displayName,
+                                sessionSource: runtimeSource
+                            )
                         )
                     )
                 )
@@ -2549,6 +2554,18 @@ final class ChatSession: ObservableObject {
             .followUpSuggestions(turnId: turnId, suggestions: followUpSuggestions),
             at: lastIndex + 1
         )
+        return result
+    }
+
+    /// The Home widget card right after the turn that proposed the save,
+    /// above its follow-ups. Display-time only; the card decides from the
+    /// draft whether it shows anything.
+    private func insertWidgetOfferIfNeeded(into blocks: [ContentBlock]) -> [ContentBlock] {
+        guard let anchor = widgetOfferAnchor, WorkflowDraftStore.shared.draft(id: anchor.draftID) != nil,
+            let lastIndex = blocks.lastIndex(where: { $0.turnId == anchor.turnId })
+        else { return blocks }
+        var result = blocks
+        result.insert(.widgetOffer(turnId: anchor.turnId, draftID: anchor.draftID), at: lastIndex + 1)
         return result
     }
 
@@ -3715,6 +3732,7 @@ final class ChatSession: ObservableObject {
         lastManualModelSelection = nil
         restoredWindowModelSelection = nil
         turns.removeAll()
+        widgetOfferAnchor = nil
         input = ""
         pendingAttachments = []
         pendingOneOffSkillId = nil
@@ -8954,6 +8972,11 @@ final class ChatSession: ObservableObject {
                             // decides (the Architect's proposal, or the
                             // Orchestrator's keep). Only the card's Save writes.
                             self.turns.append(recordToolTurn(resultText, callId: callId))
+                            let anchor =
+                                self.turns.last(where: { turn in
+                                    turn.role == .assistant && (turn.toolCalls?.contains { $0.id == callId } ?? false)
+                                })?.id ?? assistantTurn.id
+                            self.widgetOfferAnchor = (anchor, draftID)
                             self.rebuildVisibleBlocks()
                             self.promptQueue.enqueue(
                                 .workflowSave(
@@ -11694,7 +11717,10 @@ struct ChatView: View {
                 case .workflowDialog(let w):
                     WorkflowDialogPromptOverlay(state: w)
                 case .workflowSave(let w):
-                    WorkflowSavePromptOverlay(state: w) {
+                    WorkflowSavePromptOverlay(
+                        state: w, onSend: { session.send($0) },
+                        onShowHome: { session.windowState?.showMainSurface(.home) }
+                    ) {
                         session.promptQueue.advance()
                     }
                 case .ownerApproval(let o):

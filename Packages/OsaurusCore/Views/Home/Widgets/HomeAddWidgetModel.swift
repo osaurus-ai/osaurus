@@ -2,107 +2,96 @@
 //  HomeAddWidgetModel.swift
 //  osaurus
 //
-//  What the Add widget sheet lists, from plain values so it is testable:
-//  one card per workflow (and per teammate's workflow kept here), which
-//  source lists it, and the search and sort over them. Built for someone
-//  with fifty or more workflows.
+//  What the Add widget gallery lists, from plain values so it is testable:
+//  every workflow with its widgets (a workflow with none offers its Last
+//  result), the search over them, newest run first. Built for someone with
+//  fifty or more workflows.
 //
 
 import Foundation
 
-enum HomeAddWidgetSource: String, CaseIterable, Identifiable, Sendable {
-    /// A designed widget, not on the board yet.
-    case suggested
-    case onBoard
-    case all
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .suggested: return L("Suggested")
-        case .onBoard: return L("On your board")
-        case .all: return L("Your workflows")
-        }
-    }
-}
-
-enum HomeAddWidgetSort: String, CaseIterable, Identifiable, Sendable {
-    case recentlyRun, name, runsOnItsOwn
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .recentlyRun: return L("Recently run")
-        case .name: return L("Name")
-        case .runsOnItsOwn: return L("Runs on its own")
-        }
-    }
-}
-
 extension WidgetKind {
     var title: String {
         switch self {
-        case .number: return L("Number")
+        case .stat: return L("Stat")
         case .list: return L("List")
         case .table: return L("Table")
         case .chart: return L("Chart")
-        case .text: return L("Text")
-        case .form: return L("Form")
-        case .basic: return L("Basic")
+        case .digest: return L("Digest")
+        case .agenda: return L("Agenda")
+        case .progress: return L("Progress")
+        case .media: return L("Media")
+        case .capture: return L("Capture")
+        case .quickAction: return L("Quick action")
+        case .lastResult: return L("Last result")
         }
     }
 }
 
+/// One card in the sheet: a workflow's widget, or its Last result.
 struct HomeAddWidgetItem: Equatable, Identifiable, Sendable {
-    let id: UUID
-    let name: String
-    /// The widget's own title, else the workflow's name.
+    let workflowID: UUID
+    let widgetID: String
     let title: String
+    let summary: String?
     let kind: WidgetKind
     let size: WorkflowWidget.Size
+    let isOnBoard: Bool
+
+    var id: String { "\(workflowID.uuidString)/\(widgetID)" }
+    var isLastResult: Bool { widgetID == HomeBoardEntry.lastResultID }
+}
+
+/// One workflow in the sheet, with its cards.
+struct HomeAddWidgetGroup: Equatable, Identifiable, Sendable {
+    let workflowID: UUID
+    let name: String
     /// Already localized: "Ran today, 8:00 AM", "Run by hand".
     let line: String
     let lastRunAt: Date?
-    let runsOnItsOwn: Bool
-    let isOnBoard: Bool
-    let isHosted: Bool
+    /// It has widgets of its own, so Design a widget is not offered.
+    let hasWidgets: Bool
+    let items: [HomeAddWidgetItem]
 
-    var hasDesignedWidget: Bool { kind != .basic }
+    var id: UUID { workflowID }
+    var onBoardCount: Int { items.filter(\.isOnBoard).count }
 }
 
 enum HomeAddWidgetModel {
-    static func items(
+    static func groups(
         workflows: [InstalledWorkflow],
-        hostedLinks: [HostedWorkflowLink] = [],
-        onBoard: Set<UUID>,
+        onBoard: Set<String>,
         lastRunAt: [UUID: Date] = [:],
         automations: [UUID: [WorkflowsSidebarModel.AutomationFacts]] = [:],
         isDrawable: (WorkflowWidget) -> Bool = { $0.isDrawable && WidgetValidator.shapeIssues($0).isEmpty },
         now: Date = Date(),
         style: AutomationSentence.Style = .current
-    ) -> [HomeAddWidgetItem] {
-        var items = workflows.map { workflow in
-            let widget = workflow.definition.widget.flatMap { isDrawable($0) ? $0 : nil }
-            let title = widget?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    ) -> [HomeAddWidgetGroup] {
+        let groups = workflows.map { workflow in
+            let widgets = workflow.definition.widgets.filter(isDrawable)
+            var items = widgets.map { widget in
+                let title = widget.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                return HomeAddWidgetItem(
+                    workflowID: workflow.id, widgetID: widget.id, title: title.isEmpty ? workflow.name : title,
+                    summary: widget.summary, kind: widget.kind, size: widget.size,
+                    isOnBoard: onBoard.contains("\(workflow.id.uuidString)/\(widget.id)"))
+            }
+            if items.isEmpty {
+                items.append(
+                    HomeAddWidgetItem(
+                        workflowID: workflow.id, widgetID: HomeBoardEntry.lastResultID, title: L("Last result"),
+                        summary: nil, kind: .lastResult, size: .half,
+                        isOnBoard: onBoard.contains("\(workflow.id.uuidString)/\(HomeBoardEntry.lastResultID)")))
+            }
             let on = (automations[workflow.id] ?? []).map(\.event).filter(\.isEnabled)
-            return HomeAddWidgetItem(
-                id: workflow.id, name: workflow.name, title: title.isEmpty ? workflow.name : title,
-                kind: widget?.kind ?? .basic, size: widget?.initialSize ?? .small,
+            return HomeAddWidgetGroup(
+                workflowID: workflow.id, name: workflow.name,
                 line: line(
                     needsSetup: workflow.needsSetup, lastRunAt: lastRunAt[workflow.id], automation: on.first,
                     now: now, style: style),
-                lastRunAt: lastRunAt[workflow.id], runsOnItsOwn: !on.isEmpty, isOnBoard: onBoard.contains(workflow.id),
-                isHosted: false)
+                lastRunAt: lastRunAt[workflow.id], hasWidgets: !widgets.isEmpty, items: items)
         }
-        items += hostedLinks.map { link in
-            HomeAddWidgetItem(
-                id: link.id, name: link.name, title: link.name, kind: .basic, size: .small,
-                line: L("Runs on \(link.hostLabel)"), lastRunAt: nil, runsOnItsOwn: false,
-                isOnBoard: onBoard.contains(link.id), isHosted: true)
-        }
-        return items
+        return groups.sorted(by: recentFirst)
     }
 
     /// "Ran today, 8:00 AM"; before a first run, how it starts.
@@ -118,58 +107,78 @@ enum HomeAddWidgetModel {
         return L("Run by hand")
     }
 
-    static func listed(_ items: [HomeAddWidgetItem], in source: HomeAddWidgetSource) -> [HomeAddWidgetItem] {
-        switch source {
-        case .suggested: return items.filter { $0.hasDesignedWidget && !$0.isOnBoard }
-        case .onBoard: return items.filter(\.isOnBoard)
-        case .all: return items
+    /// The workflows the search finds, by their name or any of their
+    /// widgets' titles and summaries. A found workflow shows all its widgets.
+    static func shown(_ groups: [HomeAddWidgetGroup], query: String) -> [HomeAddWidgetGroup] {
+        groups.filter { group in
+            let text = ([group.name] + group.items.flatMap { [$0.title, $0.summary ?? ""] }).joined(separator: " ")
+            return matches(query, in: text)
         }
     }
 
-    /// Every word of `query` appears in the workflow's or the widget's name.
-    static func matches(_ item: HomeAddWidgetItem, query: String) -> Bool {
-        let words = query.split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return true }
-        let text = item.title == item.name ? item.name : "\(item.name) \(item.title)"
-        return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    /// "1 widget · Ran today, 8:00 AM" / "No widget · Run by hand".
+    static func rowLine(_ group: HomeAddWidgetGroup) -> String {
+        let widgets =
+            !group.hasWidgets
+            ? L("No widget") : group.items.count == 1 ? L("1 widget") : L("\(group.items.count) widgets")
+        return L("\(widgets) · \(group.line)")
     }
 
-    static func counts(_ items: [HomeAddWidgetItem], query: String) -> [HomeAddWidgetSource: Int] {
-        let found = items.filter { matches($0, query: query) }
-        return Dictionary(uniqueKeysWithValues: HomeAddWidgetSource.allCases.map { ($0, listed(found, in: $0).count) })
+    /// A workflow's only widget, named like the workflow, goes without its
+    /// title: the workflow's name is right above it.
+    static func showsTitle(_ item: HomeAddWidgetItem, in group: HomeAddWidgetGroup) -> Bool {
+        guard group.items.count == 1, !item.isLastResult else { return true }
+        return item.title.compare(group.name, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
     }
 
-    static func shown(
-        _ items: [HomeAddWidgetItem], source: HomeAddWidgetSource, query: String, sort: HomeAddWidgetSort
-    ) -> [HomeAddWidgetItem] {
-        let found = listed(items, in: source).filter { matches($0, query: query) }
-        switch sort {
-        case .name: return found.sorted(by: nameOrder)
-        case .recentlyRun: return found.sorted(by: recentFirst)
-        case .runsOnItsOwn:
-            return found.sorted { lhs, rhs in
-                lhs.runsOnItsOwn != rhs.runsOnItsOwn ? lhs.runsOnItsOwn : recentFirst(lhs, rhs)
+    /// What a widget's preview is drawn from.
+    enum PreviewSource: Equatable {
+        /// The latest finished run, which the widget can draw.
+        case latestRun
+        /// Its made-up sample: it has not run yet, or its last run is from
+        /// before its output changed.
+        case sample
+        /// A button or field that reads no result.
+        case noResultNeeded
+        case none
+
+        static func make(hasRun: Bool, hasSample: Bool, drawsWithoutResult: Bool) -> PreviewSource {
+            if hasRun { return .latestRun }
+            if hasSample { return .sample }
+            return drawsWithoutResult ? .noResultNeeded : .none
+        }
+
+        var caption: String {
+            switch self {
+            case .latestRun: return L("From its latest run")
+            case .sample: return L("Made-up data until its next run")
+            case .noResultNeeded: return L("Ready to use")
+            case .none: return L("Fills in after its first run")
             }
         }
     }
 
-    /// Where the sheet opens: Suggested while it has something.
-    static func initialSource(_ items: [HomeAddWidgetItem]) -> HomeAddWidgetSource {
-        listed(items, in: .suggested).isEmpty ? .all : .suggested
+    /// Which workflow the gallery opens on: the first with something not yet
+    /// on the board, else the first.
+    static func firstSelection(_ groups: [HomeAddWidgetGroup]) -> UUID? {
+        (groups.first { $0.onBoardCount < $0.items.count } ?? groups.first)?.workflowID
     }
 
-    static func nameOrder(_ lhs: HomeAddWidgetItem, _ rhs: HomeAddWidgetItem) -> Bool {
-        let order = lhs.title.localizedStandardCompare(rhs.title)
-        return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
+    /// Every word of `query` appears in `text`.
+    static func matches(_ query: String, in text: String) -> Bool {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
     /// Newest run first; what never ran goes last, by name.
-    static func recentFirst(_ lhs: HomeAddWidgetItem, _ rhs: HomeAddWidgetItem) -> Bool {
+    static func recentFirst(_ lhs: HomeAddWidgetGroup, _ rhs: HomeAddWidgetGroup) -> Bool {
         switch (lhs.lastRunAt, rhs.lastRunAt) {
         case let (l?, r?) where l != r: return l > r
         case (_?, nil): return true
         case (nil, _?): return false
-        default: return nameOrder(lhs, rhs)
+        default:
+            let order = lhs.name.localizedStandardCompare(rhs.name)
+            return order == .orderedSame ? lhs.workflowID.uuidString < rhs.workflowID.uuidString : order == .orderedAscending
         }
     }
 }

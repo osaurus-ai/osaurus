@@ -449,6 +449,86 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
+    /// Home ▸ Add widget: a widget whose last run is from before its output
+    /// changed (drawn from its sample), a capture widget, a full-width
+    /// table, and a workflow with no widget.
+    @Test func addWidgetGallery_drawsEachWidgetAtItsBoardSize() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { Self.tearDown(nil); window.cleanup() }
+            var added: [String: InstalledWorkflow] = [:]
+            for name in ["end-of-day", "research-brief", "new-download"] {
+                let template = try #require(TeamSeeder.loadBundled("default-workflow-\(name)"))
+                added[name] = try installed.install(template, bindings: InstallBindings())
+            }
+            let notes = try installed.install(
+                Template(
+                    name: "Weekly Notes", summary: "Sums up the week's meeting notes.",
+                    payload: .workflow(Self.noInput(["Collect the notes", "Sum them up"]))),
+                bindings: InstallBindings())
+            var old = Self.run(try #require(added["end-of-day"]), .completed, ago: 3600, took: 12)
+            old.output = .object(["wrap_up": .string("Two reminders carry over.")])
+            WorkflowRunStore.shared.record(old)
+            var summed = Self.run(notes, .completed, ago: 600, took: 4)
+            summed.output = .object(["summary": .string("Three decisions and two follow-ups this week.")])
+            WorkflowRunStore.shared.record(summed)
+
+            let picks: [(String, UUID)] = [
+                ("end-of-day", try #require(added["end-of-day"]).id),
+                ("research-brief", try #require(added["research-brief"]).id),
+                ("new-download", try #require(added["new-download"]).id),
+                ("no-widget", notes.id),
+            ]
+            for (name, id) in picks {
+                try await renderLooks(
+                    "20-add-widget-\(name)", width: HomeAddWidgetSheet.width, height: HomeAddWidgetSheet.height
+                ) {
+                    HomeAddWidgetSheet(windowState: window, initialSelection: id, onClose: {})
+                }
+            }
+        }
+    }
+
+    /// Home ▸ Your board on a new setup: the starter widgets and Research
+    /// Brief's ask field, none run yet, each drawn as its own shape with its
+    /// labels and no values.
+    @Test func homeBoard_beforeAnyRun_drawsEachWidgetsShape() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let board = HomeBoardStore.shared
+            let before = board.entries
+            defer {
+                board.entries.forEach(board.remove)
+                for (index, entry) in before.enumerated() { board.insert(entry, at: index) }
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            board.entries.forEach(board.remove)
+            let names = [
+                "morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download", "research-brief", "repo-digest",
+            ]
+            let all = try names.map { name in
+                try installed.install(
+                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
+            }
+            for entry in HomeBoardStarters.seed([], seeded: [], workflows: all).entries {
+                board.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size)
+            }
+            let research = HomeBoardStarters.firstEntry(try #require(all.first { $0.name == "Research Brief" }))
+            board.add(research.workflowID, widgetID: research.widgetID, size: .full)
+            try await renderLooks("21-home-board-first-day", width: HomeLayout.leftLaneWidth, height: 640) {
+                ScrollView {
+                    HomeBoardSection(windowState: window, editing: .constant(false), onAddWidget: {})
+                        .padding(.vertical, 16)
+                }
+            }
+        }
+    }
+
     @Test func forms_runSheetTestInputAndFollowUps() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared

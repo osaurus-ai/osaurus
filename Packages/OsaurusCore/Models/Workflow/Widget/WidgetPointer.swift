@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  JSON Pointers (RFC 6901) over `JSONValue`, the path form widget
-//  bindings use: "/output/needs_reply/0/from". Inside a repeated
+//  paths use, read from the run's output: "/needs_reply/0/from". Inside a repeated
 //  component a path without the leading "/" reads the current item.
 //
 
@@ -21,13 +21,6 @@ public enum WidgetPointer {
     }
 
     public static func isAbsolute(_ pointer: String) -> Bool { pointer.hasPrefix("/") }
-
-    /// The first token of an absolute pointer: `output`, `run`, `inputs`,
-    /// `history`, or `form`.
-    public static func root(_ pointer: String) -> String? {
-        guard isAbsolute(pointer) else { return nil }
-        return tokens(pointer).first
-    }
 }
 
 extension JSONValue {

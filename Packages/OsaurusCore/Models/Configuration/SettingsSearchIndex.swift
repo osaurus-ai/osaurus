@@ -6086,7 +6086,7 @@ public enum SettingsSearchIndex {
                 "getting started", "welcome", "osaurus://home",
             ],
             disambiguation:
-                "Main window ▸ Home (the house at the top of the window's left rail) is not in Settings. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Your board (a widget per workflow you pick, with its latest result), Since you were last here, From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
+                "Main window ▸ Home (the house at the top of the window's left rail) is not in Settings. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run, plus numbered Getting started steps on a new setup), Your board (the workflow widgets you pick, each with its latest result), Since you were last here, From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home."
         ),
         .init(
             id: "home.customize",
@@ -6109,7 +6109,7 @@ public enum SettingsSearchIndex {
                 "starter widgets",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Customize: shows or hides Your board, the widgets with the latest result of each workflow on it. Off, no widget loads its runs."
+                "Main window ▸ Home ▸ Customize: shows or hides Your board, the widgets that show the latest result of the workflows you put on it. Off, no widget loads its runs."
         ),
         .init(
             id: "home.board.edit",
@@ -6117,11 +6117,13 @@ public enum SettingsSearchIndex {
             section: "Your board",
             title: "Edit board",
             keywords: [
-                "add widget", "add a widget", "remove widget", "reorder widgets", "resize widget", "widget size",
-                "small widget", "wide widget", "arrange board", "put workflow on home", "home board edit",
+                "add widget", "add a widget", "widget gallery", "add to board", "remove widget", "reorder widgets", "resize widget", "widget size",
+                "half widget", "full widget", "half width", "full width", "move widget up", "move widget down",
+                "arrange board", "undo remove widget",
+                "put workflow on home", "home board edit", "last result", "design a widget",
             ],
             disambiguation:
-                "Main window ▸ Home ▸ Your board ▸ Edit board (or Add a widget on an empty board) is not in Settings. Edit board turns each widget into a tile to drag into a new place, set to Small or Wide, or Remove; the header's buttons become Add widget and Done (Escape also leaves). Add widget opens a sheet listing every workflow as a card with Search your workflows, Suggested / On your board / Your workflows, and Sort by Recently run, Name or Runs on its own; Add puts one on the board and On board takes it off. Removing a widget never changes the workflow. The layout is saved on this Mac."
+                "Main window ▸ Home ▸ Your board ▸ Edit board (also on the empty board's card) is not in Settings. Edit board keeps each widget live with a toolbar at its corner: a handle to drag it into a new place (a bar shows where it lands), Full width or Half width, Remove from your board (with Undo), and More with Move up and Move down. Add widget and Done take Edit board's place beside the title and stay at the top while the board scrolls (Return or Escape also finishes); a dashed Add widget slot ends the board. Add widget opens a gallery: workflows on the left with Search workflows and widgets (a check marks one already on the board); pick one to see each of its widgets drawn at its board size from its latest run (or its sample, tagged Sample), with Half width or Full width and Add to board (On your board with Remove once added). A workflow with no widget offers its Last result card and Design a widget. Removing a widget never changes the workflow. The layout is saved on this Mac."
         ),
         .init(
             id: "home.section.sinceLastHere",

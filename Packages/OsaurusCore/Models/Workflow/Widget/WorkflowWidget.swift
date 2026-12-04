@@ -2,102 +2,80 @@
 //  WorkflowWidget.swift
 //  osaurus
 //
-//  A workflow's Home widget: a layout written once, as data, over the
-//  workflow's latest result. Components come from the fixed
-//  `osaurus.widget/1` catalog (`WidgetCatalog`) in the A2UI component
-//  shape: a flat list, parents naming children by id, values that are
-//  literals, `{"@path": "/output/x"}` bindings, or `{"@call": …}`
-//  functions. Osaurus draws every component natively; a widget never runs
-//  code or loads web content.
+//  One of a workflow's Home widgets: a view written once, as data, over the
+//  output of the workflow's latest run. Components come from the fixed
+//  `osaurus.home/1` catalog (`WidgetCatalog`) in the A2UI component shape:
+//  a flat list with one `root`, parents naming children by id, values that
+//  are literals, `{"@path": "/x"}` pointers into the output, or
+//  `{"@call": …}` functions. Osaurus draws every component natively; a
+//  widget never runs code, calls tools or loads anything.
 //
-//  Component properties stay as JSON so a block with a property this
+//  Component properties stay as JSON so a widget with a property this
 //  build does not know still decodes and `WidgetValidator` can name it.
 //
 
 import Foundation
 
-public struct WorkflowWidget: Codable, Equatable, Sendable {
+public struct WorkflowWidget: Codable, Equatable, Sendable, Identifiable {
     public enum Size: String, Codable, Sendable, CaseIterable, Identifiable {
         /// One board column.
-        case small
+        case half
         /// Both board columns.
-        case wide
+        case full
 
         public var id: String { rawValue }
     }
 
-    public static let currentVersion = 1
-    public static let catalogID = "osaurus.widget/1"
-    /// The block's encoded size at most.
-    public static let maximumBytes = 48 * 1024
+    public static let catalogID = "osaurus.home/1"
+    public static let maximumWidgets = 5
+    /// One widget's encoded size at most.
+    public static let maximumBytes = 64 * 1024
     public static let maximumComponents = 150
     public static let maximumDepth = 8
-    /// Rows a list or table draws at most.
+    /// Rows a list, table or timeline draws at most.
     public static let maximumRows = 50
     public static let maximumPoints = 200
     public static let maximumTextLength = 2_000
-    public static let maximumHistory = 90
+    /// Earlier runs a chart over runs reads at most.
+    public static let maximumRuns = 90
+    /// The id of the component every widget draws from.
+    public static let rootID = "root"
 
-    public var version: Int
-    public var catalog: String
-    public var title: String?
-    public var description: String?
+    /// Stable within the workflow; the board names a widget by it.
+    public var id: String
+    public var title: String
+    /// One line, shown in Add widget.
+    public var summary: String?
+    /// A symbol from `WidgetCatalog.icons` beside the title.
     public var icon: String?
-    public var sizes: [Size]
-    public var defaultSize: Size?
-    /// Earlier successful runs offered under `/history`, 0 to 90.
-    public var history: Int?
-    /// The root component's id for each size, by `Size.rawValue`.
-    public var roots: [String: String]
+    public var size: Size
+    public var catalog: String
     public var components: [WidgetComponent]
-    /// Starting values for the widget's own inputs, by input name.
-    public var formDefaults: [String: JSONValue]?
-    /// Example data in the data model's shape, for previews before a real
-    /// run exists.
-    public var sample: Sample?
-
-    public struct Sample: Codable, Equatable, Sendable {
-        public var output: JSONValue
-        public var inputs: JSONValue?
-        public var history: [JSONValue]?
-        /// The Architect wrote this data with personal details replaced by
-        /// placeholders. Only such a sample is kept when the workflow is
-        /// shared.
-        public var placeholder: Bool?
-
-        public init(
-            output: JSONValue, inputs: JSONValue? = nil, history: [JSONValue]? = nil, placeholder: Bool? = nil
-        ) {
-            self.output = output
-            self.inputs = inputs
-            self.history = history
-            self.placeholder = placeholder
-        }
-    }
+    /// Invented output in `output_schema`'s shape, for previews before a
+    /// real run. Never a run's output: it travels with the template.
+    public var sample: JSONValue?
+    /// The input a run from the widget gets; the board shows only runs
+    /// with it.
+    public var runInput: JSONValue?
 
     public init(
-        title: String? = nil, description: String? = nil, icon: String? = nil, sizes: [Size],
-        defaultSize: Size? = nil, history: Int? = nil, roots: [String: String], components: [WidgetComponent],
-        formDefaults: [String: JSONValue]? = nil, sample: Sample? = nil
+        id: String, title: String, summary: String? = nil, icon: String? = nil, size: Size = .half,
+        components: [WidgetComponent], sample: JSONValue? = nil, runInput: JSONValue? = nil
     ) {
-        self.version = Self.currentVersion
-        self.catalog = Self.catalogID
+        self.id = id
         self.title = title
-        self.description = description
+        self.summary = summary
         self.icon = icon
-        self.sizes = sizes
-        self.defaultSize = defaultSize
-        self.history = history
-        self.roots = roots
+        self.size = size
+        self.catalog = Self.catalogID
         self.components = components
-        self.formDefaults = formDefaults
         self.sample = sample
+        self.runInput = runInput
     }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, catalog, title, description, icon, sizes, history, roots, components, sample
-        case defaultSize = "default_size"
-        case formDefaults = "form_defaults"
+        case id, title, summary, icon, size, catalog, components, sample
+        case runInput = "run_input"
     }
 
     /// The top-level keys the format has.
@@ -105,57 +83,37 @@ public struct WorkflowWidget: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        version = try c.decode(Int.self, forKey: .version)
-        catalog = try c.decode(String.self, forKey: .catalog)
-        title = try c.decodeIfPresent(String.self, forKey: .title)
-        description = try c.decodeIfPresent(String.self, forKey: .description)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
-        sizes = try c.decode([Size].self, forKey: .sizes)
-        defaultSize = try c.decodeIfPresent(Size.self, forKey: .defaultSize)
-        history = try c.decodeIfPresent(Int.self, forKey: .history)
-        roots = try c.decode([String: String].self, forKey: .roots)
+        size = try c.decodeIfPresent(Size.self, forKey: .size) ?? .half
+        catalog = try c.decode(String.self, forKey: .catalog)
         components = try c.decode([WidgetComponent].self, forKey: .components)
-        formDefaults = try c.decodeIfPresent([String: JSONValue].self, forKey: .formDefaults)
-        sample = try c.decodeIfPresent(Sample.self, forKey: .sample)
+        sample = try c.decodeIfPresent(JSONValue.self, forKey: .sample)
+        runInput = try c.decodeIfPresent(JSONValue.self, forKey: .runInput)
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(version, forKey: .version)
-        try c.encode(catalog, forKey: .catalog)
-        try c.encodeIfPresent(title, forKey: .title)
-        try c.encodeIfPresent(description, forKey: .description)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encodeIfPresent(summary, forKey: .summary)
         try c.encodeIfPresent(icon, forKey: .icon)
-        try c.encode(sizes, forKey: .sizes)
-        try c.encodeIfPresent(defaultSize, forKey: .defaultSize)
-        try c.encodeIfPresent(history, forKey: .history)
-        try c.encode(roots, forKey: .roots)
+        try c.encode(size, forKey: .size)
+        try c.encode(catalog, forKey: .catalog)
         try c.encode(components, forKey: .components)
-        try c.encodeIfPresent(formDefaults, forKey: .formDefaults)
         try c.encodeIfPresent(sample, forKey: .sample)
+        try c.encodeIfPresent(runInput, forKey: .runInput)
     }
 
-    /// A build draws only the catalog and version it knows; anything else
-    /// gets the default card.
-    public var isDrawable: Bool { version == Self.currentVersion && catalog == Self.catalogID }
+    /// A build draws only the catalog version it knows; anything else gets
+    /// the Last result card.
+    public var isDrawable: Bool { catalog == Self.catalogID }
 
     public func component(_ id: String) -> WidgetComponent? { components.first { $0.id == id } }
 
-    /// The size used when the widget is first added.
-    public var initialSize: Size {
-        if let defaultSize, sizes.contains(defaultSize) { return defaultSize }
-        return sizes.first ?? .small
-    }
-
-    /// The root for `size`, falling back to another size's root.
-    public func rootID(for size: Size) -> String? {
-        roots[size.rawValue] ?? sizes.lazy.compactMap { roots[$0.rawValue] }.first ?? roots.values.sorted().first
-    }
-
-    /// Earlier runs `/history` carries.
-    public var historyCount: Int { min(max(history ?? 0, 0), Self.maximumHistory) }
-
-    /// The block as JSON, for the validator and the Architect.
+    /// The widget as JSON, for the validator and the Architect.
     public var jsonValue: JSONValue {
         guard let data = try? JSONEncoder().encode(self), let value = try? JSONDecoder().decode(JSONValue.self, from: data)
         else { return .null }
@@ -166,32 +124,38 @@ public struct WorkflowWidget: Codable, Equatable, Sendable {
         try JSONDecoder().decode(WorkflowWidget.self, from: JSONEncoder().encode(value))
     }
 
-    /// The input components (`TextField`, `Choice`, `Toggle`) by name.
-    public var inputNames: [String] {
-        components.filter { WidgetCatalog.inputComponents.contains($0.component) }.compactMap { $0.string("name") }
+    /// The most earlier runs a chart over runs on this widget reads.
+    public var runsRead: Int {
+        components.filter { $0.component == "Chart" && $0.string("over") == "runs" }
+            .map { min($0.int("limit") ?? 30, Self.maximumRuns) }.max() ?? 0
     }
 
-    /// How the Add widget sheet names its kind: what the root (or the
-    /// first data component under it) is.
+    /// What the widget mostly shows, for evals and the Architect's summary.
     public var kind: WidgetKind {
-        if components.contains(where: { WidgetCatalog.inputComponents.contains($0.component) }) { return .form }
-        for type in components.map(\.component) {
+        let types = components.map(\.component)
+        if components.contains(where: { WidgetAction.declaresFields($0["action"]) }) { return .capture }
+        for type in types {
             switch type {
             case "Chart": return .chart
             case "Table": return .table
-            case "List", "Checklist": return .list
+            case "Timeline": return .agenda
+            case "List": return .list
             default: continue
             }
         }
-        if components.contains(where: { $0.component == "Stat" || $0.component == "Progress" }) { return .number }
-        return .text
+        if types.contains("Stat") { return .stat }
+        if types.contains("Progress") { return .progress }
+        if types.contains("Image") || types.contains("FileChip") { return .media }
+        if types.contains("Button") { return .quickAction }
+        return .digest
     }
 }
 
 public enum WidgetKind: String, Sendable, CaseIterable {
-    case number, list, table, chart, text, form
-    /// The default card of a workflow with no widget.
-    case basic
+    case stat, list, table, chart, digest, agenda, progress, media, capture
+    case quickAction = "quick_action"
+    /// The Last result card of a workflow with no widget of its own.
+    case lastResult = "last_result"
 }
 
 /// One component: its id, its catalog type, and the rest of its
