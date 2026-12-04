@@ -91,10 +91,15 @@ enum TEECipher {
     // MARK: Request
 
     static func requestAAD(reply: Data, endpoint: String, model: String, stream: Bool) -> Data {
-        requestDomain + Data([suiteECDSA]) + canonicalPublicKey(reply)
-            + Data([0x00]) + Data(endpoint.utf8)
-            + Data([0x00]) + Data(model.utf8)
-            + Data([0x00, stream ? 1 : 0])
+        var aad = requestDomain
+        aad.append(suiteECDSA)
+        aad.append(canonicalPublicKey(reply))
+        aad.append(0x00)
+        aad.append(contentsOf: Array(endpoint.utf8))
+        aad.append(0x00)
+        aad.append(contentsOf: Array(model.utf8))
+        aad.append(contentsOf: [0x00, stream ? 1 : 0])
+        return aad
     }
 
     static func requestFrame(innerJSON: Data, unixSeconds: UInt64, requestNonce: Data) -> Data {
@@ -135,8 +140,12 @@ enum TEECipher {
             nonce: AES.GCM.Nonce(data: nonceBytes),
             authenticating: requestAAD(reply: reply.publicKey, endpoint: endpoint, model: model, stream: stream)
         )
+        var ciphertext = try publicKey(of: ephemeral)
+        ciphertext.append(nonceBytes)
+        ciphertext.append(sealed.ciphertext)
+        ciphertext.append(sealed.tag)
         return TEESealedRequest(
-            ciphertext: try publicKey(of: ephemeral) + nonceBytes + sealed.ciphertext + sealed.tag,
+            ciphertext: ciphertext,
             sharedSecret: shared,
             requestNonce: requestNonce
         )
@@ -166,7 +175,11 @@ enum TEECipher {
     // MARK: Response
 
     static func responseKey(sharedSecret: Data, salt: Data, reply: Data, requestNonce: Data) -> SymmetricKey {
-        let info = responseKeyDomain + Data([suiteECDSA]) + canonicalPublicKey(reply) + Data([0x00]) + requestNonce
+        var info = responseKeyDomain
+        info.append(suiteECDSA)
+        info.append(canonicalPublicKey(reply))
+        info.append(0x00)
+        info.append(requestNonce)
         return HKDF<CryptoKit.SHA256>.deriveKey(
             inputKeyMaterial: SymmetricKey(data: sharedSecret), salt: salt, info: info, outputByteCount: 32
         )

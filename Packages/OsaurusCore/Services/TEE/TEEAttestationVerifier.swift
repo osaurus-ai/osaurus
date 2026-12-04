@@ -135,7 +135,10 @@ struct TEEAttestationVerifier: Sendable {
         guard let attributes = verified.tdAttributes.first, attributes & 0x01 == 0 else {
             throw TEEAttestationError.debugEnclave
         }
-        guard verified.reportData == address + Data(count: 12) + nonce else {
+        var expectedReportData = address
+        expectedReportData.append(Data(count: 12))
+        expectedReportData.append(nonce)
+        guard verified.reportData == expectedReportData else {
             throw TEEAttestationError.reportDataMismatch
         }
 
@@ -143,7 +146,9 @@ struct TEEAttestationVerifier: Sendable {
         guard let compose = tcbInfo["app_compose"] as? String else {
             throw TEEAttestationError.malformed("app_compose")
         }
-        let expectedConfig = Data([0x01]) + Data(SHA256.hash(data: Data(compose.utf8))) + Data(count: 15)
+        var expectedConfig = Data([0x01])
+        expectedConfig.append(contentsOf: SHA256.hash(data: Data(compose.utf8)))
+        expectedConfig.append(Data(count: 15))
         guard verified.mrConfigID == expectedConfig else { throw TEEAttestationError.configMismatch }
 
         let events = try Self.array(doc["event_log"] ?? tcbInfo["event_log"], "event_log")
@@ -172,7 +177,10 @@ struct TEEAttestationVerifier: Sendable {
                 throw TEEAttestationError.malformed("event_payload")
             }
             var preimage = withUnsafeBytes(of: type.littleEndian) { Data($0) }
-            preimage += Data(":".utf8) + Data(name.utf8) + Data(":".utf8) + payload
+            preimage.append(0x3A)
+            preimage.append(contentsOf: Array(name.utf8))
+            preimage.append(0x3A)
+            preimage.append(payload)
             let digest = Data(SHA384.hash(data: preimage))
             if let listed = event["digest"] as? String, !listed.isEmpty, Data(hexEncoded: listed.lowercased()) != digest {
                 throw TEEAttestationError.eventLogMismatch
