@@ -61,6 +61,13 @@ enum SettingsKitLintBaseline {
         // Documented exceptions to the design-token rules.
         "Views/Common/CategoryPalettes.swift": ["namedColor"],  // brand, category, mascot, model-family and chart-series palettes
         "Views/Onboarding/DesignSystem/OnboardingDesign.swift": ["namedColor", "rawSystemFont"],  // onboarding brand constants (dino green, comic bubble, glass highlights) and display type ramp
+        "Views/Wrapped/WrappedGlassChip.swift": ["rawSystemFont", "rawLineWidth"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedGreetingChip.swift": ["rawSystemFont", "rawLineWidth", "handAnimation", "handShadow"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedPodium.swift": ["rawSystemFont", "handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedQuips.swift": ["rawSystemFont"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedShareCard.swift": ["rawSystemFont", "namedColor", "handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedSnowPile.swift": ["handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
+        "Views/Wrapped/WrappedView.swift": ["rawSystemFont", "namedColor", "handAnimation"],  // Wrapped: fixed festive look on every theme, like onboarding
         "Views/DesignSystem/SettingsSearchHighlight.swift": ["themeOpacityTone", "handShadow"],  // animated focus glow on the search landing target
     ]
 
