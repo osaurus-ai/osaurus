@@ -213,7 +213,7 @@ public enum WorkflowNodeError: Error, LocalizedError, Equatable {
 
     /// Whether another attempt could succeed.
     static func isRetryable(_ error: Error) -> Bool {
-        if error is CancellationError { return false }
+        if error is CancellationError || error is WorkflowStepStopped { return false }
         if let e = error as? WorkflowNodeError {
             switch e {
             case .outputMismatch, .timedOut: return true
@@ -225,7 +225,9 @@ public enum WorkflowNodeError: Error, LocalizedError, Equatable {
         if let classified = error as? ClassifiedNodeFailure { return classified.failure.retryable }
         if let route = WorkflowFailure.routeFailure(error) { return route.retryable }
         if let subagent = error as? SubagentError { return subagent.retryable }
-        if error is WorkflowSettingBlock || error is MediaModelResolver.Failure { return false }
+        if error is WorkflowSettingBlock || error is MediaModelResolver.Failure || error is PrivacyFilterPipelineError {
+            return false
+        }
         if case StructuredOutputError.unsupportedModel? = error as? StructuredOutputError { return false }
         if error is StructuredOutputError { return true }
         if let code = error as? CodeNodeError {
@@ -404,6 +406,7 @@ enum InferenceNodeExecutor {
                 timeout: context.timeout,
                 purpose: purpose,
                 requestSource: residencyRequestSource(model: model),
+                privacyReviewMode: .autoScrub,
                 onDelta: context.onDelta)
             output = try StructuredOutputSchema.decodeText(text, field: field, schema: schema)
         } else {
@@ -417,6 +420,7 @@ enum InferenceNodeExecutor {
                 timeout: context.timeout,
                 purpose: purpose,
                 requestSource: residencyRequestSource(model: model),
+                privacyReviewMode: .autoScrub,
                 onDelta: context.onDelta)
             output = try StructuredOutputSchema.decode(text, schema: schema)
         }

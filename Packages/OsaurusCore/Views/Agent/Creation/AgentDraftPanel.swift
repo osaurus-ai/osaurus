@@ -504,6 +504,24 @@ struct AgentDraftPanel: View {
                     .font(SettingsFont.rowDescription)
                     .foregroundColor(theme.text.secondary)
                     .lineLimit(1)
+                if (agent.runtime ?? .builtIn) == .builtIn {
+                    let hasOverrides =
+                        agent.temperature != nil || agent.maxTokens != nil
+                        || (agent.generationSettings?.isEmpty == false)
+                    HStack(spacing: theme.space.s8) {
+                        SettingsButton(
+                            .secondary,
+                            "Generation Overrides",
+                            icon: "slider.horizontal.3",
+                            size: .compact
+                        ) {
+                            editingGeneration = true
+                        }
+                        if hasOverrides {
+                            StatusChip(L("Custom"), tone: .accent)
+                        }
+                    }
+                }
                 reason(AgentDraft.Field.model.rawValue, in: draft)
             }
         }

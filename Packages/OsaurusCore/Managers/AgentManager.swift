@@ -1691,7 +1691,7 @@ extension AgentManager {
         return Self.lockedModel(of: agent)
     }
 
-    static func lockedModel(of agent: Agent) -> String? {
+    nonisolated static func lockedModel(of agent: Agent) -> String? {
         guard agent.modelLocked == true, !agent.isBuiltIn, (agent.runtime ?? .builtIn) == .builtIn,
             let model = agent.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty
         else { return nil }

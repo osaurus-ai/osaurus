@@ -1350,6 +1350,12 @@ struct MLXBatchAdapter {
         if context.keys.contains("enable_thinking") {
             return context["enable_thinking"] as? Bool
         }
+        if let effort = (context["reasoning_effort"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            !effort.isEmpty
+        {
+            return !Self.isDirectRailReasoningEffort(effort)
+        }
         return modelDefaults.defaultThinkingEnabled
     }
 
@@ -1465,8 +1471,19 @@ struct MLXBatchAdapter {
             }
             if let level, let declared = kwargs[level] {
                 for (key, value) in declared { context[key] = value.sendable }
+                // Strip opposing keys seeded from stale `templateKwargs` so templates with strict
+                // mutual-exclusion checks (e.g. Qwen4's `enable_thinking` vs `reasoning_effort`)
+                // receive only the declared mode's contract.
+                if declared["enable_thinking"] == nil, declared["reasoning_effort"] != nil {
+                    context.removeValue(forKey: "enable_thinking")
+                } else if declared["reasoning_effort"] == nil,
+                    case .bool(false) = declared["enable_thinking"]
+                {
+                    context.removeValue(forKey: "reasoning_effort")
+                }
             } else if level == "none" {
                 context["enable_thinking"] = false
+                context.removeValue(forKey: "reasoning_effort")
             }
             return context
         }
@@ -1570,9 +1587,18 @@ struct MLXBatchAdapter {
         }
 
         if let disableThinking {
-            context["enable_thinking"] = !disableThinking
-            if !disableThinking, let dispatchReasoningEffort {
-                context["reasoning_effort"] = dispatchReasoningEffort
+            if disableThinking || directRailReasoningEffort {
+                context["enable_thinking"] = false
+                context.removeValue(forKey: "reasoning_effort")
+            } else {
+                context["enable_thinking"] = true
+                if let dispatchReasoningEffort {
+                    context["reasoning_effort"] = dispatchReasoningEffort
+                } else if let seededEffort = context["reasoning_effort"] as? String,
+                    Self.isDirectRailReasoningEffort(seededEffort)
+                {
+                    context.removeValue(forKey: "reasoning_effort")
+                }
             }
             return context
         }
@@ -1584,6 +1610,7 @@ struct MLXBatchAdapter {
         }
         if directRailReasoningEffort {
             context["enable_thinking"] = false
+            context.removeValue(forKey: "reasoning_effort")
             return context
         }
         return context

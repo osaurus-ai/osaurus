@@ -448,7 +448,7 @@ enum LocalVisionEvidence {
         }
         // Verify the Qwen and Gemma component roles and every declared encoder
         // block. A lone visual weight or a stale index cannot grant vision.
-        let qwen = ["qwen2_vl", "qwen2_5_vl", "qwen3_vl", "qwen3_5", "qwen3_5_moe", "qwen4_exp"]
+        let qwen = ["qwen2_vl", "qwen2_5_vl", "qwen3_vl", "qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe"]
             .contains(modelType)
         let hasInput = visionWeights.contains {
             $0.contains("patch_embed") || $0.contains("patch_embedding") || $0.contains("patch_generator")

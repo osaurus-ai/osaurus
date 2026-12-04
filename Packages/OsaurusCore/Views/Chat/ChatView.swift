@@ -12111,6 +12111,13 @@ struct ChatView: View {
                     }
                         .padding(.top, topInset)
 
+                    // Seasonal snow behind the new-chat greeting; winds down
+                    // once the chat has messages.
+                    if WrappedWindow.isInSeason {
+                        WrappedChatSnowfall(isActive: showsSeasonalSnow, color: theme.text.primary)
+                            .padding(.top, topInset)
+                    }
+
                     // Paper's creation split reuses the same live thread and
                     // composer, with the existing draft editor to its right.
                     VStack(spacing: theme.space.s12) {
@@ -12588,6 +12595,13 @@ struct ChatView: View {
                     .zIndex(2)
                 }
                 .environment(\.workflowSharedGrid, windowState.workflowsShowsGrid)
+                // Seasonal snow settling on the composer's top edge; it
+                // winds down with the background snow.
+                .wrappedSnowPile(
+                    isActive: showsSeasonalSnow,
+                    isShown: isChatSurfaceShown,
+                    color: theme.text.primary
+                )
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
@@ -13054,6 +13068,21 @@ struct ChatView: View {
     /// if defined, else the built-in defaults (configure-oriented for the
     /// default Osaurus agent, chat-oriented for everything else).
     /// The active tab when it shows a workflow instead of a conversation.
+    /// Snow shows only on the plain new-chat greeting: no messages yet, not
+    /// waking a saved transcript, and not a workflow, agent-creation or
+    /// workflow-run surface.
+    private var showsSeasonalSnow: Bool {
+        isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
+            && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
+            && !isWorkflowCreation && !isAgentCreation
+    }
+
+    /// Settings, Insights, Help, New Agent and the workflow library cover the
+    /// chat but keep it alive underneath; snow must not run (or draw) there.
+    private var isChatSurfaceShown: Bool {
+        windowState.mainSurface == .chat
+    }
+
     private var isWorkflowCreation: Bool {
         windowState.mainSurface == .workflows && !windowState.showsWorkflowLibrary
             && windowState.agentId == Agent.architectId && activeWorkflowTab == nil

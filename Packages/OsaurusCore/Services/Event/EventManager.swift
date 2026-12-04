@@ -1115,7 +1115,11 @@ public final class EventManager {
         }
         if run.status != .filtered && run.status != .duplicate {
             EventActivityLogger.log(run, event: event)
-            FeatureTelemetry.automationRunFinished(trigger: run.sourceKind.rawValue, status: run.status.rawValue)
+            FeatureTelemetry.automationRunFinished(
+                trigger: run.sourceKind.rawValue, status: run.status.rawValue, action: run.actionKind.rawValue,
+                reason: run.status == .succeeded ? nil : run.reason,
+                failure: run.status == .failed
+                    ? run.workflowRunId.flatMap { WorkflowRunStore.shared.run(id: $0)?.primaryFailure } : nil)
         }
         if run.status == .failed, let failures = adapter(for: .runFailed) as? RunFailedEventSource {
             failures.automationRunFailed(run, event: event)

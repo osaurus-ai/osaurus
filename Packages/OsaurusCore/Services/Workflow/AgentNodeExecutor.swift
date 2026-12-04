@@ -493,7 +493,9 @@ enum AgentNodeExecutor {
             }
         }
         guard ToolEnvelope.isSuccess(envelope), let outcome = kind.delegationOutcome else {
-            throw stepError(from: envelope, fallback: L("“\(target.name)” did not finish."), keepRetryable: true)
+            throw stepError(
+                from: envelope, fallback: L("“\(target.name)” did not finish."), keepRetryable: true,
+                model: kind.resolvedModelName)
         }
         let artifacts = await MainActor.run { importArtifacts(of: outcome.sessionId, context: context) }
         return Delegated(
@@ -520,13 +522,26 @@ enum AgentNodeExecutor {
 
     /// The step's failure for a subagent run that did not succeed. A cause
     /// the run carried (`WorkflowFailure.attachingCause`) wins.
-    static func stepError(from envelope: String, fallback: String, keepRetryable: Bool = false) -> Error {
+    static func stepError(
+        from envelope: String, fallback: String, keepRetryable: Bool = false, model: String? = nil
+    ) -> Error {
         let object = JSONValue.parse(envelope)?.objectValue
         let message = object?["message"]?.stringValue ?? object?["reason"]?.stringValue ?? fallback
-        if let object, let cause = WorkflowFailure.carriedCause(in: object, message: message) { return cause }
-        return WorkflowNodeError.toolFailed(
-            tool: "agent", kind: object?["kind"]?.stringValue ?? "execution_error", message: message,
-            retryable: keepRetryable && object?["retryable"]?.boolValue == true)
+        let reason = object.flatMap(SubagentFailureReason.carried(in:))
+        if reason == .userStopped { return WorkflowStepStopped(message: message) }
+        var classified: ClassifiedNodeFailure
+        if let object, let cause = WorkflowFailure.carriedCause(in: object, message: message) {
+            classified = cause
+        } else {
+            let error = WorkflowNodeError.toolFailed(
+                tool: "agent", kind: object?["kind"]?.stringValue ?? "execution_error", message: message,
+                retryable: keepRetryable && object?["retryable"]?.boolValue == true)
+            classified = ClassifiedNodeFailure(
+                message: WorkflowFailure.message(error), failure: WorkflowFailure.classify(error))
+        }
+        classified.failure.reason = reason?.rawValue
+        classified.model = model
+        return classified
     }
 
     /// The folder a folder-less local agent inherits for this step: the

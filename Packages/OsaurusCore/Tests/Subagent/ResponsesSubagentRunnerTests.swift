@@ -325,7 +325,8 @@ struct ResponsesSubagentRunnerTests {
         #expect(result.cancelCause == .upstream)
         #expect(result.digest == nil)
         let error = TextSubagentKind.cancelError(cause: result.cancelCause, label: "fixture", maxElapsedSeconds: 5)
-        if case .executionFailed(let message, let retryable) = error {
+        if case .executionFailed(let message, let retryable, let reason) = error {
+            #expect(reason == .upstreamCancelled)
             #expect(message.contains("model or provider"))
             #expect(!message.contains("parent"))
             #expect(!message.contains("time budget"))

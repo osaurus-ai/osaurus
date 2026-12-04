@@ -78,6 +78,40 @@ struct WorkflowFailureTests {
     }
 
     @Test
+    func subagentReasons_surviveTheEnvelopeIntoTheStep() {
+        let errors: [(SubagentError, SubagentFailureReason)] = [
+            (.executionFailed(message: "x", reason: .noReply), .noReply),
+            (.executionFailed(message: "x", retryable: false, reason: .outputTokens), .outputTokens),
+            (.userDenied("x", reason: .approvalDeclined), .approvalDeclined),
+            (.timedOut("x"), .timeout),
+            (.timedOut("x", reason: .queueTimeout), .queueTimeout),
+            (.iterationCap("x"), .iterationCap),
+            (.denied("x"), .policyDenied),
+        ]
+        for (error, reason) in errors {
+            #expect(WorkflowFailure.classify(error).reason == reason.rawValue)
+            let envelope = error.envelope(tool: "agent")
+            let step = AgentNodeExecutor.stepError(from: envelope, fallback: "x")
+            #expect((step as? ClassifiedNodeFailure)?.failure.reason == reason.rawValue)
+        }
+        #expect(SubagentError.unavailable("x").reason == nil)
+        #expect(WorkflowFailure.classify(SubagentError.unavailable("x")).reason == nil)
+    }
+
+    @Test
+    func aPersonsStop_isNotAFailure() {
+        let stop = SubagentError.userDenied("Stopped.", reason: .userStopped)
+        #expect(AgentNodeExecutor.stepError(from: stop.envelope(tool: "agent"), fallback: "x") is WorkflowStepStopped)
+        let failure = WorkflowFailure.classify(WorkflowStepStopped(message: "Stopped."))
+        #expect(failure.kind == "user_stopped")
+        #expect(failure.fixIn == .person)
+        #expect(!failure.retryable)
+        #expect(!WorkflowNodeError.isRetryable(WorkflowStepStopped(message: "Stopped.")))
+        let declined = SubagentError.userDenied("Declined.", reason: .approvalDeclined)
+        #expect(!(AgentNodeExecutor.stepError(from: declined.envelope(tool: "agent"), fallback: "x") is WorkflowStepStopped))
+    }
+
+    @Test
     func classify_settingBlocksNameTheSetting() {
         let block = WorkflowSettingBlock(
             message: "Too big.", setting: "Server → Memory Safety", kind: "memory_admission")
@@ -251,6 +285,94 @@ struct WorkflowFailureTests {
         #expect(WorkflowRunTelemetry.stage(kind: "output_mismatch", nodeID: nil) == "output")
         #expect(WorkflowRunTelemetry.stage(kind: "output_mismatch", nodeID: "a") == "step")
         #expect(ProcessLaunch.date <= Date())
+    }
+
+    @Test
+    func telemetry_attributesTheFailedStep() {
+        var run = WorkflowRun(
+            workflowID: UUID(), workflowName: "W", templateID: UUID(), templateVersion: 1,
+            caller: WorkflowCaller(kind: .event), input: .object([:]), nodeIDs: ["read", "ask", "write"])
+        run.status = .failed
+        run.update("read") { $0.status = .done }
+        run.update("ask") {
+            $0.status = .failed
+            $0.failure = NodeRunFailure(
+                kind: "subagent_failed", retryable: false, errorType: "SubagentError.executionFailed",
+                fixIn: .workflow, tool: "agent", reason: SubagentFailureReason.noReply.rawValue)
+        }
+        run.error = WorkflowRunError(nodeID: "ask", reason: "r", failure: run.node("ask")?.failure)
+
+        let failure = WorkflowRunTelemetry.failure(
+            run, stepKinds: ["ask": "agent"], agentTargets: ["ask": "helper_research"],
+            route: { _ in ("local", "mlx") })
+        #expect(failure?.subagentReason == "no_reply")
+        #expect(failure?.agentTarget == "helper_research")
+        #expect(failure?.toolName == "agent")
+        #expect(failure?.failedNodeIndex == 1)
+        #expect(failure?.permission == nil)
+
+        run.update("ask") {
+            $0.failure = NodeRunFailure(
+                kind: "permission_denied", retryable: false, errorType: "WorkflowNodeError.toolFailed",
+                fixIn: .settings, tool: "calendar_list_events", permission: "calendar",
+                permissionOutcome: "not_answered")
+        }
+        run.error = WorkflowRunError(nodeID: "ask", reason: "r", failure: run.node("ask")?.failure)
+        let denied = WorkflowRunTelemetry.failure(
+            run, stepKinds: [:], route: { _ in ("local", "mlx") }, isBuiltInTool: { $0 == "calendar_list_events" })
+        #expect(denied?.toolName == "calendar_list_events")
+        #expect(denied?.agentTarget == nil)
+        #expect(denied?.permission == "calendar")
+        #expect(denied?.permissionOutcome == "not_answered")
+    }
+
+    @Test
+    func telemetry_toolNamesAreOsaurusOwnOrOther() {
+        let builtIn: (String) -> Bool = { $0 == "file_write" }
+        #expect(WorkflowRunTelemetry.toolToken("file_write", isBuiltIn: builtIn) == "file_write")
+        #expect(WorkflowRunTelemetry.toolToken("agent", isBuiltIn: builtIn) == "agent")
+        #expect(WorkflowRunTelemetry.toolToken("http", isBuiltIn: builtIn) == "http")
+        #expect(WorkflowRunTelemetry.toolToken("reply", isBuiltIn: builtIn) == "reply")
+        #expect(WorkflowRunTelemetry.toolToken("workflow_daily_digest", isBuiltIn: builtIn) == "workflow")
+        #expect(WorkflowRunTelemetry.toolToken("acme_crm_lookup", isBuiltIn: builtIn) == "other")
+    }
+
+    @Test
+    func telemetry_agentTargetsNameWhoAStepDelegatesTo() throws {
+        let worker = try #require(BuiltInWorker.allCases.first)
+        let nodes = [
+            WorkflowNode(id: "mine", name: "Mine", kind: .agent(AgentNodeSpec(agent: "Planner", task: "x"))),
+            WorkflowNode(
+                id: "shared", name: "Shared",
+                kind: .agent(
+                    AgentNodeSpec(
+                        agent: "HR", workspace: WorkspaceAgentRef(workspaceId: "ws1", agentAddress: "0xabc"), task: "x"))),
+            WF.code("code"),
+        ]
+        #expect(
+            WorkflowRunTelemetry.agentTargets(nodes, wrapperAgentID: nil) == ["mine": "custom", "shared": "workspace"])
+        #expect(WorkflowRunTelemetry.agentTargets(nodes, wrapperAgentID: worker.agentId)["mine"] == "helper_" + worker.rawValue)
+        #expect(WorkflowRunTelemetry.agentTarget(wrapperAgentID: UUID(), sharedAgent: false) == "custom")
+    }
+
+    @Test
+    func classify_privacyFilterBlocks() {
+        let review = WorkflowFailure.classify(PrivacyFilterPipelineError.reviewRequiresInteractive(detectionCount: 2))
+        #expect(review.kind == "privacy_review_required")
+        #expect(review.fixIn == .settings && !review.retryable)
+        #expect(review.hint?.contains("Require Review for Background Requests") == true)
+        #expect(review.errorType.hasPrefix("PrivacyFilterPipelineError"))
+
+        let engine = WorkflowFailure.classify(PrivacyFilterPipelineError.engineUnavailable("missing"))
+        #expect(engine.kind == "privacy_engine_unavailable" && engine.fixIn == .settings)
+
+        #expect(WorkflowFailure.classify(PrivacyFilterPipelineError.reviewCanceled).fixIn == .person)
+        for error: PrivacyFilterPipelineError in [
+            .scrubNoOp(approvedCount: 1), .scrubLeaked(categoryCounts: [:]), .signedReasoningRedactionUnsupported,
+        ] {
+            #expect(WorkflowFailure.classify(error).kind == "privacy_scrub_failed")
+            #expect(!WorkflowNodeError.isRetryable(error))
+        }
     }
 
     // MARK: - Stored and bound

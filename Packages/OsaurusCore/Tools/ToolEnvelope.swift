@@ -465,6 +465,9 @@ public enum ToolEnvelope {
                     metadata["permission"] = permission
                     metadata["system_settings_url"] =
                         (nserr.userInfo[ToolRegistry.missingPermissionSettingsURLUserInfoKey] as? String) ?? ""
+                    if let outcome = nserr.userInfo[ToolRegistry.missingPermissionOutcomeUserInfoKey] as? String {
+                        metadata["permission_outcome"] = outcome
+                    }
                 }
                 return failure(
                     kind: .permissionDenied,

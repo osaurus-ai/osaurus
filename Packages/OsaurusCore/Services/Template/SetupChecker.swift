@@ -45,6 +45,9 @@ public struct SetupItem: Identifiable, Equatable, Sendable {
     /// An image or video model this Mac does not have: a media step's
     /// model, or the model an `image` or `video` tool step runs on.
     public var needsMediaModel: Bool = false
+    /// The agent's local model is still downloading and its work runs on
+    /// the Osaurus Cloud stand-in meanwhile.
+    public var isModelDownloading: Bool = false
 
     public var id: String { "\(kind.rawValue):\(value)" }
     public var isBlocking: Bool { severity == .blocking }
@@ -125,6 +128,10 @@ public enum SetupChecker {
         var bridgeModel: String? = nil
         /// Templates whose local-only slots may run on `bridgeModel`.
         var bridgeableTemplateIDs: Set<UUID> = []
+        /// Whether a local model is still downloading, and the Osaurus Cloud
+        /// model its work runs on meanwhile (nil when none is listed).
+        var modelDownloading: (String) -> Bool = { _ in false }
+        var modelStandIn: (String) -> String? = { _ in nil }
         /// Whether a resolved model id can call tools; nil when unknown.
         var toolCalling: (String) -> Bool? = { _ in nil }
         /// Whether the code-node runtime (the JavaScriptCore helper) exists.
@@ -232,6 +239,9 @@ public enum SetupChecker {
                 env.defaultModel, availableIds: pickerItems.map(\.id))
             env.bridgeModel = LocalSetupBridge.standIn(for: env.defaultModel, items: pickerItems)
             env.bridgeableTemplateIDs = LocalSetupBridge.bridgeableTemplateIDs
+            let pickerIds = pickerItems.map(\.id)
+            env.modelDownloading = { LocalSetupBridge.isPending($0, availableIds: pickerIds) }
+            env.modelStandIn = { LocalSetupBridge.standIn(for: $0, items: pickerItems) }
             return env
         }
 
@@ -917,12 +927,26 @@ public enum SetupChecker {
         // Model: pinned to something this Mac cannot route.
         if let model = agent.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
             if case .invalid = ConfigModelReference.resolve(model, catalog: env.modelCatalog) {
-                items.append(
-                    SetupItem(
-                        kind: .model, severity: .blocking,
-                        title: L("Model"),
-                        detail: L("\(model) is not installed or its provider is not connected. Install it or choose another model."),
-                        value: model))
+                if env.modelDownloading(model) {
+                    // A locked agent never moves to the stand-in
+                    // (`LocalSetupBridge.runModel(forAgent:)`).
+                    let bridged = AgentManager.lockedModel(of: agent) == nil && env.modelStandIn(model) != nil
+                    items.append(
+                        SetupItem(
+                            kind: .model, severity: bridged ? .advisory : .blocking,
+                            title: L("Model"),
+                            detail: bridged
+                                ? L("\(model) is still downloading. The agent runs on Osaurus Cloud until it finishes.")
+                                : L("\(model) is still downloading. The agent can run once it finishes."),
+                            value: model, isModelDownloading: bridged))
+                } else {
+                    items.append(
+                        SetupItem(
+                            kind: .model, severity: .blocking,
+                            title: L("Model"),
+                            detail: L("\(model) is not installed or its provider is not connected. Install it or choose another model."),
+                            value: model))
+                }
             }
         }
 

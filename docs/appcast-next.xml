@@ -3,6 +3,46 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.17</title>
+            <pubDate>Fri, 04 Dec 2026 14:17:36 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.17</sparkle:version>
+            <sparkle:shortVersionString>1.0.17</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.17/Osaurus-1.0.17.dmg" length="127556578" type="application/octet-stream" sparkle:edSignature="cs22+Xh1SeDnvJxsfvFIxxapdpqdH/zNSRipo7Bs0CW3y/BnlqMgHlTz6LbUoptIP9zUWhjjQUoCJYa4OEhzAg=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* feat(shortcuts): Apple-standard keyboard shortcuts, a Chat menu and a Keyboard Shortcuts window by @tpae in https://github.com/osaurus-ai/osaurus/pull/3597
+* feat(agents): Workflows tab under Abilities (opt-in only), context popover pass and tool icons by @tpae in https://github.com/osaurus-ai/osaurus/pull/3599
+* Browser Use overhaul for local models, with a live run card and preview window by @tpae in https://github.com/osaurus-ai/osaurus/pull/3600
+* feat(chat): export thinking and diagnostics by @tpae in https://github.com/osaurus-ai/osaurus/pull/3601
+* feat(runtime): pin vmlx-swift@13c8dec for Ling-3.2-Air JANGHT2.5 support by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3603
+* Orchestrator: one roster, built-in helper controls, Code Mode setting, and delegation review by @tpae in https://github.com/osaurus-ai/osaurus/pull/3604
+* i18n(zh-Hant): use Taiwan terms for 設置, 服務器, 應用 and 計劃 by @yatping in https://github.com/osaurus-ai/osaurus/pull/3591
+* fix(router): use cached identity gate in refreshUsage to avoid main-thread keychain hang by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3593
+* Chat: test cache-only media capabilities gate on cold cache (APPLE-MACOS-2HT) by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3594
+* perf(chat): memoize model chip localization to eliminate main-thread hang by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3595
+* perf(subagent): avoid per-agent picker ID array allocations in liveAgentSources by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3606
+* i18n(ja): continue Japanese localization (Chat tool activity, batch 8) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3605
+* i18n(ja): continue Japanese localization (Settings labels, batch 7) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3598
+* fix(subagent): persist HostContinuationInbox off the main thread by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3602
+* agent calls: call tools are added only to chats that need them, with a phone calls switch per agent by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3592
+* fix(streaming,cache,agents): fix thinking-off streaming latency (#3609), speed up chat tokenization & cache restore, and fix per-agent Keep Cache in RAM by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3610
+* Delegation: run agent steps through SubagentSession, per-launcher wrappers, continue and preflight (1/2) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3608
+* Model residency: keep the model loaded while in use, release it for a reason by @tpae in https://github.com/osaurus-ai/osaurus/pull/3613
+* Delegation: remove spawn_agent; custom agents and every hand-off ride run_workflow (2/2) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3611
+* Workflows: attribute delegated-step failures, end a person's Stop as cancelled, and unblock first-run teammates by @tpae in https://github.com/osaurus-ai/osaurus/pull/3616
+* Settings: the Developer Tools switch turns off again by @tpae in https://github.com/osaurus-ai/osaurus/pull/3621
+* Menu bar: show the app name as "Osaurus", not "osaurus" by @tpae in https://github.com/osaurus-ai/osaurus/pull/3623
+* make the chat window opaque so an idle window stops costing windowserver ~50% gpu by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3622
+* feat(qwen4_moe): Qwen4-35B-A3B runtime pin, Engram RAM accounting, DFlash2 UI & agent generation parity by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3624
+
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.16...1.0.17
+]]></description>
+        </item>
+        <item>
             <title>1.0.16</title>
             <pubDate>Tue, 01 Dec 2026 12:02:52 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>

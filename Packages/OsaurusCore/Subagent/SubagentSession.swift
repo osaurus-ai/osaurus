@@ -255,7 +255,8 @@ public enum SubagentSession {
                     kind: .rejected,
                     message: reason,
                     tool: tool,
-                    retryable: false
+                    retryable: false,
+                    metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.policyDenied.rawValue]
                 )
             )
         case .userDenied(let reason):
@@ -263,7 +264,8 @@ public enum SubagentSession {
                 kind: .userDenied,
                 message: reason,
                 tool: tool,
-                retryable: false
+                retryable: false,
+                metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.approvalDeclined.rawValue]
             ))
         case .unavailable(let reason):
             return .failure(ToolEnvelope.failure(
@@ -565,7 +567,8 @@ public enum SubagentSession {
                         kind: .userDenied,
                         message: message,
                         tool: prepared.tool,
-                        retryable: false
+                        retryable: false,
+                        metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.userStopped.rawValue]
                     )
                 }
             } else {
@@ -610,7 +613,8 @@ public enum SubagentSession {
                         kind: .userDenied,
                         message: message,
                         tool: prepared.tool,
-                        retryable: false
+                        retryable: false,
+                        metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.userStopped.rawValue]
                     )
                 }
             }
@@ -810,7 +814,8 @@ public enum SubagentSession {
                         kind: .userDenied,
                         message: message,
                         tool: prepared.tool,
-                        retryable: false
+                        retryable: false,
+                        metadata: [SubagentFailureReason.envelopeKey: SubagentFailureReason.userStopped.rawValue]
                     )
                 }
 

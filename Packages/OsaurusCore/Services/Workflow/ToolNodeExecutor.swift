@@ -68,7 +68,7 @@ enum ToolNodeExecutor {
             switch ns.code {
             case 3, 6: kind = .rejected
             case 4: kind = .userDenied
-            case 7: kind = .permissionDenied
+            case 7: return ToolEnvelope.fromError(error, tool: tool)
             default: kind = .executionError
             }
         } else {
@@ -156,10 +156,9 @@ enum ToolNodeExecutor {
 
         if ToolEnvelope.isError(result) {
             let failure = parseFailure(result)
-            throw RecordedNodeFailure(
-                underlying: WorkflowNodeError.toolFailed(
-                    tool: name, kind: failure.kind, message: failure.message, retryable: failure.retryable),
-                toolCallRecords: records)
+            let error = WorkflowNodeError.toolFailed(
+                tool: name, kind: failure.kind, message: failure.message, retryable: failure.retryable)
+            throw RecordedNodeFailure(underlying: permissionFailure(error, envelope: result) ?? error, toolCallRecords: records)
         }
         if let missing = commandNotFoundFailure(tool: name, envelope: result) {
             throw RecordedNodeFailure(
@@ -283,6 +282,17 @@ enum ToolNodeExecutor {
         else { return nil }
         let program = String(line[match].split(separator: "/").last ?? "")
         return WorkflowValidator.macOnlyPrograms.contains(program) ? program : nil
+    }
+
+    /// `error` classified with the system permission a failure envelope
+    /// names and how the person answered it, or nil when it names none.
+    static func permissionFailure(_ error: WorkflowNodeError, envelope: String) -> ClassifiedNodeFailure? {
+        let object = JSONValue.parse(envelope)?.objectValue ?? [:]
+        guard let permission = object["permission"]?.stringValue, !permission.isEmpty else { return nil }
+        var failure = WorkflowFailure.classify(error)
+        failure.permission = permission
+        failure.permissionOutcome = object["permission_outcome"]?.stringValue
+        return ClassifiedNodeFailure(message: WorkflowFailure.message(error), failure: failure)
     }
 
     static func parseFailure(_ envelope: String) -> (kind: String, message: String, retryable: Bool) {

@@ -276,8 +276,17 @@ struct AgentGenerationSettingsEditor: View {
         } else if let choices, choices.modelID == modelID {
             if let capabilities = choices.efforts, !capabilities.isEmpty {
                 VStack(alignment: .leading, spacing: theme.space.s8) {
-                    Text("Reasoning effort", bundle: .module)
-                        .font(SettingsFont.rowTitle).foregroundColor(theme.text.primary)
+                    HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+                        Text("Reasoning effort", bundle: .module)
+                            .font(SettingsFont.rowTitle).foregroundColor(theme.text.primary)
+                        if let defaultLevel = capabilities.defaultLevelId, !defaultLevel.isEmpty {
+                            Text(
+                                verbatim: "\(L("Default")): \(ModelReasoningCapabilities.displayLabel(forEffort: defaultLevel))"
+                            )
+                            .font(SettingsFont.footnote)
+                            .foregroundColor(theme.text.tertiary)
+                        }
+                    }
                     AssignedBaseSegmentedPicker(
                         selection: $draft.reasoningEffort,
                         options: [.init("", "Inherit")]
@@ -289,7 +298,9 @@ struct AgentGenerationSettingsEditor: View {
                     .accessibilityLabel(Text("Reasoning effort", bundle: .module))
                     .settingsLandingAnchor("agents.generation.reasoningEffort")
                     if !draft.reasoningEffort.isEmpty,
-                        !capabilities.levels.contains(where: { $0.id == draft.reasoningEffort })
+                        !capabilities.levels.contains(where: { $0.id == draft.reasoningEffort }),
+                        !(draft.reasoningEffort.lowercased() == "off"
+                            && capabilities.levels.contains(where: { $0.id == "none" }))
                     {
                         unsupportedReasoning
                     }

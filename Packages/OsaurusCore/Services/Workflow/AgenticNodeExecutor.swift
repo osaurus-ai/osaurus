@@ -68,11 +68,11 @@ enum AgenticNodeExecutor {
                 if StructuredOutputSchema.singleTextField(schema) != nil {
                     return try await CoreModelService.shared.generateNodeText(
                         model: model, prompt: prompt, systemPrompt: system, timeout: timeout,
-                        purpose: "workflow_node", requestSource: owner)
+                        purpose: "workflow_node", requestSource: owner, privacyReviewMode: .autoScrub)
                 }
                 return try await CoreModelService.shared.generateStructured(
                     model: model, prompt: prompt, systemPrompt: system, schema: schema, timeout: timeout,
-                    purpose: "workflow_node", requestSource: owner)
+                    purpose: "workflow_node", requestSource: owner, privacyReviewMode: .autoScrub)
             },
             specs: { names in
                 await MainActor.run {

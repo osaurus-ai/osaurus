@@ -93,6 +93,8 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
     private var resolvedPrompt = ""
     private var resolvedSpecs: [Tool] = []
     private var resolvedTemperature: Float?
+    /// The model the run resolved to, for a workflow step's failure record.
+    private(set) var resolvedModelName: String?
     /// The run's position ceiling, derived like a delegated agent's from the
     /// delegation budgets, the target's steps, its prompt, tools, and seed,
     /// within the model's context window. The runner trims history to it and
@@ -196,6 +198,7 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
             }
         )
         residencyPlan = resolved.decision.plan
+        resolvedModelName = resolved.model
         await deriveRunContract(model: resolved.model, scope: scope)
         return ResolvedModel(
             name: resolved.model,
@@ -370,7 +373,7 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
             let exposed = Set(resolvedSpecs.map { $0.function.name })
             let outcome = target.classify(log.all, digest, exposed)
             guard !outcome.text.isEmpty else {
-                throw SubagentError.executionFailed(message: "Finished without a reply.", retryable: true)
+                throw SubagentError.executionFailed(message: "Finished without a reply.", retryable: true, reason: .noReply)
             }
             var payload = outcome.payload
             payload["steps"] = result.iterations
@@ -379,9 +382,13 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
         case .cancelled:
             switch result.cancelCause {
             case .userInterrupt:
-                throw SubagentError.userDenied("Stopped by the user.")
-            case .parentTask, .upstream:
-                throw SubagentError.executionFailed(message: "Cancelled with the turn.", retryable: false)
+                throw SubagentError.userDenied("Stopped by the user.", reason: .userStopped)
+            case .parentTask:
+                throw SubagentError.executionFailed(
+                    message: "Cancelled with the turn.", retryable: false, reason: .parentCancelled)
+            case .upstream:
+                throw SubagentError.executionFailed(
+                    message: "Cancelled with the turn.", retryable: false, reason: .upstreamCancelled)
             case .deadline, .none:
                 if let landed = Self.landedOutcome(log.all, target: target, exposed: Set(resolvedSpecs.map { $0.function.name })) {
                     var payload = landed.payload
@@ -409,12 +416,13 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
         case .emptyResponseExhausted:
             throw SubagentError.emptyExhausted("Returned an empty reply.")
         case .lengthExhausted, .truncatedToolCallExhausted:
-            throw SubagentError.executionFailed(message: "Ran out of output tokens.", retryable: false)
+            throw SubagentError.executionFailed(message: "Ran out of output tokens.", retryable: false, reason: .outputTokens)
         case .repetitionLoopExhausted:
-            throw SubagentError.executionFailed(message: "Got stuck repeating itself.", retryable: false)
+            throw SubagentError.executionFailed(
+                message: "Got stuck repeating itself.", retryable: false, reason: .repetition)
         case .incompleteReasoningExhausted:
             throw SubagentError.executionFailed(
-                message: "Ended in reasoning without a visible reply.", retryable: false)
+                message: "Ended in reasoning without a visible reply.", retryable: false, reason: .reasoningOnly)
         }
     }
 }

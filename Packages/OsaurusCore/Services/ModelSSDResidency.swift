@@ -14,11 +14,12 @@
 import Foundation
 
 enum ModelSSDResidency {
-    /// Tensor-name markers of SSD-resident tables (Qwen4Exp PLE n-gram tables and Hy4-flash Engram tables).
+    /// Tensor-name markers of SSD-resident tables (Qwen4Exp/Qwen4MoE PLE n-gram tables and Hy4-flash Engram tables).
     /// Must match vmlx-swift's `SSDTableMetadata.ssdResidentTensorMarkers`.
     static let ngramTensorMarker = ".ple.ngram_embedding."
+    static let rawNgramTensorMarker = ".ple.ple_embedding.ngram_embedding."
     static let engramTensorMarker = ".engram_layer.multi_head_embedding.embedding."
-    static let ssdResidentTensorMarkers = [ngramTensorMarker, engramTensorMarker]
+    static let ssdResidentTensorMarkers = [ngramTensorMarker, rawNgramTensorMarker, engramTensorMarker]
 
     static func isSSDResidentTensor(_ name: String) -> Bool {
         ssdResidentTensorMarkers.contains { name.contains($0) }
@@ -153,7 +154,7 @@ enum ModelSSDResidency {
 
     /// `ModelSizeCache` only stores positive sizes; a sentinel records "checked, no table".
     private static let noTableSentinel: Int64 = 1
-    static let cacheSuffix = "#ssd-resident-ngram-v2"
+    static let cacheSuffix = "#ssd-resident-ngram-v3"
 
     static func cachedBytes(repoId: String, revision: String? = nil) -> Int64? {
         ModelSizeCache.bytes(forId: repoId + cacheSuffix, matchingRevision: revision).map {

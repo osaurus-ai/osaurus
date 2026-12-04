@@ -217,6 +217,8 @@ Each detection is tagged with where it came from (`PrivacySegmentOrigin`): your 
 
 A conversation without its own policy follows `defaultReviewPolicy`. Items redacted without asking are still interned and highlighted like reviewed ones.
 
+Callers nobody can answer a sheet for send with `PrivacyReviewMode.autoScrub`, which skips all four steps' asking and redacts every fresh detection: Computer Use steps, workflow agent steps, workflow inference steps (text, schema-bound, and an agentic step's final answer), and automations' Ask a Model action. They never reach `.reviewRequiresInteractive`; nothing goes out unredacted, and replies are unscrubbed as usual.
+
 ### The sheet
 
 The sheet is titled **Review Before Sending** and names the destination (Osaurus Cloud for the managed router, else the provider name). It opens compact:

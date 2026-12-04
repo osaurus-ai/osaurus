@@ -45,42 +45,42 @@
     },
     "CFBundleName" : {
       "comment" : "Bundle name",
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus"
+            "value" : "Osaurus"
           }
         },
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "osaurus"
+            "state" : "translated",
+            "value" : "Osaurus"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus"
+            "value" : "Osaurus"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus"
+            "value" : "Osaurus"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus"
+            "value" : "Osaurus"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "osaurus"
+            "value" : "Osaurus"
           }
         }
       }
