@@ -3,16 +3,11 @@
 //  osaurus
 //
 //  The single translucent layer in the app. Per design/HANDOFF.md the window
-//  itself carries one `NSVisualEffectView` (the theme's native material,
-//  default `.underWindowBackground`) with the
+//  itself carries one `NSVisualEffectView` (`behindWindow` blending, the
+//  theme's native material, default `.underWindowBackground`) with the
 //  theme's canvas color laid over it at `windowMaterial.tintOpacity`
 //  (Frosted by default; a theme's Transparency sets Solid, Frosted or
-//  Glass). It shows in the icon rail and title band.
-//
-//  The chat window is opaque (#3620: a transparent window costs WindowServer
-//  a full-window blend on every frame), so the material always blends within
-//  the window; behind-window blending could not reach the desktop anyway.
-//  The theme's `blending` token is kept for theme compatibility. Every component above
+//  Glass). It shows in the icon rail and title band. Every component above
 //  this layer is opaque and painted with semantic surface roles; there is no
 //  per-component glass.
 //
@@ -125,9 +120,24 @@ final class WindowMaterialContainerView: NSView {
         NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let current { matchWindowBackground(to: current) }
+    }
+
+    /// The chat window is opaque (#3620), so its background shows wherever
+    /// content has not drawn yet, such as during a live resize. Paint it the
+    /// theme's opaque fallback instead of the system gray.
+    private func matchWindowBackground(to spec: WindowMaterialRepresentable) {
+        guard let window, window.isOpaque else { return }
+        let color = spec.fallback.withAlphaComponent(1)
+        if window.backgroundColor != color { window.backgroundColor = color }
+    }
+
     func apply(_ spec: WindowMaterialRepresentable) {
         current = spec
         appearance = NSAppearance(named: spec.isDark ? .darkAqua : .aqua)
+        matchWindowBackground(to: spec)
 
         if Self.reduceTransparencyEnabled {
             effectView.isHidden = true
@@ -137,8 +147,7 @@ final class WindowMaterialContainerView: NSView {
 
         effectView.isHidden = false
         effectView.material = spec.material
-        // The window is opaque, so only within-window blending can render.
-        effectView.blendingMode = .withinWindow
+        effectView.blendingMode = spec.blending
         effectView.appearance = appearance
         let alpha = CGFloat(min(max(spec.tintOpacity, 0), 1))
         tintView.layer?.backgroundColor = spec.tint.withAlphaComponent(alpha).cgColor
