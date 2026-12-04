@@ -23,6 +23,12 @@ protocol CapabilityToolGroupDeclaring: OsaurusTool {
 }
 
 /// Refusals here are security-relevant: a tool the request never exposed tried to run.
+extension Notification.Name {
+    /// Posted once, on the main queue, after `ToolRegistry.shared` finishes
+    /// its initial built-in tool registration.
+    static let toolRegistryDidLoad = Notification.Name("toolRegistryDidLoad")
+}
+
 enum ToolRegistryLogger {
     static let registry = Logger(subsystem: "ai.osaurus", category: "tool.registry")
 }
@@ -181,6 +187,14 @@ enum ToolSpecTokenEstimator {
 public final class ToolRegistry: ObservableObject {
     static let shared = ToolRegistry()
 
+    /// The shared registry if something has already created it, else nil.
+    /// Building the registry (`registerBuiltInTools()`) is expensive and
+    /// main-actor bound, so passive readers such as sidebar badge polls
+    /// must use this instead of `shared` to avoid paying the first-access
+    /// initialization cost on the main thread (APPLE-MACOS-3YV).
+    /// `.toolRegistryDidLoad` is posted once it becomes non-nil.
+    private(set) static weak var ifLoaded: ToolRegistry?
+
     @Published private var toolsByName: [String: OsaurusTool] = [:]
     @Published private var configuration: ToolConfiguration = ToolConfigurationStore.load()
 
@@ -253,6 +267,12 @@ public final class ToolRegistry: ObservableObject {
         objectWillChange
             .sink { [weak self] in self?.cachedListTools = nil }
             .store(in: &cacheInvalidations)
+        Self.ifLoaded = self
+        // Deferred: `shared` is still mid-initialization here, and observers
+        // may read it in response.
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .toolRegistryDidLoad, object: nil)
+        }
     }
 
     /// Register built-in tools that are always available.
