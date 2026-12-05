@@ -16,6 +16,8 @@ enum AppleToolOutputRecords {
     static let total = S.integer("Items that matched before `limit`.")
     static let truncated = S.boolean("True when `limit` cut the list.")
     static let done = S.boolean("True.")
+    static let mailMatched = S.integer("Messages in the mailbox that passed the filter, before `limit`.")
+    static let mailScanned = S.integer("Messages checked (every message in the mailbox).")
 
     static func addresses(_ field: String) -> JSONValue {
         S.array(S.string("Address."), "\(field) recipients.")

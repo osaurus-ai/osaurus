@@ -119,12 +119,14 @@ enum AppleToolOutputSchemas {
         "mail_list": S.object([
             "messages": S.array(R.mailSummary, "Messages, newest first."), "count": R.count,
             "mailbox_path": S.string("The mailbox listed."), "truncated": R.truncated,
+            "matched": R.mailMatched, "scanned": R.mailScanned,
         ]),
         "mail_read": S.object(["message": R.mailContent]),
         "mail_search": S.object([
             "messages": S.array(R.mailSummary, "Matching messages."), "count": R.count,
             "query": S.string("The search text."), "field": S.string("The field searched."),
             "mailbox_path": S.string("The mailbox searched."), "truncated": R.truncated,
+            "matched": R.mailMatched, "scanned": R.mailScanned,
         ]),
         "mail_compose": S.object([
             "sent": S.boolean("True when sent; false when left as a draft."),
@@ -145,7 +147,8 @@ enum AppleToolOutputSchemas {
         "mail_set_status": S.object(["message": R.mailSummary, "updated": R.done]),
         "mail_thread": S.object([
             "messages": S.array(R.mailSummary, "The thread's messages."), "count": R.count,
-            "root_id": S.string("The message the thread was built from."),
+            "root_id": S.string("The message the thread was built from."), "truncated": R.truncated,
+            "matched": R.mailMatched, "scanned": R.mailScanned,
         ]),
     ]
 

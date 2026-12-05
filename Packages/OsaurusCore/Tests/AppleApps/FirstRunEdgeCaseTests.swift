@@ -20,8 +20,8 @@ private final class EmptyMailService: MailServicing, @unchecked Sendable {
 
     func accountCount() async throws -> Int? { accounts }
     func mailboxes() async throws -> [MailboxInfo] { boxes }
-    func list(_ query: MailQuery) async throws -> [MailMessageSummary] { [] }
-    func search(_ query: MailSearchQuery) async throws -> [MailMessageSummary] { [] }
+    func list(_ query: MailQuery) async throws -> MailListing { MailListing() }
+    func search(_ query: MailSearchQuery) async throws -> MailListing { MailListing() }
     func read(id: String, mailboxPath: String?) async throws -> MailMessageContent {
         throw AppleToolError.notFound("No message `\(id)`.")
     }
@@ -35,7 +35,7 @@ private final class EmptyMailService: MailServicing, @unchecked Sendable {
     func setStatus(id: String, mailboxPath: String?, patch: MailStatusPatch) async throws -> MailMessageSummary {
         throw AppleToolError.notFound("No message `\(id)`.")
     }
-    func thread(id: String, mailboxPath: String?, limit: Int) async throws -> [MailMessageSummary] { [] }
+    func thread(id: String, mailboxPath: String?, limit: Int) async throws -> MailListing { MailListing() }
 }
 
 private func envelope(_ raw: String) throws -> [String: Any] {

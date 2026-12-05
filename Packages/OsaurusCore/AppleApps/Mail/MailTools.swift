@@ -57,7 +57,7 @@ final class MailListTool: AppleToolBase, @unchecked Sendable {
         self.service = service
         super.init(
             app: .mail, name: "mail_list",
-            description: "List recent messages (newest first) in a mailbox — headers only: id, subject, sender, dates, read/flagged. Use mail_read for the body.",
+            description: "List the newest messages (newest first) in a mailbox — headers only: id, subject, sender, dates, read/flagged. Filters apply to the whole mailbox: `matched` counts every message that passed, `scanned` every message checked. Use mail_read for the body.",
             parameters: AppleSchema.object([
                 "mailbox_path": MailToolFactory.mailboxPathSchema,
                 "unread_only": AppleSchema.boolean("Only unread messages (default false)."),
@@ -73,12 +73,10 @@ final class MailListTool: AppleToolBase, @unchecked Sendable {
         query.unreadOnly = try AppleArgs.bool(args, "unread_only") ?? false
         query.since = try AppleArgs.date(args, "since")?.date
         query.limit = try AppleArgs.limit(args, default: Self.defaultLimit, max: 200)
-        let messages = try await service.list(query)
-        try await MailAccountCheck.throwIfNoAccount(messages, service: service)
-        return AppleToolPayload([
-            "messages": messages, "count": messages.count, "mailbox_path": query.mailboxPath ?? "INBOX",
-            "truncated": messages.count >= query.limit,
-        ])
+        let listing = try await service.list(query)
+        try await MailAccountCheck.throwIfNoAccount(listing.messages, service: service)
+        return AppleToolPayload(
+            listing.payload(limit: query.limit).merging(["mailbox_path": query.mailboxPath ?? "INBOX"]) { a, _ in a })
     }
 }
 
@@ -88,7 +86,7 @@ final class MailReadTool: AppleToolBase, @unchecked Sendable {
         self.service = service
         super.init(
             app: .mail, name: "mail_read",
-            description: "Read one message in full by `id`: recipients, dates, status, plain-text body, attachment names. Pass the `mailbox_path` from the listing so the lookup is exact.",
+            description: "Read one message in full by `id`: recipients, dates, status, plain-text body, attachment names. Pass the `mailbox_path` from the listing: ids not listed in this session are looked up among the newest 2,000 messages of that mailbox (default INBOX).",
             parameters: AppleSchema.object(
                 ["id": MailToolFactory.idSchema, "mailbox_path": MailToolFactory.mailboxPathSchema],
                 required: ["id"]
@@ -110,7 +108,7 @@ final class MailSearchTool: AppleToolBase, @unchecked Sendable {
         self.service = service
         super.init(
             app: .mail, name: "mail_search",
-            description: "Search a mailbox by subject and/or sender (case-insensitive substring; message bodies and recipients are not searched). Newest first. Defaults to the unified INBOX.",
+            description: "Search every message in a mailbox by subject and/or sender (case-insensitive substring; message bodies and recipients are not searched). Newest first; `matched` counts every hit. Defaults to the unified INBOX.",
             parameters: AppleSchema.object(
                 [
                     "query": AppleSchema.string("Text to match."),
@@ -130,12 +128,12 @@ final class MailSearchTool: AppleToolBase, @unchecked Sendable {
         query.field = MailSearchQuery.Field(rawValue: fieldRaw) ?? .any
         query.mailboxPath = try AppleArgs.string(args, "mailbox_path")
         query.limit = try AppleArgs.limit(args, default: Self.defaultLimit, max: 200)
-        let messages = try await service.search(query)
-        try await MailAccountCheck.throwIfNoAccount(messages, service: service)
-        return AppleToolPayload([
-            "messages": messages, "count": messages.count, "query": text, "field": fieldRaw,
-            "mailbox_path": query.mailboxPath ?? "INBOX", "truncated": messages.count >= query.limit,
-        ])
+        let listing = try await service.search(query)
+        try await MailAccountCheck.throwIfNoAccount(listing.messages, service: service)
+        return AppleToolPayload(
+            listing.payload(limit: query.limit).merging([
+                "query": text, "field": fieldRaw, "mailbox_path": query.mailboxPath ?? "INBOX",
+            ]) { a, _ in a })
     }
 }
 
@@ -296,8 +294,8 @@ final class MailThreadTool: AppleToolBase, @unchecked Sendable {
         let id = try AppleArgs.requiredString(args, "id", expected: "a message id")
         let path = try AppleArgs.string(args, "mailbox_path")
         let limit = try AppleArgs.limit(args, default: Self.defaultLimit, max: 100)
-        let messages = try await service.thread(id: id, mailboxPath: path, limit: limit)
-        return AppleToolPayload(["messages": messages, "count": messages.count, "root_id": id])
+        let listing = try await service.thread(id: id, mailboxPath: path, limit: limit)
+        return AppleToolPayload(listing.payload(limit: limit).merging(["root_id": id]) { a, _ in a })
     }
 }
 

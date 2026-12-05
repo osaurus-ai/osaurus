@@ -99,13 +99,44 @@ enum AppleScriptExecutor {
     /// threads at once deadlock the scripting component (verified — concurrent
     /// runs hang indefinitely; staggered ones return `errOSAInvalidID` / -1751).
     /// Serializing every run here is both the correctness fix and the right
-    /// domain model (one desktop, one script at a time). A dedicated queue (not
+    /// domain model (one desktop, one script at a time). A dedicated thread (not
     /// the cooperative pool, not main) keeps a slow script from starving Swift
-    /// concurrency or freezing the UI.
-    private static let executionQueue = DispatchQueue(
-        label: "ai.osaurus.applescript.exec",
-        qos: .userInitiated
-    )
+    /// concurrency or freezing the UI. It has a main-thread-sized stack:
+    /// AppleScript recurses deeply on large lists and when it locates a
+    /// runtime error in a long script, which overflows the 512 KB stack of a
+    /// dispatch worker and crashes the process.
+    private static let executionQueue = SerialScriptThread(name: "ai.osaurus.applescript.exec", stackSize: 8 << 20)
+
+    /// One long-lived thread running submitted blocks in order.
+    private final class SerialScriptThread: @unchecked Sendable {
+        private let condition = NSCondition()
+        private var jobs: [() -> Void] = []
+
+        init(name: String, stackSize: Int) {
+            let thread = Thread { [self] in run() }
+            thread.name = name
+            thread.stackSize = stackSize
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
+
+        func async(_ job: @escaping () -> Void) {
+            condition.lock()
+            jobs.append(job)
+            condition.signal()
+            condition.unlock()
+        }
+
+        private func run() {
+            while true {
+                condition.lock()
+                while jobs.isEmpty { condition.wait() }
+                let job = jobs.removeFirst()
+                condition.unlock()
+                job()
+            }
+        }
+    }
 
     /// Main-runloop heartbeat, armed for the duration of every Apple event
     /// send. An off-main `executeAndReturnError` needs the MAIN run loop to
@@ -119,10 +150,15 @@ enum AppleScriptExecutor {
     /// isolation: a successful `tell app "Finder" to count windows` took 32s
     /// with a sleeping main loop and 1s with a heartbeat; a task hopping to
     /// the MainActor after an abandoned send never ran at all without one.
+    /// Every Apple event a script sends waits for a wakeup, so the interval
+    /// bounds per-event latency: 20 Mail messages read property by property
+    /// (160 events) took 13–58s at 0.25s and 4–6s at 0.01s, against 3.1s on
+    /// the main thread itself.
     /// The timer's tick does no work — the WAKEUP is the point. Refcounted
     /// so overlapping compile checks / runs share one timer; removed when
     /// the last in-flight script finishes. `CFRunLoop` add/remove is
     /// thread-safe, so worker threads can arm it directly.
+    private static let heartbeatInterval: CFTimeInterval = 0.01
     private static let heartbeatLock = NSLock()
     nonisolated(unsafe) private static var heartbeatTimer: CFRunLoopTimer?
     nonisolated(unsafe) private static var heartbeatRefCount = 0
@@ -134,8 +170,8 @@ enum AppleScriptExecutor {
         guard heartbeatTimer == nil else { return }
         let timer = CFRunLoopTimerCreateWithHandler(
             kCFAllocatorDefault,
-            CFAbsoluteTimeGetCurrent() + 0.25,
-            0.25,
+            CFAbsoluteTimeGetCurrent() + heartbeatInterval,
+            heartbeatInterval,
             0,
             0
         ) { _ in

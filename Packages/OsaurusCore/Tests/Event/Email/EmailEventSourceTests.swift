@@ -111,7 +111,7 @@ final class FakeMailService: MailServicing, @unchecked Sendable {
         ]
     }
 
-    func list(_ query: MailQuery) async throws -> [MailMessageSummary] {
+    func list(_ query: MailQuery) async throws -> MailListing {
         if let failure { throw failure }
         return lock.withLock {
             queries.append(query)
@@ -122,7 +122,7 @@ final class FakeMailService: MailServicing, @unchecked Sendable {
                 return true
             }
             let sorted = AppleScriptMailService.sortedNewestFirst(matching)
-            return Array(sorted.prefix(query.limit))
+            return MailListing(Array(sorted.prefix(query.limit)), scanned: rows.count, matched: matching.count)
         }
     }
 
@@ -134,7 +134,7 @@ final class FakeMailService: MailServicing, @unchecked Sendable {
             content: "Body of \(id)", attachments: [MailAttachmentInfo(name: "a.pdf", sizeBytes: 10, mimeType: nil)])
     }
 
-    func search(_ query: MailSearchQuery) async throws -> [MailMessageSummary] { [] }
+    func search(_ query: MailSearchQuery) async throws -> MailListing { MailListing() }
     func compose(_ draft: MailDraft) async throws -> (sent: Bool, subject: String) { (false, "") }
     func reply(id: String, mailboxPath: String?, body: String, replyAll: Bool, send: Bool) async throws -> (
         sent: Bool, subject: String
@@ -148,7 +148,7 @@ final class FakeMailService: MailServicing, @unchecked Sendable {
     func setStatus(id: String, mailboxPath: String?, patch: MailStatusPatch) async throws -> MailMessageSummary {
         throw EmailFetchError.server("unused")
     }
-    func thread(id: String, mailboxPath: String?, limit: Int) async throws -> [MailMessageSummary] { [] }
+    func thread(id: String, mailboxPath: String?, limit: Int) async throws -> MailListing { MailListing() }
 
     static func row(_ id: String, at offset: TimeInterval, read: Bool = false) -> MailMessageSummary {
         let date = Date(timeIntervalSince1970: 1_791_795_600 + offset)
