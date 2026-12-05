@@ -403,9 +403,13 @@ let package = Package(
         // vmlx-swift#819 adds JANGHT/JANGH routed-expert loading, per-layer post-SiLU clamped SwiGLU, GLM4 tool argumentOrder, and per-tool-call SSD cache persistence across AR & Native MTP for Ling-3.2-Air (`bailing_moe_v3_vl`).
         // vmlx-swift#831 (Wave 6) fuses GDN conv+SiLU+QK-norm, fused B/A/G, fused MoE shared gate+add, and batched mHC/MoE paths.
         // vmlx-swift#832 (Wave 7) enables S=1 RouterTail fusion and fixes Keep Cache in RAM per-tool-call efficiency (phys_footprint headroom, pure RAM-only ExactBoundaryMemoryStore, zero-copy ownsCache handoff, pagedOnly tool-call blocks).
+        // vmlx-swift#834 (Wave 8A) adds O(1) light MTP checkpoints, Qwen3.8 GDN/router fusion, and Metal 3 Steel Split-K.
+        // vmlx-swift#835 (Wave 8B) adds 1M KV pre-reserve/geometric growth, 2048 MoE prefill step, zero-mask Qwen3.5 decode, and TurboQuant RAM halving.
+        // vmlx-swift#836 (Wave 8C) adds 1M non-tree packed sparse QSA verify, BatchEngine 1-step asyncEval double-buffering, and JANGTFastDecode fleet unlock.
+        // vmlx-swift#837 (Wave 8D) adds zero-copy variable-length BatchKVCache decode, pure Metal 3 Q4/Q8 Split-KV Flash-Decoding, chunked prefill interleaving, and post-fc compact DFlash2 conditioning.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "ef8ec211fc49ec4926a79850b8e4eb6c951be9c0"
+            revision: "c1fc3bf0cb1fc5a6c1b0c809f48ad03a00380264"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
