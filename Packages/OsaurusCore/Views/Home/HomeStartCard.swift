@@ -102,11 +102,13 @@ private struct HomeStartStrip: View {
     /// Where the hills meet the sky in the scene art, from its top.
     private static let horizon: CGFloat = 0.68
 
+    @State private var image: NSImage?
+
     var body: some View {
         let scene = OnboardingScene.current()
         let height = theme.space.s48 + theme.space.s16
         ZStack(alignment: .top) {
-            if let image = OnboardingBackdropPlates.sharp(scene), image.size.width > 0 {
+            if let image, image.size.width > 0 {
                 GeometryReader { proxy in
                     let imageHeight = proxy.size.width * image.size.height / image.size.width
                     Image(nsImage: image)
@@ -126,6 +128,10 @@ private struct HomeStartStrip: View {
         .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .task(id: scene) {
+            image = OnboardingBackdropPlates.cachedSharp(scene)
+            image = await OnboardingBackdropPlates.loadSharp(scene)
+        }
         .onAppear { OnboardingBackdropPlates.viewerAppeared() }
         .onDisappear { OnboardingBackdropPlates.viewerDisappeared() }
     }
