@@ -319,7 +319,7 @@ struct EventDetailView: View {
                 let template = action.inputMapping[field.key]
                 let text: String =
                     if let value = supplied[field.key] {
-                        L("From the widget: \(WidgetParameters.label([field.key: value], inputSchema: workflow.definition.inputSchema) ?? "")")
+                        widgetValue(value, key: field.key, schema: workflow.definition.inputSchema)
                     } else {
                         switch WorkflowInputBinding.kind(of: template) {
                         case .unset: field.required ? L("Not set (required, runs will fail)") : L("Not set")
@@ -331,6 +331,12 @@ struct EventDetailView: View {
                 row(field.label, text)
             }
         }
+    }
+
+    /// "From the widget: NVDA".
+    private func widgetValue(_ value: JSONValue, key: String, schema: JSONValue) -> String {
+        let shown = WidgetParameters.label([key: value], inputSchema: schema) ?? ""
+        return L("From the widget: \(shown)")
     }
 
     private func row(_ label: String, _ value: String) -> some View {
