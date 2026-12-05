@@ -253,6 +253,30 @@ struct EventAdmissionTests {
         #expect(runner.fired.isEmpty)
     }
 
+    @Test func aWidgetsScheduleWhoseWidgetIsGoneIsNamedAndSkipped() throws {
+        let widget = UUID()
+        let hook = WebhookSourceConfig(verification: .none)
+        let event = OsaurusEvent(
+            name: "Refresh", source: .webhook(hook),
+            action: .workflow(WorkflowEventAction(workflowID: UUID(), widgetInstanceID: widget)))
+        let present = EventTargetLookup(workflowExists: { _ in true }, widgetExists: { $0 == widget })
+        let removed = EventTargetLookup(workflowExists: { _ in true }, widgetExists: { _ in false })
+        #expect(EventInspection.targetProblem(event, lookup: present) == nil)
+        #expect(EventInspection.targetProblem(event, lookup: removed) == .widgetRemoved)
+        #expect(EventTargetProblem.widgetRemoved.reason == "widget_removed")
+        let plain = OsaurusEvent(
+            name: "W", source: .webhook(hook), action: .workflow(WorkflowEventAction(workflowID: UUID())))
+        #expect(EventInspection.targetProblem(plain, lookup: removed) == nil, "a workflow automation has no widget")
+
+        let (manager, runner) = try EventPipelineFixtures.manager()
+        manager.targetLookup = removed
+        let created = manager.create(event)
+        let result = manager.submit(EventOccurrence(eventId: created.id, payload: .null))
+        #expect(result.status == .suppressed)
+        #expect(result.reason == "widget_removed")
+        #expect(runner.fired.isEmpty)
+    }
+
     @Test func dedupeWindowAppliesToSourceFiresOnly() async throws {
         let (manager, runner) = try EventPipelineFixtures.manager()
         let event = manager.create(

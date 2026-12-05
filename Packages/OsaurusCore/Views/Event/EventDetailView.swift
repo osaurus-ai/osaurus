@@ -209,6 +209,9 @@ struct EventDetailView: View {
             step(icon: Self.actionStepIcon(event.action.kind), title: L("Do")) {
                 row(event.action.kind.displayName, EventInspection.actionLabel(event))
                 if case .workflow(let action) = event.action {
+                    if let widget = action.widgetInstanceID {
+                        row(L("Refreshes"), WidgetAutomations.widgetName(widget) ?? L("A removed widget"))
+                    }
                     if let agentId = action.runAsAgentId {
                         row(L("Runs as"), AgentManager.shared.agent(for: agentId)?.name ?? L("Missing agent"))
                     }
@@ -311,18 +314,29 @@ struct EventDetailView: View {
         if let workflow = InstalledWorkflowStore.shared.workflow(id: action.workflowID) {
             let fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
             let values = EventTriggerValues.catalog(for: event.sourceKind)
+            let supplied = WidgetAutomations.suppliedInputs(event)
             ForEach(fields, id: \.key) { field in
                 let template = action.inputMapping[field.key]
                 let text: String =
-                    switch WorkflowInputBinding.kind(of: template) {
-                    case .unset: field.required ? L("Not set (required, runs will fail)") : L("Not set")
-                    case .triggerValue(let path):
-                        values.first { $0.path == path }.map { "\($0.label) {{\(path)}}" } ?? "{{\(path)}}"
-                    case .template, .fixed: template ?? ""
+                    if let value = supplied[field.key] {
+                        widgetValue(value, key: field.key, schema: workflow.definition.inputSchema)
+                    } else {
+                        switch WorkflowInputBinding.kind(of: template) {
+                        case .unset: field.required ? L("Not set (required, runs will fail)") : L("Not set")
+                        case .triggerValue(let path):
+                            values.first { $0.path == path }.map { "\($0.label) {{\(path)}}" } ?? "{{\(path)}}"
+                        case .template, .fixed: template ?? ""
+                        }
                     }
                 row(field.label, text)
             }
         }
+    }
+
+    /// "From the widget: NVDA".
+    private func widgetValue(_ value: JSONValue, key: String, schema: JSONValue) -> String {
+        let shown = WidgetParameters.label([key: value], inputSchema: schema) ?? ""
+        return L("From the widget: \(shown)")
     }
 
     private func row(_ label: String, _ value: String) -> some View {

@@ -612,11 +612,21 @@ public struct WorkflowEventAction: Codable, Equatable, Sendable {
     /// shared keys and default sessions. The person chose it, so the
     /// workflow need not be on that agent's list.
     public var runAsAgentId: UUID?
+    /// The placed widget (`HomeBoardEntry.id`) this automation refreshes.
+    /// Each run takes that widget's inputs over the mapping and carries its
+    /// id, so it updates that widget and no other copy. nil: a workflow
+    /// automation, whose runs show on every widget they match. The widget
+    /// lives on this Mac, as automations do.
+    public var widgetInstanceID: UUID?
 
-    public init(workflowID: UUID, inputMapping: [String: String] = [:], runAsAgentId: UUID? = nil) {
+    public init(
+        workflowID: UUID, inputMapping: [String: String] = [:], runAsAgentId: UUID? = nil,
+        widgetInstanceID: UUID? = nil
+    ) {
         self.workflowID = workflowID
         self.inputMapping = inputMapping
         self.runAsAgentId = runAsAgentId
+        self.widgetInstanceID = widgetInstanceID
     }
 
     public init(from decoder: Decoder) throws {
@@ -624,6 +634,7 @@ public struct WorkflowEventAction: Codable, Equatable, Sendable {
         workflowID = try c.decode(UUID.self, forKey: .workflowID)
         inputMapping = try c.decodeIfPresent([String: String].self, forKey: .inputMapping) ?? [:]
         runAsAgentId = try c.decodeIfPresent(UUID.self, forKey: .runAsAgentId)
+        widgetInstanceID = try c.decodeIfPresent(UUID.self, forKey: .widgetInstanceID)
     }
 }
 

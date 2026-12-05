@@ -77,13 +77,16 @@ enum HomeBoardEditWords {
         return L("From \(agentName). \(how).")
     }
 
-    /// The widget's name: its title, else the workflow's name.
+    /// The widget's name: its title, else the workflow's name, with its
+    /// inputs when it has some: "Stock Quote (NVDA)".
     static func name(_ entry: HomeBoardEntry, workflow: InstalledWorkflow) -> String {
-        guard !entry.isLastResult,
-            let title = workflow.definition.widgets.first(where: { $0.id == entry.widgetID })?.title
-                .trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty
-        else { return workflow.name }
-        return title
+        let widget = entry.isLastResult ? nil : workflow.definition.widgets.first { $0.id == entry.widgetID }
+        let trimmed = widget?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let title = trimmed.isEmpty ? workflow.name : trimmed
+        guard let inputs = WidgetParameters.label(entry.scope(widget), inputSchema: workflow.definition.inputSchema),
+            inputs != title
+        else { return title }
+        return L("\(title) (\(inputs))")
     }
 }
 
@@ -104,9 +107,9 @@ struct HomeBoardSection: View {
     @ObservedObject private var overview = HomeNeedsYouModel.shared.overview
 
     @State private var width: CGFloat = 0
-    @State private var dragging: String?
+    @State private var dragging: UUID?
     /// The widget the drag is over; the insertion bar shows beside it.
-    @State private var dropTarget: String?
+    @State private var dropTarget: UUID?
     @State private var frame: CGRect = .zero
     @State private var headerHeight: CGFloat = 0
 
@@ -167,8 +170,8 @@ struct HomeBoardSection: View {
             frame = $0
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .task(id: Set(shown.map(\.entry.workflowID))) {
-            HomeWidgetModel.shared.track(shown.map(\.entry.workflowID))
+        .task(id: Set(shown.map(\.entry.id))) {
+            HomeWidgetModel.shared.track(shown.map(\.entry))
         }
         .animation(theme.motion.quick, value: store.entries(in: board))
         .onChange(of: editing) { _, now in
@@ -302,14 +305,15 @@ struct HomeBoardSection: View {
             let from = dragging.flatMap { id in entries.firstIndex { $0.id == id } }
             let after = HomeBoardLayout.landsAfter(from: from, target: index)
             let beside = columns > 1 && entry.size == .half
-            WidgetFrame(workflow: workflow, entry: entry, windowState: windowState)
+            WidgetFrame(workflow: workflow, entry: entry, windowState: windowState, board: board)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .overlay { Color.clear.contentShape(Rectangle()) }
                 .overlay { Self.dashedOutline(theme) }
                 .overlay(alignment: .topTrailing) {
                     HomeBoardEditToolbar(
-                        entry: entry, name: name, line: line(workflow, name: name), store: store, board: board,
+                        entry: entry, name: name, line: line(workflow, entry: entry, name: name), store: store,
+                        board: board,
                         canMoveUp: canMoveUp, canMoveDown: canMoveDown, onRemove: { remove(entry, name: name) }
                     )
                     .padding(theme.space.s8)
@@ -326,14 +330,14 @@ struct HomeBoardSection: View {
                 .accessibilityAction(named: Text(verbatim: L("Move down"))) { store.move(entry, by: 1, in: board) }
                 .onDrag {
                     dragging = entry.id
-                    return NSItemProvider(object: entry.id as NSString)
+                    return NSItemProvider(object: entry.id.uuidString as NSString)
                 }
                 .onDrop(
                     of: [.text],
                     delegate: HomeBoardDropDelegate(
                         target: entry, dragging: $dragging, dropTarget: $dropTarget, store: store, board: board))
         } else {
-            WidgetFrame(workflow: workflow, entry: entry, windowState: windowState)
+            WidgetFrame(workflow: workflow, entry: entry, windowState: windowState, board: board)
         }
     }
 
@@ -348,22 +352,28 @@ struct HomeBoardSection: View {
             .accessibilityHidden(true)
     }
 
-    private func line(_ workflow: InstalledWorkflow, name: String) -> String {
+    private func line(_ workflow: InstalledWorkflow, entry: HomeBoardEntry, name: String) -> String {
         let agent = HomeWidgetWords.agentName(workflow.definition, name: HomeWidgetWords.liveAgentName)
-        let on = overview.automations(forWorkflowID: workflow.id).first(where: \.isEnabled)
+        let own = WidgetAutomations.shown(overview.automations(forWorkflowID: workflow.id), forWidget: entry.id)
+        let on =
+            own.first { $0.isEnabled && $0.action.workflow?.widgetInstanceID == entry.id }
+            ?? own.first(where: \.isEnabled)
         let how = HomeBoardEditWords.line(agentName: agent, automation: on)
         return name == workflow.name ? how : L("\(workflow.name). \(how)")
     }
 
-    /// Removes the widget, never the workflow, with Undo in a toast.
+    /// Removes the widget and its own schedules, never the workflow, with
+    /// Undo in a toast that puts both back.
     private func remove(_ entry: HomeBoardEntry, name: String) {
         guard let index = store.entries(in: board).firstIndex(where: { $0.same(entry) }) else { return }
         store.remove(entry, from: board)
+        let schedules = WidgetAutomations.deleteBound(to: [entry.id])
         let board = board
         let actionID = "home.board.undo.\(UUID().uuidString)"
         ToastManager.shared.registerActionHandler(for: actionID) { _ in
             Task { @MainActor in
                 SpaceBoardStore.shared.insert(entry, at: index, in: board)
+                WidgetAutomations.restore(schedules)
                 ToastManager.shared.unregisterActionHandler(for: actionID)
             }
         }
@@ -378,8 +388,8 @@ struct HomeBoardSection: View {
 /// moves it there on drop.
 private struct HomeBoardDropDelegate: DropDelegate {
     let target: HomeBoardEntry
-    @Binding var dragging: String?
-    @Binding var dropTarget: String?
+    @Binding var dragging: UUID?
+    @Binding var dropTarget: UUID?
     let store: SpaceBoardStore
     let board: SpaceBoard
 

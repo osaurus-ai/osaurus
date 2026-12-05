@@ -4,11 +4,12 @@
 //
 //  The widget boards of Spaces: Home's board, plus the Spaces the person
 //  makes, each a named board of its own. A board lists which widgets are on
-//  it, in the person's order, at which size. An entry names a workflow and
-//  one of its widgets (or its Last result card), so a workflow can have
-//  several widgets on a board but never the same one twice; the same widget
-//  can be on several boards. Saved on this Mac, per Instance. A workflow that
-//  is uninstalled, or a widget its workflow no longer has, leaves every board.
+//  it, in the person's order, at which size. An entry is one placed widget:
+//  its own id, a workflow and one of its widgets (or its Last result card),
+//  and the inputs it runs with, so the same widget can sit on a board twice
+//  with different inputs (NVDA and TSLA) but never twice with the same.
+//  Saved on this Mac, per Instance. A workflow that is uninstalled, or a
+//  widget its workflow no longer has, leaves every board.
 //  Two default workflows' widgets start Home, Morning Brief and Meeting
 //  Prep, joining once each the first time their workflow is installed and
 //  never coming back after the person removes one. While Home's Start card
@@ -20,23 +21,131 @@ import Combine
 import Foundation
 
 struct HomeBoardEntry: Codable, Equatable, Identifiable, Hashable, Sendable {
+    /// Made once, when the widget is placed. Runs it starts and automations
+    /// bound to it name this id; nothing else identifies a placed widget.
+    let id: UUID
     let workflowID: UUID
     /// One of the workflow's widgets, or `lastResultID`.
     let widgetID: String
     var size: WorkflowWidget.Size
+    /// The inputs it runs with and shows runs of. nil follows its widget's
+    /// `run_input`. Only values that read the same on any device
+    /// (`WidgetParameters`): never a secret, a file or a folder.
+    var parameters: [String: JSONValue]?
 
     /// The reserved id of a workflow's Last result card.
     static let lastResultID = "_last_result"
 
-    var id: String { "\(workflowID.uuidString)/\(widgetID)" }
+    init(
+        id: UUID = UUID(), workflowID: UUID, widgetID: String, size: WorkflowWidget.Size,
+        parameters: [String: JSONValue]? = nil
+    ) {
+        self.id = id
+        self.workflowID = workflowID
+        self.widgetID = widgetID
+        self.size = size
+        self.parameters = parameters
+    }
+
     var isLastResult: Bool { widgetID == Self.lastResultID }
 
-    func same(_ other: HomeBoardEntry) -> Bool { workflowID == other.workflowID && widgetID == other.widgetID }
+    func same(_ other: HomeBoardEntry) -> Bool { id == other.id }
+
+    /// What a run's input must contain to show here, and what every run it
+    /// starts carries. Empty: every run of the workflow.
+    func scope(_ widget: WorkflowWidget?) -> [String: JSONValue] {
+        parameters ?? widget?.runInput?.objectValue ?? [:]
+    }
 
     enum CodingKeys: String, CodingKey {
+        case id
         case workflowID = "workflow_id"
         case widgetID = "widget_id"
         case size
+        case parameters
+    }
+
+    /// An entry saved before entries had ids gets one here; the store saves
+    /// it at once so it keeps it.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        workflowID = try c.decode(UUID.self, forKey: .workflowID)
+        widgetID = try c.decode(String.self, forKey: .widgetID)
+        size = try c.decode(WorkflowWidget.Size.self, forKey: .size)
+        parameters = try c.decodeIfPresent([String: JSONValue].self, forKey: .parameters)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(workflowID, forKey: .workflowID)
+        try c.encode(widgetID, forKey: .widgetID)
+        try c.encode(size, forKey: .size)
+        try c.encodeIfPresent(parameters, forKey: .parameters)
+    }
+}
+
+/// The inputs a placed widget may hold: the workflow's text, number,
+/// yes/no, choice and date fields, the ones Sync already carries to the
+/// phone. A secret is never kept in a widget, and a path is not either: a
+/// path in a run's input is granted to its steps, so one must only ever
+/// come from this Mac's own run form.
+enum WidgetParameters {
+    static func fields(_ inputSchema: JSONValue) -> [DialogField] {
+        WorkflowFormFields.fields(fromInputSchema: inputSchema).filter { WorkflowDialogAttention.phoneTypes.contains($0.type) }
+    }
+
+    /// `values` as a widget keeps them: only fields it may hold, typed as the
+    /// schema declares (as a run's input is), empty ones dropped, so an empty
+    /// field matches any value. A switch left off counts as empty unless
+    /// `kept` names it (it was already one of the widget's inputs).
+    static func cleaned(
+        _ values: [String: JSONValue], inputSchema: JSONValue, kept: Set<String> = []
+    ) -> [String: JSONValue] {
+        let fields = fields(inputSchema).map { field in
+            var field = field
+            field.required = false
+            return field
+        }
+        let typed = WorkflowFormFields.inputValue(values, fields: fields, schema: inputSchema).objectValue ?? [:]
+        return typed.filter { key, value in
+            switch value {
+            case .null: return false
+            case .string(let text): return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .bool(let on): return on || kept.contains(key)
+            default: return true
+            }
+        }
+    }
+
+    /// The scope a widget takes after it started a run with `input`: each
+    /// key it already scopes on follows the run, so a value typed into its
+    /// form re-points it. A widget that shows every run keeps doing so.
+    static func repointed(_ scope: [String: JSONValue], by input: [String: JSONValue]) -> [String: JSONValue] {
+        var next: [String: JSONValue] = [:]
+        for key in scope.keys {
+            if let value = input[key] { next[key] = value }
+        }
+        return next
+    }
+
+    /// "NVDA", "NVDA · 1 year": the values, in the schema's field order,
+    /// for telling two copies of a widget apart.
+    static func label(_ scope: [String: JSONValue], inputSchema: JSONValue) -> String? {
+        guard !scope.isEmpty else { return nil }
+        let fields = WorkflowFormFields.fields(fromInputSchema: inputSchema)
+        let order = fields.map(\.key)
+        let keys = order.filter { scope[$0] != nil } + scope.keys.filter { !order.contains($0) }.sorted()
+        let words = keys.compactMap { key -> String? in
+            switch scope[key] {
+            case .string(let text): return text
+            case .number(let n): return n.rounded() == n && abs(n) < 1e15 ? String(Int(n)) : String(n)
+            case .bool(let flag): return flag ? fields.first { $0.key == key }?.label : nil
+            default: return nil
+            }
+        }
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 }
 
@@ -59,7 +168,8 @@ enum HomeBoardStarters {
             guard let workflow = workflows.first(where: { $0.templateID == templateID }) else { continue }
             seeded.insert(templateID)
             let entry = firstEntry(workflow)
-            guard !entries.contains(where: { $0.same(entry) }) else { continue }
+            guard !entries.contains(where: { $0.workflowID == entry.workflowID && $0.widgetID == entry.widgetID })
+            else { continue }
             entries.append(entry)
         }
         return (entries, seeded)
@@ -98,7 +208,11 @@ enum SpaceNameProblem: Equatable {
 
 @MainActor
 final class SpaceBoardStore: ObservableObject {
-    static let shared = SpaceBoardStore()
+    static let shared: SpaceBoardStore = {
+        let store = SpaceBoardStore()
+        store.onWidgetsDropped = { WidgetAutomations.deleteBound(to: Set($0)) }
+        return store
+    }()
 
     static let entriesKey = "home.board.widgets"
     static let seededKey = "home.board.seededDefaults"
@@ -120,15 +234,19 @@ final class SpaceBoardStore: ObservableObject {
     private var waiting: Set<UUID> = []
     private var latestWorkflows: [InstalledWorkflow] = []
     private var cancellables: Set<AnyCancellable> = []
+    /// Placed widgets that left with their workflow or widget, by id, so
+    /// what was bound to them goes too.
+    var onWidgetsDropped: (([UUID]) -> Void)?
 
     init(defaults: UserDefaults = .standard, installed: InstalledWorkflowStore? = .shared) {
         self.defaults = defaults
-        homeEntries =
-            defaults.data(forKey: Self.entriesKey).flatMap { try? JSONDecoder().decode([HomeBoardEntry].self, from: $0) }
-            ?? []
-        spaces =
-            defaults.data(forKey: Self.spacesKey).flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
+        let homeData = defaults.data(forKey: Self.entriesKey)
+        let spacesData = defaults.data(forKey: Self.spacesKey)
+        homeEntries = homeData.flatMap { try? JSONDecoder().decode([HomeBoardEntry].self, from: $0) } ?? []
+        spaces = spacesData.flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
         seeded = Set((defaults.stringArray(forKey: Self.seededKey) ?? []).compactMap(UUID.init(uuidString:)))
+        if Self.lacksIDs(homeData, nested: false) { saveHome() }
+        if Self.lacksIDs(spacesData, nested: true) { saveSpaces() }
         guard let installed else { return }
         installed.$workflows
             .receive(on: DispatchQueue.main)
@@ -242,6 +360,7 @@ final class SpaceBoardStore: ObservableObject {
 
     // MARK: - Boards
 
+    /// Any copy of the widget, whatever its inputs.
     func contains(_ workflowID: UUID, widgetID: String, in board: SpaceBoard) -> Bool {
         entries(in: board).contains { $0.workflowID == workflowID && $0.widgetID == widgetID }
     }
@@ -250,10 +369,64 @@ final class SpaceBoardStore: ObservableObject {
         entries(in: board).contains { $0.workflowID == workflowID }
     }
 
-    /// Appends the widget; one already on the board stays where it is.
-    func add(_ workflowID: UUID, widgetID: String, size: WorkflowWidget.Size, to board: SpaceBoard) {
-        guard !contains(workflowID, widgetID: widgetID, in: board) else { return }
-        update(board) { $0.append(HomeBoardEntry(workflowID: workflowID, widgetID: widgetID, size: size)) }
+    /// A placed widget on any board, with the board it is on.
+    func entry(id: UUID) -> (entry: HomeBoardEntry, board: SpaceBoard)? {
+        if let entry = homeEntries.first(where: { $0.id == id }) { return (entry, .home) }
+        for space in spaces {
+            if let entry = space.entries.first(where: { $0.id == id }) { return (entry, .space(space.id)) }
+        }
+        return nil
+    }
+
+    /// Every placed widget's id, on every board.
+    var allEntryIDs: Set<UUID> { Set(homeEntries.map(\.id) + spaces.flatMap { $0.entries.map(\.id) }) }
+
+    /// The widget definition `entry` draws, from the installed workflows.
+    func widget(for entry: HomeBoardEntry) -> WorkflowWidget? {
+        latestWorkflows.first { $0.id == entry.workflowID }?.definition.widgets.first { $0.id == entry.widgetID }
+    }
+
+    /// The inputs `entry` runs with and shows runs of.
+    func scope(of entry: HomeBoardEntry) -> [String: JSONValue] { entry.scope(widget(for: entry)) }
+
+    /// Appends the widget with `parameters` (nil: its `run_input`) and
+    /// returns it; nil when a copy with the same inputs is already on the
+    /// board.
+    @discardableResult
+    func add(
+        _ workflowID: UUID, widgetID: String, size: WorkflowWidget.Size, parameters: [String: JSONValue]? = nil,
+        to board: SpaceBoard
+    ) -> HomeBoardEntry? {
+        let entry = HomeBoardEntry(workflowID: workflowID, widgetID: widgetID, size: size, parameters: parameters)
+        guard !hasCopy(of: entry, in: board) else { return nil }
+        update(board) { $0.append(entry) }
+        return entry
+    }
+
+    /// Another widget on the board with the same workflow, widget and inputs.
+    func hasCopy(of entry: HomeBoardEntry, in board: SpaceBoard) -> Bool {
+        let wanted = scope(of: entry)
+        return entries(in: board).contains {
+            $0.id != entry.id && $0.workflowID == entry.workflowID && $0.widgetID == entry.widgetID
+                && scope(of: $0) == wanted
+        }
+    }
+
+    /// Sets the inputs of the placed widget `id`; nil goes back to its
+    /// `run_input`. False, changing nothing, when another copy on its board
+    /// already has those inputs.
+    @discardableResult
+    func setParameters(_ parameters: [String: JSONValue]?, for id: UUID) -> Bool {
+        guard let found = entry(id: id) else { return false }
+        var changed = found.entry
+        changed.parameters = parameters
+        guard changed != found.entry else { return true }
+        guard !hasCopy(of: changed, in: found.board) else { return false }
+        update(found.board) { entries in
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+            entries[index].parameters = parameters
+        }
+        return true
     }
 
     /// Puts the first widget of the workflow installed from `templateID` on
@@ -261,7 +434,9 @@ final class SpaceBoardStore: ObservableObject {
     func addWhenInstalled(templateID: UUID) {
         if let workflow = latestWorkflows.first(where: { $0.templateID == templateID }) {
             let entry = HomeBoardStarters.firstEntry(workflow)
-            add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
+            if !contains(entry.workflowID, widgetID: entry.widgetID, in: .home) {
+                add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
+            }
         } else {
             waiting.insert(templateID)
         }
@@ -271,10 +446,10 @@ final class SpaceBoardStore: ObservableObject {
         update(board) { $0.removeAll { $0.same(entry) } }
     }
 
-    /// Puts a removed widget back at `index` (Undo); one already on the
-    /// board stays where it is.
+    /// Puts a removed widget back at `index` (Undo), with its id, so what
+    /// was bound to it binds again; one already on a board stays where it is.
     func insert(_ entry: HomeBoardEntry, at index: Int, in board: SpaceBoard) {
-        guard !contains(entry.workflowID, widgetID: entry.widgetID, in: board) else { return }
+        guard self.entry(id: entry.id) == nil, !hasCopy(of: entry, in: board) else { return }
         update(board) { $0.insert(entry, at: min(max(index, 0), $0.count)) }
     }
 
@@ -338,7 +513,9 @@ final class SpaceBoardStore: ObservableObject {
         for workflow in workflows where waiting.contains(workflow.templateID) {
             waiting.remove(workflow.templateID)
             let entry = HomeBoardStarters.firstEntry(workflow)
-            if !next.contains(where: { $0.same(entry) }) { next.append(entry) }
+            if !next.contains(where: { $0.workflowID == entry.workflowID && $0.widgetID == entry.widgetID }) {
+                next.append(entry)
+            }
         }
         let seeding =
             holdsStarters ? (entries: next, seeded: seeded) : HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
@@ -346,6 +523,7 @@ final class SpaceBoardStore: ObservableObject {
             seeded = seeding.seeded
             defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)
         }
+        let before = allEntryIDs
         if seeding.entries != homeEntries {
             homeEntries = seeding.entries
             saveHome()
@@ -360,6 +538,8 @@ final class SpaceBoardStore: ObservableObject {
             spaces = nextSpaces
             saveSpaces()
         }
+        let dropped = before.subtracting(allEntryIDs)
+        if !dropped.isEmpty { onWidgetsDropped?(Array(dropped)) }
     }
 
     private var latestByID: [UUID: InstalledWorkflow]? {
@@ -368,7 +548,8 @@ final class SpaceBoardStore: ObservableObject {
 
     /// `entries` without the workflows in `gone` (or, given the whole
     /// installed list, any workflow not in it) and without widgets their
-    /// workflow no longer has; its other widgets stay.
+    /// workflow no longer has; its other widgets stay. Inputs the workflow
+    /// no longer takes leave the widgets that held them.
     private func cleaned(
         _ entries: [HomeBoardEntry], byID: [UUID: InstalledWorkflow]?, gone: Set<UUID>? = nil
     ) -> [HomeBoardEntry] {
@@ -382,6 +563,28 @@ final class SpaceBoardStore: ObservableObject {
             guard !entry.isLastResult, let workflow = byID[entry.workflowID] else { return true }
             return workflow.definition.widgets.contains { $0.id == entry.widgetID }
         }
+        .map { entry in
+            guard let parameters = entry.parameters, let workflow = byID[entry.workflowID] else { return entry }
+            let keys = Set(WidgetParameters.fields(workflow.definition.inputSchema).map(\.key))
+            let kept = parameters.filter { keys.contains($0.key) }
+            guard kept.count != parameters.count else { return entry }
+            var entry = entry
+            entry.parameters = kept.isEmpty ? nil : kept
+            return entry
+        }
+    }
+
+    /// Whether saved board data has an entry without an id, from before
+    /// entries had them.
+    private static func lacksIDs(_ data: Data?, nested: Bool) -> Bool {
+        struct Probe: Decodable { let id: UUID? }
+        struct SpaceProbe: Decodable { let entries: [Probe] }
+        guard let data else { return false }
+        let probes: [Probe]? =
+            nested
+            ? (try? JSONDecoder().decode([SpaceProbe].self, from: data))?.flatMap(\.entries)
+            : try? JSONDecoder().decode([Probe].self, from: data)
+        return probes?.contains { $0.id == nil } ?? false
     }
 
     private func update(_ board: SpaceBoard, _ change: (inout [HomeBoardEntry]) -> Void) {

@@ -147,6 +147,51 @@ struct EventWorkflowActionTests {
         #expect(outcome.error?.contains("client") == true)
     }
 
+    @Test func aWidgetsOwnScheduleRunsWithTheWidgetsInputsUntilItIsRemoved() throws {
+        let (installed, template) = try Self.installCodeWorkflow()
+        defer {
+            InstalledWorkflowStore.shared.delete(id: installed.id)
+            try? TemplateStore.shared.delete(id: template.id)
+        }
+        let widget = UUID()
+        let action = WorkflowEventAction(
+            workflowID: installed.id, inputMapping: ["client": "Trigger", "count": "3"], widgetInstanceID: widget)
+
+        let ok = WorkflowRunWorker.workflowInput(action, payload: .object([:])) { id in
+            id == widget ? ["client": .string("NVDA")] : nil
+        }
+        guard case .success(let (_, input)) = ok else {
+            Issue.record("expected the widget's inputs to fill the run, got \(ok)")
+            return
+        }
+        #expect(input == .object(["client": .string("NVDA"), "count": .number(3)]), "the widget's value wins")
+
+        let gone = WorkflowRunWorker.workflowInput(action, payload: .object([:])) { _ in nil }
+        guard case .failure(let outcome) = gone else {
+            Issue.record("a schedule whose widget is gone must not run")
+            return
+        }
+        #expect(outcome.status == .suppressed)
+        #expect(outcome.reason == "widget_removed")
+
+        let event = OsaurusEvent(
+            name: "Refresh", source: .webhook(WebhookSourceConfig()), action: .workflow(action))
+        let caller = WorkflowRunWorker.workflowCaller(
+            event: event, occurrence: EventOccurrence(eventId: event.id, payload: .null))
+        #expect(caller.widgetInstanceID == widget, "the run is the widget's")
+        let plain = OsaurusEvent(
+            name: "Plain", source: .webhook(WebhookSourceConfig()),
+            action: .workflow(WorkflowEventAction(workflowID: installed.id)))
+        #expect(
+            WorkflowRunWorker.workflowCaller(event: plain, occurrence: EventOccurrence(eventId: plain.id, payload: .null))
+                .widgetInstanceID == nil)
+
+        let data = try JSONEncoder().encode(action)
+        #expect(try JSONDecoder().decode(WorkflowEventAction.self, from: data).widgetInstanceID == widget)
+        let old = #"{"workflowID":"\#(installed.id.uuidString)","inputMapping":{}}"#
+        #expect(try JSONDecoder().decode(WorkflowEventAction.self, from: Data(old.utf8)).widgetInstanceID == nil)
+    }
+
     @Test func anAutomationWithoutRunAsUsesSharedKeys_andItsRunAsAgentsOwnValueCounts() throws {
         try CredentialStore._withIsolatedStoreForTesting {
             var template = WF.template(

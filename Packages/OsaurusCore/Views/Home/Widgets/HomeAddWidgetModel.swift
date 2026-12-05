@@ -83,7 +83,8 @@ enum HomeAddWidgetModel {
                         summary: nil, kind: .lastResult, size: .half,
                         isOnBoard: onBoard.contains("\(workflow.id.uuidString)/\(HomeBoardEntry.lastResultID)")))
             }
-            let on = (automations[workflow.id] ?? []).map(\.event).filter(\.isEnabled)
+            let on = (automations[workflow.id] ?? []).map(\.event)
+                .filter { $0.isEnabled && $0.action.workflow?.widgetInstanceID == nil }
             return HomeAddWidgetGroup(
                 workflowID: workflow.id, name: workflow.name,
                 line: line(

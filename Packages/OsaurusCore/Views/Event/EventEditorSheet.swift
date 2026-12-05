@@ -126,6 +126,9 @@ struct EventEditorSheet: View {
     @State private var workflowId: UUID?
     @State private var inputMapping: [String: String] = [:]
     @State private var runAsAgentId: UUID?
+    /// The widget a widget's own schedule refreshes; kept while it runs the
+    /// same workflow.
+    @State private var widgetInstanceID: UUID?
     /// "Ask a Model": nil uses the default model.
     @State private var promptModel: String?
     // Queue / reply
@@ -472,9 +475,14 @@ struct EventEditorSheet: View {
                 }
                 .fixedSize()
             }
+            if keptWidgetInstanceID != nil { widgetLine }
             if let workflow = workflowId.flatMap(workflowStore.workflow(id:)) {
+                let widgetScope = boundWidget?.scope ?? [:]
                 let fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
-                if fields.isEmpty {
+                    .filter { widgetScope[$0.key] == nil }
+                if fields.isEmpty, !widgetScope.isEmpty {
+                    EmptyView()
+                } else if fields.isEmpty {
                     Text("This workflow takes no inputs.", bundle: .module)
                         .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
                         .foregroundColor(theme.text.tertiary)
@@ -490,6 +498,37 @@ struct EventEditorSheet: View {
                 }
             }
             runAsPicker
+        }
+    }
+
+    /// The binding, while the automation still runs the workflow it was made for.
+    private var keptWidgetInstanceID: UUID? {
+        guard let widgetInstanceID, request.existing?.action.workflow?.workflowID == workflowId else { return nil }
+        return widgetInstanceID
+    }
+
+    /// The bound widget's name and inputs; nil when it is gone.
+    private var boundWidget: (name: String, scope: [String: JSONValue])? {
+        guard let id = keptWidgetInstanceID, let name = WidgetAutomations.widgetName(id),
+            let found = SpaceBoardStore.shared.entry(id: id)
+        else { return nil }
+        return (name, SpaceBoardStore.shared.scope(of: found.entry))
+    }
+
+    /// "Refreshes Stock Quote (NVDA) on Home. Its inputs come from the widget."
+    private var widgetLine: some View {
+        let widget = boundWidget
+        return HStack(alignment: .top, spacing: theme.space.s6) {
+            Image(systemName: widget == nil ? "exclamationmark.triangle" : "square.grid.2x2")
+                .foregroundStyle(widget == nil ? theme.statusInk(.warning) : theme.text.secondary)
+                .accessibilityHidden(true)
+            Text(
+                verbatim: widget.map { L("Refreshes \($0.name). Its inputs come from the widget.") }
+                    ?? EventTargetProblem.widgetRemoved.message
+            )
+            .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
+            .foregroundColor(theme.text.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -737,6 +776,7 @@ struct EventEditorSheet: View {
             workflowId = w.workflowID
             inputMapping = w.inputMapping
             runAsAgentId = w.runAsAgentId
+            widgetInstanceID = w.widgetInstanceID
         case .prompt(let p):
             instructions = p.instructions
             promptModel = p.model
@@ -809,18 +849,21 @@ struct EventEditorSheet: View {
                     freshSessionPerFire: template.sourceKind == .channelMessage ? false : freshSession))
         case .workflow:
             guard let workflowId else { return .failure(Message(text: L("Choose the workflow to run."))) }
+            let widget = boundWidget
             if let workflow = workflowStore.workflow(id: workflowId) {
                 let declared = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
+                    .filter { widget?.scope[$0.key] == nil }
                 if let missing = WorkflowInputBinding.missingRequired(fields: declared, mapping: inputMapping).first {
                     return .failure(Message(text: L("Fill in \(missing.label): the workflow needs it.")))
                 }
             }
-            let fields = Set(inputFields)
+            let fields = Set(inputFields).subtracting(widget?.scope.keys.map { $0 } ?? [])
             action = .workflow(
                 WorkflowEventAction(
                     workflowID: workflowId,
                     inputMapping: inputMapping.filter { fields.contains($0.key) && !$0.value.isEmpty },
-                    runAsAgentId: runAsAgentId))
+                    runAsAgentId: runAsAgentId,
+                    widgetInstanceID: keptWidgetInstanceID))
         case .prompt:
             let trimmed = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .failure(Message(text: L("Instructions are required."))) }

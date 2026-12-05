@@ -258,13 +258,15 @@ enum ArchitectSystemPromptBuilder {
         - `quick_action` {button, input?, show?}: runs the workflow
         - `capture` {fields: [input names], button, show?}: asks for those inputs, then runs it
         Combine presets with `parts` (2 to 4, each {preset, caption?, …its fields}), e.g. a price with its \
-        chart: `{"op": "set_widget", "id": "ticker", "title": "AAPL", "parts": [{"preset": "stat", "value": \
+        chart: `{"op": "set_widget", "id": "ticker", "title": "Stock Price", "parts": [{"preset": "stat", "value": \
         "price", "label": "Price", "change": "change_pct", "format": "currency"}, {"preset": "chart", "kind": \
         "line", "data": "history", "x": "date", "series": "close"}], "sample": {…}}`.
         Every widget takes `id`, `title`, `summary?`, `icon?`, `size?` (half or full) and `sample`: output you \
         invent in the output schema's shape with made-up names and numbers, never a test's real output (it \
-        is refused; it travels when the workflow is shared). `run_input` is the input a run from the widget \
-        gets. To refine one, send the full widget, `set_widget {widget}`: `{id, title, size, catalog: \
+        is refused; it travels when the workflow is shared). `run_input` is the input a new copy of the \
+        widget starts with; the person can place several copies with different inputs (one per stock), and \
+        each shows its own inputs beside the title, so the title names what the widget is (`Stock Price`), \
+        not one value (`AAPL`). To refine one, send the full widget, `set_widget {widget}`: `{id, title, size, catalog: \
         "osaurus.home/1", components, sample}`. `components` is a flat list of `{id, component, …}`; one has \
         id `root`; containers name children by id, or repeat one with `{"path": "/items", "componentId": \
         "row"}`. A value is a literal (shown as written), `{"@path": "/price"}` (a JSON Pointer into the \

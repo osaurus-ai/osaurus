@@ -329,8 +329,8 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
             "sample": any(
                 "For `set_widget`: invented output in the output schema's shape, never a test's real output."),
             "run_input": WorkflowDraftTool.openObject(
-                "For `set_widget`: the input a run from the widget gets; Home shows only runs with it."),
-            "title": any("For `set_widget`: the widget's title."),
+                "For `set_widget`: the input a new copy of the widget starts with; each copy on Home can be given its own and shows only runs with it."),
+            "title": any("For `set_widget`: what the widget is (`Stock Price`), not one input value; a copy's inputs show beside it."),
             "size": .object(["type": .string("string"), "enum": .array([.string("half"), .string("full")])]),
             "columns": .object([
                 "type": .string("array"), "description": .string("For `set_widget` preset table: field names, or {title, value, align?}."),
