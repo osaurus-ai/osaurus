@@ -215,7 +215,12 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             title: L("\(dialog.workflowName) needs your input"),
             body: dialog.title,
             hasInlineCard: phoneOnly,
-            link: .workflowRun(dialog.runID)
+            // A draft's test (the Architect's) has no run page to open, and its path picker no run at all: its
+            // chat shows the form instead (`ChatSession.syncWorkflowDialogs`).
+            link: dialog.caller.kind == .test
+                ? dialog.caller.sessionID.flatMap(UUID.init(uuidString:)).map(AttentionLink.session)
+                    ?? .workflowRun(dialog.runID)
+                : .workflowRun(dialog.runID)
         )
         if phoneOnly { item.onlyChannels = [.phone] }
         item.workflowRunId = dialog.caller.rootRunID ?? dialog.runID
