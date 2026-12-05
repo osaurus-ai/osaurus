@@ -83,6 +83,10 @@ tagging, publishing, or editing release scripts or feeds.
   never edit either appcast by hand. The release pipeline writes both.
 - Tag only a commit whose CI is green, and only when the user asks for a
   release.
+- Nightlies of `main` are automatic (`.github/workflows/nightly.yml`): built
+  after green CI, published to the Hugging Face dataset's `nightly/` feed, and
+  marked by the movable `nightly` tag, which only that workflow moves. Never
+  put a nightly item in either appcast or create a GitHub release for one.
 
 ## Osaurus Release Proof and PR Reporting
 

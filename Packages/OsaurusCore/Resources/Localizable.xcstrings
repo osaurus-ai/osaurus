@@ -40372,6 +40372,46 @@
     "A new agent in progress. Nothing is created until you click Create Agent." : {
 
     },
+    "A new build after every change merged to main. Expect rough edges. Switching back keeps this build until the next stable release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein neuer Build nach jeder Änderung an main. Rechne mit Ecken und Kanten. Nach dem Zurückwechseln bleibt dieser Build bis zur nächsten stabilen Version installiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main に変更がマージされるたびに新しいビルドを受け取ります。不安定な部分があるかもしれません。チャンネルを戻しても、次の安定版まではこのビルドのままです"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main에 변경 사항이 병합될 때마다 새 빌드를 받습니다. 다듬어지지 않은 부분이 있을 수 있습니다. 다른 채널로 돌아가도 다음 안정 버전까지 이 빌드가 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая сборка после каждого изменения в main. Возможны недоработки. После возврата эта сборка останется до следующего стабильного релиза"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次有更改合并到 main 后都会提供新版本，可能存在不完善之处。切换回其他渠道后，此版本会保留到下一个稳定版发布"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次有變更合併到 main 後都會提供新版本，可能有不完善之處。切換回其他頻道後，此版本會保留到下一個穩定版發布"
+          }
+        }
+      }
+    },
     "A new file, a new post, and more" : {
 
     },
@@ -70668,36 +70708,42 @@
         }
       }
     },
-    "Beta Updates" : {
+    "Beta" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beta-Updates"
+            "value" : "Beta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータ"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "베타 업데이트"
+            "value" : "베타"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Бета-обновления"
+            "value" : "Бета"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beta 更新"
+            "value" : "Beta"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beta 更新"
+            "value" : "Beta"
           }
         }
       }
@@ -197272,6 +197318,46 @@
         }
       }
     },
+    "Nightly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightly"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ナイトリー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나이틀리"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每夜版"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每夜版"
+          }
+        }
+      }
+    },
     "no" : {
       "localizations" : {
         "de" : {
@@ -308000,6 +308086,46 @@
         }
       }
     },
+    "Stable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabil"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安定版"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안정"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стабильный"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稳定版"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "穩定版"
+          }
+        }
+      }
+    },
     "Stable id used by agent_channel tools. Native provider ids are reserved." : {
       "localizations" : {
         "de" : {
@@ -319436,6 +319562,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "測試你的規則"
+          }
+        }
+      }
+    },
+    "Tested releases only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur getestete Versionen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト済みのリリースのみ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테스트를 마친 정식 버전만 받습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только проверенные релизы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅接收经过测试的正式版本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅接收經過測試的正式版本"
           }
         }
       }
@@ -350706,6 +350872,46 @@
     },
     "Update %@?" : {
 
+    },
+    "Update Channel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update-Kanal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートチャンネル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 채널"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Канал обновлений"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新渠道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新頻道"
+          }
+        }
+      }
     },
     "Update a knowledge collection" : {
       "localizations" : {

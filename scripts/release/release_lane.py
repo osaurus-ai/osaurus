@@ -22,6 +22,9 @@ FEEDS = {"classic": "appcast.xml", "main": "appcast-next.xml"}
 # who chose automatic installs.
 UPGRADE_CHANNEL = "beta"
 UPGRADE_MINIMUM_AUTOUPDATE_VERSION = "1.0.0"
+# Nightly builds have their own feed on the Hugging Face releases dataset
+# (nightly.py). Neither GitHub Pages feed may carry one.
+NIGHTLY_CHANNEL = "nightly"
 _ITEM = re.compile(r"[ \t]*<item>.*?</item>[ \t]*\n?", re.DOTALL)
 _ITEM_VERSION = re.compile(r"<sparkle:version>\s*([^<\s]+)\s*</sparkle:version>")
 # The Osaurus 1.0 commit on main. Every 1.x commit descends from it and no
@@ -174,6 +177,9 @@ def check_feed(lane, feed_file, appcast_text):
     feed_lane = "classic" if feed_file == FEEDS["classic"] else "main"
     upgrades = []
     for version, channel in feed_items(appcast_text):
+        if channel == NIGHTLY_CHANNEL:
+            raise ValueError(f"{feed_file} would contain nightly build {version}; nightlies publish only "
+                             "to the nightly feed on Hugging Face")
         item_lane = version_lane(version)
         if item_lane == feed_lane:
             continue

@@ -5,7 +5,11 @@ set -euo pipefail
 mkdir -p build_output
 
 # Determine VERSION and export to GitHub environment and current shell
-if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+if [[ "${OSAURUS_NIGHTLY:-}" == "true" ]]; then
+  # Nightly builds of main (nightly.yml): VERSION is the display version and
+  # BUILD_VERSION the one Sparkle compares. See scripts/release/nightly.py.
+  python3 "$(dirname "${BASH_SOURCE[0]}")/release/nightly.py" export
+elif [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
   TAG="${GITHUB_REF#refs/tags/}"
   VERSION_NO_V="${TAG#v}"
   echo "VERSION=${VERSION_NO_V}" >> "$GITHUB_ENV"

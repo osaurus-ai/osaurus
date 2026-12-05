@@ -8,10 +8,65 @@
 import Foundation
 import Sparkle
 
+/// The update stream this install follows (Settings → General → Update Channel).
+///
+/// Stable and Beta read the GitHub Pages feed; Nightly reads its own feed on
+/// the Hugging Face releases dataset, published from every green merge to
+/// main (`scripts/release/publish_nightly.sh`). A nightly's build version sorts
+/// between the stable it follows and the next one, so leaving Nightly keeps the
+/// installed build until the next stable release.
+enum UpdateChannel: String, CaseIterable, Sendable {
+    case stable
+    case beta
+    case nightly
+
+    static let defaultsKey = "updateChannel"
+    /// The Beta Updates switch this setting replaced; read only when no channel is stored.
+    static let legacyBetaKey = "betaUpdatesEnabled"
+    static let mainFeedURL = "https://osaurus-ai.github.io/osaurus/appcast-next.xml"
+    static let nightlyFeedURL =
+        "https://huggingface.co/datasets/OsaurusAI/osaurus-releases/resolve/main/nightly/appcast.xml"
+
+    /// Sparkle channels this choice accepts. Items with no channel are always accepted.
+    var sparkleChannels: Set<String> {
+        switch self {
+        case .stable: ["release"]
+        case .beta: ["release", "beta"]
+        case .nightly: ["release", "beta", "nightly"]
+        }
+    }
+
+    var feedURL: String {
+        self == .nightly ? Self.nightlyFeedURL : Self.mainFeedURL
+    }
+
+    /// Display versions of nightly builds look like `1.0.18-nightly.4312`.
+    static func isNightlyBuild(_ appVersion: String?) -> Bool {
+        appVersion?.contains("-nightly.") ?? false
+    }
+
+    /// The stored choice. With none stored, a Beta Updates user stays on Beta
+    /// and a nightly build follows Nightly; everyone else is on Stable.
+    static func stored(in defaults: UserDefaults, appVersion: String?) -> UpdateChannel {
+        if let raw = defaults.string(forKey: defaultsKey), let channel = UpdateChannel(rawValue: raw) {
+            return channel
+        }
+        if defaults.bool(forKey: legacyBetaKey) { return .beta }
+        return isNightlyBuild(appVersion) ? .nightly : .stable
+    }
+
+    func store(in defaults: UserDefaults) {
+        defaults.set(rawValue, forKey: Self.defaultsKey)
+        defaults.removeObject(forKey: Self.legacyBetaKey)
+    }
+
+    static var appVersion: String? {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    }
+}
+
 @MainActor
 final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
-    nonisolated private static let betaUpdatesKey = "betaUpdatesEnabled"
-
     lazy var updaterController: SPUStandardUpdaterController = SPUStandardUpdaterController(
         startingUpdater: true,
         updaterDelegate: self,
@@ -22,16 +77,17 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
     @Published var updateAvailable: Bool = false
     @Published var availableVersion: String? = nil
 
-    @Published var isBetaChannel: Bool {
+    @Published var channel: UpdateChannel {
         didSet {
-            UserDefaults.standard.set(isBetaChannel, forKey: Self.betaUpdatesKey)
+            guard channel != oldValue else { return }
+            channel.store(in: .standard)
             updaterController.updater.resetUpdateCycle()
-            NSLog("Sparkle: update channel changed to %@", isBetaChannel ? "beta" : "release")
+            NSLog("Sparkle: update channel changed to %@", channel.rawValue)
         }
     }
 
     override init() {
-        self.isBetaChannel = UserDefaults.standard.bool(forKey: Self.betaUpdatesKey)
+        self.channel = UpdateChannel.stored(in: .standard, appVersion: UpdateChannel.appVersion)
         super.init()
     }
 
@@ -69,12 +125,11 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
     // MARK: - SPUUpdaterDelegate
 
     nonisolated func allowedChannels(for updater: SPUUpdater) -> Set<String> {
-        let beta = UserDefaults.standard.bool(forKey: Self.betaUpdatesKey)
-        return beta ? Set(["release", "beta"]) : Set(["release"])
+        UpdateChannel.stored(in: .standard, appVersion: UpdateChannel.appVersion).sparkleChannels
     }
 
     nonisolated func feedURLString(for updater: SPUUpdater) -> String? {
-        return "https://osaurus-ai.github.io/osaurus/appcast-next.xml"
+        UpdateChannel.stored(in: .standard, appVersion: UpdateChannel.appVersion).feedURL
     }
 
     // MARK: - Verbose Logging Hooks
