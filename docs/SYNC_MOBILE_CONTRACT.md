@@ -68,6 +68,8 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `workflow_file_fetch` | `fetchable` on a run's `tooLarge` files and the `workflowFile` op that sends one on asking (§5.5) |
 | `workflow_file_inputs` | `runWorkflow` takes `files` the phone attached, and fills file and folder fields from the last run (`lastUsed`) (§5.4) |
 | `callback_inbox` | `callbacks` in the manage state, the calls the user arranged and how each ended, and the `cancelCallback` op (§5.10) |
+| `workflow_architect` | `architect` in the manage state, Architect chats (§3 with the Architect's id), the `ai.osaurus.workflow-draft/1` record on them, and the `saveWorkflowDraft`, `dismissWorkflowSave` and `editWorkflow` ops (§5.11) |
+| `mac_paths` | the `listMacFolder` op, and file and folder fields of a `workflow_dialog` answered with a path it listed (§5.12) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
@@ -629,6 +631,10 @@ and appends to it, and each request has a unique `id`:
 | `getModelOptions` | `model` | the model's options |
 | `setModelOption` | `model`, `option`, `value` (a segment id or a bool) or `clearValue: true` | the model's options |
 | `cancelCallback` | `callbackId` (`callback_inbox`, §5.10) | — |
+| `saveWorkflowDraft` | `sessionId`, `draftId`, `trigger` (`workflow_architect`, §5.11). Signed requests only | `{workflowId, name, version, needsSetup, trigger?}` |
+| `dismissWorkflowSave` | `sessionId`, `draftId` (§5.11). Signed requests only | — |
+| `editWorkflow` | `workflowId`, `sessionId` (§5.11). Signed requests only | — |
+| `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |
 
 Op notes:
 
@@ -1128,6 +1134,75 @@ then at most 20 that ended, newest first.
   ringing one stops ringing on every device and ends `cancelled`. A call about an approval ringing in
   that chat (§5.8) stops too. The agent is told not to call about it until the call would have
   expired. Errors: `not_found`, `already_ended`, `bad_request`.
+
+### 5.11 Building workflows with the Architect (`workflow_architect`)
+
+The Architect is the Mac's built-in agent that builds a workflow in a chat. The manage state names
+it in `architect` (a `ManagedAgent`: `id`, `name`, `avatar`, `model`); it is never in `agents`, and
+the iPhone opens it from its Workflows tab only. A chat with it is an ordinary hosted chat (§3)
+whose session names the Architect's id; a Mac without this flag declines it.
+
+The Mac writes the chat's draft on the chat's own conversation as conversation app data
+`ai.osaurus.workflow-draft/1`, rewritten as the draft, its tests or its save card change:
+
+```json
+{ "v": 1, "draftId": "…", "name": "Morning brief", "summary": "…",
+  "editing": { "workflowId": "…", "name": "Morning brief", "version": 2 },
+  "steps": [ { "name": "Read the news", "kind": "Uses a model and tools", "icon": "sparkles", "badges": [] } ],
+  "inputs": [ { "key": "topic", "label": "Topic", "type": "text", "required": true } ],
+  "outputs": ["Brief"], "issues": [],
+  "access": { "files": [], "places": ["Sandbox"], "note": "…", "needs": [] },
+  "tests": { "passed": 1, "failed": 0, "needsTest": false,
+             "runs": [ { "runId": "…", "label": "Test run", "status": "completed", "startedMs": 1767571200000 } ] },
+  "save": { "version": 1, "changelog": "First version.", "evidence": "It worked when you tried it.",
+            "trigger": { "name": "Weekdays at 7", "summary": "Every weekday at 07:00" } },
+  "saved": { "workflowId": "…", "name": "Morning brief", "version": 1 },
+  "updatedMs": 1767571200000 }
+```
+
+- There is no record until the Architect first touches the draft. `steps`, `inputs` and `access`
+  use §5.4's shapes; a step's `badges` is empty.
+- `save` is there while a save the Architect proposed waits on the person; it goes with a save, Not
+  Now, or the next change to the draft. The Mac keeps it in memory only: after a restart the person
+  asks the Architect to propose again.
+- `saved` is there while the draft as it stands is the installed version.
+- `tests.runs` are the draft's own test runs, newest first, at most 5. Their forms (a folder access
+  card, the test's file and folder picks) reach the phone as `workflow_dialog` attention items with
+  the chat's `sessionId` while the Mac is running the chat for it.
+
+Ops (§5.1), all signed requests only:
+
+- `saveWorkflowDraft {sessionId, draftId, trigger}` saves the proposed version as the Mac's save card
+  does; with `trigger: true` it also creates the proposed automation. Answers `{workflowId, name,
+  version, needsSetup, trigger?}` (`trigger`: what happened to the automation). Errors:
+  `draft_not_found`, `no_proposal`, `not_saved` (with the reason, e.g. an untested change),
+  `bad_request`. There is no "save anyway": a change that hasn't passed a test is not saved.
+- `dismissWorkflowSave {sessionId, draftId}` is Not Now: the Architect hears that the person chose
+  not to save yet.
+- `editWorkflow {workflowId, sessionId}` binds a draft of the installed workflow to the chat the
+  iPhone is about to start (its session id), so the Architect edits that workflow. Send it before
+  the chat's first message. Errors: `workflow_not_found`, `chat_has_draft`, `bad_request`.
+
+### 5.12 Picking files and folders on the Mac (`mac_paths`)
+
+A form's file or folder field names a path on the Mac. A path typed on the phone is never taken; the
+phone answers with one the Mac listed to it in the last 30 minutes.
+
+`listMacFolder {path?}` answers with one folder of the Mac's home folder, or with no `path` the
+starting places (Home, Desktop, Documents, Downloads):
+
+```json
+{ "path": "/Users/me/Documents", "name": "Documents", "parent": "/Users/me",
+  "entries": [ { "name": "Reports", "path": "/Users/me/Documents/Reports", "folder": true } ],
+  "truncated": true }
+```
+
+- Folders first, then files, by name; at most 500 (`truncated`). Nothing hidden and nothing in
+  `~/Library` is listed or taken. Errors: `not_allowed`, `folder_not_found`.
+- The listed folder itself and every entry can then be given as a `submit` value (§4.1) for a file
+  or folder field. Any other path keeps what the Mac would start the field with.
+- A phone with this flag treats file and folder fields as ones it fills in, whatever
+  `phone_answerable` says.
 
 ## 6. HTTP routes and their Sync replacements
 
