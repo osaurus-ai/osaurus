@@ -33,7 +33,7 @@ enum OsaurusMain {
         // surface as ordinary errors on the write path instead.
         signal(SIGPIPE, SIG_IGN)
         DevelopmentDesignInspector.prepareProcess()
-        SpaceLauncher.prepareProcess()
+        InstanceLauncher.prepareProcess()
         osaurusApp.main()
     }
 }

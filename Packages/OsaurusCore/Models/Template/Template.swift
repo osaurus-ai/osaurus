@@ -96,8 +96,8 @@ public struct Template: Codable, Equatable, Sendable, Identifiable {
     /// step and bypassed steps (`WorkflowDefinition.usesFormat3Features`);
     /// format 4 added the `agent` step; format 5 added tool steps that run
     /// as a named agent (`tool.agent`); format 6 added declared Mac apps
-    /// (`apps`).
-    public static let currentFormatVersion = 6
+    /// (`apps`); format 7 added Home widgets (`widgets`).
+    public static let currentFormatVersion = 7
     /// The format every build understands.
     public static let baselineFormatVersion = 1
 

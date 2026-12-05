@@ -23,7 +23,7 @@ enum SyncKeyStores {
             return FileKeyStore(directory: dataDirectory.deletingLastPathComponent()
                 .appendingPathComponent("sync-keys", isDirectory: true))
         }
-        return KeychainKeyStore(service: SpaceKeychainScope.service(keychainService), useDataProtectionKeychain: false)
+        return KeychainKeyStore(service: InstanceKeychainScope.service(keychainService), useDataProtectionKeychain: false)
     }
 
     private static let lock = NSLock()

@@ -194,6 +194,12 @@ public enum WorkflowEvalHarness {
             public var folderInput = false
             /// The draft has at most this many more steps than the seed.
             public var maxAddedNodes: Int?
+            /// A Home widget's kind (`list`, `stat`, `chart`, …), or `none` for
+            /// no widget and no word of one in the replies or questions.
+            public var widget: String?
+            /// The widgets read only what the workflow returns: no widget
+            /// issues, and no text that should have been a path.
+            public var widgetClean = false
 
             public init() {}
         }
@@ -900,6 +906,11 @@ public enum WorkflowEvalHarness {
             }
             checks += structureChecks(spec.structure, draft: draft, seed: seed)
         }
+        if spec.structure.widget == "none" {
+            let said = ([transcript.finalText] + transcript.toolCalls.filter { $0.name == "clarify" }.map(\.arguments))
+                .joined(separator: "\n").lowercased()
+            checks.append((!said.contains("widget"), "never offered or asked about a widget"))
+        }
         let testRuns = (draft?.testRunIDs ?? []).compactMap { WorkflowRunStore.shared.run(id: $0) }
         if spec.requireTestRun {
             let statuses = testRuns.map(\.status.rawValue)
@@ -1149,6 +1160,24 @@ public enum WorkflowEvalHarness {
         if let limit = want.maxAddedNodes, let seed {
             let added = definition.nodes.count - seed.definition.nodes.count
             checks.append((added <= limit, "\(added) step(s) added (at most \(limit))"))
+        }
+        if let kind = want.widget {
+            let kinds = definition.widgets.map(\.kind.rawValue)
+            let has = kinds.isEmpty ? "none" : kinds.joined(separator: ", ")
+            let matches = kind == "none" ? kinds.isEmpty : kinds.contains(kind)
+            checks.append((matches, "the Home widget is \(has) (want \(kind))"))
+        }
+        if want.widgetClean, !definition.widgets.isEmpty {
+            // A missing sample only leaves the preview empty; every other
+            // lint is a literal that should have been a path.
+            let issues = WidgetValidator.issues(definition)
+                .filter { $0.blocksSave || !$0.message.contains("`sample`") }
+                .map(\.workflowIssue.message)
+            checks.append(
+                (
+                    issues.isEmpty,
+                    issues.isEmpty ? "the widget reads only what the workflow returns" : "widget warnings: \(issues)"
+                ))
         }
         return checks
     }

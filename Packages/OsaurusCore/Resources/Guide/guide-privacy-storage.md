@@ -20,16 +20,16 @@ Osaurus is local-first: chats, memory, agents, and config all live under `~/.osa
 - `~/.osaurus/sync/` (chats, see the Sync topic), `chat-history/history.sqlite` (the pre-sync chat history, kept read-only as a backup), `memory/memory.sqlite`, `agents/<uuid>/db.sqlite`, `activity/activity.sqlite` (the Insights activity log), `skills/`, `config/*.json`, attachments as content-addressed blobs.
 - Local models are separate, in `~/MLXModels/`.
 
-## Spaces
+## Instances
 
-A Space is a separate Osaurus environment with its own chats, agents, settings, setup state, and saved keys. Use one to try a fresh setup or keep a test configuration apart from your everyday one.
+An Instance is a separate Osaurus environment with its own chats, agents, settings, setup state, and saved keys. Use one to try a fresh setup or keep a test configuration apart from your everyday one. Instances were called Spaces in earlier versions; Spaces is now the name of the widget boards in the main window (see the Getting Started topic).
 
-- Manage Spaces from the Dock: right-click the Osaurus icon → **Space:** followed by the current Space's name. From there you can switch Spaces, choose **New Space…**, **Rename This Space…**, **Reset This Space…** (wipes only that Space and reopens setup), **Delete Space**, or **Show Space in Finder**.
-- Switching, creating, resetting, or deleting the current Space restarts Osaurus. Only one Space runs at a time.
-- The **Default Space** is `~/.osaurus/` and can't be renamed or deleted. Other Spaces live in `~/.osaurus-spaces/<id>/data/`, with their saved preferences beside it.
-- Each Space gets its own Keychain entries (identity, sign-in, Sync, and API keys). Keys in a non-Default Space stay on this Mac and never sync through iCloud Keychain.
-- Shared across Spaces: local models in `~/MLXModels/`, the Hugging Face download cache, macOS permissions (Accessibility, Notifications, and so on), update settings, and the app language.
-- A Factory Reset run inside a non-Default Space resets only that Space.
+- Manage Instances from the Dock: right-click the Osaurus icon → **Instance:** followed by the current Instance's name. From there you can switch Instances, choose **New Instance…**, **Rename This Instance…**, **Reset This Instance…** (wipes only that Instance and reopens setup), **Delete Instance**, or **Show Instance in Finder**.
+- Switching, creating, resetting, or deleting the current Instance restarts Osaurus. Only one Instance runs at a time.
+- The **Default Instance** is `~/.osaurus/` and can't be renamed or deleted. Other Instances live in `~/.osaurus-instances/<id>/data/`, with their saved preferences beside it. A Mac that made Instances while they were called Spaces keeps them in `~/.osaurus-spaces/` instead; nothing is moved.
+- Each Instance gets its own Keychain entries (identity, sign-in, Sync, and API keys). Keys in a non-Default Instance stay on this Mac and never sync through iCloud Keychain.
+- Shared across Instances: local models in `~/MLXModels/`, the Hugging Face download cache, macOS permissions (Accessibility, Notifications, and so on), update settings, and the app language.
+- A Factory Reset run inside a non-Default Instance resets only that Instance.
 
 ## Encryption
 

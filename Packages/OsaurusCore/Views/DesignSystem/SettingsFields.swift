@@ -45,13 +45,17 @@ struct SettingsTitleField: View {
     var focus: FocusState<Bool>.Binding
     /// Called when editing ends: focus left, Return, or a click elsewhere.
     var onCommit: () -> Void = {}
+    /// `.page` sets it in the page-title face, for a name that is the
+    /// page's heading.
+    var size: Size = .subheading
+
+    enum Size { case subheading, page }
 
     @State private var isHovered = false
 
     var body: some View {
-        TextField(text: $text, prompt: Text(verbatim: placeholder)) { Text(verbatim: placeholder) }
-            .textFieldStyle(.plain)
-            .assignedTypography("type.subheading", fallback: SettingsFont.rowTitle)
+        typed(TextField(text: $text, prompt: Text(verbatim: placeholder)) { Text(verbatim: placeholder) }
+            .textFieldStyle(.plain))
             .foregroundStyle(theme.text.primary)
             .focused(focus)
             .onSubmit { focus.wrappedValue = false }
@@ -67,6 +71,14 @@ struct SettingsTitleField: View {
             .onHover { isHovered = $0 }
             .animation(theme.motion.quick, value: focus.wrappedValue || isHovered)
             .endsEditingOnOutsideClick(focus.wrappedValue) { focus.wrappedValue = false }
+    }
+
+    @ViewBuilder
+    private func typed(_ field: some View) -> some View {
+        switch size {
+        case .subheading: field.assignedTypography("type.subheading", fallback: SettingsFont.rowTitle)
+        case .page: field.font(SettingsFont.pageTitle)
+        }
     }
 }
 
@@ -96,6 +108,9 @@ struct SettingsTextField: View {
     var focus: FocusState<Bool>.Binding?
     var onEditingChanged: ((Bool) -> Void)?
     var onSubmit: (() -> Void)?
+    /// A control inside the field at its trailing edge, such as a send
+    /// button.
+    var trailing: AnyView?
 
     @Environment(\.inspectorInputPreviewState) private var previewState
     private var displaysFocus: Bool {
@@ -124,7 +139,8 @@ struct SettingsTextField: View {
         autofocus: Bool = false,
         focus: FocusState<Bool>.Binding? = nil,
         onEditingChanged: ((Bool) -> Void)? = nil,
-        onSubmit: (() -> Void)? = nil
+        onSubmit: (() -> Void)? = nil,
+        trailing: AnyView? = nil
     ) {
         self.placeholder = placeholder
         self._text = text
@@ -140,6 +156,7 @@ struct SettingsTextField: View {
         self.focus = focus
         self.onEditingChanged = onEditingChanged
         self.onSubmit = onSubmit
+        self.trailing = trailing
     }
 
     private var valueFont: SettingsFont {
@@ -181,6 +198,7 @@ struct SettingsTextField: View {
                 .help(reveals ? L("Hide password") : L("Show password"))
                 .accessibilityLabel(reveals ? L("Hide password") : L("Show password"))
             }
+            if let trailing { trailing.padding(.trailing, -theme.space.s4) }
         }
         .padding(.horizontal, theme.assignedMetric("component.input.paddingX", fallback: theme.settingsFieldInset))
         .padding(.vertical, theme.assignedMetric("component.input.paddingY", fallback: axis == .vertical ? theme.space.s8 : 0))

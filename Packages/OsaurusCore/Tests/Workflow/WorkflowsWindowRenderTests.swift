@@ -106,10 +106,27 @@ struct WorkflowsWindowRenderTests {
 
         var body: some View {
             GeometryReader { proxy in
-                let layout = ChatShellLayout.workflows(
+                let layout = ChatShellLayout.sidebarDestination(
                     windowWidth: proxy.size.width, showsSidebar: true, isDrawerPresented: false,
                     preferredSidebarWidth: 260, railWidth: 0)
                 WorkflowsView(
+                    windowState: window, sidebar: WorkflowsSidebarColumn(mode: layout.sidebarMode, width: layout.sidebarWidth))
+            }
+        }
+    }
+
+    /// Spaces with its sidebar laid out for the window's width, as
+    /// `ChatView` does.
+    private struct SpacesWithSidebar: View {
+        let window: ChatWindowState
+        let drawer: Bool
+
+        var body: some View {
+            GeometryReader { proxy in
+                let layout = ChatShellLayout.sidebarDestination(
+                    windowWidth: proxy.size.width, showsSidebar: true, isDrawerPresented: drawer,
+                    preferredSidebarWidth: 260, railWidth: 0)
+                SpacesView(
                     windowState: window, sidebar: WorkflowsSidebarColumn(mode: layout.sidebarMode, width: layout.sidebarWidth))
             }
         }
@@ -446,6 +463,347 @@ struct WorkflowsWindowRenderTests {
         for look in Self.looks {
             let colours = try await render(name, width: width, height: height, look: look, view())
             #expect(colours > 8, "\(name) rendered blank \(look.name)")
+        }
+    }
+
+    /// Home ▸ Add widget: a widget whose last run is from before its output
+    /// changed (drawn from its sample), a capture widget, a full-width
+    /// table, and a workflow with no widget.
+    @Test func addWidgetGallery_drawsEachWidgetAtItsBoardSize() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { Self.tearDown(nil); window.cleanup() }
+            var added: [String: InstalledWorkflow] = [:]
+            for name in ["end-of-day", "research-brief", "new-download"] {
+                let template = try #require(TeamSeeder.loadBundled("default-workflow-\(name)"))
+                added[name] = try installed.install(template, bindings: InstallBindings())
+            }
+            let notes = try installed.install(
+                Template(
+                    name: "Weekly Notes", summary: "Sums up the week's meeting notes.",
+                    payload: .workflow(Self.noInput(["Collect the notes", "Sum them up"]))),
+                bindings: InstallBindings())
+            var old = Self.run(try #require(added["end-of-day"]), .completed, ago: 3600, took: 12)
+            old.output = .object(["wrap_up": .string("Two reminders carry over.")])
+            WorkflowRunStore.shared.record(old)
+            var summed = Self.run(notes, .completed, ago: 600, took: 4)
+            summed.output = .object(["summary": .string("Three decisions and two follow-ups this week.")])
+            WorkflowRunStore.shared.record(summed)
+
+            let picks: [(String, UUID)] = [
+                ("end-of-day", try #require(added["end-of-day"]).id),
+                ("research-brief", try #require(added["research-brief"]).id),
+                ("new-download", try #require(added["new-download"]).id),
+                ("no-widget", notes.id),
+            ]
+            for (name, id) in picks {
+                try await renderLooks(
+                    "20-add-widget-\(name)", width: HomeAddWidgetSheet.width, height: HomeAddWidgetSheet.height
+                ) {
+                    HomeAddWidgetSheet(windowState: window, initialSelection: id, onClose: {})
+                }
+            }
+        }
+    }
+
+    /// Home ▸ Widgets on a new setup: the starter widgets and Research
+    /// Brief's ask field, none run yet, each drawn as its own shape with its
+    /// labels and no values.
+    @Test func homeBoard_beforeAnyRun_drawsEachWidgetsShape() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let board = SpaceBoardStore.shared
+            let before = board.homeEntries
+            defer {
+                board.homeEntries.forEach { board.remove($0, from: .home) }
+                for (index, entry) in before.enumerated() { board.insert(entry, at: index, in: .home) }
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            board.homeEntries.forEach { board.remove($0, from: .home) }
+            let names = [
+                "morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download", "research-brief", "repo-digest",
+            ]
+            let all = try names.map { name in
+                try installed.install(
+                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
+            }
+            for entry in HomeBoardStarters.seed([], seeded: [], workflows: all).entries {
+                board.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
+            }
+            let research = HomeBoardStarters.firstEntry(try #require(all.first { $0.name == "Research Brief" }))
+            board.add(research.workflowID, widgetID: research.widgetID, size: .full, to: .home)
+            try await renderLooks("21-home-board-first-day", width: HomeLayout.leftLaneWidth, height: 640) {
+                ScrollView {
+                    HomeBoardSection(windowState: window, board: .home, editing: .constant(false), onAddWidget: {})
+                        .padding(.vertical, 16)
+                }
+            }
+            // Editing must not move the title row or the widgets.
+            for editing in [false, true] {
+                try await renderLooks(
+                    "21-home-board-\(editing ? "editing" : "viewing")", width: HomeLayout.leftLaneWidth, height: 320
+                ) {
+                    VStack(alignment: .leading, spacing: 24) {
+                        HomeBoardSection(windowState: window, board: .home, editing: .constant(editing), onAddWidget: {})
+                            .frame(height: 120, alignment: .top)
+                            .clipped()
+                        HomeBoardSection(
+                            windowState: window, board: .home, editing: .constant(editing),
+                            title: AnyView(Text(verbatim: "Untitled Space").font(SettingsFont.pageTitle)),
+                            onAddWidget: {}
+                        )
+                        .frame(height: 120, alignment: .top)
+                        .clipped()
+                    }
+                    .padding(.vertical, 16)
+                }
+            }
+        }
+    }
+
+    /// Spaces: the sidebar beside Home, a Space with widgets, a new empty
+    /// Space with the cursor in its name, and a narrow window with the
+    /// sidebar as a drawer.
+    @Test func spaces_sidebarHomeSpacesAndDrawer() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let store = SpaceBoardStore.shared
+            let homeBefore = store.homeEntries
+            let spacesBefore = Set(store.spaces.map(\.id))
+            defer {
+                for space in store.spaces where !spacesBefore.contains(space.id) { store.delete(space.id) }
+                store.homeEntries.forEach { store.remove($0, from: .home) }
+                for (index, entry) in homeBefore.enumerated() { store.insert(entry, at: index, in: .home) }
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            store.homeEntries.forEach { store.remove($0, from: .home) }
+            let all = try ["morning-brief", "meeting-prep", "end-of-day", "repo-digest"].map { name in
+                try installed.install(
+                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
+            }
+            for entry in HomeBoardStarters.seed([], seeded: [], workflows: all).entries {
+                store.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
+            }
+            let work = try #require(store.createSpace(named: "Work"))
+            for workflow in all.suffix(2) {
+                let entry = HomeBoardStarters.firstEntry(workflow)
+                store.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .space(work.id))
+            }
+            let meeting = HomeBoardStarters.firstEntry(all[1])
+            store.add(meeting.workflowID, widgetID: meeting.widgetID, size: .full, to: .space(work.id))
+            store.createSpace(named: "Errands")
+
+            window.selectSpace(.home)
+            try await renderLooks("22-spaces-home", width: 1200, height: 820) {
+                SpacesWithSidebar(window: window, drawer: false)
+            }
+            window.selectSpace(.space(work.id))
+            try await renderLooks("23-space-filled", width: 1200, height: 820) {
+                SpacesWithSidebar(window: window, drawer: false)
+            }
+            window.createSpace()
+            let untitled = window.spacesSelection
+            var editors: [ChatWindowState] = []
+            defer { editors.forEach { $0.cleanup() } }
+            try await renderLooks("24-space-new-naming", width: 1200, height: 640) {
+                // Earlier looks' hosts stay alive and would take the rename request first.
+                let editor = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+                editor.spacesSelection = untitled
+                if case .space(let id) = untitled { editor.spaceRenameRequest = id }
+                editors.append(editor)
+                return SpacesWithSidebar(window: editor, drawer: false)
+            }
+            window.selectSpace(.space(work.id))
+            try await renderLooks("25-spaces-narrow-drawer", width: 640, height: 720) {
+                SpacesWithSidebar(window: window, drawer: true)
+            }
+        }
+    }
+
+    /// Home right after setup: the welcome header over the Start card, as
+    /// `HomeView` lays it out while the card is up.
+    private struct FirstRunHome: View {
+        @Environment(\.theme) private var theme
+        let window: ChatWindowState
+        let model: HomeFirstRunModel
+        var flat: Bool?
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: theme.space.s32) {
+                    HomeHeader(windowState: window, firstRun: true)
+                    HomeStartCard(windowState: window, model: model, reducesTransparency: flat)
+                        .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .mainPageColumn(theme)
+            }
+        }
+    }
+
+    private static func startCardModel(
+        _ byTemplate: [UUID: InstalledWorkflow],
+        brain: OnboardingBrainState = .local(comfortable: true),
+        readiness: @escaping (FirstTask) -> FirstTaskReadiness = { _ in .ready },
+        granted: Bool = true,
+        skippedToCloud: Bool = false
+    ) -> HomeFirstRunModel {
+        let store = HomeFirstRunStore(
+            defaults: UserDefaults(suiteName: "start-card-render-\(UUID().uuidString)")!, releaseStarters: { _ in })
+        store.arm()
+        if skippedToCloud { store.noteSkippedToCloud() }
+        let model = HomeFirstRunModel(store: store, observesRuns: false)
+        let team = Teammate.allCases.map { Agent(name: $0.rawValue.capitalized, sourceTemplateID: $0.templateID) }
+        model.agents = { team }
+        model.workflow = { byTemplate[$0] }
+        model.installed = { id in byTemplate.values.first { $0.id == id } }
+        model.access = FirstTaskAccess(
+            requestPermission: { _ in granted }, isPermissionGranted: { _ in false }, readDownloads: { granted },
+            pickProjectFolder: { nil }, setBuilderFolder: { _ in true })
+        model.start = { _, _, _ in .started(UUID()) }
+        model.addToHome = { _ in }
+        model.currentBrain = { brain }
+        model.welcomeCredit = { nil }
+        model.computeReadiness = { task, _, _, _ in readiness(task) }
+        model.refresh(windowAgent: Agent.defaultId)
+        return model
+    }
+
+    /// Home's Start card in each state: the choices (ready, More ideas
+    /// open, no model, a private model downloading), an access step on this
+    /// Mac and on a cloud model, the topic field, a calm refusal, a run
+    /// going, and the first result with its agent and Try next. The choices
+    /// also render in each time of day, and the choices and the result
+    /// with Reduce Transparency.
+    @Test func homeStartCard_everyState() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            let hourKey = OnboardingScene.hourOverrideKey
+            let hourBefore = UserDefaults.standard.object(forKey: hourKey)
+            defer {
+                if let hourBefore { UserDefaults.standard.set(hourBefore, forKey: hourKey) }
+                else { UserDefaults.standard.removeObject(forKey: hourKey) }
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            var byTemplate: [UUID: InstalledWorkflow] = [:]
+            for name in [
+                "morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download", "research-brief",
+                "repo-digest",
+            ] {
+                let workflow = try installed.install(
+                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
+                byTemplate[workflow.templateID] = workflow
+            }
+            let brief = try #require(byTemplate[FirstTask.Template.morningBrief])
+            UserDefaults.standard.set(8, forKey: hourKey)
+
+            try await renderEverywhere("30-start-choose") { FirstRunHome(window: window, model: Self.startCardModel(byTemplate)) }
+            try await renderEverywhere("30-start-choose-more") {
+                let model = Self.startCardModel(byTemplate)
+                model.showsMore = true
+                return FirstRunHome(window: window, model: model)
+            }
+            try await renderEverywhere("30-start-choose-skipped-to-cloud") {
+                FirstRunHome(
+                    window: window,
+                    model: Self.startCardModel(
+                        byTemplate, brain: .provider(OnboardingBrainState.osaurusCloudName), skippedToCloud: true))
+            }
+            try await renderEverywhere("30-start-choose-no-model") {
+                FirstRunHome(
+                    window: window, model: Self.startCardModel(byTemplate, brain: .none, readiness: { _ in .noModel }))
+            }
+            try await renderEverywhere("30-start-choose-downloading") {
+                FirstRunHome(
+                    window: window,
+                    model: Self.startCardModel(
+                        byTemplate, brain: .bridged,
+                        readiness: { $0.readsPersonalData ? .waitsForDownload : .ready }))
+            }
+            try await renderEverywhere("31-start-access-local") {
+                let model = Self.startCardModel(byTemplate)
+                model.pick(.seeMyDay)
+                return FirstRunHome(window: window, model: model)
+            }
+            try await renderEverywhere("31-start-access-cloud") {
+                let model = Self.startCardModel(byTemplate, brain: .provider(OnboardingBrainState.osaurusCloudName))
+                model.pick(.catchUpOnEmail)
+                return FirstRunHome(window: window, model: model)
+            }
+            try await renderEverywhere("31-start-access-topic") {
+                let model = Self.startCardModel(byTemplate)
+                model.pick(.lookSomethingUp)
+                return FirstRunHome(window: window, model: model)
+            }
+            // The refusal and the run need the access step to settle first.
+            let refused = Self.startCardModel(byTemplate, granted: false)
+            refused.pick(.seeMyDay)
+            await refused.allowAndStart(.seeMyDay, windowAgent: Agent.defaultId)
+            #expect(refused.phase == .denied(.seeMyDay))
+            try await renderEverywhere("32-start-refused") { FirstRunHome(window: window, model: refused) }
+
+            let running = Self.startCardModel(byTemplate)
+            running.pick(.seeMyDay)
+            await running.allowAndStart(.seeMyDay, windowAgent: Agent.defaultId)
+            WorkflowRunStore.shared.record(Self.run(brief, .running, ago: 0, took: nil))
+            try await renderEverywhere("33-start-running") { FirstRunHome(window: window, model: running) }
+
+            WorkflowRunStore.shared.deleteRuns(workflowID: brief.id)
+            var done = Self.run(brief, .completed, ago: 0, took: 9)
+            done.output = brief.definition.widgets.first?.sample
+            WorkflowRunStore.shared.record(done)
+            NotificationCenter.default.post(name: .workflowRunFinished, object: nil, userInfo: ["runID": done.id])
+            running.runFinished(done)
+            #expect(running.isFirstResult)
+            try await renderEverywhere("34-start-first-result", height: 1200) {
+                FirstRunHome(window: window, model: running)
+            }
+
+            for (hour, scene) in [(8, "morning"), (13, "day"), (18, "evening"), (23, "night")] {
+                UserDefaults.standard.set(hour, forKey: hourKey)
+                try await renderEverywhere("35-start-scene-\(scene)") {
+                    FirstRunHome(window: window, model: Self.startCardModel(byTemplate))
+                }
+            }
+            try await renderEverywhere("36-start-reduce-transparency-choose") {
+                FirstRunHome(window: window, model: Self.startCardModel(byTemplate), flat: true)
+            }
+            try await renderEverywhere("36-start-reduce-transparency-result", height: 1200) {
+                FirstRunHome(window: window, model: running, flat: true)
+            }
+        }
+    }
+
+    /// A workflow's page leads with its widget, drawn as Home draws it.
+    @Test func workflowPage_latestResultWidget() async throws {
+        try await ChatHistoryTestStorage.run {
+            let installed = InstalledWorkflowStore.shared
+            installed.reload()
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer {
+                Self.tearDown(nil)
+                window.cleanup()
+            }
+            let workflow = try installed.install(
+                try #require(TeamSeeder.loadBundled("default-workflow-morning-brief")), bindings: InstallBindings())
+            #expect(!workflow.definition.widgets.isEmpty)
+            try await renderLooks("26-workflow-page-latest-result", width: 1200, height: 900) {
+                WorkflowDetailPage(
+                    windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onDone: {}, onSeeAllRuns: { _ in },
+                    actionMenu: { _ in EmptyView() })
+            }
         }
     }
 

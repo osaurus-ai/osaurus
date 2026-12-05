@@ -1,0 +1,57 @@
+{
+  "input_schema": {
+    "type": "object",
+    "properties": {"symbol": {"type": "string"}}
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "symbol": {"type": "string"},
+      "price": {"type": "number"},
+      "change_percent": {"type": "number"},
+      "direction": {"type": "string", "enum": ["up", "down", "flat"]},
+      "history": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {"date": {"type": "string"}, "close": {"type": "number"}}
+        }
+      }
+    }
+  },
+  "widget": {
+    "id": "aapl",
+    "title": "AAPL",
+    "icon": "chart.line.uptrend.xyaxis",
+    "size": "half",
+    "catalog": "osaurus.home/1",
+    "components": [
+      {"id": "root", "component": "Column", "gap": "medium", "children": ["price", "chart"]},
+      {
+        "id": "price",
+        "component": "Stat",
+        "value": {"@path": "/price"},
+        "format": "currency",
+        "currency": "USD",
+        "label": {"@path": "/symbol"},
+        "change": {"@call": "formatNumber", "value": {"@path": "/change_percent"}, "style": "percent", "digits": 2},
+        "direction": {"@path": "/direction"}
+      },
+      {"id": "chart", "component": "Chart", "kind": "line", "data": "/history", "x": "date", "series": [{"value": "close", "label": "Close"}]}
+    ],
+    "sample": {
+      "symbol": "AAPL",
+      "price": 231.42,
+      "change_percent": 0.0124,
+      "direction": "up",
+      "history": [
+        {"date": "2026-11-26", "close": 226.1},
+        {"date": "2026-11-27", "close": 228.0},
+        {"date": "2026-11-30", "close": 229.3},
+        {"date": "2026-12-01", "close": 228.6},
+        {"date": "2026-12-02", "close": 231.42}
+      ]
+    },
+    "run_input": {"symbol": "AAPL"}
+  }
+}

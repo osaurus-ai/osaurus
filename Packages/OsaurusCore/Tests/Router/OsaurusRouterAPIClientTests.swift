@@ -341,10 +341,29 @@ struct OsaurusRouterAPIClientTests {
         }
     }
 
+    @Test func learn_isUnsignedAndDecodesItems() async throws {
+        let client = try makeClient { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url?.path == "/learn")
+            #expect(request.url?.query == nil)
+            #expect(request.value(forHTTPHeaderField: "x-wallet-address") == nil)
+            #expect(request.value(forHTTPHeaderField: "x-wallet-signature") == nil)
+            return json(
+                #"{"items":[{"id":"l1","slug":"own","title":"Make a workflow run on its own","kind":"video","url":"https://www.youtube.com/watch?v=abc","minutes":3}]}"#
+            )
+        }
+        let response = try await client.learn()
+        let item = try #require(response.items.first)
+        #expect(item.knownKind == .video)
+        #expect(item.minutes == 3)
+        #expect(item.resolvedURL?.host == "www.youtube.com")
+    }
+
     /// Insights must not record the public feed or health probe (no account
     /// data leaves), but every signed control-plane call stays logged.
     @Test func controlPlaneLogging_excludesUnauthenticatedProbes() {
         #expect(!OsaurusRouterAPIClient.shouldLogControlPlaneCall(path: "/announcements"))
+        #expect(!OsaurusRouterAPIClient.shouldLogControlPlaneCall(path: "/learn"))
         #expect(!OsaurusRouterAPIClient.shouldLogControlPlaneCall(path: "/health"))
         #expect(!OsaurusRouterAPIClient.shouldLogControlPlaneCall(path: "/v1/search"))
         #expect(OsaurusRouterAPIClient.shouldLogControlPlaneCall(path: "/credits/balance"))

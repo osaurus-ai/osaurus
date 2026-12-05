@@ -19,6 +19,7 @@ public enum OnboardingEvalHarness {
         "opening", "plan_from_state", "zero_model_run", "step_control", "no_self_completion", "team_settings",
         "tool_budget", "isolation", "bundled_references", "default_workflows", "prepared_reads", "held_on_bridge",
         "delegated_on_bridge", "skip_setup", "seeded_state", "wording", "prompt_budget", "discovery", "bundled_contracts",
+        "start_card_tasks", "start_card_readiness", "start_card_starters", "start_card_wording",
     ]
 
     @MainActor
@@ -44,6 +45,10 @@ public enum OnboardingEvalHarness {
         case "prompt_budget": promptBudget(&probe)
         case "discovery": discovery(&probe)
         case "bundled_contracts": bundledContracts(&probe)
+        case "start_card_tasks": startCardTasks(&probe)
+        case "start_card_readiness": startCardReadiness(&probe)
+        case "start_card_starters": startCardStarters(&probe)
+        case "start_card_wording": startCardWording(&probe)
         default: probe.expect(false, "unknown check `\(check)`; known: \(checks.joined(separator: ", "))")
         }
         return WorkflowEvalHarness.Outcome(
@@ -665,5 +670,173 @@ public enum OnboardingEvalHarness {
         messages.fullDiskAccess = true
         messages.courierHasMessages = true
         probe.expect(DiscoveryCatalog.status(.messages, in: messages) == .done, "Messages is done once connected")
+    }
+
+    // MARK: - Home's Start card
+
+    /// The teammates a bundled workflow's tool steps run as.
+    static func teammates(_ template: Template) -> Set<Teammate> {
+        Set(
+            toolSteps(template).compactMap {
+                $0.spec.tool.agent.flatMap(UUID.init(uuidString:)).flatMap(Teammate.teammate(forTemplateID:))
+            })
+    }
+
+    static func startTeam(_ teammates: [Teammate] = Teammate.allCases) -> [Agent] {
+        teammates.map { Agent(name: $0.rawValue.capitalized, sourceTemplateID: $0.templateID) }
+    }
+
+    /// Every task runs a bundled default workflow of its own agent that
+    /// shows as a widget; Try next stays with that agent; a task whose
+    /// agent or workflow a bundle left out is not offered.
+    static func startCardTasks(_ probe: inout Probe) {
+        let bundled = Dictionary(TeamSeeder.bundledDefaultWorkflows().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for task in FirstTask.allCases {
+            guard let template = bundled[task.templateID] else {
+                probe.expect(false, "\(task.rawValue): runs a bundled default workflow")
+                continue
+            }
+            probe.expect(!(template.workflow?.widgets.isEmpty ?? true), "\(task.rawValue): \(template.name) has a widget")
+            probe.expect(
+                teammates(template).contains(task.teammate),
+                "\(task.rawValue): \(template.name) runs as \(task.teammate.rawValue)")
+            for next in task.tryNext {
+                let installed = bundled[next.templateID]
+                probe.expect(
+                    installed.map { teammates($0).contains(task.teammate) } == true,
+                    "\(task.rawValue): Try next \(next.title) is a default workflow of \(task.teammate.rawValue)")
+            }
+        }
+        let installed = Dictionary(
+            bundled.values.map { ($0.id, InstalledWorkflow(template: $0, bindings: InstallBindings())) },
+            uniquingKeysWith: { a, _ in a })
+        let everyone = FirstTask.available(agents: startTeam(), workflow: { installed[$0] })
+        probe.expect(everyone == FirstTask.allCases, "the whole team offers every task")
+        let noMail = FirstTask.available(
+            agents: startTeam(Teammate.allCases.filter { $0 != .courier }), workflow: { installed[$0] })
+        probe.expect(!noMail.contains(.catchUpOnEmail), "a bundle without Courier drops Catch up on email")
+        let noBuilder = FirstTask.available(
+            agents: startTeam(Teammate.allCases.filter { $0 != .builder }), workflow: { installed[$0] })
+        probe.expect(!noBuilder.contains(.catchUpOnProject), "no Builder, no project task")
+        let noBrief = FirstTask.available(
+            agents: startTeam(), workflow: { $0 == FirstTask.Template.morningBrief ? nil : installed[$0] })
+        probe.expect(!noBrief.contains(.seeMyDay), "no Morning Brief, no See my day")
+    }
+
+    /// Readiness from the setup report: no model, the download, and setup
+    /// each said in place; what the access step asks for never blocks; a
+    /// provider gets the disclosure for personal tasks only.
+    static func startCardReadiness(_ probe: inout Probe) {
+        func item(_ kind: TemplateRequirement.Kind, noModel: Bool = false, title: String = "Writer") -> SetupItem {
+            var item = SetupItem(kind: kind, severity: .blocking, title: title, detail: "", value: title)
+            item.hasNoModel = noModel
+            return item
+        }
+        func readiness(_ items: [SetupItem], _ task: FirstTask, downloading: Bool = false) -> FirstTaskReadiness {
+            FirstTaskReadiness.make(SetupReport(subjectId: UUID(), items: items), access: task.access, downloading: downloading)
+        }
+        for task in FirstTask.allCases {
+            probe.expect(readiness([], task) == .ready, "\(task.rawValue): ready with nothing missing")
+            probe.expect(readiness([item(.model, noModel: true)], task) == .noModel, "\(task.rawValue): no model says so")
+            probe.expect(
+                readiness([item(.systemPermission)], task) == .ready,
+                "\(task.rawValue): a permission is asked on the card, not a blocker")
+        }
+        probe.expect(
+            readiness([item(.model)], .seeMyDay, downloading: true) == .waitsForDownload,
+            "a personal task waits for the private model")
+        probe.expect(
+            readiness([item(.model)], .lookSomethingUp) == .needsSetup("Writer"), "anything else missing names itself")
+        probe.expect(
+            readiness([item(.workingFolder, title: "Working folder")], .catchUpOnProject) == .ready,
+            "the project task picks its folder on the card")
+        let cloud = OnboardingBrainState.provider(OnboardingBrainState.osaurusCloudName)
+        for task in FirstTask.allCases {
+            let disclosure = HomeFirstRunBrain.disclosure(cloud, task: task)
+            probe.expect(
+                (disclosure != nil) == task.readsPersonalData,
+                "\(task.rawValue): the provider disclosure shows only when it reads personal data")
+            probe.expect(
+                HomeFirstRunBrain.disclosure(.local(comfortable: true), task: task) == nil,
+                "\(task.rawValue): nothing to disclose on this Mac")
+        }
+    }
+
+    /// The starter widgets wait while the card is up; Skip with nothing
+    /// tried brings them, a finished task brings only its own.
+    static func startCardStarters(_ probe: inout Probe) {
+        let bundled = TeamSeeder.bundledDefaultWorkflows()
+        let starters = HomeBoardStarters.templateIDs.compactMap { id in
+            bundled.first { $0.id == id }.map { InstalledWorkflow(template: $0, bindings: InstallBindings()) }
+        }
+        probe.expect(starters.count == HomeBoardStarters.templateIDs.count, "both starters are bundled")
+        func board() -> (SpaceBoardStore, UserDefaults, String) {
+            let name = "onboarding-eval-start-\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: name)!
+            defaults.set(true, forKey: HomeFirstRunStore.pendingKey)
+            return (SpaceBoardStore(defaults: defaults, installed: nil), defaults, name)
+        }
+
+        let (skipped, skipDefaults, skipName) = board()
+        defer { skipDefaults.removePersistentDomain(forName: skipName) }
+        skipped.workflowsChanged(starters)
+        probe.expect(skipped.homeEntries.isEmpty, "no starter widgets while the card is up")
+        let skipStore = HomeFirstRunStore(defaults: skipDefaults, releaseStarters: { skipped.releaseStarters(seed: $0) })
+        skipStore.end(.skipped)
+        probe.expect(
+            skipped.homeEntries.map(\.workflowID) == starters.map(\.id), "Skip for now with nothing tried adds the starters")
+
+        let (tried, triedDefaults, triedName) = board()
+        defer { triedDefaults.removePersistentDomain(forName: triedName) }
+        tried.workflowsChanged(starters)
+        let brief = starters[0]
+        let entry = HomeBoardStarters.firstEntry(brief)
+        tried.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
+        let triedStore = HomeFirstRunStore(defaults: triedDefaults, releaseStarters: { tried.releaseStarters(seed: $0) })
+        triedStore.noteTried(.seeMyDay)
+        triedStore.end(.finished)
+        tried.workflowsChanged(starters)
+        probe.expect(tried.homeEntries.map(\.workflowID) == [brief.id], "after a first task, only its widget")
+    }
+
+    /// The card's words: no jargon, no exclamation marks, no emoji; every
+    /// access step says what it reads, what it never does, and where it
+    /// runs.
+    static func startCardWording(_ probe: inout Probe) {
+        let jargon = [
+            "workflow", "model slot", "orchestrator", "configurator", "AI agent team", "subagent", "tool call",
+            "teammate",
+        ]
+        var texts = [HomeHeader.firstRunLine]
+        for task in FirstTask.allCases {
+            let name = task.teammate.rawValue.capitalized
+            texts += [task.title, task.detail, task.uses, task.reads(agent: name), task.never, task.reveal(agent: name)]
+            texts += [task.startButton(granted: false), task.startButton(granted: true)]
+            texts += [task.refusal].compactMap { $0 } + task.tryNext.map(\.title)
+            probe.expect(task.reads(agent: name).hasPrefix(name), "\(task.rawValue): says who reads it")
+            probe.expect(task.never.contains("never"), "\(task.rawValue): says what it never does")
+        }
+        texts += FirstTask.topicExamples
+        let cloud = OnboardingBrainState.provider(OnboardingBrainState.osaurusCloudName)
+        for credit: WelcomeCreditService.Resolution? in [nil, .hidden] {
+            let notice = HomeFirstRunBrain.skippedToCloudNotice(cloud, skippedToCloud: true, credit: credit)
+            probe.expect(notice?.contains("this Mac") == true, "skipped to cloud: says it can stay on this Mac")
+            texts += [notice].compactMap { $0 }
+        }
+        texts.append(OnboardingHelp.skipLine)
+        for brain in brains {
+            if let line = HomeFirstRunBrain.line(brain, offline: false) { texts.append(line) }
+        }
+        for brain: OnboardingBrainState in [.local(comfortable: true), .bridged, .provider("Anthropic")] {
+            probe.expect(HomeFirstRunBrain.line(brain, offline: false) != nil, "\(brain): says where it runs")
+        }
+        for text in texts {
+            let hit = jargon.filter { text.localizedCaseInsensitiveContains($0) }
+            probe.expect(hit.isEmpty, "no jargon \(hit): \(text.prefix(60))")
+            probe.expect(!text.contains("!"), "no exclamation mark: \(text.prefix(60))")
+            probe.expect(
+                !text.unicodeScalars.contains { $0.properties.isEmojiPresentation },
+                "no emoji: \(text.prefix(60))")
+        }
     }
 }

@@ -6,8 +6,9 @@
 //  one may carry in. Saved dialog answers, secret values, install bindings,
 //  and run history are never part of a `Template`, so they cannot leak by
 //  construction; this pass removes the remaining machine-local details a
-//  payload can hold: absolute paths, and secret-looking values in examples
-//  and dialog defaults.
+//  payload can hold: absolute paths, secret-looking values in examples
+//  and dialog defaults. A Home widget carries only its view and invented
+//  `sample`; it has nowhere to hold a run's output.
 //
 //  A signed template is the signer's exact content: export sanitizes
 //  before signing, so an honest file is already clean, and changing one

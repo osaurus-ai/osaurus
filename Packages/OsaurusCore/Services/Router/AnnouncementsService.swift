@@ -19,6 +19,9 @@
 //    Cmd-Tabbing all day is not a stream of requests.
 //  - Failures of any kind mean "no announcements": never block launch and
 //    never surface an error.
+//  - The last successful feed is kept on disk, so Home and Help still show
+//    it after a relaunch without a connection. It is shown only until each
+//    announcement's `ends_at` passes, never re-evaluated otherwise.
 //
 //  This type owns fetching, throttling, eligibility and the persisted seen
 //  flags; presentation and the "don't stack" deferrals live in
@@ -29,7 +32,12 @@ import Foundation
 
 @MainActor
 final class AnnouncementsService: ObservableObject {
-    static let shared = AnnouncementsService()
+    static let shared = AnnouncementsService(cacheURL: defaultCacheURL)
+
+    /// Where `shared` keeps the last successful feed.
+    nonisolated static var defaultCacheURL: URL {
+        OsaurusPaths.cache().appendingPathComponent("announcements.json")
+    }
 
     /// Why a fetch is being considered. Decides the throttle applied.
     enum Trigger: String, Sendable {
@@ -79,6 +87,8 @@ final class AnnouncementsService: ObservableObject {
     private let fetch: @Sendable (String?) async throws -> OsaurusRouterAnnouncementsResponse
     private let appVersion: () -> String?
     private let isRouterEnabled: () -> Bool
+    /// The last successful feed on disk; nil keeps it in memory only.
+    private let cacheURL: URL?
 
     /// `shared` uses the standard defaults, wall clock, the live API client
     /// and the bundle version; tests inject an isolated suite, a fixed
@@ -90,13 +100,32 @@ final class AnnouncementsService: ObservableObject {
         appVersion: @escaping () -> String? = {
             Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         },
-        isRouterEnabled: @escaping () -> Bool = { OsaurusRouter.isEnabled }
+        isRouterEnabled: @escaping () -> Bool = { OsaurusRouter.isEnabled },
+        cacheURL: URL? = nil
     ) {
         self.defaults = defaults
         self.now = now
         self.fetch = fetch ?? { try await OsaurusRouterAPIClient.shared.announcements(appVersion: $0) }
         self.appVersion = appVersion
         self.isRouterEnabled = isRouterEnabled
+        self.cacheURL = cacheURL
+        if let cached = Self.readCache(cacheURL) {
+            announcements = cached.announcements
+            serverTime = cached.serverTime
+        }
+    }
+
+    // MARK: - Cache
+
+    nonisolated static func readCache(_ url: URL?) -> OsaurusRouterAnnouncementsResponse? {
+        guard let url, let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(OsaurusRouterAnnouncementsResponse.self, from: data)
+    }
+
+    nonisolated static func writeCache(_ response: OsaurusRouterAnnouncementsResponse, to url: URL?) {
+        guard let url, let data = try? JSONEncoder().encode(response) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 
     // MARK: - Fetching
@@ -138,6 +167,7 @@ final class AnnouncementsService: ObservableObject {
                 self.announcements = response.announcements
                 self.serverTime = response.serverTime
                 self.lastFetchedAt = self.now()
+                Self.writeCache(response, to: self.cacheURL)
                 self.retryNotBefore = nil
             } catch let error as OsaurusRouterAPIError {
                 guard let self else { return }
@@ -187,9 +217,10 @@ final class AnnouncementsService: ObservableObject {
     /// The announcement that may be presented right now, or `nil`: the first
     /// (server order) renderable, unseen one. Purely the service's own gates
     /// — the caller layers UI-coordination deferrals on top. Nothing is
-    /// eligible while a dialog is already on screen.
+    /// eligible while a dialog is already on screen, nor before this launch
+    /// has fetched: the disk cache feeds Home and Help, never the dialog.
     var eligibleAnnouncement: OsaurusRouterAnnouncement? {
-        guard !isPresenting else { return nil }
+        guard !isPresenting, lastFetchedAt != nil else { return nil }
         return announcements.first { $0.isRenderable && !hasSeen($0.slug) }
     }
 

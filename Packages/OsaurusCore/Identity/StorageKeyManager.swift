@@ -252,7 +252,7 @@ public final class StorageKeyManager: @unchecked Sendable {
         #endif
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(Self.service),
+            kSecAttrService as String: InstanceKeychainScope.service(Self.service),
             kSecAttrAccount as String: Self.keyAccount,
             kSecReturnData as String: false,
             kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
@@ -571,7 +571,7 @@ public final class StorageKeyManager: @unchecked Sendable {
         if Self.disablesKeychainForProcess { return }
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(Self.service),
+            kSecAttrService as String: InstanceKeychainScope.service(Self.service),
             kSecAttrAccount as String: account,
         ]
         let attributes: [String: Any] = [
@@ -608,7 +608,7 @@ public final class StorageKeyManager: @unchecked Sendable {
         if Self.disablesKeychainForProcess { return nil }
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(Self.service),
+            kSecAttrService as String: InstanceKeychainScope.service(Self.service),
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
@@ -642,7 +642,7 @@ public final class StorageKeyManager: @unchecked Sendable {
         if Self.disablesKeychainForProcess { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: SpaceKeychainScope.service(Self.service),
+            kSecAttrService as String: InstanceKeychainScope.service(Self.service),
             kSecAttrAccount as String: account,
         ]
         _ = SecItemDelete(query as CFDictionary)

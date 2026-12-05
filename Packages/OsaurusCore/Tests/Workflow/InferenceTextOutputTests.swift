@@ -52,8 +52,9 @@ struct InferenceTextOutputTests {
         #expect(StructuredOutputSchema.singleTextField(InferenceSpec.decideSchema(options: ["a", "b"])) == nil)
     }
 
-    /// Every shipped writer step that returns prose takes the text path, so
-    /// no default workflow or prepared ask depends on a model writing JSON.
+    /// Every shipped writer step that returns only prose takes the text
+    /// path, so no prepared ask depends on a model writing JSON. Default
+    /// workflow writers return more than one field, for their widgets.
     @Test @MainActor
     func shippedProseSteps_takeTheTextPath() throws {
         let templates = TeamSeeder.bundledDefaultWorkflows() + PreparedAskCatalog.templates()
@@ -68,7 +69,9 @@ struct InferenceTextOutputTests {
                 textSteps += 1
             }
         }
-        #expect(textSteps >= 18, "6 default writers and 12 prepared asks")
+        #expect(
+            textSteps >= 12,
+            "the 12 prepared asks; every default workflow's writer returns fields for its widget")
     }
 
     // MARK: Decoding the text

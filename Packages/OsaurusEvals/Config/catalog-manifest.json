@@ -182,7 +182,11 @@
       "architect.scheduled-briefing-trigger",
       "architect.support-triage",
       "architect.svg-folder-to-png",
-      "architect.vague-brief"
+      "architect.vague-brief",
+      "architect.widget-broken-binding",
+      "architect.widget-mail-list",
+      "architect.widget-not-before-asked",
+      "architect.widget-stock-ticker"
     ],
     "ArchitectInline": [
       "architect_inline.deadline-hands-back",
@@ -546,6 +550,10 @@
       "onboarding.prompt-budget",
       "onboarding.seeded-state",
       "onboarding.skip-setup",
+      "onboarding.start-card-readiness",
+      "onboarding.start-card-starters",
+      "onboarding.start-card-tasks",
+      "onboarding.start-card-wording",
       "onboarding.step-control",
       "onboarding.team-settings",
       "onboarding.tool-budget",

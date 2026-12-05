@@ -175,6 +175,16 @@ public final class WorkflowDraftStore: ObservableObject {
         mutate(id) { $0.sessionID = sessionID }
     }
 
+    /// The person asked for a Home widget from the preview.
+    public func requestWidget(_ id: UUID) {
+        mutate(id) { $0.widgetRequested = true }
+    }
+
+    /// The person turned down the preview's `Show this on Home?` row.
+    public func dismissWidgetOffer(_ id: UUID) {
+        mutate(id) { $0.widgetOfferDismissed = true }
+    }
+
     // MARK: - Editing
 
     /// Applies the Architect's ops. Throws without changing the draft when
@@ -182,7 +192,10 @@ public final class WorkflowDraftStore: ObservableObject {
     @discardableResult
     public func applyArchitectPatch(_ id: UUID, ops: [WorkflowDraftOp], why: String? = nil) throws -> WorkflowDraftPatcher.Result {
         guard let current = drafts[id] else { throw WorkflowDraftPatcher.Failure(index: 0, message: "No draft.") }
-        let result = try WorkflowDraftPatcher.apply(ops, to: current.definition)
+        let result = try WorkflowDraftPatcher.apply(
+            ops, to: current.definition, widgetRequested: current.widgetRequested)
+        if result.widgetRequested { mutate(id) { $0.widgetRequested = true } }
+        if ops.allSatisfy({ if case .requestWidget = $0 { true } else { false } }) { return result }
         // `summary` is the compact, id-based form the Architect reads back
         // (undo reports, turn context); `lines` is the same change in the
         // person's words for the Changes list and the save card.
@@ -268,6 +281,8 @@ public final class WorkflowDraftStore: ObservableObject {
         copy.lastPatchedNodeIDs = old.lastPatchedNodeIDs
         copy.pendingUserEdits = old.pendingUserEdits
         copy.selectedNodeID = old.selectedNodeID
+        copy.widgetRequested = old.widgetRequested
+        copy.widgetOfferDismissed = old.widgetOfferDismissed
         copy.createdAt = old.createdAt
         delete(id, keepTestRuns: true)
         write(copy)

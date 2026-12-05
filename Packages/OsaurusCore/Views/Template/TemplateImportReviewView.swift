@@ -293,6 +293,64 @@ struct TemplateImportReviewView: View {
                 }
             }
         }
+        homeWidget(def)
+    }
+
+    /// The widget the workflow brings, drawn from its sample, or why it
+    /// was left out.
+    @ViewBuilder
+    private func homeWidget(_ def: WorkflowDefinition) -> some View {
+        if WidgetSharing.leavesOut(def) {
+            HStack(alignment: .top, spacing: theme.space.s8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(theme.status.warning.foreground)
+                    .accessibilityHidden(true)
+                Text(verbatim: L("This workflow's widget could not be read and was left out."))
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(theme.space.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsChrome(.status(.warning))
+        } else {
+            let widgets = WidgetSharing.readable(def)
+            if !widgets.isEmpty {
+                box(
+                    icon: "house", title: widgets.count == 1 ? L("Adds a Home widget") : L("Adds \(widgets.count) Home widgets"),
+                    tint: theme.text.secondary
+                ) {
+                    ForEach(widgets, id: \.id) { widget in
+                        widgetPreview(widget)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A widget drawn from its sample, tagged Sample.
+    @ViewBuilder
+    private func widgetPreview(_ widget: WorkflowWidget) -> some View {
+        let about = [widget.title, widget.summary ?? ""].filter { !$0.isEmpty }
+        Text(verbatim: about.isEmpty ? widget.kind.title : about.joined(separator: " · "))
+            .font(SettingsFont.rowDescription)
+            .foregroundColor(theme.text.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+        if let sample = widget.sample {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                StatusChip(L("Sample"), tone: .info)
+                WidgetRenderer(
+                    context: WidgetContext(widget: widget, perform: { _ in }, locateFile: { _ in nil }, isPreview: true),
+                    resolver: WidgetResolver(output: sample, runs: [], now: Date()))
+                    .environment(\.widgetSize, widget.size)
+                    .frame(maxHeight: HomeWidgetLayout.contentCap(widget.size), alignment: .top)
+                    .clipped()
+            }
+            .padding(theme.space.s16)
+            .frame(maxWidth: widget.size == .half ? 320 : 560, alignment: .topLeading)
+            .settingsChrome(.card)
+            .allowsHitTesting(false)
+        }
     }
 
     /// One line on what a sub-workflow brings with it.

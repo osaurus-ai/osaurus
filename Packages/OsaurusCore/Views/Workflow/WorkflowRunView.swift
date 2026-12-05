@@ -87,11 +87,15 @@ struct WorkflowRunView: View {
                     Text(field.label)
                         .textStyle(.caption, weight: 500)
                         .foregroundColor(theme.text.secondary)
-                    Text(field.text)
-                        .textStyle(field.isStructured ? .code : .bodySmall)
-                        .foregroundColor(theme.text.primary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if field.isStructured {
+                        WorkflowValueView(value: field.value, maxHeight: 220, full: true)
+                    } else {
+                        Text(field.text)
+                            .textStyle(.bodySmall)
+                            .foregroundColor(theme.text.primary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -575,8 +579,10 @@ enum WorkflowOutputLayout {
         let key: String
         let label: String
         let text: String
-        /// Nested objects, shown as JSON.
+        /// Nested objects and lists, drawn by `WorkflowValueView`; `text`
+        /// is their JSON, for Copy.
         let isStructured: Bool
+        var value: JSONValue = .null
         var id: String { key }
     }
 
@@ -601,7 +607,7 @@ enum WorkflowOutputLayout {
                 title = t
             }
             let (text, structured) = render(value)
-            return Field(key: key, label: title ?? humanize(key), text: text, isStructured: structured)
+            return Field(key: key, label: title ?? humanize(key), text: text, isStructured: structured, value: value)
         }
     }
 
@@ -640,8 +646,38 @@ enum WorkflowOutputLayout {
         case .null: return ("—", false)
         case .array(let items) where items.allSatisfy(isScalar):
             return (items.map { "• " + render($0).0 }.joined(separator: "\n"), false)
+        case .array(let items) where items.allSatisfy(isFlatObject):
+            return (items.map { "• " + line($0) }.joined(separator: "\n"), true)
         case .array, .object: return (value.prettyJSONString, true)
         }
+    }
+
+    /// A flat object as one line: its non-empty values in key order, a
+    /// timestamp as a date and time.
+    private static func line(_ value: JSONValue) -> String {
+        guard case .object(let fields) = value else { return render(value).0 }
+        return fields.keys.sorted().compactMap { key -> String? in
+            guard let field = fields[key] else { return nil }
+            if case .string(let s) = field, let date = timestamp(s) {
+                return date.formatted(date: .abbreviated, time: .shortened)
+            }
+            if case .bool = field { return nil }
+            let text = render(field).0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty || text == "—" ? nil : text
+        }.joined(separator: " · ")
+    }
+
+    private static func timestamp(_ text: String) -> Date? {
+        guard text.count >= 20, text.contains("T") else { return nil }
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: text) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: text)
+    }
+
+    private static func isFlatObject(_ value: JSONValue) -> Bool {
+        guard case .object(let fields) = value else { return false }
+        return fields.values.allSatisfy(isScalar)
     }
 
     private static func isScalar(_ value: JSONValue) -> Bool {

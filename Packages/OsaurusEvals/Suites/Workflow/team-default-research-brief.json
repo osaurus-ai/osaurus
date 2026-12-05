@@ -59,7 +59,10 @@
       },
       "outputKeys": [
         "note",
-        "sources"
+        "sources",
+        "topic",
+        "takeaways",
+        "source_count"
       ],
       "outputContains": {
         "sources": [

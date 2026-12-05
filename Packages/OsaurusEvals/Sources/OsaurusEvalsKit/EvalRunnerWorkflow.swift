@@ -116,6 +116,8 @@ extension EvalRunner {
             structure.declaresApps = s.declaresApps ?? []
             structure.folderInput = s.folderInput ?? false
             structure.maxAddedNodes = s.maxAddedNodes
+            structure.widget = s.widget
+            structure.widgetClean = s.widgetClean ?? false
         }
         let spec = WorkflowEvalHarness.ArchitectCase(
             brief: fill(brief), answers: (exp.answers ?? [:]).mapValues(fill), maxIterations: exp.maxIterations ?? 16,

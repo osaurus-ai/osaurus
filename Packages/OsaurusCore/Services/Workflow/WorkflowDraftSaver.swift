@@ -39,7 +39,7 @@ enum WorkflowDraftSaver {
     static func save(draftID: UUID, changelog: String, requireEvidence: Bool = true) throws -> InstalledWorkflow {
         let drafts = WorkflowDraftStore.shared
         guard let draft = drafts.draft(id: draftID) else { throw SaveError.missingDraft }
-        let issues = WorkflowValidator.validate(draft.definition, allowPlaceholders: false)
+        let issues = WorkflowValidator.saveIssues(draft.definition)
         guard issues.isEmpty else { throw SaveError.invalid(issues) }
         if requireEvidence, let blocker = drafts.testEvidence(draftID).blocker {
             throw SaveError.untested(blocker)

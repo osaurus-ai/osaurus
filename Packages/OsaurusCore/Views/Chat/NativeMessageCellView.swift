@@ -2457,6 +2457,12 @@ final class NativeMessageCellView: NSTableCellView {
             configureAsOnboardingHost(
                 block: block, rootView: AnyView(OnboardingPanelView(panel: panel)), topInset: 4, context: context,
                 sameKind: sameKind)
+
+        case let .widgetOffer(_, draftID):
+            configureAsOnboardingHost(
+                block: block,
+                rootView: AnyView(ArchitectWidgetChatCard(draftID: draftID, onSend: context.onFollowUpTap).id(block.id)),
+                topInset: 8, context: context, sameKind: sameKind)
         }
     }
 
@@ -4277,7 +4283,7 @@ enum ContentBlockKindTag: Equatable {
     case header, paragraph, toolCallGroup, thinking, activityGroup, userMessage, pendingToolCall
     case generationStats, typingIndicator, groupSpacer, sharedArtifact, chart
     case assistantActions, emptyResponseNotice, fileDiff, compactionMarker, followUpSuggestions, conversationEvent
-    case runLocation, onboardingPanel, runNotice
+    case runLocation, onboardingPanel, runNotice, widgetOffer
     case other
 }
 
@@ -4305,6 +4311,7 @@ extension ContentBlockKind {
         case .conversationEvent: return .conversationEvent
         case .runLocation: return .runLocation
         case .onboardingPanel: return .onboardingPanel
+        case .widgetOffer: return .widgetOffer
         }
     }
 }
@@ -4554,6 +4561,11 @@ enum NativeCellHeightEstimator {
         case .runLocation:
             // One caption line plus the 8pt bottom inset.
             return MessageHeaderInspectionStyle.captionHeight(theme) + 8
+
+        case .widgetOffer:
+            // The offer row; a widget card is taller and corrected by the
+            // measured-height report.
+            return 96
 
         case .runNotice:
             // Title, explanation and the action row inside the card, plus

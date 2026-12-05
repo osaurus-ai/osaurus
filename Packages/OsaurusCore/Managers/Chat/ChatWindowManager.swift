@@ -122,9 +122,14 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     /// the remembered or full-screen size, fully transparent so the caller
     /// can crossfade it in. The frame still becomes the remembered one.
     @discardableResult
-    func createWindow(agentId: UUID? = nil, initialFrame: NSRect) -> UUID {
+    func createWindow(
+        agentId: UUID? = nil,
+        initialFrame: NSRect,
+        surface: ChatWindowState.MainSurface = .chat
+    ) -> UUID {
         let id = createWindowInternal(
             agentId: agentId, sessionData: nil, showImmediately: false, initialFrame: initialFrame)
+        if surface != .chat { windowStates[id]?.showMainSurfaceFromRail(surface) }
         nsWindows[id]?.alphaValue = 0
         showWindow(id: id)
         return id
@@ -362,8 +367,8 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         // quit before the post-onboarding window opened.
         FeatureTelemetry.firstTimeChatShown()
         SparkleChatGate.markChatVisible()
-        if let session = windowStates[id]?.session {
-            OnboardingFirstRun.shared.windowShown(session)
+        if let state = windowStates[id] {
+            OnboardingFirstRun.shared.windowShown(state.session, surface: state.mainSurface)
         }
     }
 
@@ -512,6 +517,29 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         showWindow(id: state.windowId)
     }
 
+    /// Whether any window has Home on screen.
+    var isShowingHome: Bool { windowStates.values.contains { $0.mainSurface == .home } }
+
+    /// Spaces in the window the person is in (else a new one): the
+    /// `osaurus://home` and `osaurus://spaces/<id>` deep links and settings
+    /// search. `board` picks the board it shows (nil keeps the one picked
+    /// last); `customizing` opens Customize Home over Home (settings search).
+    func showHomeSurface(board: SpaceBoard? = nil, customizing: Bool = false) {
+        let state: ChatWindowState
+        if let current = shortcutTargetState {
+            state = current
+            state.showMainSurface(.home)
+        } else {
+            let id = createWindow(showImmediately: false)
+            guard let created = windowStates[id] else { return }
+            state = created
+            state.showMainSurfaceFromRail(.home)
+        }
+        if let board = customizing ? .home : board { state.selectSpace(board) }
+        if customizing { state.homeCustomizeRequested = true }
+        showWindow(id: state.windowId)
+    }
+
     /// The New Agent creator in the window the person is in (else a new
     /// one). `AgentCreatorController` holds the chat and its draft.
     func showNewAgentSurface() {
@@ -535,7 +563,9 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             withAnimation(state.theme.motion.springAnimation) { state.isSettingsSidebarCollapsed.toggle() }
             return
         }
-        if state.mainSurface == .insights || state.mainSurface == .help || state.mainSurface == .newAgent { return }
+        if state.mainSurface == .insights || state.mainSurface == .help || state.mainSurface == .newAgent {
+            return
+        }
         withAnimation(state.theme.motion.quick) {
             state.toggleSidebar()
         }
@@ -1677,6 +1707,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         if let session = windowStates[id]?.session {
             OnboardingFirstRun.shared.windowClosing(session)
         }
+        if windowStates[id]?.mainSurface == .home { HomeLastVisitStore.record() }
 
         // Snapshot the tabs while they are all still here: the teardown
         // below drops the inactive ones, and this record is what the next
@@ -2180,6 +2211,9 @@ private struct ChatToolbarSidebarView: View {
         } else if windowState.mainSurface == .workflows {
             WorkflowsTitleBarControls(windowState: windowState)
                 .environment(\.theme, windowState.theme)
+        } else if windowState.mainSurface == .home {
+            SpacesTitleBarSidebarControl(windowState: windowState)
+                .environment(\.theme, windowState.theme)
         } else if windowState.mainSurface == .settings {
             HeaderActionButton(
                 icon: "sidebar.left",
@@ -2208,6 +2242,24 @@ private struct SurfaceBackButton: View {
             shortcut: windowState.showsPageSurface ? nil : KeyboardShortcut("[", modifiers: .command)
         ) {
             _ = windowState.returnToPreviousSurface()
+        }
+    }
+}
+
+/// The Spaces sidebar's toggle, except while Home's Start card is up and
+/// there is no sidebar.
+private struct SpacesTitleBarSidebarControl: View {
+    @ObservedObject var windowState: ChatWindowState
+    @ObservedObject private var firstRun = HomeFirstRunStore.shared
+
+    var body: some View {
+        if !firstRun.isPending {
+            HeaderActionButton(
+                icon: "sidebar.left",
+                help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
+            ) {
+                withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
+            }
         }
     }
 }

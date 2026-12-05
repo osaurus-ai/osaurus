@@ -856,7 +856,7 @@ Access these operations from the **Container** tab → **Danger Zone** section.
 | `~/.osaurus/container/workspace/shared/` | Mounted at `/workspace/shared` in every agent container. Loose files from the old workspace root move here once (`legacy-workspace-root/` on a name collision) |
 | `~/.osaurus/container/templates/` | Immutable base rootfs template |
 | `~/.osaurus/container/environments/{name}/` | Per-agent (and `osaurus-system`) rootfs clone |
-| `$TMPDIR/osb-{rootHash}/` | Per-container host bridge sockets, keyed by the container root so each Space has its own. Kept out of the container root because a Space's root is too deep for the 104-byte Unix socket path limit |
+| `$TMPDIR/osb-{rootHash}/` | Per-container host bridge sockets, keyed by the container root so each Instance has its own. Kept out of the container root because an Instance's root is too deep for the 104-byte Unix socket path limit |
 | `~/.osaurus/container/shim/osaurus-host` | Host bridge shim, file-mounted read-only into every container |
 | `~/.osaurus/container/workspace/agents/{name}/` | Per-agent home directory |
 | `~/.osaurus/container/workspace/agents/{name}/SOUL.md` | Per-agent SOUL identity layer (seeded on first provision; agent-editable) |

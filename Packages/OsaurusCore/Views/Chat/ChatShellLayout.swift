@@ -50,8 +50,9 @@ struct ChatShellLayout: Equatable, Sendable {
     /// From this much room beside the rail, every pane docks.
     static let wideLowerBound: CGFloat = 1200
     /// Outer width of the readable column (thread, composer, notices,
-    /// prompt cards), side insets included.
-    static let readableColumnWidth: CGFloat = 800
+    /// prompt cards), side insets included: its content is as wide as the
+    /// main window's pages.
+    static let readableColumnWidth: CGFloat = MainPageLayout.contentWidth + 2 * columnInset
     /// Horizontal inset inside the readable column. The thread's bubbles,
     /// the composer card and every notice share these left and right edges.
     static let columnInset: CGFloat = 20
@@ -168,10 +169,11 @@ struct ChatShellLayout: Equatable, Sendable {
         }
     }
 
-    /// The Workflows destination: its own sidebar in the chat sidebar's
-    /// column, and no context panel. `showsSidebar` is the docked choice;
-    /// a compact window shows the sidebar only while its drawer is open.
-    static func workflows(
+    /// A destination with its own sidebar in the chat sidebar's column, and
+    /// no context panel: Workflows and Spaces. `showsSidebar` is the docked
+    /// choice; a compact window shows the sidebar only while its drawer is
+    /// open.
+    static func sidebarDestination(
         windowWidth: CGFloat,
         showsSidebar: Bool,
         isDrawerPresented: Bool,

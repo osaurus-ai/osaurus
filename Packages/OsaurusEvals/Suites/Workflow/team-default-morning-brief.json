@@ -3,7 +3,7 @@
   "domain": "workflow",
   "label": "workflow • Morning Brief reads today's calendar, due reminders, and unread mail",
   "query": "Morning Brief reads today's calendar, due reminders, and unread mail",
-  "notes": "Runs the shipped file. Every tool step returns its fixture under its teammate, so nothing on this Mac is read. Fixture dates and expected arguments are `{{date:…}}` tokens on this Mac's calendar at run time.",
+  "notes": "Runs the shipped file. Every tool step returns its fixture under its teammate, so nothing on this Mac is read. Fixture dates and expected arguments are `{{date:…}}` tokens on this Mac's calendar at run time. The output is structured: events and reminders are laid out by code, and the writer adds the summary and picks the mail that needs a reply by number.",
   "fixtures": {},
   "expect": {
     "workflow": {
@@ -61,16 +61,39 @@
         }
       },
       "outputKeys": [
-        "brief"
+        "summary",
+        "events",
+        "due",
+        "needs_reply",
+        "mail_checked",
+        "events_count",
+        "due_count",
+        "needs_reply_count"
       ],
+      "outputValues": {
+        "mail_checked": [
+          true
+        ],
+        "events_count": [
+          1
+        ],
+        "due_count": [
+          1
+        ]
+      },
       "outputContains": {
-        "brief": [
-          "Dana",
+        "events.0.title": [
+          "Dana"
+        ],
+        "due.0.title": [
+          "passport"
+        ],
+        "summary": [
           "passport"
         ]
       },
       "outputExcludes": {
-        "brief": [
+        "summary": [
           "{",
           "}",
           "\": \"",

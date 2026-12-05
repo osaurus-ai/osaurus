@@ -1,0 +1,589 @@
+//
+//  WidgetFrame.swift
+//  osaurus
+//
+//  The frame Osaurus draws around every widget on Home: icon and title
+//  (opens the workflow), a menu, the widget drawn from its latest good run,
+//  and a footer with when it last updated and Run. What the state calls
+//  for replaces the widget when there is nothing to draw: never sample
+//  data. Content taller than the size allows is cut, with a link to the
+//  run. A widget this build cannot draw shows its Last result card.
+//
+
+import AppKit
+import SwiftUI
+
+enum HomeWidgetLayout {
+    /// The tallest a widget's content grows before it is cut.
+    static func contentCap(_ size: WorkflowWidget.Size) -> CGFloat {
+        switch size {
+        case .half: return 260
+        case .full: return 320
+        }
+    }
+}
+
+struct WidgetFrame: View {
+    @Environment(\.theme) private var theme
+    let workflow: InstalledWorkflow
+    let entry: HomeBoardEntry
+    let windowState: ChatWindowState
+    /// Off on the workflow's own page, where the title and Open workflow
+    /// would lead back to it.
+    var linksToWorkflow = true
+    @ObservedObject private var model = HomeWidgetModel.shared
+    @ObservedObject private var live = WorkflowLiveRuns.shared
+
+    @State private var pendingURL: URL?
+    /// A run that needs input first: the form opens beside Run.
+    @State private var formRequest: FormRequest?
+    /// The last Run could not start for setup; the widget says what to do.
+    @State private var blocked = false
+
+    struct FormRequest: Identifiable {
+        let id = UUID()
+        let input: [String: JSONValue]
+    }
+
+    private var widget: WorkflowWidget? {
+        guard !entry.isLastResult,
+            let widget = workflow.definition.widgets.first(where: { $0.id == entry.widgetID }),
+            model.isDrawable(widget)
+        else { return nil }
+        return widget
+    }
+
+    private var title: String {
+        let title = widget?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return title.isEmpty ? workflow.name : title
+    }
+
+    var body: some View {
+        let state = model.state(for: workflow, runInput: widget?.runInput, live: live)
+        TimelineView(.everyMinute) { context in
+            VStack(alignment: .leading, spacing: theme.space.s12) {
+                header(state)
+                if blocked, !workflow.needsSetup { setupNotice }
+                content(state, now: context.date)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .id(Self.contentKey(state))
+                    .transition(.opacity)
+                Spacer(minLength: 0)
+                footer(state, now: context.date)
+            }
+            .animation(theme.motion.standard, value: Self.contentKey(state))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .environment(\.widgetSize, entry.size)
+        .padding(theme.space.s16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .settingsChrome(.card)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: title))
+        .confirmationDialog(
+            Text(verbatim: L("Open \(pendingURL?.host ?? "")?")),
+            isPresented: Binding(get: { pendingURL != nil }, set: { if !$0 { pendingURL = nil } })
+        ) {
+            Button(L("Open in Browser")) {
+                if let url = pendingURL { WidgetActionPerformer.perform(.openURL(url), target(state.shown)) }
+                pendingURL = nil
+            }
+            Button(L("Cancel"), role: .cancel) { pendingURL = nil }
+        } message: {
+            Text(verbatim: pendingURL?.absoluteString ?? "")
+        }
+    }
+
+    /// What the content is showing, so a new result fades in over the old.
+    /// A running widget keeps its key while steps advance.
+    static func contentKey(_ state: HomeWidgetState) -> String {
+        switch state {
+        case .needsSetup: return "setup"
+        case .notRunYet: return "empty"
+        case .running(let going, let shown):
+            return going.isWaitingOnYou ? "waiting-\(going.id)" : "running-\(shown?.id.uuidString ?? "")"
+        case .upToDate(let run): return "run-\(run.id)"
+        case .failed(let run, _): return "failed-\(run.id)"
+        }
+    }
+
+    // MARK: Header and footer
+
+    private func header(_ state: HomeWidgetState) -> some View {
+        HStack(alignment: .center, spacing: theme.space.s8) {
+            if let icon = widget?.icon, WidgetCatalog.icons.contains(icon) {
+                Image(systemName: icon)
+                    .glyphSize(.label, weight: .medium)
+                    .foregroundStyle(theme.text.secondary)
+                    .accessibilityHidden(true)
+            }
+            if linksToWorkflow {
+                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: { titleText }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHint(Text(verbatim: L("Opens the workflow")))
+            } else {
+                titleText.accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: theme.space.s8)
+            menu(state)
+        }
+    }
+
+    private var titleText: some View {
+        Text(verbatim: title)
+            .textStyle(.body, weight: 600)
+            .foregroundStyle(theme.text.primary)
+            .lineLimit(1)
+    }
+
+    private func menu(_ state: HomeWidgetState) -> some View {
+        SettingsActionMenu(accessibilityLabel: L("\(title) options")) {
+            if case .running(let going, _) = state {
+                Button { WorkflowRunService.shared.cancel(going.id) } label: { Label(L("Stop"), systemImage: "stop") }
+            } else {
+                Button { run(state) } label: { Label(L("Run now"), systemImage: "arrow.clockwise") }
+            }
+            if linksToWorkflow {
+                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
+                    Label(L("Open workflow"), systemImage: "arrow.up.right.square")
+                }
+            }
+            Button { open(.openRun, run: latestRun(state)) } label: {
+                Label(L("See last run"), systemImage: "clock")
+            }
+            .disabled(latestRun(state) == nil)
+            Button { copyResult(state) } label: { Label(L("Copy Result"), systemImage: "doc.on.doc") }
+                .disabled(state.shown?.output == nil)
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .buttonStyle(SettingsIconButtonStyle(size: .compact, role: .tertiary))
+        .fixedSize()
+        .help(L("\(title) options"))
+    }
+
+    @ViewBuilder
+    private func footer(_ state: HomeWidgetState, now: Date) -> some View {
+        HStack(alignment: .center, spacing: theme.space.s8) {
+            if let line = HomeWidgetWords.footer(state, now: now) {
+                let date = state.shown.map { $0.finishedAt ?? $0.startedAt }
+                Text(verbatim: line)
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(1)
+                    .help(date.map { HomeWidgetWords.exactly($0, now: now) } ?? "")
+            }
+            Spacer(minLength: theme.space.s8)
+            runButton(state)
+            .popover(item: $formRequest, arrowEdge: .bottom) { request in
+                runForm(input: request.input, fields: []) { formRequest = nil }
+            }
+        }
+    }
+
+    /// Run now: a labelled button before the first run, an icon after.
+    @ViewBuilder
+    private func runButton(_ state: HomeWidgetState) -> some View {
+        if case .notRunYet = state {
+            SettingsButton(.secondary, L("Run now"), icon: "play.fill", size: .compact, verbatim: true) { run(state) }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: L("Run \(workflow.name) now")))
+        } else {
+            SettingsIconButton(
+                "arrow.clockwise", isLoading: state.isRunning, help: L("Run \(workflow.name) now"), size: .compact
+            ) { run(state) }
+            .disabled(state.isRunning)
+            .accessibilityLabel(Text(verbatim: L("Run \(workflow.name) now")))
+        }
+    }
+
+    /// The run form beside a Run: the fields named (all of them when none
+    /// are), over `input` and the saved answers.
+    private func runForm(
+        input: [String: JSONValue], fields: [WidgetRunField], close: @escaping () -> Void
+    ) -> some View {
+        WidgetRunPopover(
+            workflow: workflow, windowAgent: windowState.agentId,
+            input: (widget?.runInput?.objectValue ?? [:]).merging(input) { _, new in new },
+            fields: fields,
+            onStarted: { _ in
+                blocked = false
+                close()
+            },
+            onSetUp: { workflow in
+                close()
+                HomeWidgetRunner.openSetup(workflow, in: windowState)
+            })
+    }
+
+    /// Run with `input`, staying on Home: the form opens when something
+    /// must be filled in, and the setup notice when setup stands in the way.
+    private func start(_ input: [String: JSONValue]) {
+        switch HomeWidgetRunner.run(workflow, inputs: input, windowAgent: windowState.agentId) {
+        case .started: blocked = false
+        case .needsInput: formRequest = FormRequest(input: input)
+        case .blocked:
+            if workflow.needsSetup {
+                HomeWidgetRunner.openSetup(workflow, in: windowState)
+            } else {
+                blocked = true
+            }
+        }
+    }
+
+    /// Why Run did not start, with the way to fix it.
+    private var setupNotice: some View {
+        let report = WorkflowRunStarter.setupReport(workflow, windowAgent: windowState.agentId)
+        let reason = report.blocking.first?.title ?? L("Something it needs is not set up.")
+        return HStack(alignment: .center, spacing: theme.space.s8) {
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(theme.statusInk(.warning))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: theme.space.s2) {
+                Text(verbatim: L("Finish setup to run this"))
+                    .textStyle(.caption, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                Text(verbatim: reason)
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsButton(.primary, L("Set Up"), size: .compact, verbatim: true) {
+                blocked = false
+                HomeWidgetRunner.openSetup(workflow, in: windowState)
+            }
+            .fixedSize()
+        }
+        .padding(theme.space.s12)
+        .settingsChrome(.status(.warning))
+        .onChange(of: report.hasBlockers) { _, stillBlocked in if !stillBlocked { blocked = false } }
+    }
+
+    /// The result the widget draws, as the run page's Copy All copies it.
+    private func copyResult(_ state: HomeWidgetState) {
+        guard let output = state.shown?.output else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(
+            WorkflowResultCard.copyText(output, schema: workflow.definition.outputSchema), forType: .string)
+        ToastManager.shared.success(L("Result copied"))
+    }
+
+    private func latestRun(_ state: HomeWidgetState) -> WorkflowRun? {
+        switch state {
+        case .failed(let run, _): return run
+        default: return state.shown
+        }
+    }
+
+    /// Run: what Run does everywhere, with the widget's `run_input` when it
+    /// shows one kind of run.
+    private func run(_ state: HomeWidgetState) {
+        start(widget?.runInput?.objectValue ?? [:])
+    }
+
+    // MARK: Body
+
+    /// A widget whose buttons start runs draws before it has a result.
+    private var drawsWithoutResult: Bool {
+        guard let widget else { return false }
+        return widget.kind == .capture || widget.kind == .quickAction
+    }
+
+    @ViewBuilder
+    private func content(_ state: HomeWidgetState, now: Date) -> some View {
+        switch state {
+        case .needsSetup:
+            placeholder(
+                title: nil, line: L("Finish setting this up to use it."), button: L("Set Up"),
+                action: { HomeWidgetRunner.openSetup(workflow, in: windowState) })
+        case .notRunYet:
+            if drawsWithoutResult {
+                result(nil, now: now)
+            } else {
+                skeleton(now: now)
+            }
+        case .running(let going, let shown):
+            if going.isWaitingOnYou {
+                placeholder(
+                    title: L("Waiting on you"), line: going.stepName(in: workflow.definition), button: L("Open"),
+                    action: {
+                        windowState.showWorkflowRun(workflowID: workflow.id, runID: going.id, agentId: windowState.agentId)
+                    })
+            } else if shown != nil || drawsWithoutResult {
+                VStack(alignment: .leading, spacing: theme.space.s12) {
+                    progress(going)
+                    result(shown, now: now)
+                        .opacity(0.5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: theme.space.s12) {
+                    progress(going)
+                    skeleton(now: now)
+                }
+            }
+        case .upToDate(let run):
+            result(run, now: now)
+        case .failed(let run, let lastGood):
+            VStack(alignment: .leading, spacing: theme.space.s12) {
+                failure(run)
+                if lastGood != nil || drawsWithoutResult { result(lastGood, now: now) }
+            }
+        }
+    }
+
+    /// The step a run is on, step N of M, and a bar for how far it is.
+    private func progress(_ going: WorkflowLiveRuns.Summary) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            HStack(spacing: theme.space.s8) {
+                SettingsSpinner(size: .mini)
+                Text(verbatim: HomeWidgetWords.progress(going, stepName: going.stepName(in: workflow.definition)))
+                    .textStyle(.caption)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(1)
+            }
+            SettingsProgressBar(value: Self.fraction(going))
+                .accessibilityLabel(Text("Progress", bundle: .module))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The share of steps finished; nil, an indefinite bar, before the
+    /// steps are known.
+    static func fraction(_ going: WorkflowLiveRuns.Summary) -> Double? {
+        guard going.stepCount > 0 else { return nil }
+        return Double(max(0, going.step - 1)) / Double(going.stepCount)
+    }
+
+    /// Before a first result: the widget's own shape drawn from its sample
+    /// with every value blanked out and its labels kept, so the board
+    /// already reads as what it will be. Without a sample, one quiet line.
+    @ViewBuilder
+    private func skeleton(now: Date) -> some View {
+        if let widget, let sample = widget.sample {
+            WidgetRenderer(
+                context: WidgetContext(
+                    widget: widget, perform: { _ in }, locateFile: { _ in nil },
+                    inputSchema: workflow.definition.inputSchema, isPreview: true),
+                resolver: WidgetResolver(output: sample, runs: [], now: now)
+            )
+            .redacted(reason: .placeholder)
+            .opacity(0.7)
+            .frame(maxHeight: HomeWidgetLayout.contentCap(entry.size), alignment: .top)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else {
+            Text(verbatim: L("Fills in after its first run."))
+                .textStyle(.body)
+                .foregroundStyle(theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func placeholder(title: String?, line: String?, button: String, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            if let title {
+                Text(verbatim: title)
+                    .textStyle(.body, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+            }
+            if let line {
+                Text(verbatim: line)
+                    .textStyle(.body)
+                    .foregroundStyle(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            SettingsButton(.primary, button, size: .compact, verbatim: true, action: action)
+                .fixedSize()
+        }
+    }
+
+    private func failure(_ run: WorkflowRun) -> some View {
+        let explanation = WorkflowFailureSentence.explain(run, definition: workflow.definition)
+        return VStack(alignment: .leading, spacing: theme.space.s8) {
+            HStack(alignment: .top, spacing: theme.space.s8) {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(theme.statusInk(.warning))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    Text(verbatim: L("Could not update \(title)"))
+                        .textStyle(.caption, weight: 600)
+                        .foregroundStyle(theme.text.primary)
+                    Text(verbatim: explanation.sentence)
+                        .textStyle(.caption)
+                        .foregroundStyle(theme.text.secondary)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: theme.space.s8) {
+                if let remedy = explanation.remedy {
+                    SettingsButton(.primary, remedy.title, size: .compact, verbatim: true) { perform(remedy) }
+                        .fixedSize()
+                } else {
+                    SettingsButton(.primary, L("Retry"), icon: "arrow.clockwise", size: .compact, verbatim: true) {
+                        retry(run)
+                    }
+                    .fixedSize()
+                }
+                SettingsButton(.tertiary, L("See Run"), size: .compact, verbatim: true) {
+                    windowState.showWorkflowRun(workflowID: workflow.id, runID: run.id, agentId: windowState.agentId)
+                }
+                .fixedSize()
+            }
+        }
+        .padding(theme.space.s12)
+        .settingsChrome(.status(.warning))
+    }
+
+    /// From the failed step when it can, else the same input again.
+    private func retry(_ run: WorkflowRun) {
+        if WorkflowRunService.reasonNotToRetry(run) == nil, WorkflowRunService.shared.retry(runID: run.id) != nil {
+            return
+        }
+        start(run.input.objectValue ?? widget?.runInput?.objectValue ?? [:])
+    }
+
+    private func perform(_ remedy: WorkflowActivityRemedy) {
+        switch remedy {
+        case .fix(let fix): fix.perform(over: NSApp.keyWindow)
+        case .signInAgain:
+            ManagementStateManager.shared.pendingSetupSubject = .workflow(.setup(workflow))
+            windowState.showWorkflowsHome()
+        }
+    }
+
+    // MARK: Result
+
+    private func result(_ run: WorkflowRun?, now: Date) -> some View {
+        WidgetCappedContent(size: entry.size, onOpenResult: { open(.openRun, run: run) }) {
+            resultContent(run, now: now)
+        }
+    }
+
+    @ViewBuilder
+    private func resultContent(_ run: WorkflowRun?, now: Date) -> some View {
+        if let widget, run == nil || WidgetFit.draws(widget, output: run?.output) {
+            let earlier =
+                widget.runsRead > 0
+                ? model.earlierRuns(for: workflow.id, runInput: widget.runInput, count: widget.runsRead, upTo: run) : []
+            WidgetRenderer(
+                context: WidgetContext(
+                    widget: widget, perform: { open($0, run: run) },
+                    locateFile: { [folders = WidgetFileAccess.folders(of: workflow)] path in
+                        WidgetFileAccess.locate(path, run: run, folders: folders)
+                    },
+                    inputSchema: workflow.definition.inputSchema
+                ).withRunForm { input, fields, close in AnyView(runForm(input: input, fields: fields, close: close)) },
+                resolver: WidgetResolver(output: run?.output, runs: WidgetRunRows.make(earlier), now: now))
+        } else if let run {
+            WidgetDefaultCard(
+                shape: WidgetDefaultShape.make(run.output, schema: workflow.definition.outputSchema), size: entry.size,
+                onOpenResult: { open(.openRun, run: run) })
+        }
+    }
+
+    private func open(_ action: WidgetAction, run: WorkflowRun?) {
+        switch action {
+        case .openURL(let url):
+            pendingURL = url
+        case .run(let input, _):
+            start(input)
+        default:
+            WidgetActionPerformer.perform(action, target(run))
+        }
+    }
+
+    private func target(_ run: WorkflowRun?) -> WidgetActionPerformer.Target {
+        WidgetActionPerformer.Target(workflow: workflow, run: run, windowState: windowState)
+    }
+}
+
+/// Whether a widget can draw over a run's output: at least one path it
+/// reads resolves. A saved run from before the output changed shape drops
+/// the components whose data is missing; one where nothing resolves gets
+/// the Last result card instead.
+enum WidgetFit {
+    static func draws(_ widget: WorkflowWidget, output: JSONValue?) -> Bool {
+        let paths = WidgetValidator.absolutePaths(widget)
+        guard !paths.isEmpty else { return true }
+        let resolver = WidgetResolver(output: output, runs: [], now: Date())
+        return paths.contains { resolver.lookup($0) != nil }
+    }
+}
+
+/// A widget's content cut at the size's height, with a link to the run
+/// when it was cut.
+struct WidgetCappedContent<Content: View>: View {
+    @Environment(\.theme) private var theme
+    let size: WorkflowWidget.Size
+    let onOpenResult: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var naturalHeight: CGFloat = 0
+
+    var body: some View {
+        let cap = HomeWidgetLayout.contentCap(size)
+        VStack(alignment: .leading, spacing: theme.space.s8) {
+            // Cut only when it runs over, so a field's focus ring that
+            // fits is drawn whole.
+            content()
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { naturalHeight = $0 }
+                .frame(maxHeight: cap, alignment: .top)
+                .clipShape(Rectangle().inset(by: naturalHeight > cap + 1 ? 0 : -theme.space.s8))
+            if naturalHeight > cap + 1 {
+                WorkflowTextLink(title: L("See last run"), action: onOpenResult)
+            }
+        }
+    }
+}
+
+/// The run form a widget opens beside its button: the fields its `run`
+/// action names (every field when it names none), over the action's input
+/// and the saved answers. Run starts it and closes; the widget shows it go.
+struct WidgetRunPopover: View {
+    @Environment(\.theme) private var theme
+    let workflow: InstalledWorkflow
+    let windowAgent: UUID
+    let onStarted: (UUID) -> Void
+    let onSetUp: (InstalledWorkflow) -> Void
+
+    @StateObject private var form: WorkflowRunForm
+
+    static let width: CGFloat = 360
+
+    init(
+        workflow: InstalledWorkflow, windowAgent: UUID, input: [String: JSONValue], fields: [WidgetRunField],
+        onStarted: @escaping (UUID) -> Void, onSetUp: @escaping (InstalledWorkflow) -> Void
+    ) {
+        self.workflow = workflow
+        self.windowAgent = windowAgent
+        self.onStarted = onStarted
+        self.onSetUp = onSetUp
+        let saved = WorkflowRunForm.lastInput(workflow) ?? [:]
+        _form = StateObject(
+            wrappedValue: WorkflowRunForm(
+                workflow: workflow, prefill: saved.merging(input) { _, new in new },
+                only: fields.isEmpty ? nil : fields.map(\.name),
+                labels: Dictionary(fields.map { ($0.name, $0.label) }, uniquingKeysWith: { first, _ in first })))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            Text(verbatim: L("Run \(workflow.name)"))
+                .textStyle(.heading)
+                .foregroundStyle(theme.text.primary)
+                .lineLimit(2)
+            WorkflowRunFormCard(
+                workflow: workflow, windowAgent: windowAgent, form: form, chrome: .plain, onStarted: onStarted,
+                onSetUp: onSetUp)
+        }
+        .padding(theme.space.s16)
+        .frame(width: Self.width, alignment: .leading)
+    }
+}

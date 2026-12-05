@@ -31,6 +31,9 @@ public final class WorkflowSavePromptState: ObservableObject {
     let trigger: WorkflowDraftTrigger?
     /// Whether Save also creates `trigger`.
     @Published var includeTrigger = true
+    /// Whether Save also puts the workflow's first widget on Home: on by
+    /// default only when the person asked for a widget.
+    @Published var includeWidget: Bool
     @Published var error: String?
     /// What happened to the trigger after Save, when it did not simply apply.
     @Published private(set) var triggerNote: String?
@@ -51,6 +54,7 @@ public final class WorkflowSavePromptState: ObservableObject {
         self.renameNotice = draft.flatMap(WorkflowDraftSaver.renameNotice)
         self.access = draft.map { WorkflowAccessScope.derive($0.definition) }
         self.trigger = trigger
+        self.includeWidget = draft?.widgetRequested ?? false
     }
 
     /// "Name · v3", naming the saved workflow when the draft was renamed.
@@ -80,6 +84,7 @@ public final class WorkflowSavePromptState: ObservableObject {
             saved = existing
             WorkflowDraftTrigger.setProposed(nil, for: draftID)
             if let trigger, includeTrigger { applyTrigger(trigger, to: existing) }
+            placeWidget(existing)
             return true
         }
         do {
@@ -87,6 +92,7 @@ public final class WorkflowSavePromptState: ObservableObject {
             resolved = true
             saved = installed
             WorkflowDraftTrigger.setProposed(nil, for: draftID)
+            placeWidget(installed)
             if let trigger, includeTrigger {
                 applyTrigger(trigger, to: installed)
             }
@@ -98,6 +104,55 @@ public final class WorkflowSavePromptState: ObservableObject {
             self.error = WorkflowErrorText.text(error)
             return false
         }
+    }
+
+    /// Whether the draft has a widget to offer for Home.
+    var hasWidget: Bool { widget != nil }
+
+    /// The widget Save puts on Home: the draft's first.
+    var widget: WorkflowWidget? { WorkflowDraftStore.shared.draft(id: draftID)?.definition.widgets.first }
+
+    /// Set when Save put the widget on Home.
+    @Published private(set) var placedWidget = false
+
+    /// What the workflow does, under its name.
+    var summary: String {
+        WorkflowDraftStore.shared.draft(id: draftID)?.summary.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// Whether the card offers to design a widget: none yet, and the person
+    /// has neither asked for one nor said no.
+    var offersWidget: Bool {
+        guard let draft = WorkflowDraftStore.shared.draft(id: draftID) else { return false }
+        return draft.definition.widgets.isEmpty && !draft.widgetRequested && !draft.widgetOfferDismissed
+    }
+
+    /// Half or Full, as an edit to the draft so the saved widget has it.
+    func setWidgetSize(_ size: WorkflowWidget.Size) {
+        guard saved == nil, let id = widget?.id else { return }
+        WorkflowDraftStore.shared.applyUserEdit(draftID) { draft in
+            guard let index = draft.definition.widgets.firstIndex(where: { $0.id == id }) else { return }
+            draft.definition.widgets[index].size = size
+        }
+        objectWillChange.send()
+    }
+
+    /// Design a Widget: saves first when it is not saved yet, then asks
+    /// the Architect for one.
+    func designWidget(onSend: (String) -> Void) {
+        if saved == nil, !save() { return }
+        ArchitectWidgetOffer.design(draftID, onSend: onSend)
+    }
+
+    func dismissWidgetOffer() {
+        WorkflowDraftStore.shared.dismissWidgetOffer(draftID)
+        objectWillChange.send()
+    }
+
+    private func placeWidget(_ installed: InstalledWorkflow) {
+        guard includeWidget, let widget = installed.definition.widgets.first else { return }
+        SpaceBoardStore.shared.add(installed.id, widgetID: widget.id, size: widget.size, to: .home)
+        placedWidget = true
     }
 
     private func applyTrigger(_ trigger: WorkflowDraftTrigger, to installed: InstalledWorkflow) {
@@ -159,56 +214,58 @@ public final class WorkflowSavePromptState: ObservableObject {
     }
 }
 
+/// The save card: the workflow by name with what trying it proved, what
+/// it will look like on Home (or an offer to design that), what it touches,
+/// and the one decision. After saving, the same card says where it went
+/// and what to do next.
 struct WorkflowSavePromptOverlay: View {
     @ObservedObject var state: WorkflowSavePromptState
+    /// Sends a message to the Architect, for Design a Widget.
+    var onSend: ((String) -> Void)?
+    /// Shows Home, once the widget is on it.
+    var onShowHome: (() -> Void)?
     let onDismiss: () -> Void
 
+    @ObservedObject private var drafts = WorkflowDraftStore.shared
     @Environment(\.theme) private var theme
 
     var body: some View {
         PromptOverlayHost(onCancelDismiss: cancel) {
             PromptCard(
-                pillIcon: state.saved == nil ? "plus.circle" : "checkmark.circle",
-                pillLabel: state.saved == nil
-                    ? (state.version > 1 ? "Update My Workflow?" : "Add to My Workflows?")
-                    : "Added",
-                title: state.title,
-                descriptionMarkdown: state.saved == nil
-                    ? state.evidenceLine
-                    : state.awaitingResubmit != nil
-                        ? L("It's in My Workflows on this Mac. Resubmit it so the Osaurus team can review the fix.")
-                        : L("It's in My Workflows on this Mac. Share it so others can use it too."),
-                footnote: state.saved == nil
-                    ? PromptCardFootnote(
-                        icon: "flowchart",
-                        text: state.version > 1
-                            ? "Updating keeps it on this Mac, set up the way you tried it."
-                            : "Adding keeps it on this Mac, set up the way you tried it.")
-                    : nil,
+                pillIcon: state.saved == nil ? "checkmark.seal" : "checkmark.circle",
+                pillLabel: state.saved == nil ? "Ready to Save" : "Saved",
+                title: nil,
+                descriptionMarkdown: nil,
+                footnote: nil,
                 onCancel: cancel
             ) {
-                if state.saved == nil {
-                    if let notice = state.renameNotice {
-                        WorkflowRenameNotice(text: notice)
+                VStack(alignment: .leading, spacing: theme.space.s16) {
+                    header
+                    if state.saved == nil {
+                        if let notice = state.renameNotice {
+                            WorkflowRenameNotice(text: notice)
+                        }
+                        if let trigger = state.trigger {
+                            WorkflowSaveTriggerRow(trigger: trigger, isOn: $state.includeTrigger)
+                        }
+                    } else if let note = state.triggerNote {
+                        Text(verbatim: note)
+                            .textStyle(.caption)
+                            .foregroundColor(theme.text.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let access = state.access {
+                    homeSection
+                    if state.saved == nil, let access = state.access {
                         WorkflowAccessLine(scope: access)
                     }
-                    if let trigger = state.trigger {
-                        WorkflowSaveTriggerRow(trigger: trigger, isOn: $state.includeTrigger)
+                    if let error = state.error {
+                        Text(error)
+                            .textStyle(.caption)
+                            .foregroundColor(theme.status.error.foreground)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                } else if let note = state.triggerNote {
-                    Text(verbatim: note)
-                        .textStyle(.caption)
-                        .foregroundColor(theme.text.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                if let error = state.error {
-                    Text(error)
-                        .textStyle(.caption)
-                        .foregroundColor(theme.status.error.foreground)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             } inputRow: {
                 if state.saved != nil {
                     savedRow
@@ -292,6 +349,164 @@ struct WorkflowSavePromptOverlay: View {
         }
     }
 
+    // MARK: Header
+
+    /// "Update Stock Trend Check?", what it does, and what trying it
+    /// proved; after saving, where it went.
+    private var header: some View {
+        HStack(alignment: .top, spacing: theme.space.s12) {
+            LibraryIcon(
+                symbol: state.saved == nil ? "flowchart" : "checkmark",
+                tint: state.saved == nil ? theme.statusInk(.info) : theme.statusInk(.success), size: theme.space.s40
+            )
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: theme.space.s4) {
+                Text(verbatim: headline)
+                    .textStyle(.heading, weight: 600)
+                    .foregroundStyle(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let detail = detailLine {
+                    Text(verbatim: detail)
+                        .textStyle(.body)
+                        .foregroundStyle(theme.text.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if state.saved == nil { evidenceLine }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var name: String { state.name.isEmpty ? L("this workflow") : state.name }
+
+    private var headline: String {
+        if state.saved != nil {
+            return state.version > 1 ? L("\(name) is updated") : L("\(name) is in My Workflows")
+        }
+        return state.version > 1 ? L("Update \(name)?") : L("Add \(name) to My Workflows?")
+    }
+
+    private var detailLine: String? {
+        if state.saved != nil {
+            return state.awaitingResubmit != nil
+                ? L("It's saved on this Mac. Resubmit it so the Osaurus team can review the fix.")
+                : L("It's saved on this Mac, set up the way you tried it. Run it any time, or share it.")
+        }
+        let summary = state.summary
+        let version = state.version > 1 ? L("Version \(state.version)") : nil
+        let parts = [version, summary.isEmpty ? nil : summary].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// What trying it proved, with a mark that is not color alone.
+    private var evidenceLine: some View {
+        let ok = state.evidence.satisfied
+        return Label {
+            Text(verbatim: state.evidenceLine)
+                .textStyle(.caption, weight: 500)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: ok ? (state.evidence.passed > 0 ? "checkmark.seal.fill" : "pencil") : "exclamationmark.triangle.fill")
+                .glyphSize(.caption)
+        }
+        .foregroundStyle(ok ? (state.evidence.passed > 0 ? theme.statusInk(.success) : theme.text.secondary) : theme.statusInk(.warning))
+        .padding(.top, theme.space.s2)
+        .settingsLandingAnchor("workflows.saveEvidence")
+    }
+
+    // MARK: Home
+
+    @ViewBuilder
+    private var homeSection: some View {
+        if let widget = state.widget {
+            if state.saved == nil {
+                widgetChoice(widget)
+            } else if state.placedWidget {
+                placedRow
+            }
+        } else if state.offersWidget, let onSend {
+            ArchitectWidgetOffer(
+                name: state.name, chrome: .inset,
+                detail: state.saved == nil
+                    ? L("Saves it now, then the Architect designs a widget that shows its latest result on your Home.")
+                    : ArchitectWidgetOffer.defaultDetail,
+                onDismiss: state.dismissWidgetOffer,
+                onDesign: {
+                    state.designWidget(onSend: onSend)
+                    if state.saved != nil { onDismiss() }
+                })
+        }
+    }
+
+    /// The widget as it will look, with Show on Home and its size.
+    private func widgetChoice(_ widget: WorkflowWidget) -> some View {
+        let draft = drafts.draft(id: state.draftID)
+        let source = draft.map { WidgetPreviewCard.source($0, widget: widget) } ?? (nil, widget.sample == nil ? nil : .sample)
+        return VStack(alignment: .leading, spacing: theme.space.s12) {
+            HStack(spacing: theme.space.s12) {
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    Text(verbatim: L("Show on Home"))
+                        .textStyle(.label, weight: 600)
+                        .foregroundStyle(theme.text.primary)
+                    Text(verbatim: L("Its widget goes on your Home and updates each time it runs."))
+                        .textStyle(.caption)
+                        .foregroundStyle(theme.text.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if state.includeWidget {
+                    AssignedBaseSegmentedPicker(
+                        selection: Binding(get: { widget.size }, set: { state.setWidgetSize($0) }),
+                        options: [.init(.half, L("Half"), verbatim: true), .init(.full, L("Full"), verbatim: true)],
+                        size: .compact
+                    )
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: L("Size")))
+                }
+                Toggle(isOn: $state.includeWidget) {
+                    Text(verbatim: L("Show on Home"))
+                }
+                .settingsSwitch()
+                .labelsHidden()
+                .help(L("Save also puts its widget on your Home"))
+            }
+            if state.includeWidget {
+                WidgetPreviewCard(
+                    widget: widget, workflowName: state.name, lastTest: source.0, data: source.1,
+                    inputSchema: draft?.definition.inputSchema ?? .object([:])
+                )
+                .frame(width: widget.size == .half ? 300 : nil)
+                .frame(maxWidth: .infinity)
+                .padding(theme.space.s16)
+                .settingsChrome(.inset)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .animation(theme.motion.standard, value: state.includeWidget)
+    }
+
+    private var placedRow: some View {
+        HStack(spacing: theme.space.s12) {
+            LibraryIcon(symbol: "square.grid.2x2", tint: theme.statusInk(.success), size: theme.space.s32)
+                .accessibilityHidden(true)
+            Text(verbatim: L("Its widget is on your Home."))
+                .textStyle(.label, weight: 500)
+                .foregroundStyle(theme.text.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let onShowHome {
+                SettingsButton(.secondary, L("View Home"), icon: "house", size: .compact, verbatim: true) {
+                    onDismiss()
+                    onShowHome()
+                }
+                .fixedSize()
+            }
+        }
+        .padding(theme.space.s12)
+        .settingsChrome(.inset)
+    }
+
     private func save() {
         _ = state.save()
     }
@@ -351,6 +566,23 @@ struct WorkflowSaveTriggerRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// "Show on Home", under the preview's Add when the draft has a widget; the
+/// save card draws its own beside the widget.
+struct WorkflowSaveWidgetRow: View {
+    @Binding var isOn: Bool
+    var help = L("Save also puts its widget on your Home")
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(verbatim: L("Show on Home"))
+                .textStyle(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .settingsCheckbox()
+        .help(help)
     }
 }
 

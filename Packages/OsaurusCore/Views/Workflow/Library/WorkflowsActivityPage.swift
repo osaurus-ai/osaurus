@@ -57,11 +57,7 @@ struct WorkflowsActivityPage: View {
                         }
                     }
                 }
-                .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
-                .padding(.horizontal, theme.space.s24)
-                .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                .padding(.bottom, theme.space.s64)
-                .frame(maxWidth: .infinity, alignment: .top)
+                .mainPageColumn(theme)
             }
             .onChange(of: focusItemID) { _, id in
                 guard let id else { return }

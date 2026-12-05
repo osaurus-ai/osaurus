@@ -16,13 +16,19 @@ The window has one job per column, left to right, plus one floating card:
 
 | Column | Holds | Scope |
 | --- | --- | --- |
-| Navigation rail | Destinations: Chat, Workflows; Usage and Settings at the bottom | The app |
-| Sidebar | Chat: the Orchestrator, Pinned chats, Agents, each agent's chats, agents on other Macs, workspace agents, agents shared with you. Workflows: search, Home, Pinned, All workflows, Drafts, Workspaces, New workflow, Osaurus Store | The destination on screen |
-| Content | Chat: the conversation (title strip, thread, notices, composer). Workflows: the page picked in its sidebar | The chat or page on screen |
+| Navigation rail | Destinations: Home, Chat, Workflows; Usage, Insights and Settings at the bottom. Home shows a dot while something needs the person | The app |
+| Sidebar | Chat: the Orchestrator, Pinned chats, Agents, each agent's chats, agents on other Macs, workspace agents, agents shared with you. Workflows: search, Home, Pinned, All workflows, Drafts, Workspaces, New workflow, Osaurus Store. Home has none | The destination on screen |
+| Content | Chat: the conversation (title strip, thread, notices, composer). Workflows: the page picked in its sidebar. Home: what needs the person, what workflows did, and what is new | The chat or page on screen |
 | Context panel (floating card) | File Changes for the chat on screen, only once it has some | The chat on screen |
 
 Rules that follow from this:
 
+- The first window at launch opens on Home unless Customize Home's
+  `When Osaurus opens` says `Go back to where I was`
+  (`HomePreferences.opensHomeAtLaunch`). The end of onboarding always
+  lands on Home, where the Start card (`HomeStartCard`,
+  `HomeFirstRunStore`) offers a first task and the rest of Home waits
+  until it ends. A window opened by hand starts on Chat.
 - A destination owns the sidebar column and the content area. Chat's
   sidebar lists chats; Workflows has its own sidebar
   (`WorkflowsSidebar`) in the same column, at the same width and with the

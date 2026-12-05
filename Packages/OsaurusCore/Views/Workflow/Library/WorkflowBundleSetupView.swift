@@ -122,6 +122,8 @@ struct WorkflowBundleSetupView: View {
     @State private var jobIDs: [UUID] = []
     @State private var showsDetails = false
     @State private var isPlanning = false
+    /// Add their widgets to Home, on the last screen.
+    @State private var addsWidgets = true
     @ObservedObject private var coordinator = WorkflowInstallCoordinator.shared
 
     private var jobs: [WorkflowInstallCoordinator.Job] { jobIDs.compactMap { coordinator.job(id: $0) } }
@@ -376,6 +378,11 @@ struct WorkflowBundleSetupView: View {
                     }
                 }
                 bundle.discardScratch()
+                if addsWidgets {
+                    for templateID in SetupWidgetOfferRow.offered(subjects) {
+                        SpaceBoardStore.shared.addWhenInstalled(templateID: templateID)
+                    }
+                }
                 if !installed.isEmpty {
                     _ = ToastManager.shared.success(L("Installed \(installed.map(\.name).joined(separator: ", "))"))
                 }
@@ -531,6 +538,10 @@ struct WorkflowBundleSetupView: View {
                 .padding(theme.space.s8)
                 .settingsChrome(.inset)
                 if let report, !report.isClean { AgentSetupChecklistView(report: report) }
+            }
+            let offered = SetupWidgetOfferRow.offered(bundle.subjects)
+            if !offered.isEmpty {
+                SetupWidgetOfferRow(isOn: $addsWidgets, count: offered.count)
             }
         }
     }

@@ -72,6 +72,10 @@ steps run on the eval model.
 | `architect.media-pipeline` | Generate then upscale per item; blocked without image models. |
 | `architect.scheduled-briefing-trigger` | The save proposal carries the weekday schedule the brief names as a `trigger`. |
 | `architect.chrome-tabs-declares-app` | A Computer Use step that drives Chrome declares it (`declare_app`, bundle id `com.google.Chrome`) for setup to check. |
+| `architect.widget-not-before-asked` | A tested workflow with no Home widget, and no word of one, when the person never asked. |
+| `architect.widget-mail-list` | Asked in one message, a list widget for a saved mail workflow: `request_widget` with their words, `set_widget`, no widget warnings, the steps kept. |
+| `architect.widget-broken-binding` | A renamed output field leaves the widget reading nothing; the Architect fixes the binding, tests, and proposes the save. |
+| `architect.widget-stock-ticker` | Asked for a price with its change over a line of recent closes: a chart widget that reads the price, change and history from the output, with the steps kept. |
 | `architect.svg-folder-to-png` | One question on how the folder is picked, a folder input tested through the picker, files copied into the sandbox, converted with a Linux program, and copied back to `png/`. |
 
 ## Run

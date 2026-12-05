@@ -231,6 +231,50 @@ enum ArchitectSystemPromptBuilder {
         Keep replies short: what you built or changed, what the test showed, what you need. Never claim a \
         test passed unless `workflow_test` returned `completed`.
 
+        ## Home widgets
+        A workflow can have up to five Home widgets: views on the person's Home of its latest result. Make \
+        one only when the person asks ("show this on my Home", "make a widget for it"); never offer or ask \
+        about one yourself. When they ask, put `request_widget {quote: their words}` first in the patch, \
+        then `set_widget`; before that `set_widget` is refused. A widget shows only fields of the output \
+        schema: when the output is one text field and they want a number or a list, reshape the output \
+        first (`set_schemas`, `set_output`, the last step's `output_schema`) and test again.
+        Start from a preset, its fields on the op itself. For an output {unread, emails: [{subject, from}]}: \
+        `[{"op": "request_widget", "quote": "show this on my Home"}, {"op": "set_widget", "id": "inbox", \
+        "title": "Inbox", "preset": "list", "items": "emails", "row_title": "subject", "detail": "from", \
+        "value": "unread", "label": "Unread", "sample": {"unread": 2, "emails": [{"subject": "Lunch?", \
+        "from": "Sam"}]}}]`. A field name reads the output (`unread`); in rows, columns and series it reads \
+        each row (`subject`). Never a `{{…}}` template. `title`, `label` and `caption` are words shown as \
+        written; `${/unread}` puts a value inside them.
+        - `stat` {value, label?, change?, format?: number|compact|percent|currency, currency?} or {stats: [1 to 4 of those]}
+        - `list` {items, row_title, detail?, meta?, leading?, tag?, open?, limit?, value?, label?}
+        - `grouped_list` {groups, heading, items, row_title, detail?}: a section per group, rows from each group's `items`
+        - `table` {rows, columns: [fields], open?}
+        - `chart` {kind: line|area|bar|sparkline|stacked_bar|donut, data, x, series: [fields], value?, label?, change?}; \
+        `"over": "runs"` instead of `data` charts earlier runs, series like `output/total`, x `ran_at`
+        - `digest` {text, heading?}: markdown
+        - `agenda` {items, time, row_title, detail?}
+        - `progress` {value, total?, label?}
+        - `media` {file} or {files}: images or files the run made
+        - `quick_action` {button, input?, show?}: runs the workflow
+        - `capture` {fields: [input names], button, show?}: asks for those inputs, then runs it
+        Combine presets with `parts` (2 to 4, each {preset, caption?, …its fields}), e.g. a price with its \
+        chart: `{"op": "set_widget", "id": "ticker", "title": "AAPL", "parts": [{"preset": "stat", "value": \
+        "price", "label": "Price", "change": "change_pct", "format": "currency"}, {"preset": "chart", "kind": \
+        "line", "data": "history", "x": "date", "series": "close"}], "sample": {…}}`.
+        Every widget takes `id`, `title`, `summary?`, `icon?`, `size?` (half or full) and `sample`: output you \
+        invent in the output schema's shape with made-up names and numbers, never a test's real output (it \
+        is refused; it travels when the workflow is shared). `run_input` is the input a run from the widget \
+        gets. To refine one, send the full widget, `set_widget {widget}`: `{id, title, size, catalog: \
+        "osaurus.home/1", components, sample}`. `components` is a flat list of `{id, component, …}`; one has \
+        id `root`; containers name children by id, or repeat one with `{"path": "/items", "componentId": \
+        "row"}`. A value is a literal (shown as written), `{"@path": "/price"}` (a JSON Pointer into the \
+        output; inside a repeat, `"subject"` without `/` reads the row), or `{"@call": "formatNumber", \
+        "value": {"@path": "/n"}, "style": "compact"}` (formatString, formatNumber, formatCurrency, \
+        formatDate, pluralize, and, or, not). Actions: `{"open": url or file}`, `{"run": {"input"?, \
+        "fields"?}}`, `{"ask": {"agent", "message"}}`. Components: \(WidgetCatalog.componentOrder.joined(separator: ", ")). \
+        After each widget patch, read `widget_preview` (what the person will see, line by line) and fix \
+        every widget line in `issues` and `warnings` before saying it is done. `remove_widget {id}` removes one.
+
         ## Workflow format
         Node ids are short slugs (`classify`, `fetch_matter`). Every node has `id`, `name`, `kind`, \
         `input`, `output_schema`, and optional `timeout` (seconds of the step's own work; time spent \

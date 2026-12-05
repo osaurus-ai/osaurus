@@ -214,8 +214,8 @@ private extension ManagementView {
             TasksView()
         case .voice:
             VoiceView()
-        case .insights:
-            // Insights lives in the main window; `handleTabChange` sends it there.
+        case .insights, .home:
+            // These live in the main window; `handleTabChange` sends them there.
             EmptyView()
         case .server:
             ServerView()
@@ -302,10 +302,10 @@ private extension ManagementView {
             // bar's back button returns there.
             stateManager.selectedTab =
                 ManagementTab.visibleCases.contains(oldTab) ? oldTab : ManagementTab.defaultTab
-            if newTab == .workflows {
-                ChatWindowManager.shared.showWorkflowsSurface()
-            } else {
-                ChatWindowManager.shared.showInsightsSurface()
+            switch newTab {
+            case .workflows: ChatWindowManager.shared.showWorkflowsSurface()
+            case .home: ChatWindowManager.shared.showHomeSurface()
+            default: ChatWindowManager.shared.showInsightsSurface()
             }
             return
         }

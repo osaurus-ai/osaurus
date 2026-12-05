@@ -818,6 +818,7 @@ enum FeatureTelemetry {
         case .insights: return "insights"
         case .modelDefaults: return "model_defaults"
         case .keys: return "keys"
+        case .home: return "home"
         }
     }
 
@@ -1218,20 +1219,22 @@ enum FeatureTelemetry {
         service.track("credential_deleted", ["scope": scope])
     }
 
-    // MARK: - Spaces, Workspaces, and Sharing
+    // MARK: - Instances, Workspaces, and Sharing
 
-    /// A Space was created. No name.
-    static func spaceCreated(service: TelemetryService = .shared) {
+    // Instances were called Spaces; their events keep the `space_` names.
+
+    /// An Instance was created. No name.
+    static func instanceCreated(service: TelemetryService = .shared) {
         service.track("space_created")
     }
 
-    /// The user confirmed switching to another Space (the app relaunches).
-    static func spaceSwitched(service: TelemetryService = .shared) {
+    /// The user confirmed switching to another Instance (the app relaunches).
+    static func instanceSwitched(service: TelemetryService = .shared) {
         service.track("space_switched")
     }
 
-    /// A Space was deleted. `mode` is `immediate` or `after_relaunch`.
-    static func spaceDeleted(mode: String, service: TelemetryService = .shared) {
+    /// An Instance was deleted. `mode` is `immediate` or `after_relaunch`.
+    static func instanceDeleted(mode: String, service: TelemetryService = .shared) {
         service.track("space_deleted", ["mode": mode])
     }
 

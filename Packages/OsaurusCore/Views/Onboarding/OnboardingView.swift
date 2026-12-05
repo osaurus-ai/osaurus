@@ -5,8 +5,8 @@
 //  The onboarding window: a stage over the brand landscape where the dino
 //  stands across two chapters. Welcome greets the person and pitches
 //  Osaurus; Model sets up where Osaurus runs (Raptor on this Mac, a
-//  provider key, or Osaurus Cloud). The third chapter, Team, happens in the
-//  first chat, which this window morphs into (`OnboardingHandoff`). The overlay
+//  provider key, or Osaurus Cloud). Home's Start card follows, in the main
+//  window this one morphs into (`OnboardingHandoff`). The overlay
 //  controls, chapter indicator, and modal hosts live here so they stay
 //  stable across chapter transitions, and each chapter's mutable state
 //  lives in a `@StateObject` here so values survive the slide.
@@ -76,10 +76,9 @@ public struct OnboardingView: View {
     // non-technical users.
 
     /// An installed bundle asked to skip the intro: the window opens on
-    /// Configure AI and no walkthrough follows in chat.
+    /// Configure AI, and Home opens without its Start card.
     private let skipsIntro: Bool
-    /// Team is the walkthrough in chat, so the indicator leaves it out when
-    /// none will follow.
+    /// Welcome and Model; what follows happens on Home.
     private let chapters: [OnboardingChapter]
     /// The install came from Classic: the window opens on the upgrade
     /// screen, which offers the starter team or keeps the setup as it is.
@@ -94,23 +93,14 @@ public struct OnboardingView: View {
                 onComplete: onComplete)
             return
         }
-        let preferences = BundleOnboardingPreferences.effective
-        let roster = TeamSeeder.Options(
-            developerMac: DeveloperMacSignal.isDeveloperMac(),
-            brainIsLocal: false,
-            excludedTeammates: preferences.excludeTeammates
-        ).teammates
-        self.init(
-            skipsIntro: preferences.skip,
-            walkthroughFollows: !preferences.skip && !roster.isEmpty,
-            onComplete: onComplete)
+        self.init(skipsIntro: BundleOnboardingPreferences.effective.skip, onComplete: onComplete)
     }
 
-    init(skipsIntro: Bool, walkthroughFollows: Bool = true, onComplete: @escaping () -> Void) {
+    init(skipsIntro: Bool, onComplete: @escaping () -> Void) {
         self.onComplete = onComplete
         self.skipsIntro = skipsIntro
         self.classicUpgrade = false
-        self.chapters = walkthroughFollows ? OnboardingChapter.allCases : [.welcome, .model]
+        self.chapters = [.welcome, .model]
         _currentStep = State(initialValue: skipsIntro ? .configureAI : .welcome)
         _stage = StateObject(wrappedValue: OnboardingStage())
         _classicUpgradeState = StateObject(
@@ -123,9 +113,7 @@ public struct OnboardingView: View {
         self.onComplete = onComplete
         self.skipsIntro = false
         self.classicUpgrade = true
-        var chapters: [OnboardingChapter] = needsModel ? [.welcome, .model] : [.welcome]
-        if !state.roster.isEmpty { chapters.append(.team) }
-        self.chapters = chapters
+        self.chapters = needsModel ? [.welcome, .model] : [.welcome]
         _currentStep = State(initialValue: .classicUpgrade)
         _stage = StateObject(wrappedValue: OnboardingStage(classicUpgrade: true))
         _classicUpgradeState = StateObject(wrappedValue: state)
@@ -309,7 +297,7 @@ public struct OnboardingView: View {
                 reason: ConfigureAIState.pickReason(for: model, totalMemoryGB: totalMemoryGB)
             )
         }
-        return OnboardingHelp.pages(helpTopic, pick: pick)
+        return OnboardingHelp.pages(helpTopic, pick: pick, skipStartsOnCloud: !classicUpgrade && skipStartsOnCloud)
     }
 
     // MARK: - Overlay controls
@@ -339,6 +327,9 @@ public struct OnboardingView: View {
                             finishOnboarding(via: .skipButton)
                         }
                     }
+                    .help(
+                        !classicUpgrade && skipStartsOnCloud
+                            ? L("Starts you on Osaurus Cloud, with free credit. You can switch to this Mac any time.") : "")
                 }
             }
             .frame(height: OnboardingLayout.glassButtonDiameter)
@@ -446,6 +437,14 @@ public struct OnboardingView: View {
         prepareManagedBrainReadiness()
     }
 
+    /// Leaving now with no brain chosen starts on Osaurus Cloud, the same
+    /// as its card. A re-run that already has a model keeps it.
+    private var skipStartsOnCloud: Bool {
+        configureAIState.selectedBrainSource == nil
+            && (OnboardingService.shared.isFreshInstall
+                || AgentManager.shared.effectiveModel(for: Agent.defaultId) == nil)
+    }
+
     private func finishOnboarding(via reason: OnboardingTelemetry.Completion) {
         let via: OnboardingTelemetry.Completion = skipsIntro && reason == .finishButton ? .bundleSkip : reason
         // One-shot: the farewell beat below keeps the window interactive for
@@ -455,15 +454,11 @@ public struct OnboardingView: View {
         // (idempotent when "Get started" already selected it).
         WelcomeCreditService.shared.selectForFirstLaunch()
 
-        // Skipping with no brain chosen starts on Osaurus Cloud, the same as
-        // its card, so no way out of the window leaves the
-        // first chat without a model. A re-run that already has a model
-        // keeps it.
-        if configureAIState.selectedBrainSource == nil,
-            OnboardingService.shared.isFreshInstall
-                || AgentManager.shared.effectiveModel(for: Agent.defaultId) == nil
-        {
+        // No way out of the window leaves the first chat without a model.
+        if skipStartsOnCloud {
             configureAIState.chooseOsaurusAndContinue(onComplete: {})
+            // Nothing on screen chose it, so Home's Start card says so.
+            if via == .skipButton { HomeFirstRunStore.shared.noteSkippedToCloud() }
         }
 
         // Record where the user left and how: `finishButton` (the brain-setup
@@ -517,14 +512,15 @@ public struct OnboardingView: View {
                 brainIsLocal: configureAIState.selectedBrainSource == .local,
                 excludedTeammates: BundleOnboardingPreferences.effective.excludeTeammates
             )
+            // Home's Start card follows Skip setup too, since it has its own
+            // Skip for now; a bundle that skips the intro skips it as well.
+            // Armed before the seed, so the starter widgets wait for it.
+            let armsStartCard = via != .bundleSkip
+            if armsStartCard { HomeFirstRunStore.shared.arm() }
             Task { @MainActor in
                 let team = await TeamSeeder.seedFreshInstall(options)
                 OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId] + team.map(\.id))
-                // Skip setup means all of it: no walkthrough in the first
-                // chat. The walkthrough introduces the team, so none
-                // follows when a bundle left every teammate out either.
-                let hasTeam = AgentManager.shared.agents.contains { $0.teammate != nil }
-                if via == .finishButton && hasTeam { OnboardingFirstRun.armOpening() }
+                if armsStartCard, FirstTask.available().isEmpty { HomeFirstRunStore.shared.end(.unavailable) }
                 OnboardingService.shared.completeOnboarding()
                 playFarewell()
             }
@@ -553,7 +549,7 @@ public struct OnboardingView: View {
         finishClassicInstall()
     }
 
-    /// Creates the team and default workflows, arms the walkthrough, and
+    /// Creates the team and default workflows, arms Home's Start card, and
     /// records the choice after the seed, so a quit mid-seed offers the
     /// screen again on the next launch.
     private func finishClassicInstall() {
@@ -564,7 +560,7 @@ public struct OnboardingView: View {
             lastStep: currentStep, via: .classicInstall,
             raptorDownload: classicUpgradeState.startedRaptorDownload)
 
-        // The walkthrough runs in a chat with the Orchestrator.
+        // New chats start with the Orchestrator.
         AgentManager.shared.setActiveAgent(Agent.defaultId)
         let brainIsLocal =
             configureAIState.selectedBrainSource != nil
@@ -574,14 +570,13 @@ public struct OnboardingView: View {
             brainIsLocal: brainIsLocal,
             excludedTeammates: BundleOnboardingPreferences.effective.excludeTeammates
         )
+        HomeFirstRunStore.shared.arm()
         Task { @MainActor in
             let team = await TeamSeeder.seedClassicUpgrade(options)
             // Pins only a brain chosen on Configure AI; otherwise the team
             // already runs on the Orchestrator's model.
             OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId] + team.map(\.id))
-            if AgentManager.shared.agents.contains(where: { $0.teammate != nil }) {
-                OnboardingFirstRun.armOpening()
-            }
+            if FirstTask.available().isEmpty { HomeFirstRunStore.shared.end(.unavailable) }
             OnboardingService.shared.recordClassicUpgradeChoice(.installed)
             playFarewell()
         }

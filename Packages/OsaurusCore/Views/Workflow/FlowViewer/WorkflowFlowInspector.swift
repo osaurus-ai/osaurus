@@ -147,10 +147,10 @@ struct WorkflowFlowInspector: View {
     @ViewBuilder
     private func values(_ record: NodeRun) -> some View {
         if let input = record.input, Self.hasContent(input) {
-            section(L("What it got")) { WorkflowFlowValueView(value: input, maxHeight: Self.valueHeight) }
+            section(L("What it got")) { WorkflowValueView(value: input, maxHeight: Self.valueHeight) }
         }
         if let output = record.output, Self.hasContent(output) {
-            section(L("What it made")) { WorkflowFlowValueView(value: output, maxHeight: Self.valueHeight) }
+            section(L("What it made")) { WorkflowValueView(value: output, maxHeight: Self.valueHeight) }
         }
     }
 

@@ -166,7 +166,8 @@ struct AnnouncementsServiceTests {
     private func makeHarness(
         _ results: [Result<OsaurusRouterAnnouncementsResponse, Error>],
         routerEnabled: @escaping () -> Bool = { true },
-        appVersion: String? = "1.42.0"
+        appVersion: String? = "1.42.0",
+        cacheURL: URL? = nil
     ) -> Harness {
         let suite = "announcements-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -177,7 +178,8 @@ struct AnnouncementsServiceTests {
             now: { clock.now },
             fetch: { try script.next($0) },
             appVersion: { appVersion },
-            isRouterEnabled: routerEnabled
+            isRouterEnabled: routerEnabled,
+            cacheURL: cacheURL
         )
         return Harness(service: service, script: script, clock: clock, defaults: defaults, suite: suite)
     }
@@ -503,5 +505,63 @@ struct AnnouncementsServiceTests {
     @Test func seenDefaultsKey_matchesContract() {
         #expect(AnnouncementsService.seenDefaultsKey(for: "raptor-launch-2026-10")
             == "ai.osaurus.announcement.raptor-launch-2026-10.seen")
+    }
+
+    // MARK: - Disk cache
+
+    private func temporaryCacheURL() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("announcements-cache-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("announcements.json")
+    }
+
+    /// A relaunch shows the last feed on Home and Help before any fetch, but
+    /// the dialog waits for this launch's own fetch.
+    @Test func cache_feedsTheListsButNotTheDialog() async {
+        let url = temporaryCacheURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let first = makeHarness([feed([ann("live")])], cacheURL: url)
+        defer { first.tearDown() }
+        await first.service.refreshIfDue(trigger: .launch)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        let offline = makeHarness([.failure(URLError(.notConnectedToInternet))], cacheURL: url)
+        defer { offline.tearDown() }
+        #expect(offline.service.standingAnnouncements.map(\.slug) == ["live"])
+        #expect(offline.service.serverTime == "2026-10-02T10:00:00Z")
+        #expect(offline.service.eligibleAnnouncement == nil)
+
+        await offline.service.refreshIfDue(trigger: .launch)
+        #expect(offline.service.standingAnnouncements.map(\.slug) == ["live"])
+        #expect(offline.service.eligibleAnnouncement == nil)
+    }
+
+    @Test func cache_isReplacedByTheNextFeedAndKeepsEveryField() async throws {
+        let url = temporaryCacheURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let full = try JSONDecoder().decode(
+            OsaurusRouterAnnouncementsResponse.self, from: Data(Self.docSample.utf8))
+
+        let h = makeHarness([.success(full), feed([ann("later")])], cacheURL: url)
+        defer { h.tearDown() }
+        await h.service.refreshIfDue(trigger: .launch)
+        #expect(AnnouncementsService.readCache(url) == full)
+
+        h.clock.advance(61)
+        await h.service.refreshIfDue(trigger: .launch)
+        #expect(AnnouncementsService.readCache(url)?.announcements.map(\.slug) == ["later"])
+    }
+
+    @Test func cache_missingOrCorruptMeansNothing() throws {
+        let url = temporaryCacheURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        #expect(AnnouncementsService.readCache(url) == nil)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: url)
+        let h = makeHarness([feed([])], cacheURL: url)
+        defer { h.tearDown() }
+        #expect(h.service.announcements.isEmpty)
     }
 }

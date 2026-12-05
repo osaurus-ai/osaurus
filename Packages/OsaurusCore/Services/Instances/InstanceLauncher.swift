@@ -1,8 +1,8 @@
 //
-//  SpaceLauncher.swift
+//  InstanceLauncher.swift
 //  osaurus
 //
-//  Applies Space changes at process start, before any app singleton reads
+//  Applies Instance changes at process start, before any app singleton reads
 //  `UserDefaults`, `OsaurusPaths.root()`, or the Keychain. Menu actions only
 //  record intent in the registry and relaunch; everything destructive runs
 //  here, where no live service can race it.
@@ -11,8 +11,8 @@
 import Foundation
 import OsaurusRepository
 
-public enum SpaceLauncher {
-    /// Preference keys a new or reset Space inherits from the domain it
+public enum InstanceLauncher {
+    /// Preference keys a new or reset Instance inherits from the domain it
     /// replaces: update settings (Sparkle) and the app language. Everything
     /// else, including onboarding and consent, starts fresh.
     static func isCarriedOverKey(_ key: String) -> Bool {
@@ -22,26 +22,26 @@ public enum SpaceLauncher {
     /// Called from `OsaurusMain.main()` after
     /// `DevelopmentDesignInspector.prepareProcess()`.
     public static func prepareProcess() {
-        guard SpaceRegistry.isEnabled, let bundleId = Bundle.main.bundleIdentifier else { return }
-        let document: OsaurusSpaceRegistryDocument?
+        guard InstanceRegistry.isEnabled, let bundleId = Bundle.main.bundleIdentifier else { return }
+        let document: OsaurusInstanceRegistryDocument?
         do {
-            document = try SpaceRegistry.load()
+            document = try InstanceRegistry.load()
         } catch {
             // Never overwrite a registry we could not read; run in Default.
-            print("[Spaces] Could not read \(SpaceRegistry.registryFile().path): \(error)")
-            SpaceRegistry.pinActiveSpace(SpaceRegistry.defaultSpaceId)
+            print("[Instances] Could not read \(InstanceRegistry.registryFile().path): \(error)")
+            InstanceRegistry.pinActiveInstance(InstanceRegistry.defaultInstanceId)
             return
         }
         guard var document else { return }
         let active = prepare(&document, bundleId: bundleId, defaults: .standard)
-        SpaceRegistry.pinActiveSpace(active)
+        InstanceRegistry.pinActiveInstance(active)
     }
 
     /// Applies pending work and the preferences swap for `bundleId`, saving
-    /// the registry after each step. Returns the Space the process runs in.
+    /// the registry after each step. Returns the Instance the process runs in.
     @discardableResult
     static func prepare(
-        _ document: inout OsaurusSpaceRegistryDocument,
+        _ document: inout OsaurusInstanceRegistryDocument,
         bundleId: String,
         defaults: UserDefaults,
         fileManager fm: FileManager = .default
@@ -52,7 +52,7 @@ public enum SpaceLauncher {
         if !operations.isEmpty {
             for operation in operations {
                 apply(operation, to: &document, bundleId: bundleId, fileManager: fm)
-                if document.defaultsOwnerId(bundleId: bundleId) == operation.spaceId {
+                if document.defaultsOwnerId(bundleId: bundleId) == operation.instanceId {
                     liveDomainIsStale = true
                 }
             }
@@ -64,7 +64,7 @@ public enum SpaceLauncher {
             // A crash after parking but before the swap finished: the parked
             // file is authoritative, so finish loading the target without
             // parking the live domain again.
-            let target = loadPreferences(spaceId: swap.to, bundleId: bundleId, seedFrom: defaults)
+            let target = loadPreferences(instanceId: swap.to, bundleId: bundleId, seedFrom: defaults)
             defaults.setPersistentDomain(target, forName: bundleId)
             document.defaultsOwner[bundleId] = swap.to
             document.swapInProgress[bundleId] = nil
@@ -72,27 +72,27 @@ public enum SpaceLauncher {
             persist(document)
         }
 
-        let target = document.activeSpaceId(bundleId: bundleId)
+        let target = document.activeInstanceId(bundleId: bundleId)
         let owner = document.defaultsOwnerId(bundleId: bundleId)
-        let ownerExists = owner == SpaceRegistry.defaultSpaceId || document.space(id: owner) != nil
+        let ownerExists = owner == InstanceRegistry.defaultInstanceId || document.instance(id: owner) != nil
 
         if owner != target {
             if ownerExists && !liveDomainIsStale {
                 let live = defaults.persistentDomain(forName: bundleId) ?? [:]
                 do {
-                    try writePreferences(live, spaceId: owner, bundleId: bundleId, fileManager: fm)
+                    try writePreferences(live, instanceId: owner, bundleId: bundleId, fileManager: fm)
                 } catch {
                     // Without a parked copy the swap would lose the owner's
-                    // preferences; stay in the owner's Space instead.
-                    print("[Spaces] Could not park preferences for \(owner): \(error)")
+                    // preferences; stay in the owner's Instance instead.
+                    print("[Instances] Could not park preferences for \(owner): \(error)")
                     document.active[bundleId] = owner
                     persist(document)
                     return owner
                 }
             }
-            document.swapInProgress[bundleId] = OsaurusSpaceSwap(from: owner, to: target)
+            document.swapInProgress[bundleId] = OsaurusInstanceSwap(from: owner, to: target)
             persist(document)
-            let next = loadPreferences(spaceId: target, bundleId: bundleId, seedFrom: defaults)
+            let next = loadPreferences(instanceId: target, bundleId: bundleId, seedFrom: defaults)
             defaults.setPersistentDomain(next, forName: bundleId)
             document.defaultsOwner[bundleId] = target
             document.swapInProgress[bundleId] = nil
@@ -108,46 +108,46 @@ public enum SpaceLauncher {
     // MARK: - Pending operations
 
     private static func apply(
-        _ operation: OsaurusSpacePendingOperation,
-        to document: inout OsaurusSpaceRegistryDocument,
+        _ operation: OsaurusInstancePendingOperation,
+        to document: inout OsaurusInstanceRegistryDocument,
         bundleId: String,
         fileManager fm: FileManager
     ) {
-        let id = operation.spaceId
-        guard id != SpaceRegistry.defaultSpaceId, SpaceRegistry.isValidSpaceId(id) else { return }
+        let id = operation.instanceId
+        guard id != InstanceRegistry.defaultInstanceId, InstanceRegistry.isValidInstanceId(id) else { return }
         switch operation.kind {
         case .reset:
             wipeContents(of: id, fileManager: fm)
-            print("[Spaces] Reset Space \(id)")
+            print("[Instances] Reset Instance \(id)")
         case .delete:
-            removeSpace(id, from: &document, fileManager: fm)
-            print("[Spaces] Deleted Space \(id)")
+            removeInstance(id, from: &document, fileManager: fm)
+            print("[Instances] Deleted Instance \(id)")
         }
     }
 
-    /// Removes a Space's data, parked preferences, and Keychain entries,
+    /// Removes an Instance's data, parked preferences, and Keychain entries,
     /// keeping it registered so it reopens empty.
-    static func wipeContents(of spaceId: String, fileManager fm: FileManager = .default) {
-        guard spaceId != SpaceRegistry.defaultSpaceId, SpaceRegistry.isValidSpaceId(spaceId) else { return }
-        let folder = SpaceRegistry.spaceDirectory(for: spaceId)
+    static func wipeContents(of instanceId: String, fileManager fm: FileManager = .default) {
+        guard instanceId != InstanceRegistry.defaultInstanceId, InstanceRegistry.isValidInstanceId(instanceId) else { return }
+        let folder = InstanceRegistry.instanceDirectory(for: instanceId)
         for sub in ["data", "preferences"] {
             removeIfPresent(folder.appendingPathComponent(sub, isDirectory: true), fileManager: fm)
         }
-        SpaceKeychainScope.wipe(spaceId: spaceId)
+        InstanceKeychainScope.wipe(instanceId: instanceId)
     }
 
-    /// Unregisters a Space and deletes everything it owns.
-    static func removeSpace(
-        _ spaceId: String,
-        from document: inout OsaurusSpaceRegistryDocument,
+    /// Unregisters an Instance and deletes everything it owns.
+    static func removeInstance(
+        _ instanceId: String,
+        from document: inout OsaurusInstanceRegistryDocument,
         fileManager fm: FileManager = .default
     ) {
-        guard spaceId != SpaceRegistry.defaultSpaceId, SpaceRegistry.isValidSpaceId(spaceId) else { return }
-        removeIfPresent(SpaceRegistry.spaceDirectory(for: spaceId), fileManager: fm)
-        SpaceKeychainScope.wipe(spaceId: spaceId)
-        document.spaces.removeAll { $0.id == spaceId }
-        for (bundle, active) in document.active where active == spaceId {
-            document.active[bundle] = SpaceRegistry.defaultSpaceId
+        guard instanceId != InstanceRegistry.defaultInstanceId, InstanceRegistry.isValidInstanceId(instanceId) else { return }
+        removeIfPresent(InstanceRegistry.instanceDirectory(for: instanceId), fileManager: fm)
+        InstanceKeychainScope.wipe(instanceId: instanceId)
+        document.instances.removeAll { $0.id == instanceId }
+        for (bundle, active) in document.active where active == instanceId {
+            document.active[bundle] = InstanceRegistry.defaultInstanceId
         }
     }
 
@@ -161,18 +161,18 @@ public enum SpaceLauncher {
             try fm.moveItem(at: url, to: doomed)
             try fm.removeItem(at: doomed)
         } catch {
-            print("[Spaces] Failed to remove \(url.path): \(error)")
+            print("[Instances] Failed to remove \(url.path): \(error)")
         }
     }
 
     // MARK: - Preferences
 
     private static func loadPreferences(
-        spaceId: String,
+        instanceId: String,
         bundleId: String,
         seedFrom defaults: UserDefaults
     ) -> [String: Any] {
-        let url = SpaceRegistry.preferencesFile(spaceId: spaceId, bundleId: bundleId)
+        let url = InstanceRegistry.preferencesFile(instanceId: instanceId, bundleId: bundleId)
         if let data = try? Data(contentsOf: url),
             let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         {
@@ -187,21 +187,21 @@ public enum SpaceLauncher {
 
     private static func writePreferences(
         _ domain: [String: Any],
-        spaceId: String,
+        instanceId: String,
         bundleId: String,
         fileManager fm: FileManager
     ) throws {
-        let url = SpaceRegistry.preferencesFile(spaceId: spaceId, bundleId: bundleId)
+        let url = InstanceRegistry.preferencesFile(instanceId: instanceId, bundleId: bundleId)
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let data = try PropertyListSerialization.data(fromPropertyList: domain, format: .binary, options: 0)
         try data.write(to: url, options: .atomic)
     }
 
-    private static func persist(_ document: OsaurusSpaceRegistryDocument) {
+    private static func persist(_ document: OsaurusInstanceRegistryDocument) {
         do {
-            try SpaceRegistry.save(document)
+            try InstanceRegistry.save(document)
         } catch {
-            print("[Spaces] Could not save \(SpaceRegistry.registryFile().path): \(error)")
+            print("[Instances] Could not save \(InstanceRegistry.registryFile().path): \(error)")
         }
     }
 }

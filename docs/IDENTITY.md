@@ -437,7 +437,7 @@ The master and the phrase are one synced iCloud Keychain slot each (`com.osaurus
 
 [`Identity/MasterKeyArchive.swift`](../Packages/OsaurusCore/Identity/MasterKeyArchive.swift) keeps that copy:
 
-- One generic-password item per identity: service `com.osaurus.account.archive` (Space-scoped like every identity service), account = lowercased master address, data = the 32-byte seed. Metadata (`source`: `created` / `restored` / `keychain`, `firstSeenAt`, `lastActiveAt`) lives in `kSecAttrGeneric`, so `list()` reads attributes only and never prompts.
+- One generic-password item per identity: service `com.osaurus.account.archive` (Instance-scoped like every identity service), account = lowercased master address, data = the 32-byte seed. Metadata (`source`: `created` / `restored` / `keychain`, `firstSeenAt`, `lastActiveAt`) lives in `kSecAttrGeneric`, so `list()` reads attributes only and never prompts.
 - Always device-only (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, never synchronizable). The Mac that held the original is the one that needs it; switching back re-writes the synced slot, so the other Macs follow.
 - Written by `MasterKey.install` (every generate and restore) and after every successful `MasterKey.getPrivateKey` read, once per process per address. Kept by **Reset Identity** (`OsaurusIdentity.wipe()`); removed by factory reset (it is in `OsaurusKeychainServices.all`) and per entry with **Forget**.
 - Under `OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1` every call is a no-op. Test processes skip writes unless `serviceOverrideForTesting` points the archive at a throwaway service, so fixture seeds never land in a developer's real archive.

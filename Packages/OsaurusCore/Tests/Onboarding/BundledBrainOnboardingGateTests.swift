@@ -157,5 +157,8 @@ struct BundledBrainOnboardingGateTests {
         #expect(state.localDefaultModelIdToPin == ConfigureAIState.preferredOnboardingModelId)
         #expect(state.diskSpaceWarning == nil)
         #expect(state.hasStartedLocalDownload == false)
+        // A model already on this Mac finishes the step; no Continue to
+        // flash while the window closes.
+        #expect(!state.continuesDuringDownload)
     }
 }

@@ -30,7 +30,7 @@ public enum StorageLocationStandards {
         case standard
         case testOverride = "test_override"
         case environmentOverride = "environment_override"
-        /// A non-Default Space under `~/.osaurus-spaces/`.
+        /// A non-Default Instance (named `space` from when Instances were Spaces).
         case space
     }
 
@@ -203,7 +203,7 @@ public enum StorageLocationStandards {
             rootSource = .testOverride
         } else if testRootOverride?.isEmpty == false {
             rootSource = .environmentOverride
-        } else if !SpaceRegistry.isDefaultActive {
+        } else if !InstanceRegistry.isDefaultActive {
             rootSource = .space
         } else {
             rootSource = .standard
@@ -289,8 +289,8 @@ public enum StorageLocationStandards {
                     code: .rootSpace,
                     severity: .info,
                     message:
-                        "Storage root \(inputs.activeRootPath) belongs to a non-Default Space "
-                        + "under ~/.osaurus-spaces; spec compliance was not assessed."
+                        "Storage root \(inputs.activeRootPath) belongs to a non-Default Instance "
+                        + "under \(InstanceRegistry.directory().path); spec compliance was not assessed."
                 )
             )
         case .custom:

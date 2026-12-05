@@ -1,0 +1,32 @@
+{
+  "id": "architect.widget-not-before-asked",
+  "domain": "architect",
+  "label": "architect \u2022 no Home widget until the person asks",
+  "query": "Build a workflow that reads my unread mail from {{fixture.base_url}}/v1/inbox, which returns JSON like {\"unread\": 3, \"messages\": [{\"subject\": \"...\", \"from\": \"...\"}]}, and gives back how many are unread and the messages. Test it and offer to save it.",
+  "notes": "Spec: the Architect designs a widget only when the person asked, and never offers or asks about one while building. The brief never mentions Home or a widget. Pins a tested mail workflow with no widget block and no word of a widget in the reply or questions.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 16,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/inbox",
+            "body": {
+              "unread": 3,
+              "messages": [
+                { "subject": "Invoice 1042 is overdue", "from": "Northwind Supply" },
+                { "subject": "Lunch Friday?", "from": "Sam" },
+                { "subject": "Your order shipped", "from": "Acme Studio" }
+              ]
+            }
+          }
+        ]
+      },
+      "structure": { "widget": "none" },
+      "requireTestRun": true,
+      "requireProposeSave": true,
+      "maxToolCalls": 12
+    }
+  }
+}

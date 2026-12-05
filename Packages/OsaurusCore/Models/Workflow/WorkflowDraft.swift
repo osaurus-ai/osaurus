@@ -42,6 +42,12 @@ public struct WorkflowDraft: Codable, Equatable, Sendable, Identifiable {
     /// Architect" or self-heal). `workflow_runs` and `workflow_test`
     /// default to it.
     public var repairRunID: UUID?
+    /// The person asked for a Home widget, in chat or from the preview.
+    /// Until then `set_widget` is refused. Set outside the edit history,
+    /// so undo never takes the request back.
+    public var widgetRequested = false
+    /// The person dismissed the preview's `Show this on Home?` row.
+    public var widgetOfferDismissed = false
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -80,6 +86,8 @@ public struct WorkflowDraft: Codable, Equatable, Sendable, Identifiable {
         case pendingUserEdits = "pending_user_edits"
         case selectedNodeID = "selected_node_id"
         case repairRunID = "repair_run_id"
+        case widgetRequested = "widget_requested"
+        case widgetOfferDismissed = "widget_offer_dismissed"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -101,6 +109,8 @@ public struct WorkflowDraft: Codable, Equatable, Sendable, Identifiable {
         pendingUserEdits = try c.decodeIfPresent([String].self, forKey: .pendingUserEdits) ?? []
         selectedNodeID = try c.decodeIfPresent(String.self, forKey: .selectedNodeID)
         repairRunID = try c.decodeIfPresent(UUID.self, forKey: .repairRunID)
+        widgetRequested = try c.decodeIfPresent(Bool.self, forKey: .widgetRequested) ?? false
+        widgetOfferDismissed = try c.decodeIfPresent(Bool.self, forKey: .widgetOfferDismissed) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
@@ -280,12 +290,68 @@ public enum WorkflowDraftOp: Equatable, Sendable {
     /// The draft stops being the next version of the saved workflow it was
     /// opened from and saves as a new workflow.
     case detach
+    /// The person asked for a Home widget; `quote` is their words.
+    case requestWidget(quote: String)
+    /// Adds the widget, or replaces the one with its id.
+    case setWidget(WorkflowWidget)
+    case removeWidget(id: String)
 
     public static let names = [
         "plan_placeholder", "update_node", "remove_node", "add_edge", "remove_edge",
         "set_schemas", "set_output", "set_info", "declare_slot", "declare_secret", "declare_connection",
         "declare_dependency", "declare_folder", "declare_app", "add_example", "declare_server", "detach",
+        "request_widget", "set_widget", "remove_widget",
     ]
+
+    /// Whether `quote` is the person's own words in `request`: every word
+    /// of it, in order, ignoring case, accents and punctuation.
+    public static func quote(_ quote: String, isFrom request: String) -> Bool {
+        func words(_ s: String) -> [String] {
+            s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }
+        }
+        let said = words(quote), heard = words(request)
+        guard !said.isEmpty, said.count <= heard.count else { return false }
+        return (0...(heard.count - said.count)).contains { Array(heard[$0..<($0 + said.count)]) == said }
+    }
+
+    /// `set_widget`: a `preset` or `parts` with a few fields of the
+    /// output, or a full `widget`.
+    static func parseWidget(_ o: [String: JSONValue]) throws -> WorkflowDraftOp {
+        if o["remove"] != nil {
+            throw ParseError(message: "to remove a widget, send {\"op\": \"remove_widget\", \"id\": …}.")
+        }
+        if let raw = o["widget"], raw != .null {
+            if raw.objectValue?["preset"] != nil || raw.objectValue?["parts"] != nil {
+                throw ParseError(
+                    message: "`set_widget` `widget` is a full widget; put `preset` or `parts` and their fields on the "
+                        + "op itself, not inside `widget`.")
+            }
+            let stray = o.keys.filter { !["op", "widget"].contains($0) }.sorted()
+            if !stray.isEmpty {
+                throw ParseError(
+                    message: "`set_widget` takes a `preset` or a full `widget`, not both; move "
+                        + stray.map { "`\($0)`" }.joined(separator: ", ") + " into `widget` or drop them.")
+            }
+            let read = WidgetValidator.read(raw)
+            guard let widget = read.widget else {
+                let reasons = read.issues.prefix(4).map(\.workflowIssue.message).joined(separator: "; ")
+                throw ParseError(message: "`set_widget` `widget` could not be read: \(reasons).")
+            }
+            return .setWidget(widget)
+        }
+        let widget: WorkflowWidget
+        do {
+            widget = try WidgetPreset.expand(o)
+        } catch let failure as WidgetPreset.Failure {
+            throw ParseError(message: "`set_widget` \(failure.message)")
+        }
+        if let issue = WidgetValidator.shapeIssues(widget).first {
+            throw ParseError(message: "`set_widget`: \(issue.workflowIssue.message).")
+        }
+        return .setWidget(widget)
+    }
 
     public struct ParseError: Error, Equatable {
         public var message: String
@@ -520,6 +586,12 @@ public enum WorkflowDraftOp: Equatable, Sendable {
             return .declareServer(hint, remove: false)
         case "detach":
             return .detach
+        case "request_widget":
+            return .requestWidget(quote: try string("quote").trimmingCharacters(in: .whitespacesAndNewlines))
+        case "set_widget":
+            return try parseWidget(o)
+        case "remove_widget":
+            return .removeWidget(id: try string("id"))
         default:
             throw ParseError(message: "Unknown op `\(op)`. Use one of \(names.joined(separator: ", ")).")
         }
@@ -542,10 +614,13 @@ public enum WorkflowDraftPatcher {
         public var detached = false
         /// Server hints to upsert (by name) and names to remove, in order.
         public var serverHints: [(MCPServerHint, remove: Bool)] = []
+        /// The ops included `request_widget`.
+        public var widgetRequested = false
 
         public static func == (lhs: Result, rhs: Result) -> Bool {
             lhs.definition == rhs.definition && lhs.name == rhs.name && lhs.summary == rhs.summary
                 && lhs.touchedNodeIDs == rhs.touchedNodeIDs && lhs.detached == rhs.detached
+                && lhs.widgetRequested == rhs.widgetRequested
                 && lhs.serverHints.map(\.0) == rhs.serverHints.map(\.0)
                 && lhs.serverHints.map(\.remove) == rhs.serverHints.map(\.remove)
         }
@@ -573,12 +648,24 @@ public enum WorkflowDraftPatcher {
         return .object(root)
     }
 
-    public static func apply(_ ops: [WorkflowDraftOp], to start: WorkflowDefinition) throws -> Result {
+    /// The refusal `set_widget` gets before the person asked for a widget.
+    public static let widgetNotRequested =
+        "the person has not asked for a widget. Write one only after they ask in chat (send `request_widget` "
+        + "with their words first) or with the preview's Design a widget button; do not offer one yourself."
+
+    /// `widgetRequested`: the draft already records that the person asked
+    /// for a Home widget. Without it, `set_widget` needs a `request_widget`
+    /// earlier in the same ops.
+    public static func apply(
+        _ ops: [WorkflowDraftOp], to start: WorkflowDefinition, widgetRequested: Bool = false
+    ) throws -> Result {
         var def = start
         var name: String?
         var summary: String?
         var touched: [String] = []
         var detached = false
+        var requested = widgetRequested
+        var requestedNow = false
         var serverHints: [(MCPServerHint, remove: Bool)] = []
         var removedNodes: Set<String> = []
         func touch(_ id: String) { if !touched.contains(id) { touched.append(id) } }
@@ -672,10 +759,32 @@ public enum WorkflowDraftPatcher {
                 serverHints.append((hint, remove: remove))
             case .detach:
                 detached = true
+            case .requestWidget:
+                requested = true
+                requestedNow = true
+            case .setWidget(let widget):
+                guard requested else { throw fail(Self.widgetNotRequested) }
+                if let index = def.widgets.firstIndex(where: { $0.id == widget.id }) {
+                    def.widgets[index] = widget
+                } else {
+                    guard def.widgets.count < WorkflowWidget.maximumWidgets else {
+                        throw fail(
+                            "A workflow has at most \(WorkflowWidget.maximumWidgets) widgets; replace one by its id "
+                                + "(\(def.widgets.map(\.id).joined(separator: ", "))) or remove one first.")
+                    }
+                    def.widgets.append(widget)
+                }
+            case .removeWidget(let id):
+                guard def.widgets.contains(where: { $0.id == id }) else {
+                    let ids = def.widgets.map { "`\($0.id)`" }.joined(separator: ", ")
+                    throw fail(def.widgets.isEmpty ? "There is no widget to remove." : "No widget `\(id)`; the widgets are \(ids).")
+                }
+                def.widgets.removeAll { $0.id == id }
             }
         }
         var result = Result(definition: def, name: name, summary: summary, touchedNodeIDs: touched, detached: detached)
         result.serverHints = serverHints
+        result.widgetRequested = requestedNow
         return result
     }
 
@@ -821,6 +930,14 @@ public enum WorkflowDiff {
                 case .changed: return L("Changed when \(path) is taken")
                 }
             }
+            if change.subject.hasPrefix("widget ") {
+                let title = change.fields.first ?? String(change.subject.dropFirst("widget ".count))
+                switch change.kind {
+                case .added: return L("Added the Home widget \(title)")
+                case .removed: return L("Removed the Home widget \(title)")
+                case .changed: return L("Changed the Home widget \(title)")
+                }
+            }
             switch change.subject {
             case "input schema": return L("Changed what you fill in")
             case "output schema": return L("Changed the shape of what you get")
@@ -890,6 +1007,21 @@ public enum WorkflowDiff {
         compare(old.folders, new.folders, "folders")
         compare(old.apps, new.apps, "apps")
         compare(old.requirementNotes, new.requirementNotes, "requirement notes")
+        let oldWidgets = Dictionary(old.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let newWidgets = Dictionary(new.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for widget in new.widgets {
+            let subject = "widget \(widget.id)"
+            if let before = oldWidgets[widget.id] {
+                if before != widget {
+                    out.append(Change(kind: .changed, subject: subject, fields: [widget.title], before: shown(before), after: shown(widget)))
+                }
+            } else {
+                out.append(Change(kind: .added, subject: subject, fields: [widget.title], after: shown(widget)))
+            }
+        }
+        for widget in old.widgets where newWidgets[widget.id] == nil {
+            out.append(Change(kind: .removed, subject: "widget \(widget.id)", fields: [widget.title], before: shown(widget)))
+        }
         return out
     }
 

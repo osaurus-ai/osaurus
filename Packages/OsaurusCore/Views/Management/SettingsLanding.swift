@@ -56,7 +56,29 @@ enum SettingsLanding {
             ChatWindowManager.shared.showInsightsSurface()
             return true
         }
+        if entry.tab == .home, entry.id.hasPrefix("spaces.") {
+            ChatWindowManager.shared.showHomeSurface(board: spacesLandingBoard(entry.id))
+            return true
+        }
+        if entry.tab == .home {
+            ChatWindowManager.shared.showHomeSurface(board: .home, customizing: entry.id != "home.overview")
+            return true
+        }
         return false
+    }
+
+    /// The board a Spaces row lands on: Rename Space needs a Space on
+    /// screen, so it opens the first one unless one is already picked; New
+    /// Space keeps whichever board was picked last.
+    @MainActor
+    static func spacesLandingBoard(
+        _ id: String, spaces: [Space] = SpaceBoardStore.shared.spaces,
+        current: SpaceBoard? = ChatWindowManager.shared.lastFocusedWindowId
+            .flatMap { ChatWindowManager.shared.windowState(id: $0) }?.spacesSelection
+    ) -> SpaceBoard? {
+        guard id == "spaces.rename" else { return nil }
+        if let current, case .space = SpacesNavigation.resolve(current, spaces: spaces) { return nil }
+        return spaces.first.map { .space($0.id) }
     }
 
     /// Opens the catalog row `id` in the management window.

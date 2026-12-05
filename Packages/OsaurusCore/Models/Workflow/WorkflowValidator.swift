@@ -65,7 +65,24 @@ public enum WorkflowValidator {
                 "is bypassed and has nothing to hand on, so steps that bind its output get empty values; "
                     + "remove `mode: \"bypass\"` or bypass the steps after it too")
         }
-        return mapReplies + bypassed + toolOutputs + undeclaredAppWarnings(def)
+        return mapReplies + bypassed + toolOutputs + undeclaredAppWarnings(def) + widgetWarnings(def)
+    }
+
+    /// The widgets' problems that stop a save: a widget whose paths the
+    /// output no longer has, or whose shape is wrong. Runs and tests do not
+    /// look at widgets, so these never stop either.
+    public static func widgetIssues(_ def: WorkflowDefinition) -> [WorkflowIssue] {
+        WidgetValidator.issues(def).filter(\.blocksSave).map(\.workflowIssue)
+    }
+
+    /// Everything that stops a save: the graph's issues and the widgets'.
+    public static func saveIssues(_ def: WorkflowDefinition, allowPlaceholders: Bool = false) -> [WorkflowIssue] {
+        validate(def, allowPlaceholders: allowPlaceholders) + widgetIssues(def)
+    }
+
+    /// The widgets' lints, which never block.
+    static func widgetWarnings(_ def: WorkflowDefinition) -> [WorkflowIssue] {
+        WidgetValidator.issues(def).filter { !$0.blocksSave }.map(\.workflowIssue)
     }
 
     /// Tools that drive whichever Mac app the step names.

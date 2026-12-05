@@ -165,6 +165,9 @@ enum ContentBlockKind: Equatable {
     /// The first run's cards and buttons under its latest authored line.
     /// Injected at display time from `OnboardingFirstRun`.
     case onboardingPanel(turnId: UUID, panel: OnboardingPanel)
+    /// The Home widget card under the turn that proposed a workflow save.
+    /// Injected at display time; the card reads the draft itself.
+    case widgetOffer(turnId: UUID, draftID: UUID)
 
     /// Custom Equatable optimized for performance during streaming.
     /// Uses text length comparison as a cheap proxy for content change detection.
@@ -264,6 +267,9 @@ enum ContentBlockKind: Equatable {
         case let (.onboardingPanel(lId, lPanel), .onboardingPanel(rId, rPanel)):
             return lId == rId && lPanel == rPanel
 
+        case let (.widgetOffer(lId, lDraft), .widgetOffer(rId, rDraft)):
+            return lId == rId && lDraft == rDraft
+
         default:
             return false
         }
@@ -289,7 +295,7 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
         case .toolCallGroup, .thinking, .activityGroup, .sharedArtifact, .pendingToolCall,
             .generationStats, .typingIndicator, .groupSpacer, .chart, .assistantActions,
             .emptyResponseNotice, .runNotice, .fileDiff, .compactionMarker, .followUpSuggestions,
-            .conversationEvent, .runLocation, .onboardingPanel:
+            .conversationEvent, .runLocation, .onboardingPanel, .widgetOffer:
             return .assistant
         case .userMessage: return .user
         }
@@ -627,6 +633,15 @@ struct ContentBlock: Identifiable, Equatable, Hashable {
             id: "onboarding-\(turnId.uuidString)",
             turnId: turnId,
             kind: .onboardingPanel(turnId: turnId, panel: panel),
+            position: .only
+        )
+    }
+
+    static func widgetOffer(turnId: UUID, draftID: UUID) -> ContentBlock {
+        ContentBlock(
+            id: "widgetoffer-\(turnId.uuidString)",
+            turnId: turnId,
+            kind: .widgetOffer(turnId: turnId, draftID: draftID),
             position: .only
         )
     }

@@ -286,6 +286,7 @@ struct WorkflowsView: View {
         switch windowState.workflowsPath.last {
         case .workflow(let id)?:
             WorkflowDetailPage(
+                windowState: windowState,
                 workflowID: id,
                 onSetUp: { setupSubject = .setup($0) },
                 onRun: { play($0) },
@@ -319,9 +320,7 @@ struct WorkflowsView: View {
         case .activity?:
             WorkflowsActivityPage(
                 windowState: windowState, overview: windowState.workflowsOverview,
-                onRun: { workflow in
-                    if workflow.needsSetup { setupSubject = .setup(workflow) } else { play(workflow) }
-                },
+                onRun: runOrSetUp,
                 onSetUp: { setupSubject = .setup($0) })
             .id("activity")
             .transition(.opacity)
@@ -425,7 +424,7 @@ struct WorkflowsView: View {
         switch row.kind {
         case .installed(let id):
             guard let workflow = installed.workflow(id: id) else { return }
-            if workflow.needsSetup { setupSubject = .setup(workflow) } else { play(workflow) }
+            runOrSetUp(workflow)
         case .hosted(let id):
             runningLink = hostedLinks.link(id: id)
         }
@@ -434,11 +433,7 @@ struct WorkflowsView: View {
     private func workspacePage(_ id: String) -> some View {
         ScrollView {
             WorkflowsWorkspacesTab(windowState: windowState, workspaceID: id, onSetUp: { setupSubject = .setup($0) })
-                .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
-                .padding(.horizontal, theme.space.s24)
-                .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                .padding(.bottom, theme.space.s64)
-                .frame(maxWidth: .infinity, alignment: .top)
+                .mainPageColumn(theme)
         }
     }
 
@@ -453,11 +448,7 @@ struct WorkflowsView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     workflowsHome
-                        .frame(maxWidth: WorkflowLibraryLayout.columnWidth, alignment: .leading)
-                        .padding(.horizontal, theme.space.s24)
-                        .padding(.top, WorkflowLibraryLayout.pageTopInset(theme))
-                        .padding(.bottom, theme.space.s64)
-                        .frame(maxWidth: .infinity, alignment: .top)
+                        .mainPageColumn(theme)
                 }
                 .onAppear { scrollHome(proxy, to: windowState.takeWorkflowsHomeScrollTarget()) }
                 .onReceive(NotificationCenter.default.publisher(for: .workflowsHomeScroll)) { _ in
@@ -501,6 +492,15 @@ struct WorkflowsView: View {
     }
 
     // MARK: - Running
+
+    /// Setup when the workflow is not set up, else Play.
+    func runOrSetUp(_ workflow: InstalledWorkflow) {
+        switch WorkflowRunStarter.runOrSetUp(workflow, windowAgent: windowState.agentId) {
+        case .setUp: setupSubject = .setup(workflow)
+        case .played(.started(let runID)): reveal(runID, of: workflow.id)
+        case .played(.needsInput), .played(.blocked): runSheet = RunSheetRequest(workflow: workflow)
+        }
+    }
 
     /// Play: runs at once when nothing has to be filled in, else asks.
     func play(_ workflow: InstalledWorkflow) {
@@ -551,6 +551,7 @@ struct WorkflowsView: View {
             onSetUp: { setupSubject = .setup(workflow) },
             onUpdate: { if let update { setupSubject = .update(workflow, to: update) } },
             onEdit: { ArchitectLauncher.edit(workflow, in: windowState) },
+            onDesignWidget: { ArchitectLauncher.designWidget(workflow, in: windowState) },
             onVersionHistory: { history = templates.latest(id: workflow.templateID) },
             onToggleOrchestrator: {
                 try? installed.setOrchestratorVisible(!workflow.orchestratorVisible, id: workflow.id)

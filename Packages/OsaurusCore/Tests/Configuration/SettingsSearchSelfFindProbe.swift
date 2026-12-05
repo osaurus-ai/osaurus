@@ -11,6 +11,14 @@ import Testing
 /// later inherits the guarantee instead of needing its own test.
 @Suite("settings search self-findability")
 struct SettingsSearchSelfFindProbe {
+    @Test("Home search points to the main window")
+    func homeBelongsToMainNavigation() throws {
+        let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "home.overview" })
+        #expect(entry.breadcrumb.first == "Main window › Spaces")
+        let launch = try #require(SettingsSearchIndex.entries.first { $0.id == "home.launch" })
+        #expect(launch.breadcrumb == ["Main window › Spaces", "Customize Home", "When Osaurus opens"])
+    }
+
     @Test("Workflows search points to the main window")
     func workflowsBelongToMainNavigation() throws {
         let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "workflows.overview" })
@@ -367,6 +375,31 @@ struct SettingsSearchSelfFindProbe {
             ("Review Activity in Insights", "privacy.activityLog.openInsights"),
             ("audit log", "insights.overview"),
             ("export activity", "insights.overview"),
+            // Main window → Spaces, Home and Customize Home.
+            ("Home", "home.overview"),
+            ("New Space", "spaces.new"),
+            ("Delete Space", "spaces.new"),
+            ("Rename Space", "spaces.rename"),
+            ("Space name", "spaces.rename"),
+            ("Customize", "home.customize"),
+            ("Customize Home", "home.customize"),
+            ("Widgets", "home.section.board"),
+            ("Edit Widgets", "home.board.edit"),
+            ("Add widget", "home.board.edit"),
+            ("Half widget", "home.board.edit"),
+            ("Full widget", "home.board.edit"),
+            ("Full width", "home.board.edit"),
+            ("Half width", "home.board.edit"),
+            ("Move widget up", "home.board.edit"),
+            ("Design a widget", "home.board.edit"),
+            ("Remove Widget", "home.board.edit"),
+            ("From the Osaurus team", "home.section.fromTeam"),
+            ("Learn", "home.section.learn"),
+            ("When Osaurus opens", "home.launch"),
+            ("Show Home", "home.launch"),
+            ("Go back to where I was", "home.launch"),
+            ("Getting started", "home.gettingStarted"),
+            ("Show Again", "home.gettingStarted"),
             // Images: Defaults / Image Models.
             ("Live previews", "imageGeneration.previews"),
             ("Sampler", "imageGeneration.sampler"),

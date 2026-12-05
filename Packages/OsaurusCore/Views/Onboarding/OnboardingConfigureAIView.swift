@@ -3,8 +3,8 @@
 //  osaurus
 //
 //  Onboarding step 3 — Figma screen 3 ("A private brain that runs on your
-//  Mac"). Left column: title, subtitle, and the step CTA ("Set
-//  up later" until a brain is committed, then "Continue to Osaurus"). Right
+//  Mac"). Left column: title, subtitle, and "Continue to Osaurus" while
+//  the local download runs or once a provider is verified. Right
 //  panel: the recommended-model card ("Recommended" badge, meta chips,
 //  Download) with an in-card downloading state, then
 //  the provider chips (OpenAI, Anthropic, xAI, OpenRouter, Gemini, + More)
@@ -214,11 +214,17 @@ final class ConfigureAIState: ObservableObject {
     @Published var showAllProviders = false
 
     /// Whether the user committed the Local path this run (download started
-    /// or already-on-disk model chosen) — drives the left CTA swap to
-    /// "Continue to Osaurus".
+    /// or already-on-disk model chosen).
     var hasCommittedLocal: Bool {
         if case .local = selectedBrainSource { return true }
         return false
+    }
+
+    /// The left "Continue to Osaurus" CTA for Local: only while its download
+    /// runs. Use this model finishes the step itself, and the window stays up
+    /// for the team and the farewell after, where a CTA would flash.
+    var continuesDuringDownload: Bool {
+        hasCommittedLocal && hasStartedLocalDownload
     }
 
     // MARK: Local
@@ -944,7 +950,7 @@ private struct ConfigureAILeftColumn: View {
 
     /// The left column only carries a CTA once there is something to
     /// continue with; each path's own card holds the way in.
-    private var hasCTA: Bool { state.isAPISuccess || state.hasCommittedLocal }
+    private var hasCTA: Bool { state.isAPISuccess || state.continuesDuringDownload }
 
     @ViewBuilder
     private var cta: some View {
@@ -957,7 +963,7 @@ private struct ConfigureAILeftColumn: View {
                 isEnabled: !state.isSaving,
                 action: { state.saveProviderAndContinue(onComplete: onComplete) }
             )
-        } else if state.hasCommittedLocal {
+        } else if state.continuesDuringDownload {
             OnboardingPillButton(
                 title: "Continue to Osaurus",
                 style: .primary,

@@ -61,8 +61,28 @@
         }
       },
       "outputKeys": [
-        "wrap_up"
+        "wrap_up",
+        "summary",
+        "meetings",
+        "carry_over_count",
+        "carry_over",
+        "has_tomorrow",
+        "tomorrow"
       ],
+      "outputValues": {
+        "meetings": [
+          1
+        ],
+        "carry_over_count": [
+          1
+        ],
+        "has_tomorrow": [
+          true
+        ],
+        "tomorrow.title": [
+          "Dentist"
+        ]
+      },
       "outputContains": {
         "wrap_up": [
           "Dentist"

@@ -863,6 +863,9 @@ public enum AgentLoopEvaluator {
         let sessionId = sessionId ?? "agent-loop-eval-\(UUID().uuidString)"
         var pendingReplies = clarifyReplies
         var queuedReply: String?
+        // The person's words for the turn the tools run in, as chat binds
+        // them: the task, then each scripted reply once it joins.
+        let turnText = EvalTurnText(task)
         let state = AgentTaskState()
         var transcriptCalls: [AgentLoopTranscript.ToolInvocation] = []
         var pendingBatch = ResponsesToolBatchHistory()
@@ -1059,15 +1062,17 @@ public enum AgentLoopEvaluator {
                 return try await ChatExecutionContext.$toolExecutionScope.withValue(toolScope) {
                     try await ChatExecutionContext.$currentFolderRoot.withValue(evalFolderRoot) {
                         try await ChatExecutionContext.$currentSessionId.withValue(sessionId) {
-                            try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                                // Headless idle ceiling for `shell_run` when the model
-                                // passed no `timeout`: there is no [Terminate] button
-                                // here, so a hung command would wedge the eval run.
-                                try await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
-                                    try await ToolRegistry.shared.execute(
-                                        name: inv.toolName,
-                                        argumentsJSON: inv.jsonArguments
-                                    )
+                            try await ChatExecutionContext.$currentUserRequest.withValue(turnText.value) {
+                                try await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                                    // Headless idle ceiling for `shell_run` when the model
+                                    // passed no `timeout`: there is no [Terminate] button
+                                    // here, so a hung command would wedge the eval run.
+                                    try await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
+                                        try await ToolRegistry.shared.execute(
+                                            name: inv.toolName,
+                                            argumentsJSON: inv.jsonArguments
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1160,6 +1165,7 @@ public enum AgentLoopEvaluator {
                 // results stay contiguous with their assistant turn.
                 if let reply = queuedReply {
                     history.append(ChatMessage(role: "user", content: reply))
+                    turnText.set(reply)
                     queuedReply = nil
                 }
                 var msgs: [ChatMessage] = [ChatMessage(role: "system", content: systemPrompt)]
@@ -1325,13 +1331,15 @@ public enum AgentLoopEvaluator {
                 // same-path slots serialized. Auto-approve stays bound: eval
                 // runs are headless, an approval panel would hang the run.
                 let results = await ChatExecutionContext.$currentFolderRoot.withValue(evalFolderRoot) {
-                    await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
-                        await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
-                            await AgentToolLoop.runBatchInParallel(
-                                calls,
-                                sessionId: sessionId,
-                                agentId: resolvedAgentId
-                            )
+                    await ChatExecutionContext.$currentUserRequest.withValue(turnText.value) {
+                        await ChatExecutionContext.$autoApproveToolPrompts.withValue(true) {
+                            await ChatExecutionContext.$defaultShellIdleTimeout.withValue(300) {
+                                await AgentToolLoop.runBatchInParallel(
+                                    calls,
+                                    sessionId: sessionId,
+                                    agentId: resolvedAgentId
+                                )
+                            }
                         }
                     }
                 }
@@ -1510,4 +1518,16 @@ public enum AgentLoopEvaluator {
         case .incompleteReasoningExhausted: return "incompleteReasoningExhausted"
         }
     }
+}
+
+/// The person's latest words in an eval run, read by tool calls that may run
+/// off the main actor.
+private final class EvalTurnText: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text: String
+
+    init(_ text: String) { self.text = text }
+
+    var value: String { lock.withLock { text } }
+    func set(_ text: String) { lock.withLock { self.text = text } }
 }

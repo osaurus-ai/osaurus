@@ -39,6 +39,11 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
     public var folders: [FolderRequirement]
     /// Mac apps the steps drive, checked for on each Mac in setup.
     public var apps: [AppRequirement]
+    /// The workflow's Home widgets, when the person asked for them.
+    public var widgets: [WorkflowWidget]
+    /// The file had a widget this build could not read, and it was left
+    /// out. Never written.
+    public var widgetLeftOut = false
 
     public init(
         inputSchema: JSONValue = .object(["type": .string("object"), "properties": .object([:])]),
@@ -52,8 +57,10 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         examples: [WorkflowExample] = [],
         dependencies: [WorkflowDependency] = [],
         folders: [FolderRequirement] = [],
-        apps: [AppRequirement] = []
+        apps: [AppRequirement] = [],
+        widgets: [WorkflowWidget] = []
     ) {
+        self.widgets = widgets
         self.inputSchema = inputSchema
         self.outputSchema = outputSchema
         self.nodes = nodes
@@ -69,15 +76,15 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case nodes, edges, output, secrets, examples, dependencies, folders, apps
+        case nodes, edges, output, secrets, examples, dependencies, folders, apps, widgets
         case inputSchema = "input_schema"
         case outputSchema = "output_schema"
         case modelSlots = "model_slots"
         case requirementNotes = "requirement_notes"
     }
 
-    /// `dependencies`, `folders` and `apps` are left out when empty so
-    /// templates without any keep their content hash.
+    /// `dependencies`, `folders`, `apps` and `widgets` are left out when
+    /// empty so templates without any keep their content hash.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(inputSchema, forKey: .inputSchema)
@@ -92,6 +99,7 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         if !dependencies.isEmpty { try c.encode(dependencies, forKey: .dependencies) }
         if !folders.isEmpty { try c.encode(folders, forKey: .folders) }
         if !apps.isEmpty { try c.encode(apps, forKey: .apps) }
+        if !widgets.isEmpty { try c.encode(widgets, forKey: .widgets) }
     }
 
     public init(from decoder: Decoder) throws {
@@ -108,6 +116,11 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
         dependencies = try c.decodeIfPresent([WorkflowDependency].self, forKey: .dependencies) ?? []
         folders = try c.decodeIfPresent([FolderRequirement].self, forKey: .folders) ?? []
         apps = try c.decodeIfPresent([AppRequirement].self, forKey: .apps) ?? []
+        // A widget this build cannot read is left out; the workflow and its
+        // other widgets stay as they are.
+        let rawWidgets = (try? c.decodeIfPresent([JSONValue].self, forKey: .widgets)) ?? nil
+        widgets = (rawWidgets ?? []).compactMap { try? WorkflowWidget.decode($0) }
+        widgetLeftOut = (rawWidgets?.count ?? 0) != widgets.count || (rawWidgets == nil && c.contains(.widgets))
     }
 
     public func node(_ id: String) -> WorkflowNode? {
@@ -217,9 +230,15 @@ public struct WorkflowDefinition: Codable, Equatable, Sendable {
     /// template's hash, and would install without checking for the apps.
     public var usesFormat6Features: Bool { !apps.isEmpty }
 
+    /// Whether the workflow has Home widgets (format 7). Format 6 would
+    /// drop `widgets` on re-encode, which breaks a signed template's hash.
+    public var usesFormat7Features: Bool { !widgets.isEmpty }
+
     /// The lowest template format that can carry this graph.
     public var requiredFormatVersion: Int {
-        usesFormat6Features
+        usesFormat7Features
+            ? 7
+            : usesFormat6Features
             ? 6
             : usesFormat5Features
                 ? 5 : usesFormat4Features ? 4 : usesFormat3Features ? 3 : usesPostV1Features ? 2 : 1

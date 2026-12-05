@@ -315,8 +315,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // Bring up analytics early so the launch + onboarding funnel is
         // captured. No-ops silently when no Aptabase key is configured.
         var launchProps = FeatureTelemetry.installProps() ?? [:]
-        // Lets the fresh-install funnel exclude onboarding runs in test Spaces.
-        launchProps["space"] = SpaceRegistry.isDefaultActive ? "default" : "custom"
+        // Lets the fresh-install funnel exclude onboarding runs in test Instances.
+        // The property keeps the name it had when they were called Spaces.
+        launchProps["space"] = InstanceRegistry.isDefaultActive ? "default" : "custom"
         TelemetryService.shared.configure(launchProps: launchProps)
 
         // Once-per-local-day retention signal (the cohort-retention
@@ -713,6 +714,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             await EmbeddingIndexMaintenance.shared.runAfterLaunch()
         }
 
+        // Before any window, so Home seeds from the upgraded workflows: an
+        // unedited default workflow takes its new bundled version, so its
+        // widget fits its output; a walkthrough left from an earlier build
+        // gives way to the Start card.
+        TeamSeeder.upgradeUneditedDefaultWorkflows()
+        HomeFirstRunUpgrade.moveWalkthroughToStartCard()
+
         Task { @MainActor in
             await embeddingInitTask.value
             // Watch before resuming: a resumed run that fails again counts
@@ -852,7 +860,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             } else if presentOnboarding && !silentLaunch {
                 showOnboardingWindow()
             } else if userInitiatedLaunch {
-                presentInitialWindow()
+                presentInitialWindow(coldStart: true)
             } else {
                 log.info("Non-default launch — skipping default chat window")
             }
@@ -1162,9 +1170,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     /// `AppReopenPolicy`. Opens a chat only when there is nothing to bring
     /// back.
     @MainActor
-    private func presentInitialWindow() {
+    /// `coldStart`: the launch itself, which opens on Home unless the
+    /// person chose otherwise in Customize Home (never after onboarding,
+    /// which takes another path and lands on Home itself).
+    private func presentInitialWindow(coldStart: Bool = false) {
         if NSApp.isHidden { NSApp.unhide(nil) }
         _ = NSRunningApplication.current.activate(options: .activateAllWindows)
+        let opensHome = HomePreferences.opensHomeAtLaunch(
+            setting: HomePreferences.shared.launchSurface, isColdStart: coldStart, onboardingShown: false)
 
         let chats = ChatWindowManager.shared.nsWindowsByID
         let windows = WindowFocusHistory.shared.mostRecentFirst(Array(chats.values))
@@ -1174,9 +1187,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         guard let index = AppReopenPolicy.pick(candidates),
             let chatId = chats.first(where: { $0.value === windows[index] })?.key
         else {
-            showChatOverlay()
+            if opensHome {
+                ChatWindowManager.shared.showHomeSurface()
+                chatOverlayDidShow()
+            } else {
+                showChatOverlay()
+            }
             return
         }
+        if opensHome { ChatWindowManager.shared.windowState(id: chatId)?.showMainSurfaceFromRail(.home) }
         ChatWindowManager.shared.showWindow(id: chatId)
     }
 
@@ -1430,8 +1449,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
     public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
-        if SpaceActions.isAvailable {
-            menu.addItem(spacesDockMenuItem())
+        if InstanceActions.isAvailable {
+            menu.addItem(instancesDockMenuItem())
             menu.addItem(NSMenuItem.separator())
         }
         menu.addItem(NSMenuItem(title: "New Chat", action: #selector(dockNewChat), keyEquivalent: ""))
@@ -1465,17 +1484,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         return menu
     }
 
-    /// "Space: <name>" submenu: switch, create, rename, reset, delete, reveal.
-    private func spacesDockMenuItem() -> NSMenuItem {
-        let document = (try? SpaceRegistry.load()) ?? nil
-        let currentId = SpaceActions.currentSpaceId
+    /// "Instance: <name>" submenu: switch, create, rename, reset, delete, reveal.
+    private func instancesDockMenuItem() -> NSMenuItem {
+        let document = (try? InstanceRegistry.load()) ?? nil
+        let currentId = InstanceActions.currentInstanceId
         let submenu = NSMenu()
 
-        let ids = [SpaceRegistry.defaultSpaceId] + (document?.spaces.map(\.id) ?? [])
+        let ids = [InstanceRegistry.defaultInstanceId] + (document?.instances.map(\.id) ?? [])
         for id in ids {
             let item = NSMenuItem(
-                title: SpaceActions.displayName(of: id, in: document),
-                action: #selector(dockSwitchSpace(_:)),
+                title: InstanceActions.displayName(of: id, in: document),
+                action: #selector(dockSwitchInstance(_:)),
                 keyEquivalent: ""
             )
             item.target = self
@@ -1485,66 +1504,66 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         }
 
         submenu.addItem(NSMenuItem.separator())
-        submenu.addItem(dockSpaceAction(L("New Space…"), #selector(dockNewSpace)))
-        let inDefault = currentId == SpaceRegistry.defaultSpaceId
+        submenu.addItem(dockInstanceAction(L("New Instance…"), #selector(dockNewInstance)))
+        let inDefault = currentId == InstanceRegistry.defaultInstanceId
         if !inDefault {
-            submenu.addItem(dockSpaceAction(L("Rename This Space…"), #selector(dockRenameSpace)))
-            submenu.addItem(dockSpaceAction(L("Reset This Space…"), #selector(dockResetSpace)))
+            submenu.addItem(dockInstanceAction(L("Rename This Instance…"), #selector(dockRenameInstance)))
+            submenu.addItem(dockInstanceAction(L("Reset This Instance…"), #selector(dockResetInstance)))
         }
 
-        let deletable = document?.spaces ?? []
+        let deletable = document?.instances ?? []
         if !deletable.isEmpty {
             let deleteMenu = NSMenu()
-            for space in deletable {
-                let item = NSMenuItem(title: space.name, action: #selector(dockDeleteSpace(_:)), keyEquivalent: "")
+            for instance in deletable {
+                let item = NSMenuItem(title: instance.name, action: #selector(dockDeleteInstance(_:)), keyEquivalent: "")
                 item.target = self
-                item.representedObject = space.id
+                item.representedObject = instance.id
                 deleteMenu.addItem(item)
             }
-            let deleteItem = NSMenuItem(title: L("Delete Space"), action: nil, keyEquivalent: "")
+            let deleteItem = NSMenuItem(title: L("Delete Instance"), action: nil, keyEquivalent: "")
             deleteItem.submenu = deleteMenu
             submenu.addItem(deleteItem)
         }
 
         submenu.addItem(NSMenuItem.separator())
-        submenu.addItem(dockSpaceAction(L("Show Space in Finder"), #selector(dockRevealSpace)))
+        submenu.addItem(dockInstanceAction(L("Show Instance in Finder"), #selector(dockRevealInstance)))
 
-        let currentName = SpaceActions.displayName(of: currentId, in: document)
-        let root = NSMenuItem(title: L("Space: \(currentName)"), action: nil, keyEquivalent: "")
+        let currentName = InstanceActions.displayName(of: currentId, in: document)
+        let root = NSMenuItem(title: L("Instance: \(currentName)"), action: nil, keyEquivalent: "")
         root.submenu = submenu
         return root
     }
 
-    private func dockSpaceAction(_ title: String, _ action: Selector) -> NSMenuItem {
+    private func dockInstanceAction(_ title: String, _ action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         return item
     }
 
-    @objc private func dockSwitchSpace(_ sender: NSMenuItem) {
+    @objc private func dockSwitchInstance(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        SpaceActions.confirmSwitch(to: id)
+        InstanceActions.confirmSwitch(to: id)
     }
 
-    @objc private func dockNewSpace() {
-        SpaceActions.promptCreate()
+    @objc private func dockNewInstance() {
+        InstanceActions.promptCreate()
     }
 
-    @objc private func dockRenameSpace() {
-        SpaceActions.promptRenameCurrent()
+    @objc private func dockRenameInstance() {
+        InstanceActions.promptRenameCurrent()
     }
 
-    @objc private func dockResetSpace() {
-        SpaceActions.confirmResetCurrent()
+    @objc private func dockResetInstance() {
+        InstanceActions.confirmResetCurrent()
     }
 
-    @objc private func dockDeleteSpace(_ sender: NSMenuItem) {
+    @objc private func dockDeleteInstance(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        SpaceActions.confirmDelete(id)
+        InstanceActions.confirmDelete(id)
     }
 
-    @objc private func dockRevealSpace() {
-        SpaceActions.revealCurrentInFinder()
+    @objc private func dockRevealInstance() {
+        InstanceActions.revealCurrentInFinder()
     }
 
     @objc private func dockNewChat() {
@@ -1895,6 +1914,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
     public func applicationWillTerminate(_ notification: Notification) {
         NSLog("Osaurus server app terminating")
+        if ChatWindowManager.shared.isShowingHome { HomeLastVisitStore.record() }
         ChatDraftStore.shared.persistForQuit(openSessions: ChatWindowManager.shared.allLiveTabSessions)
         PluginRepositoryService.shared.stopBackgroundRefresh()
         ToastWindowController.shared.teardown()
@@ -2706,6 +2726,8 @@ extension AppDelegate {
     /// `osaurus://themes-install?hash=<sha256>` — retired theme share link; opens General → Themes.
     /// `osaurus://templates-import?url=<registry template URL>` — download a workflow from the
     /// store registry (no other host) and open its import review.
+    /// `osaurus://home` — Home: what needs you, and what your workflows did.
+    /// `osaurus://spaces/<id>` — one of the person's Spaces (Home when it is gone).
     /// `osaurus://workflows[/<tab>[/<workspace id>]]` — the Workflows window on a tab
     /// (`osaurus://workflows/workspaces` for what your workspaces share).
     /// `osaurus://chats/all[?agent=<agent id>]` — the All chats page, optionally
@@ -2732,6 +2754,11 @@ extension AppDelegate {
 
             if url.host?.lowercased() == "plugins-install" {
                 handlePluginsInstallDeepLink(url)
+                return
+            }
+
+            if let board = SpacesNavigation.board(from: url) {
+                ChatWindowManager.shared.showHomeSurface(board: board)
                 return
             }
 
@@ -2940,7 +2967,8 @@ extension AppDelegate {
             OnboardingHandoff.run(from: window, opened: opened)
         } else {
             window.close()
-            showChatOverlay()
+            ChatWindowManager.shared.showHomeSurface()
+            chatOverlayDidShow()
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(1))
                 self?.presentAnnouncementIfEligible()
@@ -3171,6 +3199,10 @@ extension AppDelegate {
         }
         if initialTab == .insights {
             ChatWindowManager.shared.showInsightsSurface()
+            return
+        }
+        if initialTab == .home {
+            ChatWindowManager.shared.showHomeSurface()
             return
         }
         let state = ManagementStateManager.shared

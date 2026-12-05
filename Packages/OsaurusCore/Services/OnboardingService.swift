@@ -189,7 +189,7 @@ public final class OnboardingService: ObservableObject {
         let fm = FileManager.default
         let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let legacyRoot = supportDir.appendingPathComponent("com.dinoki.osaurus", isDirectory: true)
-        let inDefaultSpace = SpaceRegistry.isDefaultActive
+        let inDefaultInstance = InstanceRegistry.isDefaultActive
 
         let wipeFailures = await Task.detached(priority: .userInitiated) { () -> [WipeFailure] in
             // helper to delete a directory with robust logging and error handling.
@@ -234,9 +234,9 @@ public final class OnboardingService: ObservableObject {
             }
 
             // The legacy Application Support root only ever fed the Default
-            // Space; resetting another Space must leave it alone.
+            // Instance; resetting another Instance must leave it alone.
             let targets: [WipeFailure?] =
-                inDefaultSpace
+                inDefaultInstance
                 ? [deleteDir(root, "root"), deleteDir(legacyRoot, "legacy")]
                 : [deleteDir(root, "root")]
             return targets.compactMap { $0 }
@@ -358,11 +358,11 @@ public final class OnboardingService: ObservableObject {
         for service in OsaurusKeychainServices.all {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: SpaceKeychainScope.service(service),
+                kSecAttrService as String: InstanceKeychainScope.service(service),
                 kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
             ]
 
-            let status = SpaceKeychainScope.deleteAllItems(matching: query)
+            let status = InstanceKeychainScope.deleteAllItems(matching: query)
             if status == errSecSuccess {
                 print("[OnboardingService] Wiped Keychain service: \(service)")
             } else if status != errSecItemNotFound {

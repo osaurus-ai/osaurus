@@ -381,10 +381,11 @@ public final class TemplateStore: ObservableObject {
 
     /// Imports `incoming`. A conflict needs an explicit `resolution`; a
     /// signer mismatch accepts only `.keepBoth`. A signed template whose
-    /// signature does not verify is refused.
+    /// signature does not verify is refused. A widget this build cannot
+    /// read is left out.
     @discardableResult
     public func importTemplate(_ incoming: Template, resolution: ConflictResolution? = nil) throws -> Template {
-        let sanitized = TemplateExportSanitizer.sanitized(incoming)
+        let sanitized = WidgetSharing.leavingOutUnreadable(TemplateExportSanitizer.sanitized(incoming))
         if sanitized.author?.isSigned == true, !TemplateSigner.status(of: sanitized).isValidSignature {
             throw StoreError.signatureMismatch
         }

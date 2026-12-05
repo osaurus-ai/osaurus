@@ -46,7 +46,7 @@ struct HelloChapterView: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
             Text(
-                "Build a team of AI agents for life and work. Your chats, files, and keys can stay private on your Mac. No account or cloud required.",
+                "Osaurus is an AI assistant for your Mac. Ask it anything, or have it handle jobs like your schedule and email. Your chats and files can stay private on this Mac, with no account needed.",
                 bundle: .module
             )
             .font(OnboardingTypography.subtitle)

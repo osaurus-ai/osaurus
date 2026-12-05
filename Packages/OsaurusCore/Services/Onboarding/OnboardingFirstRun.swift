@@ -23,6 +23,8 @@ final class OnboardingFirstRun {
 
     /// Armed by the onboarding window, consumed by the first chat shown.
     static let openingPendingKey = "onboardingOpeningPending"
+    /// Posted when the walkthrough starts or its plan changes.
+    static let stateChanged = Notification.Name("OnboardingFirstRun.stateChanged")
 
     var store: OnboardingPlanStore = .shared
     var defaults: UserDefaults = .standard
@@ -36,15 +38,8 @@ final class OnboardingFirstRun {
     /// `@MainActor` in the type, not just the default: a nonisolated async
     /// closure runs on the global executor, and its synchronous TeamSeeder
     /// call then trips the main-actor isolation check.
-    var readDownloads: @MainActor () async -> Bool = {
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        let readable = await Task.detached {
-            (try? FileManager.default.contentsOfDirectory(atPath: downloads.path)) != nil
-        }.value
-        if readable { await TeamSeeder.bookmarkWaitingFolders(at: downloads) }
-        return readable
-    }
-    var pickProjectFolder: @MainActor () async -> URL? = { await OnboardingFirstRun.runProjectPanel() }
+    var readDownloads: @MainActor () async -> Bool = { await FirstTaskAccess.readDownloadsFolder() }
+    var pickProjectFolder: @MainActor () async -> URL? = { await FirstTaskAccess.runProjectPanel() }
     /// Off in tests, which read the panel the moment a line lands.
     var typesOutLines = !RuntimeEnvironment.isUnderTests
     var isOffline: () -> Bool = { RemoteProviderManager.shared.isOffline }
@@ -88,6 +83,11 @@ final class OnboardingFirstRun {
         return loaded
     }
 
+    /// The plan file changed outside the walkthrough.
+    func forgetCachedPlan() {
+        cachedPlan = nil
+    }
+
     static func armOpening(defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: openingPendingKey)
     }
@@ -100,11 +100,14 @@ final class OnboardingFirstRun {
 
     // MARK: - Window hooks
 
-    func windowShown(_ session: ChatSession) {
+    /// A window that opens on Home leaves the walkthrough waiting for
+    /// Home's Meet your team row (`startFromHome`).
+    func windowShown(_ session: ChatSession, surface: ChatWindowState.MainSurface = .chat) {
         if ownsSession(session) {
             attach(session)
             return
         }
+        guard surface != .home else { return }
         guard defaults.bool(forKey: Self.openingPendingKey) else {
             resumeIfNeeded(in: session)
             return
@@ -112,6 +115,45 @@ final class OnboardingFirstRun {
         defaults.removeObject(forKey: Self.openingPendingKey)
         guard session.turns.isEmpty, (session.agentId ?? Agent.defaultId) == Agent.defaultId else { return }
         Task { await start(session) }
+    }
+
+    // MARK: - Home
+
+    /// Whether a walkthrough is left: the opening armed and not yet
+    /// started, or a started walkthrough unfinished.
+    var isWaitingOnHome: Bool {
+        if let plan { return !plan.isFinished }
+        return defaults.bool(forKey: Self.openingPendingKey)
+    }
+
+    /// The chat of a started, unfinished walkthrough that still exists, so
+    /// Home says Continue rather than Start.
+    var resumableSessionId: UUID? {
+        guard let plan, !plan.isFinished, let id = plan.sessionId,
+            ChatWindowManager.shared.session(forSessionId: id) != nil
+                || ChatSessionsManager.shared.session(for: id) != nil
+        else { return nil }
+        return id
+    }
+
+    /// Home's Meet your team: resumes an unfinished walkthrough in its chat,
+    /// else starts one in a fresh Orchestrator chat in `window`.
+    @discardableResult
+    func startFromHome(in window: ChatWindowState) -> Task<Void, Never>? {
+        if let id = resumableSessionId {
+            window.showMainSurfaceFromRail(.chat)
+            if let data = ChatSessionsManager.shared.session(for: id) {
+                window.loadSession(data)
+            }
+            if let open = ChatWindowManager.shared.session(forSessionId: id) { attach(open) }
+            return nil
+        }
+        defaults.removeObject(forKey: Self.openingPendingKey)
+        NotificationCenter.default.post(name: Self.stateChanged, object: nil)
+        window.showMainSurfaceFromRail(.chat)
+        window.startNewChat(with: Agent.defaultId)
+        let session = window.session
+        return Task { await start(session) }
     }
 
     /// A close cancels a first load still running for this chat.
@@ -627,7 +669,7 @@ final class OnboardingFirstRun {
                 _ = await requestPermission(companion)
             }
         case .downloadsFolder: granted = await readDownloads()
-        case .projectFolder: granted = await pickProjectFolder().map(setBuilderFolder) ?? false
+        case .projectFolder: granted = await pickProjectFolder().map(FirstTaskAccess.setBuilderFolder) ?? false
         case .topic: return
         }
         guard var plan else { return }
@@ -653,31 +695,7 @@ final class OnboardingFirstRun {
     /// not raise a second dialog: Planner's week and overdue asks read
     /// Reminders.
     static func companionPermissions(_ permission: SystemPermission) -> [SystemPermission] {
-        permission == .calendar ? [.reminders] : []
-    }
-
-    private static func runProjectPanel() async -> URL? {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = L("Choose")
-        panel.message = L("Choose the project Builder works in.")
-        return await panel.beginModal() == .OK ? panel.url : nil
-    }
-
-    private func setBuilderFolder(_ url: URL) -> Bool {
-        guard
-            let builder = AgentManager.shared.agents.first(where: { $0.sourceTemplateID == Teammate.builder.templateID }
-            )
-        else { return false }
-        let bookmark = try? url.bookmarkData(
-            options: .withSecurityScope,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )
-        AgentManager.shared.updateWorkingFolder(for: builder.id, bookmark: bookmark, path: url.path)
-        return true
+        FirstTaskAccess.companionPermissions(permission)
     }
 
     // MARK: - Run end
@@ -806,6 +824,7 @@ final class OnboardingFirstRun {
         cachedPlan = .some(plan)
         store.save(plan)
         session.rebuildVisibleBlocks()
+        NotificationCenter.default.post(name: Self.stateChanged, object: nil)
     }
 
     func resetForTesting(store: OnboardingPlanStore, defaults: UserDefaults) {

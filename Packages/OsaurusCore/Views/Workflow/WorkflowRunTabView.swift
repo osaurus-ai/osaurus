@@ -66,6 +66,19 @@ struct WorkflowResultCard: View {
         return fields.map { "\($0.label)\n\($0.text)" }.joined(separator: "\n\n")
     }
 
+    /// `plainText` for Copy: records as tab-separated rows, which paste
+    /// into a spreadsheet as a table.
+    static func copyText(_ output: JSONValue, schema: JSONValue) -> String {
+        guard let fields = WorkflowOutputLayout.fields(output, schema: schema), !fields.isEmpty else {
+            return WorkflowRecordTable(output)?.tsv() ?? output.prettyJSONString
+        }
+        return fields.map { "\($0.label)\n\(copyText($0))" }.joined(separator: "\n\n")
+    }
+
+    static func copyText(_ field: WorkflowOutputLayout.Field) -> String {
+        WorkflowRecordTable(field.value)?.tsv() ?? field.text
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s14) {
             if showsTitle {
@@ -81,25 +94,19 @@ struct WorkflowResultCard: View {
                                 .textStyle(.caption, weight: 600)
                                 .foregroundColor(theme.text.secondary)
                             Spacer()
-                            SettingsIconButton("doc.on.doc", help: "Copy", size: .compact) { copy(field.text) }
+                            SettingsIconButton("doc.on.doc", help: "Copy", size: .compact) { copy(Self.copyText(field)) }
                         }
                         if field.isStructured {
-                            Text(verbatim: field.text)
-                                .font(SettingsFont.monoSmall)
-                                .foregroundColor(theme.text.primary)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
+                            WorkflowValueView(value: field.value, maxHeight: 240, full: true)
                         } else {
                             MarkdownDocument(text: field.text)
                         }
                     }
                 }
+            } else if case .string(let text) = output {
+                MarkdownDocument(text: text)
             } else {
-                Text(verbatim: output.prettyJSONString)
-                    .font(SettingsFont.monoSmall)
-                    .foregroundColor(theme.text.primary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                WorkflowValueView(value: output, maxHeight: 240, full: true)
             }
             if !files.isEmpty {
                 WorkflowRunFiles(files: files)
@@ -133,7 +140,7 @@ struct WorkflowResultCopyAllButton: View {
 
     private func copy() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(WorkflowResultCard.plainText(output, schema: schema), forType: .string)
+        NSPasteboard.general.setString(WorkflowResultCard.copyText(output, schema: schema), forType: .string)
         withAnimation { copied = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             withAnimation { copied = false }

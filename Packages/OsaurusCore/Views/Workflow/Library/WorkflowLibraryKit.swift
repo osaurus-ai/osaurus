@@ -208,11 +208,10 @@ final class WorkflowRunGlances: ObservableObject {
 // MARK: - Layout
 
 enum WorkflowLibraryLayout {
-    /// The reading column of every Workflows page.
+    /// A centered intro's column (the Architect's empty chat, New Agent),
+    /// and Home's left lane beside its right one. Pages read in
+    /// `MainPageLayout`.
     static let columnWidth: CGFloat = 640
-
-    /// Space between the title bar and the top of every Workflows page.
-    static func pageTopInset(_ theme: any ThemeProtocol) -> CGFloat { theme.space.s48 }
 }
 
 extension View {

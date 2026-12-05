@@ -67,6 +67,35 @@ struct WorkflowRunViewRenderTests {
         "model": .string("Qwen-Image-2.1"), "videos": .array([]),
     ])
 
+    /// A result's records in full: every column, values wrapped instead of
+    /// cut, scrolling sideways when the columns don't fit.
+    @Test func resultCard_recordsInFull() async throws {
+        let rows: [JSONValue] = (1...12).map { index in
+            .object([
+                "name": .string("V3_Osaurus_x_OAS_Advisor_Agreement_draft_\(index).pdf"),
+                "path": .string("/Users/someone/Downloads/V3_Osaurus_x_OAS_Advisor_Agreement_draft_\(index).pdf"),
+                "kind": .string("Osaurus equity agreement, signed by both parties"),
+                "suggested_folder": .string("Legal/Contracts"),
+                "size": .number(Double(index * 1_000)),
+            ])
+        }
+        let schema: JSONValue = .object([
+            "type": .string("object"),
+            "properties": .object(["suggestions": .object(["type": .string("array")]), "note": .object(["type": .string("string")])]),
+        ])
+        let output: JSONValue = .object([
+            "suggestions": .array(rows), "note": .string("Suggestions only. Nothing was moved or renamed."),
+        ])
+        for width in [CGFloat(460), 900] {
+            _ = try await Self.render(
+                "result-records", width: width, height: 760,
+                ScrollView {
+                    WorkflowResultCard(output: output, schema: schema, showsTitle: true)
+                        .padding(16)
+                })
+        }
+    }
+
     /// The bands above and below a JSON block hold only their own text: a
     /// block that spills draws its lines into them.
     @Test func jsonBlock_staysInsideItsFrame() async throws {
