@@ -968,6 +968,34 @@ struct MediaNodeExecutorTests {
     }
 
     @Test
+    func localImage_preservesInvokingChatParentWhenNoPriorInferenceNodeRan() async {
+        actor Seen {
+            var invocation: ModelJobInvocation?
+            func record(_ inv: ModelJobInvocation) { invocation = inv }
+        }
+        let seen = Seen()
+        let log = MediaJobLog()
+        var runtime = Self.runtime(log, candidates: [Self.qwen])
+        let generate = runtime.generateLocal
+        runtime.generateLocal = { req, interrupt in
+            await seen.record(req.context.invocation)
+            return try await generate(req, interrupt)
+        }
+        let spec = MediaSpec(
+            model: MediaModelSelector(family: "qwen-image-2.1"), prompt: "a fox", width: .value(64), height: .value(64),
+            steps: .value(8))
+        let run = await ChatExecutionContext.$currentModelName.withValue("qwen3.8-27b-jangh2") {
+            await ChatExecutionContext.$currentSessionSource.withValue(.chat) {
+                await Self.run(Self.one(spec), runtime: runtime)
+            }
+        }
+        #expect(run.status == .completed, "\(run.error?.reason ?? "")")
+        let invocation = await seen.invocation
+        #expect(invocation?.parentModelName == "qwen3.8-27b-jangh2")
+        #expect(invocation?.source == .chat)
+    }
+
+    @Test
     func refusedLocalJob_keepsItsMessageAndSaysWhereTheFixBelongs() async {
         let log = MediaJobLog()
         var runtime = Self.runtime(log, candidates: [Self.qwen])

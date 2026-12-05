@@ -1330,6 +1330,11 @@ public actor ModelRuntime {
         case drainTimedOut
     }
 
+    func keepCacheInRAMOverride(named name: String) -> Bool? {
+        guard let key = residentKey(matching: name) else { return nil }
+        return modelCache[key]?.keepCacheInRAMOverride
+    }
+
     /// Unload only the exact published residency named by a parent lease.
     /// A same-name reload is protected by the generation comparison.
     func unloadExact(
@@ -1404,7 +1409,8 @@ public actor ModelRuntime {
         intent: ModelLoadIntent = .interactive,
         restoreOwnershipToken: ModelResidencyOwnershipToken? = nil,
         restoreSource: RequestSource? = nil,
-        source: RequestSource? = nil
+        source: RequestSource? = nil,
+        keepCacheInRAM: Bool? = nil
     ) async throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -1430,7 +1436,8 @@ public actor ModelRuntime {
             id: found.id,
             name: found.name,
             intent: intent,
-            restoreOwnershipToken: restoreOwnershipToken
+            restoreOwnershipToken: restoreOwnershipToken,
+            keepCacheInRAM: keepCacheInRAM
         )
         // A restore preserves its prior owner (including an outer delegation). Retain the
         // exact invoking surface from its lease, but never steal a resident
