@@ -410,9 +410,14 @@ let package = Package(
         // vmlx-swift#838 (Wave 8E) fixes Qwen3.5-MoE/JANGH2 Split-K routing, eliminates per-layer Metal staging allocations, and optimizes QSA/GDN long-context decode.
         // vmlx-swift#839 (Wave 8F) unifies LaneQMM EDGE PSO (eliminating cold/turn-boundary compile stalls), unlocks Qwen4Exp B>1 continuous batching, and adds 4K-token Merkle-chained delta-only SSD block dedup.
         // vmlx-swift#840 (Wave 8G) adds pure Metal 3 multi-row JANGHDenseFastQMV (M=2..4), fused Gate+Up+SiLU MLP, shared H32 rotation, and cached Split-K meta arrays.
+        // vmlx-swift#842 (Wave 9A) adds Qwen4 PLE B>1 conv, hoisted batched offsetArray RoPE, compiled Qwen35 sharedExpert, deferred PLE prefetch, JANGH B>=8 cliff fix, and symbolic .causal QKV/TQ masks.
+        // vmlx-swift#843 (Wave 9B) adds JANGTFastDecode M=1..16 inline H128/direct-dtype, zero-copy circular-ring DFlash2 Split-KV attention, and persistent BatchEngine SSM/Mamba pool.
+        // vmlx-swift#844 (Wave 9C) adds Adaptive Native MTP megakernels (M=2..8 BF16/Q8 HC), zero-wipe mtpCache preservation via nativeMTPPrime, batched GDN tail, state-only GDN commit, and float4 JANGH H32 loads.
+        // vmlx-swift#845 (Wave 9D) adds Two-Tier Q4/Q8 FlashAttention-2 prefill (up to 1M ctx), dense JANGH2 128-bit float4/half4 loads, and fused cold prefill (M>=17).
+        // vmlx-swift#847 (Wave 9E) adds Direct TurboQuantKVCache Split-KV Flash-Decoding (~6x less KV RAM, 2-2.7x faster SSD restore) and single-pass Fused QSA Indexer Scorer (16K-1M).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "744545f791de064986b8e61549cbfe0005fccef7"
+            revision: "d16c39cecc89784caafc673e4a6413e67add8b45"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
