@@ -100,9 +100,9 @@ struct WrappedSnowPile: NSViewRepresentable {
     func makeNSView(context: Context) -> SnowDriftView { SnowDriftView() }
 
     func updateNSView(_ view: SnowDriftView, context: Context) {
-        let base = NSColor(color)
-        view.flakeColor = base.withAlphaComponent(0.55).cgColor
-        view.driftColor = base.withAlphaComponent(0.8).cgColor
+        // `color` is kept for the call site; the snow uses WrappedSnowPalette.
+        view.flakeColor = NSColor.white.withAlphaComponent(0.9).cgColor
+        view.driftColor = NSColor.white.withAlphaComponent(0.95).cgColor
         view.cornerRadius = cornerRadius
         view.requestSnow(isActive && !reduceMotion)
     }
@@ -141,6 +141,10 @@ final class SnowDriftView: NSView {
     /// Holds the drift and every flake; its opacity carries the wind-down.
     private let container = CALayer()
     private let drift = CAShapeLayer()
+    /// Landed flakes stay in the pile as colored specks, clipped to the drift.
+    private let sprinkles = CALayer()
+    private let sprinkleMask = CAShapeLayer()
+    private static let maxSprinkles = 300
     /// Snow depth at each profile sample, left to right across the ledge.
     private var depths: [CGFloat] = []
     /// Ledge span in view coordinates.
@@ -164,10 +168,12 @@ final class SnowDriftView: NSView {
         drift.fillColor = driftColor
         // A soft edge so the drift reads as powder, not a hard sticker.
         drift.shadowColor = .black
-        drift.shadowOpacity = 0.12
+        drift.shadowOpacity = 0.2
         drift.shadowRadius = 1.5
         drift.shadowOffset = CGSize(width: 0, height: 0.5)
         container.addSublayer(drift)
+        sprinkles.mask = sprinkleMask
+        container.addSublayer(sprinkles)
         layer?.addSublayer(container)
     }
 
@@ -185,6 +191,8 @@ final class SnowDriftView: NSView {
         CATransaction.setDisableActions(true)
         container.frame = bounds
         drift.frame = bounds
+        sprinkles.frame = bounds
+        sprinkleMask.frame = bounds
         CATransaction.commit()
         let oldSpan = ledgeEnd - ledgeStart
         resampleLedge()
@@ -249,7 +257,9 @@ final class SnowDriftView: NSView {
         container.add(fade, forKey: "fade")
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.windDown + 0.1) { [weak self] in
             guard let self, !self.isActive else { return }
-            self.container.sublayers?.filter { $0 !== self.drift }.forEach { $0.removeFromSuperlayer() }
+            self.container.sublayers?.filter { $0 !== self.drift && $0 !== self.sprinkles }
+                .forEach { $0.removeFromSuperlayer() }
+            self.sprinkles.sublayers?.forEach { $0.removeFromSuperlayer() }
             self.depths = Array(repeating: 0, count: self.depths.count)
             self.overflowLeft = 0
             self.overflowRight = 0
@@ -391,11 +401,32 @@ final class SnowDriftView: NSView {
             shadow.duration = grow.duration
             shadow.timingFunction = grow.timingFunction
             drift.add(shadow, forKey: "growShadow")
+            sprinkleMask.add(grow, forKey: "grow")
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         drift.path = path
         drift.shadowPath = path
+        sprinkleMask.path = path
+        CATransaction.commit()
+    }
+
+    /// Leaves a landed flake in the pile as a speck of its color. The pile
+    /// grows over it, so older specks end up deeper in the snow.
+    private func keepSprinkle(color: CGColor?, diameter: CGFloat, at point: CGPoint) {
+        guard let color else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let speck = CALayer()
+        speck.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        speck.cornerRadius = diameter / 2
+        speck.backgroundColor = color
+        speck.position = CGPoint(x: point.x, y: point.y + diameter * 0.3)
+        speck.contentsScale = window?.backingScaleFactor ?? 2
+        sprinkles.addSublayer(speck)
+        if let all = sprinkles.sublayers, all.count > Self.maxSprinkles {
+            all.prefix(all.count - Self.maxSprinkles).forEach { $0.removeFromSuperlayer() }
+        }
         CATransaction.commit()
     }
 
@@ -405,7 +436,13 @@ final class SnowDriftView: NSView {
         let flake = CALayer()
         flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
         flake.cornerRadius = diameter / 2
-        flake.backgroundColor = flakeColor
+        flake.backgroundColor = WrappedSnowPalette.colors.randomElement() ?? flakeColor
+        // A faint shadow so the white flakes still read on light themes.
+        flake.shadowColor = .black
+        flake.shadowOpacity = 0.18
+        flake.shadowRadius = 0.8
+        flake.shadowOffset = CGSize(width: 0, height: -0.5)
+        flake.shadowPath = CGPath(ellipseIn: flake.bounds, transform: nil)
         flake.position = point
         flake.contentsScale = window?.backingScaleFactor ?? 2
         return flake
@@ -436,10 +473,13 @@ final class SnowDriftView: NSView {
             CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut),
         ]
 
+        let color = flake.backgroundColor
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak flake] in
             flake?.removeFromSuperlayer()
             guard let self, self.isActive else { return }
+            self.keepSprinkle(
+                color: color, diameter: diameter, at: CGPoint(x: landingX, y: landingY))
             // Bigger flakes add more snow.
             self.accumulate(atX: landingX, amount: diameter * 0.9)
         }
