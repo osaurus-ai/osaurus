@@ -501,7 +501,9 @@ enum MediaNodeExecutor {
         jobContext.trigger = .workflow
         jobContext.agentID = jobContext.agentID ?? context.caller.agentID
         jobContext.returnsPartialImages = true
-        jobContext.invocation = await invocation(context: context, runtime: runtime)
+        if context.residentParentModel != nil || jobContext.invocation.parentModelName == nil {
+            jobContext.invocation = await invocation(context: context, runtime: runtime)
+        }
         let interrupt = InterruptToken()
         let bridge = progressBridge(key: progressKey, context: context)
         defer { bridge?.cancel() }
@@ -600,7 +602,9 @@ enum MediaNodeExecutor {
         var job = NativeImageJobContext.current()
         job.trigger = .workflow
         job.agentID = job.agentID ?? context.caller.agentID
-        job.invocation = await invocation(context: context, runtime: runtime)
+        if context.residentParentModel != nil || job.invocation.parentModelName == nil {
+            job.invocation = await invocation(context: context, runtime: runtime)
+        }
         let jobContext = job
         let interrupt = InterruptToken()
         let onProgress = context.onProgress

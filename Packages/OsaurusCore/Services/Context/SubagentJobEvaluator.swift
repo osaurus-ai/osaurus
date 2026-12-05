@@ -730,8 +730,10 @@ public enum SubagentJobEvaluator {
         ) { agentID in
             // PRODUCTION path: `modelOverride: nil` ⇒ live residency decision.
             let kind = TextSubagentKind(agentID: agentID, input: input, modelOverride: nil)
-            let envelope = await withEvalScope(toolCallId: toolCallId) {
-                await SubagentSession.run(kind, tool: tool)
+            let envelope = await ChatExecutionContext.$currentModelName.withValue(orchestrator) {
+                await withEvalScope(toolCallId: toolCallId) {
+                    await SubagentSession.run(kind, tool: tool)
+                }
             }
             return (envelope, Date().timeIntervalSince(started) * 1000)
         }

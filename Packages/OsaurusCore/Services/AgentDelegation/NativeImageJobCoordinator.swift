@@ -490,6 +490,9 @@ actor NativeImageJobCoordinator {
             }
             if config.ramSafetyPreflightEnabled {
                 _ = await ModelRuntime.shared.reclaimMemoryForSubagentAdmission()
+                if !lease.isEmpty {
+                    try await Task.sleep(for: .milliseconds(1_100))
+                }
                 try await ChatResidencyHandoff.memoryPreflight(requiredBytes: required, enabled: true)
             }
             started = true
