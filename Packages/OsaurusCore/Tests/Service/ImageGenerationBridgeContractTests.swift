@@ -81,7 +81,7 @@ struct ImageGenerationBridgeContractTests {
             encoding: .utf8
         )
 
-        let expectedRevision = "ef8ec211fc49ec4926a79850b8e4eb6c951be9c0"
+        let expectedRevision = "c1fc3bf0cb1fc5a6c1b0c809f48ad03a00380264"
         #expect(packageSwift.contains(#"revision: "\#(expectedRevision)""#))
         // Whitespace-insensitive: the literal spacing is SwiftPM's to choose,
         // not part of the contract. `Package.resolved` used to be written
