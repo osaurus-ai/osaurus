@@ -3120,6 +3120,39 @@ public enum SettingsSearchIndex {
             subTab: "overview"
         ),
         .init(
+            id: "privacy.filter.encrypted",
+            tab: .privacy,
+            section: "End-to-End Encryption",
+            title: "End-to-End Encryption",
+            keywords: [
+                "end-to-end encryption", "e2ee", "encrypted chat", "confidential inference", "tee",
+                "trusted execution environment", "enclave", "attestation",
+            ],
+            subTab: "overview"
+        ),
+        .init(
+            id: "privacy.filter.encryptedChat",
+            tab: .privacy,
+            section: "End-to-End Encryption",
+            title: "Encrypt Chats With Attested Models",
+            keywords: [
+                "encrypt chats", "attested models", "encrypted models", "verified enclave", "signed receipt",
+                "near ai", "router encryption",
+            ],
+            subTab: "overview"
+        ),
+        .init(
+            id: "privacy.filter.confidentialPolicy",
+            tab: .privacy,
+            section: "End-to-End Encryption",
+            title: "Filtering for Encrypted Turns",
+            keywords: [
+                "filtering for encrypted turns", "relaxed filtering", "encrypted turn redaction",
+                "confidential model policy", "skip review encrypted",
+            ],
+            subTab: "overview"
+        ),
+        .init(
             id: "privacy.filter.neverRedact",
             tab: .privacy,
             section: "Never Redact",

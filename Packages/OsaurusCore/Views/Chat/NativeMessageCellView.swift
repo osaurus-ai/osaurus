@@ -822,6 +822,7 @@ final class NativeAssistantActionsView: NSView {
     nonisolated(unsafe) private var fileChangesObservation: NSObjectProtocol?
 
     private var turnId: UUID = UUID()
+    private var encryptedRequestId: String?
     private var responseTimestamp: Date = Date()
     private var responseStatsForTurn: ((UUID) -> String?)?
     private var onCopy: ((UUID) -> Void)?
@@ -1090,9 +1091,11 @@ final class NativeAssistantActionsView: NSView {
         onRegenerate: ((UUID) -> Void)?,
         onSpeak: ((UUID) -> Void)?,
         onDeleteMessage: ((UUID) -> Void)?,
-        responseStatsForTurn: ((UUID) -> String?)? = nil
+        responseStatsForTurn: ((UUID) -> String?)? = nil,
+        encryptedRequestId: String? = nil
     ) {
         self.turnId = turnId
+        self.encryptedRequestId = encryptedRequestId
         self.responseTimestamp = timestamp
         self.hideSecondaryActions = hideSecondaryActions
         self.onCopy = onCopy
@@ -1142,6 +1145,20 @@ final class NativeAssistantActionsView: NSView {
         refreshFileChangesSummary()
     }
 
+    static func encryptionSummary(_ state: TEEMessageVerification?) -> String {
+        switch state {
+        case .verified(let tcbStatus, _):
+            let base = L("End-to-end encrypted · Verified by the model enclave")
+            return tcbStatus == "UpToDate" ? base : base + " · TCB \(tcbStatus)"
+        case .verifying:
+            return L("End-to-end encrypted · Verifying receipt…")
+        case .failed:
+            return L("End-to-end encrypted · Receipt not verified")
+        case nil:
+            return L("End-to-end encrypted")
+        }
+    }
+
     /// Drops a ChatGPT-style overflow menu under the "…" button: a disabled
     /// header showing when the response arrived, then the Inspect action.
     private func presentOverflowMenu() {
@@ -1155,6 +1172,18 @@ final class NativeAssistantActionsView: NSView {
         )
         header.isEnabled = false
         menu.addItem(header)
+        if let encryptedRequestId {
+            // Read at open time: the receipt check finishes after the stream.
+            let state = TEEVerificationCenter.shared.state(for: encryptedRequestId)
+            let privacy = NSMenuItem(title: Self.encryptionSummary(state), action: nil, keyEquivalent: "")
+            privacy.isEnabled = false
+            if let theme = currentTheme {
+                let cfg = NSImage.SymbolConfiguration(pointSize: theme.pointSize(.caption), weight: .regular)
+                privacy.image = SymbolImageCache.image("lock.shield", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(cfg)
+            }
+            menu.addItem(privacy)
+        }
         menu.addItem(.separator())
 
         let inspect = NSMenuItem(
@@ -2370,11 +2399,12 @@ final class NativeMessageCellView: NSTableCellView {
                 sameKind: sameKind
             )
 
-        case let .assistantActions(turnId, imageOnly, timestamp):
+        case let .assistantActions(turnId, imageOnly, timestamp, encryptedRequestId):
             configureAsAssistantActions(
                 turnId: turnId,
                 imageOnly: imageOnly,
                 timestamp: timestamp,
+                encryptedRequestId: encryptedRequestId,
                 context: context,
                 sameKind: sameKind
             )
@@ -3515,6 +3545,7 @@ final class NativeMessageCellView: NSTableCellView {
         turnId: UUID,
         imageOnly: Bool,
         timestamp: Date,
+        encryptedRequestId: String?,
         context: CellRenderingContext,
         sameKind: Bool
     ) {
@@ -3549,7 +3580,8 @@ final class NativeMessageCellView: NSTableCellView {
             onRegenerate: context.onRegenerate,
             onSpeak: context.onSpeak,
             onDeleteMessage: context.onDeleteMessage,
-            responseStatsForTurn: context.responseStatsForTurn
+            responseStatsForTurn: context.responseStatsForTurn,
+            encryptedRequestId: encryptedRequestId
         )
     }
 

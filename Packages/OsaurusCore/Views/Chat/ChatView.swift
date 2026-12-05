@@ -2602,7 +2602,7 @@ final class ChatSession: ObservableObject {
         let authored = Set(turns.lazy.filter { $0.origin == .authored }.map(\.id))
         guard !authored.isEmpty else { return blocks }
         return blocks.filter { block in
-            if case let .assistantActions(turnId, _, _) = block.kind { return !authored.contains(turnId) }
+            if case let .assistantActions(turnId, _, _, _) = block.kind { return !authored.contains(turnId) }
             return true
         }
     }
@@ -3697,6 +3697,7 @@ final class ChatSession: ObservableObject {
         PrivacyComposerContext(
             scopeId: sessionId?.uuidString,
             providerId: selectedRemoteProviderId,
+            encryptedChat: selectedPickerItem?.supportsEncryptedChat == true && OsaurusRouter.isEncryptedChatEnabled,
             ensureScopeId: { [weak self] in self?.ensurePrivacyScopeId() },
             forget: { [weak self] in self?.forgetRedactionsInThisConversation() }
         )

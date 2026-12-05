@@ -1,0 +1,28 @@
+[package]
+name = "osaurus-tee-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Intel TDX quote verification (dcap-qvl) for the Osaurus app, behind a C ABI."
+
+[lib]
+# A dynamic framework, not a static archive: a second Rust staticlib in the app (OsaurusSync's is the
+# first) brings a second rust_eh_personality, one more than compact unwind can encode.
+crate-type = ["cdylib"]
+
+[dependencies]
+# Without `report`: collateral is fetched in src/collateral.rs through the host's HTTP callback,
+# which keeps reqwest, rustls and aws-lc out of the archive.
+dcap-qvl = { version = "=0.7.1", default-features = false, features = ["std", "ring", "default-x509"] }
+anyhow = "1"
+hex = "0.4"
+serde_json = "1"
+urlencoding = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

@@ -522,7 +522,8 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
     /// the cancel came from the review sheet or from `Task.cancel()`.
     private func applyPrivacyOutbound(
         messages: [ChatMessage],
-        parameters: GenerationParameters
+        parameters: GenerationParameters,
+        confidential: Bool = false
     ) async throws -> (messages: [ChatMessage], map: RedactionMap?) {
         do {
             let scrubbed = try await PrivacyFilterPipeline.applyOutboundDetailed(
@@ -530,7 +531,8 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                 sessionId: parameters.sessionId,
                 providerId: provider.id,
                 requestSource: parameters.requestSource,
-                reviewMode: parameters.privacyReviewMode
+                reviewMode: parameters.privacyReviewMode,
+                confidential: confidential
             )
             // Every remote request funnels through here, so this is the one
             // place attached images get sized for the wire (oversized Retina
@@ -735,11 +737,19 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             throw RemoteProviderServiceError.noModelsAvailable
         }
 
+        let tee = await TEEChatTransport.session(provider: provider, model: modelName)
+        let plaintext: @Sendable () async throws -> AsyncThrowingStream<String, Error> = { [self] in
+            try await self.streamDeltas(
+                messages: messages, parameters: parameters, requestedModel: requestedModel,
+                stopSequences: stopSequences)
+        }
+
         // Privacy Filter preflight — outbound scrub, capture map for
         // the streaming unscrubber wrap below.
         let (scrubbedMessages, redactionMap) = try await applyPrivacyOutbound(
             messages: messages,
-            parameters: parameters
+            parameters: parameters,
+            confidential: tee != nil
         )
 
         // Gemini image models don't support streamGenerateContent; fall back to generateContent.
@@ -755,15 +765,22 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
         }
 
-        let inner = try await _streamRemote(
-            modelName: modelName,
-            messages: scrubbedMessages,
-            parameters: parameters,
-            stopSequences: stopSequences,
-            tools: nil,
-            toolChoice: nil
-        )
-        return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
+        let inner: AsyncThrowingStream<String, Error>
+        do {
+            inner = try await _streamRemote(
+                modelName: modelName,
+                messages: scrubbedMessages,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: nil,
+                toolChoice: nil,
+                tee: tee
+            )
+        } catch TEETransportError.fallback(let reason) where tee != nil {
+            return try await TEEChatTransport.resendInPlaintext(reason: reason, session: tee, plaintext)
+        }
+        return TEEChatTransport.guarded(
+            PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap), session: tee, plaintext: plaintext)
     }
 
     /// Canonical remote entry. Native Responses remains native through the
@@ -777,7 +794,15 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         let responsesNative = provider.providerType == .openResponses || provider.providerType == .openAICodex
         let native = responsesNative || provider.providerType == .anthropic
         if !responsesNative { try RemoteResponsesCapabilityFallback.validatePortableOptions(parameters.responsesProviderOptions, providerType: provider.providerType) }
-        let (prepared, map) = try await applyPrivacyOutbound(messages: messages, parameters: parameters)
+        let tee = native ? nil : await TEEChatTransport.session(provider: provider, model: modelName)
+        let plaintext: @Sendable () async throws -> AsyncThrowingStream<ResponsesGenerationEvent, Error> = {
+            [self] in
+            try await self.streamResponses(
+                messages: messages, parameters: parameters, stopSequences: stopSequences, tools: tools,
+                toolChoice: toolChoice, requestedModel: requestedModel)
+        }
+        let (prepared, map) = try await applyPrivacyOutbound(
+            messages: messages, parameters: parameters, confidential: tee != nil)
         if !native, provider.providerType == .gemini, Self.isImageCapableModel(modelName) {
             let legacy = try await geminiImageGenerateContent(messages: prepared, parameters: parameters,
                 model: modelName, stopSequences: stopSequences, tools: tools.isEmpty ? nil : tools, toolChoice: toolChoice)
@@ -788,9 +813,14 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         if responsesNative { nativeStream = RemoteResponsesNativeStream { pair.continuation.yield($0) } }
         else if provider.providerType == .anthropic { nativeStream = RemoteAnthropicNativeStream { pair.continuation.yield($0) } }
         else { nativeStream = nil }
-        let legacy = try await _streamRemote(modelName: modelName, messages: prepared, parameters: parameters,
-            stopSequences: stopSequences, tools: tools.isEmpty ? nil : tools, toolChoice: toolChoice,
-            nativeResponses: nativeStream)
+        let legacy: AsyncThrowingStream<String, Error>
+        do {
+            legacy = try await _streamRemote(modelName: modelName, messages: prepared, parameters: parameters,
+                stopSequences: stopSequences, tools: tools.isEmpty ? nil : tools, toolChoice: toolChoice,
+                nativeResponses: nativeStream, tee: tee)
+        } catch TEETransportError.fallback(let reason) where tee != nil {
+            return try await TEEChatTransport.resendInPlaintext(reason: reason, session: tee, plaintext)
+        }
         let task = Task {
             do {
                 // Native parser emits directly. In an explicit compatibility
@@ -808,7 +838,8 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             } catch { pair.continuation.finish(throwing: error) }
         }
         pair.continuation.onTermination = { _ in task.cancel() }
-        return RemoteResponsesPrivacyStream.wrap(pair.stream, map: map)
+        return TEEChatTransport.guarded(
+            RemoteResponsesPrivacyStream.wrap(pair.stream, map: map), session: tee, plaintext: plaintext)
     }
 
     // MARK: - ToolCapableService Protocol
@@ -934,10 +965,18 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             throw RemoteProviderServiceError.noModelsAvailable
         }
 
+        let tee = await TEEChatTransport.session(provider: provider, model: modelName)
+        let plaintext: @Sendable () async throws -> AsyncThrowingStream<String, Error> = { [self] in
+            try await self.streamWithTools(
+                messages: messages, parameters: parameters, stopSequences: stopSequences, tools: tools,
+                toolChoice: toolChoice, requestedModel: requestedModel)
+        }
+
         // Privacy Filter preflight (tool-capable streaming).
         let (scrubbedMessages, redactionMap) = try await applyPrivacyOutbound(
             messages: messages,
-            parameters: parameters
+            parameters: parameters,
+            confidential: tee != nil
         )
 
         // Gemini image models don't support streamGenerateContent; fall back to generateContent.
@@ -953,15 +992,22 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
         }
 
-        let inner = try await _streamRemote(
-            modelName: modelName,
-            messages: scrubbedMessages,
-            parameters: parameters,
-            stopSequences: stopSequences,
-            tools: tools.isEmpty ? nil : tools,
-            toolChoice: toolChoice
-        )
-        return PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap)
+        let inner: AsyncThrowingStream<String, Error>
+        do {
+            inner = try await _streamRemote(
+                modelName: modelName,
+                messages: scrubbedMessages,
+                parameters: parameters,
+                stopSequences: stopSequences,
+                tools: tools.isEmpty ? nil : tools,
+                toolChoice: toolChoice,
+                tee: tee
+            )
+        } catch TEETransportError.fallback(let reason) where tee != nil {
+            return try await TEEChatTransport.resendInPlaintext(reason: reason, session: tee, plaintext)
+        }
+        return TEEChatTransport.guarded(
+            PrivacyFilterPipeline.wrapInboundStream(inner, map: redactionMap), session: tee, plaintext: plaintext)
     }
 
     // MARK: - Private Helpers
@@ -3008,7 +3054,8 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         stopSequences: [String],
         tools: [Tool]?,
         toolChoice: ToolChoiceOption?,
-        nativeResponses: (any RemoteNativeStreamConsumer)? = nil
+        nativeResponses: (any RemoteNativeStreamConsumer)? = nil,
+        tee: TEEChatSession? = nil
     ) async throws -> AsyncThrowingStream<String, Error> {
         var request = buildChatRequest(
             messages: messages,
@@ -3022,7 +3069,17 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
 
         try await refreshCodexOAuthIfNeeded()
         try await refreshXAIOAuthIfNeeded()
-        let initialURLRequest = try await buildURLRequest(for: request)
+        let plainURLRequest = try await buildURLRequest(for: request)
+        // End-to-end encrypted router turns: the same body, sealed whole to the
+        // attested enclave and sent to `/tee/chat/completions`.
+        let teePrepared: TEEChatTransport.PreparedRequest?
+        if let tee {
+            teePrepared = try await TEEChatTransport.prepare(plain: plainURLRequest, session: tee)
+        } else {
+            teePrepared = nil
+        }
+        let initialURLRequest = teePrepared?.request ?? plainURLRequest
+        let teeProvider = self.provider
         let configuredType = provider.providerType
         let capabilityFallback: (@Sendable () async throws -> URLRequest)?
         if configuredType == .openResponses {
@@ -3130,6 +3187,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                 // `sessionInvalidatedFlag`.
                 var connectedBytes: URLSession.AsyncBytes? = nil
                 var secureDecoder: SecureFrameStreamDecoder? = nil
+                var teeDecoder: TEEStreamDecoder? = nil
                 var attempt = 0
                 connectLoop: while true {
                     attempt += 1
@@ -3247,6 +3305,14 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                                 from: errorData,
                                 statusCode: httpResponse.statusCode
                             )
+                        if teePrepared != nil, TEEChatTransport.fallsBack(status: httpResponse.statusCode) {
+                            continuation.finish(
+                                throwing: TEETransportError.fallback(
+                                    "HTTP \(httpResponse.statusCode): \(errorMessage)"
+                                )
+                            )
+                            return
+                        }
                         continuation.finish(
                             throwing: RemoteProviderServiceError.requestFailed(
                                 "HTTP \(httpResponse.statusCode): \(errorMessage)"
@@ -3304,6 +3370,9 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                             return
                         }
                         secureDecoder = SecureFrameStreamDecoder(opener: secureOpener)
+                    }
+                    if let teePrepared {
+                        teeDecoder = TEEStreamDecoder(opener: teePrepared.opener, requestBody: teePrepared.upstreamBody)
                     }
 
                     probe?.recordAttempt(request: urlRequest, statusCode: httpResponse.statusCode, accepted: true)
@@ -3373,6 +3442,21 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                                 lineParser.append(plain)
                                 probe?.appendResponseChunk(plain)
                             }
+                        } else if let teeDecoder {
+                            // NEAR's sealed SSE in, plaintext SSE out. The
+                            // receipt check runs off the stream once the
+                            // router's trailer has lined up with NEAR's bytes.
+                            let plain = try teeDecoder.feed(chunk)
+                            if !plain.isEmpty {
+                                lineParser.append(plain)
+                                probe?.appendResponseChunk(plain)
+                            }
+                            if let tee, let completion = teeDecoder.takeCompletion() {
+                                Task.detached {
+                                    await TEEVerificationCenter.verifyReceipt(
+                                        completion, session: tee, provider: teeProvider)
+                                }
+                            }
                         } else {
                             lineParser.append(chunk)
                             // Wire-verification tap. Capture the raw
@@ -3392,6 +3476,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                         if let secureDecoder {
                             try secureDecoder.verifyCompleted()
                         }
+                        try teeDecoder?.verifyCompleted()
                         // Flush any unterminated trailing bytes as a final line.
                         lineParser.flushPending()
                     }
