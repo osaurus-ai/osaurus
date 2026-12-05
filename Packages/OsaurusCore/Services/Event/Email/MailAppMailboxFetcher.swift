@@ -108,11 +108,14 @@ struct MailAppMailboxFetcher: MailboxFetching {
         var ids = Set<String>()
         var until: Date?
         for _ in 0 ..< Self.maxPages {
-            let page = try await list(
-                MailQuery(mailboxPath: path, unreadOnly: unreadOnly, since: since, until: until, limit: Self.listLimit))
+            let listing = try await mail {
+                try await service.list(
+                    MailQuery(mailboxPath: path, unreadOnly: unreadOnly, since: since, until: until, limit: Self.listLimit))
+            }
+            let page = listing.messages
             let added = page.filter { !$0.id.isEmpty && ids.insert($0.id).inserted }
             rows += added
-            guard page.count >= Self.listLimit else { return (rows, true) }
+            guard page.count >= Self.listLimit, (listing.matched ?? .max) > page.count else { return (rows, true) }
             // A full page with nothing new (over a page of mail in one
             // second) or without dates can't be paged past.
             guard !added.isEmpty, let oldest = page.compactMap({ date($0.dateReceived) }).min() else {
@@ -133,7 +136,7 @@ struct MailAppMailboxFetcher: MailboxFetching {
     // MARK: - Mapping
 
     private func list(_ query: MailQuery) async throws -> [MailMessageSummary] {
-        try await mail { try await service.list(query) }
+        try await mail { try await service.list(query) }.messages
     }
 
     /// Mail's failures as `EmailFetchError`s the detail can show.
@@ -143,6 +146,8 @@ struct MailAppMailboxFetcher: MailboxFetching {
         } catch let error as AppleToolError {
             switch error {
             case .permissionDenied: throw EmailFetchError.automationDenied
+            case .unavailable(let message, _) where message == MailBusyGate.busyMessage:
+                throw EmailFetchError.mailApp(message)
             case .unavailable: throw EmailFetchError.mailNotRunning
             default: throw EmailFetchError.mailApp(error.message)
             }

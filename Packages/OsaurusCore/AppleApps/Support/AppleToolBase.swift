@@ -35,8 +35,10 @@ enum AppleToolError: Error, Sendable, Equatable {
     case unavailable(String, retryable: Bool = false)
     /// The request exceeded its time budget. `outcomeUnknown` marks a
     /// write/send that may still have completed inside the app — the model
-    /// must not blindly retry it.
-    case timeout(String, outcomeUnknown: Bool = false)
+    /// must not blindly retry it. `retryable: false` marks a read the app
+    /// keeps working on after the timeout, so an immediate retry only
+    /// queues behind it.
+    case timeout(String, outcomeUnknown: Bool = false, retryable: Bool = true)
     /// Anything else that went wrong at runtime.
     case execution(String)
 
@@ -64,7 +66,7 @@ enum AppleToolError: Error, Sendable, Equatable {
             if let detail, !detail.isEmpty { text += " \(detail)" }
             return text
         case .unavailable(let m, _): return m
-        case .timeout(let m, _): return m
+        case .timeout(let m, _, _): return m
         case .execution(let m): return m
         }
     }
@@ -89,9 +91,9 @@ enum AppleToolError: Error, Sendable, Equatable {
             )
         case .unavailable(_, let retryable):
             return ToolEnvelope.failure(kind: kind, message: message, tool: tool, retryable: retryable)
-        case .timeout(_, let outcomeUnknown):
+        case .timeout(_, let outcomeUnknown, let retryable):
             return ToolEnvelope.failure(
-                kind: kind, message: message, tool: tool, retryable: outcomeUnknown ? false : nil,
+                kind: kind, message: message, tool: tool, retryable: outcomeUnknown || !retryable ? false : nil,
                 metadata: outcomeUnknown ? ["outcome": "unknown"] : nil
             )
         default:
