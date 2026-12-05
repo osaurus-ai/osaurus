@@ -5067,7 +5067,12 @@ public actor ModelRuntime {
                 inheriting: ServerRuntimeSettingsStore.snapshot(),
                 keepCacheInRAM: keepCacheInRAM
             ).cache
-            if let existing = modelCache[name],
+            let allowCacheReconfigure = Self.shouldReconfigureResidentCache(
+                intent: intent,
+                keepCacheInRAM: keepCacheInRAM
+            )
+            if allowCacheReconfigure,
+                let existing = modelCache[name],
                 existing.cacheSettings?.pagedKV.enabled != desiredCache.pagedKV.enabled
                     || existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled
             {
@@ -6390,6 +6395,16 @@ public actor ModelRuntime {
         var resolved = base
         resolved.cache = effectiveCache(base.cache, keepCacheInRAM: keepCacheInRAM)
         return resolved
+    }
+
+    /// Background utility requests (title generation, follow-up suggestions, state extraction)
+    /// that pass `keepCacheInRAM == nil` must never shut down `BatchEngine` or wipe an active
+    /// interactive agent's resident RAM cache back to Server defaults between tool-call turns.
+    nonisolated static func shouldReconfigureResidentCache(
+        intent: ModelLoadIntent,
+        keepCacheInRAM: Bool?
+    ) -> Bool {
+        !(intent == .background && keepCacheInRAM == nil)
     }
 
     /// Resident RAM budget for DiskCache when Keep Cache in RAM is enabled.

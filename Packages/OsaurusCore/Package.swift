@@ -401,9 +401,11 @@ let package = Package(
         // vmlx-swift#813 adds Ling-3.2-Air (bailing_moe_v3_vl) MXFP4/FP8 VL, staged-verify Native MTP, and hybrid cache support.
         // vmlx-swift#814 adds the fused two-stage Metal GPU sampler and mlx#86 kernel speedups.
         // vmlx-swift#819 adds JANGHT/JANGH routed-expert loading, per-layer post-SiLU clamped SwiGLU, GLM4 tool argumentOrder, and per-tool-call SSD cache persistence across AR & Native MTP for Ling-3.2-Air (`bailing_moe_v3_vl`).
+        // vmlx-swift#831 (Wave 6) fuses GDN conv+SiLU+QK-norm, fused B/A/G, fused MoE shared gate+add, and batched mHC/MoE paths.
+        // vmlx-swift#832 (Wave 7) enables S=1 RouterTail fusion and fixes Keep Cache in RAM per-tool-call efficiency (phys_footprint headroom, pure RAM-only ExactBoundaryMemoryStore, zero-copy ownsCache handoff, pagedOnly tool-call blocks).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "8f3921aaa28d81913b48cddbfa2fc03ae11fa152"
+            revision: "ef8ec211fc49ec4926a79850b8e4eb6c951be9c0"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

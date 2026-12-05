@@ -149,6 +149,10 @@ struct AgentSpeculationSettingsTests {
         #expect(!shutdownRange.isEmpty)
         #expect(runtimeSrc.contains("existing.cacheSettings?.prefix.enabled != desiredCache.prefix.enabled"))
         #expect(runtimeSrc.contains("pagedRAMEnabled: $0.usePagedCache || $0.residentEntryBytes > 0"))
+        #expect(ModelRuntime.shouldReconfigureResidentCache(intent: .background, keepCacheInRAM: nil) == false)
+        #expect(ModelRuntime.shouldReconfigureResidentCache(intent: .background, keepCacheInRAM: true) == true)
+        #expect(ModelRuntime.shouldReconfigureResidentCache(intent: .interactive, keepCacheInRAM: nil) == true)
+        #expect(ModelRuntime.shouldReconfigureResidentCache(intent: .interactive, keepCacheInRAM: false) == true)
 
         let agentsViewSrc = try String(contentsOf: root.appendingPathComponent("Views/Agent/AgentsView.swift"), encoding: .utf8)
         #expect(agentsViewSrc.contains("saveAgent(generationValues: values)\n                }\n                .id(agent.id)"))
