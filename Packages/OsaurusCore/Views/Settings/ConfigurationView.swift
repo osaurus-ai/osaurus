@@ -289,12 +289,26 @@ struct ConfigurationView: View {
 
     private var updatesSection: some View {
         SettingsSection(title: "Updates") {
-            SettingsToggle(
-                title: "Beta Updates",
-                description: "Receive pre-release updates with new features before they're generally available",
+            SettingsPickerRow(
+                title: "Update Channel",
+                description: updateChannelDescription,
                 anchorId: "settings.general.updates",
-                isOn: $updater.isBetaChannel
+                selection: $updater.channel,
+                options: [
+                    .init(UpdateChannel.stable, "Stable"),
+                    .init(UpdateChannel.beta, "Beta"),
+                    .init(UpdateChannel.nightly, "Nightly"),
+                ]
             )
+        }
+    }
+
+    private var updateChannelDescription: String {
+        switch updater.channel {
+        case .stable: "Tested releases only"
+        case .beta: "Receive pre-release updates with new features before they're generally available"
+        case .nightly:
+            "A new build after every change merged to main. Expect rough edges. Switching back keeps this build until the next stable release"
         }
     }
 

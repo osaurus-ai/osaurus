@@ -45,6 +45,42 @@ does not.
    previous 0.25 tag.
 4. Push the `0.25.N` tag.
 
+## Nightly builds
+
+`.github/workflows/nightly.yml` builds `main` after every green CI run on a
+`main` commit. Nobody tags anything. A newer merge cancels the build in
+progress, so only the newest commit is published. A build whose commit is no
+longer the tip of `main` stops before compiling, and so does one where
+nothing outside `docs/` changed since the last nightly. The same required CI
+checks as a release must be green.
+
+- **Versions.** The app reads `1.0.18-nightly.4312`: the next patch after the
+  newest stable tag reachable from the commit, then the first-parent commit
+  count of `main`. Sparkle compares the build version, `1.0.17.4312`, which
+  sorts after `1.0.17` and before `1.0.18`. Sparkle stops reading a version at
+  the first `-`, so the suffix alone could not order nightlies.
+  `scripts/release/nightly.py export` derives both.
+- **Where it lands.** The `nightly/` folder of the `OsaurusAI/osaurus-releases`
+  Hugging Face dataset: `appcast.xml` (one item, channel `nightly`),
+  `Osaurus-<version>.dmg`, `Osaurus-nightly.dmg` (always the newest) and
+  `latest.json`. The five newest versioned DMGs are kept. One commit adds the
+  new files and removes old ones, so a cancelled build never leaves a feed
+  pointing at a missing DMG. There is no GitHub release; the movable
+  `nightly` tag marks the commit of the last published build.
+- **Who gets it.** Settings → General → Updates → **Update Channel** →
+  **Nightly**. Only that channel reads the nightly feed. Stable and Beta read
+  `appcast-next.xml`, which never holds a nightly item (`release_lane.py`
+  refuses one in either appcast). Leaving Nightly keeps the installed build
+  until the next stable release, because Sparkle never downgrades.
+- **Rebuilding by hand.** Run the workflow from the Actions tab on `main`.
+  **force** publishes even when nothing outside `docs/` changed since the last
+  nightly.
+- **Secrets.** The release signing, notarization and Sentry secrets, plus
+  `SPARKLE_PRIVATE_KEY` and `HF_TOKEN`. The feed is signed with
+  `sign_update`, and `nightly.py` refuses a feed whose version, enclosure,
+  length or signature disagrees with the build, or that is older than the
+  live feed.
+
 ## Never
 
 - Never tag a 0.x version on 1.x code or a 1.x version on Classic code. A 0.x

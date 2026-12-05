@@ -197,6 +197,19 @@ class ReleaseLaneTests(unittest.TestCase):
     def test_the_main_lane_root_is_a_full_commit_sha(self):
         self.assertRegex(lanes.MAIN_LANE_ROOT, r"^[0-9a-f]{40}$")
 
+    def test_feed_check_refuses_nightly_items_in_either_feed(self):
+        with self.assertRaisesRegex(ValueError, "nightly"):
+            lanes.check_feed(lanes.ReleaseLane.for_version("1.0.18"), "appcast-next.xml",
+                             generated_feed(feed_item("1.0.17.4312", "nightly"), feed_item("1.0.17", "release")))
+        with self.assertRaisesRegex(ValueError, "nightly"):
+            lanes.check_feed(lanes.ReleaseLane.for_version("0.25.34"), "appcast.xml",
+                             generated_feed(feed_item("0.25.33.12", "nightly")))
+
+    def test_nightly_versions_are_never_release_versions(self):
+        for version in ("1.0.18-nightly.4312", "1.0.17.4312"):
+            with self.assertRaises(ValueError):
+                lanes.ReleaseLane.for_version(version)
+
     def test_feed_check_refuses_items_without_a_version(self):
         broken = appcast("1.0.0").replace("<sparkle:version>1.0.0</sparkle:version>", "")
         with self.assertRaises(ValueError):

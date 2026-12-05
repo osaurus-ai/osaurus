@@ -105,6 +105,8 @@ Or download a `.dmg` from [Releases](https://github.com/osaurus-ai/osaurus/relea
 - **`Osaurus-<version>.dmg`** (~70 MB) is the standard build. You pick a model during setup. Homebrew and in-app updates use this build.
 - **`Osaurus-<version>-full.dmg`** (~4 GB, on [Hugging Face](https://huggingface.co/datasets/OsaurusAI/osaurus-releases)) is the same app with [Raptor 0.7](https://huggingface.co/OsaurusAI/Raptor-0.7-4B-JANG_6M) bundled, so you can chat offline right after install. Later updates use the small build. The newest stable one is always at [`Osaurus-full.dmg`](https://huggingface.co/datasets/OsaurusAI/osaurus-releases/resolve/main/Osaurus-full.dmg).
 
+To get pre-releases, choose Settings → General → Updates → **Update Channel**: **Beta** adds beta releases, and **Nightly** adds a new build after every change merged to `main` (expect rough edges). The newest nightly is also at [`Osaurus-nightly.dmg`](https://huggingface.co/datasets/OsaurusAI/osaurus-releases/resolve/main/nightly/Osaurus-nightly.dmg); it updates itself from the nightly channel. Sparkle never downgrades, so switching back to **Stable** keeps your build until the next stable release.
+
 > Requires macOS 15.5+ and Apple Silicon. The sandbox VM and Apple Foundation Models need macOS 26+.
 
 Open the chat window with the global hotkey (default `⌘⌥;`; installs from before 1.x keep `⌘;`) or from Spotlight. Settings… (`⌘,`) holds everything else. Homebrew installs the CLI; otherwise use Settings → Server → Overview → Command Line Tool → **Install CLI**:

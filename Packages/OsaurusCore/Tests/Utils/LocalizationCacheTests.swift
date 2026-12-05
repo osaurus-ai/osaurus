@@ -22,7 +22,7 @@ struct LocalizationCacheTests {
         "Global Hotkey",
         "Start at Login",
         "Hide Dock Icon",
-        "Beta Updates",
+        "Update Channel",
         "Use models already on this Mac",
         "Show Notifications",
     ]

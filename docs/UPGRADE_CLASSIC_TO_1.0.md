@@ -90,8 +90,8 @@ also reaches beta users who updated earlier and still have no team.
 
 ## Going back to Classic
 
-Sparkle never downgrades, and turning Beta Updates off on 1.x only stops
-1.x betas. Going back means reinstalling the latest Classic DMG (a `0.25.N`
+Sparkle never downgrades, and setting **Update Channel** back to **Stable**
+on 1.x only stops 1.x betas and nightlies. Going back means reinstalling the latest Classic DMG (a `0.25.N`
 release on the [Releases](https://github.com/osaurus-ai/osaurus/releases)
 page; Classic is never marked Latest). After that:
 

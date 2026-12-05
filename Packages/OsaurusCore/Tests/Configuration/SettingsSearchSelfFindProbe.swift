@@ -841,6 +841,11 @@ struct SettingsSearchSelfFindProbe {
             ("Sign In with Osaurus", "identity.signInWithOsaurus"),
             ("Recent Sign-ins", "identity.signInWithOsaurus"),
             ("log in with osaurus", "identity.signInWithOsaurus"),
+            // General → Updates: the channel picker that replaced Beta Updates.
+            ("Update Channel", "settings.general.updates"),
+            ("Beta Updates", "settings.general.updates"),
+            ("Nightly", "settings.general.updates"),
+            ("nightly builds", "settings.general.updates"),
             ("Sync Chats", "settings.sync.network"),
             ("Find Devices", "settings.sync.networkMode"),
             ("Run Agents for My Other Devices", "settings.sync.hostAgents"),

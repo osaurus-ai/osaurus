@@ -624,8 +624,13 @@ public enum SettingsSearchIndex {
             id: "settings.general.updates",
             tab: .settings,
             section: "Updates",
-            title: "Beta Updates",
-            keywords: ["beta", "prerelease", "updates", "channel"]
+            title: "Update Channel",
+            keywords: [
+                "beta", "beta updates", "prerelease", "pre-release", "nightly", "nightly builds", "stable",
+                "updates", "channel", "sparkle", "release channel",
+            ],
+            disambiguation:
+                "Stable gets tested releases, Beta adds pre-releases, Nightly adds a build after every change merged to main. Leaving Nightly keeps the installed build until the next stable release."
         ),
         .init(
             id: "settings.general.coreModel",

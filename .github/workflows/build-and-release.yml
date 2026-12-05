@@ -39,40 +39,17 @@ jobs:
       contents: read
       checks: read
     steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/release
+
       - name: Require green CI on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          # These must match the job names in .github/workflows/ci.yml.
-          REQUIRED="test-core test-cli swiftlint shellcheck"
-          echo "Checking CI check-runs for commit $SHA ..."
-          RUNS="$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs" \
-            -q '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion)"')"
-          printf '%s\n' "$RUNS"
-          FAIL=0
-          for name in $REQUIRED; do
-            # Most recent check-run with this name (last line wins).
-            line="$(printf '%s\n' "$RUNS" | awk -F'\t' -v n="$name" '$1==n' | tail -1)"
-            if [ -z "$line" ]; then
-              echo "::error title=CI gate::No CI check named '$name' found for $SHA. Refusing to release an unverified commit."
-              FAIL=1
-              continue
-            fi
-            status="$(printf '%s' "$line" | cut -f2)"
-            conclusion="$(printf '%s' "$line" | cut -f3)"
-            if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
-              echo "::error title=CI gate::CI check '$name' is status=$status conclusion=$conclusion (need completed/success)."
-              FAIL=1
-            fi
-          done
-          if [ "$FAIL" -ne 0 ]; then
-            echo "Release blocked: required CI checks are not all green on this commit." >&2
-            exit 1
-          fi
-          echo "All required CI checks are green; proceeding to build."
+        run: bash scripts/release/require_green_ci.sh
 
   build:
     # Gate on CI for tag pushes; allow manual workflow_dispatch runs where
