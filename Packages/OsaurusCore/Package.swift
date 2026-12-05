@@ -407,9 +407,12 @@ let package = Package(
         // vmlx-swift#835 (Wave 8B) adds 1M KV pre-reserve/geometric growth, 2048 MoE prefill step, zero-mask Qwen3.5 decode, and TurboQuant RAM halving.
         // vmlx-swift#836 (Wave 8C) adds 1M non-tree packed sparse QSA verify, BatchEngine 1-step asyncEval double-buffering, and JANGTFastDecode fleet unlock.
         // vmlx-swift#837 (Wave 8D) adds zero-copy variable-length BatchKVCache decode, pure Metal 3 Q4/Q8 Split-KV Flash-Decoding, chunked prefill interleaving, and post-fc compact DFlash2 conditioning.
+        // vmlx-swift#838 (Wave 8E) fixes Qwen3.5-MoE/JANGH2 Split-K routing, eliminates per-layer Metal staging allocations, and optimizes QSA/GDN long-context decode.
+        // vmlx-swift#839 (Wave 8F) unifies LaneQMM EDGE PSO (eliminating cold/turn-boundary compile stalls), unlocks Qwen4Exp B>1 continuous batching, and adds 4K-token Merkle-chained delta-only SSD block dedup.
+        // vmlx-swift#840 (Wave 8G) adds pure Metal 3 multi-row JANGHDenseFastQMV (M=2..4), fused Gate+Up+SiLU MLP, shared H32 rotation, and cached Split-K meta arrays.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "c1fc3bf0cb1fc5a6c1b0c809f48ad03a00380264"
+            revision: "744545f791de064986b8e61549cbfe0005fccef7"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
