@@ -795,6 +795,12 @@ enum ConfigEvents {
             }
             let previous = existing?.action.workflow
             let kept = previous?.workflowID == id ? previous?.inputMapping : nil
+            // A widget's own schedule stays bound to its widget while it
+            // runs the same workflow; the document has no widgets to name.
+            let widget = previous?.workflowID == id ? previous?.widgetInstanceID : nil
+            let supplied = widget.flatMap { entryID in
+                SpaceBoardStore.shared.entry(id: entryID).map { SpaceBoardStore.shared.scope(of: $0.entry) }
+            } ?? [:]
             let schema = workflowInputSchema?(id) ?? liveWorkflowInputSchema(id)
             // A new binding starts from the same prefill the editor offers:
             // the trigger's natural values and required defaults.
@@ -811,7 +817,8 @@ enum ConfigEvents {
             // export of an older automation still re-applies.
             if let schema, entry.input != nil || kept == nil {
                 let missing = WorkflowInputBinding.missingRequired(
-                    fields: WorkflowFormFields.fields(fromInputSchema: schema), mapping: mapping)
+                    fields: WorkflowFormFields.fields(fromInputSchema: schema), mapping: mapping
+                ).filter { supplied[$0.key] == nil }
                 if !missing.isEmpty {
                     let values = EventTriggerValues.catalog(for: kind).prefix(3).map { "\"\($0.template)\"" }
                     return .failure(
@@ -822,7 +829,9 @@ enum ConfigEvents {
                 }
             }
             action = .workflow(
-                WorkflowEventAction(workflowID: id, inputMapping: mapping, runAsAgentId: previous?.runAsAgentId))
+                WorkflowEventAction(
+                    workflowID: id, inputMapping: mapping, runAsAgentId: previous?.runAsAgentId,
+                    widgetInstanceID: widget))
         } else if entry.agent != nil || entry.instructions != nil || entry.workingFolder != nil
             || entry.freshSession != nil || existing?.action.agent != nil || existing == nil
         {

@@ -54,8 +54,8 @@ public struct WorkflowWidget: Codable, Equatable, Sendable, Identifiable {
     /// Invented output in `output_schema`'s shape, for previews before a
     /// real run. Never a run's output: it travels with the template.
     public var sample: JSONValue?
-    /// The input a run from the widget gets; the board shows only runs
-    /// with it.
+    /// The inputs a newly placed copy starts with; each copy may hold its
+    /// own (`HomeBoardEntry.parameters`) and shows only runs with them.
     public var runInput: JSONValue?
 
     public init(

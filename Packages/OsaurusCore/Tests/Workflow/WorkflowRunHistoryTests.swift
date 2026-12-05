@@ -165,6 +165,34 @@ struct WorkflowRunHistoryStoreTests {
         #expect(try db.recentRuns(limit: 1).map(\.id) == [new.id])
     }
 
+    /// A quiet widget beside a busy copy keeps its own newest runs past the
+    /// workflow's retention, and loads them by its id.
+    @Test
+    func eachWidgetKeepsItsOwnRunsPastWorkflowRetention() throws {
+        let db = WorkflowRunDatabase()
+        try db.openInMemory()
+        let workflowID = UUID()
+        let quiet = UUID()
+        var mine = WorkflowCaller(kind: .user)
+        mine.widgetInstanceID = quiet
+        let own = makeRun(workflowID: workflowID, caller: mine, startedAt: Date(timeIntervalSince1970: 0))
+        let plain = makeRun(workflowID: workflowID, startedAt: Date(timeIntervalSince1970: 1))
+        try db.upsert(own)
+        try db.upsert(plain)
+        for i in 0 ..< WorkflowRunDatabase.retentionPerWorkflow {
+            try db.upsert(makeRun(workflowID: workflowID, startedAt: Date(timeIntervalSince1970: 10_000 + Double(i))))
+        }
+        #expect(try db.run(id: own.id) != nil, "the widget's run outlives the workflow's cut")
+        #expect(try db.run(id: plain.id) == nil)
+        #expect(try db.runs(widgetInstanceID: quiet, workflowID: workflowID, limit: 10).map(\.id) == [own.id])
+        #expect(try db.run(id: own.id)?.caller.widgetInstanceID == quiet)
+
+        for i in 0 ..< WorkflowRunDatabase.retentionPerWidget {
+            try db.upsert(makeRun(workflowID: workflowID, caller: mine, startedAt: Date(timeIntervalSince1970: 100 + Double(i))))
+        }
+        #expect(try db.run(id: own.id) == nil, "past its own cut, a widget's oldest run goes")
+    }
+
     /// Generated images live in each run's files folder; dropping a run
     /// (trimmed test, retention, deleted draft) must take them with it.
     @Test

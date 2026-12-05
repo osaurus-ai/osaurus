@@ -90,34 +90,83 @@ struct HomeWidgetTests {
     // MARK: Which run
 
     @Test func testsAndStepsOfOtherWorkflowsAreNotShown() {
-        #expect(HomeWidgetModel.shows(run(.completed, hoursAgo: 1), runInput: nil))
-        #expect(!HomeWidgetModel.shows(run(.completed, hoursAgo: 1, kind: .test), runInput: nil))
-        #expect(!HomeWidgetModel.shows(run(.completed, hoursAgo: 1, kind: .workflow), runInput: nil))
+        #expect(HomeWidgetModel.shows(run(.completed, hoursAgo: 1), scope: [:]))
+        #expect(!HomeWidgetModel.shows(run(.completed, hoursAgo: 1, kind: .test), scope: [:]))
+        #expect(!HomeWidgetModel.shows(run(.completed, hoursAgo: 1, kind: .workflow), scope: [:]))
         #expect(make([run(.completed, hoursAgo: 1, kind: .test)]) == .notRunYet)
     }
 
     @Test func aWidgetWithRunInputShowsOnlyThoseRuns() {
         let aapl = run(.completed, hoursAgo: 1, input: widgetJSON(#"{"symbol":"AAPL","days":5}"#))
         let msft = run(.completed, hoursAgo: 2, input: widgetJSON(#"{"symbol":"MSFT"}"#))
-        let wanted = widgetJSON(#"{"symbol":"AAPL"}"#)
-        #expect(HomeWidgetModel.shows(aapl, runInput: wanted), "extra inputs are fine")
-        #expect(!HomeWidgetModel.shows(msft, runInput: wanted))
-        #expect(HomeWidgetModel.shows(msft, runInput: nil))
-        #expect(HomeWidgetModel.shows(msft, runInput: .object([:])))
+        let wanted = widgetJSON(#"{"symbol":"AAPL"}"#).objectValue ?? [:]
+        #expect(HomeWidgetModel.shows(aapl, scope: wanted), "extra inputs are fine")
+        #expect(!HomeWidgetModel.shows(msft, scope: wanted))
+        #expect(HomeWidgetModel.shows(msft, scope: [:]))
+        #expect(HomeWidgetModel.shows(msft, scope: [:]))
 
         let model = HomeWidgetModel()
         model.merge([aapl, msft], into: workflowID)
-        #expect(model.runs(for: workflowID, runInput: wanted).map(\.id) == [aapl.id])
-        #expect(model.runs(for: workflowID, runInput: nil).count == 2)
+        #expect(model.runs(for: workflowID, scope: wanted).map(\.id) == [aapl.id])
+        #expect(model.runs(for: workflowID, scope: [:]).count == 2)
+    }
+
+    @Test func runsATeammateAskedForThroughASharedAgentAreNotShown() {
+        var shared = run(.completed, hoursAgo: 1)
+        shared.caller.onBehalfOf = Participant(kind: .teammate, handle: "rex-42", wallet: "0xabc")
+        #expect(!HomeWidgetModel.shows(shared, scope: [:]))
+    }
+
+    @Test func twoCopiesWithDifferentInputsShowTheirOwnRunsAndRunning() {
+        let nvda = run(.completed, hoursAgo: 1, input: .object(["symbol": .string("NVDA")]))
+        let tsla = run(.completed, hoursAgo: 2, input: .object(["symbol": .string("TSLA")]))
+        let model = HomeWidgetModel()
+        model.merge([nvda, tsla], into: workflowID)
+        #expect(model.runs(for: workflowID, scope: ["symbol": .string("NVDA")]).map(\.id) == [nvda.id])
+        #expect(model.runs(for: workflowID, scope: ["symbol": .string("TSLA")]).map(\.id) == [tsla.id])
+
+        var going = run(.running, hoursAgo: 0, input: .object(["symbol": .string("TSLA")]))
+        going.caller.widgetInstanceID = UUID()
+        let summary = WorkflowLiveRuns.Summary(going)
+        #expect(summary.input == going.input)
+        #expect(HomeWidgetModel.matches(caller: summary.caller, input: summary.input, scope: ["symbol": .string("TSLA")]))
+        #expect(
+            !HomeWidgetModel.matches(caller: summary.caller, input: summary.input, scope: ["symbol": .string("NVDA")]),
+            "the NVDA copy does not show TSLA's run as going")
+    }
+
+    @Test func aQuietWidgetKeepsItsOwnRunsBesideBusyOnes() {
+        let quiet = UUID()
+        var old = run(.completed, hoursAgo: 500)
+        old.caller.widgetInstanceID = quiet
+        let busy = (0..<HomeWidgetModel.runLimit).map { run(.completed, hoursAgo: Double($0) + 1) }
+        let newestFirst = busy + [old]
+        #expect(HomeWidgetModel.kept(newestFirst, widgets: []).count == HomeWidgetModel.runLimit)
+        #expect(HomeWidgetModel.kept(newestFirst, widgets: [quiet]).last?.id == old.id)
+
+        let own = (0..<(HomeWidgetModel.runLimit + 3)).map { index -> WorkflowRun in
+            var r = run(.completed, hoursAgo: Double(index) + 1)
+            r.caller.widgetInstanceID = quiet
+            return r
+        }
+        #expect(HomeWidgetModel.kept(own, widgets: [quiet]).count == HomeWidgetModel.runLimit, "each widget keeps its newest")
+    }
+
+    @Test func subRunsAreNotTheWidgetsRuns() {
+        var caller = WorkflowCaller(kind: .user)
+        caller.widgetInstanceID = UUID()
+        #expect(caller.nested(parentRunID: UUID(), parentWorkflowID: UUID()).widgetInstanceID == nil)
+        let decoded = try? JSONDecoder().decode(WorkflowCaller.self, from: JSONEncoder().encode(caller))
+        #expect(decoded?.widgetInstanceID == caller.widgetInstanceID)
     }
 
     @Test func earlierRunsEndAtTheShownOneOldestFirst() {
         let model = HomeWidgetModel()
         let runs = (0..<5).map { run(.completed, hoursAgo: Double($0 + 1), output: .object(["n": .number(Double($0))])) }
         model.merge(runs + [run(.failed, hoursAgo: 0.5), run(.completed, hoursAgo: 0.2, kind: .test)], into: workflowID)
-        let earlier = model.earlierRuns(for: workflowID, runInput: nil, count: 3, upTo: runs[1])
+        let earlier = model.earlierRuns(for: workflowID, scope: [:], count: 3, upTo: runs[1])
         #expect(earlier.map(\.id) == [runs[3].id, runs[2].id, runs[1].id])
-        #expect(model.earlierRuns(for: workflowID, runInput: nil, count: 0, upTo: nil).isEmpty)
+        #expect(model.earlierRuns(for: workflowID, scope: [:], count: 0, upTo: nil).isEmpty)
     }
 
     @Test func runRowsAreOldestFirst() {

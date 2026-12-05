@@ -15,11 +15,20 @@ enum WorkflowRunWorker: TaskWorker {
     /// cannot run.
     /// `agentId` is the automation's Run as agent, whose keys override the
     /// shared ones; nil checks the shared keys only.
+    /// `widgetScope` reads a placed widget's inputs by id (nil: it is gone).
     static func workflowInput(
-        _ action: WorkflowEventAction, payload: JSONValue, agentId: UUID? = nil
+        _ action: WorkflowEventAction, payload: JSONValue, agentId: UUID? = nil,
+        widgetScope: @MainActor (UUID) -> [String: JSONValue]? = liveWidgetScope
     ) -> Result<(InstalledWorkflow, JSONValue), TaskOutcome> {
         guard let workflow = InstalledWorkflowStore.shared.workflow(id: action.workflowID) else {
             return .failure(TaskOutcome(status: .suppressed, reason: "workflow_unavailable"))
+        }
+        var scope: [String: JSONValue] = [:]
+        if let widget = action.widgetInstanceID {
+            guard let found = widgetScope(widget) else {
+                return .failure(TaskOutcome(status: .suppressed, reason: "widget_removed"))
+            }
+            scope = found
         }
         let report = SetupChecker.check(workflow, secrets: .caller(agentId))
         guard report.blocking.isEmpty else {
@@ -33,7 +42,10 @@ enum WorkflowRunWorker: TaskWorker {
                     reason: keysOnly ? "workflow_missing_keys" : "workflow_needs_setup"))
         }
         let schema = workflow.definition.inputSchema
-        let input = WorkflowInputMapper.input(mapping: action.inputMapping, payload: payload, schema: schema)
+        var input = WorkflowInputMapper.input(mapping: action.inputMapping, payload: payload, schema: schema)
+        if !scope.isEmpty {
+            input = .object((input.objectValue ?? [:]).merging(scope) { _, widget in widget })
+        }
         let issues = JSONSchemaValidator.validate(input, against: schema)
         guard issues.isEmpty else {
             return .failure(
@@ -44,6 +56,12 @@ enum WorkflowRunWorker: TaskWorker {
                     reason: "invalid_input"))
         }
         return .success((workflow, input))
+    }
+
+    /// The inputs of the placed widget `id` on this Mac's boards.
+    static func liveWidgetScope(_ id: UUID) -> [String: JSONValue]? {
+        let store = SpaceBoardStore.shared
+        return store.entry(id: id).map { store.scope(of: $0.entry) }
     }
 
     static func workflowCaller(event: OsaurusEvent, occurrence: EventOccurrence, taskId: UUID? = nil)
@@ -62,6 +80,7 @@ enum WorkflowRunWorker: TaskWorker {
             channelReply: occurrence.channelReplyTarget
         )
         caller.taskId = taskId
+        caller.widgetInstanceID = event.action.workflow?.widgetInstanceID
         // The Run as agent when the automation has one; otherwise the run
         // uses the keys shared by all agents.
         if let agentId = event.action.workflow?.runAsAgentId {
@@ -84,6 +103,7 @@ enum WorkflowRunWorker: TaskWorker {
             let reason: String
             switch outcome.reason {
             case "workflow_unavailable": reason = "not_installed"
+            case "widget_removed": reason = "widget_removed"
             case "workflow_missing_keys": reason = "missing_keys"
             case "invalid_input": reason = "invalid_input"
             default: reason = "needs_setup"

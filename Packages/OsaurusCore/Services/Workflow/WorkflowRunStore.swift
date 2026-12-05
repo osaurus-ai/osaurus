@@ -221,6 +221,17 @@ public final class WorkflowRunStore: ObservableObject {
         }.value
     }
 
+    /// The newest persisted runs one placed widget started, tests left out.
+    public func loadRuns(widgetInstanceID: UUID, workflowID: UUID, limit: Int) async -> [WorkflowRun] {
+        guard ensureOpen() else { return [] }
+        let database = database
+        let writer = writer
+        return await Task.detached(priority: .userInitiated) {
+            writer.flush()
+            return (try? database.runs(widgetInstanceID: widgetInstanceID, workflowID: workflowID, limit: limit)) ?? []
+        }.value
+    }
+
     /// Every workflow's newest persisted runs (tests left out) as of the
     /// first load this launch; nil until then. Runs recorded since are in
     /// `live`, so one load is enough.
