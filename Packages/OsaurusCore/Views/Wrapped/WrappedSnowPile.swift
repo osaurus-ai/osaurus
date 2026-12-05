@@ -75,6 +75,19 @@ extension View {
     }
 }
 
+// MARK: - Style
+
+/// Seasonal snow is red, green, gold and white in every theme. (Snow in the
+/// theme's text color came out black on light themes.)
+enum WrappedSnowPalette {
+    static let colors: [CGColor] = [
+        CGColor(srgbRed: 0.84, green: 0.16, blue: 0.20, alpha: 0.9),
+        CGColor(srgbRed: 0.13, green: 0.55, blue: 0.29, alpha: 0.9),
+        CGColor(srgbRed: 0.95, green: 0.74, blue: 0.22, alpha: 0.95),
+        CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.95),
+    ]
+}
+
 // MARK: - SwiftUI bridge
 
 struct WrappedSnowPile: NSViewRepresentable {
