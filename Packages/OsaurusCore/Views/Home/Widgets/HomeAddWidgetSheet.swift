@@ -371,7 +371,7 @@ private struct HomeAddWidgetOption: View {
         } else {
             SettingsButton(.primary, L("Add"), icon: "plus", size: .compact, verbatim: true) {
                 withAnimation(theme.motion.quick) {
-                    store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
+                    _ = store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
                 }
             }
             .fixedSize()
