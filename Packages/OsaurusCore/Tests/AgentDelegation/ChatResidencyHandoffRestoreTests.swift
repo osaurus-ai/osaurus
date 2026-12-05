@@ -329,10 +329,82 @@ struct ChatResidencyHandoffRestoreTests {
         let body = String(source[start.lowerBound ..< end.upperBound])
 
         #expect(body.contains("intent: .handoffRestore"))
+        #expect(body.contains("keepCacheInRAM: lease.parentKeepCacheInRAM"))
         #expect(
             !body.contains("await ModelRuntime.shared.hasLoadInFlight"),
             "restore may not use the diagnostics-only check-then-preload race"
         )
+    }
+
+    @Test("residency lease carries per-agent keepCacheInRAM override across handoff")
+    func leaseCarriesKeepCacheInRAMOverride() async {
+        let withRAM = ChatResidencyLease(
+            unloadedModelNames: ["parent"],
+            parentKeepCacheInRAM: true
+        )
+        let withoutRAM = ChatResidencyLease(
+            unloadedModelNames: ["parent"],
+            parentKeepCacheInRAM: false
+        )
+        let defaultLease = ChatResidencyLease(unloadedModelNames: ["parent"])
+        #expect(withRAM.parentKeepCacheInRAM == true)
+        #expect(withoutRAM.parentKeepCacheInRAM == false)
+        #expect(defaultLease.parentKeepCacheInRAM == nil)
+        #expect(withRAM != withoutRAM)
+        let nonresident = await ModelRuntime.shared.keepCacheInRAMOverride(named: Self.unresolvable)
+        #expect(nonresident == nil)
+    }
+
+    @Test("video handoff post-unload preflight waits for XNU host_statistics refresh")
+    func videoCoordinatorWaitsAfterUnloadBeforePreflight() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let packageRoot = here
+            .deletingLastPathComponent()  // AgentDelegation/
+            .deletingLastPathComponent()  // Tests/
+            .deletingLastPathComponent()  // OsaurusCore/
+        let source = try String(
+            contentsOf: packageRoot.appendingPathComponent(
+                "Services/AgentDelegation/NativeImageJobCoordinator.swift"
+            ),
+            encoding: .utf8
+        )
+        let start = try #require(source.range(of: "func generateVideo("))
+        let end = try #require(
+            source.range(of: "func generate(_ request:", range: start.upperBound ..< source.endIndex)
+        )
+        let body = String(source[start.lowerBound ..< end.upperBound])
+        let reclaim = try #require(body.range(of: "reclaimMemoryForSubagentAdmission()"))
+        let sleep = try #require(
+            body.range(of: "Task.sleep(for: .milliseconds(1_100))", range: reclaim.upperBound ..< body.endIndex)
+        )
+        let preflight = try #require(
+            body.range(of: "ChatResidencyHandoff.memoryPreflight", range: sleep.upperBound ..< body.endIndex)
+        )
+        #expect(reclaim.lowerBound < sleep.lowerBound && sleep.lowerBound < preflight.lowerBound)
+    }
+
+    @Test("live spawn_residency eval binds invoking orchestrator in ChatExecutionContext")
+    func spawnResidencyEvalBindsOrchestratorContext() throws {
+        let here = URL(fileURLWithPath: #filePath)
+        let packageRoot = here
+            .deletingLastPathComponent()  // AgentDelegation/
+            .deletingLastPathComponent()  // Tests/
+            .deletingLastPathComponent()  // OsaurusCore/
+        let source = try String(
+            contentsOf: packageRoot.appendingPathComponent(
+                "Services/Context/SubagentJobEvaluator.swift"
+            ),
+            encoding: .utf8
+        )
+        let start = try #require(source.range(of: "public static func runSpawnResidency("))
+        let spawn = try #require(
+            source.range(of: "withSpawnableAgent(", range: start.upperBound ..< source.endIndex)
+        )
+        let end = try #require(
+            source.range(of: "return transcript(", range: spawn.upperBound ..< source.endIndex)
+        )
+        let body = String(source[spawn.lowerBound ..< end.upperBound])
+        #expect(body.contains("ChatExecutionContext.$currentModelName.withValue(orchestrator)"))
     }
 }
 
