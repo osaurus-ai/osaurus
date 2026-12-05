@@ -1217,6 +1217,8 @@ final class NativeMarkdownTableView: NSView {
     private var measuredRowTexts: [[String]] = []
     private var measuredRowHeights: [CGFloat] = []
     private var measuredColumnWidth: CGFloat = -1
+    /// Rows measured with TextKit so far (cache misses); read by tests.
+    private(set) var measuredRowCount = 0
 
     /// Called after the grid re-measures and its height changes.
     var onHeightChanged: (() -> Void)?
@@ -1249,7 +1251,7 @@ final class NativeMarkdownTableView: NSView {
         layer?.cornerRadius = theme.radius.medium
         layer?.borderColor = NSColor(theme.border.default).cgColor
         layer?.borderWidth = RichTextInspectionStyle.metric("borderWidth", 1, theme)
-        // The divider is positioned by relayoutImpl, so use a plain layer-backed
+        // The divider is positioned by placeCells, so use a plain layer-backed
         // view without NSBox's intrinsic sizing or inset content view.
         separator.wantsLayer = true
         separator.layer?.backgroundColor = NSColor(theme.border.default).cgColor
@@ -1281,9 +1283,12 @@ final class NativeMarkdownTableView: NSView {
         // re-measuring every cell of every visible table per tick was the
         // dominant markdown streaming cost (ChatPerfTrace: 4,536 relayouts /
         // 7.8s over one stream). Content changes route through `configure`,
-        // which calls `relayout` directly.
+        // which calls `relayout` directly. Same width still re-places cells
+        // from the cached measurement so stray frame changes don't persist.
         if bounds.width > 0.5, abs(bounds.width - lastRelayoutWidth) > 0.5 {
             relayout(width: bounds.width)
+        } else {
+            placeCells()
         }
     }
 
@@ -1370,7 +1375,10 @@ final class NativeMarkdownTableView: NSView {
         theme: any ThemeProtocol
     ) -> CellTextView {
         let tv = CellTextView(frame: .zero)
-        tv.translatesAutoresizingMaskIntoConstraints = false
+        // Frame-based: `placeCells` owns the frame. Without constraints an
+        // Auto Layout cell is ambiguous and the engine may move it on any pass.
+        tv.translatesAutoresizingMaskIntoConstraints = true
+        tv.autoresizingMask = []
         tv.isEditable = false
         tv.isSelectable = true
         tv.isRichText = true
@@ -1443,13 +1451,16 @@ final class NativeMarkdownTableView: NSView {
             heightConstraint?.constant = 1
             return
         }
+        measureRows(width: width, columnCount: columnCount)
+        placeCells()
+    }
 
+    /// Measure row heights via TextKit, reusing cached heights for rows whose
+    /// text and column width are unchanged. This is the expensive step.
+    private func measureRows(width: CGFloat, columnCount: Int) {
         let theme = currentTheme ?? CustomizableTheme.light()
         let pad = RichTextInspectionStyle.metric("padding", theme.space.s0, theme)
         let columnGap = RichTextInspectionStyle.metric("gap", theme.space.s16, theme)
-        let rowGap = RichTextInspectionStyle.metric("gap", theme.space.s8, theme)
-        let separatorGap: CGFloat = 6
-        let headerPaddingBottom: CGFloat = 6
 
         let totalGaps = CGFloat(columnCount - 1) * columnGap
         let usable = max(width - 2 * pad - totalGaps, CGFloat(columnCount) * 40)
@@ -1481,13 +1492,32 @@ final class NativeMarkdownTableView: NSView {
                     maxH = max(maxH, h + 2)
                 }
             }
+            measuredRowCount += 1
             rowHeights.append(max(maxH, RichTextInspectionStyle.metric("height", 18, theme)))
         }
         measuredRowTexts = cellTexts
         measuredRowHeights = rowHeights
         measuredColumnWidth = columnWidth
+    }
 
-        // Place cells
+    /// Assign cell and separator frames from the last measurement. Cheap
+    /// (one frame comparison per cell), so `layout()` runs it on every pass
+    /// to undo any frame changes made outside this view.
+    private func placeCells() {
+        let width = lastRelayoutWidth
+        let columnWidth = measuredColumnWidth
+        let rowHeights = measuredRowHeights
+        guard width > 1, columnWidth >= 0, !cellFields.isEmpty, rowHeights.count == cellFields.count else {
+            return
+        }
+
+        let theme = currentTheme ?? CustomizableTheme.light()
+        let pad = RichTextInspectionStyle.metric("padding", theme.space.s0, theme)
+        let columnGap = RichTextInspectionStyle.metric("gap", theme.space.s16, theme)
+        let rowGap = RichTextInspectionStyle.metric("gap", theme.space.s8, theme)
+        let separatorGap: CGFloat = 6
+        let headerPaddingBottom: CGFloat = 6
+
         var y: CGFloat = pad
         for (rowIdx, row) in cellFields.enumerated() {
             var x: CGFloat = pad
@@ -1511,7 +1541,10 @@ final class NativeMarkdownTableView: NSView {
             if rowIdx == 0 {
                 // Header → separator
                 y += headerPaddingBottom
-                separator.frame = NSRect(x: pad, y: y, width: max(0, width - 2 * pad), height: RichTextInspectionStyle.metric("borderWidth", 1, theme))
+                let separatorFrame = NSRect(x: pad, y: y, width: max(0, width - 2 * pad), height: RichTextInspectionStyle.metric("borderWidth", 1, theme))
+                if separator.frame != separatorFrame {
+                    separator.frame = separatorFrame
+                }
                 separator.isHidden = false
                 y += separatorGap
             } else if rowIdx < cellFields.count - 1 {
