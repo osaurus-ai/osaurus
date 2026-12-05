@@ -41,6 +41,20 @@ enum OsaurusRouter {
         UserDefaults.standard.set(enabled, forKey: enabledDefaultsKey)
     }
 
+    /// UserDefaults key for end-to-end encrypted chat with attested router
+    /// models (`POST /v1/tee/chat/completions`).
+    static let encryptedChatDefaultsKey = "ai.osaurus.router.encryptedChat"
+
+    /// Off unless turned on. When off, every model uses the plaintext route
+    /// exactly as before, whatever privacy level the router advertises.
+    static var isEncryptedChatEnabled: Bool {
+        UserDefaults.standard.object(forKey: encryptedChatDefaultsKey) as? Bool ?? false
+    }
+
+    static func setEncryptedChatEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: encryptedChatDefaultsKey)
+    }
+
     /// UserDefaults key backing the opt-in that lets *key-less* loopback API
     /// callers route requests through the Osaurus Router.
     static let allowUnkeyedLoopbackSpendDefaultsKey =
@@ -645,9 +659,11 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
     let outputCreditsDisplay: String?
     let stale: Bool
     let capabilities: [String: Bool]?
+    /// Absent on routers that predate privacy levels; treat as `.standard`.
+    let privacy: OsaurusRouterModelPrivacy?
 
     enum CodingKeys: String, CodingKey {
-        case id, provider, capabilities, stale
+        case id, provider, capabilities, stale, privacy
         case contextLength = "context_length"
         case inputMicroPerMTok = "input_micro_per_mtok"
         case outputMicroPerMTok = "output_micro_per_mtok"
@@ -655,6 +671,57 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
         case outputDisplay = "output_display"
         case inputCreditsDisplay = "input_credits_display"
         case outputCreditsDisplay = "output_credits_display"
+    }
+
+    var privacyLevel: OsaurusRouterPrivacyLevel { privacy?.level ?? .standard }
+}
+
+/// Who can read a prompt sent to a router model. `standard`: the upstream
+/// provider and the router. `tee`: an attested enclave runs the model, but the
+/// router reads the prompt in transit. `e2ee`: only the attested enclave.
+public enum OsaurusRouterPrivacyLevel: String, Codable, Sendable, Comparable {
+    case standard, tee, e2ee
+
+    /// Unknown future levels decode as `.standard` so they never overclaim.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = OsaurusRouterPrivacyLevel(rawValue: raw) ?? .standard
+    }
+
+    private var rank: Int {
+        switch self {
+        case .standard: 0
+        case .tee: 1
+        case .e2ee: 2
+        }
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
+}
+
+struct OsaurusRouterModelPrivacy: Decodable, Equatable, Sendable {
+    /// Advertised by models that `POST /v1/tee/chat/completions` can serve.
+    struct E2EE: Decodable, Equatable, Sendable {
+        let version: Int
+        let signingAlgo: String
+        /// The enclave-side model name; it goes inside the sealed upstream body.
+        let upstreamModel: String
+
+        enum CodingKeys: String, CodingKey {
+            case version
+            case signingAlgo = "signing_algo"
+            case upstreamModel = "upstream_model"
+        }
+    }
+
+    /// What a plaintext request gets; never `.e2ee` (that needs the encrypted route).
+    let level: OsaurusRouterPrivacyLevel
+    let e2ee: E2EE?
+
+    /// True when this build's cipher suite can talk to the advertised route.
+    var supportsEncryptedChat: Bool {
+        guard let e2ee else { return false }
+        return e2ee.version == TEEChatTransport.protocolVersion && e2ee.signingAlgo == "ecdsa" && !e2ee.upstreamModel.isEmpty
     }
 }
 
@@ -816,6 +883,8 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
         /// workspace pool (request carried `workspace_context`); absent for
         /// personal spend. Pre-rename routers emitted `"team:<id>"`.
         let billedTo: String?
+        /// Level the turn was actually served at; nil on routers that predate it.
+        let privacyLevel: OsaurusRouterPrivacyLevel?
 
         enum CodingKeys: String, CodingKey {
             case requestId = "request_id"
@@ -827,6 +896,11 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
             case cachedInputTokens = "cached_input_tokens"
             case cacheWriteTokens = "cache_write_tokens"
             case billedTo = "billed_to"
+            case privacy
+        }
+
+        private struct Privacy: Decodable {
+            let level: OsaurusRouterPrivacyLevel
         }
 
         init(
@@ -838,7 +912,8 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
             outputTokens: Int,
             cachedInputTokens: Int = 0,
             cacheWriteTokens: Int = 0,
-            billedTo: String?
+            billedTo: String?,
+            privacyLevel: OsaurusRouterPrivacyLevel? = nil
         ) {
             self.requestId = requestId
             self.costMicro = costMicro
@@ -849,6 +924,7 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
             self.cachedInputTokens = cachedInputTokens
             self.cacheWriteTokens = cacheWriteTokens
             self.billedTo = billedTo
+            self.privacyLevel = privacyLevel
         }
 
         init(from decoder: Decoder) throws {
@@ -862,6 +938,7 @@ struct OsaurusRouterSummaryEvent: Decodable, Equatable, Sendable {
             cachedInputTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cachedInputTokens) ?? 0)
             cacheWriteTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cacheWriteTokens) ?? 0)
             billedTo = try c.decodeIfPresent(String.self, forKey: .billedTo)
+            privacyLevel = (try? c.decodeIfPresent(Privacy.self, forKey: .privacy))?.level
         }
 
         /// The workspace id when this summary billed a workspace pool, nil otherwise.
@@ -899,6 +976,9 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
     /// `"workspace:<workspace_id>"` for pool spend; nil = personal. Optional so
     /// ledger entries persisted before Workspaces existed keep decoding.
     public var billedTo: String?
+    /// Privacy level the router reports it served the turn at; nil on older
+    /// routers and on ledger rows persisted before levels existed.
+    public var privacyLevel: OsaurusRouterPrivacyLevel?
 
     public init(
         requestId: String? = nil,
@@ -909,7 +989,8 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         outputTokens: Int,
         cachedInputTokens: Int = 0,
         cacheWriteTokens: Int = 0,
-        billedTo: String? = nil
+        billedTo: String? = nil,
+        privacyLevel: OsaurusRouterPrivacyLevel? = nil
     ) {
         self.requestId = requestId
         self.costMicro = costMicro
@@ -920,6 +1001,7 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         self.cachedInputTokens = cachedInputTokens
         self.cacheWriteTokens = cacheWriteTokens
         self.billedTo = billedTo
+        self.privacyLevel = privacyLevel
     }
 
     init(_ summary: OsaurusRouterSummaryEvent.Summary) {
@@ -932,11 +1014,12 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         self.cachedInputTokens = summary.cachedInputTokens
         self.cacheWriteTokens = summary.cacheWriteTokens
         self.billedTo = summary.billedTo
+        self.privacyLevel = summary.privacyLevel
     }
 
     enum CodingKeys: String, CodingKey {
         case requestId, costMicro, status, tokenSource, inputTokens, outputTokens
-        case cachedInputTokens, cacheWriteTokens, billedTo
+        case cachedInputTokens, cacheWriteTokens, billedTo, privacyLevel
     }
 
     /// Tolerates hints/ledger payloads persisted before the cache split
@@ -952,6 +1035,7 @@ public struct RouterBillingSummary: Codable, Equatable, Sendable {
         cachedInputTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cachedInputTokens) ?? 0)
         cacheWriteTokens = max(0, try c.decodeIfPresent(Int.self, forKey: .cacheWriteTokens) ?? 0)
         billedTo = try c.decodeIfPresent(String.self, forKey: .billedTo)
+        privacyLevel = try c.decodeIfPresent(OsaurusRouterPrivacyLevel.self, forKey: .privacyLevel)
     }
 }
 

@@ -138,6 +138,11 @@ struct ModelPickerItem: Identifiable, Hashable {
     /// choose a lower-cost model that can still run the agent experience.
     let supportsToolCalling: Bool?
 
+    /// Router privacy level (who can read a plaintext prompt) and whether the
+    /// end-to-end encrypted route serves the model. Nil / false off-router.
+    let privacyLevel: OsaurusRouterPrivacyLevel?
+    let supportsEncryptedChat: Bool
+
     /// Catalog-driven reasoning-effort capabilities for remote models: the
     /// live ChatGPT/Codex catalog contract, or the documented official
     /// OpenAI GPT-5.6 API-key contract. Nil for models without a dynamic
@@ -175,6 +180,8 @@ struct ModelPickerItem: Identifiable, Hashable {
         outputPriceMicroPerMTok: Int64? = nil,
         contextLength: Int? = nil,
         supportsToolCalling: Bool? = nil,
+        privacyLevel: OsaurusRouterPrivacyLevel? = nil,
+        supportsEncryptedChat: Bool = false,
         reasoningCapabilities: ModelReasoningCapabilities? = nil,
         imageKind: String? = nil,
         imageCanonicalName: String? = nil,
@@ -202,6 +209,8 @@ struct ModelPickerItem: Identifiable, Hashable {
         self.outputPriceMicroPerMTok = outputPriceMicroPerMTok
         self.contextLength = contextLength
         self.supportsToolCalling = supportsToolCalling
+        self.privacyLevel = privacyLevel
+        self.supportsEncryptedChat = supportsEncryptedChat
         self.reasoningCapabilities = reasoningCapabilities
         self.imageKind = imageKind
         self.imageCanonicalName = imageCanonicalName
@@ -475,7 +484,9 @@ extension ModelPickerItem {
                 metadata.outputMicroPerMTok.trimmingCharacters(in: .whitespacesAndNewlines)
             ),
             contextLength: metadata.contextLength > 0 ? metadata.contextLength : nil,
-            supportsToolCalling: metadata.supportsToolCalling
+            supportsToolCalling: metadata.supportsToolCalling,
+            privacyLevel: metadata.privacyLevel,
+            supportsEncryptedChat: metadata.privacy?.supportsEncryptedChat ?? false
         )
     }
 

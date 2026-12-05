@@ -3181,6 +3181,210 @@
         }
       }
     },
+    "Encrypt Chats With Attested Models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats mit attestierten Modellen verschlüsseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypt Chats With Attested Models"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인증된 모델과의 채팅 암호화"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шифровать чаты с аттестованными моделями"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与经过认证的模型加密聊天"
+          }
+        }
+      }
+    },
+    "Encrypted Model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsseltes Modell"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted Model"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "암호화된 모델"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зашифрованная модель"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加密模型"
+          }
+        }
+      }
+    },
+    "End-to-End Encryption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-Verschlüsselung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-End Encryption"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종단 간 암호화"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端到端加密"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted · Receipt not verified" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-verschlüsselt · Beleg nicht verifiziert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted · Receipt not verified"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종단 간 암호화 · 영수증 확인 실패"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование · Квитанция не подтверждена"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端到端加密 · 回执未通过验证"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted · Verified by the model enclave" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-verschlüsselt · Von der Modell-Enklave verifiziert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted · Verified by the model enclave"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종단 간 암호화 · 모델 엔클레이브에서 확인됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование · Подтверждено анклавом модели"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端到端加密 · 已由模型安全飞地验证"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted · Verifying receipt…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-verschlüsselt · Beleg wird verifiziert…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted · Verifying receipt…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종단 간 암호화 · 영수증 확인 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование · Проверка квитанции…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端到端加密 · 正在验证回执…"
+          }
+        }
+      }
+    },
     "Enter a web address" : {
       "localizations" : {
         "de" : {
@@ -3205,6 +3409,74 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "输入网址"
+          }
+        }
+      }
+    },
+    "Filtered like any cloud model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie jedes Cloud-Modell gefiltert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtered like any cloud model."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 클라우드 모델과 동일하게 필터링합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтруется как любая облачная модель."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与其他云端模型一样过滤。"
+          }
+        }
+      }
+    },
+    "Filtering for Encrypted Turns" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filterung für verschlüsselte Nachrichten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtering for Encrypted Turns"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "암호화된 턴의 필터링"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтрация зашифрованных сообщений"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加密轮次的过滤方式"
           }
         }
       }
@@ -3867,6 +4139,40 @@
         }
       }
     },
+    "Not filtered." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gefiltert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not filtered."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "필터링하지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не фильтруется."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不过滤。"
+          }
+        }
+      }
+    },
     "Nothing needs you right now." : {
       "localizations" : {
         "de" : {
@@ -3982,6 +4288,40 @@
         }
       }
     },
+    "Osaurus Router models marked Encrypted run in a verified hardware enclave. Osaurus checks the enclave first, encrypts the conversation so only it can read it, then checks its signed receipt. Turns that can't be encrypted use the normal route." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als „Verschlüsselt“ markierte Osaurus-Router-Modelle laufen in einer verifizierten Hardware-Enklave. Osaurus prüft zuerst die Enklave, verschlüsselt die Unterhaltung so, dass nur sie sie lesen kann, und prüft dann ihren signierten Beleg. Nachrichten, die nicht verschlüsselt werden können, nehmen den normalen Weg."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus Router models marked Encrypted run in a verified hardware enclave. Osaurus checks the enclave first, encrypts the conversation so only it can read it, then checks its signed receipt. Turns that can't be encrypted use the normal route."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "'암호화됨'으로 표시된 Osaurus Router 모델은 검증된 하드웨어 엔클레이브에서 실행됩니다. Osaurus는 먼저 엔클레이브를 확인하고, 엔클레이브만 읽을 수 있도록 대화를 암호화한 뒤, 서명된 영수증을 확인합니다. 암호화할 수 없는 턴은 일반 경로로 전송됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модели Osaurus Router с пометкой «Зашифровано» работают в проверенном аппаратном анклаве. Osaurus сначала проверяет анклав, шифрует разговор так, чтобы прочитать его мог только он, а затем проверяет его подписанную квитанцию. Сообщения, которые нельзя зашифровать, идут обычным путём."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标记为“加密”的 Osaurus Router 模型运行在经过验证的硬件安全飞地中。Osaurus 会先验证安全飞地，再加密对话以确保只有它能读取，然后验证其签名回执。无法加密的轮次会走常规路径。"
+          }
+        }
+      }
+    },
     "Osaurus, %lld waiting on you" : {
       "localizations" : {
         "de" : {
@@ -4066,6 +4406,40 @@
         }
       }
     },
+    "Personal details go as written; secrets and your rules are still redacted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persönliche Angaben werden unverändert gesendet; Geheimnisse und Ihre Regeln werden weiterhin geschwärzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal details go as written; secrets and your rules are still redacted."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인 정보는 그대로 전송되며, 비밀 정보와 사용자 규칙은 계속 가려집니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Личные данные отправляются как есть; секреты и ваши правила по-прежнему скрываются."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人信息按原样发送；机密信息和你的规则仍会被遮盖。"
+          }
+        }
+      }
+    },
     "Pressing %@" : {
       "localizations" : {
         "de" : {
@@ -4093,6 +4467,143 @@
           }
         }
       }
+    },
+    "Privacy Filter: %@ · Encrypted model: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenschutzfilter: %1$@ · Verschlüsseltes Modell: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Filter: %@ · Encrypted model: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인정보 필터: %1$@ · 암호화된 모델: %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр конфиденциальности: %1$@ · Зашифрованная модель: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私过滤器：%1$@ · 加密模型：%2$@"
+          }
+        }
+      }
+    },
+    "Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written. Secrets, account numbers, presets and your custom rules are still redacted. Turns that fall back to the normal route get the full filter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Gelockert“ überspringt die Prüfung und sendet Namen, E-Mail-Adressen, Telefonnummern, Adressen, Daten und Links unverändert. Geheimnisse, Kontonummern, Vorlagen und Ihre eigenen Regeln werden weiterhin geschwärzt. Nachrichten, die auf den normalen Weg zurückfallen, durchlaufen den vollständigen Filter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written. Secrets, account numbers, presets and your custom rules are still redacted. Turns that fall back to the normal route get the full filter."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "'완화'는 검토 시트를 건너뛰고 이름, 이메일, 전화번호, 주소, 날짜, 링크를 그대로 전송합니다. 비밀 정보, 계좌 번호, 프리셋 및 사용자 지정 규칙은 계속 가려집니다. 일반 경로로 전환된 턴에는 전체 필터가 적용됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Мягкий» режим пропускает проверку и отправляет имена, адреса эл. почты, номера телефонов, адреса, даты и ссылки как есть. Секреты, номера счетов, пресеты и ваши правила по-прежнему скрываются. Сообщения, ушедшие обычным путём, проходят полный фильтр."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“宽松”会跳过审核，按原样发送姓名、电子邮件、电话号码、地址、日期和链接。机密信息、账号、预设规则和你的自定义规则仍会被遮盖。回退到常规路径的轮次会经过完整过滤。"
+          }
+        }
+      }
+    },
+    "Same as cloud models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie Cloud-Modelle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as cloud models"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "클라우드 모델과 동일"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как для облачных моделей"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与云端模型相同"
+          }
+        }
+      }
+    },
+    "TEE" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEE"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEE"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEE"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TEE"
+          }
+        }
+      },
+      "shouldTranslate" : false
     },
     "phone calls are off for this agent, or no iPhone is set to ring" : {
 

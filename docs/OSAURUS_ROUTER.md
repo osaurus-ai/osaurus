@@ -26,6 +26,14 @@ extends those policies. The in-app and marketing copy must match this posture �
 usage metadata needed to bill credits" — with upstream providers disclaimed
 rather than guaranteed.
 
+Each catalog model carries an optional `privacy` object (`level`: `standard`,
+`tee` or `e2ee`), and `RouterBillingSummary.privacyLevel` records what a turn
+actually got. Models with an `e2ee` block can be sent end-to-end encrypted to an
+attested enclave when the app flag `ai.osaurus.router.encryptedChat` is on (off
+by default; every model behaves as before when it is off). Encrypted turns use
+`/v1/tee/chat/completions` through `TEEChatTransport`, and the router then sees
+only metadata. See [Privacy Filter → Encrypted Models](PRIVACY_FILTER.md#encrypted-models).
+
 Help reports are the one exception, and only by the user's own action. A report
 sent from Help stores what the user wrote (the description and any
 later messages in that thread) on the router, together with the app and macOS

@@ -82,6 +82,8 @@ struct ChatSettingsView: View {
         "settings.chat.topP", "settings.chat.toolAttempts",
     ]
 
+    private static let maxToolAttemptsRange = 1 ... 200
+
     // MARK: - Body
 
     var body: some View {
@@ -275,7 +277,7 @@ struct ChatSettingsView: View {
                 label: "Max Tool Attempts",
                 help: "Maximum consecutive tool calls per turn before the agent must answer.",
                 text: $tempChatMaxToolAttempts,
-                range: 1 ... 50,
+                range: Self.maxToolAttemptsRange,
                 step: 1,
                 defaultValue: 15,
                 anchorId: "settings.chat.toolAttempts"
@@ -385,7 +387,7 @@ struct ChatSettingsView: View {
         let parsedMaxToolAttempts: Int? = {
             let s = tempChatMaxToolAttempts.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !s.isEmpty, let v = Int(s) else { return nil }
-            return max(1, min(50, v))
+            return min(max(v, Self.maxToolAttemptsRange.lowerBound), Self.maxToolAttemptsRange.upperBound)
         }()
 
         // Load-modify-write: only touch the fields this tab owns so the
