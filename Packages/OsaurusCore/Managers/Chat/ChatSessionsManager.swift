@@ -109,6 +109,7 @@ final class ChatSessionsManager: ObservableObject {
             SyncAttentionFeed.shared.start()
             SyncManageFeed.shared.start()
             SyncManageDetail.shared.start()
+            SyncWorkflowDrafts.shared.start()
             SyncServedChats.shared.start()
             SyncHostedRunMonitor.shared.start()
             SyncReachabilityPrompt.shared.start()

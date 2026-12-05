@@ -70,6 +70,8 @@ enum SyncDeviceFeedContract {
         "workflow_run_approvals",
         "workflow_file_fetch",
         "callback_inbox",
+        "workflow_architect",
+        "mac_paths",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -228,6 +230,9 @@ enum SyncDeviceFeedContract {
         var call: CallState?
         /// The calls the user arranged (`callback_inbox`, §5.10).
         var callbacks: [ArrangedCall]?
+        /// The Architect (`workflow_architect`, §5.11): the agent a chat that builds a workflow runs as. Never in
+        /// `agents`; the phone opens it from its Workflows tab only.
+        var architect: ManagedAgent?
         var updatedMs: Int64
     }
 
@@ -276,6 +281,16 @@ enum SyncDeviceFeedContract {
             case workflowFile
             /// `callbackId` (`callback_inbox`): calls off an arranged call, ringing or not.
             case cancelCallback
+            /// `sessionId`, `draftId`, `trigger` (`workflow_architect`): saves the draft the Architect proposed,
+            /// as the save card's Save does, and answers with the installed workflow.
+            case saveWorkflowDraft
+            /// `sessionId`, `draftId` (`workflow_architect`): the save card's Not Now.
+            case dismissWorkflowSave
+            /// `workflowId`, `sessionId` (`workflow_architect`): binds a draft of the installed workflow to the
+            /// chat the phone is about to start, so the Architect edits it.
+            case editWorkflow
+            /// `path` (`mac_paths`): one folder of this Mac's home, for answering a form's file or folder field.
+            case listMacFolder
             /// An op this Mac's build doesn't know.
             case unsupported
 
@@ -329,6 +344,14 @@ enum SyncDeviceFeedContract {
         var fileId: String?
         /// `cancelCallback`: the arranged call's id.
         var callbackId: String?
+        /// `saveWorkflowDraft`, `dismissWorkflowSave`, `editWorkflow`: the Architect chat's session id.
+        var sessionId: String?
+        /// `saveWorkflowDraft`, `dismissWorkflowSave`: the draft the save card names.
+        var draftId: String?
+        /// `saveWorkflowDraft`: also create the automation the Architect proposed.
+        var trigger: Bool?
+        /// `listMacFolder`: the folder to list; nil for the starting places.
+        var path: String?
         var requestedMs: Int64
 
         init(

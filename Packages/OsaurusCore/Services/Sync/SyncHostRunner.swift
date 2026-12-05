@@ -426,7 +426,7 @@ final class SyncHostRunner: ObservableObject {
         // The Mac's own Default-agent chats carry no agent id; hosted chats
         // always name one.
         let namesAgent = session.agentId != nil || ownChat
-        guard workspaceTarget != nil || (namesAgent && agent.map(Self.canHost) == true) else {
+        guard workspaceTarget != nil || (namesAgent && agent.map(Self.canHostChat) == true) else {
             decline(
                 session: session,
                 scope: scope,
@@ -758,6 +758,18 @@ final class SyncHostRunner: ObservableObject {
     /// Default agent, which only devices without agents of their own list.
     nonisolated static func canHost(_ agent: Agent) -> Bool {
         !agent.isBuiltIn || agent.id == Agent.defaultId
+    }
+
+    /// Agents a chat from another device may run as: those above, and the Architect (`workflow_architect`),
+    /// which builds a workflow in the chat. The Architect stays out of the agent lists (`canHost`); the phone
+    /// opens it from its Workflows tab.
+    nonisolated static func canHostChat(_ agent: Agent) -> Bool {
+        canHost(agent) || agent.id == Agent.architectId
+    }
+
+    /// Whether a chat from one of the user's other devices is running here now.
+    func isHosting(sessionId: UUID) -> Bool {
+        runningFor[sessionId] != nil
     }
 
     private static func deviceLabel(_ deviceKey: String?) -> String {

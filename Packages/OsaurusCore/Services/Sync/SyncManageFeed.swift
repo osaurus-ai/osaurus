@@ -241,6 +241,17 @@ final class SyncManageFeed {
             pushRegistered: pushRegistered.isEmpty ? nil : pushRegistered,
             call: call,
             callbacks: callbacks,
+            architect: manager.agent(for: Agent.architectId).map { agent in
+                SyncDeviceFeedContract.ManagedAgent(
+                    id: agent.id.uuidString.lowercased(),
+                    name: agent.displayName,
+                    description: nil,
+                    avatar: agent.avatar,
+                    isDefault: nil,
+                    model: manager.effectiveModel(for: agent.id),
+                    settings: nil
+                )
+            },
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -471,9 +482,7 @@ final class SyncManageFeed {
             let requests =
                 signed.contains(device)
                 ? list.requests
-                : list.requests.filter {
-                    $0.op != .runWorkflow && $0.op != .workflowOutput && $0.op != .workflowFile
-                }
+                : list.requests.filter { !Self.needsSignedRequest($0.op) }
             let results =
                 SyncHostedRunContract.read(
                     SyncDeviceFeedContract.ManageResults.self,
@@ -489,7 +498,7 @@ final class SyncManageFeed {
             SyncDeviceFeedContract.ManageRequests.self,
             SyncDeviceFeedContract.manageRequestNamespace,
             from: conversation
-        )?.requests ?? []).filter { $0.op != .runWorkflow && $0.op != .workflowOutput && $0.op != .workflowFile }
+        )?.requests ?? []).filter { !Self.needsSignedRequest($0.op) }
         let legacyResults =
             SyncHostedRunContract.read(
                 SyncDeviceFeedContract.ManageResults.self,
@@ -772,6 +781,29 @@ final class SyncManageFeed {
             case .alreadyEnded: return failed("already_ended", "That call already happened or ended.")
             case .notFound: return failed("not_found", "That call isn't on this Mac any more.")
             }
+        case .saveWorkflowDraft:
+            switch SyncWorkflowDrafts.save(
+                sessionId: request.sessionId, draftId: request.draftId, trigger: request.trigger == true)
+            {
+            case .success(let saved): return answered(saved)
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .dismissWorkflowSave:
+            switch SyncWorkflowDrafts.dismissSave(sessionId: request.sessionId, draftId: request.draftId) {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .editWorkflow:
+            switch SyncWorkflowDrafts.edit(workflowId: request.workflowId, sessionId: request.sessionId) {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .listMacFolder:
+            switch SyncMacFolders.list(path: request.path) {
+            case .success(let listing): return answered(listing)
+            case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
+            case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
+            }
         case .workflowFile:
             let source: SyncWorkflowFile.Source
             switch SyncWorkflowFile.source(runId: request.runId, fileId: request.fileId) {
@@ -906,12 +938,39 @@ final class SyncManageFeed {
                     return failed("load_failed", "The model couldn't be loaded on this Mac.")
                 }
             case .setFavorite, .getModelOptions, .setModelOption, .contextUsage, .runWorkflow, .workflowOutput,
-                .workflowFile, .cancelCallback, .unsupported:
+                .workflowFile, .cancelCallback, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
+                .listMacFolder, .unsupported:
                 return done()
             }
             return done(agentId: agentId)
         } catch {
             return failed(error)
+        }
+    }
+
+    /// Ops that start, save or send out work, or list what is on this Mac: taken only from a request this user's
+    /// own device signed.
+    nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
+        switch op {
+        case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
+            .listMacFolder:
+            return true
+        default: return false
+        }
+    }
+
+    static func draftFailure(_ failure: SyncWorkflowDrafts.RequestFailure) -> SyncDeviceFeedContract.ManageResult {
+        let now = SyncHostedRunContract.nowMs()
+        func failed(_ code: String, _ message: String) -> SyncDeviceFeedContract.ManageResult {
+            .init(ok: false, error: code, message: message, doneMs: now)
+        }
+        switch failure {
+        case .badRequest(let message): return failed("bad_request", message)
+        case .draftNotFound: return failed("draft_not_found", "That draft isn't on this Mac any more.")
+        case .noProposal: return failed("no_proposal", "The Architect hasn't asked to save this version.")
+        case .notSaved(let message): return failed("not_saved", message)
+        case .workflowNotFound: return failed("workflow_not_found", "That workflow isn't on this Mac.")
+        case .chatHasDraft: return failed("chat_has_draft", "This chat is already building another workflow.")
         }
     }
 

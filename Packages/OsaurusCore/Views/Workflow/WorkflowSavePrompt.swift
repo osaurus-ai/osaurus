@@ -210,6 +210,7 @@ public final class WorkflowSavePromptState: ObservableObject {
     func cancel() {
         guard !resolved else { return }
         resolved = true
+        WorkflowDraftStore.shared.clearOpenSave(draftID)
         WorkflowDraftStore.shared.notePending(draftID, "The user chose not to save yet.")
     }
 }

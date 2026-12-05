@@ -1,0 +1,364 @@
+//
+//  SyncWorkflowDrafts.swift
+//  osaurus
+//
+//  The Architect's drafts for the iPhone (`workflow_architect`,
+//  docs/SYNC_MOBILE_CONTRACT.md §5.11). Each Architect chat's draft is written
+//  on that chat's own conversation, so the phone shows what is being built
+//  and the save card the Architect proposed; the chat's run ends with no
+//  window to raise the card in. Saving, Not Now and editing an installed
+//  workflow are manage requests its own device signed (`SyncManageFeed`).
+//
+
+import Combine
+import Foundation
+import OsaurusSync
+import os
+
+extension SyncDeviceFeedContract {
+    /// Conversation app data on an Architect chat: its draft as it stands.
+    static let workflowDraftNamespace = "ai.osaurus.workflow-draft/1"
+
+    struct WorkflowDraftRecord: Codable, Equatable, Sendable {
+        var v = 1
+        var draftId: String
+        var name: String
+        var summary: String?
+        /// The installed workflow the draft makes the next version of.
+        var editing: DraftEditingInfo?
+        /// In run order, as the workflow page lists an installed workflow's (`workflow_details`).
+        var steps: [WorkflowStep]
+        var inputs: [WorkflowInputField]
+        var outputs: [String]
+        /// What stops a save, in the validator's words.
+        var issues: [String]
+        /// What it reads and writes on this Mac; `needs` is left empty.
+        var access: WorkflowAccess?
+        var tests: DraftTests
+        /// The save the Architect proposed, waiting on the person.
+        var save: DraftSave?
+        /// Set once the draft as it stands is saved.
+        var saved: DraftSaved?
+        /// When the draft last changed.
+        var updatedMs: Int64
+    }
+
+    struct DraftEditingInfo: Codable, Equatable, Sendable {
+        var workflowId: String?
+        var name: String
+        var version: Int
+    }
+
+    struct DraftTests: Codable, Equatable, Sendable {
+        /// Since the steps last changed.
+        var passed: Int
+        var failed: Int
+        /// The steps changed and no test has passed since; saving waits for one.
+        var needsTest: Bool
+        var blocker: String?
+        /// Newest first.
+        var runs: [DraftTestRun]
+    }
+
+    struct DraftTestRun: Codable, Equatable, Sendable {
+        var runId: String
+        var label: String
+        /// `WorkflowRunStatus`: running, completed, failed, cancelled, …
+        var status: String
+        var failedStep: String?
+        var error: String?
+        var startedMs: Int64
+    }
+
+    struct DraftSave: Codable, Equatable, Sendable {
+        var version: Int
+        var changelog: String
+        /// The installed workflow this save updates.
+        var updates: String?
+        /// What saving does to the installed workflow's name.
+        var rename: String?
+        /// What the tests proved, in one line.
+        var evidence: String
+        var trigger: DraftTrigger?
+    }
+
+    struct DraftTrigger: Codable, Equatable, Sendable {
+        var name: String
+        var summary: String
+    }
+
+    struct DraftSaved: Codable, Equatable, Sendable {
+        var workflowId: String
+        var name: String
+        var version: Int
+    }
+}
+
+@MainActor
+final class SyncWorkflowDrafts {
+    static let shared = SyncWorkflowDrafts()
+
+    nonisolated private static let log = Logger(subsystem: "ai.osaurus", category: "sync.workflow-drafts")
+    private static let publishDebounce: Duration = .milliseconds(400)
+    /// Drafts left alone longer than this aren't written again; their chats keep the last record.
+    static let freshFor: TimeInterval = 14 * 24 * 3600
+    static let stepLimit = 60
+    static let inputLimit = 30
+    static let testRunLimit = 5
+    static let textLimit = 500
+
+    private var started = false
+    private var cancellables: Set<AnyCancellable> = []
+    private var observers: [NSObjectProtocol] = []
+    private var publishTask: Task<Void, Never>?
+    /// What was last written for each draft, by session: a record is written only when it changed.
+    private var written: [UUID: SyncDeviceFeedContract.WorkflowDraftRecord] = [:]
+
+    private init() {}
+
+    func start() {
+        guard !started else { return }
+        started = true
+        let drafts = WorkflowDraftStore.shared
+        drafts.$drafts.map { _ in () }
+            .merge(with: drafts.$openSaves.map { _ in () })
+            // A test run finishing changes the draft's evidence, not the draft.
+            .merge(with: WorkflowRunStore.shared.$live.map { _ in () })
+            .merge(with: InstalledWorkflowStore.shared.$workflows.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { _ in MainActor.assumeIsolated { SyncWorkflowDrafts.shared.schedulePublish() } }
+            .store(in: &cancellables)
+        observers += SyncService.shared.observeCore(
+            attach: { _ in
+                let feed = SyncWorkflowDrafts.shared
+                feed.written = [:]
+                feed.schedulePublish()
+            },
+            detach: {})
+    }
+
+    func schedulePublish() {
+        publishTask?.cancel()
+        publishTask = Task { @MainActor in
+            try? await Task.sleep(for: Self.publishDebounce)
+            guard !Task.isCancelled else { return }
+            publishNow()
+        }
+    }
+
+    private func publishNow() {
+        guard SyncService.shared.core != nil else { return }
+        let cutoff = Date().addingTimeInterval(-Self.freshFor)
+        var changed: [(UUID, SyncDeviceFeedContract.WorkflowDraftRecord)] = []
+        for draft in WorkflowDraftStore.shared.drafts.values {
+            guard !WorkflowDraftStore.isInline(draft),
+                let session = draft.sessionID.flatMap(UUID.init(uuidString:)),
+                draft.updatedAt > cutoff || WorkflowDraftStore.shared.openSaves[draft.id] != nil
+            else { continue }
+            let record = Self.record(for: draft)
+            guard written[session] != record else { continue }
+            changed.append((session, record))
+        }
+        guard !changed.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            var done: [(UUID, SyncDeviceFeedContract.WorkflowDraftRecord)] = []
+            for (session, record) in changed {
+                // A chat that isn't synced (yet) has no scope; the next change tries again.
+                guard let scope = SyncConversationStore.shared.scope(forSession: session) else { continue }
+                do {
+                    let wrote = try SyncConversationStore.shared.performWrite { core -> Bool in
+                        let current = (try? core.conversation(scope: scope)).flatMap {
+                            SyncHostedRunContract.read(
+                                SyncDeviceFeedContract.WorkflowDraftRecord.self,
+                                SyncDeviceFeedContract.workflowDraftNamespace, from: $0)
+                        }
+                        guard current != record else { return false }
+                        try core.setConversationAppData(
+                            scope: scope, namespace: SyncDeviceFeedContract.workflowDraftNamespace,
+                            bytes: try SyncHostedRunContract.encode(record))
+                        core.syncNow()
+                        return true
+                    }
+                    if wrote { Self.log.debug("draft \(record.draftId, privacy: .public) written") }
+                    done.append((session, record))
+                } catch {
+                    Self.log.error("draft write failed: \(error.syncLogDetail, privacy: .public)")
+                }
+            }
+            await MainActor.run {
+                let feed = SyncWorkflowDrafts.shared
+                for (session, record) in done { feed.written[session] = record }
+            }
+        }
+    }
+
+    // MARK: - The record
+
+    static func record(for draft: WorkflowDraft) -> SyncDeviceFeedContract.WorkflowDraftRecord {
+        let store = WorkflowDraftStore.shared
+        let definition = draft.definition
+        let fields = WorkflowFormFields.fields(fromInputSchema: definition.inputSchema)
+        let installed = draft.templateID.flatMap { InstalledWorkflowStore.shared.workflow(templateID: $0) }
+        let evidence = store.testEvidence(draft.id)
+        let scope = WorkflowAccessScope.derive(definition)
+        var record = SyncDeviceFeedContract.WorkflowDraftRecord(
+            draftId: draft.id.uuidString.lowercased(),
+            name: draft.name,
+            summary: clip(draft.summary),
+            editing: DraftEditing(draft).map {
+                .init(workflowId: installed?.id.uuidString.lowercased(), name: $0.name, version: $0.version)
+            },
+            steps: WorkflowSummary.steps(definition).prefix(stepLimit).map {
+                .init(name: $0.name, kind: $0.kind, icon: $0.icon, badges: [])
+            },
+            inputs: fields.prefix(inputLimit).map {
+                .init(
+                    key: $0.key, label: $0.label, type: $0.type.rawValue, required: $0.required,
+                    options: ($0.options?.isEmpty ?? true) ? nil : $0.options, help: $0.help.flatMap(clip),
+                    default: $0.type == .secret ? nil : $0.defaultValue, lastUsed: nil)
+            },
+            outputs: WorkflowSummary.outputs(definition),
+            issues: WorkflowValidator.saveIssues(definition).map(\.message),
+            access: definition.nodes.isEmpty
+                ? nil
+                : .init(
+                    files: scope.rows.map {
+                        .init(icon: $0.systemImage, title: $0.title, detail: $0.value, problem: nil)
+                    },
+                    places: scope.places.map(\.title), note: scope.architectSentence, needs: []),
+            tests: .init(
+                passed: evidence.passed, failed: evidence.failed, needsTest: evidence.blocker != nil,
+                blocker: evidence.blocker,
+                runs: testRuns(draft)),
+            save: nil,
+            saved: nil,
+            updatedMs: Int64((draft.updatedAt.timeIntervalSince1970 * 1000).rounded())
+        )
+        if let proposal = store.openSaves[draft.id] {
+            let trigger = WorkflowDraftTrigger.proposed(for: draft.id)
+            record.save = .init(
+                version: proposal.version, changelog: proposal.changelog, updates: proposal.updates,
+                rename: WorkflowDraftSaver.renameNotice(for: draft),
+                evidence: evidenceLine(evidence),
+                trigger: trigger.map { .init(name: $0.entry.name, summary: $0.summary) })
+        }
+        if let installed, DraftSavedState.live(draft).isSaved {
+            record.saved = .init(
+                workflowId: installed.id.uuidString.lowercased(), name: installed.name,
+                version: installed.template.version)
+        }
+        return record
+    }
+
+    /// The draft's own test runs, newest first, as its evidence lists them.
+    private static func testRuns(_ draft: WorkflowDraft) -> [SyncDeviceFeedContract.DraftTestRun] {
+        draft.testRunIDs.reversed().prefix(testRunLimit).compactMap { id in
+            guard let run = WorkflowRunStore.shared.run(id: id) else { return nil }
+            return .init(
+                runId: id.uuidString.lowercased(),
+                label: L("Test run"),
+                status: run.status.rawValue,
+                failedStep: run.status == .failed ? run.error?.nodeID.flatMap { draft.definition.node($0)?.name } : nil,
+                error: run.status == .failed ? run.error.map { clip($0.reason) ?? "" } : nil,
+                startedMs: Int64((run.startedAt.timeIntervalSince1970 * 1000).rounded()))
+        }
+    }
+
+    /// The save card's line on what trying it proved.
+    static func evidenceLine(_ evidence: WorkflowTestEvidence) -> String {
+        if let blocker = evidence.blocker { return blocker }
+        if evidence.passed > 0 { return L("It worked when you tried it.") }
+        return L("Only its name or description changed.")
+    }
+
+    private static func clip(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : String(trimmed.prefix(textLimit))
+    }
+
+    // MARK: - Requests
+
+    enum RequestFailure: Error, Equatable {
+        case badRequest(String)
+        case draftNotFound
+        case noProposal
+        case notSaved(String)
+        case workflowNotFound
+        case chatHasDraft
+    }
+
+    /// The draft `draftId` of the chat `sessionId`.
+    private static func draft(sessionId: String?, draftId: String?) -> Result<WorkflowDraft, RequestFailure> {
+        guard let session = sessionId.flatMap(UUID.init(uuidString:)),
+            let id = draftId.flatMap(UUID.init(uuidString:))
+        else { return .failure(.badRequest("Expected sessionId and draftId")) }
+        guard let draft = WorkflowDraftStore.shared.draft(id: id),
+            draft.sessionID.flatMap(UUID.init(uuidString:)) == session
+        else { return .failure(.draftNotFound) }
+        return .success(draft)
+    }
+
+    struct Saved: Codable, Equatable, Sendable {
+        var workflowId: String
+        var name: String
+        var version: Int
+        /// It needs setting up on the Mac before it runs.
+        var needsSetup: Bool
+        /// What happened to the proposed automation, when it was asked for.
+        var trigger: String?
+    }
+
+    /// The save card's Save: saves the proposed version as the Mac's card does, the automation too when asked.
+    static func save(sessionId: String?, draftId: String?, trigger: Bool) -> Result<Saved, RequestFailure> {
+        let draft: WorkflowDraft
+        switch Self.draft(sessionId: sessionId, draftId: draftId) {
+        case .success(let found): draft = found
+        case .failure(let failure): return .failure(failure)
+        }
+        guard let proposal = WorkflowDraftStore.shared.openSaves[draft.id] else { return .failure(.noProposal) }
+        let card = WorkflowSavePromptState(
+            draftID: draft.id, name: proposal.name, version: proposal.version, changelog: proposal.changelog,
+            updates: proposal.updates, trigger: WorkflowDraftTrigger.proposed(for: draft.id))
+        card.includeTrigger = trigger
+        guard card.save(), let installed = card.saved else {
+            return .failure(.notSaved(card.error ?? L("The workflow couldn't be saved.")))
+        }
+        WorkflowDraftStore.shared.clearOpenSave(draft.id)
+        let current = InstalledWorkflowStore.shared.workflow(id: installed.id) ?? installed
+        log.notice("saved draft \(draft.id.uuidString, privacy: .public) from another device")
+        return .success(
+            Saved(
+                workflowId: current.id.uuidString.lowercased(), name: current.name,
+                version: current.template.version, needsSetup: current.needsSetup,
+                trigger: trigger ? card.triggerNote : nil))
+    }
+
+    /// The save card's Not Now.
+    static func dismissSave(sessionId: String?, draftId: String?) -> Result<Void, RequestFailure> {
+        switch Self.draft(sessionId: sessionId, draftId: draftId) {
+        case .success(let draft):
+            guard WorkflowDraftStore.shared.openSaves[draft.id] != nil else { return .success(()) }
+            WorkflowDraftStore.shared.clearOpenSave(draft.id)
+            WorkflowDraftStore.shared.notePending(draft.id, "The user chose not to save yet.")
+            return .success(())
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+
+    /// Edit with the Architect: the chat `sessionId` the phone is starting edits `workflowId`, as the Mac's Edit
+    /// with the Architect seeds a new chat. Asking again for the same chat changes nothing.
+    static func edit(workflowId: String?, sessionId: String?) -> Result<Void, RequestFailure> {
+        guard let session = sessionId.flatMap(UUID.init(uuidString:)),
+            let id = workflowId.flatMap(UUID.init(uuidString:))
+        else { return .failure(.badRequest("Expected workflowId and sessionId")) }
+        guard let workflow = InstalledWorkflowStore.shared.workflow(id: id) else { return .failure(.workflowNotFound) }
+        // The Architect's tools find the draft by the chat's session id as the chat spells it.
+        let key = session.uuidString
+        if let existing = WorkflowDraftStore.shared.draft(forSession: key) {
+            return existing.templateID == workflow.templateID ? .success(()) : .failure(.chatHasDraft)
+        }
+        ArchitectLauncher.seed(sessionID: key, from: workflow.template)
+        return .success(())
+    }
+}

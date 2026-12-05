@@ -20,6 +20,8 @@ enum WorkflowDialogAttention {
     /// Mac, and a secret isn't written into synced data: forms that require
     /// one are answered on the Mac.
     static let phoneTypes: Set<DialogFieldType> = [.text, .longText, .number, .bool, .choice, .date]
+    /// Fields a phone with `mac_paths` answers with a path this Mac listed to it (`SyncMacFolders`).
+    static let pathTypes: Set<DialogFieldType> = [.file, .folder]
 
     /// The `detail` for `dialog`'s attention item.
     static func detail(for dialog: PendingDialog) -> Data? {
@@ -57,6 +59,11 @@ enum WorkflowDialogAttention {
         for field in fields {
             if phoneTypes.contains(field.type) {
                 if let value = values[field.key] { out[field.key] = value }
+            } else if pathTypes.contains(field.type), case .string(let path)? = values[field.key],
+                SyncMacFolders.wasListed(path)
+            {
+                // A path this Mac listed to the phone (`mac_paths`), so the phone picked it, not typed it.
+                out[field.key] = .string(path)
             } else if let kept = prefill[field.key] ?? field.defaultValue {
                 out[field.key] = kept
             }
