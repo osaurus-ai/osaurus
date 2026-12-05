@@ -28,7 +28,7 @@ struct WrappedChatSnowfall: NSViewRepresentable {
     func makeNSView(context: Context) -> SnowfallLayerView { SnowfallLayerView() }
 
     func updateNSView(_ view: SnowfallLayerView, context: Context) {
-        view.flakeColor = NSColor(color).withAlphaComponent(0.55).cgColor
+        // `color` is kept for the call site; the snow uses WrappedSnowPalette.
         view.requestSnow(isActive && !reduceMotion)
     }
 }
@@ -46,13 +46,6 @@ final class SnowfallLayerView: NSView {
     private static let fadeIn: CFTimeInterval = 1.2
     private static let windDown: CFTimeInterval = 2.4
     private static let stopDebounce: TimeInterval = 0.25
-
-    var flakeColor: CGColor = .white {
-        didSet {
-            guard flakeColor != oldValue else { return }
-            sky.sublayers?.forEach { $0.backgroundColor = flakeColor }
-        }
-    }
 
     private lazy var gate = WrappedSnowGate(view: self) { [weak self] active in self?.setActive(active) }
 
@@ -157,7 +150,13 @@ final class SnowfallLayerView: NSView {
             let flake = CALayer()
             flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
             flake.cornerRadius = diameter / 2
-            flake.backgroundColor = flakeColor
+            flake.backgroundColor = WrappedSnowPalette.colors[i % WrappedSnowPalette.colors.count]
+            // A faint shadow so the white flakes still read on light themes.
+            flake.shadowColor = .black
+            flake.shadowOpacity = 0.2
+            flake.shadowRadius = 0.8
+            flake.shadowOffset = CGSize(width: 0, height: -0.5)
+            flake.shadowPath = CGPath(ellipseIn: flake.bounds, transform: nil)
             flake.position = CGPoint(x: column, y: -10)
             flake.contentsScale = window?.backingScaleFactor ?? 2
 
