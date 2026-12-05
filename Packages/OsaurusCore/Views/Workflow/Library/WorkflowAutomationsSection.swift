@@ -301,9 +301,22 @@ struct WorkflowAutomationCard: View {
 
     private var manager: EventManager { .shared }
     private var schema: JSONValue { workflow.definition.inputSchema }
-    private var inputFields: [DialogField] { WorkflowFormFields.fields(fromInputSchema: schema) }
+    /// Inputs a widget's own schedule takes from its widget, not its trigger.
+    private var supplied: [String: JSONValue] { WidgetAutomations.suppliedInputs(event) }
+    private var inputFields: [DialogField] {
+        let supplied = supplied
+        return WorkflowFormFields.fields(fromInputSchema: schema).filter { supplied[$0.key] == nil }
+    }
     private var mapping: [String: String] { event.action.workflow?.inputMapping ?? [:] }
-    private var missingInputs: [DialogField] { AutomationDefaults.missingInputs(schema: schema, mapping: mapping) }
+    private var missingInputs: [DialogField] {
+        let supplied = supplied
+        return AutomationDefaults.missingInputs(schema: schema, mapping: mapping).filter { supplied[$0.key] == nil }
+    }
+    /// "Refreshes Stock Quote (NVDA) on Home", for a widget's own schedule.
+    private var widgetLine: String? {
+        guard let id = event.action.workflow?.widgetInstanceID else { return nil }
+        return WidgetAutomations.widgetName(id).map { L("Refreshes \($0)") } ?? L("Its widget was removed")
+    }
 
     var body: some View {
         let missing = missingInputs
@@ -326,6 +339,12 @@ struct WorkflowAutomationCard: View {
                         .font(SettingsFont.footnote)
                         .foregroundStyle(state.tone.map(theme.statusInk) ?? theme.text.secondary)
                         .padding(.leading, theme.space.s20 + theme.space.s10)
+                    if let widgetLine {
+                        Label(widgetLine, systemImage: "square.grid.2x2")
+                            .font(SettingsFont.footnote)
+                            .foregroundStyle(theme.text.secondary)
+                            .padding(.leading, theme.space.s20 + theme.space.s10)
+                    }
                 }
                 Spacer(minLength: theme.space.s8)
                 SettingsIconButton("trash", help: L("Remove"), size: .small, isDestructive: true) { onRemove(event) }
@@ -481,6 +500,12 @@ private struct WorkflowAutomationInputs: View {
     @State private var loaded = false
 
     private var schema: JSONValue { workflow.definition.inputSchema }
+    private var supplied: [String: JSONValue] { WidgetAutomations.suppliedInputs(event) }
+
+    private func missing(_ mapping: [String: String]) -> Bool {
+        let supplied = supplied
+        return AutomationDefaults.missingInputs(schema: schema, mapping: mapping).contains { supplied[$0.key] == nil }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
@@ -488,7 +513,7 @@ private struct WorkflowAutomationInputs: View {
                 .font(SettingsFont.rowTitle)
                 .foregroundStyle(theme.text.primary)
             WorkflowInputBindingEditor(
-                fields: WorkflowFormFields.fields(fromInputSchema: schema),
+                fields: WorkflowFormFields.fields(fromInputSchema: schema).filter { supplied[$0.key] == nil },
                 schema: schema,
                 triggerValues: EventTriggerValues.catalog(for: event.sourceKind, sample: EventTriggerValues.samplePayload(for: event)),
                 samplePayload: EventTriggerValues.samplePayload(for: event),
@@ -511,10 +536,10 @@ private struct WorkflowAutomationInputs: View {
         guard var action = event.action.workflow, action.inputMapping != mapping else { return }
         let manager = EventManager.shared
         guard var updated = manager.event(for: event.id) else { return }
-        let wasMissing = !AutomationDefaults.missingInputs(schema: schema, mapping: action.inputMapping).isEmpty
+        let wasMissing = missing(action.inputMapping)
         action.inputMapping = mapping
         updated.action = .workflow(action)
-        if wasMissing, AutomationDefaults.missingInputs(schema: schema, mapping: mapping).isEmpty {
+        if wasMissing, !missing(mapping) {
             updated.isEnabled = true
         }
         manager.update(updated)

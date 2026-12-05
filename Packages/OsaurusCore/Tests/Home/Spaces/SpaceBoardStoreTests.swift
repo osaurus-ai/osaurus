@@ -126,12 +126,13 @@ struct SpaceBoardStoreTests {
         let spaces = store()
         let work = try #require(spaces.createSpace(named: "Work"))
         let w = UUID()
-        spaces.add(w, widgetID: "a", size: .half, to: .home)
-        spaces.add(w, widgetID: "a", size: .full, to: .space(work.id))
-        spaces.add(w, widgetID: "a", size: .half, to: .space(work.id))
+        let home = try #require(spaces.add(w, widgetID: "a", size: .half, to: .home))
+        let placed = try #require(spaces.add(w, widgetID: "a", size: .full, to: .space(work.id)))
+        #expect(spaces.add(w, widgetID: "a", size: .half, to: .space(work.id)) == nil)
         #expect(spaces.contains(w, widgetID: "a", in: .home))
-        #expect(spaces.entries(in: .space(work.id)).map(\.size) == [.full], "once per board")
-        spaces.remove(HomeBoardEntry(workflowID: w, widgetID: "a", size: .half), from: .space(work.id))
+        #expect(home.id != placed.id, "each board's copy is its own widget")
+        #expect(spaces.entries(in: .space(work.id)).map(\.size) == [.full], "once per board with the same inputs")
+        spaces.remove(placed, from: .space(work.id))
         #expect(spaces.entries(in: .space(work.id)).isEmpty)
         #expect(spaces.homeEntries.count == 1, "removing from a Space leaves Home alone")
     }
@@ -148,10 +149,10 @@ struct SpaceBoardStoreTests {
         let spaces = store()
         let work = try #require(spaces.createSpace(named: "Work"))
         let board = SpaceBoard.space(work.id)
-        let entries = ["a", "b", "c"].map { HomeBoardEntry(workflowID: UUID(), widgetID: $0, size: .half) }
-        for e in entries {
-            spaces.add(e.workflowID, widgetID: e.widgetID, size: e.size, to: board)
-            spaces.add(e.workflowID, widgetID: e.widgetID, size: e.size, to: .home)
+        let entries = try ["a", "b", "c"].map { widgetID in
+            let workflowID = UUID()
+            spaces.add(workflowID, widgetID: widgetID, size: .half, to: .home)
+            return try #require(spaces.add(workflowID, widgetID: widgetID, size: .half, to: board))
         }
         spaces.move(entries[2], by: -2, in: board)
         spaces.setSize(.full, for: entries[0], in: board)
@@ -195,7 +196,7 @@ struct SpaceBoardStoreTests {
         trimmed.template.payload = .workflow(WorkflowDefinition(widgets: [stat("b")]))
         spaces.workflowsChanged([trimmed])
         for board in [SpaceBoard.space(work.id), .space(errands.id)] {
-            #expect(spaces.entries(in: board).map(\.id) == ["\(kept.id.uuidString)/b"])
+            #expect(spaces.entries(in: board).map { "\($0.workflowID)/\($0.widgetID)" } == ["\(kept.id)/b"])
         }
     }
 
@@ -210,5 +211,123 @@ struct SpaceBoardStoreTests {
         spaces.workflowsChanged([kept])
         spaces.restore(removed.space, at: removed.index)
         #expect(spaces.entries(in: .space(work.id)).map(\.workflowID) == [kept.id])
+    }
+
+    // MARK: Widget inputs
+
+    private let quoteSchema: JSONValue = .object([
+        "type": .string("object"),
+        "properties": .object([
+            "symbol": .object(["type": .string("string"), "title": .string("Symbol")]),
+            "range": .object(["type": .string("string"), "enum": .array([.string("1d"), .string("1y")])]),
+            "folder": .object(["type": .string("string"), "format": .string("folder")]),
+        ]),
+    ])
+
+    private func quote() -> InstalledWorkflow {
+        let widget = WorkflowWidget(
+            id: "quote", title: "Quote", components: [], runInput: .object(["symbol": .string("AAPL")]))
+        return InstalledWorkflow(
+            template: Template(
+                id: UUID(), name: "Stock Quote",
+                payload: .workflow(WorkflowDefinition(inputSchema: quoteSchema, widgets: [widget]))),
+            bindings: InstallBindings())
+    }
+
+    @Test func copiesOfAWidgetSitTogetherWhenTheirInputsDiffer() throws {
+        let spaces = store()
+        let workflow = quote()
+        spaces.workflowsChanged([workflow])
+        let aapl = try #require(spaces.add(workflow.id, widgetID: "quote", size: .half, to: .home))
+        #expect(spaces.scope(of: aapl) == ["symbol": .string("AAPL")], "a new copy follows run_input")
+        #expect(
+            spaces.add(workflow.id, widgetID: "quote", size: .half, parameters: ["symbol": .string("AAPL")], to: .home)
+                == nil, "the same inputs written out are still a copy")
+        let nvda = try #require(
+            spaces.add(workflow.id, widgetID: "quote", size: .half, parameters: ["symbol": .string("NVDA")], to: .home))
+        #expect(spaces.homeEntries.map(\.id) == [aapl.id, nvda.id])
+        #expect(spaces.entry(id: nvda.id)?.board == .home)
+        #expect(spaces.allEntryIDs == [aapl.id, nvda.id])
+
+        #expect(!spaces.setParameters(["symbol": .string("AAPL")], for: nvda.id), "would copy the first")
+        #expect(spaces.entry(id: nvda.id)?.entry.parameters == ["symbol": .string("NVDA")])
+        #expect(spaces.setParameters(["symbol": .string("TSLA")], for: nvda.id))
+        #expect(spaces.entry(id: nvda.id)?.entry.parameters == ["symbol": .string("TSLA")])
+        #expect(spaces.setParameters(["symbol": .string("TSLA")], for: nvda.id), "no change is fine")
+        #expect(!spaces.setParameters(nil, for: UUID()))
+
+        spaces.remove(nvda, from: .home)
+        spaces.insert(nvda, at: 0, in: .home)
+        spaces.insert(nvda, at: 0, in: .home)
+        #expect(spaces.homeEntries.map(\.id) == [nvda.id, aapl.id], "Undo brings back the same widget once")
+    }
+
+    @Test func widgetsThatLeaveWithTheirWorkflowAreReportedByID() throws {
+        let spaces = store()
+        let work = try #require(spaces.createSpace(named: "Work"))
+        let workflow = quote()
+        spaces.workflowsChanged([workflow])
+        let home = try #require(spaces.add(workflow.id, widgetID: "quote", size: .half, to: .home))
+        let placed = try #require(spaces.add(workflow.id, widgetID: "quote", size: .half, to: .space(work.id)))
+        var reported: [Set<UUID>] = []
+        spaces.onWidgetsDropped = { reported.append(Set($0)) }
+        spaces.workflowsChanged([workflow])
+        #expect(reported.isEmpty, "nothing left")
+        spaces.workflowsChanged([])
+        #expect(reported == [[home.id, placed.id]])
+    }
+
+    @Test func inputsTheWorkflowNoLongerTakesAreDropped() throws {
+        let spaces = store()
+        var workflow = quote()
+        spaces.workflowsChanged([workflow])
+        let entry = try #require(
+            spaces.add(
+                workflow.id, widgetID: "quote", size: .half,
+                parameters: ["symbol": .string("NVDA"), "range": .string("1y")], to: .home))
+        let trimmed: JSONValue = .object([
+            "type": .string("object"),
+            "properties": .object(["range": .object(["type": .string("string")])]),
+        ])
+        let widget = WorkflowWidget(id: "quote", title: "Quote", components: [])
+        workflow.template.payload = .workflow(WorkflowDefinition(inputSchema: trimmed, widgets: [widget]))
+        spaces.workflowsChanged([workflow])
+        #expect(spaces.entry(id: entry.id)?.entry.parameters == ["range": .string("1y")])
+        workflow.template.payload = .workflow(WorkflowDefinition(widgets: [widget]))
+        spaces.workflowsChanged([workflow])
+        #expect(spaces.entry(id: entry.id)?.entry.parameters == nil, "none left: back to run_input")
+    }
+
+    @Test func boardsSavedBeforeIDsGetThemOnceAndKeepThem() throws {
+        let defaults = defaults()
+        let workflowID = UUID()
+        let old = #"[{"workflow_id":"\#(workflowID.uuidString)","widget_id":"a","size":"half"}]"#
+        defaults.set(Data(old.utf8), forKey: SpaceBoardStore.entriesKey)
+        let first = store(defaults)
+        let id = try #require(first.homeEntries.first?.id)
+        #expect(store(defaults).homeEntries.first?.id == id, "the id given on upgrade is saved")
+    }
+
+    // MARK: WidgetParameters
+
+    @Test func parametersKeepOnlyPhoneSafeFieldsTypedAndFilled() {
+        #expect(WidgetParameters.fields(quoteSchema).map(\.key).sorted() == ["range", "symbol"], "no folder paths")
+        let cleaned = WidgetParameters.cleaned(
+            ["symbol": .string("NVDA"), "range": .string(" "), "folder": .string("/Users/me")], inputSchema: quoteSchema)
+        #expect(cleaned == ["symbol": .string("NVDA")])
+    }
+
+    @Test func aRunStartedByTheWidgetRepointsOnlyItsOwnInputs() {
+        let scope: [String: JSONValue] = ["symbol": .string("NVDA")]
+        #expect(
+            WidgetParameters.repointed(scope, by: ["symbol": .string("TSLA"), "range": .string("1y")])
+                == ["symbol": .string("TSLA")])
+        #expect(WidgetParameters.repointed([:], by: ["symbol": .string("TSLA")]).isEmpty, "a show-every-run widget stays so")
+    }
+
+    @Test func labelsNameTheValuesInFieldOrder() {
+        #expect(WidgetParameters.label(["range": .string("1y"), "symbol": .string("NVDA")], inputSchema: quoteSchema) != nil)
+        #expect(WidgetParameters.label([:], inputSchema: quoteSchema) == nil)
+        #expect(WidgetParameters.label(["n": .number(5)], inputSchema: .object([:])) == "5")
     }
 }

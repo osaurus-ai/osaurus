@@ -31,6 +31,10 @@ struct WidgetFrame: View {
     /// Off on the workflow's own page, where the title and Open workflow
     /// would lead back to it.
     var linksToWorkflow = true
+    /// The board the widget is placed on. nil on the workflow's page and the
+    /// Start card, where it stands for the workflow and has no inputs or id
+    /// of its own.
+    var board: SpaceBoard?
     @ObservedObject private var model = HomeWidgetModel.shared
     @ObservedObject private var live = WorkflowLiveRuns.shared
 
@@ -39,6 +43,7 @@ struct WidgetFrame: View {
     @State private var formRequest: FormRequest?
     /// The last Run could not start for setup; the widget says what to do.
     @State private var blocked = false
+    @State private var editingInputs = false
 
     struct FormRequest: Identifiable {
         let id = UUID()
@@ -58,8 +63,26 @@ struct WidgetFrame: View {
         return title.isEmpty ? workflow.name : title
     }
 
+    /// The placed widget's id, which the runs it starts carry.
+    private var placedID: UUID? { board == nil ? nil : entry.id }
+
+    /// The inputs it runs with and shows runs of.
+    private var scope: [String: JSONValue] {
+        entry.scope(entry.isLastResult ? nil : workflow.definition.widgets.first { $0.id == entry.widgetID })
+    }
+
+    /// "NVDA": its inputs, beside the title, so two copies tell apart. Only
+    /// for a placed widget whose inputs the person can change.
+    private var inputsLabel: String? {
+        guard board != nil else { return nil }
+        let label = WidgetParameters.label(scope, inputSchema: workflow.definition.inputSchema)
+        return label == title ? nil : label
+    }
+
+    private var takesInputs: Bool { !WidgetParameters.fields(workflow.definition.inputSchema).isEmpty }
+
     var body: some View {
-        let state = model.state(for: workflow, runInput: widget?.runInput, live: live)
+        let state = model.state(for: workflow, scope: scope, live: live)
         TimelineView(.everyMinute) { context in
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 header(state)
@@ -79,7 +102,7 @@ struct WidgetFrame: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .settingsChrome(.card)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityLabel(Text(verbatim: inputsLabel.map { L("\(title), \($0)") } ?? title))
         .confirmationDialog(
             Text(verbatim: L("Open \(pendingURL?.host ?? "")?")),
             isPresented: Binding(get: { pendingURL != nil }, set: { if !$0 { pendingURL = nil } })
@@ -125,9 +148,34 @@ struct WidgetFrame: View {
             } else {
                 titleText.accessibilityAddTraits(.isHeader)
             }
+            if let inputsLabel {
+                Text(verbatim: inputsLabel)
+                    .textStyle(.body)
+                    .foregroundStyle(theme.text.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(L("Inputs: \(inputsLabel)"))
+            }
             Spacer(minLength: theme.space.s8)
             menu(state)
+                .popover(isPresented: $editingInputs, arrowEdge: .bottom) { inputsForm }
         }
+    }
+
+    /// Edit Inputs: the inputs this copy runs with.
+    private var inputsForm: some View {
+        WidgetInputsPopover(
+            title: L("Inputs for \(title)"), inputSchema: workflow.definition.inputSchema, initial: scope,
+            confirmLabel: L("Save"),
+            onSave: { parameters in
+                guard let placedID else { return nil }
+                guard SpaceBoardStore.shared.setParameters(parameters, for: placedID) else {
+                    return L("Another copy of this widget here already uses these inputs.")
+                }
+                editingInputs = false
+                return nil
+            },
+            onCancel: { editingInputs = false })
     }
 
     private var titleText: some View {
@@ -143,6 +191,25 @@ struct WidgetFrame: View {
                 Button { WorkflowRunService.shared.cancel(going.id) } label: { Label(L("Stop"), systemImage: "stop") }
             } else {
                 Button { run(state) } label: { Label(L("Run now"), systemImage: "arrow.clockwise") }
+            }
+            if placedID != nil, takesInputs {
+                Button { editingInputs = true } label: { Label(L("Edit Inputs…"), systemImage: "slider.horizontal.3") }
+            }
+            if placedID != nil {
+                Menu {
+                    ForEach(AutomationPresets.presets(name: workflow.name, summary: workflow.summary)) { preset in
+                        switch preset.kind {
+                        case .schedule(let frequency):
+                            Button(preset.title) { addSchedule(frequency) }
+                        case .pickDayAndTime:
+                            Button(preset.title) { addSchedule(nil) }
+                        case .folder:
+                            EmptyView()
+                        }
+                    }
+                } label: {
+                    Label(L("Refresh on a Schedule"), systemImage: "calendar.badge.clock")
+                }
             }
             if linksToWorkflow {
                 Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
@@ -205,11 +272,12 @@ struct WidgetFrame: View {
     ) -> some View {
         WidgetRunPopover(
             workflow: workflow, windowAgent: windowState.agentId,
-            input: (widget?.runInput?.objectValue ?? [:]).merging(input) { _, new in new },
-            fields: fields,
-            onStarted: { _ in
+            input: scope.merging(input) { _, new in new },
+            fields: fields, widget: placedID, saved: ownLastInput,
+            onStarted: { runID in
                 blocked = false
                 close()
+                repoint(after: runID)
             },
             onSetUp: { workflow in
                 close()
@@ -220,8 +288,13 @@ struct WidgetFrame: View {
     /// Run with `input`, staying on Home: the form opens when something
     /// must be filled in, and the setup notice when setup stands in the way.
     private func start(_ input: [String: JSONValue]) {
-        switch HomeWidgetRunner.run(workflow, inputs: input, windowAgent: windowState.agentId) {
-        case .started: blocked = false
+        let base = placedID != nil && !input.isEmpty ? ownLastInput ?? [:] : nil
+        switch HomeWidgetRunner.run(
+            workflow, inputs: input, windowAgent: windowState.agentId, widget: placedID, base: base)
+        {
+        case .started(let runID):
+            blocked = false
+            repoint(after: runID)
         case .needsInput: formRequest = FormRequest(input: input)
         case .blocked:
             if workflow.needsSetup {
@@ -230,6 +303,41 @@ struct WidgetFrame: View {
                 blocked = true
             }
         }
+    }
+
+    /// A schedule that refreshes this copy only, with its inputs, running as
+    /// the agent a click here runs as. A chosen time starts at once, with
+    /// Undo; otherwise its page opens on it to set.
+    private func addSchedule(_ frequency: ScheduleFrequency?) {
+        let source = frequency.map { EventSource.schedule(ScheduleSourceConfig(frequency: $0)) } ?? AutomationDefaults.schedule
+        let event = WidgetAutomations.schedule(
+            for: entry, workflow: workflow, source: source, scope: scope,
+            runAs: WorkflowRunLauncher.runAgent(for: workflow.id, windowAgent: windowState.agentId))
+        let created = EventManager.shared.create(event, telemetryOrigin: "user")
+        if let frequency, created.isEnabled {
+            let name = inputsLabel.map { L("\(title) (\($0))") } ?? title
+            WorkflowAutomationUndo.offer(
+                created, message: L("\(name) will refresh \(AutomationPresets.schedulePhrase(frequency))."))
+        } else {
+            windowState.showWorkflowAutomation(workflowID: workflow.id, intent: .highlight(created.id))
+        }
+    }
+
+    /// The input of the newest run this copy shows, which its run form
+    /// starts from: never another copy's.
+    private var ownLastInput: [String: JSONValue]? {
+        guard placedID != nil else { return nil }
+        return model.runs(for: workflow.id, scope: scope).first?.input.objectValue
+    }
+
+    /// A value typed for one of the inputs it shows runs of points it at
+    /// the new run, so the run it just started is the one it shows.
+    private func repoint(after runID: UUID) {
+        guard let placedID, let input = WorkflowRunStore.shared.run(id: runID)?.input.objectValue else { return }
+        let current = scope
+        let next = WidgetParameters.repointed(current, by: input)
+        guard next != current else { return }
+        SpaceBoardStore.shared.setParameters(next, for: placedID)
     }
 
     /// Why Run did not start, with the way to fix it.
@@ -277,10 +385,9 @@ struct WidgetFrame: View {
         }
     }
 
-    /// Run: what Run does everywhere, with the widget's `run_input` when it
-    /// shows one kind of run.
+    /// Run: what Run does everywhere, with this copy's inputs.
     private func run(_ state: HomeWidgetState) {
-        start(widget?.runInput?.objectValue ?? [:])
+        start(scope)
     }
 
     // MARK: Body
@@ -445,7 +552,7 @@ struct WidgetFrame: View {
         if WorkflowRunService.reasonNotToRetry(run) == nil, WorkflowRunService.shared.retry(runID: run.id) != nil {
             return
         }
-        start(run.input.objectValue ?? widget?.runInput?.objectValue ?? [:])
+        start(run.input.objectValue ?? scope)
     }
 
     private func perform(_ remedy: WorkflowActivityRemedy) {
@@ -470,7 +577,7 @@ struct WidgetFrame: View {
         if let widget, run == nil || WidgetFit.draws(widget, output: run?.output) {
             let earlier =
                 widget.runsRead > 0
-                ? model.earlierRuns(for: workflow.id, runInput: widget.runInput, count: widget.runsRead, upTo: run) : []
+                ? model.earlierRuns(for: workflow.id, scope: scope, count: widget.runsRead, upTo: run) : []
             WidgetRenderer(
                 context: WidgetContext(
                     widget: widget, perform: { open($0, run: run) },
@@ -557,20 +664,25 @@ struct WidgetRunPopover: View {
 
     static let width: CGFloat = 360
 
+    /// `widget`: the placed widget it runs for, whose id the run carries;
+    /// `saved` is that widget's own last input. Without a widget it starts
+    /// from the workflow's last run.
     init(
         workflow: InstalledWorkflow, windowAgent: UUID, input: [String: JSONValue], fields: [WidgetRunField],
+        widget: UUID? = nil, saved: [String: JSONValue]? = nil,
         onStarted: @escaping (UUID) -> Void, onSetUp: @escaping (InstalledWorkflow) -> Void
     ) {
         self.workflow = workflow
         self.windowAgent = windowAgent
         self.onStarted = onStarted
         self.onSetUp = onSetUp
-        let saved = WorkflowRunForm.lastInput(workflow) ?? [:]
-        _form = StateObject(
-            wrappedValue: WorkflowRunForm(
-                workflow: workflow, prefill: saved.merging(input) { _, new in new },
-                only: fields.isEmpty ? nil : fields.map(\.name),
-                labels: Dictionary(fields.map { ($0.name, $0.label) }, uniquingKeysWith: { first, _ in first })))
+        let saved = widget == nil ? WorkflowRunForm.lastInput(workflow) ?? [:] : saved ?? [:]
+        let form = WorkflowRunForm(
+            workflow: workflow, prefill: saved.merging(input) { _, new in new },
+            only: fields.isEmpty ? nil : fields.map(\.name),
+            labels: Dictionary(fields.map { ($0.name, $0.label) }, uniquingKeysWith: { first, _ in first }))
+        form.widgetInstanceID = widget
+        _form = StateObject(wrappedValue: form)
     }
 
     var body: some View {

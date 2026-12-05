@@ -238,6 +238,7 @@ enum EventInspection {
             if case .local(let id) = action.target, !lookup.agentExists(id) { return .agentDeleted }
         case .workflow(let action):
             if !lookup.workflowExists(action.workflowID) { return .workflowDeleted }
+            if let widget = action.widgetInstanceID, !lookup.widgetExists(widget) { return .widgetRemoved }
         case .prompt:
             break
         }
@@ -250,6 +251,7 @@ enum EventTargetProblem: String, Sendable {
     case workflowDeleted = "workflow_deleted"
     case channelDeleted = "channel_deleted"
     case connectionDeleted = "connection_deleted"
+    case widgetRemoved = "widget_removed"
 
     var reason: String { rawValue }
 
@@ -259,6 +261,8 @@ enum EventTargetProblem: String, Sendable {
         case .workflowDeleted: L("The workflow this automation runs was removed. Pick another workflow.")
         case .channelDeleted: L("The channel this automation listens to was removed. Pick another channel.")
         case .connectionDeleted: L("The account this automation reads from was removed. Pick another account.")
+        case .widgetRemoved:
+            L("The widget this automation refreshes was removed. Add a schedule to another widget, or delete this one.")
         }
     }
 }
@@ -275,6 +279,7 @@ struct EventTargetLookup {
     var sourceConnectionExists: @MainActor (String) -> Bool = {
         SourceConnectionStore.shared.connection(id: $0) != nil
     }
+    var widgetExists: @MainActor (UUID) -> Bool = { SpaceBoardStore.shared.entry(id: $0) != nil }
 
     static let live = EventTargetLookup()
 }

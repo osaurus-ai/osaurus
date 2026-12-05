@@ -41,10 +41,11 @@ enum WorkflowRunStarter {
 
     /// Play: starts at once with each field's default when nothing is
     /// required.
-    static func play(_ workflow: InstalledWorkflow, windowAgent: UUID) -> Outcome {
+    static func play(_ workflow: InstalledWorkflow, windowAgent: UUID, widgetInstanceID: UUID? = nil) -> Outcome {
         guard !setupReport(workflow, windowAgent: windowAgent).hasBlockers else { return .blocked }
         guard !WorkflowRunPresentation.needsInput(workflow.definition) else { return .needsInput }
         let form = WorkflowRunForm(workflow: workflow, prefill: [:])
+        form.widgetInstanceID = widgetInstanceID
         return form.start(workflow, windowAgent: windowAgent).map(Outcome.started) ?? .needsInput
     }
 
@@ -71,6 +72,8 @@ final class WorkflowRunForm: ObservableObject {
     @Published var values: [String: JSONValue]
     @Published var issues: [String: String] = [:]
     @Published var generalIssue: String?
+    /// The placed widget the form runs for; its runs carry the id.
+    var widgetInstanceID: UUID?
 
     /// Starts from `prefill`; when nil, from input staged for this
     /// workflow, else the last run's. `labels` renames fields by key.
@@ -131,8 +134,9 @@ final class WorkflowRunForm: ObservableObject {
         }
         issues = [:]
         generalIssue = nil
-        return WorkflowRunService.shared.start(
-            workflow, input: input, caller: WorkflowRunStarter.caller(for: workflow.id, windowAgent: windowAgent))
+        var caller = WorkflowRunStarter.caller(for: workflow.id, windowAgent: windowAgent)
+        caller.widgetInstanceID = widgetInstanceID
+        return WorkflowRunService.shared.start(workflow, input: input, caller: caller)
     }
 }
 

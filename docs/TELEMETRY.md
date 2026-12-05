@@ -407,7 +407,7 @@ Each step of a run also sends `message_sent` with `source=workflow`.
 
 | Event | Properties |
 |-------|------------|
-| `automation_created` | `trigger`: `schedule`, `folder`, `webhook`, `rss`, `sse`, `run_failed`, `app`, `mac_app`, `email`, or `channel_message`; `origin`: `user` (Settings, the editor, or a workflow's page in Workflows) or `config` (`osaurus_config`, including onboarding's Turn On). Automations an agent schedules for itself and those a plugin installs are not counted |
+| `automation_created` | `trigger`: `schedule`, `folder`, `webhook`, `rss`, `sse`, `run_failed`, `app`, `mac_app`, `email`, or `channel_message`; `origin`: `user` (Settings, the editor, a workflow's page in Workflows, or a widget's Refresh on a Schedule on Home) or `config` (`osaurus_config`, including onboarding's Turn On). Automations an agent schedules for itself and those a plugin installs are not counted |
 | `automation_run_finished` | `trigger`, as above; `status`: `succeeded`, `failed`, `cancelled`, or `awaiting_user`; `action`: `workflow`, `agent`, or `prompt` (Ask a Model); `reason`: an unsuccessful run's machine reason, its part before any `:` (e.g. `workflow_failed`, or the agent turn's `ChatRunOutcome` kind such as `model_unavailable`; `turn_failed` when nothing narrower is known; anything not identifier-shaped is `other`). A failed `workflow` action adds its run's `failure_kind` and `error_type`, as on `workflow_run_finished`. Deliveries dropped as filtered or duplicate never reach this |
 
 ### Computer Use

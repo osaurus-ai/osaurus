@@ -333,6 +333,10 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
     /// Started from the owner's paired iPhone over Sync. Its input's values came from the phone, so a
     /// later phone start never reuses one as a path (`SyncWorkflowInputs`).
     public var fromPhone: Bool = false
+    /// The placed widget (`HomeBoardEntry.id`) that started the run, by its
+    /// button or an automation bound to it. Not carried into a step's
+    /// sub-run, which is another workflow's.
+    public var widgetInstanceID: UUID?
 
     public init(
         kind: Kind, agentID: UUID? = nil, agentName: String? = nil, sessionID: String? = nil,
@@ -373,6 +377,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         child.kind = .workflow
         child.toolCallID = nil
         child.taskId = nil
+        child.widgetInstanceID = nil
         child.parentRunID = parentRunID
         child.rootRunID = rootRunID ?? parentRunID
         child.ancestors = ancestors + [parentWorkflowID]
@@ -404,6 +409,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         case onBehalfOf = "on_behalf_of"
         case workspaceId = "workspace_id"
         case fromPhone = "from_phone"
+        case widgetInstanceID = "widget_instance_id"
     }
 
     public init(from decoder: Decoder) throws {
@@ -429,6 +435,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         onBehalfOf = try c.decodeIfPresent(Participant.self, forKey: .onBehalfOf)
         workspaceId = try c.decodeIfPresent(String.self, forKey: .workspaceId)
         fromPhone = try c.decodeIfPresent(Bool.self, forKey: .fromPhone) ?? false
+        widgetInstanceID = try c.decodeIfPresent(UUID.self, forKey: .widgetInstanceID)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -454,6 +461,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         try c.encodeIfPresent(onBehalfOf, forKey: .onBehalfOf)
         try c.encodeIfPresent(workspaceId, forKey: .workspaceId)
         if fromPhone { try c.encode(fromPhone, forKey: .fromPhone) }
+        try c.encodeIfPresent(widgetInstanceID, forKey: .widgetInstanceID)
     }
 }
 

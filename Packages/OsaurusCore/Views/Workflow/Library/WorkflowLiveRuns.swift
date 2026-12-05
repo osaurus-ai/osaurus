@@ -21,6 +21,8 @@ final class WorkflowLiveRuns: ObservableObject {
         let workflowName: String
         let status: WorkflowRunStatus
         let caller: WorkflowCaller
+        /// What it was started with, so a widget spins only for its own runs.
+        let input: JSONValue
         /// 1-based: the step it is on.
         let step: Int
         let stepCount: Int
@@ -34,6 +36,7 @@ final class WorkflowLiveRuns: ObservableObject {
             workflowName = run.workflowName
             status = run.status
             caller = run.caller
+            input = run.input
             let finished = run.nodes.filter { [.done, .pinned, .skipped].contains($0.status) }.count
             stepCount = run.nodes.count
             step = min(run.nodes.count, finished + 1)

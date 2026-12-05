@@ -67,12 +67,14 @@ struct HomeBoardGalleryRoundTripTests {
             }
             try await settle()
             let added = HomeBoardStarters.firstEntry(all[3])
-            for round in 0..<3 {
+            for _ in 0..<3 {
+                var placed: HomeBoardEntry?
                 withAnimation(theme.motion.quick) {
-                    board.add(added.workflowID, widgetID: added.widgetID, size: added.size, to: .home)
+                    placed = board.add(added.workflowID, widgetID: added.widgetID, size: added.size, to: .home)
                 }
                 try await settle()
-                withAnimation(theme.motion.quick) { board.remove(added, from: .home) }
+                let entry = try #require(placed)
+                withAnimation(theme.motion.quick) { board.remove(entry, from: .home) }
                 try await settle()
             }
             #expect(!board.contains(added.workflowID, widgetID: added.widgetID, in: .home))

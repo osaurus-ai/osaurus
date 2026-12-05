@@ -120,13 +120,19 @@ enum WidgetActionPerformer {
 /// input or setup does not start, and the widget asks for what is missing.
 @MainActor
 enum HomeWidgetRunner {
+    /// `widget`: the placed widget it runs for, whose id its run carries,
+    /// and whose own last input (`base`) fills what `inputs` leaves out, never
+    /// another copy's.
     @discardableResult
     static func run(
-        _ workflow: InstalledWorkflow, inputs: [String: JSONValue] = [:], windowAgent: UUID
+        _ workflow: InstalledWorkflow, inputs: [String: JSONValue] = [:], windowAgent: UUID,
+        widget: UUID? = nil, base: [String: JSONValue]? = nil
     ) -> WorkflowRunStarter.Outcome {
         if workflow.needsSetup { return .blocked }
-        if inputs.isEmpty { return WorkflowRunStarter.play(workflow, windowAgent: windowAgent) }
-        return start(workflow, inputs: inputs, windowAgent: windowAgent)
+        if inputs.isEmpty, base == nil {
+            return WorkflowRunStarter.play(workflow, windowAgent: windowAgent, widgetInstanceID: widget)
+        }
+        return start(workflow, inputs: inputs, windowAgent: windowAgent, widget: widget, base: base)
     }
 
     /// Set Up: the keys in Vault when only keys are missing, else the
@@ -144,9 +150,13 @@ enum HomeWidgetRunner {
 
     /// Starts with `inputs` over the saved answers; the form opens when
     /// they still do not fit.
-    static func start(_ workflow: InstalledWorkflow, inputs: [String: JSONValue], windowAgent: UUID) -> WorkflowRunStarter.Outcome {
+    static func start(
+        _ workflow: InstalledWorkflow, inputs: [String: JSONValue], windowAgent: UUID, widget: UUID? = nil,
+        base: [String: JSONValue]? = nil
+    ) -> WorkflowRunStarter.Outcome {
         guard !WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent).hasBlockers else { return .blocked }
-        let form = WorkflowRunForm(workflow: workflow)
+        let form = WorkflowRunForm(workflow: workflow, prefill: base)
+        form.widgetInstanceID = widget
         form.fill(form.values.merging(inputs) { _, new in new })
         return form.start(workflow, windowAgent: windowAgent).map(WorkflowRunStarter.Outcome.started) ?? .needsInput
     }

@@ -35,9 +35,13 @@ public enum WorkflowRunDatabaseError: Error, LocalizedError {
 public final class WorkflowRunDatabase: @unchecked Sendable {
     public static let shared = WorkflowRunDatabase()
 
-    private static let latestSchemaVersion = 2
+    private static let latestSchemaVersion = 3
     /// Newest runs kept per workflow; older ones are pruned on insert.
     static let retentionPerWorkflow = 200
+    /// Newest runs kept per placed widget (`WorkflowCaller.widgetInstanceID`)
+    /// on top of the workflow's, so ten busy copies of a widget never push
+    /// out a quiet one's history.
+    static let retentionPerWidget = 100
 
     private var db: OpaquePointer?
     private let queue = DispatchQueue(label: "ai.osaurus.workflow.runs")
@@ -142,6 +146,22 @@ public final class WorkflowRunDatabase: @unchecked Sendable {
                 throw WorkflowRunDatabaseError.migrationFailed("v2: \(error.localizedDescription)")
             }
         }
+        if version < 3 {
+            try executeRaw("BEGIN TRANSACTION")
+            do {
+                try executeRaw("ALTER TABLE workflow_runs ADD COLUMN widget_instance_id TEXT")
+                try executeRaw(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_workflow_runs_widget
+                    ON workflow_runs(workflow_id, widget_instance_id, started_at DESC)
+                    """)
+                try executeRaw("PRAGMA user_version = 3")
+                try executeRaw("COMMIT")
+            } catch {
+                try? executeRaw("ROLLBACK")
+                throw WorkflowRunDatabaseError.migrationFailed("v3: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Records
@@ -168,9 +188,10 @@ public final class WorkflowRunDatabase: @unchecked Sendable {
         let json = String(decoding: try Self.encoder.encode(run), as: UTF8.self)
         try prepareAndExecute(
             """
-            INSERT INTO workflow_runs (id, workflow_id, status, is_test, started_at, record_json)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-            ON CONFLICT(id) DO UPDATE SET status = excluded.status, record_json = excluded.record_json
+            INSERT INTO workflow_runs (id, workflow_id, status, is_test, started_at, record_json, widget_instance_id)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            ON CONFLICT(id) DO UPDATE SET status = excluded.status, record_json = excluded.record_json,
+                widget_instance_id = excluded.widget_instance_id
             """,
             bind: { stmt in
                 Self.bindText(stmt, 1, run.id.uuidString)
@@ -179,6 +200,11 @@ public final class WorkflowRunDatabase: @unchecked Sendable {
                 sqlite3_bind_int(stmt, 4, run.isTest ? 1 : 0)
                 sqlite3_bind_double(stmt, 5, run.startedAt.timeIntervalSince1970)
                 Self.bindText(stmt, 6, json)
+                if let widget = run.caller.widgetInstanceID {
+                    Self.bindText(stmt, 7, widget.uuidString)
+                } else {
+                    sqlite3_bind_null(stmt, 7)
+                }
             },
             process: { stmt in
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
@@ -189,13 +215,20 @@ public final class WorkflowRunDatabase: @unchecked Sendable {
         var pruned: [UUID] = []
         try prepareAndExecute(
             """
-            DELETE FROM workflow_runs WHERE workflow_id = ?1 AND id NOT IN (
+            DELETE FROM workflow_runs WHERE workflow_id = ?1
+            AND id NOT IN (
                 SELECT id FROM workflow_runs WHERE workflow_id = ?1 ORDER BY started_at DESC LIMIT ?2)
+            AND id NOT IN (
+                SELECT id FROM (
+                    SELECT id, ROW_NUMBER() OVER (PARTITION BY widget_instance_id ORDER BY started_at DESC) AS place
+                    FROM workflow_runs WHERE workflow_id = ?1 AND widget_instance_id IS NOT NULL)
+                WHERE place <= ?3)
             RETURNING id
             """,
             bind: { stmt in
                 Self.bindText(stmt, 1, run.workflowID.uuidString)
                 sqlite3_bind_int(stmt, 2, Int32(Self.retentionPerWorkflow))
+                sqlite3_bind_int(stmt, 3, Int32(Self.retentionPerWidget))
             },
             process: { stmt in
                 while sqlite3_step(stmt) == SQLITE_ROW {
@@ -231,6 +264,20 @@ public final class WorkflowRunDatabase: @unchecked Sendable {
             bind: { stmt in
                 Self.bindText(stmt, 1, workflowID.uuidString)
                 sqlite3_bind_int(stmt, 2, Int32(limit))
+            })
+    }
+
+    /// The newest runs one placed widget started.
+    public func runs(widgetInstanceID: UUID, workflowID: UUID, limit: Int) throws -> [WorkflowRun] {
+        try query(
+            """
+            SELECT record_json FROM workflow_runs WHERE workflow_id = ?1 AND widget_instance_id = ?2 AND is_test = 0
+            ORDER BY started_at DESC LIMIT ?3
+            """,
+            bind: { stmt in
+                Self.bindText(stmt, 1, workflowID.uuidString)
+                Self.bindText(stmt, 2, widgetInstanceID.uuidString)
+                sqlite3_bind_int(stmt, 3, Int32(limit))
             })
     }
 

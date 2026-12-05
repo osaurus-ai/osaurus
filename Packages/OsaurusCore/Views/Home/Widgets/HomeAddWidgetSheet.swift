@@ -34,7 +34,8 @@ struct HomeAddWidgetSheet: View {
 
     private func groups(now: Date) -> [HomeAddWidgetGroup] {
         HomeAddWidgetModel.groups(
-            workflows: installed.workflows, onBoard: Set(store.entries(in: board).map(\.id)),
+            workflows: installed.workflows,
+            onBoard: Set(store.entries(in: board).map { "\($0.workflowID.uuidString)/\($0.widgetID)" }),
             lastRunAt: overview.lastRunAt, automations: overview.automationFacts,
             isDrawable: { HomeWidgetModel.shared.isDrawable($0) }, now: now)
     }
@@ -238,17 +239,28 @@ private struct HomeAddWidgetOption: View {
     /// Off for a workflow's only widget named like the workflow.
     var showsTitle = true
     @ObservedObject private var model = HomeWidgetModel.shared
+    @State private var askingInputs = false
 
     private var widget: WorkflowWidget? {
         item.isLastResult ? nil : workflow.definition.widgets.first { $0.id == item.widgetID }
+    }
+
+    /// The workflow takes inputs a widget can keep, so each copy can have its
+    /// own and Add stays available.
+    private var takesInputs: Bool { !WidgetParameters.fields(workflow.definition.inputSchema).isEmpty }
+
+    private var copies: Int {
+        store.entries(in: board).filter { $0.workflowID == item.workflowID && $0.widgetID == item.widgetID }.count
     }
 
     /// The latest finished run, when the widget can draw it; one from
     /// before the output changed falls back to the sample.
     private var run: WorkflowRun? {
         guard
-            let latest = HomeWidgetModel.settled(model.runs(for: workflow.id, runInput: widget?.runInput))
-                .first(where: { $0.status == .completed })
+            let latest = HomeWidgetModel.settled(
+                model.runs(for: workflow.id, scope: widget?.runInput?.objectValue ?? [:])
+            )
+            .first(where: { $0.status == .completed })
         else { return nil }
         if let widget, !WidgetFit.draws(widget, output: latest.output) { return nil }
         return latest
@@ -303,7 +315,40 @@ private struct HomeAddWidgetOption: View {
 
     @ViewBuilder
     private var action: some View {
-        if item.isOnBoard {
+        if takesInputs {
+            HStack(spacing: theme.space.s8) {
+                if copies > 0 {
+                    Label(copiesLabel, systemImage: "checkmark.circle.fill")
+                        .textStyle(.caption, weight: 600)
+                        .foregroundStyle(theme.text.secondary)
+                }
+                SettingsButton(.primary, L("Add…"), icon: "plus", size: .compact, verbatim: true) {
+                    askingInputs = true
+                }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: addLabel))
+                .popover(isPresented: $askingInputs, arrowEdge: .bottom) {
+                    WidgetInputsPopover(
+                        title: addLabel, inputSchema: workflow.definition.inputSchema,
+                        initial: widget?.runInput?.objectValue ?? [:], confirmLabel: L("Add"),
+                        onSave: { parameters in
+                            let added = withAnimation(theme.motion.quick) {
+                                store.add(
+                                    item.workflowID, widgetID: item.widgetID, size: item.size, parameters: parameters,
+                                    to: board)
+                            }
+                            guard added != nil else {
+                                return board == .home
+                                    ? L("This widget is already on Home with these inputs.")
+                                    : L("This widget is already in this Space with these inputs.")
+                            }
+                            askingInputs = false
+                            return nil
+                        },
+                        onCancel: { askingInputs = false })
+                }
+            }
+        } else if item.isOnBoard {
             HStack(spacing: theme.space.s8) {
                 Label(onBoardLabel, systemImage: "checkmark.circle.fill")
                     .textStyle(.caption, weight: 600)
@@ -313,6 +358,7 @@ private struct HomeAddWidgetOption: View {
                         $0.workflowID == item.workflowID && $0.widgetID == item.widgetID
                     }) {
                         withAnimation(theme.motion.quick) { store.remove(entry, from: board) }
+                        WidgetAutomations.deleteBound(to: [entry.id])
                     }
                 }
                 .fixedSize()
@@ -325,7 +371,7 @@ private struct HomeAddWidgetOption: View {
         } else {
             SettingsButton(.primary, L("Add"), icon: "plus", size: .compact, verbatim: true) {
                 withAnimation(theme.motion.quick) {
-                    store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
+                    _ = store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
                 }
             }
             .fixedSize()
@@ -334,6 +380,15 @@ private struct HomeAddWidgetOption: View {
                     verbatim: board == .home
                         ? L("Add \(item.title) to Home") : L("Add \(item.title) to \(store.name(of: board))")))
         }
+    }
+
+    private var addLabel: String {
+        board == .home ? L("Add \(item.title) to Home") : L("Add \(item.title) to \(store.name(of: board))")
+    }
+
+    /// "1 on Home", "2 in this Space".
+    private var copiesLabel: String {
+        board == .home ? L("\(copies) on Home") : L("\(copies) in this Space")
     }
 
     /// The widget in the board's own card, at the board's width for its

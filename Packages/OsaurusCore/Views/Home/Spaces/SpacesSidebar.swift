@@ -149,11 +149,13 @@ struct SpacesSidebar: View {
 
     private func delete(_ space: Space) {
         guard let removed = withAnimation(theme.motion.quick, { store.delete(space.id) }) else { return }
+        let schedules = WidgetAutomations.deleteBound(to: Set(removed.space.entries.map(\.id)))
         if windowState.spacesSelection == .space(space.id) { windowState.spacesSelection = .home }
         let actionID = "spaces.undo.\(UUID().uuidString)"
         ToastManager.shared.registerActionHandler(for: actionID) { _ in
             Task { @MainActor in
                 SpaceBoardStore.shared.restore(removed.space, at: removed.index)
+                WidgetAutomations.restore(schedules)
                 ToastManager.shared.unregisterActionHandler(for: actionID)
             }
         }

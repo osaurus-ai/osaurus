@@ -147,11 +147,14 @@ final class HomeWidgetModel: ObservableObject {
 
     /// Enough settled runs for a widget's state and the longest chart over
     /// runs.
-    static let runLimit = WorkflowWidget.maximumRuns + 10
+    nonisolated static let runLimit = WorkflowWidget.maximumRuns + 10
 
-    /// Settled runs by workflow, newest first, tests left out.
+    /// Settled runs by workflow, newest first, tests left out: the newest
+    /// `runLimit` of the workflow, plus the newest `runLimit` each tracked
+    /// widget started, so a quiet widget beside busy ones keeps its own.
     @Published private(set) var runs: [UUID: [WorkflowRun]] = [:]
     private var tracked: Set<UUID> = []
+    private var trackedWidgets: Set<UUID> = []
     private var cancellables: Set<AnyCancellable> = []
 
     init() {
@@ -180,27 +183,47 @@ final class HomeWidgetModel: ObservableObject {
         }
     }
 
-    /// Whether a widget may show `run`: not a test, not a step of another
-    /// workflow, and, for a widget with `run_input`, made with that input.
-    nonisolated static func shows(_ run: WorkflowRun, runInput: JSONValue?) -> Bool {
-        guard !run.isTest, run.caller.kind != .workflow else { return false }
-        guard let wanted = runInput?.objectValue, !wanted.isEmpty else { return true }
-        let given = run.input.objectValue ?? [:]
-        return wanted.allSatisfy { given[$0.key] == $0.value }
+    /// Starts keeping the placed widgets' own runs too, and their workflows'.
+    func track(_ entries: [HomeBoardEntry]) {
+        track(entries.map(\.workflowID))
+        let fresh = entries.filter { !trackedWidgets.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+        trackedWidgets.formUnion(fresh.map(\.id))
+        for entry in fresh {
+            Task { [weak self] in
+                let loaded = await WorkflowRunStore.shared.loadRuns(
+                    widgetInstanceID: entry.id, workflowID: entry.workflowID, limit: Self.runLimit)
+                self?.merge(loaded, into: entry.workflowID)
+            }
+        }
     }
 
-    /// The runs a widget with `runInput` shows, newest first.
-    func runs(for workflowID: UUID, runInput: JSONValue?) -> [WorkflowRun] {
-        (runs[workflowID] ?? []).filter { Self.shows($0, runInput: runInput) }
+    /// Whether a widget scoped to `scope` may show `run`: not a test, not a
+    /// step of another workflow, not one a teammate or guest asked for
+    /// through a shared agent, and made with every value in `scope`.
+    nonisolated static func shows(_ run: WorkflowRun, scope: [String: JSONValue]) -> Bool {
+        matches(caller: run.caller, input: run.input, scope: scope)
     }
 
-    /// The state of a widget of `workflow`, with the run going now when
-    /// there is one.
-    func state(for workflow: InstalledWorkflow, runInput: JSONValue?, live: WorkflowLiveRuns) -> HomeWidgetState {
+    nonisolated static func matches(caller: WorkflowCaller, input: JSONValue, scope: [String: JSONValue]) -> Bool {
+        guard caller.kind != .test, caller.kind != .workflow, caller.onBehalfOf == nil else { return false }
+        guard !scope.isEmpty else { return true }
+        let given = input.objectValue ?? [:]
+        return scope.allSatisfy { given[$0.key] == $0.value }
+    }
+
+    /// The runs a widget scoped to `scope` shows, newest first.
+    func runs(for workflowID: UUID, scope: [String: JSONValue]) -> [WorkflowRun] {
+        (runs[workflowID] ?? []).filter { Self.shows($0, scope: scope) }
+    }
+
+    /// The state of a widget of `workflow` scoped to `scope`, with its run
+    /// going now when there is one.
+    func state(for workflow: InstalledWorkflow, scope: [String: JSONValue], live: WorkflowLiveRuns) -> HomeWidgetState {
         HomeWidgetState.make(
             needsSetup: workflow.needsSetup,
-            going: live.going(of: workflow.id).first { $0.caller.kind != .workflow && $0.caller.kind != .test },
-            runs: runs(for: workflow.id, runInput: runInput))
+            going: live.going(of: workflow.id).first { Self.matches(caller: $0.caller, input: $0.input, scope: scope) },
+            runs: runs(for: workflow.id, scope: scope))
     }
 
     private var shapeChecked: [(widget: WorkflowWidget, drawable: Bool)] = []
@@ -217,9 +240,11 @@ final class HomeWidgetModel: ObservableObject {
 
     /// The earlier good results a chart over runs reads, oldest first,
     /// ending with `shown`.
-    func earlierRuns(for workflowID: UUID, runInput: JSONValue?, count: Int, upTo shown: WorkflowRun?) -> [WorkflowRun] {
+    func earlierRuns(
+        for workflowID: UUID, scope: [String: JSONValue], count: Int, upTo shown: WorkflowRun?
+    ) -> [WorkflowRun] {
         guard count > 0 else { return [] }
-        let good = Self.settled(runs(for: workflowID, runInput: runInput)).filter { $0.status == .completed }
+        let good = Self.settled(runs(for: workflowID, scope: scope)).filter { $0.status == .completed }
         let start = shown.flatMap { run in good.firstIndex { $0.id == run.id } } ?? 0
         return Array(good.dropFirst(start).prefix(count)).reversed()
     }
@@ -232,8 +257,23 @@ final class HomeWidgetModel: ObservableObject {
     func merge(_ incoming: [WorkflowRun], into workflowID: UUID) {
         var byID = Dictionary((runs[workflowID] ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for run in incoming where !run.isTest { byID[run.id] = run }
-        let merged = Array(byID.values.sorted { $0.startedAt > $1.startedAt }.prefix(Self.runLimit))
+        let merged = Self.kept(byID.values.sorted { $0.startedAt > $1.startedAt }, widgets: trackedWidgets)
         if merged != runs[workflowID] { runs[workflowID] = merged }
+    }
+
+    /// `newestFirst` cut to the newest `runLimit`, keeping as well the
+    /// newest `runLimit` started by each of `widgets`.
+    nonisolated static func kept(_ newestFirst: [WorkflowRun], widgets: Set<UUID>) -> [WorkflowRun] {
+        var perWidget: [UUID: Int] = [:]
+        return newestFirst.enumerated().compactMap { index, run in
+            var ownedByWidget = false
+            if let widget = run.caller.widgetInstanceID, widgets.contains(widget) {
+                let count = perWidget[widget, default: 0]
+                perWidget[widget] = count + 1
+                ownedByWidget = count < runLimit
+            }
+            return index < runLimit || ownedByWidget ? run : nil
+        }
     }
 
     /// Runs that ended in a result or a failure, newest first.
