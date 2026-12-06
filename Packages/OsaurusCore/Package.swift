@@ -418,7 +418,7 @@ let package = Package(
         // vmlx-swift#854 (Wave 10E) adds In-RAM-cache-gated FP8 (.mxfp8) & TurboQuant KV for all models with compact exact-boundary RAM storage and zero upfront preallocation (native FP16 remains strict default).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "d007c94c5269f4ff49250769657ed92e45c895dd"
+            revision: "f79966776fc284aa510d0595ce39508d07b994e5"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the

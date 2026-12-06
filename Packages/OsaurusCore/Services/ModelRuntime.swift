@@ -3512,15 +3512,16 @@ public actor ModelRuntime {
             residentCaps: residents.map(\.allocatorCacheLimitBytes))
     }
 
-    /// Native MTP and plain affine DSV4 both keep large decode intermediates
-    /// live across repeated forwards. A tiny persistent MLX reuse cache makes
-    /// those buffers churn without lowering physical footprint. This decision
-    /// is based on the resolved runtime path, not a model-name allowlist.
+    /// Native MTP, DFlash2/DSpark, and plain affine DSV4 all keep large decode
+    /// intermediates live across repeated forwards. A tiny persistent MLX reuse
+    /// cache makes those buffers churn without lowering physical footprint. This
+    /// decision is based on the resolved runtime path, not a model-name allowlist.
     nonisolated static func requiresAdmittedMLXAllocatorCeiling(
         isPlainDeepseekV4AffineJANG: Bool,
-        usesNativeMTP: Bool
+        usesNativeMTP: Bool,
+        usesDFlash2: Bool = false
     ) -> Bool {
-        isPlainDeepseekV4AffineJANG || usesNativeMTP
+        isPlainDeepseekV4AffineJANG || usesNativeMTP || usesDFlash2
     }
 
     /// Persistent, idle-between-requests MLX freed-buffer ceiling. It must
@@ -3604,7 +3605,8 @@ public actor ModelRuntime {
     ) -> ModelRuntimeGenerationAllocatorWindows.Token? {
         let usesAdmittedCeiling = Self.requiresAdmittedMLXAllocatorCeiling(
             isPlainDeepseekV4AffineJANG: holder.requiresAdmittedMLXAllocatorCeiling,
-            usesNativeMTP: requestStrategy?.usesNativeMTP == true
+            usesNativeMTP: requestStrategy?.usesNativeMTP == true,
+            usesDFlash2: requestStrategy?.usesDFlash2 == true || requestStrategy?.usesDSpark == true
         )
         guard usesAdmittedCeiling else {
             if PrefillDebugLog.shared.isEnabled {
@@ -3635,7 +3637,8 @@ public actor ModelRuntime {
             physicalMemoryBytes: MLXLMCommon.HostPhysicalMemory.bytes,
             requiresAdmittedCeiling: Self.requiresAdmittedMLXAllocatorCeiling(
                 isPlainDeepseekV4AffineJANG: holder.requiresAdmittedMLXAllocatorCeiling,
-                usesNativeMTP: requestStrategy?.usesNativeMTP == true
+                usesNativeMTP: requestStrategy?.usesNativeMTP == true,
+                usesDFlash2: requestStrategy?.usesDFlash2 == true || requestStrategy?.usesDSpark == true
             ),
             // MLX has one process-wide pool. Include every resident's explicit
             // maximum, plus the holder while it is being published/warmed.
@@ -3654,9 +3657,16 @@ public actor ModelRuntime {
             // the outer completion/error fallback is then an ownership no-op.
             // Preserve the fallback for requests that fail before producing a stream.
             // Resident weights, KV and disk/SSM companion state stay untouched.
-            Stream.gpu.synchronize()
-            Memory.clearCache()
-            Memory.cacheLimit = mlxCacheLimit()
+            // Only purge the freed-buffer pool when generation left cached buffers
+            // above the persistent idle limit; otherwise retain the warm pool so
+            // back-to-back turns avoid cold Metal residency-commit churn while keeping
+            // idle RAM strictly bounded on all memory tiers.
+            let persistentLimit = mlxCacheLimit()
+            Memory.cacheLimit = persistentLimit
+            if Memory.cacheMemory > persistentLimit {
+                Stream.gpu.synchronize()
+                Memory.clearCache()
+            }
             restored = true
         }
         if PrefillDebugLog.shared.isEnabled {
