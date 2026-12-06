@@ -347,18 +347,25 @@ final class SnowDriftView: NSView {
     /// Samples the window position until the mouse button is released.
     private func startDragPoll() {
         dragPoll?.invalidate()
-        let poll = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self, let window = self.window, NSEvent.pressedMouseButtons & 1 != 0 else {
-                    timer.invalidate()
-                    return
-                }
-                self.windowMoved(toX: window.frame.minX)
-            }
-        }
+        // Selector-based, so no Timer crosses into a closure. The timer holds
+        // the view only until mouse-up, or until the view leaves its window
+        // (observeWindowMoves invalidates it).
+        let poll = Timer(
+            timeInterval: 1.0 / 60, target: self, selector: #selector(sampleDrag),
+            userInfo: nil, repeats: true
+        )
         // Common modes keep it firing during the drag's tracking loop.
         RunLoop.main.add(poll, forMode: .common)
         dragPoll = poll
+    }
+
+    @objc private func sampleDrag() {
+        guard let window, NSEvent.pressedMouseButtons & 1 != 0 else {
+            dragPoll?.invalidate()
+            dragPoll = nil
+            return
+        }
+        windowMoved(toX: window.frame.minX)
     }
 
     /// Counts quick left-right reversals of the window; enough of them in a
