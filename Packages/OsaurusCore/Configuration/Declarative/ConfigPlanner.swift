@@ -452,6 +452,19 @@ enum ConfigPlanner {
             checkRuntimeReference(
                 section.runtime, claudeCode: section.claudeCode, label: "default_agent",
                 document: document, prune: prune, into: &issues)
+            // Agents are referenced by name, so a Default agent renamed to
+            // another agent's name makes those references ambiguous.
+            if case .value(let name) = section.name {
+                let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let builtIns = AgentManager.shared.agents.filter { $0.isBuiltIn && $0.id != Agent.defaultId }
+                if effectiveAgentNames(document: document, prune: prune).contains(key)
+                    || builtIns.contains(where: { $0.name.lowercased() == key })
+                {
+                    issues.append(
+                        "default_agent.name: `\(name)` is another agent's name; `name` renames the Default "
+                            + "agent. To make new chats open with `\(name)`, set `new_chat_agent: \(name)`.")
+                }
+            }
         }
         if let section = document.configurator {
             checkRange(section.temperature, 0.0...2.0, "configurator.temperature", &issues)

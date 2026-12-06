@@ -65,8 +65,12 @@ public enum ConfiguratorEvaluator {
             let resolved = try await kind.resolveModel(scope)
             context = Self.contextSplit(kind)
             let prompt = kind.seedMessages.compactMap(\.content).joined(separator: "\n\n")
+            // The handoff runs inside the user's chat turn, so its tools see
+            // the user's own words (`osaurus_import` grounds in them).
             let result = try await ChatExecutionContext.$currentSessionId.withValue(sessionId) {
-                try await kind.run(scope, resolved, feed: feed, interrupt: InterruptToken())
+                try await ChatExecutionContext.$currentUserRequest.withValue(query) {
+                    try await kind.run(scope, resolved, feed: feed, interrupt: InterruptToken())
+                }
             }
             return Self.transcript(
                 log: log, finalText: result.summary ?? "", steps: result.payload["steps"] as? Int ?? 0,

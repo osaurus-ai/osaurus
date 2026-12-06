@@ -168,7 +168,7 @@ public enum ConfigManifest {
             value: .mapping([
                 ConfigKeySpec(
                     "name", .scalar(.string, example: "null", nullable: true),
-                    comment: "custom display name; null = \"Osaurus\""),
+                    comment: "renames the Default agent; null = \"Osaurus\" (switching agents is new_chat_agent)"),
                 ConfigKeySpec(
                     "model", .scalar(.string, example: "null", nullable: true),
                     comment: "\"foundation\", local id, or \"<provider>/<model>\"",
