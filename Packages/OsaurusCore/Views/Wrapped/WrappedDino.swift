@@ -95,13 +95,21 @@ extension WrappedDino {
     /// A different spot per slide on the stage to the right of the text, so
     /// every step moves the dino somewhere new. On the summary it stands
     /// between the title and the share buttons, left of the card.
+    /// Distance from the dino's center to the top of the block it stands on.
+    /// A little under half its size, since the art has padding below the feet.
+    private static let podiumStandHeight: CGFloat = 55
+
     static func anchor(for slide: WrappedSlide) -> Anchor {
         switch slide {
         case .intro: return Anchor(x: 0.75, y: 0.60, size: 230)
         case .messages: return Anchor(x: 0.79, y: 0.76, size: 170)
         case .model: return Anchor(x: 0.74, y: 0.42, size: 200)
-        // Standing on the first-place block (see `WrappedPodium`).
-        case .leaderboard: return Anchor(x: 0.5, y: 0.43, size: 130)
+        // Standing on the first-place block. Worked out from the podium,
+        // which sits a fixed distance from the bottom, so it holds at any
+        // window height.
+        case .leaderboard:
+            let blockTop = WrappedView.size.height - WrappedPodium.floorInset - WrappedPodium.heights[0]
+            return Anchor(x: 0.5, y: (blockTop - podiumStandHeight) / WrappedView.size.height, size: 130)
         case .rhythm: return Anchor(x: 0.79, y: 0.30, size: 160)
         case .streak: return Anchor(x: 0.70, y: 0.72, size: 210)
         case .tools: return Anchor(x: 0.78, y: 0.56, size: 180)
