@@ -11849,7 +11849,9 @@ struct ChatView: View {
     /// draft lives in the Workflows split, so none of them opens here.
     private var contextPane: ChatInspectorPane? { windowState.contextPane }
 
-    private func contextPanel(pane: ChatInspectorPane, width: CGFloat, maxHeight: CGFloat) -> some View {
+    private func contextPanel(
+        pane: ChatInspectorPane, width: CGFloat, maxHeight: CGFloat, isDocked: Bool
+    ) -> some View {
         ChatInspectorPanel(
             windowState: windowState,
             pane: pane,
@@ -11857,24 +11859,40 @@ struct ChatView: View {
             maxHeight: maxHeight,
             sessionId: session.sessionId,
             focusSetId: $windowState.changesPanelFocusSetId,
-            userPrompt: { userPromptExcerpt(for: $0) }
+            userPrompt: { userPromptExcerpt(for: $0) },
+            isDocked: isDocked
         )
     }
 
-    /// The context panel as a card at the window's top trailing corner,
-    /// below the titlebar strip. In a wide window it sits in the column
-    /// set aside for it (`reservedWidth`); narrower, it floats over the
-    /// content. It grows from that corner (where the toolbar's context
-    /// button sits) and shrinks back into it.
+    /// File Changes docked in a wide window: a full-height pane on the
+    /// window material, the sidebar's mirror. Like the sidebar it stays
+    /// mounted at its own width while the column animates open or shut,
+    /// clipped to the column, so it slides in and out at the trailing edge
+    /// instead of fading over the conversation.
+    private func dockedContextColumn(width: CGFloat, paneWidth: CGFloat, mounted: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            if mounted {
+                contextPanel(pane: .fileChanges, width: paneWidth, maxHeight: .infinity, isDocked: true)
+                    .padding(.top, topInset)
+            }
+        }
+        .frame(width: width, alignment: .topLeading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .allowsHitTesting(width > 0)
+        .accessibilityHidden(width == 0)
+    }
+
+    /// The context panel in a window too narrow to dock it: a card
+    /// floating over the content's top trailing corner, below the titlebar
+    /// strip, growing from that corner and shrinking back into it.
     private func floatingContextCard(contentWidth: CGFloat, reservedWidth: CGFloat, height: CGFloat) -> some View {
-        let pane = windowState.mainSurface == .chat ? contextPane : nil
-        var size = ChatShellLayout.floatingContextSize(
-            contentWidth: reservedWidth > 0 ? reservedWidth : contentWidth,
-            height: height, headerHeight: Self.headerHeight(theme))
-        if reservedWidth > 0 { size.width = reservedWidth - 2 * ChatShellLayout.floatingContextInset }
+        let pane = windowState.mainSurface == .chat && reservedWidth == 0 ? contextPane : nil
+        let size = ChatShellLayout.floatingContextSize(
+            contentWidth: contentWidth, height: height, headerHeight: Self.headerHeight(theme))
         return ZStack(alignment: .topTrailing) {
             if let pane {
-                contextPanel(pane: pane, width: size.width, maxHeight: size.height)
+                contextPanel(pane: pane, width: size.width, maxHeight: size.height, isDocked: false)
                     .padding(.top, Self.headerHeight(theme) + ChatShellLayout.floatingContextInset)
                     .padding(.trailing, ChatShellLayout.floatingContextInset)
                     .transition(.scale(scale: 0.94, anchor: .topTrailing).combined(with: .opacity))
@@ -12083,9 +12101,16 @@ struct ChatView: View {
                 // Main chat area
                 ZStack {
                     // Keep the titlebar over the window material, outside the chat canvas.
+                    // A docked File Changes pane gets the same rounded
+                    // corner the canvas shows the sidebar.
                     Group {
                         if windowState.workflowsShowsGrid { WorkflowCanvasGrid() }
-                        else { theme.surface.canvas }
+                        else {
+                            UnevenRoundedRectangle(
+                                topTrailingRadius: min(theme.radius.xlarge, inspectorWidth), style: .continuous
+                            )
+                            .fill(theme.surface.canvas)
+                        }
                     }
                         .padding(.top, topInset)
 
@@ -12602,12 +12627,15 @@ struct ChatView: View {
                 // instead of squeezing it.
                 .overlay { compactSidebarOverlay(layout: layout) }
 
-                // The column a wide window sets aside for the File Changes
-                // card: the same canvas as the conversation, so the card
-                // reads as floating beside it.
-                theme.surface.canvas
-                    .padding(.top, topInset)
-                    .frame(width: inspectorWidth)
+                // The column a wide window sets aside for File Changes,
+                // on the window material like the sidebar.
+                dockedContextColumn(
+                    width: inspectorWidth,
+                    paneWidth: ChatShellLayout.dockedContextWidth(
+                        available: max(0, proxy.size.width - (isEmbedded ? 0 : ChatShellLayout.railWidth)),
+                        sidebarWidth: sidebarWidth, preferred: ChatShellLayout.reservedContextWidth),
+                    mounted: !isEmbedded && windowState.mainSurface == .chat && windowState.hasContextPanel
+                        && ChatShellLayout.contextReservesColumn(layout.breakpoint))
                 }
                 // Everything beside the rail meets it with one rounded
                 // corner, whichever surface or sidebar is first. Leave the
@@ -12619,8 +12647,8 @@ struct ChatView: View {
                     }
                 }
             }
-            // The card sits in that column when there is one, otherwise
-            // over the content's trailing edge.
+            // Without a docked column, File Changes floats as a card over
+            // the content's trailing edge.
             .overlay {
                 if !isEmbedded {
                     floatingContextCard(

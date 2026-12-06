@@ -3,15 +3,15 @@
 //  osaurus
 //
 //  Session-scoped File Changes pane of the chat inspector (see
-//  `ChatInspectorPanel`, the card that holds it). The header carries
-//  "File Changes" over the "N files changed · M changes" summary, with
-//  Revert All in its overflow menu; under it the Timeline | Files tabs,
-//  each with its count. Row actions show on hover (and in each row's
-//  context menu), so the list reads calm until you point at a row. The list sizes to its content up to `maxListHeight`, so a
-//  short history makes a short card. Timeline lists every change set
-//  (one per tool call, plus reverts) with its files and diffs, revertible
-//  per set or rolled back to any point; Files shows the net state of each
-//  touched path, revertible per file. Every revert
+//  `ChatInspectorPanel`, the card that holds it). The header carries the
+//  title with Revert All and Close; under it the Files | Timeline tabs
+//  (`InspectorSubTabBar`), each with its count. Row actions show on hover
+//  (and in each row's context menu), so the list reads calm until you
+//  point at a row. The list sizes to its content up to `maxListHeight`, so
+//  a short history makes a short card. Files shows the net state of each
+//  touched path, revertible per file; Timeline lists every change set
+//  (one per tool call, plus reverts) under the request that made it,
+//  revertible per set or rolled back to any point. Every revert
 //  previews first — multi-file reverts confirm with a per-file outcome
 //  list, conflicts ask before overwriting — and ends with an Undo toast,
 //  because a revert is itself recorded and reversible.
@@ -43,11 +43,21 @@ struct FileChangesPanel: View {
     /// Tallest the list may grow before it scrolls; nil fills the height
     /// the host gives it.
     var maxListHeight: CGFloat? = nil
+    /// Hides the pane; nil drops the header's close button.
+    var onClose: (() -> Void)? = nil
+    /// Docked beside the chat on the window material, like the sidebar,
+    /// rather than on a card of its own.
+    var isDocked = false
 
     @Environment(\.theme) private var environmentTheme
     private var theme: any ThemeProtocol { environmentTheme.catalogFamily(38) }
 
-    enum Tab: Hashable { case timeline, files }
+    /// Leading edge shared by the header, tabs, turn headers and row content.
+    static let contentInset: CGFloat = 16
+    /// Rows' hover and selection fill sits this far in from the card edge.
+    static let rowInset: CGFloat = 6
+
+    enum Tab: Hashable { case files, timeline }
 
     struct PendingRevert: Identifiable {
         let id = UUID()
@@ -62,7 +72,7 @@ struct FileChangesPanel: View {
         let isWarning: Bool
     }
 
-    @State private var tab: Tab = .timeline
+    @State private var tab: Tab = .files
     @State private var sets: [FileChangeSet] = []
     @State private var net: [FileNetChange] = []
     @State private var hasActiveJob = false
@@ -95,8 +105,14 @@ struct FileChangesPanel: View {
                 // "0 files changed" header before the journal answers.
                 Color.clear.frame(height: theme.space.s48)
             } else {
-                viewPicker
-                ThemeHairlineDivider()
+                InspectorSubTabBar(
+                    selection: $tab,
+                    tabs: [
+                        .init(.files, LCached("Files"), count: net.count),
+                        .init(.timeline, LCached("Timeline"), count: changeCount),
+                    ],
+                    horizontalPadding: Self.contentInset
+                )
                 if hasActiveJob { activeJobBanner }
                 if let maxListHeight {
                     content.frame(height: min(max(listContentHeight, CGFloat(theme.space.s48)), maxListHeight))
@@ -107,7 +123,7 @@ struct FileChangesPanel: View {
             if let toast { toastView(toast) }
         }
         .environment(\.theme, theme)
-        .background(theme.surface.raised)
+        .background(isDocked ? Color.clear : theme.surface.raised)
         .task(id: sessionId) { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: .fileChangesDidChange)) { note in
             let changed = note.userInfo?["sessionId"] as? String
@@ -128,108 +144,39 @@ struct FileChangesPanel: View {
         )
     }
 
-    // MARK: - Header and tabs
+    // MARK: - Header
 
-    /// Title over the summary, and the overflow menu holding Revert All
-    /// (the one action over the whole chat, so it stays out of the way).
+    /// The title, then Revert All (the one action over the whole chat)
+    /// and Close, as quiet header icons.
     private var titleRow: some View {
-        HStack(alignment: .center, spacing: theme.space.s8) {
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                Text("File Changes", bundle: .module)
-                    .textStyle(.label, weight: 600)
-                    .foregroundStyle(theme.text.primary)
-                    .lineLimit(1)
-                if !isEmpty, !sets.isEmpty {
-                    Text(summaryLine)
-                        .componentInspectionText(38, role: .caption, fallback: .micro, theme: theme)
-                        .foregroundStyle(theme.text.tertiary)
-                        .lineLimit(1)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .center, spacing: theme.space.s4) {
+            Text("File Changes", bundle: .module)
+                .textStyle(.label, weight: 600)
+                .foregroundStyle(theme.text.primary)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: theme.space.s8)
             if !net.isEmpty {
-                Menu {
-                    Button(role: .destructive) {
-                        Task { await requestRevert(.all) }
-                    } label: {
-                        Label(LCached("Revert All"), systemImage: "arrow.uturn.backward")
-                    }
-                    .disabled(isBusy || hasActiveJob)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .glyphSize(.caption, weight: .semibold)
-                        .foregroundStyle(theme.text.secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
+                SidebarHeaderIconButton(icon: "arrow.uturn.backward", help: "Revert All", size: 12) {
+                    Task { await requestRevert(.all) }
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .localizedHelp("More")
-                .accessibilityLabel(Text("More", bundle: .module))
+                .disabled(isBusy || hasActiveJob)
+                .accessibilityLabel(Text("Revert All", bundle: .module))
+            }
+            if let onClose {
+                SidebarHeaderIconButton(icon: "xmark", help: "Hide File Changes", size: 11, action: onClose)
+                    .accessibilityLabel(Text("Hide File Changes", bundle: .module))
             }
         }
-        .padding(.leading, theme.space.s16)
-        .padding(.trailing, theme.space.s12)
+        .frame(minHeight: theme.space.s24)
+        .padding(.leading, Self.contentInset)
+        .padding(.trailing, Self.contentInset - theme.space.s4)
         .padding(.top, theme.space.s12)
-        .padding(.bottom, theme.space.s8)
-    }
-
-    /// Timeline | Files on one quiet track, each with its count.
-    private var viewPicker: some View {
-        HStack(spacing: theme.space.s2) {
-            tabButton(.timeline, title: LCached("Timeline"), count: changeCount)
-            tabButton(.files, title: LCached("Files"), count: net.count)
-        }
-        .padding(theme.space.s2)
-        .background(RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous).fill(theme.surface.subtle))
-        .padding(.horizontal, theme.space.s12)
-        .padding(.bottom, theme.space.s12)
-    }
-
-    private func tabButton(_ value: Tab, title: String, count: Int) -> some View {
-        let selected = tab == value
-        return Button {
-            withAnimation(theme.motion.quick) { tab = value }
-        } label: {
-            HStack(spacing: theme.space.s6) {
-                Text(verbatim: title)
-                    .componentInspectionText(38, role: .label, fallback: .footnote, weight: selected ? 600 : 500, theme: theme)
-                if count > 0 {
-                    Text(verbatim: "\(count)")
-                        .componentInspectionText(38, role: .caption, fallback: .micro, theme: theme)
-                        .monospacedDigit()
-                        .foregroundStyle(theme.text.tertiary)
-                }
-            }
-            .foregroundStyle(selected ? theme.text.primary : theme.text.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, theme.space.s4)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                        .fill(theme.surface.raised)
-                        .themeElevation(theme.elevation.raised)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .padding(.bottom, theme.space.s4)
     }
 
     private var changeCount: Int {
         sets.filter { $0.origin != .userRevert }.count
-    }
-
-    private var summaryLine: String {
-        let files = net.count
-        let changes = sets.filter { $0.origin != .userRevert }.count
-        return (files == 1 ? LCached("1 file changed") : L("\(files) files changed")) + " · "
-            + (changes == 1 ? LCached("1 change") : L("\(changes) changes"))
     }
 
     private var activeJobBanner: some View {
@@ -290,23 +237,39 @@ struct FileChangesPanel: View {
         return ta == tb
     }
 
+    /// The request that made the changes below it, with its time on the
+    /// right; just the time when the transcript can't be resolved.
     private func turnHeader(_ set: FileChangeSet) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s2) {
-            Text(set.createdAt.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
-                .componentInspectionText(38, role: .caption, fallback: .micro, weight: 600, theme: theme)
-                .foregroundColor(theme.text.tertiary)
-            if let prompt = set.turnId.flatMap(userPrompt), !prompt.isEmpty {
-                Text(L("You: \(prompt)"))
-                    .componentInspectionText(38, role: .body, fallback: .footnote, theme: theme)
+        let time = Self.turnTime(set.createdAt)
+        let prompt = set.turnId.flatMap(userPrompt).flatMap { $0.isEmpty ? nil : $0 }
+        return HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+            if let prompt {
+                Text(prompt)
+                    .componentInspectionText(38, role: .body, fallback: .footnote, weight: 500, theme: theme)
                     .foregroundColor(theme.text.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(Text(prompt))
+                Spacer(minLength: theme.space.s8)
             }
+            Text(time)
+                .componentInspectionText(38, role: .caption, fallback: .micro, theme: theme)
+                .monospacedDigit()
+                .foregroundColor(theme.text.tertiary)
+                .fixedSize()
         }
-        .padding(.horizontal, theme.catalogLayoutMetric("component.library.38.elements.layout.fileChangesPanel.turnHeader.paddingX", inheriting: NativeComponentInspectionStyle.metric(38, "padding", theme.space.s16, theme))).catalogLayoutTarget("component.library.38.elements.layout.fileChangesPanel.turnHeader.paddingX")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, theme.catalogLayoutMetric("component.library.38.elements.layout.fileChangesPanel.turnHeader.paddingX", inheriting: Self.contentInset)).catalogLayoutTarget("component.library.38.elements.layout.fileChangesPanel.turnHeader.paddingX")
         .padding(.top, theme.space.s12)
         .padding(.bottom, theme.space.s4)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Time of day for today's changes, otherwise the date as well.
+    static func turnTime(_ date: Date, now: Date = Date()) -> String {
+        Calendar.current.isDate(date, inSameDayAs: now)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 
     @ViewBuilder
@@ -315,7 +278,7 @@ struct FileChangesPanel: View {
             Text("Every file is back to how it was before this chat.", bundle: .module)
                 .componentInspectionText(38, role: .caption, fallback: .caption, theme: theme)
                 .foregroundColor(theme.text.secondary)
-                .padding(.horizontal, theme.catalogLayoutMetric("component.library.38.elements.layout.fileChangesPanel.files.padding.horizontal", inheriting: NativeComponentInspectionStyle.metric(38, "padding", theme.space.s14, theme))).padding(.vertical, theme.catalogLayoutMetric("component.library.38.elements.layout.fileChangesPanel.files.padding.vertical", inheriting: NativeComponentInspectionStyle.metric(38, "padding", theme.space.s14, theme))).catalogLayoutTarget("component.library.38.elements.layout.fileChangesPanel.files.padding.horizontal").catalogLayoutTarget("component.library.38.elements.layout.fileChangesPanel.files.padding.vertical")
+                .padding(.horizontal, theme.catalogLayoutMetric("component.library.38.elements.layout.fileChangesPanel.files.padding.horizontal", inheriting: Self.contentInset)).padding(.vertical, theme.catalogLayoutMetric("component.library.38.elements.layout.fileChangesPanel.files.padding.vertical", inheriting: NativeComponentInspectionStyle.metric(38, "padding", theme.space.s14, theme))).catalogLayoutTarget("component.library.38.elements.layout.fileChangesPanel.files.padding.horizontal").catalogLayoutTarget("component.library.38.elements.layout.fileChangesPanel.files.padding.vertical")
         } else {
             ForEach(net) { change in
                 NetFileRow(
@@ -609,12 +572,22 @@ private struct ChangeSetRow: View {
     private var canAct: Bool { changeSet.isRevertible && changeSet.status != .reverted }
     private var canRollBack: Bool { !isLatest && !isRevert && changeSet.status != .untracked }
     private var headerInset: CGFloat {
-        theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.paddingX", inheriting: theme.space.s12)
+        theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.paddingX", inheriting: FileChangesPanel.contentInset - FileChangesPanel.rowInset)
     }
     private var headerItemGap: CGFloat {
-        theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.horizontalGap2", inheriting: theme.space.s8)
+        theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.horizontalGap2", inheriting: theme.space.s10)
     }
-    private var detailsInset: CGFloat { headerInset + 26 + 2 * headerItemGap }
+    /// Files and diffs line up under the title, past the icon tile.
+    private var detailsInset: CGFloat { headerInset + FileChangeGlyphTile.size + headerItemGap }
+
+    /// Agent changes lead with the files they touched and name the tool
+    /// under them; a revert leads with what it undid.
+    private var primaryText: String {
+        isRevert || fileSummary.isEmpty ? changeSet.displayTitle : fileSummary
+    }
+    private var secondaryText: String {
+        isRevert || fileSummary.isEmpty ? fileSummary : changeSet.displayTitle
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
@@ -653,7 +626,7 @@ private struct ChangeSetRow: View {
                 .strokeBorder(isFocused ? theme.selectionBorder : .clear, lineWidth: theme.selectionStroke)
                 .allowsHitTesting(false)
         )
-        .padding(.horizontal, theme.space.s6)
+        .padding(.horizontal, FileChangesPanel.rowInset)
         .onHover { isHovered = $0 }
     }
 
@@ -661,31 +634,29 @@ private struct ChangeSetRow: View {
         HStack(spacing: theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.horizontalGap", inheriting: NativeComponentInspectionStyle.metric(38, "gap", theme.space.s8, theme))) {
             Button(action: onToggle) {
                 HStack(spacing: headerItemGap) {
-                    Image(systemName: "chevron.right")
-                        .glyphSize(.tiny, weight: .semibold)
-                        .foregroundColor(theme.text.tertiary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 10)
-                    Image(systemName: icon)
-                        .glyphSize(.footnote, weight: .medium)
-                        .foregroundColor(isRevert ? theme.text.primary : theme.text.secondary)
-                        .frame(width: 16)
+                    FileChangeGlyphTile(
+                        icon: icon,
+                        tint: isRevert ? theme.text.primary : theme.text.secondary,
+                        wash: theme.surface.hover)
                     VStack(alignment: .leading, spacing: theme.space.s2) {
                         HStack(spacing: theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.horizontalGap3", inheriting: NativeComponentInspectionStyle.metric(38, "gap", theme.space.s6, theme))) {
-                            Text(changeSet.displayTitle)
+                            Text(primaryText)
                                 .componentInspectionText(38, role: .bodyEmphasis, fallback: .caption, weight: 600, theme: theme)
                                 .foregroundColor(
                                     changeSet.status == .reverted ? theme.text.secondary : theme.text.primary
                                 )
                                 .strikethrough(changeSet.status == .reverted && !isRevert, color: theme.text.tertiary)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
                             statusPill.fixedSize()
                         }.catalogLayoutTarget("component.library.38.elements.layout.changeSetRow.header.horizontalGap3")
-                        Text(fileSummary)
-                            .componentInspectionText(38, role: .caption, fallback: .micro, theme: theme)
-                            .foregroundColor(theme.text.tertiary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                        if !secondaryText.isEmpty {
+                            Text(secondaryText)
+                                .componentInspectionText(38, role: .caption, fallback: .micro, theme: theme)
+                                .foregroundColor(theme.text.tertiary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
                     Spacer(minLength: 0)
                 }.catalogLayoutTarget("component.library.38.elements.layout.changeSetRow.header.horizontalGap2")
@@ -701,6 +672,7 @@ private struct ChangeSetRow: View {
                 .help(Text(isRevert ? L("Put this change back") : L("Restore these files to how they were before this change")))
                 .accessibilityLabel(Text(isRevert ? L("Undo This Revert") : L("Revert This Change")))
             }
+            DisclosureChevron(isExpanded: isExpanded, action: onToggle)
         }.catalogLayoutTarget("component.library.38.elements.layout.changeSetRow.header.horizontalGap")
         .padding(.horizontal, headerInset).catalogLayoutTarget("component.library.38.elements.layout.changeSetRow.header.paddingX")
         .padding(.vertical, theme.catalogLayoutMetric("component.library.38.elements.layout.changeSetRow.header.paddingY", inheriting: theme.space.s8)).catalogLayoutTarget("component.library.38.elements.layout.changeSetRow.header.paddingY")
@@ -851,18 +823,9 @@ private struct NetFileRow: View {
                 Button {
                     if change.entryType != .directory { isExpanded.toggle() }
                 } label: {
-                    HStack(spacing: theme.catalogLayoutMetric("component.library.38.elements.layout.netFileRow.body.horizontalGap2", inheriting: NativeComponentInspectionStyle.metric(38, "gap", theme.space.s8, theme))) {
-                        Image(systemName: "chevron.right")
-                            .glyphSize(.tiny, weight: .semibold)
-                            .foregroundColor(theme.text.tertiary)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 10)
-                            .opacity(change.entryType == .directory ? 0 : 1)
-                        Image(systemName: kindIcon)
-                            .glyphSize(.tiny, weight: .bold)
-                            .foregroundColor(kindColor(change.kind, theme))
-                            .frame(width: 18, height: 18)
-                            .background(Circle().fill(kindWash(change.kind, theme)))
+                    HStack(spacing: theme.catalogLayoutMetric("component.library.38.elements.layout.netFileRow.body.horizontalGap2", inheriting: NativeComponentInspectionStyle.metric(38, "gap", theme.space.s10, theme))) {
+                        FileChangeGlyphTile(
+                            icon: kindIcon, tint: kindColor(change.kind, theme), wash: kindWash(change.kind, theme))
                             .help(Text(kindLabel))
                         VStack(alignment: .leading, spacing: theme.space.s2) {
                             Text(change.key.filename)
@@ -898,6 +861,9 @@ private struct NetFileRow: View {
                         .accessibilityLabel(Text("Revert File", bundle: .module))
                 }
                 .opacity(isHovered ? 1 : 0)
+                DisclosureChevron(isExpanded: isExpanded) { isExpanded.toggle() }
+                    .opacity(change.entryType == .directory ? 0 : 1)
+                    .disabled(change.entryType == .directory)
             }.catalogLayoutTarget("component.library.38.elements.layout.netFileRow.body.horizontalGap")
             .assignedContextMenu {
                 Button(action: onRevert) {
@@ -914,16 +880,16 @@ private struct NetFileRow: View {
             }
             if isExpanded {
                 FileDiffPanelView(key: change.key, before: change.original, after: change.latest)
-                    .padding(.leading, theme.space.s16)
+                    .padding(.leading, FileChangeGlyphTile.size + theme.space.s10)
             }
         }.catalogLayoutTarget("component.library.38.elements.layout.netFileRow.body.verticalGap")
-        .padding(.horizontal, theme.catalogLayoutMetric("component.library.38.elements.layout.netFileRow.body.paddingX", inheriting: NativeComponentInspectionStyle.metric(38, "padding", theme.space.s10, theme))).catalogLayoutTarget("component.library.38.elements.layout.netFileRow.body.paddingX")
+        .padding(.horizontal, theme.catalogLayoutMetric("component.library.38.elements.layout.netFileRow.body.paddingX", inheriting: FileChangesPanel.contentInset - FileChangesPanel.rowInset)).catalogLayoutTarget("component.library.38.elements.layout.netFileRow.body.paddingX")
         .padding(.vertical, theme.catalogLayoutMetric("component.library.38.elements.layout.netFileRow.body.paddingY", inheriting: theme.space.s8)).catalogLayoutTarget("component.library.38.elements.layout.netFileRow.body.paddingY")
         .background(
             RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
                 .fill(isHovered ? theme.surface.hover : .clear)
         )
-        .padding(.horizontal, theme.space.s6)
+        .padding(.horizontal, FileChangesPanel.rowInset)
         .onHover { isHovered = $0 }
         .help(Text(hoverHelp))
     }
@@ -1200,6 +1166,51 @@ struct DiffLinesView: View {
 }
 
 // MARK: - Small shared pieces
+
+/// A row's leading symbol on a rounded tile: what kind of change (Files)
+/// or what made it (Timeline), the same size in both lists.
+private struct FileChangeGlyphTile: View {
+    static let size: CGFloat = 22
+
+    let icon: String
+    let tint: Color
+    let wash: Color
+
+    @Environment(\.theme) private var environmentTheme
+    private var theme: any ThemeProtocol { environmentTheme.catalogFamily(38) }
+
+    var body: some View {
+        Image(systemName: icon)
+            .glyphSize(.caption, weight: .semibold)
+            .foregroundColor(tint)
+            .frame(width: Self.size, height: Self.size)
+            .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).fill(wash))
+    }
+}
+
+/// Trailing expand/collapse chevron, pointing down while open, like the
+/// chat's tool and diff cards.
+private struct DisclosureChevron: View {
+    let isExpanded: Bool
+    let action: () -> Void
+
+    @Environment(\.theme) private var environmentTheme
+    private var theme: any ThemeProtocol { environmentTheme.catalogFamily(38) }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.right")
+                .glyphSize(.tiny, weight: .semibold)
+                .foregroundColor(theme.text.tertiary)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: theme.space.s16, height: theme.space.s16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityHidden(true)
+    }
+}
 
 private func kindColor(_ kind: FileChangeEntryKind, _ theme: ThemeProtocol) -> Color {
     switch kind {
