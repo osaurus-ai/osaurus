@@ -52,6 +52,8 @@ struct PrivacyComposerChip: View {
 
     private var isVisible: Bool {
         guard let context, let providerId = context.providerId else { return false }
+        // Encrypted turns with no filtering have nothing for the chip to set.
+        if context.encryptedChat, configuration.passesEncryptedTurnsUnfiltered { return false }
         return configuration.isEnabled(forProviderId: providerId)
     }
 

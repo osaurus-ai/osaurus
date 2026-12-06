@@ -25,11 +25,24 @@ final class TEEVerificationCenter: ObservableObject {
     static let shared = TEEVerificationCenter()
 
     @Published private(set) var states: [String: TEEMessageVerification] = [:]
+    /// Upstream models whose latest turn went out unencrypted because the
+    /// encrypted route failed before any output. Cleared by the next turn
+    /// that completes encrypted.
+    @Published private(set) var plaintextFallbacks: Set<String> = []
     private var order: [String] = []
     private let capacity = 512
 
     func state(for requestId: String?) -> TEEMessageVerification? {
         requestId.flatMap { states[$0] }
+    }
+
+    func setFellBack(_ fellBack: Bool, upstreamModel: String) {
+        guard plaintextFallbacks.contains(upstreamModel) != fellBack else { return }
+        if fellBack {
+            plaintextFallbacks.insert(upstreamModel)
+        } else {
+            plaintextFallbacks.remove(upstreamModel)
+        }
     }
 
     func set(_ state: TEEMessageVerification, for requestId: String) {
@@ -57,6 +70,7 @@ final class TEEVerificationCenter: ObservableObject {
     ) async {
         let key = completion.requestId ?? completion.upstreamId
         await shared.set(.verifying, for: key)
+        await shared.setFellBack(false, upstreamModel: session.upstreamModel)
         let result: TEEMessageVerification
         do {
             let record = try await fetchReceipt(
@@ -84,7 +98,9 @@ final class TEEVerificationCenter: ObservableObject {
         retryDelays: [Duration]
     ) async throws -> Data {
         let path = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(["/"])) ?? id
-        guard let url = provider.url(for: "/tee/signature/\(path)") else { throw URLError(.badURL) }
+        guard let url = TEEChatTransport.teeURL(provider: provider, path: "/signature/\(path)") else {
+            throw URLError(.badURL)
+        }
         var attempt = 0
         while true {
             var request = URLRequest(url: url, timeoutInterval: 30)

@@ -5469,6 +5469,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         /// when it doesn't run, so a voice call can ask the user first
         /// (MOBILE_PROTOCOL.md §6.5).
         let privacy: String?
+        /// A run on this model goes end-to-end encrypted to an attested
+        /// enclave (MOBILE_PROTOCOL.md §12).
+        let encrypted: Bool
 
         enum CodingKeys: String, CodingKey {
             case id, name, provider, source, vision, thinking, params, quantization, available, description, tab
@@ -5476,6 +5479,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             case image
             case cloud
             case privacy
+            case encrypted
             case tabTitle = "tab_title"
             case favoriteKey = "favorite_key"
             case contextLength = "context_length"
@@ -5631,13 +5635,20 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
     /// The picker rows `/models/picker` and the iPhone's Sync model list
     /// share, in the Mac picker's tab order.
-    static func pickerModels(_ items: [ModelPickerItem], allItems: [ModelPickerItem]) -> [PickerModelDTO] {
-        let privacyConfig = PrivacyFilterStore.snapshot()
+    static func pickerModels(
+        _ items: [ModelPickerItem],
+        allItems: [ModelPickerItem],
+        privacyConfig: PrivacyFilterConfiguration = PrivacyFilterStore.snapshot(),
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> [PickerModelDTO] {
         // Grouped as the Mac picker groups them, so the phone shows the
-        // same tabs in the same order.
-        let tabbed = items.groupedByTab().flatMap { tab in tab.models.map { (tab: tab, item: $0) } }
+        // same tabs in the same order, encrypted models first.
+        let tabbed = items.groupedByTab().flatMap { tab in
+            ChatModelPickerProvider.encryptedFirst(tab.models, enabled: encryptedChatEnabled).map { (tab: tab, item: $0) }
+        }
         return tabbed.map { entry -> PickerModelDTO in
             let (tab, item) = entry
+            let encrypted = item.goesEncrypted(enabled: encryptedChatEnabled)
             let source: String
             switch item.source {
             case .foundation: source = "foundation"
@@ -5647,7 +5658,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             }
             let cloud = PickerCloudImageDTO(item)
             var privacy: String?
-            if case .remote(_, let providerId) = item.source, privacyConfig.isEnabled(forProviderId: providerId) {
+            if case .remote(_, let providerId) = item.source, privacyConfig.isEnabled(forProviderId: providerId),
+                !(encrypted && privacyConfig.passesEncryptedTurnsUnfiltered)
+            {
                 privacy = privacyConfig.defaultReviewPolicy == .autoRedact ? "auto" : "review"
             }
             return PickerModelDTO(
@@ -5680,7 +5693,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 edits: cloud == nil && item.isImageEditDelegateCandidate,
                 image: PickerImageDTO(item),
                 cloud: cloud,
-                privacy: privacy
+                privacy: privacy,
+                encrypted: encrypted
             )
         }
     }

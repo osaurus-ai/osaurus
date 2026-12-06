@@ -52,7 +52,7 @@
     {
       "id": "basics",
       "title": "The Basics",
-      "lessons": ["start-a-chat", "picking-a-model"]
+      "lessons": ["start-a-chat", "picking-a-model", "private-cloud-chats"]
     },
     {
       "id": "connect",

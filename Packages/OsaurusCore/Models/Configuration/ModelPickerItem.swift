@@ -142,6 +142,8 @@ struct ModelPickerItem: Identifiable, Hashable {
     /// end-to-end encrypted route serves the model. Nil / false off-router.
     let privacyLevel: OsaurusRouterPrivacyLevel?
     let supportsEncryptedChat: Bool
+    /// The enclave-side model name of the encrypted route, when it serves this model.
+    let encryptedUpstreamModel: String?
 
     /// Catalog-driven reasoning-effort capabilities for remote models: the
     /// live ChatGPT/Codex catalog contract, or the documented official
@@ -182,6 +184,7 @@ struct ModelPickerItem: Identifiable, Hashable {
         supportsToolCalling: Bool? = nil,
         privacyLevel: OsaurusRouterPrivacyLevel? = nil,
         supportsEncryptedChat: Bool = false,
+        encryptedUpstreamModel: String? = nil,
         reasoningCapabilities: ModelReasoningCapabilities? = nil,
         imageKind: String? = nil,
         imageCanonicalName: String? = nil,
@@ -211,6 +214,7 @@ struct ModelPickerItem: Identifiable, Hashable {
         self.supportsToolCalling = supportsToolCalling
         self.privacyLevel = privacyLevel
         self.supportsEncryptedChat = supportsEncryptedChat
+        self.encryptedUpstreamModel = supportsEncryptedChat ? encryptedUpstreamModel : nil
         self.reasoningCapabilities = reasoningCapabilities
         self.imageKind = imageKind
         self.imageCanonicalName = imageCanonicalName
@@ -486,8 +490,15 @@ extension ModelPickerItem {
             contextLength: metadata.contextLength > 0 ? metadata.contextLength : nil,
             supportsToolCalling: metadata.supportsToolCalling,
             privacyLevel: metadata.privacyLevel,
-            supportsEncryptedChat: metadata.privacy?.supportsEncryptedChat ?? false
+            supportsEncryptedChat: metadata.privacy?.supportsEncryptedChat ?? false,
+            encryptedUpstreamModel: metadata.privacy?.e2ee?.upstreamModel
         )
+    }
+
+    /// Whether this model's turns go end-to-end encrypted to its attested
+    /// enclave: the route serves it and the user has encrypted chat on.
+    func goesEncrypted(enabled: Bool = OsaurusRouter.isEncryptedChatEnabled) -> Bool {
+        supportsEncryptedChat && enabled
     }
 
     /// Short display name from a (possibly provider-prefixed) model id: the

@@ -29,10 +29,42 @@ rather than guaranteed.
 Each catalog model carries an optional `privacy` object (`level`: `standard`,
 `tee` or `e2ee`), and `RouterBillingSummary.privacyLevel` records what a turn
 actually got. Models with an `e2ee` block can be sent end-to-end encrypted to an
-attested enclave when the app flag `ai.osaurus.router.encryptedChat` is on (off
-by default; every model behaves as before when it is off). Encrypted turns use
-`/v1/tee/chat/completions` through `TEEChatTransport`, and the router then sees
-only metadata. See [Privacy Filter → Encrypted Models](PRIVACY_FILTER.md#encrypted-models).
+attested enclave when the app flag `ai.osaurus.router.encryptedChat` is on (on
+by default; an explicit off is kept, and every model behaves as before when it
+is off). Encrypted turns use `/v1/tee/chat/completions` through
+`TEEChatTransport`, and the router then sees only metadata. See
+[Privacy Filter → Encrypted Models](PRIVACY_FILTER.md#encrypted-models).
+
+While the flag is on, the app lists encrypted models first (the chat picker's
+**Encrypted** group, then **Other models**; the Cloud browser sorts the same
+way) and picks the default Cloud model among them:
+`deepseek-v4-1-flash-1017` (`deepseek-ai/DeepSeek-V4.1-Flash-1017` inside the
+enclave) when the catalog offers it, otherwise the lowest-cost encrypted model
+with tools and at least 32K context
+(`RemoteProviderManager.defaultEncryptedOsaurusModel`). With the flag off, or no
+encrypted model in the catalog, the default is the newest DeepSeek Flash as
+before. Starter favourites are the default encrypted model plus up to two more
+(cheapest first), then Claude Opus 5.5, GPT-6 Astra and Gemini 4 Neon; each
+starter is seeded once and an existing favourites list is left alone.
+
+Encryption follows the model, not the entry point: every Router request goes
+through `streamDeltas`, `streamWithTools` or `streamResponses` (one-shots are
+forced onto streaming by `oneShotRequiresStreaming`), and each tries
+`TEEChatTransport.session`. Chat, subagents, workflow steps, compaction, the
+core model and the local HTTP API (`/v1/chat/completions`, `/v1/responses`,
+`/v1/messages`, streaming or not) are all encrypted on an encrypted model. An
+API request that names a model without encryption is sent as named.
+
+Earlier builds pinned stored model settings to the plain DeepSeek Flash, which
+has no encryption. `OsaurusCloudEncryptedUpgrade` moves them once, on a Router
+catalog refresh, to the default encrypted model: the Orchestrator, the
+Architect, the Configurator, custom agents whose model is not locked, the seed
+model for new agents, and the core and compaction models. Build-suffixed ids
+(`…-flash-1017`) and other Cloud models are left alone. It waits while
+encrypted chat is off or no encrypted model is offered, and a later pick of
+the old model stays. Insights rows for encrypted models show the
+`/v1/tee/chat/completions` endpoint, and `/models/picker` marks them
+`encrypted` (see [MOBILE_PROTOCOL.md §12.1](MOBILE_PROTOCOL.md)).
 
 Help reports are the one exception, and only by the user's own action. A report
 sent from Help stores what the user wrote (the description and any

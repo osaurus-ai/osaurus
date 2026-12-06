@@ -1062,7 +1062,7 @@ picker's tab order and its order within each tab, plus the Mac's favourites:
 ```json
 {"models":[{"id":"mlx-community/Qwen3-8B-4bit","name":"Qwen3 8B","provider":"Local Models",
             "source":"local","vision":false,"thinking":true,"params":"8B",
-            "quantization":"4bit","available":true,"tab":"local","tab_title":"Local",
+            "quantization":"4bit","available":true,"encrypted":false,"tab":"local","tab_title":"Local",
             "favorite_key":"local\u001fmlx-community/Qwen3-8B-4bit",
             "external_source":"LM Studio"}],
  "favorites":["local\u001fmlx-community/Qwen3-8B-4bit"]}
@@ -1082,6 +1082,11 @@ oldest first.
 fresh detections are reviewed before sending (§19), `auto` when the Mac
 redacts them unasked (When New Items Are Found → Redact automatically). It is absent when the filter does
 not run for the model, local ones included. A voice call reads it (§6.5).
+`encrypted` is true for an Osaurus Cloud model whose runs go end-to-end
+encrypted to an attested enclave (Privacy → End-to-End Encryption on); such
+models come first in their tab. With Filtering for Encrypted Turns set to Off
+(the default) the filter skips them, so `privacy` is absent. A turn that
+falls back to the plaintext route still gets the full filter.
 
 ### 12.2 `PUT /agents/{id}/model`
 

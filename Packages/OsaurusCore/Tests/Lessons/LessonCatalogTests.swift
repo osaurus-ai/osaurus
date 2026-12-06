@@ -36,7 +36,7 @@ struct LessonCatalogTests {
     /// anchor with `lessonAnchor`, a settings anchor where search lands.
     @Test func everyAnchorIsRendered() throws {
         var source = ""
-        for root in ["Views", "Managers"] {
+        for root in ["Views", "Managers", "PrivacyFilter"] {
             let url = Self.packageRoot.appendingPathComponent(root)
             let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
             while let file = files?.nextObject() as? URL {
@@ -104,6 +104,22 @@ struct LessonCatalogTests {
         #expect(problems.contains { $0.contains("lessons.nowhere") })
     }
 
+    @Test func aLearnMoreLinkMustBeAnHttpsPage() throws {
+        var catalog = try LessonCatalog.load(directory: nil)
+        catalog.lessons["start-a-chat"]?.steps[0].learnMore = .init(title: "Read", url: URL(string: "http://example.com")!)
+        #expect(catalog.problems().contains { $0.contains("http://example.com") })
+        catalog.lessons["start-a-chat"]?.steps[0].learnMore = .init(title: "Read", url: URL(string: "https://example.com/a")!)
+        #expect(catalog.problems().isEmpty)
+    }
+
+    @Test func theEncryptedLessonPointsAtTheLockAndLinksOut() throws {
+        let lesson = try #require(LessonCatalog.bundled.lesson("private-cloud-chats"))
+        #expect(lesson.steps.first?.completeWhen == .model(.encrypted))
+        #expect(lesson.steps.contains { $0.highlight == "lessons.encryptedChip" })
+        #expect(lesson.steps.contains { $0.go == .privacy && $0.highlight == "privacy.filter.encrypted" })
+        #expect(lesson.steps.contains { $0.learnMore?.url.host == "docs.near.ai" })
+    }
+
     @Test func aDirectoryOverridesTheBundle() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lessons-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -155,6 +171,18 @@ struct LessonCatalogTests {
 
         snapshot.model = nil
         #expect(try decode(#"{"model":"none"}"#).holds(in: snapshot))
+    }
+
+    @Test func encryptedCloudModelsAreTheirOwnKind() {
+        let router = ModelPickerItem.Source.remote(
+            providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId)
+        let sealed = ModelPickerItem(
+            id: "osaurus/sealed", displayName: "Sealed", source: router, privacyLevel: .e2ee,
+            supportsEncryptedChat: true, encryptedUpstreamModel: "upstream/sealed")
+        let plain = ModelPickerItem(id: "osaurus/plain", displayName: "Plain", source: router)
+        #expect(LessonModelReading.kinds(of: sealed, encryptedChatEnabled: true).isSuperset(of: [.osaurusCloud, .encrypted]))
+        #expect(!LessonModelReading.kinds(of: sealed, encryptedChatEnabled: false).contains(.encrypted))
+        #expect(!LessonModelReading.kinds(of: plain, encryptedChatEnabled: true).contains(.encrypted))
     }
 
     @Test func modelSizesAreReadFromTheirLabels() {

@@ -145,6 +145,14 @@ struct LessonStep: Codable, Equatable, Identifiable, Sendable {
     var completeWhen: LessonCondition?
     /// The manual step's button title. Defaults to Next or Finish.
     var button: String?
+    /// A page on the web for people who want the longer story.
+    var learnMore: LessonLink?
+}
+
+/// A link a step offers at its foot. Opens in the browser, https only.
+struct LessonLink: Codable, Equatable, Sendable {
+    var title: String
+    var url: URL
 }
 
 /// A line the step shows only while `when` holds, like a warning that the
@@ -196,6 +204,7 @@ enum LessonDestination: String, Codable, CaseIterable, Sendable {
     case tools
     case permissions
     case automations
+    case privacy
 }
 
 /// The text fields a lesson can read and fill.
@@ -256,6 +265,9 @@ enum LessonModelChoice: String, Codable, CaseIterable, Sendable {
     case largestLocal
     /// The Osaurus Cloud model first run picks.
     case osaurusCloud
+    /// The default end-to-end encrypted Osaurus Cloud model; none while
+    /// encryption is off or no encrypted model is in the catalog.
+    case encryptedCloud
 }
 
 /// What a condition can say about the model selected where the person is.
@@ -266,6 +278,8 @@ enum LessonModelKind: String, Codable, CaseIterable, Sendable {
     case smallLocal
     case remote
     case osaurusCloud
+    /// An Osaurus Cloud model whose turns go end-to-end encrypted.
+    case encrypted
     case foundation
     /// A model whose catalog says it can't call tools.
     case noTools
