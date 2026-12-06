@@ -46191,6 +46191,12 @@
             "value" : "Add a Music Teammate"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "音楽チームメイトを追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -46387,6 +46393,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add a Shortcuts Teammate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ショートカットのチームメイトを追加"
           }
         },
         "ko" : {
@@ -46974,6 +46986,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Builder"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Builderを追加"
           }
         },
         "ko" : {
@@ -47695,6 +47713,12 @@
             "value" : "Add Music Teammate"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "音楽チームメイトを追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47736,6 +47760,12 @@
             "value" : "Add Navigator"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Navigatorを追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47775,6 +47805,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Navigator, for Places and Travel Time"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "場所と移動時間のためにNavigatorを追加"
           }
         },
         "ko" : {
@@ -47892,6 +47928,12 @@
             "value" : "Add People"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Peopleを追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -47931,6 +47973,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add People, for Your Contacts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "連絡先のためにPeopleを追加"
           }
         },
         "ko" : {
@@ -48533,6 +48581,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Shortcuts Teammate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ショートカットのチームメイトを追加"
           }
         },
         "ko" : {
@@ -54404,6 +54458,12 @@
             "value" : "Allow Access"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アクセスを許可"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -54816,6 +54876,12 @@
             "value" : "Allow Downloads"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロードを許可"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -55031,6 +55097,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow Mail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メールを許可"
           }
         },
         "ko" : {
@@ -73616,6 +73688,12 @@
             "value" : "Bring History"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "履歴を取り込む"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -73700,6 +73778,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bring Your History"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたの履歴を取り込む"
           }
         },
         "ko" : {
@@ -75122,6 +75206,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Builder works in one project folder."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Builderは1つのプロジェクトフォルダで動作します。"
           }
         },
         "ko" : {
@@ -78665,6 +78755,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catch Names and Addresses Too"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "名前と住所も検出"
           }
         },
         "ko" : {
@@ -84097,6 +84193,12 @@
             "value" : "Choose"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85313,6 +85415,12 @@
             "value" : "Choose Folder"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "フォルダを選択"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85611,6 +85719,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose Project Folder"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロジェクトフォルダを選択"
           }
         },
         "ko" : {
@@ -85958,6 +86072,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose the project Builder works in."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Builderが動作するプロジェクトを選択してください。"
           }
         },
         "ko" : {
@@ -94978,6 +95098,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect Messages"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージを接続"
           }
         },
         "ko" : {
@@ -127940,6 +128066,12 @@
             "value" : "Encrypt What Is Stored on This Mac"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMacに保存される内容を暗号化"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -133518,6 +133650,12 @@
             "value" : "Everything is set up. Ask me anything."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "セットアップは完了しました。何でも聞いてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -134853,6 +134991,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Explain this project"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプロジェクトを説明して"
           }
         },
         "ko" : {
@@ -140967,6 +141111,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finding things out"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "調べもの"
           }
         },
         "ko" : {
@@ -154571,6 +154721,12 @@
             "value" : "how heat pumps work"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ヒートポンプの仕組み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -156286,6 +156442,12 @@
             "value" : "I am running right here, on this Mac."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "私は今、このMacの上で動いています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -156325,6 +156487,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I can do that once a model is ready."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルの準備ができれば対応できます。"
           }
         },
         "ko" : {
@@ -156451,6 +156619,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I do not have a model to run on yet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まだ実行に使えるモデルがありません。"
           }
         },
         "ko" : {
@@ -180932,6 +181106,12 @@
             "value" : "Make an Agent"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントを作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -180971,6 +181151,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Make an Agent of Your Own"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自分専用のエージェントを作成"
           }
         },
         "ko" : {
@@ -214814,6 +215000,12 @@
             "value" : "on Friday afternoons"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "金曜日の午後"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -215144,6 +215336,12 @@
             "value" : "On this Mac, offline"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このMac上でオフライン"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -215183,6 +215381,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "on weekday afternoons"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "平日の午後"
           }
         },
         "ko" : {
@@ -215226,6 +215430,12 @@
             "value" : "on weekday evenings"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "平日の夕方"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -215265,6 +215475,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "on weekday mornings"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "平日の朝"
           }
         },
         "ko" : {
@@ -219249,6 +219465,12 @@
             "value" : "Open Detection Models"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検出モデルを開く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -219356,6 +219578,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Encryption"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "暗号化を開く"
           }
         },
         "ko" : {
@@ -220695,6 +220923,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Search Providers"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索プロバイダを開く"
           }
         },
         "ko" : {
@@ -228052,6 +228286,12 @@
             "value" : "Pair iPhone"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iPhoneをペアリング"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -233677,6 +233917,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pick one of these, or ask me anything."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "どれか1つを選ぶか、何でも聞いてください。"
           }
         },
         "ko" : {
@@ -253979,6 +254225,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reach Osaurus from Your Phone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スマートフォンからOsaurusにアクセス"
           }
         },
         "ko" : {
@@ -290039,6 +290291,12 @@
             "value" : "Searches the web"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webを検索"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -296597,6 +296855,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set Up Voice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "音声を設定"
           }
         },
         "ko" : {
@@ -316181,6 +316445,12 @@
             "value" : "Summarize the newest document"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最新のドキュメントを要約して"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -318282,6 +318552,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Talk Instead of Typing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "入力の代わりに話す"
           }
         },
         "ko" : {
@@ -325920,6 +326196,12 @@
             "value" : "The detection model is a 2.8 GB download."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検出モデルは2.8 GBのダウンロードです。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -326775,6 +327057,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the history of the Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Macの歴史"
           }
         },
         "ko" : {
@@ -347495,6 +347783,12 @@
             "value" : "Try Something from the Store"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストアのものを試す"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -348188,6 +348482,12 @@
             "value" : "Turn On a Default Workflow"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デフォルトのワークフローをオンにする"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -348295,6 +348595,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn On Detection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検出をオンにする"
           }
         },
         "ko" : {
@@ -364319,6 +364625,12 @@
             "value" : "What came in since yesterday"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "昨日から届いたもの"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364400,6 +364712,12 @@
             "value" : "What changed here this week"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今週ここで変わったこと"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364479,6 +364797,12 @@
             "value" : "What did I download this week"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今週ダウンロードしたもの"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364518,6 +364842,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What did I last write down"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最後に書き留めたもの"
           }
         },
         "ko" : {
@@ -364749,6 +365079,12 @@
             "value" : "What is due this week"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今週が期限のもの"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364788,6 +365124,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What is on my calendar today"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今日のカレンダーの予定"
           }
         },
         "ko" : {
@@ -364831,6 +365173,12 @@
             "value" : "What is overdue"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "期限を過ぎたもの"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364872,6 +365220,12 @@
             "value" : "What is still unread"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まだ読んでいないもの"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -364911,6 +365265,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What is uncommitted right now"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今コミットされていない変更"
           }
         },
         "ko" : {
@@ -365177,6 +365537,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What needs a reply"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "返信が必要なもの"
           }
         },
         "ko" : {
@@ -366731,6 +367097,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "when a file lands in Downloads"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロードにファイルが届いたとき"
           }
         },
         "ko" : {
@@ -368904,6 +369276,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Who do you want to start with?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "誰から始めますか？"
           }
         },
         "ko" : {
@@ -373791,6 +374169,12 @@
             "value" : "You approve the change first."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更はあなたが先に承認します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -373830,6 +374214,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You approve the new teammate first."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいチームメイトはあなたが先に承認します。"
           }
         },
         "ko" : {
@@ -377080,6 +377470,12 @@
             "value" : "Your code"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのコード"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -377407,6 +377803,12 @@
             "value" : "Your day"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたの1日"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -377483,6 +377885,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your files and notes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのファイルとメモ"
           }
         },
         "ko" : {
@@ -378168,6 +378576,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your mail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのメール"
           }
         },
         "ko" : {
