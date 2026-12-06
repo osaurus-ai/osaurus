@@ -17,8 +17,8 @@ import SwiftUI
     private static var window: NSWindow?
 
     /// The season runs from December 1 through January 2, in the user's time
-    /// zone. It gates everything seasonal: the Help menu item, the one-time
-    /// auto-open and the chat snow. Debug builds are always in season so it
+    /// zone. It gates everything seasonal: the Help menu item, the greeting
+    /// chip and the chat snow. Debug builds are always in season so it
     /// can be tested any time.
     public nonisolated static var isInSeason: Bool {
         #if DEBUG
@@ -34,26 +34,6 @@ import SwiftUI
         let now = Date()
         let year = Calendar.current.component(.year, from: now)
         return Calendar.current.component(.month, from: now) == 1 ? year - 1 : year
-    }
-
-    /// Opens Wrapped on its own once per review year, the first time the user
-    /// launches a build that has it during the season. Only users with enough
-    /// history (`WrappedStats.isEligible`) see it. Skipped, and retried on the
-    /// next launch, when a modal or sheet already has the user's attention.
-    public static func presentOnceIfEligible() {
-        guard isInSeason else { return }
-        let key = "wrapped.autoPresented.\(reviewYear)"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        Task { @MainActor in
-            // Let launch prompts (telemetry consent, announcements) settle first.
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            // Shared with the greeting chip; stats are built off the main thread.
-            guard await WrappedAvailability.shared.eligible() else { return }
-            let busy = NSApp.modalWindow != nil || NSApp.windows.contains { $0.isVisible && $0.attachedSheet != nil }
-            guard !busy, window?.isVisible != true else { return }
-            UserDefaults.standard.set(true, forKey: key)
-            show()
-        }
     }
 
     public static func show() {
@@ -396,17 +376,26 @@ struct WrappedView: View {
             HStack(spacing: 0) {
                 WrappedEdgeZone(edge: .leading, isEnabled: position > 0) { advance(-1) }
                 Spacer(minLength: 0)
-                WrappedEdgeZone(edge: .trailing, isEnabled: position < all.count - 1) {
-                    if quipLine != nil { finishQuip() } else { advance(1) }
+                // On the last step the arrow becomes a green checkmark that closes Wrapped.
+                let isLast = position == all.count - 1
+                WrappedEdgeZone(edge: .trailing, isEnabled: true, isFinish: isLast) {
+                    if quipLine != nil { finishQuip() } else if isLast { onClose() } else { advance(1) }
                 }
             }
 
-            WrappedProgressBar(count: all.count, index: position)
-                .padding(.top, 36)
+            WrappedProgressBar(count: all.count, index: position) { jump(to: $0) }
+                .padding(.top, 30)
                 .padding(.horizontal, 20)
-                .allowsHitTesting(false)
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: index)
+    }
+
+    /// Goes straight to a step picked on the progress bar.
+    private func jump(to step: Int) {
+        guard let stats, stats.isEligible else { return }
+        let count = WrappedSlide.slides(for: stats).count
+        guard (0..<count).contains(step), step != index else { return }
+        withAnimation(Self.travelAnimation) { index = step }
     }
 
     private func advance(_ step: Int) {
@@ -423,17 +412,25 @@ struct WrappedView: View {
 private struct WrappedEdgeZone: View {
     let edge: HorizontalEdge
     let isEnabled: Bool
+    /// Last step: a green checkmark that closes Wrapped instead of an arrow.
+    var isFinish = false
     let action: () -> Void
 
     @State private var hovering = false
 
+    private var symbol: String {
+        if isFinish { return "checkmark" }
+        return edge == .leading ? "chevron.left" : "chevron.right"
+    }
+
     var body: some View {
         // The whole gutter is the tap target; the round blurred arrow sits
         // in the bottom corner and is always shown.
-        Image(systemName: edge == .leading ? "chevron.left" : "chevron.right")
+        Image(systemName: symbol)
             .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(WrappedPalette.snow)
+            .foregroundStyle(isFinish ? BrandPalette.ShareCard.ink : WrappedPalette.snow)
             .frame(width: 44, height: 44)
+            .background(Circle().fill(BrandPalette.dinoGreen).opacity(isFinish ? 1 : 0))
             .modifier(WrappedBlurBackground(shape: Circle()))
             .scaleEffect(hovering && isEnabled ? 1.08 : 1)
             .opacity(isEnabled ? 1 : 0.35)
@@ -445,9 +442,10 @@ private struct WrappedEdgeZone: View {
             .onTapGesture { if isEnabled { action() } }
             .animation(.easeOut(duration: 0.15), value: hovering)
             .animation(.easeOut(duration: 0.2), value: isEnabled)
+            .animation(.easeOut(duration: 0.2), value: isFinish)
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text(verbatim: edge == .leading ? L("Previous") : L("Next")))
+            .accessibilityLabel(Text(verbatim: isFinish ? L("Done") : edge == .leading ? L("Previous") : L("Next")))
     }
 }
 
@@ -456,15 +454,37 @@ private struct WrappedEdgeZone: View {
 private struct WrappedProgressBar: View {
     let count: Int
     let index: Int
+    let onSelect: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule()
-                    .fill(WrappedPalette.snow.opacity(i <= index ? 0.95 : 0.3))
-                    .frame(height: 3)
+                WrappedProgressStep(isReached: i <= index) { onSelect(i) }
+                    .accessibilityLabel(Text(verbatim: String(format: L("Step %lld of %lld"), i + 1, count)))
             }
         }
+    }
+}
+
+/// One step of the progress bar. The thin line sits in a taller hit area so
+/// it is easy to click, and it thickens on hover.
+private struct WrappedProgressStep: View {
+    let isReached: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Capsule()
+            .fill(WrappedPalette.snow.opacity(isReached ? 0.95 : hovering ? 0.55 : 0.3))
+            .frame(height: hovering ? 5 : 3)
+            .frame(maxWidth: .infinity, minHeight: 16)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onTapGesture(perform: action)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
     }
 }
 
