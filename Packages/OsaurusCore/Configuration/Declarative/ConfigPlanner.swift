@@ -938,8 +938,10 @@ enum ConfigPlanner {
                     func refuse(_ field: String) {
                         issues.append(
                             "providers[\(entry.name)].\(field): the endpoint of an existing "
-                                + "provider cannot be changed — remove and re-add the provider "
-                                + "to move it.")
+                                + "provider cannot be changed from a document. The user changes it in "
+                                + "Settings → Providers (the provider's ⋯ → Edit…). Do not remove the "
+                                + "provider to move it: that deletes its key, and it stays gone if the "
+                                + "re-add is not finished.")
                     }
                     if let host = entry.host, host != current.host { refuse("host") }
                     if let raw = entry.providerProtocol,

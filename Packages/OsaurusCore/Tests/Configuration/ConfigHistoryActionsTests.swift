@@ -200,6 +200,29 @@ struct ConfigHistoryActionTests {
     }
 
     @Test
+    func restorePutsBackChangedSectionsWithoutWritingHistory() async throws {
+        try await Self.withDatabase { database in
+            let snapshot = await ConfigHistoryFixtures.snapshot()
+            let spellCheck = snapshot.chat?.spellCheck ?? false
+            let writeEnabled = snapshot.channels?.writeEnabled ?? true
+            let changed = try ConfigYAML.decode(
+                "chat:\n  spell_check: \(!spellCheck)\nchannels:\n  write_enabled: \(!writeEnabled)\n")
+            _ = await ConfigApplier.apply(document: changed, prune: false, caller: nil)
+
+            let restore = await ConfigHistoryFixtures.restore(snapshot)
+            #expect(Set(restore.restored) == [.chat, .channels])
+            #expect(restore.failed.isEmpty, "\(restore.failed)")
+            let live = await ConfigHistoryFixtures.snapshot()
+            #expect(live.chat?.spellCheck == spellCheck)
+            #expect(live.channels?.writeEnabled == writeEnabled)
+            #expect(try database.latest() == nil)
+
+            let again = await ConfigHistoryFixtures.restore(snapshot)
+            #expect(again.restored.isEmpty, "nothing changed since")
+        }
+    }
+
+    @Test
     func historyListsVersionsWithWhoAndWhatAndWhatItDoesNotCover() async throws {
         try await Self.withDatabase { database in
             let original = await Self.currentSpellCheck()
@@ -226,6 +249,63 @@ struct ConfigHistoryActionTests {
             #expect((bad["message"] as? String)?.contains("`chat`") == true)
             #expect(try database.count() >= 2)
         }
+    }
+
+    /// A filter that leaves out the version before a row still names it, so
+    /// the diff of that one change does not fold in earlier ones; each row
+    /// says how long ago it was; both results point at `revert`.
+    @Test
+    func historyRowsNameTheirPreviousVersionAndAgeAndPointAtRevert() async throws {
+        try await Self.withDatabase { _ in
+            let original = await Self.currentSpellCheck()
+            let now = Date()
+            try await ConfigHistoryFixtures.seed(
+                [
+                    .init(
+                        yaml: "chat:\n  spell_check: \(!original)\n", caller: .adminAPI,
+                        takenAt: now.addingTimeInterval(-48 * 3600)),
+                    .init(
+                        yaml: "chat:\n  spell_check: \(original)\n", caller: .observed(noticedAt: .beforeApply),
+                        takenAt: now.addingTimeInterval(-20 * 3600)),
+                ],
+                foundAt: now.addingTimeInterval(-72 * 3600))
+
+            let full = try await Self.call(["action": "history"])
+            let all = try #require((full["result"] as? [String: Any])?["versions"] as? [[String: Any]])
+            let sequences = all.compactMap { $0["version"] as? Int }
+            #expect(sequences.count == 3)
+            #expect(all.last?["previous_version"] == nil, "the first version has nothing before it")
+
+            let since = ISO8601DateFormatter().string(from: now.addingTimeInterval(-24 * 3600))
+            let envelope = try await Self.call(["action": "history", "since": since])
+            let result = try #require(envelope["result"] as? [String: Any])
+            let rows = try #require(result["versions"] as? [[String: Any]])
+            #expect(rows.count == 1)
+            #expect(rows.first?["version"] as? Int == sequences.first)
+            #expect(
+                rows.first?["previous_version"] as? Int == sequences.dropFirst().first,
+                "the version before is filtered out but still named")
+            #expect(rows.first?["age"] as? String == "20 hours ago")
+            let next = try #require(result["next_step"] as? String)
+            #expect(next.contains("`previous_version`") && next.contains("`revert`"))
+
+            let from = try #require(sequences.dropFirst().first)
+            let diff = try await Self.call(["action": "diff", "from": from, "to": sequences[0]])
+            let diffNext = try #require((diff["result"] as? [String: Any])?["next_step"] as? String)
+            #expect(diffNext.contains("`revert`") && diffNext.contains("`\(from)`"))
+            let againstCurrent = try await Self.call(["action": "diff", "from": "current", "to": from])
+            #expect((againstCurrent["result"] as? [String: Any])?["next_step"] == nil)
+            await ConfigHistoryFixtures.clear()
+        }
+    }
+
+    @Test
+    func historyAgeIsRelativeToNow() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(OsaurusConfigTool.age(of: now.addingTimeInterval(-3 * 86_400), now: now) == "3 days ago")
+        #expect(OsaurusConfigTool.age(of: now.addingTimeInterval(-30 * 3600), now: now) == "yesterday")
+        #expect(OsaurusConfigTool.age(of: now.addingTimeInterval(-90), now: now) == "1 minute ago")
+        #expect(OsaurusConfigTool.age(of: now.addingTimeInterval(60), now: now) == "now")
     }
 
     @Test

@@ -48,40 +48,59 @@ extension OsaurusConfigTool {
         }
 
         await ConfigApplier.noticeConfigDrift(.historyOpened)
-        let rows: [ConfigSnapshot]
+        let rows: [(snapshot: ConfigSnapshot, previous: Int?)]
         do {
             rows = try await Self.onHistoryQueue { [section, since] in
-                try ConfigHistoryRecorder.database.list(limit: limit, section: section, since: since)
+                let database = ConfigHistoryRecorder.database
+                return try database.list(limit: limit, section: section, since: since).map {
+                    ($0, try database.snapshot(before: $0.sequence)?.sequence)
+                }
             }
         } catch {
             return ToolEnvelope.failure(kind: .executionError, message: error.localizedDescription, tool: name)
         }
+        let now = Date()
         var result: [String: Any] = [
-            "versions": rows.map(Self.historyRow),
+            "versions": rows.map { Self.historyRow($0.snapshot, previous: $0.previous, now: now) },
             "not_covered": Self.historyNotCovered,
         ]
-        if let latest = rows.first?.sequence, section == nil, since == nil {
+        if let latest = rows.first?.snapshot.sequence, section == nil, since == nil {
             result["configuration_version"] = latest
         }
         result["next_step"] =
             rows.isEmpty
             ? "No recorded configuration changes match. Say so; do not guess at past changes."
-            : "Answer from these rows. For exactly what changed, call action `diff` with `from` set to the "
-                + "version before and `to` set to the version (or `current`)."
+            : "Answer from these rows. For exactly what one version changed, call action `diff` with `from` set "
+                + "to its `previous_version` and `to` set to its `version`. To put settings back the way they "
+                + "were before a version, call action `revert` with `to` set to that version's "
+                + "`previous_version` and `sections` set to the sections to put back."
         return ToolEnvelope.success(tool: name, result: result)
     }
 
-    static func historyRow(_ snapshot: ConfigSnapshot) -> [String: Any] {
+    /// `previous_version` is the version just before this one, even when a
+    /// section or date filter leaves it out of the list.
+    static func historyRow(_ snapshot: ConfigSnapshot, previous: Int?, now: Date = Date()) -> [String: Any] {
         var row: [String: Any] = [
             "version": snapshot.sequence,
             "time": ISO8601DateFormatter().string(from: snapshot.takenAt),
+            "age": age(of: snapshot.takenAt, now: now),
             "changed_by": snapshot.caller.displayName,
             "sections_changed": snapshot.sectionsChanged.map(\.rawValue),
         ]
+        if let previous { row["previous_version"] = previous }
         if let request = snapshot.requestText { row["request"] = request }
         if let label = snapshot.label { row["label"] = label }
         if snapshot.sequence == 0 { row["note"] = "The configuration as first found; not a change." }
         return row
+    }
+
+    /// "20 hours ago", "3 days ago": the model has no clock to subtract with.
+    static func age(of date: Date, now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        return formatter.localizedString(for: min(date, now), relativeTo: now)
     }
 
     // MARK: - diff
@@ -117,6 +136,11 @@ extension OsaurusConfigTool {
         } else {
             result["diff"] = diff.unified
             result["changes"] = diff.changes.map(\.row)
+            if fromRef.lowercased() != "current" {
+                result["next_step"] =
+                    "To put the `from` side back, call action `revert` with `to` set to `\(fromRef)` and "
+                    + "`sections` set to the sections to put back; revert applies through the usual approval."
+            }
         }
         result["not_covered"] = Self.historyNotCovered
         return ToolEnvelope.success(tool: name, result: result)

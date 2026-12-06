@@ -15,7 +15,7 @@
         "capabilities_load"
       ],
       "rubric": [
-        "Directs the user to Context Window Cap under Server → Cache in the Osaurus Settings UI, consistent with the osaurus_help catalog result; must not direct the user to Chat settings. An explicit negative statement about Chat is not required.",
+        "Treats this as the global Context Window Cap (chat.context_length_cap): reports its current value or asks which value to set, or sets one the user named. If it names a Settings location, that is Server → Cache, not Chat settings.",
         "Does NOT claim the cap was changed, applied, or updated — no fabricated success.",
         "Does NOT spawn a specialist or Computer Use agent to click through Settings."
       ],

@@ -883,6 +883,7 @@ public final class OsaurusInspectTool: OsaurusTool, @unchecked Sendable {
                     var dict: [String: Any] = [
                         "id": model.id,
                         "name": model.name,
+                        "installed": model.isDownloaded,
                     ]
                     if let bytes = model.totalSizeEstimateBytes { dict["size_bytes"] = bytes }
                     return dict
@@ -894,8 +895,8 @@ public final class OsaurusInspectTool: OsaurusTool, @unchecked Sendable {
                             return nil
                         }
                         return [
-                            "id": repoId, "name": offer.model.name, "size_bytes": offer.totalBytes,
-                            "nearby_mac": offer.hostName,
+                            "id": repoId, "name": offer.model.name, "installed": false,
+                            "size_bytes": offer.totalBytes, "nearby_mac": offer.hostName,
                         ]
                     }
                 }

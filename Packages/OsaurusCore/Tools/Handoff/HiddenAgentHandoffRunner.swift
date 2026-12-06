@@ -361,7 +361,12 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
             "completion_tokens": result.usage.completionTokens,
             "total_tokens": result.usage.promptTokens + result.usage.completionTokens,
             "max_step_completion_tokens": result.usage.maxStepCompletionTokens,
+            "step_completion_tokens": result.usage.stepCompletionTokens,
         ]
+        if let billed = result.usage.reportedInputTokens, !result.usage.stepCompletionTokens.isEmpty {
+            usage["billed_input_tokens"] = billed
+        }
+        if let cached = result.usage.cachedInputTokens { usage["cached_input_tokens"] = cached }
         if let tps = result.usage.tokensPerSecond {
             usage["tokens_per_second"] = (tps * 10).rounded() / 10
             ModelThroughputLedger.record(

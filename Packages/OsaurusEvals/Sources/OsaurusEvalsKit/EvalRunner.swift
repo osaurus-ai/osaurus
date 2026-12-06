@@ -1817,6 +1817,12 @@ public enum EvalRunner {
         // removes both model-created entities and any fixture a dedicated
         // cleanup helper misses.
         let registriesBeforeCase = await MainActor.run { snapshotDefaultAgentRegistries() }
+        // Channels, search-provider ranking, delegation and the other
+        // section-shaped settings: a trial that turned a switch on would
+        // otherwise start the next trial with it on, where "already set" is
+        // right. Put back after the fixtures and sweep, so nothing restored
+        // names an entity that is gone.
+        let documentBeforeCase = await ConfigHistoryFixtures.snapshot()
         let windowsBeforeCase = await MainActor.run { Set(ChatWindowManager.shared.windows.keys) }
         let seededAgentIds = seedDefaultAgentFixtures(testCase.fixtures.seedAgents)
         let seededProviderIds = seedDefaultAgentProviderFixtures(testCase.fixtures.seedProviders)
@@ -1909,6 +1915,19 @@ public enum EvalRunner {
         cleanupDefaultAgentProviderFixtures(seededProviderIds)
         cleanupDefaultAgentFixtures(seededAgentIds)
         await MainActor.run { sweepDefaultAgentRegistries(before: registriesBeforeCase) }
+        for skill in await MainActor.run(body: { SkillManager.shared.skills })
+        where !registriesBeforeCase.skillIds.contains(skill.id) {
+            await SkillManager.shared.delete(id: skill.id)
+        }
+        await MainActor.run {
+            let started = ModelManager.unfinishedDownloadIds.subtracting(registriesBeforeCase.downloadIds)
+            ModelManager.cancelDownloads(started)
+        }
+        let restore = await ConfigHistoryFixtures.restore(documentBeforeCase)
+        if !restore.failed.isEmpty {
+            FileHandle.standardError.write(
+                Data("[evals] restore after \(testCase.id) missed: \(restore.failed.joined(separator: "; "))\n".utf8))
+        }
         if let teammateFolder { try? FileManager.default.removeItem(at: teammateFolder) }
         // A models prune this case applied can only unlink symlinks in the
         // isolated models store — re-seed them so the SERVING model stays
@@ -1941,7 +1960,7 @@ public enum EvalRunner {
                     domain: testCase.domain,
                     query: testCase.query,
                     outcome: .errored,
-                    notes: ["agent loop error: \(err)"],
+                    notes: ["agent loop error: \(err)"] + (transcript.processNotes ?? []),
                     modelId: modelId,
                     latencyMs: elapsed,
                     telemetry: claimsTelemetry(from: transcript)
@@ -2049,6 +2068,7 @@ public enum EvalRunner {
             "summary: toolCalls=[\(calledNames.joined(separator: ","))] "
                 + "iters=\(transcript.iterations)"
         )
+        notes.append(contentsOf: transcript.processNotes ?? [])
         if testCase.domain == "orchestrator" {
             if let sources = transcript.turnStateSources {
                 notes.append(StateCallScorecard.turnSourcesPrefix + sources.joined(separator: ","))
@@ -2103,7 +2123,7 @@ public enum EvalRunner {
             ([transcript.systemPrompt] + transcript.toolCalls.compactMap(\.resultPreview)).joined(separator: "\n"))
         guard
             let pattern = try? NSRegularExpression(
-                pattern: #"[A-Z0-9][\w&/'.-]*(?: [A-Z0-9&][\w&/'.-]*)*(?:\s*(?:→|›|->)\s*[A-Z0-9][\w&/'.-]*(?: [A-Z0-9&][\w&/'.-]*)*)+"#)
+                pattern: #"[A-Z0-9][\w&/'-]*(?:\.[\w&/'-]+)*(?: [A-Z0-9&][\w&/'-]*(?:\.[\w&/'-]+)*)*(?:\s*(?:→|›|->)\s*[A-Z0-9][\w&/'-]*(?:\.[\w&/'-]+)*(?: [A-Z0-9&][\w&/'-]*(?:\.[\w&/'-]+)*)*)+"#)
         else { return [] }
         let text = transcript.finalText.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "`", with: "")
         let range = NSRange(text.startIndex..., in: text)
@@ -2205,6 +2225,10 @@ public enum EvalRunner {
         let eventIds: Set<UUID>
         let commandIds: Set<UUID>
         let knowledgeCollectionIds: Set<UUID>
+        let skillIds: Set<UUID>
+        /// A `models:` apply starts real Hugging Face downloads, which must
+        /// not outlive the case.
+        let downloadIds: Set<String>
     }
 
     /// Close every chat window a case opened (an `architect_handoff` opens an
@@ -2230,7 +2254,9 @@ public enum EvalRunner {
             mcpProviderIds: Set(MCPProviderManager.shared.configuration.providers.map { $0.id }),
             eventIds: Set(EventManager.shared.events.map { $0.id }),
             commandIds: Set(SlashCommandRegistry.shared.customCommands.map { $0.id }),
-            knowledgeCollectionIds: Set(KnowledgeManager.shared.collections.map { $0.id })
+            knowledgeCollectionIds: Set(KnowledgeManager.shared.collections.map { $0.id }),
+            skillIds: Set(SkillManager.shared.skills.map { $0.id }),
+            downloadIds: ModelManager.unfinishedDownloadIds
         )
     }
 

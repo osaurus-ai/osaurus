@@ -793,7 +793,7 @@ public enum ConfigManifest {
                         comment: "create-only: changing an existing provider's",
                         moreComments: [
                             "endpoint under a stored credential is refused —",
-                            "recreate the provider instead",
+                            "the user edits it in Settings → Providers",
                         ]),
                     ConfigKeySpec(
                         "protocol",

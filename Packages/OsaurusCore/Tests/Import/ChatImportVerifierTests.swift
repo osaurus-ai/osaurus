@@ -192,6 +192,38 @@ struct ChatImportFastPathTests {
     }
 
     @Test
+    func pastedFrontmatter_aLeadInThatNamesOneKindDecidesIt() throws {
+        let file = "---\nname: changelog-writer\ndescription: Writes changelogs.\n---\nYou write changelogs."
+        let asAgent = ChatImportFastPaths.run(bundle([("your message", nil, "Add this agent:\n\n" + file)]))
+        let agent = try #require(asAgent.items.first)
+        #expect(asAgent.items.map(\.kind) == [.agent])
+        #expect(agent.name == "Changelog Writer")
+        #expect(asAgent.consumedDocumentIds == ["d1"])
+        guard case .instructions(let spec) = agent.payload else {
+            Issue.record("agent payload is not instructions")
+            return
+        }
+        #expect(spec.instructions == "You write changelogs.", "the lead-in is not part of the prompt")
+
+        let asSkill = ChatImportFastPaths.run(bundle([("your message", nil, "Install this as a skill please\n" + file)]))
+        #expect(asSkill.items.map(\.kind) == [.skill])
+
+        for undecided in [
+            "Install this:\n" + file,
+            "Is this an agent or a skill?\n" + file,
+            "Add this agent.\nIt writes changelogs.\n" + file,
+        ] {
+            let outcome = ChatImportFastPaths.run(bundle([("your message", nil, undecided)]))
+            #expect(outcome.items.isEmpty, "the reader decides: \(undecided.prefix(40))")
+            #expect(outcome.consumedDocumentIds.isEmpty)
+        }
+        #expect(
+            ChatImportFastPaths.run(bundle([("https://example.com/notes.md", nil, "Add this agent:\n" + file)])).items
+                .isEmpty,
+            "only the user's own message has a lead-in")
+    }
+
+    @Test
     func permissions_honorOnlyExplicitDenials() {
         #expect(ChatImportAgentPermissions.denies(frontmatter: [:]) == (false, false))
         #expect(ChatImportAgentPermissions.denies(frontmatter: ["tools": "Bash, WebFetch"]) == (false, false))

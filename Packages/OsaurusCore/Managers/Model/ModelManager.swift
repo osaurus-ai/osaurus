@@ -613,6 +613,19 @@ public final class ModelManager: NSObject, ObservableObject {
         downloadService.download(model, nearby: source)
     }
     func cancelDownload(_ modelId: String) { downloadService.cancel(modelId) }
+
+    /// Ids of models whose download is running or paused.
+    public static var unfinishedDownloadIds: Set<String> {
+        Set(
+            shared.downloadStates.compactMap { id, state in
+                switch state {
+                case .downloading, .paused: return id
+                default: return nil
+                }
+            })
+    }
+
+    public static func cancelDownloads(_ ids: Set<String>) { ids.forEach(shared.cancelDownload) }
     func pauseDownload(_ modelId: String) { downloadService.pause(modelId) }
     func resumeDownload(_ modelId: String) {
         guard let model = resolveModel(byRepoId: modelId) else { return }

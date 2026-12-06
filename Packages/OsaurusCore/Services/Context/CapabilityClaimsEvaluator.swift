@@ -98,6 +98,9 @@ public struct CapabilityClaimsTranscript: Sendable, Codable {
     /// turn's.
     public var turnStateSources: [String]?
     public var turnFinalTexts: [String]?
+    /// `INFO` and `WARN` lines on how the run went (calls, failures,
+    /// tokens, reply shape), appended to the case's notes as they are.
+    public var processNotes: [String]?
 
     /// One transcript for a multi-turn run: every turn's tool calls in
     /// order, summed step counts and token totals, token-weighted decode

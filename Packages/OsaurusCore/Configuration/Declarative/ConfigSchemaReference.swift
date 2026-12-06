@@ -33,7 +33,9 @@ enum ConfigSchemaReference {
         - Entities (agents, harness_runtimes, mcp_servers, providers,
           automations) match existing ones by `name` (case-insensitive):
           unmatched entries are created, matched ones are patched.
-        - `models` and `plugins` are plain desired-state lists of ids.
+        - `models` and `plugins` are lists of ids. Each listed id that is not
+          installed is installed (a model is downloaded); ids left out stay as
+          they are. To add one, list only that one.
         - apply with `prune: true` additionally DELETES entries not listed in
           the sections the document declares. Never prunes undeclared sections.
         - Secrets NEVER appear in the document. Write-only `*_ref` keys
