@@ -1805,13 +1805,14 @@ public actor ModelRuntime {
                 },
                 generationDefaults: holder.generationDefaults,
                 cacheDiskDirectory: activeConfig?.diskCacheDir,
-                residentRAMStats: holder.container.cacheCoordinator?.diskCache.map { disk in
-                    let stats = disk.residentStats
+                residentRAMStats: holder.container.cacheCoordinator.flatMap { coordinator in
+                    guard coordinator.usesExactBoundaryResidentRAMTier else { return nil }
+                    let stats = coordinator.exactBoundaryResidentStats
                     return ResidentRAMStats(
                         entries: stats.entries,
                         bytes: stats.bytes,
                         hits: stats.hits,
-                        budgetBytes: disk.residentByteBudget
+                        budgetBytes: coordinator.config.residentEntryBytes
                     )
                 }
             )
@@ -6101,6 +6102,11 @@ public actor ModelRuntime {
         modelName: String,
         cacheTopology: ModelCacheTopologySnapshot? = nil
     ) -> KVQuantizationMode {
+        // Compressed KV codecs (FP8 / TurboQuant) are opt-in and only allowed when
+        // the user explicitly enables In-RAM Cache (`prefix.enabled && pagedKV.enabled`).
+        guard cache.prefix.enabled && cache.pagedKV.enabled else {
+            return .none
+        }
         switch cache.liveKVCodec {
         case .engineSelected:
             return shouldUseTurboQuantByDefault(
@@ -6109,6 +6115,8 @@ public actor ModelRuntime {
             ) ? .turboQuant() : .none
         case .native, .none:
             return .none
+        case .fp8:
+            return .fp8
         case .turboQuant:
             return cache.defaultKVMode
         }
@@ -6124,6 +6132,8 @@ public actor ModelRuntime {
             return "fp16"
         case .affine(let bits, let groupSize):
             return "affine(\(bits),\(groupSize))"
+        case .fp8:
+            return "fp8"
         case .turboQuant(let keyBits, let valueBits):
             return "turbo(\(keyBits),\(valueBits))"
         }

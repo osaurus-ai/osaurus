@@ -1445,11 +1445,70 @@ struct MLXBatchAdapterTests {
             ) == "fp16"
         )
 
-        // Explicit opt-in still works: liveKVCodec=turboQuant resolves to
-        // turbo(3,3) regardless of family (bypasses the auto gate).
+        // Compressed KV (FP8 / TurboQuant) MUST stay disabled ("fp16") and fail validation
+        // when In-RAM Cache (`pagedKV.enabled`) is OFF (default).
+        settings.cache.pagedKV.enabled = false
         settings.cache.liveKVCodec = .turboQuant
         settings.cache.turboQuantKeyBits = 3
         settings.cache.turboQuantValueBits = 3
+        #expect(
+            ModelRuntime.cacheKVModeTag(
+                for: settings.cache,
+                modelName: "MiniMax-M2.7-JANG_K-CRACK"
+            ) == "fp16"
+        )
+        #expect(settings.validationIssues().contains {
+            $0.severity == .error && $0.field == "cache.liveKVCodec"
+        })
+
+        settings.cache.liveKVCodec = .fp8
+        #expect(
+            ModelRuntime.cacheKVModeTag(
+                for: settings.cache,
+                modelName: "MiniMax-M2.7-JANG_K-CRACK"
+            ) == "fp16"
+        )
+        #expect(settings.validationIssues().contains {
+            $0.severity == .error && $0.field == "cache.liveKVCodec"
+        })
+
+        // Explicit opt-in works ONLY when In-RAM Cache (`prefix.enabled && pagedKV.enabled`) is ON:
+        // engineSelected/native still stay "fp16", while explicit FP8 & TurboQuant activate cleanly.
+        settings.cache.prefix.enabled = true
+        settings.cache.pagedKV.enabled = true
+        settings.cache.liveKVCodec = .engineSelected
+        #expect(
+            ModelRuntime.cacheKVModeTag(
+                for: settings.cache,
+                modelName: "MiniMax-M2.7-JANG_K-CRACK"
+            ) == "fp16"
+        )
+
+        settings.cache.liveKVCodec = .fp8
+        #expect(settings.validationIssues().isEmpty)
+        #expect(
+            ModelRuntime.cacheKVModeTag(
+                for: settings.cache,
+                modelName: "MiniMax-M2.7-JANG_K-CRACK"
+            ) == "fp8"
+        )
+
+        // Per-agent `keepCacheInRAM = false` disables In-RAM Cache and falls back to native "fp16".
+        let agentSSDOverride = ModelRuntime.effectiveCacheSettings(
+            inheriting: settings,
+            keepCacheInRAM: false
+        )
+        #expect(
+            ModelRuntime.cacheKVModeTag(
+                for: agentSSDOverride.cache,
+                modelName: "MiniMax-M2.7-JANG_K-CRACK"
+            ) == "fp16"
+        )
+
+        settings.cache.liveKVCodec = .turboQuant
+        settings.cache.turboQuantKeyBits = 3
+        settings.cache.turboQuantValueBits = 3
+        #expect(settings.validationIssues().isEmpty)
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,
@@ -1477,6 +1536,7 @@ struct MLXBatchAdapterTests {
 
         settings.cache.turboQuantKeyBits = 4
         settings.cache.turboQuantValueBits = 3
+        #expect(settings.validationIssues().isEmpty)
         #expect(
             ModelRuntime.cacheKVModeTag(
                 for: settings.cache,

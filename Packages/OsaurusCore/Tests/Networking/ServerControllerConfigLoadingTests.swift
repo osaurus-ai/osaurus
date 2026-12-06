@@ -270,6 +270,7 @@ struct ServerControllerConfigLoadingTests {
         )
 
         var turboQuantChanged = base
+        turboQuantChanged.cache.pagedKV.enabled = true
         turboQuantChanged.cache.liveKVCodec = .turboQuant
         turboQuantChanged.cache.turboQuantKeyBits = 4
         turboQuantChanged.cache.turboQuantValueBits = 4
@@ -277,6 +278,16 @@ struct ServerControllerConfigLoadingTests {
             ServerController.loadedModelRuntimeInputsRequireRefresh(
                 previous: base,
                 next: turboQuantChanged
+            )
+        )
+
+        var fp8Changed = base
+        fp8Changed.cache.pagedKV.enabled = true
+        fp8Changed.cache.liveKVCodec = .fp8
+        #expect(
+            ServerController.loadedModelRuntimeInputsRequireRefresh(
+                previous: base,
+                next: fp8Changed
             )
         )
 

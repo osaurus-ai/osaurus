@@ -217,4 +217,22 @@ final class CacheSectionWiringTests: XCTestCase {
             "the label echoes the raw field and can print a share nothing enforces"
         )
     }
+
+    /// Compressed KV codecs (FP8 / TurboQuant) are strictly opt-in and only allowed when
+    /// the user enables In-RAM Cache; turning In-RAM Cache off must reset them back to native FP16.
+    func testLiveKVCodecIsGatedOnInRAMCache() throws {
+        let src = try source("Views/Settings/ServerSettings/CacheSection.swift")
+        XCTAssertTrue(
+            src.contains("draft.cache.prefix.enabled && draft.cache.pagedKV.enabled"),
+            "liveKVCodecControls must gate on In-RAM Cache (prefix.enabled && pagedKV.enabled)"
+        )
+        XCTAssertTrue(
+            src.contains(".disabled(!inRAMCacheEnabled)"),
+            "compressed KV codec picker must be disabled while In-RAM Cache is off"
+        )
+        XCTAssertTrue(
+            src.contains("draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant"),
+            "turning In-RAM Cache off must auto-reset FP8 / TurboQuant back to engineSelected"
+        )
+    }
 }
