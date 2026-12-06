@@ -831,6 +831,9 @@ final class ChatSession: ObservableObject {
     var orchestratorTurnEnding: TurnEnding?
     /// The finished turn a running `SessionStateExtraction` belongs to.
     private var stateExtractionToken: UUID?
+    /// Running background `SessionStateExtraction` task, cancelled when a new
+    /// turn starts so it never contends with interactive local inference.
+    private var stateExtractionTask: Task<Void, Never>?
 
     /// Last `complete(summary)` payload from the agent. Populated when
     /// the engine intercepts `complete` and breaks the loop. The chat
@@ -5527,6 +5530,8 @@ final class ChatSession: ObservableObject {
         let ending = orchestratorTurnEnding
         orchestratorTurnEnding = nil
         stateExtractionToken = nil
+        stateExtractionTask?.cancel()
+        stateExtractionTask = nil
         guard turnRan, (agentId ?? Agent.defaultId) == Agent.defaultId, !isRemoteAgentTarget else { return }
         let key = expectedTodoSessionId
         let interrupted = orchestratorTurnInterrupted
@@ -5554,11 +5559,13 @@ final class ChatSession: ObservableObject {
     ) {
         let token = UUID()
         stateExtractionToken = token
-        Task { @MainActor [weak self] in
+        stateExtractionTask?.cancel()
+        stateExtractionTask = Task { @MainActor [weak self] in
             let extracted = await SessionStateExtraction.extract(
                 previous: previous, turn: turn, model: model, speculativeDecoding: speculativeDecoding)
-            guard let self, self.stateExtractionToken == token else { return }
+            guard !Task.isCancelled, let self, self.stateExtractionToken == token else { return }
             self.stateExtractionToken = nil
+            self.stateExtractionTask = nil
             guard let extracted,
                 let next = SessionStateRegistry.shared.applyExtracted(
                     sessionId: self.expectedTodoSessionId, state: extracted)
@@ -7751,6 +7758,9 @@ final class ChatSession: ObservableObject {
         clearFollowUpSuggestions()
         autoTitleTask?.cancel()
         autoTitleTask = nil
+        stateExtractionToken = nil
+        stateExtractionTask?.cancel()
+        stateExtractionTask = nil
 
         // The LLM compaction summary must line up with the transcript this
         // send will build from; regenerations/edits that rewrote covered

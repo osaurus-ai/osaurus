@@ -201,8 +201,12 @@ struct RollingTokenRate: Sendable {
     /// fast streams; bounded by the buffer's natural retention).
     private mutating func evictExpired(now: Date) {
         let cutoff = now.addingTimeInterval(-Self.windowSeconds)
-        while let oldest = window.first, oldest.at < cutoff {
-            window.removeFirst()
+        if let firstValid = window.firstIndex(where: { $0.at >= cutoff }) {
+            if firstValid > 0 {
+                window.removeFirst(firstValid)
+            }
+        } else if !window.isEmpty {
+            window.removeAll(keepingCapacity: true)
         }
     }
 }

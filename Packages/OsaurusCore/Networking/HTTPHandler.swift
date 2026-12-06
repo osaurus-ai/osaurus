@@ -117,6 +117,7 @@ private final class OpenResponsesContextStore: @unchecked Sendable {
     private struct Entry {
         let model: String
         let messages: [ChatMessage]
+        let chainId: String
     }
 
     private let lock = NSLock()
@@ -124,24 +125,25 @@ private final class OpenResponsesContextStore: @unchecked Sendable {
     private var insertionOrder: [String] = []
     private let maxEntries = 128
 
-    func transcript(for responseId: String?, model: String) throws -> [ChatMessage] {
-        guard let responseId, !responseId.isEmpty else { return [] }
+    func transcript(for responseId: String?, model: String) throws -> (messages: [ChatMessage], chainId: String?) {
+        guard let responseId, !responseId.isEmpty else { return ([], nil) }
         return try lock.withLock {
             guard let entry = entries[responseId], entry.model == model else {
                 throw NSError(domain: "OsaurusResponsesContext", code: 404,
                     userInfo: [NSLocalizedDescriptionKey: "The previous response is unavailable for this model. Send the complete input history to continue."])
             }
-            return entry.messages
+            return (entry.messages, entry.chainId)
         }
     }
 
-    func store(responseId: String, model: String, messages: [ChatMessage]) {
+    func store(responseId: String, model: String, messages: [ChatMessage], chainId: String? = nil) {
         guard !responseId.isEmpty, !messages.isEmpty else { return }
         lock.withLock {
             if entries[responseId] == nil {
                 insertionOrder.append(responseId)
             }
-            entries[responseId] = Entry(model: model, messages: messages)
+            let resolvedChain = chainId ?? "responses-chain:\(responseId)"
+            entries[responseId] = Entry(model: model, messages: messages, chainId: resolvedChain)
 
             while insertionOrder.count > maxEntries {
                 let evicted = insertionOrder.removeFirst()
@@ -18949,13 +18951,16 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         to request: ResponsesInferenceRequest,
         previousResponseId: String?
     ) throws -> ResponsesInferenceRequest {
-        let previous = try openResponsesContextStore.transcript(for: previousResponseId, model: request.model)
+        let (previous, chainId) = try openResponsesContextStore.transcript(for: previousResponseId, model: request.model)
         guard !previous.isEmpty else { return request }
         var copy = request
         // Per-request instructions do not carry over via previous_response_id.
         let currentSystem = request.input.filter { $0.role.lowercased() == "system" }
         let currentNonSystem = request.input.filter { $0.role.lowercased() != "system" }
         copy.input = currentSystem + previous + currentNonSystem
+        if copy.sessionID == nil, let chainId {
+            copy.sessionID = chainId
+        }
         return copy
     }
 
@@ -18974,7 +18979,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             input.removeFirst()
         }
         openResponsesContextStore.store(responseId: responseId, model: model,
-            messages: input + assistantMessages)
+            messages: input + assistantMessages, chainId: request.sessionID)
     }
 
     private func handleOpenResponses(
