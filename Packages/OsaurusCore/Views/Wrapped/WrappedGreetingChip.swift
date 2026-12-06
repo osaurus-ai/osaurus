@@ -13,7 +13,7 @@
 import SwiftUI
 
 /// Whether this user qualifies for Wrapped, worked out once per launch off
-/// the main thread and shared by the greeting chip and the one-time auto-open.
+/// the main thread and used by the greeting chip.
 @MainActor
 final class WrappedAvailability: ObservableObject {
     static let shared = WrappedAvailability()

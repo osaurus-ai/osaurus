@@ -52,12 +52,23 @@ extension View {
     /// The overlay sits above every page the window can show, so `isShown`
     /// must be false whenever another page covers the chat; the drift is then
     /// removed at once instead of winding down on top of that page.
-    func wrappedSnowPile(isActive: Bool, isShown: Bool, color: Color) -> some View {
+    /// `onShake` fires when the user shakes the window, to stop the snow.
+    func wrappedSnowPile(
+        isActive: Bool,
+        isShown: Bool,
+        isColorful: Bool,
+        onShake: @escaping () -> Void = {}
+    ) -> some View {
         overlayPreferenceValue(WrappedComposerBoundsKey.self) { surface in
             if WrappedWindow.isInSeason, isShown, let surface {
                 GeometryReader { proxy in
                     let card = proxy[surface.bounds]
-                    WrappedSnowPile(isActive: isActive, color: color, cornerRadius: surface.cornerRadius)
+                    WrappedSnowPile(
+                        isActive: isActive,
+                        isColorful: isColorful,
+                        cornerRadius: surface.cornerRadius,
+                        onShake: onShake
+                    )
                         .frame(
                             width: card.width + 2 * SnowDriftView.sideRoom,
                             height: SnowDriftView.airHeight + SnowDriftView.dropRoom
@@ -77,10 +88,14 @@ extension View {
 
 // MARK: - Style
 
-/// Seasonal snow is red, green, gold and white in every theme. (Snow in the
-/// theme's text color came out black on light themes.)
+/// Seasonal snow is red, green, gold and white on light themes, where plain
+/// white barely shows, and white on dark themes. (Snow in the theme's text
+/// color came out black on light themes.)
 enum WrappedSnowPalette {
-    static let colors: [CGColor] = [
+    static func colors(isColorful: Bool) -> [CGColor] { isColorful ? festive : [white] }
+
+    private static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.95)
+    private static let festive: [CGColor] = [
         CGColor(srgbRed: 0.84, green: 0.16, blue: 0.20, alpha: 0.9),
         CGColor(srgbRed: 0.13, green: 0.55, blue: 0.29, alpha: 0.9),
         CGColor(srgbRed: 0.95, green: 0.74, blue: 0.22, alpha: 0.95),
@@ -92,18 +107,21 @@ enum WrappedSnowPalette {
 
 struct WrappedSnowPile: NSViewRepresentable {
     let isActive: Bool
-    let color: Color
+    /// Colored flakes on light themes; white on dark ones.
+    let isColorful: Bool
     let cornerRadius: CGFloat
+    var onShake: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> SnowDriftView { SnowDriftView() }
 
     func updateNSView(_ view: SnowDriftView, context: Context) {
-        // `color` is kept for the call site; the snow uses WrappedSnowPalette.
+        view.isColorful = isColorful
         view.flakeColor = NSColor.white.withAlphaComponent(0.9).cgColor
         view.driftColor = NSColor.white.withAlphaComponent(0.95).cgColor
         view.cornerRadius = cornerRadius
+        view.onShake = onShake
         view.requestSnow(isActive && !reduceMotion)
     }
 }
@@ -131,6 +149,23 @@ final class SnowDriftView: NSView {
     private static let stopDebounce: TimeInterval = 0.25
 
     var flakeColor: CGColor = .white
+    /// Switching themes recolors the flakes in the air and the specks in the
+    /// pile, like the background snow.
+    var isColorful = true {
+        didSet {
+            guard isColorful != oldValue else { return }
+            let colors = WrappedSnowPalette.colors(isColorful: isColorful)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let flakes = (container.sublayers ?? []).filter { $0 !== drift && $0 !== sprinkles }
+            for (i, layer) in (flakes + (sprinkles.sublayers ?? [])).enumerated() {
+                layer.backgroundColor = colors[i % colors.count]
+            }
+            CATransaction.commit()
+        }
+    }
+    /// Called when the window is shaken while it snows; the chat stops the snow.
+    var onShake: () -> Void = {}
     var driftColor: CGColor = .white {
         didSet { drift.fillColor = driftColor }
     }
@@ -159,6 +194,23 @@ final class SnowDriftView: NSView {
     private var pendingStop: DispatchWorkItem?
 
     private lazy var gate = WrappedSnowGate(view: self) { [weak self] active in self?.setActive(active) }
+
+    /// Shake detection: the window being dragged back and forth. The observer
+    /// is dropped when the view leaves its window (a nonisolated deinit cannot
+    /// touch it), and holds the view weakly.
+    private var moveObserver: NSObjectProtocol?
+    /// macOS may report a window drag only when it ends, so while the mouse
+    /// is held in this window its position is also sampled on a timer.
+    private var mouseDownMonitor: Any?
+    private var dragPoll: Timer?
+    private var lastWindowX: CGFloat?
+    private var lastMoveDirection: CGFloat = 0
+    private var reversals: [TimeInterval] = []
+    /// Direction changes within `shakeWindow` seconds that count as a shake.
+    private static let shakeReversals = 3
+    private static let shakeWindow: TimeInterval = 0.8
+    /// Ignores sub-point jitter so a slow drag is never a shake.
+    private static let shakeMinStep: CGFloat = 2
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -216,6 +268,7 @@ final class SnowDriftView: NSView {
             spawnTimer?.invalidate()
             spawnTimer = nil
         }
+        observeWindowMoves()
         gate.windowChanged()
     }
 
@@ -265,6 +318,151 @@ final class SnowDriftView: NSView {
             self.overflowRight = 0
             self.redrawDrift(animated: false)
         }
+    }
+
+    // MARK: Shake
+
+    private func observeWindowMoves() {
+        if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
+        moveObserver = nil
+        if let mouseDownMonitor { NSEvent.removeMonitor(mouseDownMonitor) }
+        mouseDownMonitor = nil
+        dragPoll?.invalidate()
+        dragPoll = nil
+        lastWindowX = nil
+        reversals = []
+        guard let window else { return }
+        moveObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: window, queue: .main
+        ) { [weak self] note in
+            guard let x = (note.object as? NSWindow)?.frame.minX else { return }
+            MainActor.assumeIsolated { self?.windowMoved(toX: x) }
+        }
+        mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            if let self, event.window === self.window { self.startDragPoll() }
+            return event
+        }
+    }
+
+    /// Samples the window position until the mouse button is released.
+    private func startDragPoll() {
+        dragPoll?.invalidate()
+        // Selector-based, so no Timer crosses into a closure. The timer holds
+        // the view only until mouse-up, or until the view leaves its window
+        // (observeWindowMoves invalidates it).
+        let poll = Timer(
+            timeInterval: 1.0 / 60, target: self, selector: #selector(sampleDrag),
+            userInfo: nil, repeats: true
+        )
+        // Common modes keep it firing during the drag's tracking loop.
+        RunLoop.main.add(poll, forMode: .common)
+        dragPoll = poll
+    }
+
+    @objc private func sampleDrag() {
+        guard let window, NSEvent.pressedMouseButtons & 1 != 0 else {
+            dragPoll?.invalidate()
+            dragPoll = nil
+            return
+        }
+        windowMoved(toX: window.frame.minX)
+    }
+
+    /// Counts quick left-right reversals of the window; enough of them in a
+    /// short span shakes the drift off the composer.
+    private func windowMoved(toX x: CGFloat) {
+        guard let last = lastWindowX else {
+            lastWindowX = x
+            return
+        }
+        let delta = x - last
+        // Small moves add up until they make a step, so frequent samples
+        // of a drag count the same as sparse ones.
+        guard abs(delta) >= Self.shakeMinStep else { return }
+        lastWindowX = x
+        let direction: CGFloat = delta > 0 ? 1 : -1
+        let now = CACurrentMediaTime()
+        if lastMoveDirection != 0, direction != lastMoveDirection { reversals.append(now) }
+        lastMoveDirection = direction
+        reversals.removeAll { now - $0 > Self.shakeWindow }
+        if reversals.count >= Self.shakeReversals {
+            reversals = []
+            guard isActive else { return }
+            shakeOff(windowDirection: direction)
+            onShake()
+        }
+    }
+
+    /// The drift breaks up into flakes that tumble off the card, trailing
+    /// the window's motion, and the pile and its specks fade away. The chat
+    /// then stops the snow (`onShake`), so the sky winds down too.
+    private func shakeOff(windowDirection: CGFloat) {
+        guard isActive, depths.contains(where: { $0 > 0.5 }) else { return }
+        let ledge = Self.airHeight
+        // Snow lags behind the window, so it flies the other way.
+        let fling = -windowDirection
+        CATransaction.begin()
+        for i in stride(from: 0, to: depths.count, by: 2) where depths[i] > 0.5 {
+            let diameter = min(5.5, max(2, depths[i] * 0.6 + CGFloat.random(in: 0...1.5)))
+            let start = CGPoint(x: x(at: i), y: ledge - CGFloat.random(in: 0...depths[i]))
+            let flake = makeFlake(diameter: diameter, at: start)
+
+            // A small hop, then a fall past the card's edge, drifting with the fling.
+            let path = CGMutablePath()
+            path.move(to: start)
+            let end = CGPoint(
+                x: start.x + fling * CGFloat.random(in: 18...60),
+                y: ledge + Self.dropRoom + 6
+            )
+            path.addQuadCurve(
+                to: end,
+                control: CGPoint(x: start.x + fling * CGFloat.random(in: 10...30), y: start.y - CGFloat.random(in: 6...16))
+            )
+            let duration = Double.random(in: 0.7...1.2)
+            let delay = Double.random(in: 0...0.12)
+
+            let move = CAKeyframeAnimation(keyPath: "position")
+            move.path = path
+            move.duration = duration
+            move.beginTime = CACurrentMediaTime() + delay
+            move.fillMode = .backwards
+            move.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.5, 1]
+            fade.duration = duration
+            fade.beginTime = move.beginTime
+            fade.fillMode = .backwards
+
+            flake.position = end
+            flake.opacity = 0
+            container.addSublayer(flake)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + duration + 0.05) { [weak flake] in
+                flake?.removeFromSuperlayer()
+            }
+            flake.add(move, forKey: "shake")
+            flake.add(fade, forKey: "fade")
+        }
+        CATransaction.commit()
+
+        // The specks go with the snow they were in.
+        let specks = sprinkles.sublayers ?? []
+        for speck in specks {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.duration = 0.3
+            speck.opacity = 0
+            speck.add(fade, forKey: "fade")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            specks.forEach { $0.removeFromSuperlayer() }
+        }
+
+        depths = Array(repeating: 0, count: depths.count)
+        overflowLeft = 0
+        overflowRight = 0
+        redrawDrift(animated: true)
     }
 
     private func startSpawning() {
@@ -436,7 +634,7 @@ final class SnowDriftView: NSView {
         let flake = CALayer()
         flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
         flake.cornerRadius = diameter / 2
-        flake.backgroundColor = WrappedSnowPalette.colors.randomElement() ?? flakeColor
+        flake.backgroundColor = WrappedSnowPalette.colors(isColorful: isColorful).randomElement() ?? flakeColor
         // A faint shadow so the white flakes still read on light themes.
         flake.shadowColor = .black
         flake.shadowOpacity = 0.18

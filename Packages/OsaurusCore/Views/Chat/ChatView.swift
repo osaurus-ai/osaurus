@@ -506,6 +506,10 @@ final class ChatSession: ObservableObject {
     var nextSendAuthor: ParticipantRef?
 
     // MARK: - Persistence Properties
+    /// Goes up each time the session is reset to a new chat, even one that
+    /// was already empty, so per-chat view state can start over.
+    @Published private(set) var freshChatCount = 0
+
     @Published var sessionId: UUID? {
         didSet {
             // One harness process per open chat: the chat this session
@@ -3714,6 +3718,7 @@ final class ChatSession: ObservableObject {
     }
 
     func reset() {
+        freshChatCount += 1
         discoveryCard = nil
         discoveryDrawn = false
         nextTurnOverrides = ChatTurnOverrides()
@@ -10726,6 +10731,9 @@ struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var focusTrigger: Int = 0
+    /// Seasonal snow was shaken off (window shake). Stays off until the chat
+    /// leaves the empty greeting, so the next empty chat snows again.
+    @State private var snowShakenOff = false
     @State private var isPinnedToBottom: Bool = true
     /// User-adjustable width of the History sidebar, persisted across launches
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
@@ -12121,7 +12129,7 @@ struct ChatView: View {
                     // Seasonal snow behind the new-chat greeting; winds down
                     // once the chat has messages.
                     if WrappedWindow.isInSeason {
-                        WrappedChatSnowfall(isActive: showsSeasonalSnow, color: theme.text.primary)
+                        WrappedChatSnowfall(isActive: showsSeasonalSnow, isColorful: !theme.isDark)
                             .padding(.top, topInset)
                     }
 
@@ -12611,8 +12619,17 @@ struct ChatView: View {
                 .wrappedSnowPile(
                     isActive: showsSeasonalSnow,
                     isShown: isChatSurfaceShown,
-                    color: theme.text.primary
+                    isColorful: !theme.isDark,
+                    onShake: { snowShakenOff = true }
                 )
+                // Shaken-off snow stays off for this chat only: it returns once the
+                // chat gets messages or a different or new chat opens, but not
+                // when another page covers this one for a while.
+                .onChange(of: session.hasVisibleThreadMessages) { _, has in
+                    if has { snowShakenOff = false }
+                }
+                .onChange(of: session.sessionId) { _, _ in snowShakenOff = false }
+                .onChange(of: session.freshChatCount) { _, _ in snowShakenOff = false }
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
@@ -13083,6 +13100,10 @@ struct ChatView: View {
     /// waking a saved transcript, and not a workflow, agent-creation or
     /// workflow-run surface.
     private var showsSeasonalSnow: Bool {
+        !snowShakenOff && isSnowyGreeting
+    }
+
+    private var isSnowyGreeting: Bool {
         isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
             && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
             && !isWorkflowCreation && !isAgentCreation

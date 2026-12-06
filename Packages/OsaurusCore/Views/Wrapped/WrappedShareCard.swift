@@ -277,6 +277,10 @@ struct WrappedSummarySlide: View {
                     Capsule().fill(selected ? WrappedPalette.snow : .clear)
                 )
                 .overlay(Capsule().strokeBorder(WrappedPalette.snow.opacity(0.35), lineWidth: 1))
+                // A plain button only hits its opaque pixels, and an unselected
+                // chip is clear, so only the letters took clicks. Make the whole
+                // capsule the target.
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)

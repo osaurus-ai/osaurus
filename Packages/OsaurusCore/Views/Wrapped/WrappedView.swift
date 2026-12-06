@@ -17,8 +17,8 @@ import SwiftUI
     private static var window: NSWindow?
 
     /// The season runs from December 1 through January 2, in the user's time
-    /// zone. It gates everything seasonal: the Help menu item, the one-time
-    /// auto-open and the chat snow. Debug builds are always in season so it
+    /// zone. It gates everything seasonal: the Help menu item, the greeting
+    /// chip and the chat snow. Debug builds are always in season so it
     /// can be tested any time.
     public nonisolated static var isInSeason: Bool {
         #if DEBUG
@@ -36,26 +36,6 @@ import SwiftUI
         return Calendar.current.component(.month, from: now) == 1 ? year - 1 : year
     }
 
-    /// Opens Wrapped on its own once per review year, the first time the user
-    /// launches a build that has it during the season. Only users with enough
-    /// history (`WrappedStats.isEligible`) see it. Skipped, and retried on the
-    /// next launch, when a modal or sheet already has the user's attention.
-    public static func presentOnceIfEligible() {
-        guard isInSeason else { return }
-        let key = "wrapped.autoPresented.\(reviewYear)"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        Task { @MainActor in
-            // Let launch prompts (telemetry consent, announcements) settle first.
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            // Shared with the greeting chip; stats are built off the main thread.
-            guard await WrappedAvailability.shared.eligible() else { return }
-            let busy = NSApp.modalWindow != nil || NSApp.windows.contains { $0.isVisible && $0.attachedSheet != nil }
-            guard !busy, window?.isVisible != true else { return }
-            UserDefaults.standard.set(true, forKey: key)
-            show()
-        }
-    }
-
     public static func show() {
         // Already on screen: just bring it forward, keeping the story where it is.
         if let window, window.isVisible {
@@ -68,32 +48,54 @@ import SwiftUI
         // Every opening is a fresh story: a new view starts on the intro with
         // no lines played. Reusing the old view kept its slide and its
         // played lines, so the intro's line never showed again.
+        // Small screens get the whole story scaled down to fit, so the
+        // bottom controls never sit under the Dock or off screen.
+        let screen = activeScreen()
+        let scale = fitScale(on: screen, for: target)
         let hosting = NSHostingView(
-            rootView: WrappedView(year: reviewYear, onClose: { [weak target] in target?.close() })
+            rootView: WrappedScaledRoot(scale: scale) {
+                WrappedView(year: reviewYear, onClose: { [weak target] in target?.close() })
+            }
         )
         // The window keeps its fixed size; SwiftUI must not resize it after
         // it has been placed, or the placement drifts.
         hosting.sizingOptions = []
         target.contentView = hosting
-        centerOnActiveScreen(target)
+        center(target, on: screen, scale: scale)
         target.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Exact center of the screen the user is working on (the key window's,
-    /// else the one under the pointer). `NSWindow.center()` puts windows
-    /// above center by design, so the frame is set directly.
-    private static func centerOnActiveScreen(_ window: NSWindow) {
+    /// The screen the user is working on: the key window's, else the one
+    /// under the pointer.
+    private static func activeScreen() -> NSScreen? {
         let pointer = NSEvent.mouseLocation
-        let screen =
-            NSApp.keyWindow?.screen
+        return NSApp.keyWindow?.screen
             ?? NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
             ?? NSScreen.main
+    }
+
+    /// How much to shrink the content so the whole window, title bar
+    /// included, fits the screen's visible area. Never grows past 1.
+    private static func fitScale(on screen: NSScreen?, for window: NSWindow) -> CGFloat {
+        guard let visible = screen?.visibleFrame else { return 1 }
+        let design = WrappedView.size
+        let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: design)).size
+        let margin: CGFloat = 16
+        let fitWidth = (visible.width - (frame.width - design.width) - margin) / design.width
+        let fitHeight = (visible.height - (frame.height - design.height) - margin) / design.height
+        return max(0.5, min(1, fitWidth, fitHeight))
+    }
+
+    /// Exact center of the visible area. `NSWindow.center()` puts windows
+    /// above center by design, so the frame is set directly.
+    private static func center(_ window: NSWindow, on screen: NSScreen?, scale: CGFloat) {
         guard let visible = screen?.visibleFrame else {
             window.center()
             return
         }
-        let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: WrappedView.size)).size
+        let content = CGSize(width: WrappedView.size.width * scale, height: WrappedView.size.height * scale)
+        let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: content)).size
         let origin = NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
         window.setFrame(NSRect(origin: origin, size: size), display: true)
     }
@@ -116,6 +118,23 @@ import SwiftUI
     }
 }
 
+/// Draws Wrapped at its design size, scaled down as a whole when the
+/// screen is too small for it.
+struct WrappedScaledRoot<Content: View>: View {
+    let scale: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(
+                width: WrappedView.size.width * scale,
+                height: WrappedView.size.height * scale,
+                alignment: .topLeading
+            )
+    }
+}
+
 // MARK: - Slides
 
 enum WrappedSlide: Hashable {
@@ -130,18 +149,27 @@ enum WrappedSlide: Hashable {
     case agents
     case summary
 
-    /// The slides worth showing for these stats, in order. With two or
-    /// more models, the podium follows the top model.
+    /// Most steps a story has, so Wrapped stays quick.
+    static let maxSlides = 5
+
+    /// The slides worth showing for these stats, in story order, capped at
+    /// `maxSlides`: the intro, messages and summary always, plus the
+    /// highest-ranked of the rest. With two or more models the podium stands
+    /// in for the single top model.
     static func slides(for stats: WrappedStats) -> [WrappedSlide] {
-        var slides: [WrappedSlide] = [.intro, .messages]
-        if !stats.topModels.isEmpty { slides.append(.model) }
-        if stats.topModels.count >= 2 { slides.append(.leaderboard) }
-        if stats.busiestHour != nil { slides.append(.rhythm) }
-        if stats.longestStreakDays >= 2 { slides.append(.streak) }
-        if stats.toolCalls > 0 { slides.append(.tools) }
-        if stats.tasksRun + stats.workflowRuns + stats.filesChanged > 0 { slides.append(.agents) }
-        slides.append(.summary)
-        return slides
+        var extras: [WrappedSlide] = []
+        if stats.topModels.count >= 2 {
+            extras.append(.leaderboard)
+        } else if !stats.topModels.isEmpty {
+            extras.append(.model)
+        }
+        if stats.tasksRun + stats.workflowRuns + stats.filesChanged > 0 { extras.append(.agents) }
+        if stats.toolCalls > 0 { extras.append(.tools) }
+        if stats.longestStreakDays >= 2 { extras.append(.streak) }
+        if stats.busiestHour != nil { extras.append(.rhythm) }
+        let fixed: [WrappedSlide] = [.intro, .messages, .summary]
+        let chosen = Set(fixed + extras.prefix(maxSlides - fixed.count))
+        return allSlides.filter(chosen.contains)
     }
 
     /// Every slide, in story order.
@@ -161,7 +189,7 @@ enum WrappedPalette {
 // MARK: - Root
 
 struct WrappedView: View {
-    static let size = CGSize(width: 900, height: 640)
+    static let size = CGSize(width: 900, height: 720)
     /// Width of the tap strips along the left and right edges.
     static let edgeWidth: CGFloat = 76
     /// Width of the text column on content slides; the stage is to its right.
@@ -172,6 +200,8 @@ struct WrappedView: View {
 
     @State private var stats: WrappedStats?
     @State private var index = 0
+    /// Which way the last step went: 1 forward, -1 back. Steers the slide.
+    @State private var direction: CGFloat = 1
     @State private var travel: Task<Void, Never>?
     /// Slides whose line has already played; they open on their stats.
     @State private var quipsPlayed: Set<WrappedSlide> = []
@@ -207,15 +237,9 @@ struct WrappedView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.rightArrow) {
-            if quipLine != nil { finishQuip() } else { advance(1) }
-            return .handled
-        }
+        .onKeyPress(.rightArrow) { forward(); return .handled }
         .onKeyPress(.leftArrow) { advance(-1); return .handled }
-        .onKeyPress(.space) {
-            if quipLine != nil { finishQuip() } else { advance(1) }
-            return .handled
-        }
+        .onKeyPress(.space) { forward(); return .handled }
         .onKeyPress(.escape) { onClose(); return .handled }
         .onChange(of: scene) { old, new in walk(from: old.anchor, to: new.anchor) }
         .task {
@@ -230,6 +254,19 @@ struct WrappedView: View {
     // MARK: Dino
 
     static let travelAnimation = Animation.spring(response: 0.9, dampingFraction: 0.82)
+
+    /// One timing for every step change (slide, line, stats, background) so
+    /// they move together.
+    static let stepAnimation = Animation.smooth(duration: 0.45)
+
+    /// The one step transition: a short slide in the travel direction with a
+    /// crossfade, the same for lines and stats, forward and back.
+    private var stepTransition: AnyTransition {
+        .asymmetric(
+            insertion: .offset(x: 36 * direction).combined(with: .opacity),
+            removal: .offset(x: -36 * direction).combined(with: .opacity)
+        )
+    }
 
     private var currentSlide: WrappedSlide? {
         guard let stats, stats.isEligible else { return nil }
@@ -253,11 +290,11 @@ struct WrappedView: View {
     }
 
     private var anchor: WrappedDino.Anchor {
-        guard stats != nil else { return WrappedDino.Anchor.message }
+        guard let stats else { return WrappedDino.Anchor.message }
         guard let slide = currentSlide else { return WrappedDino.Anchor.message }
         // Center stage under the line while it's being told.
         if quipLine != nil { return WrappedDino.Anchor.quip }
-        return WrappedDino.anchor(for: slide)
+        return WrappedDino.anchor(for: slide, podiumCount: min(3, stats.topModels.count))
     }
 
     /// Everything that moves or re-dresses the dino.
@@ -306,7 +343,8 @@ struct WrappedView: View {
     /// The line has been read (or skipped): reveal the stats.
     private func finishQuip() {
         guard let slide = currentSlide else { return }
-        withAnimation(Self.travelAnimation) { _ = quipsPlayed.insert(slide) }
+        direction = 1
+        withAnimation(Self.stepAnimation) { _ = quipsPlayed.insert(slide) }
     }
 
     /// The spot the dino should stand on. It's the matched-geometry source;
@@ -359,7 +397,6 @@ struct WrappedView: View {
         let current = all[position]
         return ZStack(alignment: .top) {
             WrappedBackground(slide: current)
-                .animation(.easeInOut(duration: 0.6), value: current)
 
             if let line = quipLine {
                 // The slide's line first, typed out at center stage.
@@ -368,7 +405,7 @@ struct WrappedView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, 170)
                     .id("quip-\(current)")
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(stepTransition)
             } else {
                 WrappedSlideView(
                     slide: current,
@@ -380,7 +417,7 @@ struct WrappedView: View {
                     )
                 )
                     .id(current)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                    .transition(stepTransition)
             }
 
             // The middle of a slide also advances (or, during its opening line,
@@ -396,17 +433,42 @@ struct WrappedView: View {
             HStack(spacing: 0) {
                 WrappedEdgeZone(edge: .leading, isEnabled: position > 0) { advance(-1) }
                 Spacer(minLength: 0)
-                WrappedEdgeZone(edge: .trailing, isEnabled: position < all.count - 1) {
-                    if quipLine != nil { finishQuip() } else { advance(1) }
+                // On the last step the arrow becomes a green checkmark that closes Wrapped.
+                let isLast = position == all.count - 1
+                // While the summary's line types, a tap only finishes it, so the
+                // checkmark waits for the line.
+                WrappedEdgeZone(edge: .trailing, isEnabled: true, isFinish: isLast && quipLine == nil) {
+                    forward()
                 }
             }
 
-            WrappedProgressBar(count: all.count, index: position)
-                .padding(.top, 36)
+            WrappedProgressBar(count: all.count, index: position) { jump(to: $0) }
+                .padding(.top, 30)
                 .padding(.horizontal, 20)
-                .allowsHitTesting(false)
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: index)
+    }
+
+    /// Goes straight to a step picked on the progress bar.
+    private func jump(to step: Int) {
+        guard let stats, stats.isEligible else { return }
+        let count = WrappedSlide.slides(for: stats).count
+        guard (0..<count).contains(step), step != index else { return }
+        direction = step > index ? 1 : -1
+        withAnimation(Self.stepAnimation) { index = step }
+    }
+
+    /// One step forward: finish the opening line, else the next slide, or
+    /// close from the last one.
+    private func forward() {
+        if quipLine != nil {
+            finishQuip()
+            return
+        }
+        if let stats, stats.isEligible, index >= WrappedSlide.slides(for: stats).count - 1 {
+            onClose()
+        } else {
+            advance(1)
+        }
     }
 
     private func advance(_ step: Int) {
@@ -414,7 +476,8 @@ struct WrappedView: View {
         let count = WrappedSlide.slides(for: stats).count
         let next = max(0, min(count - 1, index + step))
         guard next != index else { return }
-        withAnimation(Self.travelAnimation) { index = next }
+        direction = next > index ? 1 : -1
+        withAnimation(Self.stepAnimation) { index = next }
     }
 }
 
@@ -423,17 +486,25 @@ struct WrappedView: View {
 private struct WrappedEdgeZone: View {
     let edge: HorizontalEdge
     let isEnabled: Bool
+    /// Last step: a green checkmark that closes Wrapped instead of an arrow.
+    var isFinish = false
     let action: () -> Void
 
     @State private var hovering = false
 
+    private var symbol: String {
+        if isFinish { return "checkmark" }
+        return edge == .leading ? "chevron.left" : "chevron.right"
+    }
+
     var body: some View {
         // The whole gutter is the tap target; the round blurred arrow sits
         // in the bottom corner and is always shown.
-        Image(systemName: edge == .leading ? "chevron.left" : "chevron.right")
+        Image(systemName: symbol)
             .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(WrappedPalette.snow)
+            .foregroundStyle(isFinish ? BrandPalette.ShareCard.ink : WrappedPalette.snow)
             .frame(width: 44, height: 44)
+            .background(Circle().fill(BrandPalette.dinoGreen).opacity(isFinish ? 1 : 0))
             .modifier(WrappedBlurBackground(shape: Circle()))
             .scaleEffect(hovering && isEnabled ? 1.08 : 1)
             .opacity(isEnabled ? 1 : 0.35)
@@ -445,9 +516,10 @@ private struct WrappedEdgeZone: View {
             .onTapGesture { if isEnabled { action() } }
             .animation(.easeOut(duration: 0.15), value: hovering)
             .animation(.easeOut(duration: 0.2), value: isEnabled)
+            .animation(.easeOut(duration: 0.2), value: isFinish)
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text(verbatim: edge == .leading ? L("Previous") : L("Next")))
+            .accessibilityLabel(Text(verbatim: isFinish ? L("Done") : edge == .leading ? L("Previous") : L("Next")))
     }
 }
 
@@ -456,15 +528,38 @@ private struct WrappedEdgeZone: View {
 private struct WrappedProgressBar: View {
     let count: Int
     let index: Int
+    let onSelect: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule()
-                    .fill(WrappedPalette.snow.opacity(i <= index ? 0.95 : 0.3))
-                    .frame(height: 3)
+                WrappedProgressStep(isReached: i <= index) { onSelect(i) }
+                    .accessibilityLabel(Text(verbatim: String(format: L("Step %lld of %lld"), i + 1, count)))
             }
         }
+    }
+}
+
+/// One step of the progress bar. The thin line sits in a taller hit area so
+/// it is easy to click, and it thickens on hover.
+private struct WrappedProgressStep: View {
+    let isReached: Bool
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Capsule()
+            .fill(WrappedPalette.snow.opacity(isReached ? 0.95 : hovering ? 0.55 : 0.3))
+            .frame(height: hovering ? 5 : 3)
+            .frame(maxWidth: .infinity, minHeight: 16)
+            .contentShape(Rectangle())
+            .pointerStyle(.link)
+            .onHover { hovering = $0 }
+            .onTapGesture(perform: action)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -499,7 +594,7 @@ struct WrappedBackground: View {
             .allowsHitTesting(false)
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.6), value: slide)
+        .animation(WrappedView.stepAnimation, value: slide)
         .onAppear { backdrop.preloadImages() }
     }
 
