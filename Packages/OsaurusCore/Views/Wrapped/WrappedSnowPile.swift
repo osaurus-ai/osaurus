@@ -52,12 +52,23 @@ extension View {
     /// The overlay sits above every page the window can show, so `isShown`
     /// must be false whenever another page covers the chat; the drift is then
     /// removed at once instead of winding down on top of that page.
-    func wrappedSnowPile(isActive: Bool, isShown: Bool, color: Color) -> some View {
+    /// `onShake` fires when the user shakes the window, to stop the snow.
+    func wrappedSnowPile(
+        isActive: Bool,
+        isShown: Bool,
+        color: Color,
+        onShake: @escaping () -> Void = {}
+    ) -> some View {
         overlayPreferenceValue(WrappedComposerBoundsKey.self) { surface in
             if WrappedWindow.isInSeason, isShown, let surface {
                 GeometryReader { proxy in
                     let card = proxy[surface.bounds]
-                    WrappedSnowPile(isActive: isActive, color: color, cornerRadius: surface.cornerRadius)
+                    WrappedSnowPile(
+                        isActive: isActive,
+                        color: color,
+                        cornerRadius: surface.cornerRadius,
+                        onShake: onShake
+                    )
                         .frame(
                             width: card.width + 2 * SnowDriftView.sideRoom,
                             height: SnowDriftView.airHeight + SnowDriftView.dropRoom
@@ -94,6 +105,7 @@ struct WrappedSnowPile: NSViewRepresentable {
     let isActive: Bool
     let color: Color
     let cornerRadius: CGFloat
+    var onShake: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -104,6 +116,7 @@ struct WrappedSnowPile: NSViewRepresentable {
         view.flakeColor = NSColor.white.withAlphaComponent(0.9).cgColor
         view.driftColor = NSColor.white.withAlphaComponent(0.95).cgColor
         view.cornerRadius = cornerRadius
+        view.onShake = onShake
         view.requestSnow(isActive && !reduceMotion)
     }
 }
@@ -131,6 +144,8 @@ final class SnowDriftView: NSView {
     private static let stopDebounce: TimeInterval = 0.25
 
     var flakeColor: CGColor = .white
+    /// Called when the window is shaken while it snows; the chat stops the snow.
+    var onShake: () -> Void = {}
     var driftColor: CGColor = .white {
         didSet { drift.fillColor = driftColor }
     }
@@ -311,13 +326,15 @@ final class SnowDriftView: NSView {
         reversals.removeAll { now - $0 > Self.shakeWindow }
         if reversals.count >= Self.shakeReversals {
             reversals = []
+            guard isActive else { return }
             shakeOff(windowDirection: direction)
+            onShake()
         }
     }
 
     /// The drift breaks up into flakes that tumble off the card, trailing
-    /// the window's motion, and the pile and its specks fade away. Snow keeps
-    /// falling, so a new pile builds again.
+    /// the window's motion, and the pile and its specks fade away. The chat
+    /// then stops the snow (`onShake`), so the sky winds down too.
     private func shakeOff(windowDirection: CGFloat) {
         guard isActive, depths.contains(where: { $0 > 0.5 }) else { return }
         let ledge = Self.airHeight

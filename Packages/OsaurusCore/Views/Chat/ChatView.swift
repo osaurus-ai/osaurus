@@ -10725,6 +10725,9 @@ struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var focusTrigger: Int = 0
+    /// Seasonal snow was shaken off (window shake). Stays off until the chat
+    /// leaves the empty greeting, so the next empty chat snows again.
+    @State private var snowShakenOff = false
     @State private var isPinnedToBottom: Bool = true
     /// User-adjustable width of the History sidebar, persisted across launches
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
@@ -12604,8 +12607,12 @@ struct ChatView: View {
                 .wrappedSnowPile(
                     isActive: showsSeasonalSnow,
                     isShown: isChatSurfaceShown,
-                    color: theme.text.primary
+                    color: theme.text.primary,
+                    onShake: { snowShakenOff = true }
                 )
+                .onChange(of: isSnowyGreeting) { _, snowy in
+                    if !snowy { snowShakenOff = false }
+                }
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
@@ -13076,6 +13083,10 @@ struct ChatView: View {
     /// waking a saved transcript, and not a workflow, agent-creation or
     /// workflow-run surface.
     private var showsSeasonalSnow: Bool {
+        !snowShakenOff && isSnowyGreeting
+    }
+
+    private var isSnowyGreeting: Bool {
         isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
             && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
             && !isWorkflowCreation && !isAgentCreation
