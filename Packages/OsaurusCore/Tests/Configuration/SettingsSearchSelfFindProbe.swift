@@ -397,9 +397,17 @@ struct SettingsSearchSelfFindProbe {
             ("Design a widget", "home.board.edit"),
             ("Remove Widget", "home.board.edit"),
             ("From the Osaurus team", "home.section.fromTeam"),
-            ("Learn", "home.section.learn"),
-            ("Getting started", "home.gettingStarted"),
-            ("Show Again", "home.gettingStarted"),
+            ("Start here", "home.section.startHere"),
+            ("Get a Learning Plan", "home.section.startHere"),
+            ("Set Up an Agent", "home.section.startHere"),
+            ("Go to Your Workflows", "home.section.startHere"),
+            ("Lessons", "home.section.lessons"),
+            ("All Lessons", "home.section.lessons"),
+            ("Start Over", "lessons.rail"),
+            ("Help Me Choose", "lessons.rail"),
+            ("Continue Lesson", "lessons.rail"),
+            ("What You've Done", "lessons.rail"),
+            ("Back to Lessons", "lessons.rail"),
             // Images: Defaults / Image Models.
             ("Live previews", "imageGeneration.previews"),
             ("Sampler", "imageGeneration.sampler"),
@@ -891,7 +899,6 @@ struct SettingsSearchSelfFindProbe {
             ("Open in Memory", "projects.sharedMemory"),
             ("Delete Project", "projects.delete"),
             ("Show Discovery Cards", "settings.chat.discoveryCards"),
-            ("Set Up Osaurus", "settings.chat.setUpOsaurus"),
         ]
 
         let missed = labels.filter { label in

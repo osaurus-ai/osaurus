@@ -1,0 +1,62 @@
+{
+  "id": "picking-a-model",
+  "title": "Picking a Model",
+  "summary": "Choose the AI that writes your answers, on this Mac or online.",
+  "icon": "cpu",
+  "minutes": 3,
+  "accomplishment": "You know how to pick the right model.",
+  "steps": [
+    {
+      "id": "picker",
+      "title": "Meet the model picker",
+      "body": "A model is the AI that writes the answers. Some are quick, some are smarter, and some run privately on this Mac. The model picker in the message box shows which one this chat uses. Click it to see your choices.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker",
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "No model is picked yet. Choose one in the model picker to start chatting.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": { "model": "smallLocal" },
+          "tone": "info",
+          "text": "This model is small, so it's quick but can miss details. A bigger one gives better answers on longer tasks.",
+          "offer": "largestLocal"
+        },
+        {
+          "when": { "model": "foundation" },
+          "tone": "info",
+          "text": "This is Apple's built-in model. It's private and quick, but small, so it can miss details on longer tasks.",
+          "offer": "osaurusCloud"
+        },
+        {
+          "when": { "all": [{ "model": "local" }, { "not": { "model": "smallLocal" } }] },
+          "tone": "info",
+          "text": "This model runs on this Mac, so your messages never leave it."
+        },
+        {
+          "when": { "model": "osaurusCloud" },
+          "tone": "info",
+          "text": "This model runs in Osaurus Cloud. It's powerful, and your messages are sent online to be answered."
+        }
+      ]
+    },
+    {
+      "id": "download",
+      "title": "Download a model for this Mac",
+      "body": "A model on this Mac works offline and keeps everything private. In **Models**, a star marks the best fit for your Mac. Click **Download** on one, or click **Skip** to keep using the cloud.",
+      "go": "models",
+      "highlight": "lessons.recommendedModel",
+      "completeWhen": { "has": "localModels" }
+    },
+    {
+      "id": "switch",
+      "title": "Switch models any time",
+      "body": "Each chat remembers the model you picked for it. If an answer isn't good enough, try another one in the model picker.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker"
+    }
+  ]
+}

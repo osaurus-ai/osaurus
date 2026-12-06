@@ -509,25 +509,6 @@ final class SpaceBoardStore: ObservableObject {
 
     // MARK: - Installed workflows
 
-    /// The starter widgets wait while Home's Start card is up, so a
-    /// newcomer is not greeted by results that have not run yet.
-    private var holdsStarters: Bool { defaults.bool(forKey: HomeFirstRunStore.pendingKey) }
-
-    /// The Start card ended. `seed`: the starters join as they would have;
-    /// otherwise the person's first task put its own widget on Home and the
-    /// starters never join.
-    func releaseStarters(seed: Bool) {
-        if seed {
-            // Before the first snapshot, that snapshot seeds them.
-            if known != nil { workflowsChanged(latestWorkflows) }
-            return
-        }
-        let all = seeded.union(HomeBoardStarters.templateIDs)
-        guard all != seeded else { return }
-        seeded = all
-        defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)
-    }
-
     func workflowsChanged(_ workflows: [InstalledWorkflow]) {
         let byID = Dictionary(workflows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let gone = known.map { $0.subtracting(byID.keys) } ?? []
@@ -542,8 +523,7 @@ final class SpaceBoardStore: ObservableObject {
                 next.append(entry)
             }
         }
-        let seeding =
-            holdsStarters ? (entries: next, seeded: seeded) : HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
+        let seeding = HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
         if seeding.seeded != seeded {
             seeded = seeding.seeded
             defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)

@@ -27,14 +27,14 @@ struct HomePreferencesTests {
     func choices_surviveARelaunch() {
         let store = defaults()
         let preferences = HomePreferences(defaults: store)
-        preferences.setShown(.learn, false)
+        preferences.setShown(.lessons, false)
         preferences.setShown(.board, false)
 
         let relaunched = HomePreferences(defaults: store)
-        #expect(!relaunched.isShown(.learn))
+        #expect(!relaunched.isShown(.lessons))
         #expect(!relaunched.isShown(.board))
         #expect(relaunched.isShown(.fromTeam))
-        #expect(store.object(forKey: "home.section.learn") as? Bool == false)
+        #expect(store.object(forKey: "home.section.lessons") as? Bool == false)
     }
 
     @Test

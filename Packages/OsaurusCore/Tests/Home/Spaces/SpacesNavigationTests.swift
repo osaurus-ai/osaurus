@@ -44,6 +44,8 @@ struct SpacesNavigationTests {
         defer { state.cleanup() }
         state.showMainSurface(.home)
         let chatSidebar = state.showSidebar
+        #expect(state.showSpacesSidebar == !SpaceBoardStore.shared.spaces.isEmpty, "closed until there is a Space")
+        state.showSpacesSidebar = true
         state.updateShellBreakpoint(.wide)
         #expect(state.isSpacesSidebarVisible)
         state.toggleSidebar()

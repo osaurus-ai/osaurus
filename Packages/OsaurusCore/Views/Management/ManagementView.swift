@@ -136,6 +136,7 @@ private extension ManagementView {
             // Propagate the pending landing anchor to every tab so the matched
             // control glows wherever it lives.
             .environment(\.settingsLandingPending, highlightCoordinator.pending)
+            .environment(\.lessonHeldAnchor, highlightCoordinator.held)
         } footer: {
             updateButton
         }

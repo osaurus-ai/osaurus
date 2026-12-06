@@ -10,7 +10,6 @@ import SwiftUI
 
 struct CustomizeHomeSheet: View {
     @ObservedObject private var preferences = HomePreferences.shared
-    @ObservedObject private var firstRun = HomeFirstRunStore.shared
     let onClose: () -> Void
 
     var body: some View {
@@ -34,20 +33,6 @@ struct CustomizeHomeSheet: View {
                             get: { preferences.isShown(section) },
                             set: { preferences.setShown(section, $0) }))
                 }
-                SettingsRow(
-                    title: "Getting started",
-                    description: "What would you like to try first, and the first steps after it.",
-                    anchorId: "home.gettingStarted"
-                ) {
-                    if firstRun.isPending {
-                        StatusChip(L("On Home"), tone: .neutral)
-                    } else {
-                        SettingsButton(.secondary, "Show Again", size: .compact) {
-                            HomeFirstRunModel.shared.showAgain()
-                            onClose()
-                        }
-                    }
-                }
             }
         }
     }
@@ -55,17 +40,19 @@ struct CustomizeHomeSheet: View {
     /// Catalog keys, as on the page.
     static func title(_ section: HomePreferences.Section) -> String {
         switch section {
+        case .startHere: "Start here"
+        case .lessons: "Lessons"
         case .board: "Widgets"
         case .fromTeam: "From the Osaurus team"
-        case .learn: "Learn"
         }
     }
 
     static func description(_ section: HomePreferences.Section) -> String {
         switch section {
+        case .startHere: "Set up an agent, a workflow and a space, or take the interview."
+        case .lessons: "Short lessons that walk you through Osaurus, with your progress."
         case .board: "Widgets with the latest results of the workflows you pick."
         case .fromTeam: "Release notes and announcements."
-        case .learn: "Short videos and guides."
         }
     }
 }

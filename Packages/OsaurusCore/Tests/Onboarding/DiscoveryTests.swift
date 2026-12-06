@@ -297,7 +297,6 @@ private final class DiscoveryRecorder {
     var asks: [(label: String, call: ServiceToolInvocation?)] = []
     var automations: [EventEntry] = []
     var settings: [String] = []
-    var skipUndo: (@MainActor () -> Void)?
 }
 
 /// The walkthrough tests run on a seeded install unless `teamSeeded` is
@@ -329,7 +328,6 @@ private func discovery(
     center.createTeam = { [] }
     center.isPermissionGranted = { _ in true }
     center.firstRun = { (firstRunInProgress, nil) }
-    center.showSkipNotice = { recorder.skipUndo = $0 }
     return (center, recorder)
 }
 
@@ -345,7 +343,6 @@ private func restoreDiscovery(_ center: DiscoveryCenter) {
     center.isPermissionGranted = { SystemPermissionService.shared.isGranted($0) }
     center.firstRun = { DiscoveryCenter.liveFirstRun() }
     center.workflowName = { OnboardingPaths.installed($0)?.name }
-    center.showSkipNotice = { DiscoveryCenter.showSkipToast(undo: $0) }
     center.resetForTesting(store: DiscoveryStore())
 }
 
@@ -395,25 +392,6 @@ struct DiscoveryInChatTests {
     }
 
     @Test
-    func skipSetUp_turnsDiscoveryOff_untilUndo() async throws {
-        let (center, recorder) = discovery()
-        defer { restoreDiscovery(center) }
-        center.skipSetUp()
-        #expect(!center.store.isEnabled)
-        let skipped = ChatSession()
-        center.draw(for: skipped)
-        #expect(skipped.discoveryCard == nil && skipped.setUpLeft == 0)
-
-        let undo = try #require(recorder.skipUndo)
-        undo()
-        #expect(center.store.isEnabled)
-        let back = ChatSession()
-        center.draw(for: back)
-        #expect(back.discoveryCard != nil && back.setUpLeft > 0)
-        #expect(center.remaining().contains(.history), "Set Up Osaurus keeps its list either way")
-    }
-
-    @Test
     func dismissing_retiresTheItemForGood() async throws {
         let (center, _) = discovery()
         defer { restoreDiscovery(center) }
@@ -422,7 +400,6 @@ struct DiscoveryInChatTests {
         center.dismiss(.history, in: session)
         #expect(session.discoveryCard == nil)
         #expect(center.store.load().retired.contains(.history))
-        #expect(!center.remaining().isEmpty)
 
         // Nothing new until tomorrow, and the dismissed card never returns.
         let next = ChatSession()
@@ -637,83 +614,6 @@ struct DiscoveryInChatTests {
             let other = ChatSession()
             center.runEnded(in: other)
             #expect(center.panel(for: other) == nil)
-        }
-    }
-
-    @Test
-    func setUpOsaurus_listsWhatIsLeft_andOpensAnItem() async throws {
-        try await ChatHistoryTestStorage.run {
-            let (center, _) = discovery()
-            defer { restoreDiscovery(center) }
-            // Asking for the list works with the cards off.
-            center.store.isEnabled = false
-            let session = ChatSession()
-            center.showSetUp(in: session, source: .settings)
-            let (_, list) = try #require(center.panel(for: session))
-            #expect(list.buttons.map(\.action) == center.remaining().map { .openDiscovery($0) })
-            #expect(list.buttons.allSatisfy { $0.style == .ask })
-
-            center.perform(.openDiscovery(.voice), in: session)
-            let echoed = session.turns.suffix(2).map { $0.content }
-            #expect(
-                echoed == [DiscoveryCatalog.title(.voice, names: [:]), DiscoveryCatalog.line(.voice, names: [:])]
-            )
-            #expect(center.panel(for: session)?.panel.buttons.first?.title == "Set Up Voice")
-        }
-    }
-
-    @Test
-    func aNewChat_linksToWhatIsLeft_butNotDuringTheFirstRun() async throws {
-        let (center, _) = discovery()
-        defer { restoreDiscovery(center) }
-        let session = ChatSession()
-        center.draw(for: session)
-        #expect(session.setUpLeft == center.remaining().count && session.setUpLeft > 0)
-
-        _ = discovery(firstRunInProgress: true)
-        let duringSetup = ChatSession()
-        center.draw(for: duringSetup)
-        #expect(duringSetup.setUpLeft == 0)
-    }
-
-    @Test
-    func setUpOsaurus_listsWhatIsLeft() async throws {
-        try await ChatHistoryTestStorage.run {
-            let (center, _) = discovery()
-            defer { restoreDiscovery(center) }
-            let session = ChatSession()
-            center.showSetUp(in: session, source: .menu)
-            let (turnId, list) = try #require(center.panel(for: session))
-            #expect(turnId == session.turns.last?.id)
-            #expect(list.buttons.map(\.action) == center.remaining().map { .openDiscovery($0) })
-        }
-    }
-
-    @Test
-    func setUpOsaurus_withNothingLeft_saysSo() async throws {
-        try await ChatHistoryTestStorage.run {
-            var all = DiscoverySnapshot()
-            all.defaultAutomationExists = true
-            all.importPromptSeen = true
-            all.enabledApps = [.contacts, .maps, .shortcuts, .music]
-            all.builderExists = true
-            all.customAgentExists = true
-            all.searchProviderSet = true
-            all.storeLive = false
-            all.phonePaired = true
-            all.encryptionOn = true
-            all.voiceSetUp = true
-            all.toolServerAdded = true
-            all.skillOrPluginAdded = true
-            all.orchestratorHasFolder = true
-            all.computerOrBrowserOn = true
-            let (center, _) = discovery(all)
-            defer { restoreDiscovery(center) }
-            #expect(center.remaining().isEmpty)
-            let session = ChatSession()
-            center.showSetUp(in: session, source: .menu)
-            #expect(session.turns.last?.content == "Everything is set up. Ask me anything.")
-            #expect(center.panel(for: session) == nil)
         }
     }
 }

@@ -27,8 +27,7 @@ struct HomeView: View {
     let windowState: ChatWindowState
     @ObservedObject private var preferences = HomePreferences.shared
     @ObservedObject private var announcements = AnnouncementsService.shared
-    @ObservedObject private var learn = LearnService.shared
-    @ObservedObject private var firstRun = HomeFirstRunStore.shared
+    @ObservedObject private var lessons = LessonProgressStore.shared
 
     @State private var width: CGFloat = 0
     @State private var customizing = false
@@ -39,16 +38,12 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.space.s32) {
                 HomeHeader(
-                    windowState: windowState, firstRun: firstRun.isPending, onCustomize: { customizing = true }
+                    windowState: windowState, welcomes: lessons.isNewcomer, lessonsLine: lessonsLine,
+                    onCustomize: { customizing = true }
                 )
                 .homeDimmed(editingBoard)
-                if firstRun.isPending {
-                    firstRunLane
-                } else {
-                    lanes
-                }
+                lanes
             }
-            .animation(theme.motion.standard, value: firstRun.isPending)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .mainPageColumn(theme)
@@ -57,16 +52,10 @@ struct HomeView: View {
         .background(theme.surface.canvas)
         // Same 30-minute throttle as activation, like Help. A section that
         // is off loads nothing.
-        .onChange(of: firstRun.isPending) { _, pending in
-            if pending { editingBoard = false }
-        }
         .task(id: preferences.isShown(.fromTeam)) {
             if preferences.isShown(.fromTeam) {
                 await AnnouncementsService.shared.refreshIfDue(trigger: .activation)
             }
-        }
-        .task(id: preferences.isShown(.learn)) {
-            if preferences.isShown(.learn) { await LearnService.shared.refreshIfDue() }
         }
         .sheet(isPresented: $customizing) {
             CustomizeHomeSheet { customizing = false }
@@ -86,13 +75,17 @@ struct HomeView: View {
         }
     }
 
-    /// Both right-lane sections hide while empty, so the lane needs one
-    /// that is on and has something to show.
+    /// How far a newcomer has come, while they are partway through Lessons.
+    private var lessonsLine: String? {
+        guard lessons.progress.freshInstall, preferences.isShown(.lessons) else { return nil }
+        return HomeHeader.lessonsLine(LessonRunner.shared)
+    }
+
+    /// The right lane's section hides while empty, so the lane shows only
+    /// while it is on and has something to show.
     private var showsRightLane: Bool {
-        let team = preferences.isShown(.fromTeam)
+        preferences.isShown(.fromTeam)
             && !HomeAnnouncements.ordered(announcements.standingAnnouncements).isEmpty
-        let learning = preferences.isShown(.learn) && !HomeLearn.shown(learn.items).isEmpty
-        return team || learning
     }
 
     @ViewBuilder
@@ -114,22 +107,22 @@ struct HomeView: View {
         }
     }
 
-    /// While the Start card is up: the card, and Needs you only when
-    /// something real waits. The rest of Home follows when it ends.
-    private var firstRunLane: some View {
-        VStack(alignment: .leading, spacing: theme.space.s32) {
-            HomeStartCard(windowState: windowState)
-            HomeNeedsYouSection(windowState: windowState, hidesWhenEmpty: true)
-        }
-        .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
-    }
-
     private var leftLane: some View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
-            HomeNeedsYouSection(windowState: windowState)
+            HomeModelNotice()
                 .homeDimmed(editingBoard)
-            HomeGettingStartedSection(windowState: windowState)
+            HomeNeedsYouSection(windowState: windowState, hidesWhenEmpty: lessons.isNewcomer)
                 .homeDimmed(editingBoard)
+            if preferences.isShown(.startHere) {
+                HomeStartHereSection(windowState: windowState)
+                    .settingsLandingAnchor("home.section.startHere")
+                    .homeDimmed(editingBoard)
+            }
+            if preferences.isShown(.lessons) {
+                HomeLessonsSection()
+                    .settingsLandingAnchor("home.section.lessons")
+                    .homeDimmed(editingBoard)
+            }
             if preferences.isShown(.board) {
                 HomeBoardSection(
                     windowState: windowState, board: .home, editing: $editingBoard,
@@ -145,9 +138,6 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: theme.space.s32) {
             if preferences.isShown(.fromTeam) {
                 HomeTeamSection(windowState: windowState)
-            }
-            if preferences.isShown(.learn) {
-                HomeLearnSection()
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -170,8 +160,11 @@ extension View {
 struct HomeHeader: View {
     @Environment(\.theme) private var theme
     let windowState: ChatWindowState
-    /// The Start card is up: a welcome, and no buttons beside it.
-    var firstRun = false
+    /// A newcomer who has not started a lesson: a welcome and a line
+    /// pointing at Start here in place of the status line.
+    var welcomes = false
+    /// Already localized: how far a newcomer has come in Lessons.
+    var lessonsLine: String?
     var onCustomize: () -> Void = {}
     @ObservedObject private var needsYou = HomeNeedsYouModel.shared
 
@@ -182,41 +175,52 @@ struct HomeHeader: View {
                     Text(verbatim: Self.dateLine(context.date))
                         .font(SettingsFont.rowDescription)
                         .foregroundStyle(theme.text.secondary)
-                    Text(verbatim: firstRun ? Self.welcome(context.date) : Self.greeting(context.date))
+                    Text(verbatim: welcomes ? Self.welcome(context.date) : Self.greeting(context.date))
                         .font(SettingsFont.pageTitle)
                         .foregroundStyle(theme.text.primary)
                         .accessibilityAddTraits(.isHeader)
-                    if firstRun {
+                    if welcomes {
                         Text(verbatim: Self.firstRunLine)
                             .font(SettingsFont.body)
                             .foregroundStyle(theme.text.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         HomeActivityStatusLine(needsYou: needsYou.rows.count, now: context.date)
+                        if let lessonsLine {
+                            Text(verbatim: lessonsLine)
+                                .font(SettingsFont.body)
+                                .foregroundStyle(theme.text.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
             .settingsLandingAnchor("home.overview")
             Spacer(minLength: theme.space.s16)
-            if !firstRun {
-                HStack(spacing: theme.space.s8) {
-                    SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
-                        windowState.showMainSurface(.chat)
-                        windowState.startNewChat(with: Agent.defaultId)
-                    }
-                    SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
-                        .settingsLandingAnchor("home.customize")
+            HStack(spacing: theme.space.s8) {
+                SettingsButton(.secondary, "Ask Osaurus", size: .compact) {
+                    windowState.showMainSurface(.chat)
+                    windowState.startNewChat(with: Agent.defaultId)
                 }
+                SettingsButton(.secondary, "Customize", size: .compact) { onCustomize() }
+                    .settingsLandingAnchor("home.customize")
             }
         }
     }
 
-    /// "Good morning. Welcome to Osaurus.", while the Start card is up.
+    /// "Good morning. Welcome to Osaurus.", for a newcomer.
     static func welcome(_ date: Date, calendar: Calendar = .current) -> String {
         L("\(greeting(date, calendar: calendar)). Welcome to Osaurus.")
     }
 
-    static var firstRunLine: String { L("Pick one thing to try. It takes about a minute.") }
+    /// "You've finished 3 of 11 lessons. Nice going.", while partway.
+    @MainActor static func lessonsLine(_ runner: LessonRunner) -> String? {
+        let done = runner.completedCount, total = runner.totalCount
+        guard done > 0, done < total else { return nil }
+        return L("You've finished \(done) of \(total) lessons. Nice going.")
+    }
+
+    static var firstRunLine: String { L("Begin with Start here, or pick any lesson. Each takes a few minutes.") }
 
     /// "Wednesday, December 2", in the person's locale.
     static func dateLine(_ date: Date, locale: Locale = .current) -> String {

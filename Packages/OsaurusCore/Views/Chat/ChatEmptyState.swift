@@ -114,12 +114,6 @@ struct ChatEmptyState: View {
     var discoveryCard: DiscoveryCard? = nil
     var onOpenDiscovery: ((DiscoveryItem) -> Void)? = nil
     var onDismissDiscovery: ((DiscoveryItem) -> Void)? = nil
-    /// What is left in Set Up Osaurus; the link under the greeting shows
-    /// while it is above zero.
-    var setUpLeft: Int = 0
-    var onOpenSetUp: (() -> Void)? = nil
-    /// Turns discovery off: the card and the link leave every new chat.
-    var onSkipSetUp: (() -> Void)? = nil
 
     @State private var hasAppeared = false
     @Environment(\.theme) private var theme
@@ -403,14 +397,11 @@ struct ChatEmptyState: View {
                 }
             }
 
-            if discoveryCard != nil || (setUpLeft > 0 && onOpenSetUp != nil) {
-                GreetingSetupCard(
-                    discovery: discoveryCard,
-                    onOpenDiscovery: { if let discoveryCard { onOpenDiscovery?(discoveryCard.item) } },
-                    onDismissDiscovery: { if let discoveryCard { onDismissDiscovery?(discoveryCard.item) } },
-                    setUpLeft: setUpLeft,
-                    onOpenSetUp: onOpenSetUp,
-                    onSkipSetUp: onSkipSetUp
+            if let discoveryCard {
+                GreetingDiscoveryCard(
+                    card: discoveryCard,
+                    onOpen: { onOpenDiscovery?(discoveryCard.item) },
+                    onDismiss: { onDismissDiscovery?(discoveryCard.item) }
                 )
                 .opacity(hasAppeared ? 1 : 0)
                 .offset(y: hasAppeared ? 0 : 12)
@@ -1586,48 +1577,30 @@ private struct ChatEmptyStateNoModels: View {
     }
 }
 
-// MARK: - Greeting Setup Card
+// MARK: - Greeting Discovery Card
 
-/// Setup under the greeting, as one card: the next discovery to try (open
-/// it, or dismiss it for good) over a footer with what is left in Set Up
-/// Osaurus and Skip setup, which stops offering setup in new chats. Either
-/// half shows alone when the other has nothing to offer.
-struct GreetingSetupCard: View {
-    let discovery: DiscoveryCard?
-    var onOpenDiscovery: () -> Void = {}
-    var onDismissDiscovery: () -> Void = {}
-    let setUpLeft: Int
-    var onOpenSetUp: (() -> Void)?
-    var onSkipSetUp: (() -> Void)?
+/// The next discovery to try, under the greeting: open it, or dismiss it
+/// for good.
+struct GreetingDiscoveryCard: View {
+    let card: DiscoveryCard
+    var onOpen: () -> Void = {}
+    var onDismiss: () -> Void = {}
 
     @State private var isDiscoveryHovered = false
-    @State private var isSetUpHovered = false
     @Environment(\.theme) private var theme
 
-    private var showsSetUp: Bool { setUpLeft > 0 && onOpenSetUp != nil }
-
     var body: some View {
-        VStack(spacing: theme.space.s0) {
-            if let discovery {
-                discoveryRow(discovery)
-            }
-            if discovery != nil, showsSetUp {
-                ThemeHairlineDivider()
-            }
-            if showsSetUp {
-                setUpFooter
-            }
-        }
-        .frame(maxWidth: 420)
-        .settingsChrome(.card)
-        .padding(.top, theme.space.s4)
+        discoveryRow
+            .frame(maxWidth: 420)
+            .settingsChrome(.card)
+            .padding(.top, theme.space.s4)
     }
 
     /// The whole row opens the walkthrough; its hover wash sits inset from
     /// the card's edge so the card's own corners stay clean.
-    private func discoveryRow(_ card: DiscoveryCard) -> some View {
+    private var discoveryRow: some View {
         HStack(spacing: theme.space.s8) {
-            Button(action: onOpenDiscovery) {
+            Button(action: onOpen) {
                 HStack(spacing: theme.space.s10) {
                     SettingsIconTile(icon: card.icon, size: 28)
                         .clipShape(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
@@ -1651,46 +1624,13 @@ struct GreetingSetupCard: View {
             .onHover { isDiscoveryHovered = $0 }
             .accessibilityHint(Text("Opens a short walkthrough", bundle: .module))
 
-            SettingsIconButton("xmark", help: L("Dismiss"), size: .extraSmall, role: .tertiary, action: onDismissDiscovery)
+            SettingsIconButton("xmark", help: L("Dismiss"), size: .extraSmall, role: .tertiary, action: onDismiss)
                 .accessibilityLabel(Text("Dismiss", bundle: .module))
         }
         .padding(.trailing, theme.space.s6)
         .settingsChrome(isDiscoveryHovered ? .hover : nil)
         .padding(theme.space.s4)
         .animation(theme.motion.quick, value: isDiscoveryHovered)
-    }
-
-    /// Progress leading, Skip setup trailing, both in caption type so the
-    /// footer stays quieter than the discovery above it.
-    private var setUpFooter: some View {
-        HStack(spacing: theme.space.s8) {
-            Button {
-                onOpenSetUp?()
-            } label: {
-                HStack(spacing: theme.space.s6) {
-                    Image(systemName: "checklist")
-                        .glyphSize(.footnote, weight: .medium)
-                    Text(String(format: L("Set Up Osaurus: %lld left"), setUpLeft))
-                        .textStyle(.caption, weight: 500)
-                }
-                .foregroundColor(isSetUpHovered ? theme.text.primary : theme.text.secondary)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .pointingHandCursor()
-            .onHover { isSetUpHovered = $0 }
-            .accessibilityHint(Text("Lists what is left to set up", bundle: .module))
-
-            Spacer(minLength: theme.space.s8)
-
-            if let onSkipSetUp {
-                SettingsButton(.tertiary, "Skip setup", size: .compact, help: "Stop suggesting setup in new chats", action: onSkipSetUp)
-                    .accessibilityHint(Text("Stop suggesting setup in new chats", bundle: .module))
-            }
-        }
-        .padding(.leading, theme.space.s12)
-        .padding(.trailing, theme.space.s6)
-        .padding(.vertical, theme.space.s6)
     }
 }
 

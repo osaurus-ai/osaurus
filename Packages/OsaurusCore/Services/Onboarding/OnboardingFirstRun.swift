@@ -366,7 +366,7 @@ final class OnboardingFirstRun {
             guard plan.finishReason == .dismissed else { return }
             seedHandover(plan, in: session)
             appendAuthored(.assistant, L("Setup is done. Ask me anything."), to: session)
-        case .discover, .openDiscovery:
+        case .discover:
             return
         case .request:
             Task { await runRequest(session) }
@@ -450,7 +450,7 @@ final class OnboardingFirstRun {
             guard !trimmed.isEmpty else { return }
             sendBrowsedAsk(OnboardingPaths.topicAsk(trimmed), plan: &plan, brain: brain, session: session)
             return
-        case .discover, .openDiscovery:
+        case .discover:
             return
         }
         commit(plan, session: session)

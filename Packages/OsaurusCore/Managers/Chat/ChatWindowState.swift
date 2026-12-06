@@ -337,7 +337,8 @@ final class ChatWindowState: ObservableObject {
     @Published var isWorkflowsDrawerPresented = false
 
     /// The Spaces destination's sidebar, docked in regular and wide windows.
-    @Published var showSpacesSidebar = true
+    /// Starts closed while the person has no Spaces: it would list only Home.
+    @Published var showSpacesSidebar = !SpaceBoardStore.shared.spaces.isEmpty
     /// The Spaces sidebar drawer over a compact window's content.
     @Published var isSpacesDrawerPresented = false
     /// The board Spaces shows: Home, or one of the person's Spaces.

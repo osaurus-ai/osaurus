@@ -452,6 +452,21 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         return nil
     }
 
+    /// The window the person is in, if one is on screen.
+    var focusedWindowState: ChatWindowState? { shortcutTargetState }
+
+    /// The AppKit window of `focusedWindowState`.
+    var focusedNSWindow: NSWindow? { shortcutTargetState.flatMap { nsWindows[$0.windowId] } }
+
+    /// Whether `window` is one of the main windows.
+    func isChatWindow(_ window: NSWindow) -> Bool { nsWindows.values.contains { $0 === window } }
+
+    /// The window the person is in, else a new one.
+    func lessonWindowState() -> ChatWindowState? {
+        if let current = shortcutTargetState { return current }
+        return windowStates[createWindow()]
+    }
+
     /// Route every legacy Settings/Workflows entry into the main app surface.
     /// `tab` opens the Workflows home on that tab with nothing pushed.
     func showWorkflowsSurface(tab: ChatWindowState.WorkflowsTab? = nil) {
@@ -2256,20 +2271,16 @@ private struct PageBackButton: View {
     }
 }
 
-/// The Spaces sidebar's toggle, except while Home's Start card is up and
-/// there is no sidebar.
+/// The Spaces sidebar's toggle.
 private struct SpacesTitleBarSidebarControl: View {
     @ObservedObject var windowState: ChatWindowState
-    @ObservedObject private var firstRun = HomeFirstRunStore.shared
 
     var body: some View {
-        if !firstRun.isPending {
-            HeaderActionButton(
-                icon: "sidebar.left",
-                help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
-            ) {
-                withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
-            }
+        HeaderActionButton(
+            icon: "sidebar.left",
+            help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
+        ) {
+            withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
         }
     }
 }
