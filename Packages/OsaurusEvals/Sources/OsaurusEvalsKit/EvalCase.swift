@@ -3563,6 +3563,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// any host instead of skipping. Leave false/nil for negative guards
         /// (e.g. "not spawnable → rejected") that must NOT be seeded.
         public let seedSpawnableAgent: Bool?
+        /// `spawn` lane with `seedSpawnableAgent`: seed the agent with Database
+        /// on and run these statements in its database before the spawn. The
+        /// child must reach the tables through its own `db_*` tools.
+        public let seedAgentDatabase: [String]?
+        /// `spawn` lane: post-run SQL checks against the seeded agent's
+        /// database (requires `seedAgentDatabase`).
+        public let dbState: [AgentLoopExpectations.DbStateAssertion]?
 
         // --- live spawn_residency lane inputs ---
         /// The chat/core ORCHESTRATOR model the residency decision is made
@@ -3755,6 +3762,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             agent: String? = nil,
             input: String? = nil,
             seedSpawnableAgent: Bool? = nil,
+            seedAgentDatabase: [String]? = nil,
+            dbState: [AgentLoopExpectations.DbStateAssertion]? = nil,
             orchestrator: String? = nil,
             handoffEnabled: Bool? = nil,
             ensureResident: Bool? = nil,
@@ -3827,6 +3836,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.agent = agent
             self.input = input
             self.seedSpawnableAgent = seedSpawnableAgent
+            self.seedAgentDatabase = seedAgentDatabase
+            self.dbState = dbState
             self.orchestrator = orchestrator
             self.handoffEnabled = handoffEnabled
             self.ensureResident = ensureResident

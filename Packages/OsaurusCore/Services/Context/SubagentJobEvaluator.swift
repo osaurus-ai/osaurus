@@ -911,11 +911,13 @@ public enum SubagentJobEvaluator {
     /// seeded agent's own model is irrelevant — the eval passes the run model as
     /// a `TextSubagentKind` override. Seed/restore run on the main actor
     /// (`AgentStore`/`AgentManager` are main-actor state);
-    /// `SubagentConfigurationStore` is nonisolated.
+    /// `SubagentConfigurationStore` is nonisolated. `dbEnabled` always seeds
+    /// a fresh agent with Database on, and its database is deleted on restore.
     public static func withSpawnableAgent<T: Sendable>(
         name: String,
         model: String? = nil,
         handoffEnabled: Bool = true,
+        dbEnabled: Bool = false,
         _ body: @Sendable (UUID) async -> T
     ) async -> T {
         let state: (
@@ -931,7 +933,7 @@ public enum SubagentJobEvaluator {
                     $0.name.caseInsensitiveCompare(name) == .orderedSame
                 }
                 let targetID: UUID
-                if matches.count == 1, model == nil {
+                if matches.count == 1, model == nil, !dbEnabled {
                     targetID = matches[0].id
                 } else {
                     var agent = Agent(
@@ -943,6 +945,7 @@ public enum SubagentJobEvaluator {
                             + "formatting instructions exactly. Do not add preamble or commentary."
                     )
                     if let model, !model.isEmpty { agent.defaultModel = model }
+                    agent.settings.dbEnabled = dbEnabled
                     AgentStore.save(agent)
                     createdAgentId = agent.id
                     targetID = agent.id
@@ -966,6 +969,7 @@ public enum SubagentJobEvaluator {
         let result = await body(state.targetID)
         await MainActor.run {
             if let id = state.createdAgentId {
+                if dbEnabled { try? AgentDatabaseStore.shared.deleteOnDisk(for: id) }
                 AgentStore.delete(id: id)
                 AgentManager.shared.refresh()
             }

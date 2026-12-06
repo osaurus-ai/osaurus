@@ -1774,10 +1774,14 @@ enum AgentToolLoop {
     ]
 
     /// Serialization key for a call: non-nil when it shares one target
-    /// with other calls (a file path, the chat's workflow draft). Calls
-    /// sharing a key execute serially in model order.
+    /// with other calls (a file path, the chat's workflow draft, the
+    /// agent's database). Calls sharing a key execute serially in model
+    /// order. A batch runs for one agent, so every `db_*` call in it hits
+    /// the same database: a `db_query` beside the `db_define_view` or
+    /// `db_insert` it depends on must not run first.
     static func serializationKey(for invocation: ServiceToolInvocation) -> String? {
         if draftToolNames.contains(invocation.toolName) { return "workflow-draft" }
+        if SystemPromptComposer.agentDBToolNames.contains(invocation.toolName) { return "agent-db" }
         return pathSerializationKey(for: invocation)
     }
 

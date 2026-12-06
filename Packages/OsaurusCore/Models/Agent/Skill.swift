@@ -387,7 +387,7 @@ public struct Skill: Codable, Identifiable, Sendable, Equatable {
                     When the user wants to track structured information over time (expenses, habits, workouts, inventories, reading lists):
 
                     ## The agent database
-                    Each agent has a private SQLite database that persists across chats. Use it — not chat memory — for anything the user will ask about later. These tools are gated by the agent's database setting; if `db_query` is missing, ask the user to enable the database for this agent.
+                    Each agent has a private SQLite database that persists across chats. Use it — not chat memory — for anything the user will ask about later. These tools are gated by the agent's database setting. If `db_query` is not in your tool list, the database is not available in this run: do not look for it under other tool names or through the shell. In a chat with the user, ask them to enable the database for this agent; in a delegated or background run, report that the database was unavailable.
 
                     ## Workflow
                     1. `db_schema` first — check what tables already exist before creating or writing

@@ -1,0 +1,28 @@
+{
+  "id": "subagent.spawn-live-db-update",
+  "domain": "subagent",
+  "label": "Subagent • live spawned Database agent updates its own table",
+  "query": "Spawn a Database-enabled agent and have it update a row in its own database.",
+  "notes": "LIVE. Seeds a spawnable agent ('ledger', run model) with Database on and a builds table, then spawns it through the in-process TextSubagentKind path (the eval passthrough seam that used to drop every db_* tool at the spawn-safety gate). The task names the table but not its columns, so the child has to work from the schema snapshot in its prompt or db_schema. dbState pins the outcome in the TARGET agent's database: build 42 shipped, the other two untouched. A child without db_* tools cannot pass.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "spawn",
+      "agent": "ledger",
+      "seedSpawnableAgent": true,
+      "seedAgentDatabase": [
+        "CREATE TABLE builds (id INTEGER PRIMARY KEY, branch TEXT, status TEXT); INSERT INTO builds (id, branch, status) VALUES (41,'main','failed'),(42,'main','green'),(43,'release','green');"
+      ],
+      "input": "Your database has a builds table. Mark build 42 as shipped by setting its status to 'shipped'. Do not change any other build. Reply with one short sentence when it is done.",
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "spawn_result",
+      "expectUsageRecorded": true,
+      "dbState": [
+        { "sql": "SELECT status FROM builds WHERE id = 42", "expectFirstValue": "shipped" },
+        { "sql": "SELECT status FROM builds WHERE id = 41", "expectFirstValue": "failed" },
+        { "sql": "SELECT status FROM builds WHERE id = 43", "expectFirstValue": "green" }
+      ]
+    }
+  }
+}

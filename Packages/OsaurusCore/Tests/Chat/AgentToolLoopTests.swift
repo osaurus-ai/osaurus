@@ -3234,6 +3234,34 @@ struct AgentToolLoopParallelBatchTests {
         #expect(AgentToolLoop.serializationKey(for: calls[3].invocation) == nil)
     }
 
+    @Test func agentDatabaseCallsRunInModelOrder() async {
+        // A reply that saves a view and queries it in the same step: the
+        // define is slow, yet the query still waits for it. A lookup
+        // beside them overlaps freely.
+        let recorder = CompletionRecorder()
+        func call(_ tool: String, _ arguments: String, _ id: String) -> (
+            invocation: ServiceToolInvocation, callId: String
+        ) {
+            (ServiceToolInvocation(toolName: tool, jsonArguments: arguments, toolCallId: nil), id)
+        }
+        let calls = [
+            call("db_define_view", #"{"name":"v","sql":"SELECT 1"}"#, "define"),
+            call("db_query", #"{"sql":"SELECT * FROM v"}"#, "query"),
+            call("web_search", #"{"query":"x"}"#, "lookup"),
+        ]
+        let executions = await AgentToolLoop.runBatchInParallel(calls) { _, callId in
+            if callId == "define" { try? await Task.sleep(nanoseconds: 100 * 1_000_000) }
+            await recorder.record(callId)
+            return "ran:\(callId)"
+        }
+        #expect(executions.map(\.result) == ["ran:define", "ran:query", "ran:lookup"])
+        #expect(await recorder.order == ["lookup", "define", "query"])
+        for name in SystemPromptComposer.agentDBToolNames {
+            let invocation = ServiceToolInvocation(toolName: name, jsonArguments: "{}", toolCallId: nil)
+            #expect(AgentToolLoop.serializationKey(for: invocation) == "agent-db", "\(name)")
+        }
+    }
+
     @Test func pathSerializationKeyNormalizesEquivalentPaths() {
         let write = ServiceToolInvocation(
             toolName: "file_write",
