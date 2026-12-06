@@ -18,7 +18,8 @@
 import Foundation
 
 /// The Architect's wall clock for a draft: the time `tokenBudget` tokens
-/// take at the model's last measured rate, never under `floorSeconds`.
+/// take at the slowest rate the model was recently measured at, never under
+/// `floorSeconds`. A draft that runs out of it makes the next one longer.
 struct DraftBudget {
     static let tokenBudget = 1_200
     static let floorSeconds: TimeInterval = 20
@@ -32,7 +33,16 @@ struct DraftBudget {
     /// The budget for `model`, or for the resident model when the Architect
     /// uses the chat's.
     static func wallClock(model: String?) -> TimeInterval {
-        wallClock(measuredTokensPerSecond: ModelThroughputLedger.tokensPerSecond(for: model))
+        wallClock(measuredTokensPerSecond: ModelThroughputLedger.cautiousTokensPerSecond(for: model))
+    }
+
+    /// A draft ran out of `seconds`: the model is slower right now than its
+    /// measured rate said, so the next budget is up to twice as long, capped
+    /// at what an unmeasured model gets.
+    static func missed(model: String?, seconds: TimeInterval) {
+        guard seconds > 0 else { return }
+        ModelThroughputLedger.recordMiss(
+            model: model, assumedTokensPerSecond: Double(tokenBudget) / seconds, floor: defaultTokensPerSecond)
     }
 }
 
@@ -43,6 +53,18 @@ enum ArchitectInlineHandoff {
     static let draftMaxSteps = 4
     /// The input every fast draft takes: the request in the user's words.
     static let requestInput = "request"
+    /// The input schema an inline draft starts with, so the Architect
+    /// writes only the steps.
+    static let requestSchema: JSONValue = .object([
+        "type": .string("object"),
+        "properties": .object([
+            requestInput: .object([
+                "type": .string("string"), "title": .string("Request"), "description": .string("What to do"),
+            ])
+        ]),
+        "required": .array([.string(requestInput)]),
+        "additionalProperties": .bool(false),
+    ])
     static let keepChangelog = "First version, kept from a chat run."
 
     /// Test seams: force the model, replace the Architect's dispatch or
@@ -126,11 +148,11 @@ enum ArchitectInlineHandoff {
     /// leaves once the run starts.
     static let planningPhase = L("Planning")
 
-    /// A patch that leaves a complete draft with no issues: it can run now,
+    /// A change that leaves a complete draft with no issues: it can run now,
     /// so the Architect's closing reply is not waited for.
     static func draftIsReady(_ call: HandoffToolCall) -> Bool {
         guard call.name == WorkflowDraftTool.toolName,
-            JSONValue.parse(call.argumentsJSON)?.objectValue?["action"]?.stringValue == "patch",
+            WorkflowDraftTool.changesDraft(argumentsJSON: call.argumentsJSON),
             let result = ToolEnvelope.successPayload(call.result) as? [String: Any]
         else { return false }
         return (result["node_count"] as? Int ?? 0) > 0
@@ -139,11 +161,11 @@ enum ArchitectInlineHandoff {
     }
 
     /// The Architect's reply is not the result; the draft is. A successful
-    /// patch counts as drafted even when the step cap ends the run.
+    /// change counts as drafted even when the step cap ends the run.
     static func classifyDraft(_ calls: [HandoffToolCall], digest: String) -> HandoffResult {
         let patched = calls.contains { call in
             call.name == WorkflowDraftTool.toolName && ToolEnvelope.isSuccess(call.result)
-                && JSONValue.parse(call.argumentsJSON)?.objectValue?["action"]?.stringValue == "patch"
+                && WorkflowDraftTool.changesDraft(argumentsJSON: call.argumentsJSON)
         }
         let text = digest.isEmpty ? "Drafted the workflow." : digest
         return patched ? .applied(text) : .answer(digest.isEmpty ? "No draft." : digest)
@@ -201,10 +223,13 @@ enum ArchitectInlineHandoff {
     ) async -> Started {
         let began = Date()
         let draftBudget: TimeInterval
+        // Set when the budget came from the model's measured speed.
+        var budgetModel: String??
         if let fixed = seams.draftDeadline {
             draftBudget = fixed
         } else {
             let configured = await MainActor.run { ArchitectConfigurationStore.load().model }
+            budgetModel = .some(seams.evalModel ?? configured)
             draftBudget = DraftBudget.wallClock(model: seams.evalModel ?? configured)
         }
         let draftDeadline = began.addingTimeInterval(draftBudget)
@@ -264,6 +289,7 @@ enum ArchitectInlineHandoff {
         let outcome = await race(work, deadline: draftDeadline, claim: claim)
         if case .abandoned(.deadline(.draft)) = outcome {
             if Task.isCancelled { return .abandoned(.cancelled) }
+            if let budgetModel, !holdDraft { DraftBudget.missed(model: budgetModel, seconds: draftBudget) }
             if !claim.claim(.work) {
                 report?(DraftReport(
                     handoffEnvelope: nil, draftBudgetSeconds: draftBudget, nodeCount: 0,
@@ -295,7 +321,12 @@ enum ArchitectInlineHandoff {
             store.delete(draftID)
             return .abandoned(.invalid(reason))
         }
-        guard let draft = store.draft(id: draftID) else { return .abandoned(.invalid("The draft is gone.")) }
+        guard var draft = store.draft(id: draftID) else { return .abandoned(.invalid("The draft is gone.")) }
+        if let ops = returningLastStep(draft.definition) {
+            _ = try? store.applyArchitectPatch(draftID, ops: ops)
+            guard let returned = store.draft(id: draftID) else { return .abandoned(.invalid("The draft is gone.")) }
+            draft = returned
+        }
         let definition = draft.definition
         guard !definition.nodes.isEmpty else { return abandon("The draft has no steps.") }
         guard definition.nodes.count <= ArchitectSystemPromptBuilder.fastDraftMaxNodes else {
@@ -317,6 +348,26 @@ enum ArchitectInlineHandoff {
             draftID: draftID, template: template, bindings: bindings, input: input, caller: caller)
         let workflow = InstalledWorkflow(id: draftID, template: template, bindings: bindings, orchestratorVisible: false)
         return .running(runID: runID, draftID: draftID, workflow: workflow, planning: planning)
+    }
+
+    /// A fast draft that binds no output returns what its last step
+    /// returns: the ops that write that output and its schema into the
+    /// draft, so a kept workflow states them. Nil when the draft binds an
+    /// output itself or has no single last step.
+    static func returningLastStep(_ definition: WorkflowDefinition) -> [WorkflowDraftOp]? {
+        switch definition.output {
+        case .template(let text): guard text.isEmpty else { return nil }
+        case .object(let fields): guard fields.isEmpty else { return nil }
+        case .values(let fields): guard fields.isEmpty else { return nil }
+        }
+        let sources = Set(definition.edges.map(\.from))
+        let last = definition.nodes.filter { !sources.contains($0.id) }
+        guard last.count == 1, let node = last.first, node.kind != nil else { return nil }
+        let schema = node.effectiveOutputSchema
+        return [
+            .setSchemas(input: nil, output: schema.isEmptySchema ? .object(["type": .string("object")]) : schema),
+            .setOutput(.template("{{nodes.\(node.id).output}}")),
+        ]
     }
 
     /// The first words of the request, for a draft the Architect left

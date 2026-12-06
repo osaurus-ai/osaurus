@@ -322,13 +322,24 @@ public enum WorkflowDraftOp: Equatable, Sendable {
         if o["remove"] != nil {
             throw ParseError(message: "to remove a widget, send {\"op\": \"remove_widget\", \"id\": …}.")
         }
-        if let raw = o["widget"], raw != .null {
+        if var raw = o["widget"], raw != .null {
+            // The op's `id` names the widget it replaces, so it may sit
+            // beside a full widget when the two agree.
+            var beside = ["op", "widget"]
+            if let id = o["id"]?.stringValue, case .object(var fields) = raw {
+                let inside = fields["id"]?.stringValue
+                if inside == nil || inside == id {
+                    fields["id"] = .string(id)
+                    raw = .object(fields)
+                    beside.append("id")
+                }
+            }
             if raw.objectValue?["preset"] != nil || raw.objectValue?["parts"] != nil {
                 throw ParseError(
                     message: "`set_widget` `widget` is a full widget; put `preset` or `parts` and their fields on the "
                         + "op itself, not inside `widget`.")
             }
-            let stray = o.keys.filter { !["op", "widget"].contains($0) }.sorted()
+            let stray = o.keys.filter { !beside.contains($0) }.sorted()
             if !stray.isEmpty {
                 throw ParseError(
                     message: "`set_widget` takes a `preset` or a full `widget`, not both; move "
@@ -654,8 +665,9 @@ public enum WorkflowDraftPatcher {
         + "with their words first) or with the preview's Design a widget button; do not offer one yourself."
 
     /// `widgetRequested`: the draft already records that the person asked
-    /// for a Home widget. Without it, `set_widget` needs a `request_widget`
-    /// earlier in the same ops.
+    /// for a Home widget. Without it, a new widget needs a `request_widget`
+    /// earlier in the same ops; replacing a widget the workflow already has
+    /// (a renamed output field broke it) needs none.
     public static func apply(
         _ ops: [WorkflowDraftOp], to start: WorkflowDefinition, widgetRequested: Bool = false
     ) throws -> Result {
@@ -763,10 +775,10 @@ public enum WorkflowDraftPatcher {
                 requested = true
                 requestedNow = true
             case .setWidget(let widget):
-                guard requested else { throw fail(Self.widgetNotRequested) }
                 if let index = def.widgets.firstIndex(where: { $0.id == widget.id }) {
                     def.widgets[index] = widget
                 } else {
+                    guard requested else { throw fail(Self.widgetNotRequested) }
                     guard def.widgets.count < WorkflowWidget.maximumWidgets else {
                         throw fail(
                             "A workflow has at most \(WorkflowWidget.maximumWidgets) widgets; replace one by its id "

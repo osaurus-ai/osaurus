@@ -95,6 +95,35 @@ public enum JSONCanonicalization {
         }
     }
 
+    /// A copy of a JSON object tree in which a fraction is written as its
+    /// shortest exact text. `JSONSerialization` writes a `Double` with 17
+    /// digits, so 44.98 goes out as `44.979999999999997`: the same number,
+    /// but a model reading a tool result takes the tail for a rounding bug
+    /// in the code that produced it. A decimal number carrying the shortest
+    /// text that reads back as the same `Double` is written as that text.
+    /// Whole numbers, exponent forms, and everything else pass through.
+    public static func shortestFractions(_ value: Any) -> Any {
+        switch value {
+        case let dict as [String: Any]:
+            return dict.mapValues(shortestFractions)
+        case let list as [Any]:
+            return list.map(shortestFractions)
+        case let number as NSNumber:
+            guard !(number is NSDecimalNumber),
+                CFGetTypeID(number) != CFBooleanGetTypeID(),
+                CFNumberIsFloatType(number)
+            else { return value }
+            let double = number.doubleValue
+            guard double.isFinite, double.rounded() != double else { return value }
+            let text = "\(double)"
+            guard !text.contains("e"), !text.contains("E") else { return value }
+            let decimal = NSDecimalNumber(string: text, locale: Locale(identifier: "en_US_POSIX"))
+            return decimal == .notANumber ? value : decimal
+        default:
+            return value
+        }
+    }
+
     /// Top-level-object overload. Returns `nil` if the input contains any
     /// non-JSON leaf.
     public static func normalizeObject(_ value: [String: any Sendable]) -> [String: any Sendable]? {

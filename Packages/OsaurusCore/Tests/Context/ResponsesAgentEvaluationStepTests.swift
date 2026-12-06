@@ -61,6 +61,34 @@ struct ResponsesAgentEvaluationStepTests {
         try await ResponsesEvaluationStep.collect(engine: Engine(events), request: ResponsesInferenceRequest(model: "fixture", input: []))
     }
 
+    @Test func onlyAProvidersOwnErrorsAreWorthSendingAStepAgain() {
+        #expect(
+            AgentLoopEvaluator.providerRetryDelay(
+                RemoteProviderServiceError.rateLimited(retryAfter: 2, statusCode: 429)) == 2)
+        #expect(
+            AgentLoopEvaluator.providerRetryDelay(
+                RemoteProviderServiceError.rateLimited(retryAfter: 600, statusCode: 503)) == 60,
+            "a long hint is capped")
+        #expect(
+            AgentLoopEvaluator.providerRetryDelay(
+                RemoteProviderServiceError.rateLimited(retryAfter: nil, statusCode: 429)) == 5)
+        #expect(AgentLoopEvaluator.providerRetryDelay(URLError(.networkConnectionLost)) == 5)
+        #expect(AgentLoopEvaluator.providerRetryDelay(URLError(.badURL)) == nil)
+        #expect(
+            AgentLoopEvaluator.providerRetryDelay(
+                RemoteProviderServiceError.requestFailed("HTTP 502: The model is currently unavailable.")) == 30)
+        #expect(
+            AgentLoopEvaluator.providerRetryDelay(
+                RemoteProviderServiceError.requestFailed("HTTP 400: `tools` is not valid.")) == nil,
+            "a request the provider refuses is refused again")
+        #expect(AgentLoopEvaluator.providerRetryDelay(RemoteProviderServiceError.outputTruncated(finishReason: "length")) == nil)
+        #expect(AgentLoopEvaluator.providerRetryDelay(CancellationError()) == nil)
+        let throttled = RemoteProviderServiceError.rateLimited(retryAfter: 2, statusCode: 429)
+        #expect(
+            (0 ... 6).map { AgentLoopEvaluator.providerRetryDelay(throttled, attempt: $0) } == [2, 4, 8, 16, 32, 60, 60],
+            "a provider that is still busy is given longer each time")
+    }
+
     @Test func wholeBatchAndNativeReasoningAreRetainedAtLogicalCompletion() async throws {
         let response = try await collect(row(calls: [call("first"), call("second")]))
         let classification = try ResponsesEvaluationStep.classify(response, toolsWereOffered: true)
@@ -229,6 +257,35 @@ struct ResponsesAgentEvaluationStepTests {
         )
         #expect(await exhausted.requests.count == 2)
         #expect(second.exit == "incompleteReasoningExhausted")
+    }
+
+    /// A scripted follow-up is the person's next message in the same chat:
+    /// it joins after the turn before it ends, with that turn's reply
+    /// ahead of it in the history.
+    @Test func followUpsRunAsLaterTurnsOfTheSameChat() async throws {
+        let engine = Engine(scripts: [row(), row()])
+        let result = await AgentLoopEvaluator.runConversation(
+            task: "first message", workspace: URL(fileURLWithPath: "/tmp"), agentId: UUID(),
+            maxIterations: 2, model: "fixture-model", contextWindowOverride: 16384,
+            useHostFolder: false, followUps: ["second message"], engine: engine
+        )
+        let requests = await engine.requests
+        #expect(requests.count == 2)
+        let turns = requests[1].input.filter { $0.role != "system" }.map { "\($0.role): \($0.content ?? "")" }
+        #expect(turns == ["user: first message", "assistant: Original answer.", "user: second message"])
+        #expect(result.exit == "finalResponse" && result.finalText == "Original answer.")
+        #expect(result.earlierReplies == ["Original answer."])
+        #expect(result.iterations == 2)
+
+        // A turn that does not end in a reply ends the run: the follow-up is never sent.
+        let failing = Engine(row(status: .cancelled))
+        let stopped = await AgentLoopEvaluator.runConversation(
+            task: "first message", workspace: URL(fileURLWithPath: "/tmp"), agentId: UUID(),
+            maxIterations: 2, model: "fixture-model", contextWindowOverride: 16384,
+            useHostFolder: false, followUps: ["second message"], engine: failing
+        )
+        #expect(await failing.requests.count == 1)
+        #expect(stopped.exit == "errored" && stopped.earlierReplies == nil)
     }
 
     @Test func lengthCutoffResampleReplaysOnlyReasoningOnlyCapsOnce() async throws {

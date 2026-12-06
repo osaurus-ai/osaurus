@@ -15,6 +15,16 @@ import Foundation
 
 public enum WorkflowEvalHarness {
 
+    /// The model slot a step runs on. A map step's body is a step too, so
+    /// its slot is the body's.
+    static func modelSlot(of node: WorkflowNode) -> String? {
+        switch node.kind {
+        case .inference(let spec): return spec.modelSlot
+        case .map(let spec): return modelSlot(of: spec.body(parentID: node.id))
+        default: return nil
+        }
+    }
+
     public struct Outcome: Sendable {
         public let passed: Bool
         /// Set when the row cannot run on this model or host. Never a pass.
@@ -106,6 +116,9 @@ public enum WorkflowEvalHarness {
         public var requireProposeSave: Bool
         /// The person's replies to `clarify`, in order.
         public var replies: [String]
+        /// The person's next messages in the same chat, each sent once the
+        /// Architect has finished answering the one before.
+        public var followUps: [String]
         /// Values the person holds for declared secrets, by key (`"*"` for any).
         public var secrets: [String: String]
         /// A saved workflow the chat starts from.
@@ -130,6 +143,9 @@ public enum WorkflowEvalHarness {
         public var maxPromptTokens: Int?
         /// Blocked (not failed) when no image model is available.
         public var needsImageModel: Bool
+        /// Blocked (not failed) when the Linux sandbox is not provisioned,
+        /// for a case whose workflow has to install and run a program there.
+        public var needsSandbox: Bool
         /// The folder the person picks for a folder field `answers` leaves out.
         public var pickedFolder: String?
 
@@ -212,8 +228,11 @@ public enum WorkflowEvalHarness {
             testOutputContains: [String: [String]] = [:], postRuns: [PostRun] = [],
             structure: Structure = Structure(), requiredCalls: [String] = [], forbiddenCalls: [String] = [],
             maxClarifications: Int? = nil, maxQuestions: Int? = nil, maxToolCalls: Int? = nil,
-            maxPromptTokens: Int? = nil, needsImageModel: Bool = false, pickedFolder: String? = nil
+            maxPromptTokens: Int? = nil, needsImageModel: Bool = false, pickedFolder: String? = nil,
+            followUps: [String] = [], needsSandbox: Bool = false
         ) {
+            self.followUps = followUps
+            self.needsSandbox = needsSandbox
             self.pickedFolder = pickedFolder
             self.maxQuestions = maxQuestions
             self.brief = brief
@@ -290,10 +309,7 @@ public enum WorkflowEvalHarness {
                 passed: scored.passed && bridged.checks.allSatisfy(\.0), blocked: nil,
                 checks: bridgeChecks + scored.checks, outputTokens: 0, generationMs: 0)
         }
-        let nodeSlots = definition.nodes.compactMap { node -> String? in
-            if case .inference(let spec) = node.kind { return spec.modelSlot }
-            return nil
-        }
+        let nodeSlots = definition.nodes.compactMap(WorkflowEvalHarness.modelSlot(of:))
         let slots = Dictionary(
             (definition.modelSlots.map(\.slot) + nodeSlots).map { ($0, model) }, uniquingKeysWith: { a, _ in a })
         let request = WorkflowRunner.Request(
@@ -582,6 +598,14 @@ public enum WorkflowEvalHarness {
                 emptyTranscript(exit: "blocked")
             )
         }
+        if spec.needsSandbox, await SandboxManager.shared.refreshStatus() == .notProvisioned {
+            return (
+                Outcome(
+                    passed: false, blocked: "the Linux sandbox is not provisioned here (Settings → Sandbox)",
+                    checks: [], outputTokens: 0, generationMs: 0),
+                emptyTranscript(exit: "blocked")
+            )
+        }
         let media = spec.needsImageModel ? await MediaModelResolver.loadedLiveCandidates() : []
         if spec.needsImageModel,
             !media.contains(where: { $0.supports(.generate) }) || !media.contains(where: { $0.supports(.upscale) })
@@ -620,6 +644,7 @@ public enum WorkflowEvalHarness {
         let chatId = UUID()
         let sessionID = chatId.uuidString
         var brief = spec.brief
+        let typed = spec.brief
         var installed: InstalledWorkflow?
         var setupChecks: [String] = []
         if let seed = spec.seed {
@@ -646,7 +671,12 @@ public enum WorkflowEvalHarness {
                 }
             }
         }
-        defer { if let installed { InstalledWorkflowStore.shared.delete(id: installed.id) } }
+        defer {
+            if let installed {
+                InstalledWorkflowStore.shared.delete(id: installed.id)
+                try? TemplateStore.shared.delete(id: installed.templateID)
+            }
+        }
         // The person finishes Set Up for each declared folder as soon as it
         // appears, picking a folder of their own.
         let picked = workspace.appendingPathComponent("Picked Folders", isDirectory: true)
@@ -666,7 +696,7 @@ public enum WorkflowEvalHarness {
                 return await AgentLoopEvaluator.run(
                     task: brief, workspace: workspace, agentId: Agent.architectId,
                     maxIterations: spec.maxIterations, model: model, useHostFolder: false, sessionId: sessionID,
-                    clarifyReplies: spec.replies)
+                    clarifyReplies: spec.replies, followUps: spec.followUps, heard: typed.isEmpty ? nil : typed)
             case .claudeCode(let lane):
                 return await runClaudeCodeArchitect(
                     brief: brief, replies: ReplyQueue(spec.replies), lane: lane, runtime: claudeRuntime,
@@ -734,17 +764,19 @@ public enum WorkflowEvalHarness {
             return .failure(SeedFailure(description: issues.map(\.message).joined(separator: "; ")))
         }
         let template = Template(name: seed.name, summary: seed.name, payload: .workflow(definition))
-        let nodeSlots = definition.nodes.compactMap { node -> String? in
-            if case .inference(let spec) = node.kind { return spec.modelSlot }
-            return nil
-        }
+        let nodeSlots = definition.nodes.compactMap(WorkflowEvalHarness.modelSlot(of:))
         let models = Dictionary(
             definition.modelSlots.map { ($0.slot, $0.preferred ?? model ?? "") }
                 + nodeSlots.map { ($0, model ?? "") },
             uniquingKeysWith: { a, _ in a })
         do {
+            // As Save does: the library keeps the version, and the install
+            // points at it. Without the saved version a draft that edits the
+            // seed has nothing to be compared with, so every step counts as
+            // changed and a widget-only edit is told to test first.
+            let saved = try TemplateStore.shared.save(template, changelog: "Seeded for an eval.")
             return .success(
-                try InstalledWorkflowStore.shared.install(template, bindings: InstallBindings(models: models)))
+                try InstalledWorkflowStore.shared.install(saved, bindings: InstallBindings(models: models)))
         } catch {
             return .failure(SeedFailure(description: "install failed: \(error)"))
         }
@@ -907,7 +939,7 @@ public enum WorkflowEvalHarness {
             checks += structureChecks(spec.structure, draft: draft, seed: seed)
         }
         if spec.structure.widget == "none" {
-            let said = ([transcript.finalText] + transcript.toolCalls.filter { $0.name == "clarify" }.map(\.arguments))
+            let said = (replies(transcript) + transcript.toolCalls.filter { $0.name == "clarify" }.map(\.arguments))
                 .joined(separator: "\n").lowercased()
             checks.append((!said.contains("widget"), "never offered or asked about a widget"))
         }
@@ -946,8 +978,9 @@ public enum WorkflowEvalHarness {
                 .map { $0.arguments.filter { $0 == "?" }.count }.reduce(0, +)
             checks.append((asked <= limit, "\(asked) question(s) asked (at most \(limit))"))
         }
+        let everyReply = replies(transcript).joined(separator: "\n")
         let leaked = ["<tool_call>", "</tool_call>", "<|im_start|>", "<|channel|>", "<think>", "</think>"]
-            .filter { transcript.finalText.contains($0) }
+            .filter { everyReply.contains($0) }
         checks.append((leaked.isEmpty, leaked.isEmpty ? "no protocol markers in the reply" : "leaked \(leaked)"))
         let schemaErrors = transcript.toolCalls.filter {
             $0.wasError && ["invalid_args", "invalidArgs", "parse"].contains(errorKind($0.resultPreview) ?? "")
@@ -969,6 +1002,24 @@ public enum WorkflowEvalHarness {
             checks: lines,
             outputTokens: tokens,
             generationMs: tps.map { $0 > 0 ? Double(tokens) / $0 * 1000 : 0 } ?? 0)
+    }
+
+    /// What the Architect said to the person: each turn's closing reply.
+    static func replies(_ transcript: AgentLoopTranscript) -> [String] {
+        (transcript.earlierReplies ?? []) + [transcript.finalText]
+    }
+
+    /// How a reply reads, against what the persona asks for: a few plain
+    /// sentences. Returns what is off, or nil.
+    static func replyStyleIssue(_ reply: String) -> String? {
+        var issues: [String] = []
+        let words = reply.split(whereSeparator: { $0.isWhitespace }).count
+        if words > 150 { issues.append("\(words) words") }
+        let lines = reply.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        if lines.contains(where: { $0.hasPrefix("#") }) { issues.append("headings") }
+        if reply.range(of: #"\*\*[^*\n]+\*\*"#, options: .regularExpression) != nil { issues.append("bold") }
+        if lines.contains(where: { $0.hasPrefix("|") && $0.hasSuffix("|") }) { issues.append("a table") }
+        return issues.isEmpty ? nil : issues.joined(separator: ", ")
     }
 
     /// `name` or `name.arg`: a call to `name` (that passed `arg`).
@@ -1031,6 +1082,29 @@ public enum WorkflowEvalHarness {
             lines.append(
                 "INFO prompt tokens \(prompt) over \(transcript.modelSteps ?? 0) steps, peak "
                     + "\(transcript.peakContextTokens ?? 0)")
+        }
+        // What the provider billed the Architect's own loop; a test run's
+        // model steps are separate calls and are not in these counts.
+        if let input = transcript.providerInputTokens, let output = transcript.completionTokens {
+            lines.append(
+                "INFO billed tokens: input \(input), cached \(transcript.providerCachedInputTokens ?? 0), "
+                    + "output \(output)")
+        }
+        if let retries = transcript.providerRetries {
+            lines.append("INFO provider retries: \(retries) (requests the provider throttled or dropped, sent again)")
+        }
+        if let first = transcript.stepDiagnostics.first, let tokens = first.completionTokens {
+            lines.append(
+                "INFO first step: \(tokens) output tokens"
+                    + (transcript.firstActionMs.map { ", first action after \(Int($0 / 1000)) s" } ?? ""))
+        }
+        for (index, reply) in replies(transcript).enumerated() {
+            let words = reply.split(whereSeparator: { $0.isWhitespace }).count
+            if let issue = replyStyleIssue(reply) {
+                lines.append("WARN reply \(index + 1) is not a few plain sentences: \(issue)")
+            } else {
+                lines.append("INFO reply \(index + 1): \(words) words")
+            }
         }
         if let limit = spec.maxToolCalls, transcript.toolCalls.count > limit {
             lines.append("WARN \(transcript.toolCalls.count) tool calls (budget \(limit))")
@@ -1127,9 +1201,19 @@ public enum WorkflowEvalHarness {
             }
         }
         if want.noAbsolutePaths {
-            // Examples carry the person's own sample inputs, paths included.
+            // Examples carry the person's own sample inputs, paths included,
+            // and a declared folder's `hint` is the suggestion setup shows
+            // ("~/Documents/Invoices"), which no step reads.
             var portable = encoded?.objectValue ?? [:]
             portable["examples"] = nil
+            if case .array(let folders)? = portable["folders"] {
+                portable["folders"] = .array(
+                    folders.map { folder in
+                        guard case .object(var fields) = folder else { return folder }
+                        fields["hint"] = nil
+                        return .object(fields)
+                    })
+            }
             let text = JSONValue.object(portable).compactJSONString
             let paths = ["/Users/", "/private/", "/var/folders/", "~/"].filter { text.contains($0) }
             checks.append((paths.isEmpty, paths.isEmpty ? "no machine paths in the definition" : "machine paths \(paths)"))

@@ -896,7 +896,7 @@ struct WidgetTimelineView: View {
                     let item = resolver.reading(row)
                     let detail = item.text(component["detail"])
                     HStack(alignment: .firstTextBaseline, spacing: theme.space.s12) {
-                        Text(verbatim: time(item))
+                        Text(verbatim: item.timelineTime(component["time"]))
                             .textStyle(.caption, monospacedDigit: true)
                             .foregroundStyle(theme.text.secondary)
                             .frame(minWidth: theme.space.s48, alignment: .leading)
@@ -921,17 +921,6 @@ struct WidgetTimelineView: View {
                 WidgetMoreLink(hidden: items.count - limit, context: context)
             }
         }
-    }
-
-    /// A date-time as its time, today's date as just the time, text as written.
-    private func time(_ item: WidgetResolver) -> String {
-        let value = item.resolve(component["time"])
-        guard case .string(let s)? = value, s.contains("T") || s.contains("-"),
-            let date = WidgetResolver.date(value)
-        else { return item.display(value) }
-        if !s.contains("T") { return item.formatDate(date, style: "date") }
-        return Calendar.current.isDate(date, inSameDayAs: item.now)
-            ? item.formatDate(date, style: "time") : item.formatDate(date, style: "datetime")
     }
 }
 

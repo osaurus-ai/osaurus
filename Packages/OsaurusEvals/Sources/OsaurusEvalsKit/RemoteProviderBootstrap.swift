@@ -85,7 +85,22 @@ public enum EvalRemoteProviderBootstrap {
             basePath: "/v1",
             envKey: "DEEPSEEK_API_KEY"
         ),
+        // NEAR AI Cloud. Model ids keep their own slash: `nearai/Qwen/Qwen3.8-27B`.
+        "nearai": Preset(
+            name: "NearAI",
+            host: "cloud-api.near.ai",
+            basePath: "/v1",
+            envKey: "NEARAI_API_KEY"
+        ),
     ]
+
+    /// Seconds a provider request may take: 300, or `OSAURUS_EVAL_PROVIDER_TIMEOUT`
+    /// for a hosted model slow enough that one long step outlasts it.
+    static func requestTimeout(environment: [String: String]) -> TimeInterval {
+        let raw = environment["OSAURUS_EVAL_PROVIDER_TIMEOUT"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let seconds = raw.flatMap(TimeInterval.init), seconds >= 30 else { return 300 }
+        return min(seconds, 3_600)
+    }
 
     /// An explicit PREFIX_BASE_URL permits a self-hosted OpenAI-compatible
     /// endpoint without persisting credentials or changing application settings.
@@ -160,7 +175,7 @@ public enum EvalRemoteProviderBootstrap {
                 providerType: preset.providerType,
                 enabled: true,
                 autoConnect: false,
-                timeout: 300
+                timeout: requestTimeout(environment: environment)
             )
             RemoteProviderManager.shared.addProvider(provider, apiKey: nil, isEphemeral: true)
             do {

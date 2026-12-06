@@ -71,6 +71,15 @@ struct WorkflowDraftTriggerTests {
             Self.message(#"{"source": {"kind": "channel_message", "platform": "telegram"}}"#, draft: draft)?
                 .contains("Channels → Routing") == true)
         #expect(Self.message(#"{"input": {"day": "x"}}"#, draft: draft)?.contains("trigger.source.kind") == true)
+        // The source's fields sent loose on the trigger: the refusal says
+        // where they go, since the call already named a kind that is allowed.
+        let loose = Self.message(
+            #"{"kind": "schedule", "frequency": "cron", "frequency_value": "0 8 * * 1-5", "input": {"day": "x"}}"#,
+            draft: draft)
+        #expect(
+            loose?.contains("needs `source`: move `frequency`, `frequency_value`, `kind` into it") == true,
+            "\(loose ?? "accepted")")
+        #expect(loose?.contains(#""source": {"kind": "schedule""#) == true)
         #expect(Self.message(#""daily""#, draft: draft)?.contains("must be an object") == true)
     }
 

@@ -44,7 +44,11 @@
               "id": "quote",
               "kind": "http",
               "name": "Read Quote",
-              "http": { "method": "GET", "url": "{{fixture.base_url}}/v1/quote" },
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/quote",
+                "query": { "symbol": "{{input.symbol}}" }
+              },
               "output_schema": {},
               "timeout": 30
             }

@@ -1,0 +1,30 @@
+{
+  "id": "architect.followup-change-output",
+  "domain": "architect",
+  "label": "architect • a second message changes what the built workflow returns",
+  "query": "Build a workflow whose input is a list of order line items (each with qty and price) and that computes the order total with a code step. No model needed. Test it with two items, then offer to save it.",
+  "notes": "Two turns in one chat. The first builds a code-only total. The follow-up adds a field and a rule; the Architect has to change the same draft (not start over), re-test, and offer the save again. Pins the code step, the new output fields, and a finished workflow that computes them for a new order.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 16,
+      "nodeKinds": [
+        "code"
+      ],
+      "followUps": [
+        "Also return the number of items as `item_count`, and a `free_shipping` flag that is true when the total is 50 or more."
+      ],
+      "outputKeys": [
+        "item_count",
+        "free_shipping"
+      ],
+      "testOutputKeys": [
+        "item_count",
+        "free_shipping"
+      ],
+      "requireTestRun": true,
+      "requireProposeSave": true,
+      "maxToolCalls": 18
+    }
+  }
+}

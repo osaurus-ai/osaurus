@@ -110,12 +110,12 @@ Every run and step is recorded in Insights (`WorkflowActivityLogger`), with secr
 
 ## The Architect
 
-The Architect is `Agent.architectId` with `ArchitectSystemPromptBuilder` as its prompt and these tools (`Tools/Workflow/`), gated to Architect chats by `ArchitectToolGate`:
+The Architect is `Agent.architectId` with `ArchitectSystemPromptBuilder` as its prompt and these tools (`Tools/Workflow/`), gated to Architect chats by `ArchitectToolGate`. The prompt holds what every workflow needs (how to work, the format, the common step kinds); the long tail (widgets, repair, sign-ins and triggers, the sandbox, `state`, `reply`, `media`, `agent`, model choice, permissions) is `ArchitectReference`, which the prompt lists by topic and the Architect reads a topic at a time with `workflow_draft` `reference`. A new rule goes in the topic it belongs to; it goes in the prompt only when every workflow needs it.
 
 | Tool | Purpose |
 | --- | --- |
-| `workflow_draft` | `get` (the draft, its validation `issues`, `setup`, and `risks`), `patch` (ops below), `tools` (search callable tools), `media_models`. |
-| `workflow_test` | Runs the draft with an input or saved examples; `from_node` re-runs from a step with the last test's outputs reused, `from_run` re-tests from a failed run with finished steps pinned. |
+| `workflow_draft` | `get` (the draft, its validation `issues`, its `warnings`, `setup`, and `risks`), `patch` (ops below), `node` (writes one step from flat arguments: `id`, `kind`, `spec`, `input`, `output_schema`; adds the step when the id is new), `tools` (search callable tools), `media_models`, `reference` (one topic of the manual). |
+| `workflow_test` | Runs the draft with an input or with examples (`{name, input}` saves the example with the draft and runs it; a name runs a saved one; `*` runs them all); `from_node` re-runs from a step with the last test's outputs reused, `from_run` re-tests from a failed run with finished steps pinned. |
 | `workflow_propose_save` | Proposes saving as a template; refused without passing test evidence on the declared models after a graph change (`WorkflowDraftSaver`). |
 | `workflow_discover` | `mcp` (the Osaurus directory), `docs` (OpenAPI/Swagger only), `registry`, `templates`, `adopt`, `models`. |
 | `workflow_runs` | Reads saved workflows' runs, steps, logs, and tool calls; repeated-failure detection. |
@@ -123,7 +123,9 @@ The Architect is `Agent.architectId` with `ArchitectSystemPromptBuilder` as its 
 
 The Architect also gets `clarify` and `osaurus_inspect` limited to the `models`, `mcp`, and `plugins` scopes.
 
-**Draft ops** (`WorkflowDraftOp`): `plan_placeholder`, `update_node`, `remove_node`, `add_edge`, `remove_edge`, `set_schemas`, `set_output`, `set_info`, `declare_slot`, `declare_secret`, `declare_connection`, `declare_dependency`, `declare_folder`, `declare_app`, `add_example`, `declare_server`, `detach`, and, once the person asks for a Home widget, `request_widget`, `set_widget` and `remove_widget` (see [HOME_WIDGETS.md](HOME_WIDGETS.md)). Every patch records a `WorkflowDiff` entry (nodes, edges, schemas, dependencies, folders, servers) for the draft's **Changes** list and the sidebar's Undo.
+**Draft ops** (`WorkflowDraftOp`): `plan_placeholder`, `update_node`, `remove_node`, `add_edge`, `remove_edge`, `set_schemas`, `set_output`, `set_info`, `declare_slot`, `declare_secret`, `declare_connection`, `declare_dependency`, `declare_folder`, `declare_app`, `add_example`, `declare_server`, `detach`, and, once the person asks for a Home widget, `request_widget`, `set_widget` and `remove_widget` (see [HOME_WIDGETS.md](HOME_WIDGETS.md)). A reply's `workflow_draft`, `workflow_test`, and `workflow_propose_save` calls run in the order the model wrote them (`AgentToolLoop.serializationKey`), so a layout patch, the `node` calls that fill it, and a test can share one reply. Every patch and `node` call records a `WorkflowDiff` entry (nodes, edges, schemas, dependencies, folders, servers) for the draft's **Changes** list and the sidebar's Undo.
+
+**Draft warnings** (`WorkflowValidator.warnings`) come back with `patch`, `node` and `get` and never block a save or a test. They name a binding that will be empty before a test has to find it: a tool step read by a field its tool does not publish, an `http` step read past `{status, ok, headers, body}` (the response's fields are under `body`), a `map` step read past `{items, count, failed}`, and a model, code or form step read by a field its own `output_schema` does not list. They also carry bypassed steps, a `reply` inside a `map`, undeclared apps, and widget lints.
 
 **Model contract**: a slot's `strictness` is `always` (the `preferred` model is a prerequisite: the validator requires it, `SetupChecker.resolvedModel` resolves only to it, setup blocks any other binding, and the wizard's picker is locked) or `preferred` (a suggestion: the person's choice, then the suggested model, then their default). A `needs_tool_use` slot bound to a model that cannot call tools blocks setup. Save evidence counts a test only when its inference steps ran on the declared models (`NodeRun.model`).
 

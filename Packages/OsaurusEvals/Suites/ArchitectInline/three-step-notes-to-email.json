@@ -1,0 +1,11 @@
+{
+  "id": "architect_inline.three-step-notes-to-email",
+  "domain": "architect_inline",
+  "label": "architect_inline • notes to action items to an email, three steps in order",
+  "notes": "Live. A structured middle: the first step returns a list, the next ones bind to it. Scores the same budgets as the two-step row, so it shows what a third step and an array schema cost a slower model's draft.",
+  "query": "Meeting notes: Priya will send the revised quote to Acme by Thursday. Dan owes legal the signed NDA. Nobody has booked the venue for the offsite yet, Sam said he'd look into it. Pull out the action items with who owns each, then flag the ones with no clear deadline, then draft a short follow-up email to the team.",
+  "fixtures": {},
+  "expect": {
+    "architectInline": { "result": "completed" }
+  }
+}

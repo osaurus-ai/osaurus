@@ -1,0 +1,88 @@
+{
+  "id": "architect.widget-digest-briefing",
+  "domain": "architect",
+  "label": "architect • a digest widget for a text result",
+  "query": "Put the briefing on my Home so I can read it there each morning.",
+  "notes": "Preset coverage: digest. The harness installs \"Morning Briefing\" (its output is one markdown text field) and opens it. Pins a digest widget reading `briefing`, with no reshaping of an output that already fits, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/briefing",
+            "body": {
+              "date": "2026-12-05",
+              "briefing": "## Today\n- Standup at 9:30\n- Invoice 1042 is overdue\n- Rain after 3pm"
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Morning Briefing",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "briefing",
+              "kind": "http",
+              "name": "Read Briefing",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/briefing"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "date": "{{nodes.briefing.output.body.date}}",
+            "briefing": "{{nodes.briefing.output.body.briefing}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "title": "Date"
+              },
+              "briefing": {
+                "type": "string",
+                "title": "Briefing",
+                "description": "Markdown"
+              }
+            },
+            "required": [
+              "date",
+              "briefing"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "briefing"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "digest",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}
