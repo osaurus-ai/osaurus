@@ -506,7 +506,6 @@ This command bridge is for external clients connecting to Osaurus. If Server > N
 - `Models/Theme/Generator/` — `ThemeGenerator` (accent solver, tone, readability), `ThemeTokenPolicy` (JSON validation and safe ranges), `ThemeCompiler` (document → snapshot plus contrast report)
 - `Models/Theme/ClassicThemeMigrator.swift` — One-time conversion of Classic custom themes
 - `Views/Settings/ConfigurationView.swift` — General → Appearance (**Theme**, **Appearance**, **Text Size**)
-- `Models/Chat/ChatColumnWidthSetting.swift` — **Chat Width**: the cap on the centered conversation column (Standard 800pt, Wide 1100pt, Full), carried by `ChatShellLayout.maxReadableWidth` to the thread, composer, inline agent blocks and minimap; set in Settings → Chat → Transcript or View → Chat Width
 - `Views/Settings/ThemesView.swift`, `ThemeEditorSheet.swift` — The Themes page, editor and JSON editor
 - `Views/DesignSystem/SettingsThemeKit.swift` — Swatch picker, font picker, theme preview, card hero and JSON editor kit pieces
 
@@ -514,7 +513,6 @@ This command bridge is for external clients connecting to Osaurus. If Server > N
 
 - System, Light and Dark, also under View → Appearance (locked while a light-only or dark-only theme is active)
 - Text Size from 70% to 160%, shared with View → Zoom In / Zoom Out
-- Chat Width: Standard (800pt, the default), Wide (1100pt) or Full for how wide the centered conversation column may grow; also under View → Chat Width
 - Themes: Osaurus (default), Graphite, Nord, Paper and Terminal built in; new, duplicate, import, export, delete; also under View → Theme
 - Editor: accent swatches or any custom color (solved for contrast), tone, contrast, corners, and readability (reading size, line spacing, interface and code fonts, stronger outlines, larger controls) with a live preview
 - JSON editing for per-token overrides, validated against safe ranges with line-numbered findings

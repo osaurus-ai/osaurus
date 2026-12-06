@@ -125,24 +125,6 @@ struct ChatShellLayoutTests {
         #expect(layout(2400).readableWidth == ChatShellLayout.readableColumnWidth)
     }
 
-    @Test("the readable column follows its cap and edges stay aligned at every Chat Width")
-    func readableColumnFollowsCap() {
-        for choice in ChatColumnWidth.allCases {
-            for width in Self.widths {
-                let l = ChatShellLayout(
-                    windowWidth: width, sidebarRequested: false, preferredSidebarWidth: 300,
-                    contextRequested: false, maxReadableWidth: choice.maxWidth)
-                #expect(l.readableWidth == min(l.contentWidth, choice.maxWidth))
-                let composerCard = l.composerFrameWidth - 2 * ChatShellLayout.composerOuterInset
-                #expect(composerCard == l.threadContentWidth)
-            }
-        }
-        let full = ChatShellLayout(
-            windowWidth: 2400, sidebarRequested: false, preferredSidebarWidth: 300,
-            contextRequested: false, maxReadableWidth: ChatColumnWidth.full.maxWidth)
-        #expect(full.readableWidth == full.contentWidth)
-    }
-
     @Test("stored widths outside the allowed ranges are clamped")
     func clamping() {
         #expect(ChatShellLayout.clampSidebarWidth(100) == 240)
