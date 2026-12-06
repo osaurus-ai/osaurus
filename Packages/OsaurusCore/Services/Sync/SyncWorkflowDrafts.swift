@@ -308,6 +308,7 @@ final class SyncWorkflowDrafts {
         case notSaved(String)
         case workflowNotFound
         case chatHasDraft
+        case draftBusy
     }
 
     /// The draft `draftId` of the chat `sessionId`.
@@ -367,6 +368,23 @@ final class SyncWorkflowDrafts {
         case .failure(let failure):
             return .failure(failure)
         }
+    }
+
+    /// Delete Draft, as the Mac's Workflows list does it: the draft and its test runs go; its chat stays, as
+    /// any chat. Not while the Architect is working on it for another device: the next patch would bring it back.
+    static func delete(draftId: String?) -> Result<Void, RequestFailure> {
+        guard let id = draftId.flatMap(UUID.init(uuidString:)) else {
+            return .failure(.badRequest("Expected draftId"))
+        }
+        guard let draft = WorkflowDraftStore.shared.draft(id: id) else { return .failure(.draftNotFound) }
+        if let session = draft.sessionID.flatMap(UUID.init(uuidString:)),
+            SyncHostRunner.shared.isHosting(sessionId: session)
+        {
+            return .failure(.draftBusy)
+        }
+        WorkflowDraftStore.shared.delete(id)
+        log.notice("deleted draft \(id.uuidString, privacy: .public) from another device")
+        return .success(())
     }
 
     /// Edit with the Architect: the chat `sessionId` the phone is starting edits `workflowId`, as the Mac's Edit

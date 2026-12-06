@@ -634,6 +634,7 @@ and appends to it, and each request has a unique `id`:
 | `saveWorkflowDraft` | `sessionId`, `draftId`, `trigger` (`workflow_architect`, §5.11). Signed requests only | `{workflowId, name, version, needsSetup, trigger?}` |
 | `dismissWorkflowSave` | `sessionId`, `draftId` (§5.11). Signed requests only | — |
 | `editWorkflow` | `workflowId`, `sessionId` (§5.11). Signed requests only | — |
+| `deleteWorkflowDraft` | `draftId` (§5.11): Delete Draft, as the Mac's Workflows list; its chat stays. Signed requests only | — |
 | `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |
 
 Op notes:
@@ -1187,6 +1188,9 @@ Ops (§5.1), all signed requests only:
 - `editWorkflow {workflowId, sessionId}` binds a draft of the installed workflow to the chat the
   iPhone is about to start (its session id), so the Architect edits that workflow. Send it before
   the chat's first message. Errors: `workflow_not_found`, `chat_has_draft`, `bad_request`.
+- `deleteWorkflowDraft {draftId}` is the Drafts list's Delete Draft: the draft and its test runs go, its
+  chat stays. Errors: `draft_not_found`, `draft_busy` (the Architect is working on it for a device),
+  `bad_request`.
 
 ### 5.12 Picking files and folders on the Mac (`mac_paths`)
 

@@ -811,6 +811,11 @@ final class SyncManageFeed {
             case .success: return done()
             case .failure(let failure): return draftFailure(failure)
             }
+        case .deleteWorkflowDraft:
+            switch SyncWorkflowDrafts.delete(draftId: request.draftId) {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
         case .listMacFolder:
             switch SyncMacFolders.list(path: request.path) {
             case .success(let listing): return answered(listing)
@@ -952,7 +957,7 @@ final class SyncManageFeed {
                 }
             case .setFavorite, .getModelOptions, .setModelOption, .contextUsage, .runWorkflow, .workflowOutput,
                 .workflowFile, .cancelCallback, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-                .listMacFolder, .unsupported:
+                .listMacFolder, .deleteWorkflowDraft, .unsupported:
                 return done()
             }
             return done(agentId: agentId)
@@ -966,7 +971,7 @@ final class SyncManageFeed {
     nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
         switch op {
         case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-            .listMacFolder:
+            .listMacFolder, .deleteWorkflowDraft:
             return true
         default: return false
         }
@@ -984,6 +989,7 @@ final class SyncManageFeed {
         case .notSaved(let message): return failed("not_saved", message)
         case .workflowNotFound: return failed("workflow_not_found", "That workflow isn't on this Mac.")
         case .chatHasDraft: return failed("chat_has_draft", "This chat is already building another workflow.")
+        case .draftBusy: return failed("draft_busy", "The Architect is still working on it. Stop it first.")
         }
     }
 

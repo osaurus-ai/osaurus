@@ -111,6 +111,18 @@ struct SyncWorkflowArchitectTests {
         #expect(waiting.first?.saveWaiting == true)
     }
 
+    @Test("Delete Draft takes the draft away, and only one that is there")
+    func deleteDraft() {
+        let store = WorkflowDraftStore.shared
+        let draft = store.create(sessionID: UUID().uuidString)
+        defer { store.delete(draft.id) }
+        #expect(Self.failure(SyncWorkflowDrafts.delete(draftId: UUID().uuidString)) == .draftNotFound)
+        #expect(Self.failure(SyncWorkflowDrafts.delete(draftId: nil)) == .badRequest("Expected draftId"))
+        #expect(Self.failure(SyncWorkflowDrafts.delete(draftId: draft.id.uuidString.lowercased())) == nil)
+        #expect(store.draft(id: draft.id) == nil)
+        #expect(SyncManageFeed.needsSignedRequest(.deleteWorkflowDraft))
+    }
+
     @Test("saving needs a proposal from the Architect")
     func saveNeedsProposal() {
         let store = WorkflowDraftStore.shared

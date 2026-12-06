@@ -310,6 +310,9 @@ enum SyncDeviceFeedContract {
             case editWorkflow
             /// `path` (`mac_paths`): one folder of this Mac's home, for answering a form's file or folder field.
             case listMacFolder
+            /// `draftId` (`workflow_architect`): the Drafts list's Delete Draft, as the Mac's: the draft and its test
+            /// runs go, its chat stays.
+            case deleteWorkflowDraft
             /// An op this Mac's build doesn't know.
             case unsupported
 
