@@ -513,6 +513,10 @@ final class ChatSession: ObservableObject {
     var nextSendAuthor: ParticipantRef?
 
     // MARK: - Persistence Properties
+    /// Goes up each time the session is reset to a new chat, even one that
+    /// was already empty, so per-chat view state can start over.
+    @Published private(set) var freshChatCount = 0
+
     @Published var sessionId: UUID? {
         didSet {
             // One harness process per open chat: the chat this session
@@ -3721,6 +3725,7 @@ final class ChatSession: ObservableObject {
     }
 
     func reset() {
+        freshChatCount += 1
         discoveryCard = nil
         setUpLeft = 0
         discoveryDrawn = false
@@ -12610,9 +12615,14 @@ struct ChatView: View {
                     isColorful: !theme.isDark,
                     onShake: { snowShakenOff = true }
                 )
-                .onChange(of: isSnowyGreeting) { _, snowy in
-                    if !snowy { snowShakenOff = false }
+                // Shaken-off snow stays off for this chat only: it returns once the
+                // chat gets messages or a different or new chat opens, but not
+                // when another page covers this one for a while.
+                .onChange(of: session.hasVisibleThreadMessages) { _, has in
+                    if has { snowShakenOff = false }
                 }
+                .onChange(of: session.sessionId) { _, _ in snowShakenOff = false }
+                .onChange(of: session.freshChatCount) { _, _ in snowShakenOff = false }
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the

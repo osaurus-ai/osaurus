@@ -48,32 +48,54 @@ import SwiftUI
         // Every opening is a fresh story: a new view starts on the intro with
         // no lines played. Reusing the old view kept its slide and its
         // played lines, so the intro's line never showed again.
+        // Small screens get the whole story scaled down to fit, so the
+        // bottom controls never sit under the Dock or off screen.
+        let screen = activeScreen()
+        let scale = fitScale(on: screen, for: target)
         let hosting = NSHostingView(
-            rootView: WrappedView(year: reviewYear, onClose: { [weak target] in target?.close() })
+            rootView: WrappedScaledRoot(scale: scale) {
+                WrappedView(year: reviewYear, onClose: { [weak target] in target?.close() })
+            }
         )
         // The window keeps its fixed size; SwiftUI must not resize it after
         // it has been placed, or the placement drifts.
         hosting.sizingOptions = []
         target.contentView = hosting
-        centerOnActiveScreen(target)
+        center(target, on: screen, scale: scale)
         target.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Exact center of the screen the user is working on (the key window's,
-    /// else the one under the pointer). `NSWindow.center()` puts windows
-    /// above center by design, so the frame is set directly.
-    private static func centerOnActiveScreen(_ window: NSWindow) {
+    /// The screen the user is working on: the key window's, else the one
+    /// under the pointer.
+    private static func activeScreen() -> NSScreen? {
         let pointer = NSEvent.mouseLocation
-        let screen =
-            NSApp.keyWindow?.screen
+        return NSApp.keyWindow?.screen
             ?? NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
             ?? NSScreen.main
+    }
+
+    /// How much to shrink the content so the whole window, title bar
+    /// included, fits the screen's visible area. Never grows past 1.
+    private static func fitScale(on screen: NSScreen?, for window: NSWindow) -> CGFloat {
+        guard let visible = screen?.visibleFrame else { return 1 }
+        let design = WrappedView.size
+        let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: design)).size
+        let margin: CGFloat = 16
+        let fitWidth = (visible.width - (frame.width - design.width) - margin) / design.width
+        let fitHeight = (visible.height - (frame.height - design.height) - margin) / design.height
+        return max(0.5, min(1, fitWidth, fitHeight))
+    }
+
+    /// Exact center of the visible area. `NSWindow.center()` puts windows
+    /// above center by design, so the frame is set directly.
+    private static func center(_ window: NSWindow, on screen: NSScreen?, scale: CGFloat) {
         guard let visible = screen?.visibleFrame else {
             window.center()
             return
         }
-        let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: WrappedView.size)).size
+        let content = CGSize(width: WrappedView.size.width * scale, height: WrappedView.size.height * scale)
+        let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: content)).size
         let origin = NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
         window.setFrame(NSRect(origin: origin, size: size), display: true)
     }
@@ -93,6 +115,23 @@ import SwiftUI
         // No saved or restored frame: placement is always computed.
         new.isRestorable = false
         return new
+    }
+}
+
+/// Draws Wrapped at its design size, scaled down as a whole when the
+/// screen is too small for it.
+struct WrappedScaledRoot<Content: View>: View {
+    let scale: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(
+                width: WrappedView.size.width * scale,
+                height: WrappedView.size.height * scale,
+                alignment: .topLeading
+            )
     }
 }
 
@@ -198,15 +237,9 @@ struct WrappedView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.rightArrow) {
-            if quipLine != nil { finishQuip() } else { advance(1) }
-            return .handled
-        }
+        .onKeyPress(.rightArrow) { forward(); return .handled }
         .onKeyPress(.leftArrow) { advance(-1); return .handled }
-        .onKeyPress(.space) {
-            if quipLine != nil { finishQuip() } else { advance(1) }
-            return .handled
-        }
+        .onKeyPress(.space) { forward(); return .handled }
         .onKeyPress(.escape) { onClose(); return .handled }
         .onChange(of: scene) { old, new in walk(from: old.anchor, to: new.anchor) }
         .task {
@@ -402,8 +435,10 @@ struct WrappedView: View {
                 Spacer(minLength: 0)
                 // On the last step the arrow becomes a green checkmark that closes Wrapped.
                 let isLast = position == all.count - 1
-                WrappedEdgeZone(edge: .trailing, isEnabled: true, isFinish: isLast) {
-                    if quipLine != nil { finishQuip() } else if isLast { onClose() } else { advance(1) }
+                // While the summary's line types, a tap only finishes it, so the
+                // checkmark waits for the line.
+                WrappedEdgeZone(edge: .trailing, isEnabled: true, isFinish: isLast && quipLine == nil) {
+                    forward()
                 }
             }
 
@@ -420,6 +455,20 @@ struct WrappedView: View {
         guard (0..<count).contains(step), step != index else { return }
         direction = step > index ? 1 : -1
         withAnimation(Self.stepAnimation) { index = step }
+    }
+
+    /// One step forward: finish the opening line, else the next slide, or
+    /// close from the last one.
+    private func forward() {
+        if quipLine != nil {
+            finishQuip()
+            return
+        }
+        if let stats, stats.isEligible, index >= WrappedSlide.slides(for: stats).count - 1 {
+            onClose()
+        } else {
+            advance(1)
+        }
     }
 
     private func advance(_ step: Int) {

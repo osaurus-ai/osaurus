@@ -149,7 +149,21 @@ final class SnowDriftView: NSView {
     private static let stopDebounce: TimeInterval = 0.25
 
     var flakeColor: CGColor = .white
-    var isColorful = true
+    /// Switching themes recolors the flakes in the air and the specks in the
+    /// pile, like the background snow.
+    var isColorful = true {
+        didSet {
+            guard isColorful != oldValue else { return }
+            let colors = WrappedSnowPalette.colors(isColorful: isColorful)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let flakes = (container.sublayers ?? []).filter { $0 !== drift && $0 !== sprinkles }
+            for (i, layer) in (flakes + (sprinkles.sublayers ?? [])).enumerated() {
+                layer.backgroundColor = colors[i % colors.count]
+            }
+            CATransaction.commit()
+        }
+    }
     /// Called when the window is shaken while it snows; the chat stops the snow.
     var onShake: () -> Void = {}
     var driftColor: CGColor = .white {
@@ -185,6 +199,10 @@ final class SnowDriftView: NSView {
     /// is dropped when the view leaves its window (a nonisolated deinit cannot
     /// touch it), and holds the view weakly.
     private var moveObserver: NSObjectProtocol?
+    /// macOS may report a window drag only when it ends, so while the mouse
+    /// is held in this window its position is also sampled on a timer.
+    private var mouseDownMonitor: Any?
+    private var dragPoll: Timer?
     private var lastWindowX: CGFloat?
     private var lastMoveDirection: CGFloat = 0
     private var reversals: [TimeInterval] = []
@@ -307,6 +325,10 @@ final class SnowDriftView: NSView {
     private func observeWindowMoves() {
         if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
         moveObserver = nil
+        if let mouseDownMonitor { NSEvent.removeMonitor(mouseDownMonitor) }
+        mouseDownMonitor = nil
+        dragPoll?.invalidate()
+        dragPoll = nil
         lastWindowX = nil
         reversals = []
         guard let window else { return }
@@ -316,15 +338,41 @@ final class SnowDriftView: NSView {
             guard let x = (note.object as? NSWindow)?.frame.minX else { return }
             MainActor.assumeIsolated { self?.windowMoved(toX: x) }
         }
+        mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            if let self, event.window === self.window { self.startDragPoll() }
+            return event
+        }
+    }
+
+    /// Samples the window position until the mouse button is released.
+    private func startDragPoll() {
+        dragPoll?.invalidate()
+        let poll = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window, NSEvent.pressedMouseButtons & 1 != 0 else {
+                    timer.invalidate()
+                    return
+                }
+                self.windowMoved(toX: window.frame.minX)
+            }
+        }
+        // Common modes keep it firing during the drag's tracking loop.
+        RunLoop.main.add(poll, forMode: .common)
+        dragPoll = poll
     }
 
     /// Counts quick left-right reversals of the window; enough of them in a
     /// short span shakes the drift off the composer.
     private func windowMoved(toX x: CGFloat) {
-        defer { lastWindowX = x }
-        guard let last = lastWindowX else { return }
+        guard let last = lastWindowX else {
+            lastWindowX = x
+            return
+        }
         let delta = x - last
+        // Small moves add up until they make a step, so frequent samples
+        // of a drag count the same as sparse ones.
         guard abs(delta) >= Self.shakeMinStep else { return }
+        lastWindowX = x
         let direction: CGFloat = delta > 0 ? 1 : -1
         let now = CACurrentMediaTime()
         if lastMoveDirection != 0, direction != lastMoveDirection { reversals.append(now) }
