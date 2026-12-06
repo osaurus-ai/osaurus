@@ -630,6 +630,7 @@ enum LocalGenerationDefaults {
         }
         if let instruct = (chat["sampling_instruct"] as? [String: Any])
             ?? (samplingModes?["instruct"] as? [String: Any])
+            ?? (samplingModes?["instruct_nothinking"] as? [String: Any])
             ?? (samplingModes?["non_thinking"] as? [String: Any])
         {
             defaults.instructSamplingData = try? JSONSerialization.data(withJSONObject: instruct)

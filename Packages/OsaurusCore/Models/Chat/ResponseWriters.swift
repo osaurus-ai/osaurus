@@ -97,6 +97,8 @@ final class SSEResponseWriter: ResponseWriter {
     /// kept for the phone to replay when it comes back (docs/MOBILE_PROTOCOL.md
     /// §6.4), and the end of the stream ends the run.
     var recorder: DetachedPhoneRun?
+    /// Reused per-stream encoder (channel writes are serialized on the NIO EventLoop).
+    private let sseEncoder = IkigaJSONEncoder()
 
     private struct AgentToolTraceChunk: Encodable {
         struct Trace: Encodable {
@@ -484,11 +486,10 @@ final class SSEResponseWriter: ResponseWriter {
 
     @inline(__always)
     private func writeSSEChunk(_ chunk: some Encodable, context: ChannelHandlerContext) {
-        let encoder = IkigaJSONEncoder()  // Create encoder per write for thread safety
         var buffer = context.channel.allocator.buffer(capacity: 256)
         buffer.writeString("data: ")
         do {
-            try encoder.encodeAndWrite(chunk, into: &buffer)
+            try sseEncoder.encodeAndWrite(chunk, into: &buffer)
             buffer.writeString("\n\n")
             recorder?.record(String(buffer: buffer))
             Self.writeBackpressureAware(

@@ -91,10 +91,11 @@ final class StreamingDeltaProcessor {
     /// finalize() drains in roughly 1s without feeling rushed.
     private static let pacingDrainTicks: Int = 60
 
-    /// Reads `chatSmoothStreamingEnabled` from `UserDefaults` (default
-    /// true). Cheap to re-read per delta — `UserDefaults.bool(forKey:)`
-    /// is an in-memory dictionary lookup.
-    private var smoothStreamingEnabled: Bool {
+    /// Cached per-turn snapshot of `chatSmoothStreamingEnabled` (default true),
+    /// refreshed in `init` and `reset(turn:)` instead of querying UserDefaults on every delta.
+    private var smoothStreamingEnabled: Bool
+
+    private static func readSmoothStreamingEnabled() -> Bool {
         UserDefaults.standard.object(forKey: "chatSmoothStreamingEnabled") as? Bool ?? true
     }
 
@@ -106,6 +107,7 @@ final class StreamingDeltaProcessor {
     ) {
         self.turn = turn
         self.onSync = onSync
+        self.smoothStreamingEnabled = Self.readSmoothStreamingEnabled()
     }
 
     isolated deinit {
@@ -242,6 +244,7 @@ final class StreamingDeltaProcessor {
         stopPacingTimer()
         resumePacingDoneIfNeeded()
         self.turn = turn
+        self.smoothStreamingEnabled = Self.readSmoothStreamingEnabled()
         clearBuffer()
         contentLength = 0
         thinkingLength = 0
