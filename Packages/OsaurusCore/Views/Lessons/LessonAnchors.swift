@@ -16,6 +16,7 @@ enum LessonAnchors {
     static let lessonOnly: Set<String> = [
         "lessons.composer",
         "lessons.modelPicker",
+        "lessons.encryptedChip",
         "lessons.addWidget",
         "lessons.recommendedModel",
         "lessons.agent.planner",
@@ -39,6 +40,7 @@ enum LessonAnchors {
         "agents.overview",
         "agents.sandbox.workspaceFolder",
         "models.kind",
+        "privacy.filter.encrypted",
         "tools.addService",
         "tools.directory",
     ]

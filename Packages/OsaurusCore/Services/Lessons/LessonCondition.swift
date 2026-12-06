@@ -144,7 +144,9 @@ enum LessonModelReading {
         return nil
     }
 
-    static func kinds(of item: ModelPickerItem) -> Set<LessonModelKind> {
+    static func kinds(
+        of item: ModelPickerItem, encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> Set<LessonModelKind> {
         var kinds: Set<LessonModelKind> = []
         switch item.source {
         case .foundation:
@@ -156,6 +158,7 @@ enum LessonModelReading {
             kinds.insert(.remote)
             if providerId == RemoteProviderManager.osaurusRouterProviderId { kinds.insert(.osaurusCloud) }
         }
+        if item.goesEncrypted(enabled: encryptedChatEnabled) { kinds.insert(.encrypted) }
         if item.supportsToolCalling == false { kinds.insert(.noTools) }
         return kinds
     }

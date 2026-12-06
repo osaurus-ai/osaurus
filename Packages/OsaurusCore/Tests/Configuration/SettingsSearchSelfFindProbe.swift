@@ -361,6 +361,8 @@ struct SettingsSearchSelfFindProbe {
             ("Per-Provider", "privacy.filter.providers"),
             ("Forget Redactions in Every Conversation", "privacy.filter.forget"),
             ("Require Review for Background Requests", "privacy.filter.nonInteractive"),
+            ("Encrypt Chats With Attested Models", "privacy.filter.encryptedChat"),
+            ("Filtering for Encrypted Turns", "privacy.filter.confidentialPolicy"),
             ("Detection Patterns", "privacy.rules.detectionPatterns"),
             ("My Regions", "privacy.rules.regions"),
             ("Preset Rules", "privacy.rules.presets"),

@@ -511,6 +511,74 @@
         }
       }
     },
+    "Building a workflow takes many tool calls in a row, and local models often lose the thread. Frontier runs on Osaurus Cloud and uses your credits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Workflow braucht viele Tool-Aufrufe hintereinander, und lokale Modelle verlieren dabei oft den Faden. Frontier läuft in Osaurus Cloud und nutzt Ihre Credits."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "워크플로를 만들려면 도구 호출이 연달아 많이 필요하고, 로컬 모델은 흐름을 자주 놓칩니다. Frontier는 Osaurus Cloud에서 실행되며 크레딧을 사용합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для создания процесса нужно много вызовов инструментов подряд, и локальные модели часто теряют нить. Frontier работает в Osaurus Cloud и расходует ваши кредиты."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "构建工作流需要连续多次调用工具，本地模型常常会跟丢思路。Frontier 在 Osaurus Cloud 上运行，并会使用你的额度。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建立工作流程需要連續多次呼叫工具，本機模型常常會跟丟思路。Frontier 在 Osaurus Cloud 上執行，並會使用你的額度。"
+          }
+        }
+      }
+    },
+    "Building a workflow takes many tool calls in a row, and local models often lose the thread. Frontier runs on Osaurus Cloud, encrypted end to end, and uses your credits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Workflow braucht viele Tool-Aufrufe hintereinander, und lokale Modelle verlieren dabei oft den Faden. Frontier läuft in Osaurus Cloud, durchgehend verschlüsselt, und nutzt Ihre Credits."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "워크플로를 만들려면 도구 호출이 연달아 많이 필요하고, 로컬 모델은 흐름을 자주 놓칩니다. Frontier는 Osaurus Cloud에서 종단 간 암호화되어 실행되며 크레딧을 사용합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для создания процесса нужно много вызовов инструментов подряд, и локальные модели часто теряют нить. Frontier работает в Osaurus Cloud со сквозным шифрованием и расходует ваши кредиты."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "构建工作流需要连续多次调用工具，本地模型常常会跟丢思路。Frontier 在 Osaurus Cloud 上运行，全程端到端加密，并会使用你的额度。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建立工作流程需要連續多次呼叫工具，本機模型常常會跟丟思路。Frontier 在 Osaurus Cloud 上執行，全程端對端加密，並會使用你的額度。"
+          }
+        }
+      }
+    },
     "Busiest day" : {
       "localizations" : {
         "de" : {
@@ -1021,6 +1089,40 @@
         }
       }
     },
+    "Last message was sent without encryption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Nachricht wurde ohne Verschlüsselung gesendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 메시지가 암호화 없이 전송되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последнее сообщение отправлено без шифрования"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一条消息未加密发送"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一則訊息未加密傳送"
+          }
+        }
+      }
+    },
     "Lesson complete" : {
       "localizations" : {
         "de" : {
@@ -1225,6 +1327,74 @@
         }
       }
     },
+    "Not encrypted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verschlüsselt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "암호화 안 됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не зашифровано"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未加密"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未加密"
+          }
+        }
+      }
+    },
+    "Off (the default) sends encrypted turns as written, since only the enclave can read them. Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written, but still redacts secrets, account numbers, presets and your custom rules. Turns that fall back to the normal route always get the full filter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Aus“ (Standard) sendet verschlüsselte Nachrichten unverändert, da nur die Enklave sie lesen kann. „Gelockert“ überspringt die Prüfung und sendet Namen, E-Mail-Adressen, Telefonnummern, Adressen, Daten und Links unverändert, schwärzt aber weiterhin Geheimnisse, Kontonummern, Vorlagen und Ihre eigenen Regeln. Nachrichten, die auf den normalen Weg zurückfallen, durchlaufen immer den vollständigen Filter."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "'끔'(기본값)은 엔클레이브만 읽을 수 있으므로 암호화된 턴을 작성한 그대로 전송합니다. '완화'는 검토 시트를 건너뛰고 이름, 이메일, 전화번호, 주소, 날짜, 링크를 그대로 전송하지만, 비밀 정보, 계좌 번호, 프리셋 및 사용자 지정 규칙은 계속 가립니다. 일반 경로로 전환된 턴에는 항상 전체 필터가 적용됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Выкл» (по умолчанию) отправляет зашифрованные сообщения как есть, ведь прочитать их может только анклав. «Мягкий» режим пропускает проверку и отправляет имена, адреса эл. почты, номера телефонов, адреса, даты и ссылки как есть, но по-прежнему скрывает секреты, номера счетов, пресеты и ваши правила. Сообщения, ушедшие обычным путём, всегда проходят полный фильтр."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“关闭”（默认）会按原样发送加密轮次，因为只有安全飞地能读取它们。“宽松”会跳过审核，按原样发送姓名、电子邮件、电话号码、地址、日期和链接，但仍会遮盖机密信息、账号、预设规则和你的自定义规则。回退到常规路径的轮次始终经过完整过滤。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「關閉」（預設）會按原樣傳送加密輪次，因為只有安全飛地能讀取它們。「寬鬆」會跳過審核，按原樣傳送姓名、電子郵件、電話號碼、地址、日期和連結，但仍會遮蓋機密資訊、帳號、預設規則和你的自訂規則。回退到一般路徑的輪次一律經過完整過濾。"
+          }
+        }
+      }
+    },
     "Okay. Maybe another time." : {
       "localizations" : {
         "de" : {
@@ -1289,6 +1459,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus 需要一個模型來寫回答。選一個即可開始。"
+          }
+        }
+      }
+    },
+    "Osaurus still sees that a message was sent and how large it was, to bill credits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus sieht weiterhin, dass eine Nachricht gesendet wurde und wie groß sie war, um Guthaben abzurechnen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus는 크레딧 청구를 위해 메시지가 전송되었다는 사실과 그 크기는 계속 확인합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus по-прежнему видит, что сообщение было отправлено, и его размер — для списания кредитов."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为计费积分，Osaurus 仍会看到消息已发送及其大小。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "為計費點數，Osaurus 仍會看到訊息已傳送及其大小。"
+          }
+        }
+      }
+    },
+    "Other models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Modelle"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기타 모델"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие модели"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他模型"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他模型"
           }
         }
       }
@@ -1431,6 +1669,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "根據你的回答挑選。你也可以在首頁找到這些課程。"
+          }
+        }
+      }
+    },
+    "Privacy Filter is off for encrypted chats, so messages go as written." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Datenschutzfilter ist für verschlüsselte Chats aus, Nachrichten gehen also unverändert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "암호화된 채팅에는 개인정보 필터가 꺼져 있어 메시지가 작성한 그대로 전송됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр конфиденциальности для зашифрованных чатов выключен, поэтому сообщения отправляются как есть."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加密聊天的隐私过滤器已关闭，消息会按原样发送。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加密聊天的隱私過濾器已關閉，訊息會按原樣傳送。"
+          }
+        }
+      }
+    },
+    "Privacy Filter still checks these messages like any cloud model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Datenschutzfilter prüft diese Nachrichten weiterhin wie bei jedem Cloud-Modell."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인정보 필터는 다른 클라우드 모델과 마찬가지로 이 메시지를 계속 검사합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр конфиденциальности по-прежнему проверяет эти сообщения, как для любой облачной модели."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私过滤器仍会像对待任何云端模型一样检查这些消息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱私過濾器仍會像對待任何雲端模型一樣檢查這些訊息。"
+          }
+        }
+      }
+    },
+    "Privacy Filter still hides secrets and your own rules; personal details go as written." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Datenschutzfilter verbirgt weiterhin Geheimnisse und deine eigenen Regeln; persönliche Angaben gehen unverändert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인정보 필터는 비밀 정보와 사용자 지정 규칙은 계속 가리고, 개인 정보는 작성한 그대로 전송합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр конфиденциальности по-прежнему скрывает секреты и ваши правила; личные данные отправляются как есть."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私过滤器仍会遮盖机密信息和你的自定义规则；个人信息按原样发送。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱私過濾器仍會遮蓋機密資訊和你的自訂規則；個人資訊按原樣傳送。"
+          }
+        }
+      }
+    },
+    "Privacy Settings…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenschutzeinstellungen …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인정보 설정…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки конфиденциальности…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私设置…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱私設定…"
+          }
+        }
+      }
+    },
+    "Private chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privater Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비공개 채팅"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приватный чат"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私密聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私密聊天"
           }
         }
       }
@@ -1741,6 +2149,40 @@
         }
       }
     },
+    "The sealed computer couldn't be reached, so your last message went the normal way, through the full Privacy Filter. The next message tries encryption again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der versiegelte Computer war nicht erreichbar, daher ging deine letzte Nachricht den normalen Weg durch den vollständigen Datenschutzfilter. Die nächste Nachricht versucht es wieder verschlüsselt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "봉인된 컴퓨터에 연결할 수 없어 마지막 메시지는 전체 개인정보 필터를 거쳐 일반 경로로 전송되었습니다. 다음 메시지는 다시 암호화를 시도합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось связаться с защищённым компьютером, поэтому последнее сообщение ушло обычным путём, через полный фильтр конфиденциальности. Следующее сообщение снова попробует шифрование."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接到密封计算机，因此你的上一条消息经过完整的隐私过滤器后按常规路径发送。下一条消息会再次尝试加密。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連線到密封電腦，因此你的上一則訊息經過完整的隱私過濾器後按一般路徑傳送。下一則訊息會再次嘗試加密。"
+          }
+        }
+      }
+    },
     "The widget this automation refreshes was removed. Add a schedule to another widget, or delete this one." : {
       "localizations" : {
         "de" : {
@@ -1975,6 +2417,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "接下來：%@"
+          }
+        }
+      }
+    },
+    "Use Frontier" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frontier verwenden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frontier 사용"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать Frontier"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Frontier"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Frontier"
           }
         }
       }
@@ -2247,6 +2723,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的計畫"
+          }
+        }
+      }
+    },
+    "Your messages are locked on this Mac and can only be opened inside a sealed computer that runs this model. Osaurus and the cloud provider can't read them. After each reply, Osaurus checks proof that it came from that sealed computer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Nachrichten werden auf diesem Mac verschlossen und lassen sich nur in einem versiegelten Computer öffnen, auf dem dieses Modell läuft. Weder Osaurus noch der Cloud-Anbieter können sie lesen. Nach jeder Antwort prüft Osaurus den Nachweis, dass sie von diesem versiegelten Computer stammt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지는 이 Mac에서 잠긴 뒤, 이 모델을 실행하는 봉인된 컴퓨터 안에서만 열 수 있습니다. Osaurus와 클라우드 제공업체는 메시지를 읽을 수 없습니다. Osaurus는 응답마다 그 응답이 해당 봉인된 컴퓨터에서 왔다는 증명을 확인합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши сообщения запираются на этом Mac, и открыть их можно только внутри защищённого компьютера, на котором работает эта модель. Ни Osaurus, ни облачный провайдер не могут их прочитать. После каждого ответа Osaurus проверяет доказательство того, что он пришёл с этого защищённого компьютера."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的消息会在这台 Mac 上加密锁定，只有运行此模型的密封计算机内部才能打开。Osaurus 和云服务提供商都无法读取。每次回复后，Osaurus 都会核验它确实来自那台密封计算机。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的訊息會在這台 Mac 上加密鎖定，只有執行此模型的密封電腦內部才能開啟。Osaurus 和雲端服務供應商都無法讀取。每次回覆後，Osaurus 都會核驗它確實來自那台密封電腦。"
           }
         }
       }
@@ -76469,10 +76979,6 @@
     },
     "Building" : {
       "comment" : "Text of a chip that indicates that the workflow is being built.",
-      "isCommentAutoGenerated" : true
-    },
-    "Building a workflow takes many tool calls in a row, and local models often lose the thread. %@ runs on Osaurus Cloud and uses your credits." : {
-      "comment" : "A description of the Architect's model choice. The argument is the name of the Osaurus Cloud model.",
       "isCommentAutoGenerated" : true
     },
     "Builds and edits workflows when you chat with the Architect." : {
@@ -355986,9 +356492,6 @@
           }
         }
       }
-    },
-    "Use %@" : {
-
     },
     "Use %@ for every workflow model slot" : {
 

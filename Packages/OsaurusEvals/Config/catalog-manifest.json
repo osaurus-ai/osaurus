@@ -797,6 +797,7 @@
       "subagent.scripted-wave-one-failure-siblings-settle",
       "subagent.scripted-wave-user-stop-all-cancelled",
       "subagent.spawn-live-analysis",
+      "subagent.spawn-live-db-update",
       "subagent.spawn-live-digest",
       "subagent.spawn-live-interrupt",
       "subagent.spawn-live-single-line",

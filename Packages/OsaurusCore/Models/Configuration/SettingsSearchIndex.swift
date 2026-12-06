@@ -3139,7 +3139,7 @@ public enum SettingsSearchIndex {
             title: "Encrypt Chats With Attested Models",
             keywords: [
                 "encrypt chats", "attested models", "encrypted models", "verified enclave", "signed receipt",
-                "near ai", "router encryption",
+                "near ai", "router encryption", "private chat", "lock", "encrypted first",
             ],
             subTab: "overview"
         ),
@@ -3150,7 +3150,8 @@ public enum SettingsSearchIndex {
             title: "Filtering for Encrypted Turns",
             keywords: [
                 "filtering for encrypted turns", "relaxed filtering", "encrypted turn redaction",
-                "confidential model policy", "skip review encrypted",
+                "confidential model policy", "skip review encrypted", "privacy filter off for encrypted models",
+                "filter encrypted chats",
             ],
             subTab: "overview"
         ),

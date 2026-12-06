@@ -675,7 +675,7 @@ public enum OnboardingEvalHarness {
     static let requiredLessons = [
         "start-a-chat", "picking-a-model", "connect-to-email", "connect-to-calendar", "connect-to-data",
         "create-an-agent", "scheduling-work", "creating-a-space", "customizing-home", "creating-a-workflow",
-        "creating-a-widget",
+        "creating-a-widget", "private-cloud-chats",
     ]
 
     static func lessonsCatalog(_ probe: inout Probe) {
@@ -759,6 +759,12 @@ public enum OnboardingEvalHarness {
                 probe.expect(isSentence(body) && body.count <= 320, "\(label) body is short sentences")
                 probe.expect((step.button ?? "").count <= 24, "\(label) button fits")
                 clean(step.title + " " + step.body, label)
+                if let link = step.learnMore {
+                    probe.expect(
+                        link.title.first?.isUppercase == true && !link.title.hasSuffix(".") && link.title.count <= 32,
+                        "\(label) link title is short sentence case")
+                    clean(link.title, "\(label) link")
+                }
                 for note in step.notes ?? [] {
                     probe.expect(isSentence(note.text), "\(label) note is a sentence")
                     clean(note.text, "\(label) note")

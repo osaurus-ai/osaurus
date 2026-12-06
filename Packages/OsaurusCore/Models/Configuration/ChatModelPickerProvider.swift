@@ -31,6 +31,18 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
     /// A Claude Code column whose CLI isn't signed in: picking a row signs
     /// in first.
     var needsSignIn = false
+    /// Models whose turns go end-to-end encrypted; they lead `models`.
+    var encryptedModelIDs: Set<String> = []
+
+    var encryptedModels: [ModelPickerItem] { models.filter { encryptedModelIDs.contains($0.id) } }
+    var otherModels: [ModelPickerItem] { models.filter { !encryptedModelIDs.contains($0.id) } }
+    /// Section titles the model column shows: "Encrypted", plus "Other
+    /// models" when both groups have rows.
+    var groupTitleCount: Int {
+        let encrypted = encryptedModels.count
+        guard encrypted > 0 else { return 0 }
+        return encrypted < models.count ? 2 : 1
+    }
 
     var isActive: Bool { !models.isEmpty || !harnessOptions.isEmpty }
     var isLocal: Bool { kind == .local }
@@ -83,7 +95,8 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
     static func groups(
         from items: [ModelPickerItem],
         cloudModelIDs: Set<String>? = nil,
-        harnesses: [ChatModelPickerProvider] = []
+        harnesses: [ChatModelPickerProvider] = [],
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
     ) -> [ChatModelPickerProvider] {
         let cloudID = RemoteProviderManager.osaurusRouterProviderId
         var foundation: [ModelPickerItem] = []
@@ -118,7 +131,7 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
         }
 
         let localModels = foundation + sorted(local)
-        let cloudCatalog = sorted(cloud)
+        let cloudCatalog = encryptedFirst(sorted(cloud), enabled: encryptedChatEnabled)
         let cloudModels = cloudCatalog.filter { cloudModelIDs?.contains($0.id) ?? true }
         let localProvider = ChatModelPickerProvider(
             id: "local",
@@ -132,7 +145,8 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
             title: "Osaurus Cloud",
             kind: .osaurusCloud,
             models: cloudModels,
-            availableModels: cloudCatalog
+            availableModels: cloudCatalog,
+            encryptedModelIDs: Set(cloudCatalog.filter { $0.goesEncrypted(enabled: encryptedChatEnabled) }.map(\.id))
         )
         let connected = connectedOrder.map { entry in
             let models = sorted(connectedModels[entry.id] ?? [])
@@ -157,6 +171,11 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
     ) -> [ChatModelPickerProvider] {
         let builtIns = [local, cloud]
         return builtIns.filter(\.isActive) + connected + harnesses + builtIns.filter { !$0.isActive }
+    }
+
+    /// Stable partition: encrypted models first, each group keeping its order.
+    static nonisolated func encryptedFirst(_ models: [ModelPickerItem], enabled: Bool) -> [ModelPickerItem] {
+        models.filter { $0.goesEncrypted(enabled: enabled) } + models.filter { !$0.goesEncrypted(enabled: enabled) }
     }
 
     private static nonisolated func sorted(_ models: [ModelPickerItem]) -> [ModelPickerItem] {

@@ -136,6 +136,9 @@ struct LessonCatalog: Equatable, Sendable {
                 if let anchor = step.highlight, !knownAnchors.contains(anchor) {
                     problems.append("lesson `\(id)` step `\(step.id)` highlights unknown anchor `\(anchor)`")
                 }
+                if let link = step.learnMore, link.url.scheme != "https" || link.url.host == nil {
+                    problems.append("lesson `\(id)` step `\(step.id)` links to `\(link.url)`, which isn't an https page")
+                }
                 var named = step.completeWhen?.lessonIds ?? []
                 for note in step.notes ?? [] { named.formUnion(note.when.lessonIds) }
                 for other in named where lessons[other] == nil {

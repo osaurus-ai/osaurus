@@ -386,7 +386,8 @@ struct ChatModelPickerCard: View {
         let searchHeight = (provider?.models.count ?? 0) > 10 ? 38 : 0
         let rowsHeight = CGFloat(count) * ChatPickerLayout.rowHeight
             + CGFloat(max(0, count - 1)) * ChatPickerLayout.rowSpacing
-        let listHeight = rowsHeight + CGFloat(modelFooter + searchHeight)
+        let groupTitles = CGFloat(provider?.groupTitleCount ?? 0) * PickerCardMetrics.sectionTitleHeight
+        let listHeight = rowsHeight + groupTitles + CGFloat(modelFooter + searchHeight)
         let optionsHeight = options?.estimatedHeight ?? 0
         return CGSize(width: twoColumnWidth + (options == nil ? 0 : optionsColumnWidth + ChatPickerLayout.columnSpacing),
                       height: min(480, max(236, 68 + max(listHeight, optionsHeight))))
@@ -573,55 +574,17 @@ struct ChatModelPickerCard: View {
                             .id(option.id)
                             .help(locked ? L("Wait for the current reply to finish before switching runtimes.") : option.title)
                         }
-                        ForEach(models) { model in
-                            let key = "model:\(model.id)"
-                            let locked = runtimeSwitchLocked && selectedHarnessID != nil
-                            HStack(spacing: theme.space.s0) {
-                                ChatPickerRow(title: model.displayName, selected: model.id == builtInSelectedModel,
-                                              muted: locked,
-                                              focused: keyboardNavigation && focus == key, icon: { EmptyView() }) {
-                                    guard !locked else { return }
-                                    if selectedHarnessID != nil { onSelectHarness(nil) }
-                                    selectedModel = model.id
-                                }
-                                .disabled(locked)
-                                .focused($focus, equals: key)
-                                if provider?.isOsaurusCloud == true {
-                                    let saved = favorites.isFavorite(model.favoriteKey)
-                                    Button {
-                                        favorites.toggle(model.favoriteKey)
-                                    } label: {
-                                        Image(systemName: saved ? "star.fill" : "star")
-                                            .glyphSize(.label)
-                                            .frame(width: 28, height: ChatPickerLayout.rowHeight)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(ModelFavoriteButtonStyle())
-                                    .focusable()
-                                    .focusEffectDisabled()
-                                    .focused($focus, equals: "favorite:\(model.id)")
-                                    .overlay {
-                                        if keyboardNavigation && focus == "favorite:\(model.id)" {
-                                            VStack {
-                                                Spacer()
-                                                Rectangle().fill(theme.text.secondary).frame(height: 1).padding(
-                                                    .horizontal,
-                                                    6
-                                                )
-                                            }
-                                        }
-                                    }
-                                    .onKeyPress(.return) {
-                                        guard inspectorEnabled else { return .ignored }
-                                        favorites.toggle(model.favoriteKey); return .handled
-                                    }
-                                    .accessibilityLabel("\(saved ? L("Remove from favorites") : L("Add to favorites")): \(model.displayName)")
-                                    .help(saved ? L("Remove from favorites") : L("Add to favorites"))
-                                }
+                        let encryptedIDs = provider?.encryptedModelIDs ?? []
+                        let encrypted = models.filter { encryptedIDs.contains($0.id) }
+                        let others = models.filter { !encryptedIDs.contains($0.id) }
+                        if !encrypted.isEmpty {
+                            encryptedGroupTitle
+                            ForEach(encrypted) { modelRow($0, encrypted: true) }
+                            if !others.isEmpty {
+                                PickerCardSectionTitle(title: L("Other models"), assignmentFamily: 26) { EmptyView() }
                             }
-                            .id(key)
-                            .help(model.displayName)
                         }
+                        ForEach(others) { modelRow($0, encrypted: false) }
                         if models.isEmpty && harnessOptions.isEmpty {
                             Text(
                                 search.isEmpty
@@ -662,6 +625,76 @@ struct ChatModelPickerCard: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// "Encrypted" heading over the encrypted models, with the explainer on hover.
+    private var encryptedGroupTitle: some View {
+        PickerCardSectionTitle(title: EncryptedChatCopy.badge, assignmentFamily: 26) {
+            Image(systemName: "info.circle")
+                .glyphSize(.footnote)
+                .foregroundStyle(theme.text.tertiary)
+                .encryptedChatHoverCard { EncryptedChatExplainerCard() }
+                .accessibilityLabel(EncryptedChatCopy.title)
+                .accessibilityHint(EncryptedChatCopy.body)
+        }
+        .accessibilityIdentifier("chat-model-picker-encrypted-group")
+    }
+
+    private func modelRow(_ model: ModelPickerItem, encrypted: Bool) -> some View {
+        let key = "model:\(model.id)"
+        let locked = runtimeSwitchLocked && selectedHarnessID != nil
+        return HStack(spacing: theme.space.s0) {
+            ChatPickerRow(title: model.displayName, selected: model.id == builtInSelectedModel,
+                          muted: locked,
+                          focused: keyboardNavigation && focus == key, icon: {
+                              if encrypted {
+                                  Image(systemName: "lock.fill")
+                                      .glyphSize(.footnote, weight: .semibold)
+                                      .foregroundStyle(theme.status.success.foreground)
+                              }
+                          }) {
+                guard !locked else { return }
+                if selectedHarnessID != nil { onSelectHarness(nil) }
+                selectedModel = model.id
+            }
+            .disabled(locked)
+            .focused($focus, equals: key)
+            if provider?.isOsaurusCloud == true {
+                let saved = favorites.isFavorite(model.favoriteKey)
+                Button {
+                    favorites.toggle(model.favoriteKey)
+                } label: {
+                    Image(systemName: saved ? "star.fill" : "star")
+                        .glyphSize(.label)
+                        .frame(width: 28, height: ChatPickerLayout.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(ModelFavoriteButtonStyle())
+                .focusable()
+                .focusEffectDisabled()
+                .focused($focus, equals: "favorite:\(model.id)")
+                .overlay {
+                    if keyboardNavigation && focus == "favorite:\(model.id)" {
+                        VStack {
+                            Spacer()
+                            Rectangle().fill(theme.text.secondary).frame(height: 1).padding(
+                                .horizontal,
+                                6
+                            )
+                        }
+                    }
+                }
+                .onKeyPress(.return) {
+                    guard inspectorEnabled else { return .ignored }
+                    favorites.toggle(model.favoriteKey); return .handled
+                }
+                .accessibilityLabel("\(saved ? L("Remove from favorites") : L("Add to favorites")): \(model.displayName)")
+                .help(saved ? L("Remove from favorites") : L("Add to favorites"))
+            }
+        }
+        .id(key)
+        .help(encrypted ? "\(model.displayName) · \(EncryptedChatCopy.badge)" : model.displayName)
+        .accessibilityValue(encrypted ? EncryptedChatCopy.badge : "")
     }
 
     private func optionsColumn(_ snapshot: ChatPickerOptionsSnapshot) -> some View {

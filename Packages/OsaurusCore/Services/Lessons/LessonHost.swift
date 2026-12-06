@@ -142,6 +142,9 @@ final class LiveLessonHost: LessonHost {
         case .tools: manager.showSettingsSurface(tab: .tools)
         case .permissions: manager.showSettingsSurface(tab: .permissions)
         case .automations: manager.showSettingsSurface(tab: .automations)
+        case .privacy:
+            ManagementStateManager.shared.privacySubTabRequest = PrivacyTab.overview.rawValue
+            manager.showSettingsSurface(tab: .privacy)
         }
     }
 
@@ -177,6 +180,7 @@ final class LiveLessonHost: LessonHost {
         switch choice {
         case .largestLocal: return LessonModelReading.largestLocal(in: items)
         case .osaurusCloud: return ChatSession.osaurusRouterValueCandidate(in: items)
+        case .encryptedCloud: return RemoteProviderManager.defaultEncryptedOsaurusModel(in: items)
         }
     }
 

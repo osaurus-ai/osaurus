@@ -69,12 +69,12 @@
         {
           "id": "cloud",
           "title": "Online, for the most powerful models",
-          "weights": { "picking-a-model": 1 }
+          "weights": { "picking-a-model": 1, "private-cloud-chats": 3 }
         },
         {
           "id": "unsure",
           "title": "I'm not sure yet",
-          "weights": { "picking-a-model": 2 }
+          "weights": { "picking-a-model": 2, "private-cloud-chats": 1 }
         }
       ]
     },

@@ -1855,7 +1855,7 @@ extension EvalRunner {
 
     /// Post-run SQL check against the eval agent's database, through the
     /// same bridge the `db_*` tools write through.
-    private static func scoreDbState(
+    static func scoreDbState(
         _ assertion: EvalCase.AgentLoopExpectations.DbStateAssertion,
         agentId: UUID?
     ) -> (passed: Bool, note: String) {

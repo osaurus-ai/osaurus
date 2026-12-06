@@ -405,7 +405,7 @@ private struct PrivacyOverviewTab: View {
     let forgetAllRedactions: () -> Void
 
     @State private var showsNeverRedactEditor = false
-    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = false
+    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = OsaurusRouter.encryptedChatDefault
 
     /// Usage-analytics consent. Mirrors `TelemetryService.shared.isEnabled`
     /// (opt-in: true only once granted). Applied immediately on change.
@@ -624,7 +624,7 @@ private struct PrivacyOverviewTab: View {
                 SettingsPickerRow(
                     title: "Filtering for Encrypted Turns",
                     description: L(
-                        "Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written. Secrets, account numbers, presets and your custom rules are still redacted. Turns that fall back to the normal route get the full filter."
+                        "Off (the default) sends encrypted turns as written, since only the enclave can read them. Relaxed skips the review sheet and sends names, emails, phone numbers, addresses, dates and links as written, but still redacts secrets, account numbers, presets and your custom rules. Turns that fall back to the normal route always get the full filter."
                     ),
                     anchorId: "privacy.filter.confidentialPolicy",
                     style: .menu,
@@ -1314,6 +1314,16 @@ extension ConfidentialModelPolicy {
         case .relaxed: return L("Personal details go as written; secrets and your rules are still redacted.")
         case .sameAsCloud: return L("Filtered like any cloud model.")
         case .off: return L("Not filtered.")
+        }
+    }
+
+    /// One line for the composer's encrypted-chat card.
+    var encryptedCardLine: String {
+        switch self {
+        case .relaxed:
+            return L("Privacy Filter still hides secrets and your own rules; personal details go as written.")
+        case .sameAsCloud: return L("Privacy Filter still checks these messages like any cloud model.")
+        case .off: return L("Privacy Filter is off for encrypted chats, so messages go as written.")
         }
     }
 }

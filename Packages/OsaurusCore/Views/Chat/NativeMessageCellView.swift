@@ -801,6 +801,36 @@ final class HeaderCircleActionControl: NSView {
     }
 }
 
+// MARK: - Encrypted Reply Lock
+
+/// The tooltip is resolved on hover because the receipt check finishes
+/// after the reply has rendered.
+private final class EncryptedReplyLockView: NSImageView, NSViewToolTipOwner {
+    var requestId: String?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        imageScaling = .scaleNone
+        setAccessibilityRole(.image)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        removeAllToolTips()
+        addToolTip(bounds, owner: self, userData: nil)
+    }
+
+    override func accessibilityLabel() -> String? {
+        NativeAssistantActionsView.encryptionSummary(TEEVerificationCenter.shared.state(for: requestId))
+    }
+
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        NativeAssistantActionsView.encryptionSummary(TEEVerificationCenter.shared.state(for: requestId))
+    }
+}
+
 // MARK: - Native Assistant Actions View
 
 /// Copy + Regenerate pinned under every completed assistant turn.
@@ -817,6 +847,11 @@ final class NativeAssistantActionsView: NSView {
     /// the File Changes panel. Hidden until the journal reports this turn
     /// recorded something; refreshed when history changes (e.g. a revert).
     private let fileChangesButton = NSButton(frame: .zero)
+    /// Lock after the buttons on end-to-end encrypted replies; its tooltip
+    /// reads the receipt check live.
+    private let encryptedLock = EncryptedReplyLockView()
+    private var encryptedLockLeadingConstraint: NSLayoutConstraint?
+    private var encryptedLockWidthConstraint: NSLayoutConstraint?
     private var fileChangesSummary: FileChangeTurnSummary?
     private var fileChangesLookupTurnId: UUID?
     nonisolated(unsafe) private var fileChangesObservation: NSObjectProtocol?
@@ -945,6 +980,21 @@ final class NativeAssistantActionsView: NSView {
             overflowButton.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
         ])
 
+        encryptedLock.translatesAutoresizingMaskIntoConstraints = false
+        encryptedLock.isHidden = true
+        addSubview(encryptedLock)
+        let lockLeading = encryptedLock.leadingAnchor.constraint(equalTo: overflowButton.trailingAnchor, constant: 0)
+        let lockWidth = encryptedLock.widthAnchor.constraint(equalToConstant: 0)
+        encryptedLockLeadingConstraint = lockLeading
+        encryptedLockWidthConstraint = lockWidth
+        NSLayoutConstraint.activate([
+            lockLeading,
+            lockWidth,
+            encryptedLock.centerYAnchor.constraint(equalTo: centerYAnchor),
+            encryptedLock.heightAnchor.constraint(equalToConstant: size),
+            encryptedLock.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+        ])
+
         fileChangesButton.title = ""
         fileChangesButton.translatesAutoresizingMaskIntoConstraints = false
         fileChangesButton.isBordered = false
@@ -960,7 +1010,7 @@ final class NativeAssistantActionsView: NSView {
         let fileChangesHiddenWidth = fileChangesButton.widthAnchor.constraint(equalToConstant: 0)
         fileChangesHiddenWidthConstraint = fileChangesHiddenWidth
         NSLayoutConstraint.activate([
-            fileChangesButton.leadingAnchor.constraint(equalTo: overflowButton.trailingAnchor, constant: 10),
+            fileChangesButton.leadingAnchor.constraint(equalTo: encryptedLock.trailingAnchor, constant: 10),
             fileChangesButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             fileChangesHiddenWidth,
         ])
@@ -1143,6 +1193,20 @@ final class NativeAssistantActionsView: NSView {
         applyOverflowVisibility()
         refreshSpeakIcon()
         refreshFileChangesSummary()
+        applyEncryptedLock(theme: theme, side: side)
+    }
+
+    private func applyEncryptedLock(theme: any ThemeProtocol, side: CGFloat) {
+        let encrypted = encryptedRequestId != nil
+        encryptedLock.requestId = encryptedRequestId
+        encryptedLock.isHidden = !encrypted
+        encryptedLockWidthConstraint?.constant = encrypted ? side : 0
+        encryptedLockLeadingConstraint?.constant = encrypted ? theme.space.s4 : 0
+        guard encrypted else { return }
+        let cfg = NSImage.SymbolConfiguration(pointSize: theme.pointSize(.caption), weight: .semibold)
+        encryptedLock.image = SymbolImageCache.image("lock.fill", accessibilityDescription: L("End-to-end encrypted"))?
+            .withSymbolConfiguration(cfg)
+        encryptedLock.contentTintColor = NSColor(theme.status.success.foreground)
     }
 
     static func encryptionSummary(_ state: TEEMessageVerification?) -> String {

@@ -987,7 +987,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             warmupPrefill: request.context.warmupPrefill)
         let attribution = InsightsService.ActivityAttribution.current()
         let connection = shouldLog
-            ? Self.remoteConnectionInfo(for: service, runAsRemoteAgent: dispatch.params.runAsRemoteAgent) : nil
+            ? Self.remoteConnectionInfo(
+                for: service, runAsRemoteAgent: dispatch.params.runAsRemoteAgent, model: effectiveModel) : nil
         let probe: WireTransportProbe? = connection != nil ? WireTransportProbe() : nil
         let inner: AsyncThrowingStream<ResponsesGenerationEvent, Error>
         if let probe {
@@ -1132,7 +1133,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             // with their own attribution by HTTPHandler.
             let remoteConn =
                 shouldLogToInsights
-                ? Self.remoteConnectionInfo(for: service, runAsRemoteAgent: params.runAsRemoteAgent)
+                ? Self.remoteConnectionInfo(
+                    for: service, runAsRemoteAgent: params.runAsRemoteAgent, model: effectiveModel)
                 : nil
             // Wire-verification probe: capture the real post-scrub request +
             // raw response bytes for the Insights "Server" toggle. Set the
@@ -1279,7 +1281,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
     /// `RemoteProvider`, so it's safe to call synchronously off the actor.
     static func remoteConnectionInfo(
         for service: ModelService,
-        runAsRemoteAgent: Bool
+        runAsRemoteAgent: Bool,
+        model: String? = nil
     ) -> (info: RequestConnectionInfo, path: String)? {
         guard let remote = service as? RemoteProviderService else { return nil }
         let provider = remote.provider
@@ -1290,10 +1293,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // Native Osaurus peers always ride the Secure Channel; third-party
         // providers go direct (TLS) — see `_streamRemote`'s `secureProvider`.
         let transport: RequestTransport = isOsaurus ? .secureChannel : .direct
-        let endpointURL: URL? =
-            isOsaurus
-            ? remote.osaurusEndpointURL(runAsRemoteAgent: runAsRemoteAgent)
-            : provider.url(for: "/chat/completions")
+        let endpointURL: URL?
+        if isOsaurus {
+            endpointURL = remote.osaurusEndpointURL(runAsRemoteAgent: runAsRemoteAgent)
+        } else if let model, TEEChatTransport.wouldEncrypt(provider: provider, model: model) {
+            endpointURL = TEEChatTransport.teeURL(provider: provider, path: "/chat/completions")
+        } else if provider.providerType == .osaurusRouter {
+            endpointURL = provider.url(for: provider.providerType.chatEndpoint)
+        } else {
+            endpointURL = provider.url(for: "/chat/completions")
+        }
         let info = RequestConnectionInfo(
             providerId: provider.id,
             remoteEndpoint: endpointURL?.absoluteString ?? provider.displayEndpoint,
@@ -1912,7 +1921,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             // path, which is what the chat surface actually drives.)
             let remoteConn =
                 shouldLogToInsights
-                ? Self.remoteConnectionInfo(for: service, runAsRemoteAgent: params.runAsRemoteAgent)
+                ? Self.remoteConnectionInfo(
+                    for: service, runAsRemoteAgent: params.runAsRemoteAgent, model: effectiveModel)
                 : nil
             let loggedModel = Self.loggedModel(
                 for: request,

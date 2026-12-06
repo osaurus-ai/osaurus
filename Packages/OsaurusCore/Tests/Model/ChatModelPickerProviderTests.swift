@@ -21,6 +21,46 @@ struct ChatModelPickerProviderTests {
         remote(id, providerID: RemoteProviderManager.osaurusRouterProviderId, name: "Osaurus")
     }
 
+    private func encryptedCloud(_ id: String) -> ModelPickerItem {
+        ModelPickerItem(
+            id: id, displayName: id,
+            source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+            privacyLevel: .e2ee, supportsEncryptedChat: true, encryptedUpstreamModel: "upstream/\(id)")
+    }
+
+    @Test func encryptedCloudModelsLeadAndFormTheirOwnGroup() {
+        let items = [cloud("osaurus/a-plain"), encryptedCloud("osaurus/z-sealed"), cloud("osaurus/b-plain")]
+        let on = ChatModelPickerProvider.groups(from: items, encryptedChatEnabled: true)
+            .first { $0.isOsaurusCloud }!
+        #expect(on.models.first?.id == "osaurus/z-sealed")
+        #expect(on.encryptedModelIDs == ["osaurus/z-sealed"])
+        #expect(on.encryptedModels.map(\.id) == ["osaurus/z-sealed"])
+        #expect(Set(on.otherModels.map(\.id)) == ["osaurus/a-plain", "osaurus/b-plain"])
+        #expect(on.groupTitleCount == 2)
+
+        let off = ChatModelPickerProvider.groups(from: items, encryptedChatEnabled: false)
+            .first { $0.isOsaurusCloud }!
+        #expect(off.encryptedModelIDs.isEmpty)
+        #expect(off.groupTitleCount == 0)
+        #expect(off.models.first?.id != "osaurus/z-sealed")
+    }
+
+    @Test func onlyEncryptedModels_showOneGroupTitle() {
+        let cloudGroup = ChatModelPickerProvider.groups(
+            from: [encryptedCloud("osaurus/a"), encryptedCloud("osaurus/b")], encryptedChatEnabled: true
+        ).first { $0.isOsaurusCloud }!
+        #expect(cloudGroup.groupTitleCount == 1)
+    }
+
+    /// The shortlist keeps the encrypted-first order too.
+    @Test func cloudShortlistKeepsEncryptedFirst() {
+        let items = [cloud("osaurus/a-plain"), encryptedCloud("osaurus/z-sealed")]
+        let cloudGroup = ChatModelPickerProvider.groups(
+            from: items, cloudModelIDs: ["osaurus/a-plain", "osaurus/z-sealed"], encryptedChatEnabled: true
+        ).first { $0.isOsaurusCloud }!
+        #expect(cloudGroup.models.map(\.id) == ["osaurus/z-sealed", "osaurus/a-plain"])
+    }
+
     @Test func emptyCacheRetainsOnlyInactiveDiscoveryEntries() {
         let groups = ChatModelPickerProvider.groups(from: [])
         #expect(groups.map(\.kind) == [.local, .osaurusCloud])

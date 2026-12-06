@@ -99,12 +99,48 @@ struct ConfidentialModelPolicyTests {
         #expect(!sent.contains(Self.awsKey))
     }
 
-    @Test func legacyConfig_decodesAsRelaxed() throws {
+    @Test func newConfig_defaultsToOff() {
+        #expect(PrivacyFilterConfiguration().confidentialModelPolicy == .off)
+    }
+
+    @Test func missingPolicy_decodesAsOff() throws {
+        let decoded = try Self.decode { $0.removeValue(forKey: "confidentialModelPolicy") }
+        #expect(decoded.confidentialModelPolicy == .off)
+    }
+
+    /// `relaxed` was the default before schema 4, so a stored `relaxed` from
+    /// an older file moves to the new default once.
+    @Test func preSchema4Relaxed_migratesToOff() throws {
+        let decoded = try Self.decode {
+            $0["schemaVersion"] = 3
+            $0["confidentialModelPolicy"] = "relaxed"
+        }
+        #expect(decoded.confidentialModelPolicy == .off)
+    }
+
+    @Test func preSchema4SameAsCloud_isKept() throws {
+        let decoded = try Self.decode {
+            $0["schemaVersion"] = 3
+            $0["confidentialModelPolicy"] = "sameAsCloud"
+        }
+        #expect(decoded.confidentialModelPolicy == .sameAsCloud)
+    }
+
+    /// A `relaxed` saved at schema 4 is the user's own choice.
+    @Test func schema4Relaxed_isKept() throws {
+        var config = PrivacyFilterConfiguration()
+        config.confidentialModelPolicy = .relaxed
+        let decoded = try JSONDecoder().decode(
+            PrivacyFilterConfiguration.self, from: JSONEncoder().encode(config))
+        #expect(decoded.confidentialModelPolicy == .relaxed)
+        #expect(PrivacyFilterConfiguration.currentSchemaVersion == 4)
+    }
+
+    private static func decode(_ edit: (inout [String: Any]) -> Void) throws -> PrivacyFilterConfiguration {
         var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PrivacyFilterConfiguration()))
             as! [String: Any]
-        json.removeValue(forKey: "confidentialModelPolicy")
-        let decoded = try JSONDecoder().decode(
+        edit(&json)
+        return try JSONDecoder().decode(
             PrivacyFilterConfiguration.self, from: JSONSerialization.data(withJSONObject: json))
-        #expect(decoded.confidentialModelPolicy == .relaxed)
     }
 }

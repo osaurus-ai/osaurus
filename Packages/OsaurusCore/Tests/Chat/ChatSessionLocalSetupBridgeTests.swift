@@ -302,7 +302,7 @@ struct ChatSessionLocalSetupBridgeTests {
 
     // MARK: - Architect model guidance
 
-    /// "Use DeepSeek V4.1 Flash" in the Architect's model notice: with the
+    /// "Use Frontier" in the Architect's model notice: with the
     /// Router already in the picker, the Router model is selected and kept
     /// as the Architect's model, and the notice no longer applies.
     @Test func architectGuidanceSelectsAndKeepsTheRouterModel() async throws {
@@ -327,7 +327,7 @@ struct ChatSessionLocalSetupBridgeTests {
             session.applyPickerItems([local, router])
             session.selectedModel = local.id
             #expect(session.architectModelGuidanceApplies)
-            #expect(session.architectCloudModelDisplayName == "DeepSeek V4.1 Flash")
+            #expect(!session.architectCloudModelIsEncrypted)
 
             let switched = await session.useOsaurusCloudForArchitect(maxConnectAttempts: 1)
             #expect(switched)

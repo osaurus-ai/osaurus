@@ -47,4 +47,7 @@ on them:
 - `accomplishment`: what the person can do now, one short sentence, shown
   when they finish ("You made your own agent.").
 - Milestone titles: past tense, sentence case, no period ("Made a space").
+- `learnMore`: an optional `{ "title", "url" }` link at the foot of a step,
+  for people who want the longer story. The title is sentence case, at most
+  32 characters, no period; the URL is an https page.
 - Interview titles end in "?".

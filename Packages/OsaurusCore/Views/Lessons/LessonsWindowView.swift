@@ -552,6 +552,7 @@ private struct LessonsStepPage: View {
 /// The current step: what to do and why, any notes, and how it finishes.
 private struct LessonsStepCard: View {
     @Environment(\.theme) private var theme
+    @Environment(\.openURL) private var openURL
     @ObservedObject var runner: LessonRunner
     let step: LessonStep
     let targetVisible: Bool
@@ -574,6 +575,12 @@ private struct LessonsStepCard: View {
             }
             if case .permission(let permission)? = step.control {
                 LessonPermissionControl(permission: permission)
+            }
+            if let link = step.learnMore {
+                SettingsButton(.tertiary, link.title, icon: "arrow.up.right.square", size: .compact, verbatim: true) {
+                    openURL(link.url)
+                }
+                .help(link.url.host ?? link.url.absoluteString)
             }
             if let hint {
                 HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {

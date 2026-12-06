@@ -264,15 +264,44 @@ extension EvalRunner {
         // models); negative guards (not-spawnable) must NOT be seeded.
         let interruptAfterMs = exp.interruptAfterMs
         let transcript: SubagentJobTranscript
+        var dbChecks: [(passed: Bool, note: String)] = []
         if exp.seedSpawnableAgent == true {
-            transcript = await SubagentJobEvaluator.withSpawnableAgent(name: agent) { agentID in
-                await SubagentJobEvaluator.runSpawn(
+            let seeds = exp.seedAgentDatabase
+            let assertions = exp.dbState ?? []
+            let run = await SubagentJobEvaluator.withSpawnableAgent(
+                name: agent,
+                dbEnabled: seeds != nil
+            ) { agentID -> (SubagentJobTranscript?, [(passed: Bool, note: String)]) in
+                do {
+                    for sql in seeds ?? [] {
+                        _ = try LocalAgentBridge.shared.execute(agentId: agentID, sql: sql, params: [])
+                    }
+                } catch {
+                    return (nil, [(false, "seedAgentDatabase failed: \(error.localizedDescription)")])
+                }
+                let transcript = await SubagentJobEvaluator.runSpawn(
                     agentID: agentID,
                     input: input,
                     modelId: modelId,
                     interruptAfterMs: interruptAfterMs
                 )
+                let checks = await MainActor.run {
+                    assertions.map { scoreDbState($0, agentId: agentID) }
+                }
+                return (transcript, checks)
             }
+            guard let ran = run.0 else {
+                return .terminal(
+                    id: testCase.id,
+                    label: label,
+                    domain: testCase.domain,
+                    outcome: .errored,
+                    notes: run.1.map(\.note),
+                    modelId: modelId
+                )
+            }
+            transcript = ran
+            dbChecks = run.1
         } else {
             let configuredAgentID = UUID(uuidString: agent)
             let uniqueNamedAgentID: UUID? =
@@ -302,7 +331,15 @@ extension EvalRunner {
                 interruptAfterMs: interruptAfterMs
             )
         }
-        return finishLive(testCase, exp: exp, transcript: transcript, lane: "spawn", modelId: modelId, label: label)
+        return finishLive(
+            testCase,
+            exp: exp,
+            transcript: transcript,
+            lane: "spawn",
+            modelId: modelId,
+            label: label,
+            extraChecks: dbChecks
+        )
     }
 
     // MARK: - Live spawn residency-direction lane
@@ -952,7 +989,8 @@ extension EvalRunner {
         transcript: SubagentJobTranscript,
         lane: String,
         modelId: String,
-        label: String
+        label: String,
+        extraChecks: [(passed: Bool, note: String)] = []
     ) -> EvalCaseReport {
         let availabilitySkipKinds: Set<String> = ["rejected", "unavailable", "user_denied"]
         let gotAvailabilityEnvelope =
@@ -971,7 +1009,9 @@ extension EvalRunner {
                 modelId: modelId
             )
         }
-        let (passed, notes) = score(transcript, against: exp)
+        let (transcriptPassed, transcriptNotes) = score(transcript, against: exp)
+        let passed = transcriptPassed && extraChecks.allSatisfy(\.passed)
+        let notes = transcriptNotes + extraChecks.map(\.note)
         return EvalCaseReport(
             id: testCase.id,
             label: label,
