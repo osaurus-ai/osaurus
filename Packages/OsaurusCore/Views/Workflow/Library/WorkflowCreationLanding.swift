@@ -52,9 +52,9 @@ struct WorkflowsSidebarColumn {
 }
 
 /// New Workflow: describe a task to the Architect (or start from an idea),
-/// or add a ready-made workflow. Pushed over the Workflows home
-/// (`onBack`), or the whole screen while there are no workflows and no
-/// drafts.
+/// or add a ready-made workflow. Pushed over the Workflows home (the title
+/// bar's back returns), or the whole screen while there are no workflows
+/// and no drafts.
 struct WorkflowCreationLanding<StarterCard: View>: View {
     @ObservedObject var windowState: ChatWindowState
     @ObservedObject var draft: ChatSession
@@ -63,15 +63,10 @@ struct WorkflowCreationLanding<StarterCard: View>: View {
     /// Ready-made workflows not set up yet.
     let starters: [Template]
     @ViewBuilder var starterCard: (Template) -> StarterCard
-    /// Esc; nil when this page is the home.
-    var onBack: (() -> Void)? = nil
     var onImport: (() -> Void)? = nil
     @Environment(\.theme) private var theme
     @State private var composerFocus = 0
     @State private var showsHowItWorks = false
-
-    /// The reading column: the composer's card, the ideas and the cards.
-    private static var columnWidth: CGFloat { 576 }
 
     var body: some View {
         GeometryReader { geometry in
@@ -85,24 +80,21 @@ struct WorkflowCreationLanding<StarterCard: View>: View {
                             .accessibilityAddTraits(.isHeader)
                             .padding(.bottom, theme.space.s8)
                         ArchitectModelGuidanceNotice(session: draft)
-                            .frame(maxWidth: Self.columnWidth)
                         WorkflowArchitectComposer(
                             windowState: windowState, draft: draft, focusesOnAppear: true, focusRequest: composerFocus)
-                            // The composer owns 12pt outer side insets.
-                            .frame(maxWidth: Self.columnWidth + theme.space.s24)
+                            // The composer owns 12pt outer side insets; its card
+                            // lines up with the column's edges.
+                            .padding(.horizontal, -theme.space.s12)
                             .padding(.bottom, -theme.space.s12)
                         ideas
-                            .frame(maxWidth: Self.columnWidth)
                     }
                     if !starters.isEmpty {
                         suggestions
-                            .frame(maxWidth: Self.columnWidth)
                     }
                     footer
                 }
-                .padding(.horizontal, theme.space.s24)
-                .padding(.vertical, theme.space.s32)
                 .frame(maxWidth: .infinity)
+                .mainPageColumn(theme)
                 .frame(minHeight: geometry.size.height, alignment: .center)
             }
             .scrollBounceBehavior(.basedOnSize)

@@ -339,10 +339,14 @@ private struct HomeStartAccess: View {
     let windowState: ChatWindowState
     @ObservedObject var model: HomeFirstRunModel
 
+    @Environment(\.settingsBackPlacement) private var backPlacement
+
     var body: some View {
         let granted = model.access.isGranted(task.access)
         VStack(alignment: .leading, spacing: theme.space.s16) {
-            WorkflowTextLink(title: L("Back"), icon: "chevron.left") { model.chooseAnother() }
+            if backPlacement == .inline {
+                WorkflowTextLink(title: L("Back"), icon: "chevron.left") { model.chooseAnother() }
+            }
             HStack(alignment: .top, spacing: theme.space.s12) {
                 HomeStartAvatar(agent: agent, teammate: task.teammate, diameter: theme.space.s32)
                 VStack(alignment: .leading, spacing: theme.space.s6) {
@@ -380,6 +384,8 @@ private struct HomeStartAccess: View {
                 SettingsButton(.secondary, "Try Something Else") { model.chooseAnother() }
             }
         }
+        .settingsTitleBarBack(
+            SettingsBackDestination(title: L("Getting started"), verbatim: true) { model.chooseAnother() })
     }
 
     /// What it reads, what it never does, and whether macOS will ask.

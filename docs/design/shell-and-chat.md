@@ -23,8 +23,7 @@ The window has one job per column, left to right, plus one floating card:
 
 Rules that follow from this:
 
-- The first window at launch opens on Home unless Customize Home's
-  `When Osaurus opens` says `Go back to where I was`
+- The first window at launch opens on Home
   (`HomePreferences.opensHomeAtLaunch`). The end of onboarding always
   lands on Home, where the Start card (`HomeStartCard`,
   `HomeFirstRunStore`) offers a first task and the rest of Home waits

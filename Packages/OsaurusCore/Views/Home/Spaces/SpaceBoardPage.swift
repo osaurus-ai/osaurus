@@ -2,9 +2,10 @@
 //  SpaceBoardPage.swift
 //  osaurus
 //
-//  One of the person's Spaces: its name as the page title, edited in
-//  place, and its board with Edit Widgets on the title's row. New Space and
-//  the sidebar's Rename open the page with the cursor in the title.
+//  One of the person's Spaces: its icon and name as the page title, both
+//  edited in place, and its board with Edit Widgets on the title's row.
+//  New Space and the sidebar's Rename open the page with the cursor in the
+//  title; Change Icon opens it with the icon picker up.
 //
 
 import SwiftUI
@@ -19,6 +20,7 @@ struct SpaceBoardPage: View {
     @State private var addingWidget = false
     @State private var draftName = ""
     @State private var problem: SpaceNameProblem?
+    @State private var pickingIcon = false
     @FocusState private var titleFocused: Bool
 
     private var board: SpaceBoard { .space(spaceID) }
@@ -41,8 +43,10 @@ struct SpaceBoardPage: View {
         .onAppear {
             draftName = store.name(of: board)
             takeRenameRequest()
+            takeIconRequest()
         }
         .onChange(of: windowState.spaceRenameRequest) { _, _ in takeRenameRequest() }
+        .onChange(of: windowState.spaceIconRequest) { _, _ in takeIconRequest() }
         .onChange(of: store.name(of: board)) { _, name in if !titleFocused { draftName = name } }
         .onChange(of: titleFocused) { _, focused in if focused { problem = nil } }
         .onDisappear { editing = false }
@@ -52,14 +56,25 @@ struct SpaceBoardPage: View {
 
     private var title: some View {
         VStack(alignment: .leading, spacing: theme.space.s4) {
-            SettingsTitleField(
-                placeholder: L("Space name"), text: $draftName, focus: $titleFocused, onCommit: commit, size: .page
-            )
-            .frame(maxWidth: HomeLayout.leftLaneMinimumWidth, alignment: .leading)
-            .accessibilityLabel(Text(verbatim: L("Space name")))
-            .accessibilityAddTraits(.isHeader)
-            .help(L("Rename Space"))
-            .settingsLandingAnchor("spaces.rename")
+            HStack(spacing: theme.space.s8) {
+                SettingsSymbolPicker(
+                    symbols: SpaceBoardStore.iconChoices,
+                    selection: Binding(
+                        get: { store.space(spaceID)?.displayIcon ?? Space.defaultIcon },
+                        set: { store.setIcon(spaceID, to: $0) }),
+                    isPresented: $pickingIcon,
+                    tileSize: theme.space.s40
+                )
+                .settingsLandingAnchor("spaces.icon")
+                SettingsTitleField(
+                    placeholder: L("Space name"), text: $draftName, focus: $titleFocused, onCommit: commit, size: .page
+                )
+                .frame(maxWidth: HomeLayout.leftLaneMinimumWidth, alignment: .leading)
+                .accessibilityLabel(Text(verbatim: L("Space name")))
+                .accessibilityAddTraits(.isHeader)
+                .help(L("Rename Space"))
+                .settingsLandingAnchor("spaces.rename")
+            }
             if let problem {
                 Label(Self.message(problem), systemImage: "exclamationmark.circle")
                     .textStyle(.caption)
@@ -82,6 +97,12 @@ struct SpaceBoardPage: View {
         guard windowState.spaceRenameRequest == spaceID else { return }
         windowState.spaceRenameRequest = nil
         DispatchQueue.main.async { titleFocused = true }
+    }
+
+    private func takeIconRequest() {
+        guard windowState.spaceIconRequest == spaceID else { return }
+        windowState.spaceIconRequest = nil
+        DispatchQueue.main.async { pickingIcon = true }
     }
 
     /// Saves a name the Space can take; one it can't puts the old name back

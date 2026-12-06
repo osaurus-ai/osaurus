@@ -266,7 +266,7 @@ struct WorkflowsActivityPage: View {
         if let run = item.run {
             windowState.showWorkflowRun(workflowID: run.workflowID, runID: run.id, agentId: windowState.agentId)
         } else if let id = item.workflowID, installed.workflow(id: id) != nil {
-            windowState.selectWorkflowsPage(.workflow(id))
+            windowState.pushWorkflowsPage(.workflow(id))
         }
     }
 

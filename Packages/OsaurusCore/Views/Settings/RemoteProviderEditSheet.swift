@@ -322,6 +322,13 @@ private struct AddProviderFlow: View {
             title: title,
             subtitle: "Bring in models from a cloud service"
         ) { dismiss() }
+        if selectedPreset != nil {
+            header.onBack = backToSelection
+            header.backTitle = enteredFromAPIKeyPicker ? L("Use an API Key") : L("Providers")
+        } else if showingAPIKeyPicker {
+            header.onBack = backToProviders
+            header.backTitle = L("Providers")
+        }
         if let preset = selectedPreset, preset != .custom {
             header.leading = AnyView(
                 Circle()
@@ -390,12 +397,6 @@ private struct AddProviderFlow: View {
     private var apiKeyProviderSelectionStep: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.space.s16) {
-                SettingsBackButton(title: "Providers") {
-                    withAnimation(theme.motion.springAnimation) {
-                        showingAPIKeyPicker = false
-                    }
-                }
-
                 // The custom endpoint has its own row on the top level, so
                 // the sub-list only carries the key vendors and Ollama.
                 ForEach(ProviderCatalog.apiKeyGroups(includeAzure: true).filter { $0.id != "custom" }) {
@@ -446,8 +447,6 @@ private struct AddProviderFlow: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: theme.space.s20) {
-                        backToSelectionButton
-
                         if selectedPreset == .azureOpenAI {
                             azureConnectionSection
                             azureDeploymentsSection
@@ -485,13 +484,6 @@ private struct AddProviderFlow: View {
     /// flow stands. The footer button starts (or retries) the sign-in.
     private func oauthSignInStep(kind: ProviderOAuthKind, preset: ProviderPreset) -> some View {
         VStack(spacing: theme.space.s0) {
-            HStack {
-                backToSelectionButton
-                Spacer()
-            }
-            .padding(.horizontal, theme.space.s24)
-            .padding(.top, theme.space.s20)
-
             Spacer(minLength: theme.space.s16)
 
             VStack(spacing: theme.space.s16) {
@@ -559,9 +551,6 @@ private struct AddProviderFlow: View {
         VStack(spacing: theme.space.s0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.s20) {
-                    // Back button
-                    backToSelectionButton
-
                     // Connection form card
                     VStack(alignment: .leading, spacing: theme.space.s0) {
                         connectionFormSection
@@ -616,36 +605,42 @@ private struct AddProviderFlow: View {
 
     // MARK: - Shared Components
 
-    private var backToSelectionButton: some View {
-        SettingsBackButton(title: "Back") {
-            withAnimation(theme.motion.springAnimation) {
-                // Return to the level the form was reached from. Dual-mode
-                // presets appear at both levels and the custom endpoint sits on
-                // the top level despite pinning `.apiKey`, so use the origin
-                // recorded at selection time.
-                showingAPIKeyPicker = enteredFromAPIKeyPicker && selectedPreset != nil
-                enteredFromAPIKeyPicker = false
-                selectedPreset = nil
-                apiKey = ""
-                oauthTokens = nil
-                selectedAuthMethod = .apiKey
-                testResult = nil
-                customName = ""
-                customHost = ""
-                customPort = ""
-                customBasePath = "/v1"
-                customProtocol = .https
-                customAuthType = .none
-                knownHost = ""
-                knownProtocol = .https
-                knownPort = ""
-                knownBasePath = "/v1"
-                manualModelIdsText = ""
-                showAdvanced = false
-                timeout = 60
-                disableTimeout = false
-                customHeaders = []
-            }
+    /// The header's back from "Use an API key" to the providers.
+    private func backToProviders() {
+        withAnimation(theme.motion.springAnimation) {
+            showingAPIKeyPicker = false
+        }
+    }
+
+    /// The header's back from a provider's form to the list it was picked in.
+    private func backToSelection() {
+        withAnimation(theme.motion.springAnimation) {
+            // Return to the level the form was reached from. Dual-mode
+            // presets appear at both levels and the custom endpoint sits on
+            // the top level despite pinning `.apiKey`, so use the origin
+            // recorded at selection time.
+            showingAPIKeyPicker = enteredFromAPIKeyPicker && selectedPreset != nil
+            enteredFromAPIKeyPicker = false
+            selectedPreset = nil
+            apiKey = ""
+            oauthTokens = nil
+            selectedAuthMethod = .apiKey
+            testResult = nil
+            customName = ""
+            customHost = ""
+            customPort = ""
+            customBasePath = "/v1"
+            customProtocol = .https
+            customAuthType = .none
+            knownHost = ""
+            knownProtocol = .https
+            knownPort = ""
+            knownBasePath = "/v1"
+            manualModelIdsText = ""
+            showAdvanced = false
+            timeout = 60
+            disableTimeout = false
+            customHeaders = []
         }
     }
 

@@ -3445,7 +3445,8 @@ extension FloatingInputCard {
                 },
                 completionTitle: "Use Claude Code",
                 requiresUsableCLI: true,
-                runtime: pending.runtime
+                runtime: pending.runtime,
+                presentation: .sheet
             )
             .frame(width: SettingsSheetWidth.regular, height: 560)
             .environment(\.theme, theme)

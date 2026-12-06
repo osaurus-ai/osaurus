@@ -87,6 +87,7 @@ struct SpacesSidebar: View {
             space: space, isSelected: selection == .space(space.id),
             onOpen: { windowState.selectSpace(.space(space.id)) },
             onRename: { windowState.renameSpace(space.id) },
+            onChangeIcon: { windowState.changeSpaceIcon(space.id) },
             onMove: count > 1 ? { offset in move(space.id, by: offset) } : nil,
             onDelete: { delete(space) }
         )
@@ -164,7 +165,7 @@ struct SpacesSidebar: View {
     }
 }
 
-/// One Space: its glyph and name, with the widget count where a chat row
+/// One Space: its icon and name, with the widget count where a chat row
 /// shows its age. The ⋯ takes the count's place on hover; it stays mounted
 /// so its menu stays open once the pointer moves into it.
 private struct SpacesSidebarRow: View {
@@ -173,6 +174,7 @@ private struct SpacesSidebarRow: View {
     let isSelected: Bool
     let onOpen: () -> Void
     let onRename: () -> Void
+    let onChangeIcon: () -> Void
     /// Nil when the Space is the only one.
     let onMove: ((Int) -> Void)?
     let onDelete: () -> Void
@@ -183,7 +185,7 @@ private struct SpacesSidebarRow: View {
         let control = theme.assignedMetric(
             SettingsButtonSize.extraSmall.assignment("height"), fallback: theme.space.s24)
         HStack(spacing: theme.space.s0) {
-            Image(systemName: "square.grid.2x2")
+            Image(systemName: space.displayIcon)
                 .glyphSize(.footnote)
                 .foregroundStyle(isSelected ? theme.text.primary : theme.text.secondary)
                 .frame(width: NavigatorRowMetrics.iconColumn)
@@ -232,6 +234,7 @@ private struct SpacesSidebarRow: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { onOpen() }
         .accessibilityAction(named: Text(verbatim: L("Rename Space"))) { onRename() }
+        .accessibilityAction(named: Text(verbatim: L("Change Icon"))) { onChangeIcon() }
         .accessibilityAction(named: Text(verbatim: L("Move up"))) { onMove?(-1) }
         .accessibilityAction(named: Text(verbatim: L("Move down"))) { onMove?(1) }
         .accessibilityAction(named: Text(verbatim: L("Delete Space"))) { onDelete() }
@@ -240,6 +243,7 @@ private struct SpacesSidebarRow: View {
     @ViewBuilder
     private var menuItems: some View {
         Button(action: onRename) { Text(verbatim: L("Rename Space")) }
+        Button(action: onChangeIcon) { Text(verbatim: L("Change Icon…")) }
         Divider()
         Button(role: .destructive, action: onDelete) { Text(verbatim: L("Delete Space")) }
     }

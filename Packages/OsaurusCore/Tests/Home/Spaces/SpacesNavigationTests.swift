@@ -82,6 +82,10 @@ struct SpacesNavigationTests {
 
         state.renameSpace(made.id)
         #expect(state.spacesSelection == .space(made.id))
+        state.selectSpace(.home)
+        state.changeSpaceIcon(made.id)
+        #expect(state.spacesSelection == .space(made.id))
+        #expect(state.spaceIconRequest == made.id, "Change Icon opens the Space with its picker up")
         store.delete(made.id)
         #expect(SpacesNavigation.resolve(state.spacesSelection, spaces: store.spaces) == .home)
     }
@@ -92,6 +96,8 @@ struct SpacesNavigationTests {
         #expect(SettingsLanding.spacesLandingBoard("spaces.rename", spaces: [a, b], current: .home) == .space(a.id))
         #expect(SettingsLanding.spacesLandingBoard("spaces.rename", spaces: [a, b], current: .space(b.id)) == nil)
         #expect(SettingsLanding.spacesLandingBoard("spaces.rename", spaces: [], current: .home) == nil)
+        #expect(SettingsLanding.spacesLandingBoard("spaces.icon", spaces: [a, b], current: .home) == .space(a.id))
+        #expect(SettingsLanding.spacesLandingBoard("spaces.icon", spaces: [a, b], current: .space(b.id)) == nil)
     }
 
     @Test func spaceRowsCountTheirWidgets() {
@@ -101,7 +107,7 @@ struct SpacesNavigationTests {
     }
 
     @Test func spacesSearchPointsToTheMainWindow() throws {
-        for (id, title) in [("spaces.new", "New Space"), ("spaces.rename", "Rename Space")] {
+        for (id, title) in [("spaces.new", "New Space"), ("spaces.rename", "Rename Space"), ("spaces.icon", "Change Icon")] {
             let entry = try #require(SettingsSearchIndex.entries.first { $0.id == id })
             #expect(entry.title == title && entry.tab == .home)
             #expect(entry.breadcrumb.first == "Main window › Spaces")

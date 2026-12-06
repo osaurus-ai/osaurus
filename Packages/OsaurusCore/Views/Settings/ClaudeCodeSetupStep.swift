@@ -23,6 +23,14 @@ struct ClaudeCodeSetupStep: View {
         case resolved(ClaudeCodeSetupState)
     }
 
+    /// A step of onboarding, with Back above its title; or a sheet, whose
+    /// header closes it.
+    enum Presentation {
+        case step
+        case sheet
+    }
+
+    /// Back to the previous step, or closes the sheet.
     let onBack: () -> Void
     let onDone: () -> Void
     var completionTitle: LocalizedStringKey = "Done"
@@ -30,6 +38,7 @@ struct ClaudeCodeSetupStep: View {
     /// The runtime whose executable and environment are checked; nil means
     /// the `claude` on PATH.
     var runtime: HarnessRuntime? = nil
+    var presentation: Presentation = .step
 
     @Environment(\.theme) private var theme
     @State private var phase: Phase = .probing
@@ -41,10 +50,17 @@ struct ClaudeCodeSetupStep: View {
 
     var body: some View {
         VStack(spacing: theme.space.s0) {
+            if presentation == .sheet {
+                SettingsSheetHeader(
+                    icon: "terminal.fill", title: "Claude Code", subtitle: "Use your signed-in Claude Code CLI",
+                    onClose: onBack)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.s20) {
-                    backButton
-                    title
+                    if presentation == .step {
+                        backButton
+                        title
+                    }
 
                     switch phase {
                     case .probing:

@@ -77,7 +77,8 @@ struct AgentRuntimesView: View {
                     signInRuntime = nil
                     runTest(runtime)
                 },
-                runtime: runtime
+                runtime: runtime,
+                presentation: .sheet
             )
             .frame(width: SettingsSheetWidth.regular, height: 560)
             .environment(\.theme, themeManager.currentTheme)
