@@ -192,6 +192,29 @@ final class SyncWorkflowDrafts {
         }
     }
 
+    // MARK: - The Drafts list
+
+    /// Drafts the phone's Drafts chip lists, at most.
+    static let draftListLimit = 30
+
+    /// `drafts` (`WorkflowDraftStore.libraryDrafts`, newest first) as the manage state lists them.
+    static func managed(_ drafts: [WorkflowDraft]) -> [SyncDeviceFeedContract.ManagedDraft] {
+        let store = WorkflowDraftStore.shared
+        return drafts.prefix(draftListLimit).map { draft in
+            let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let editing = DraftEditing(draft)?.name
+            return SyncDeviceFeedContract.ManagedDraft(
+                id: draft.id.uuidString.lowercased(),
+                sessionId: draft.sessionID.flatMap(UUID.init(uuidString:))?.uuidString.lowercased(),
+                name: name.isEmpty ? (editing ?? L("Untitled Workflow")) : name,
+                summary: clip(draft.summary),
+                steps: draft.definition.nodes.count,
+                editing: editing,
+                saveWaiting: store.openSaves[draft.id] != nil ? true : nil,
+                needsTest: !draft.definition.nodes.isEmpty && store.testEvidence(draft.id).blocker != nil ? true : nil)
+        }
+    }
+
     // MARK: - The record
 
     static func record(for draft: WorkflowDraft) -> SyncDeviceFeedContract.WorkflowDraftRecord {

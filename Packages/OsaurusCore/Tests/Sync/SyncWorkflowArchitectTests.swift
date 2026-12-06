@@ -90,6 +90,27 @@ struct SyncWorkflowArchitectTests {
         #expect(SyncWorkflowDrafts.record(for: try #require(store.draft(id: draft.id))).save == nil)
     }
 
+    @Test("the Drafts list names each draft's chat and whether a save waits")
+    func draftList() throws {
+        let store = WorkflowDraftStore.shared
+        let session = UUID()
+        let draft = store.create(sessionID: session.uuidString)
+        defer { store.delete(draft.id) }
+        store.applyUserEdit(draft.id) { $0.name = "" }
+
+        let unnamed = try #require(SyncWorkflowDrafts.managed([try #require(store.draft(id: draft.id))]).first)
+        #expect(unnamed.id == draft.id.uuidString.lowercased())
+        #expect(unnamed.sessionId == session.uuidString.lowercased())
+        #expect(unnamed.name == "Untitled Workflow")
+        #expect(unnamed.steps == 0)
+        #expect(unnamed.saveWaiting == nil)
+        #expect(unnamed.needsTest == nil)
+
+        store.recordOpenSave(.init(draftID: draft.id, name: "x", version: 1, changelog: "y", updates: nil))
+        let waiting = SyncWorkflowDrafts.managed([try #require(store.draft(id: draft.id))])
+        #expect(waiting.first?.saveWaiting == true)
+    }
+
     @Test("saving needs a proposal from the Architect")
     func saveNeedsProposal() {
         let store = WorkflowDraftStore.shared

@@ -1142,6 +1142,11 @@ it in `architect` (a `ManagedAgent`: `id`, `name`, `avatar`, `model`); it is nev
 the iPhone opens it from its Workflows tab only. A chat with it is an ordinary hosted chat (§3)
 whose session names the Architect's id; a Mac without this flag declines it.
 
+The manage state lists the unsaved drafts in `drafts`, as the Mac's Workflows sidebar lists them
+under Drafts, newest first, at most 30: `{id, sessionId?, name, summary?, steps, editing?,
+saveWaiting?, needsTest?}`. `sessionId` is the Architect chat to continue it in (§3.10 when it
+started on the Mac); `editing` names the installed workflow it updates.
+
 The Mac writes the chat's draft on the chat's own conversation as conversation app data
 `ai.osaurus.workflow-draft/1`, rewritten as the draft, its tests or its save card change:
 

@@ -186,6 +186,22 @@ enum SyncDeviceFeedContract {
         var settings: PhoneAgentEditing.Settings?
     }
 
+    /// One unsaved draft and the Architect chat it is built in.
+    struct ManagedDraft: Codable, Equatable, Sendable {
+        var id: String
+        /// The chat to continue it in; nil for one with no chat to open.
+        var sessionId: String?
+        var name: String
+        var summary: String?
+        var steps: Int
+        /// The installed workflow it makes the next version of.
+        var editing: String?
+        /// A save the Architect proposed waits on the person.
+        var saveWaiting: Bool?
+        /// The steps changed and no test has passed since.
+        var needsTest: Bool?
+    }
+
     struct ManagedModel: Codable, Equatable, Sendable {
         var id: String
         var name: String
@@ -233,6 +249,9 @@ enum SyncDeviceFeedContract {
         /// The Architect (`workflow_architect`, §5.11): the agent a chat that builds a workflow runs as. Never in
         /// `agents`; the phone opens it from its Workflows tab only.
         var architect: ManagedAgent?
+        /// Unsaved drafts (`workflow_architect`, §5.11), as the Mac's Workflows sidebar lists them under Drafts,
+        /// newest first: the phone's Drafts chip.
+        var drafts: [ManagedDraft]?
         var updatedMs: Int64
     }
 

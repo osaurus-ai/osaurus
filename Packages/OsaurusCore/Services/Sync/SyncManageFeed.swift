@@ -134,6 +134,16 @@ final class SyncManageFeed {
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
         // The Inbox's arranged calls (`callback_inbox`), and whether their chats' work is still going.
+        // The Drafts chip (`workflow_architect`): only what the list shows, so an edit to a draft's steps that
+        // changes neither its name, its step count nor its state doesn't rewrite the state.
+        WorkflowDraftStore.shared.$drafts.map { _ in () }
+            .merge(with: WorkflowDraftStore.shared.$openSaves.map { _ in () })
+            // After the change: `@Published` sends before it sets.
+            .receive(on: DispatchQueue.main)
+            .map { MainActor.assumeIsolated { SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts) } }
+            .removeDuplicates()
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
         AgentCallPolicy.shared.$state.map { _ in () }
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
@@ -210,7 +220,8 @@ final class SyncManageFeed {
         workflows: [SyncDeviceFeedContract.ManagedWorkflow]? = nil,
         pushRegistered: [String] = [],
         call: SyncDeviceFeedContract.CallState? = nil,
-        callbacks: [SyncDeviceFeedContract.ArrangedCall]? = nil
+        callbacks: [SyncDeviceFeedContract.ArrangedCall]? = nil,
+        drafts: [SyncDeviceFeedContract.ManagedDraft]? = nil
     ) -> SyncDeviceFeedContract.ManageState {
         let manager = AgentManager.shared
         let listed = agents.filter(SyncHostRunner.canHost).map { agent -> SyncDeviceFeedContract.ManagedAgent in
@@ -252,6 +263,7 @@ final class SyncManageFeed {
                     settings: nil
                 )
             },
+            drafts: drafts,
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -332,7 +344,8 @@ final class SyncManageFeed {
                 waiting: AgentCallPolicy.shared.waiting,
                 history: AgentCallPolicy.shared.history,
                 workingSessions: SyncAgentCalls.workingSessions()
-            )
+            ),
+            drafts: SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts)
         )
         Task.detached(priority: .utility) {
             do {
