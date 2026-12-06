@@ -49,14 +49,88 @@ struct FirstRunOsaurusModelTests {
     }
 
     @Test
+    func displayName_dropsABuildSuffix() {
+        #expect(
+            RemoteProviderManager.firstRunOsaurusModelDisplayName("osaurus/deepseek-v4-1-flash-1017")
+                == "DeepSeek V4.1 Flash")
+        #expect(RemoteProviderManager.firstRunOsaurusModelDisplayName("osaurus/deepseek-v4-1-flash-10") == nil)
+        #expect(RemoteProviderManager.firstRunOsaurusModelDisplayName("osaurus/glm-5-2-1017") == nil)
+    }
+
+    /// A build of the Flash is not a Flash version for the first-run ledger.
+    @Test
+    func aBuildSuffixedFlash_isNotAFirstRunFlash() {
+        #expect(!RemoteProviderManager.isFirstRunOsaurusModelId("osaurus/deepseek-v4-1-flash-1017"))
+        #expect(newest(["osaurus/deepseek-v4-1-flash-1017"]) == nil)
+    }
+
+    private func router(
+        _ id: String, price: Int64 = 1, context: Int = 65_536, tools: Bool = true,
+        encrypted: Bool = false, upstream: String? = nil
+    ) -> ModelPickerItem {
+        ModelPickerItem(
+            id: id, displayName: id,
+            source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+            inputPriceMicroPerMTok: price, outputPriceMicroPerMTok: price, contextLength: context,
+            supportsToolCalling: tools, privacyLevel: encrypted ? .e2ee : nil,
+            supportsEncryptedChat: encrypted, encryptedUpstreamModel: upstream ?? (encrypted ? id : nil))
+    }
+
+    @Test
     func theTemporaryCloudModel_isTheNewestFlash() {
-        func router(_ id: String) -> ModelPickerItem {
-            ModelPickerItem(
-                id: id, displayName: id,
-                source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
-                inputPriceMicroPerMTok: 1, outputPriceMicroPerMTok: 1, contextLength: 65_536, supportsToolCalling: true)
-        }
         let items = [router("osaurus/deepseek-v4-1-flash"), router("osaurus/deepseek-v4-2-flash"), router("osaurus/x")]
-        #expect(ChatSession.osaurusRouterValueCandidate(in: items)?.id == "osaurus/deepseek-v4-2-flash")
+        #expect(
+            ChatSession.osaurusRouterValueCandidate(in: items, encryptedChatEnabled: true)?.id
+                == "osaurus/deepseek-v4-2-flash")
+    }
+
+    @Test
+    func theDefaultCloudModel_isTheProductEncryptedModel_whenEncryptedChatIsOn() {
+        let items = [
+            router("osaurus/deepseek-v4-2-flash", price: 1),
+            router("osaurus/glm-5-2", price: 2, encrypted: true),
+            router("osaurus/deepseek-v4-1-flash-1017", price: 9, encrypted: true),
+        ]
+        #expect(
+            ChatSession.osaurusRouterValueCandidate(in: items, encryptedChatEnabled: true)?.id
+                == "osaurus/deepseek-v4-1-flash-1017")
+        #expect(
+            ChatSession.osaurusRouterValueCandidate(in: items, encryptedChatEnabled: false)?.id
+                == "osaurus/deepseek-v4-2-flash")
+    }
+
+    /// The product model also matches by its enclave-side name, so a Router
+    /// id rename keeps it the default.
+    @Test
+    func theProductEncryptedModel_matchesByUpstreamName() {
+        let items = [
+            router("osaurus/glm-5-2", price: 1, encrypted: true),
+            router(
+                "osaurus/deepseek-flash-renamed", price: 9, encrypted: true,
+                upstream: "deepseek-ai/deepseek-v4.1-flash-1017"),
+        ]
+        #expect(
+            RemoteProviderManager.defaultEncryptedOsaurusModel(in: items, encryptedChatEnabled: true)?.id
+                == "osaurus/deepseek-flash-renamed")
+    }
+
+    /// Without the product model, the cheapest encrypted model with tools and
+    /// at least 32K context.
+    @Test
+    func withoutTheProductModel_theCheapestCapableEncryptedModelWins() {
+        let items = [
+            router("osaurus/deepseek-v4-2-flash", price: 1),
+            router("osaurus/tiny", price: 1, context: 8_192, encrypted: true),
+            router("osaurus/no-tools", price: 1, tools: false, encrypted: true),
+            router("osaurus/glm-5-2", price: 5, encrypted: true),
+            router("osaurus/qwen3-5-122b", price: 3, encrypted: true),
+        ]
+        #expect(
+            RemoteProviderManager.defaultEncryptedOsaurusModel(in: items, encryptedChatEnabled: true)?.id
+                == "osaurus/qwen3-5-122b")
+        #expect(RemoteProviderManager.defaultEncryptedOsaurusModel(in: items, encryptedChatEnabled: false) == nil)
+        #expect(
+            RemoteProviderManager.defaultEncryptedOsaurusModel(
+                in: [router("osaurus/deepseek-v4-2-flash")], encryptedChatEnabled: true) == nil)
     }
 }

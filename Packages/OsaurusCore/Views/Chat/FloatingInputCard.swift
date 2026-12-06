@@ -128,6 +128,9 @@ struct FloatingInputCard: View {
     /// any size go straight into the composer as text.
     @AppStorage(ComposerPasteCollapseSetting.defaultsKey)
     private var collapseLongPastes: Bool = ComposerPasteCollapseSetting.defaultValue
+    /// Settings ▸ Privacy ▸ Encrypted Chat, so the lock follows the switch.
+    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey)
+    private var encryptedChatEnabled: Bool = OsaurusRouter.encryptedChatDefault
     /// Set after a manual model change in a non-empty conversation. The
     /// warning is advisory: the user may keep the selected model or start a
     /// clean chat whose first prefix is built for it.
@@ -3087,6 +3090,14 @@ extension FloatingInputCard {
         return pickerItems.first { $0.id == id }
     }
 
+    /// The selected model when its turns go end-to-end encrypted.
+    private var selectedEncryptedItem: ModelPickerItem? {
+        guard !isRemoteAgentRun, !isHarnessAgent,
+            let item = selectedPickerItem, item.goesEncrypted(enabled: encryptedChatEnabled)
+        else { return nil }
+        return item
+    }
+
     private var selectedImagePickerItem: ModelPickerItem? {
         guard
             selectedPickerItem?.source.isImageGeneration == true
@@ -3321,6 +3332,11 @@ extension FloatingInputCard {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .glyphSize(.micro)
                     .foregroundStyle(theme.status.warning.foreground)
+            } else if selectedEncryptedItem != nil {
+                Image(systemName: "lock.fill")
+                    .glyphSize(.micro)
+                    .foregroundStyle(theme.status.success.foreground)
+                    .accessibilityLabel(EncryptedChatCopy.badge)
             } else {
                 Image(systemName: "lock.fill")
                     .glyphSize(.micro)
@@ -3498,6 +3514,12 @@ extension FloatingInputCard {
             if showsTypingLoadSpinner {
                 SettingsSpinner(size: .mini)
                     .accessibilityLabel(Text("Loading model…", bundle: .module))
+            }
+            if selectedEncryptedItem != nil {
+                Image(systemName: "lock.fill")
+                    .glyphSize(.micro)
+                    .foregroundStyle(theme.status.success.foreground)
+                    .accessibilityLabel(EncryptedChatCopy.badge)
             }
             Text(selectedPickerItem?.displayName ?? L("Select Model"))
                 .composerChipTextStyle(.caption)
@@ -6242,6 +6264,10 @@ extension FloatingInputCard {
                 mediaButton
                 if !pickerItems.isEmpty || isModelPinned || isHarnessAgent || !pickerHarnessProviders.isEmpty {
                     modelSelectorChip
+                }
+                if let encrypted = selectedEncryptedItem {
+                    EncryptedComposerChip(upstreamModel: encrypted.encryptedUpstreamModel)
+                        .lessonAnchor("lessons.encryptedChip", radius: .infinity)
                 }
                 PrivacyComposerChip()
             }.catalogLayoutTarget("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap2")

@@ -333,7 +333,7 @@ struct ModelPickerView: View {
         _ model: ModelPickerItem,
         encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
     ) -> String? {
-        if model.supportsEncryptedChat, encryptedChatEnabled { return L("Encrypted") }
+        if model.goesEncrypted(enabled: encryptedChatEnabled) { return L("Encrypted") }
         return model.privacyLevel == .tee ? L("TEE") : nil
     }
 

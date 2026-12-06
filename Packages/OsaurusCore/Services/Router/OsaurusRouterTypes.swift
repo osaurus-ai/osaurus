@@ -45,10 +45,12 @@ enum OsaurusRouter {
     /// models (`POST /v1/tee/chat/completions`).
     static let encryptedChatDefaultsKey = "ai.osaurus.router.encryptedChat"
 
-    /// Off unless turned on. When off, every model uses the plaintext route
-    /// exactly as before, whatever privacy level the router advertises.
+    /// On unless the user turned it off. When off, every model uses the
+    /// plaintext route, whatever privacy level the router advertises.
+    static let encryptedChatDefault = true
+
     static var isEncryptedChatEnabled: Bool {
-        UserDefaults.standard.object(forKey: encryptedChatDefaultsKey) as? Bool ?? false
+        UserDefaults.standard.object(forKey: encryptedChatDefaultsKey) as? Bool ?? encryptedChatDefault
     }
 
     static func setEncryptedChatEnabled(_ enabled: Bool) {

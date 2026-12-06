@@ -440,7 +440,7 @@ final class ContextCompactionService {
             ChatMessage(role: "system", content: Self.systemPrompt),
             ChatMessage(role: "user", content: Self.userPrompt(transcript: transcript)),
         ]
-        let remoteConn = ChatEngine.remoteConnectionInfo(for: service, runAsRemoteAgent: false)
+        let remoteConn = ChatEngine.remoteConnectionInfo(for: service, runAsRemoteAgent: false, model: modelId)
         let localThinkingCapability = service is MLXService
             ? await LocalReasoningCapability.resolveForDispatch(modelId: modelId) : .none
         let params = Self.summaryParameters(

@@ -413,7 +413,7 @@ enum PrivacyFilterPipeline {
         // `confidential`: this exact payload goes end-to-end encrypted to an
         // attested enclave. A plaintext fallback re-runs with it false.
         let confidentialPolicy = confidential ? config.confidentialModelPolicy : nil
-        if confidentialPolicy == .off {
+        if confidential, config.passesEncryptedTurnsUnfiltered {
             print("[PrivacyFilter] Bypass: end-to-end encrypted turn (confidential policy off).")
             return OutboundResult(messages: messages, map: await store.get(scopeId), filterApplied: false)
         }

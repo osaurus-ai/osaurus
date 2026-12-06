@@ -1877,17 +1877,18 @@ final class ChatSession: ObservableObject {
         Self.pendingLocalDefaultModelId(for: agentId, in: pickerItems.map(\.id))
     }
 
-    /// The temporary first-run Cloud model used while a pinned local model is
-    /// downloading. The newest DeepSeek Flash is the product-selected experience;
-    /// Foundation, local, and BYOK models never qualify.
+    /// The default Osaurus Cloud model: the first-run model while a pinned
+    /// local model downloads, the Architect's Cloud offer and the subagent
+    /// stand-in. With encrypted chat on, the default encrypted model
+    /// (`RemoteProviderManager.defaultEncryptedOsaurusModel`); otherwise the
+    /// newest DeepSeek Flash. Foundation, local, and BYOK models never qualify.
     ///
-    /// "Lower-cost but capable" is catalog-driven rather than a hardcoded model
-    /// allowlist: prefer chat models that explicitly support tools, offer at
-    /// least 32K context, and publish pricing; then minimize the sum of input
-    /// and output rates. If the Router's older metadata lacks one of those
-    /// fields, progressively relax the metadata requirements while staying
-    /// Router-only and chat-capable.
-    static func osaurusRouterValueCandidate(in items: [ModelPickerItem]) -> ModelPickerItem? {
+    /// Without either, "lower-cost but capable" is catalog-driven rather than
+    /// a hardcoded model allowlist (`lowestCostCapableOsaurusModel`).
+    static func osaurusRouterValueCandidate(
+        in items: [ModelPickerItem],
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> ModelPickerItem? {
         let routerItems = items.filter { item in
             if case .remote(_, let providerId) = item.source {
                 return providerId == RemoteProviderManager.osaurusRouterProviderId
@@ -1896,40 +1897,17 @@ final class ChatSession: ObservableObject {
             return false
         }
         guard !routerItems.isEmpty else { return nil }
+        if let encrypted = RemoteProviderManager.defaultEncryptedOsaurusModel(
+            in: routerItems, encryptedChatEnabled: encryptedChatEnabled)
+        {
+            return encrypted
+        }
         if let newest = RemoteProviderManager.newestFirstRunOsaurusModelId(in: routerItems.map(\.id)),
             let deepSeek = routerItems.first(where: { $0.id == newest })
         {
             return deepSeek
         }
-
-        func pricedMinimum(in candidates: [ModelPickerItem]) -> ModelPickerItem? {
-            candidates
-                .filter {
-                    $0.inputPriceMicroPerMTok != nil && $0.outputPriceMicroPerMTok != nil
-                }
-                .min { lhs, rhs in
-                    let lhsCost =
-                        Double(lhs.inputPriceMicroPerMTok ?? 0)
-                        + Double(lhs.outputPriceMicroPerMTok ?? 0)
-                    let rhsCost =
-                        Double(rhs.inputPriceMicroPerMTok ?? 0)
-                        + Double(rhs.outputPriceMicroPerMTok ?? 0)
-                    if lhsCost != rhsCost { return lhsCost < rhsCost }
-                    // More context wins an exact price tie.
-                    let lhsContext = lhs.contextLength ?? 0
-                    let rhsContext = rhs.contextLength ?? 0
-                    if lhsContext != rhsContext { return lhsContext > rhsContext }
-                    return lhs.displayName < rhs.displayName
-                }
-        }
-
-        let capable = routerItems.filter {
-            $0.supportsToolCalling == true && ($0.contextLength ?? 0) >= 32_768
-        }
-        return pricedMinimum(in: capable)
-            ?? pricedMinimum(in: routerItems.filter { $0.supportsToolCalling == true })
-            ?? pricedMinimum(in: routerItems)
-            ?? routerItems.first
+        return RemoteProviderManager.lowestCostCapableOsaurusModel(in: routerItems)
     }
 
     /// Session-scoped switch to an Osaurus Router model while the agent's
@@ -2002,13 +1980,14 @@ final class ChatSession: ObservableObject {
         )
     }
 
-    /// The Osaurus Cloud model the Architect guidance offers, by its product
-    /// name, before or after the Router is connected.
-    var architectCloudModelDisplayName: String {
-        let candidate = Self.osaurusRouterValueCandidate(in: pickerItems)
-        return candidate.flatMap { RemoteProviderManager.firstRunOsaurusModelDisplayName($0.id) ?? $0.displayName }
-            ?? RemoteProviderManager.firstRunOsaurusModelDisplayName(RemoteProviderManager.firstRunOsaurusModelSlug)
-            ?? "DeepSeek"
+    /// Whether the Osaurus Cloud model the Architect guidance offers goes
+    /// end-to-end encrypted. Before the Router is connected this follows the
+    /// setting, since the default it will pick is encrypted.
+    var architectCloudModelIsEncrypted: Bool {
+        guard let candidate = Self.osaurusRouterValueCandidate(in: pickerItems) else {
+            return OsaurusRouter.isEncryptedChatEnabled
+        }
+        return candidate.goesEncrypted()
     }
 
     /// Switches the Architect to the Osaurus Cloud model and keeps it as the
@@ -3714,7 +3693,7 @@ final class ChatSession: ObservableObject {
         PrivacyComposerContext(
             scopeId: sessionId?.uuidString,
             providerId: selectedRemoteProviderId,
-            encryptedChat: selectedPickerItem?.supportsEncryptedChat == true && OsaurusRouter.isEncryptedChatEnabled,
+            encryptedChat: selectedPickerItem?.goesEncrypted() == true,
             ensureScopeId: { [weak self] in self?.ensurePrivacyScopeId() },
             forget: { [weak self] in self?.forgetRedactionsInThisConversation() }
         )
