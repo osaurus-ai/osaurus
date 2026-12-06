@@ -275,6 +275,7 @@ struct SettingsSearchSelfFindProbe {
             ("always allow", "tools.autoAllowAll"),
             ("approve tools", "tools.autoAllowAll"),
             ("Auto-Allow All Tool Calls", "tools.autoAllowAll"),
+            ("Chat Width", "settings.chat.columnWidth"),
             ("smooth streaming", "settings.chat.smoothStreaming"),
             ("clipboard monitoring", "settings.chat.clipboard"),
             ("keep mac awake", "settings.chat.keepAwakeForAgentRuns"),

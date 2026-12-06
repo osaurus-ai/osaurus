@@ -64,6 +64,10 @@ struct ChatSettingsView: View {
     /// Turn large pastes into an attachment chip instead of composer text.
     @AppStorage(ComposerPasteCollapseSetting.defaultsKey)
     private var collapseLongPastes: Bool = ComposerPasteCollapseSetting.defaultValue
+    /// Cap on the centered thread / composer column. Read by `ChatView` and
+    /// `MessageTableRepresentable`.
+    @AppStorage(ChatColumnWidthSetting.defaultsKey)
+    private var chatColumnWidth: ChatColumnWidth = ChatColumnWidthSetting.defaultValue
     /// One card under the greeting of a new chat (`DiscoveryCenter`).
     @AppStorage(DiscoveryStore.enabledKey) private var discoveryCardsEnabled: Bool = true
 
@@ -123,6 +127,15 @@ struct ChatSettingsView: View {
 
     private var transcriptSection: some View {
         SettingsSection(title: "Transcript") {
+            SettingsPickerRow(
+                title: "Chat Width",
+                description:
+                    "How wide the conversation and message box may grow in a large window. Standard keeps lines short and easy to read; Full fills the window.",
+                anchorId: "settings.chat.columnWidth",
+                selection: $chatColumnWidth,
+                options: ChatColumnWidth.allCases.map { .init($0, $0.label) }
+            )
+
             SettingsToggle(
                 title: "Smooth Streaming",
                 description:

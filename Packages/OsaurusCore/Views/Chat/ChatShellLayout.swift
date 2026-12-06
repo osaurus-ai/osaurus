@@ -125,6 +125,8 @@ struct ChatShellLayout: Equatable, Sendable {
     /// True when the sidebar was asked for but gave way to the context
     /// panel because all three columns could not fit.
     let sidebarStepsAside: Bool
+    /// Cap on the readable column (Settings → Chat → Chat Width).
+    let maxReadableWidth: CGFloat
 
     init(
         windowWidth: CGFloat,
@@ -132,8 +134,10 @@ struct ChatShellLayout: Equatable, Sendable {
         preferredSidebarWidth: CGFloat,
         contextRequested: Bool,
         preferredContextWidth: CGFloat = ChatShellLayout.defaultContextWidth,
-        railWidth: CGFloat = ChatShellLayout.railWidth
+        railWidth: CGFloat = ChatShellLayout.railWidth,
+        maxReadableWidth: CGFloat = ChatShellLayout.readableColumnWidth
     ) {
+        self.maxReadableWidth = maxReadableWidth
         let available = max(0, windowWidth - railWidth)
         let breakpoint = Self.breakpoint(forAvailableWidth: available)
         self.breakpoint = breakpoint
@@ -178,7 +182,8 @@ struct ChatShellLayout: Equatable, Sendable {
         showsSidebar: Bool,
         isDrawerPresented: Bool,
         preferredSidebarWidth: CGFloat,
-        railWidth: CGFloat = ChatShellLayout.railWidth
+        railWidth: CGFloat = ChatShellLayout.railWidth,
+        maxReadableWidth: CGFloat = ChatShellLayout.readableColumnWidth
     ) -> ChatShellLayout {
         let compact = breakpoint(forAvailableWidth: max(0, windowWidth - railWidth)) == .compact
         return ChatShellLayout(
@@ -186,7 +191,8 @@ struct ChatShellLayout: Equatable, Sendable {
             sidebarRequested: compact ? isDrawerPresented : showsSidebar,
             preferredSidebarWidth: preferredSidebarWidth,
             contextRequested: false,
-            railWidth: railWidth)
+            railWidth: railWidth,
+            maxReadableWidth: maxReadableWidth)
     }
 
     static func breakpoint(forAvailableWidth available: CGFloat) -> ChatShellBreakpoint {
@@ -213,29 +219,29 @@ struct ChatShellLayout: Equatable, Sendable {
     // MARK: Content column
 
     /// Outer width of the readable column inside the content column.
-    var readableWidth: CGFloat { Self.readableWidth(in: contentWidth) }
+    var readableWidth: CGFloat { Self.readableWidth(in: contentWidth, maxWidth: maxReadableWidth) }
 
     /// Width the thread's text column (and the composer card) render at.
-    var threadContentWidth: CGFloat { Self.threadContentWidth(in: contentWidth) }
+    var threadContentWidth: CGFloat { Self.threadContentWidth(in: contentWidth, maxWidth: maxReadableWidth) }
 
     /// Frame width for the composer view, whose own outer padding is
     /// narrower than the column inset: its card then lands exactly on the
     /// thread's edges.
-    var composerFrameWidth: CGFloat { Self.composerFrameWidth(in: contentWidth) }
+    var composerFrameWidth: CGFloat { Self.composerFrameWidth(in: contentWidth, maxWidth: maxReadableWidth) }
 
     /// Composer chips collapse to icons only when the window is compact.
     var usesCompactComposer: Bool { breakpoint == .compact }
 
-    static func readableWidth(in contentWidth: CGFloat) -> CGFloat {
-        max(0, min(contentWidth, readableColumnWidth))
+    static func readableWidth(in contentWidth: CGFloat, maxWidth: CGFloat = readableColumnWidth) -> CGFloat {
+        max(0, min(contentWidth, maxWidth))
     }
 
-    static func threadContentWidth(in contentWidth: CGFloat) -> CGFloat {
-        max(0, readableWidth(in: contentWidth) - 2 * columnInset)
+    static func threadContentWidth(in contentWidth: CGFloat, maxWidth: CGFloat = readableColumnWidth) -> CGFloat {
+        max(0, readableWidth(in: contentWidth, maxWidth: maxWidth) - 2 * columnInset)
     }
 
-    static func composerFrameWidth(in contentWidth: CGFloat) -> CGFloat {
-        max(0, readableWidth(in: contentWidth) - 2 * (columnInset - composerOuterInset))
+    static func composerFrameWidth(in contentWidth: CGFloat, maxWidth: CGFloat = readableColumnWidth) -> CGFloat {
+        max(0, readableWidth(in: contentWidth, maxWidth: maxWidth) - 2 * (columnInset - composerOuterInset))
     }
 
     // MARK: Workflow creation split
