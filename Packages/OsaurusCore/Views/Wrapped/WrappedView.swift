@@ -150,7 +150,7 @@ enum WrappedPalette {
 // MARK: - Root
 
 struct WrappedView: View {
-    static let size = CGSize(width: 900, height: 640)
+    static let size = CGSize(width: 900, height: 720)
     /// Width of the tap strips along the left and right edges.
     static let edgeWidth: CGFloat = 76
     /// Width of the text column on content slides; the stage is to its right.
@@ -505,6 +505,7 @@ private struct WrappedProgressStep: View {
             .frame(height: hovering ? 5 : 3)
             .frame(maxWidth: .infinity, minHeight: 16)
             .contentShape(Rectangle())
+            .pointerStyle(.link)
             .onHover { hovering = $0 }
             .onTapGesture(perform: action)
             .animation(.easeOut(duration: 0.12), value: hovering)
