@@ -160,6 +160,19 @@ final class SnowDriftView: NSView {
 
     private lazy var gate = WrappedSnowGate(view: self) { [weak self] active in self?.setActive(active) }
 
+    /// Shake detection: the window being dragged back and forth. The observer
+    /// is dropped when the view leaves its window (a nonisolated deinit cannot
+    /// touch it), and holds the view weakly.
+    private var moveObserver: NSObjectProtocol?
+    private var lastWindowX: CGFloat?
+    private var lastMoveDirection: CGFloat = 0
+    private var reversals: [TimeInterval] = []
+    /// Direction changes within `shakeWindow` seconds that count as a shake.
+    private static let shakeReversals = 3
+    private static let shakeWindow: TimeInterval = 0.8
+    /// Ignores sub-point jitter so a slow drag is never a shake.
+    private static let shakeMinStep: CGFloat = 2
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -216,6 +229,7 @@ final class SnowDriftView: NSView {
             spawnTimer?.invalidate()
             spawnTimer = nil
         }
+        observeWindowMoves()
         gate.windowChanged()
     }
 
@@ -265,6 +279,112 @@ final class SnowDriftView: NSView {
             self.overflowRight = 0
             self.redrawDrift(animated: false)
         }
+    }
+
+    // MARK: Shake
+
+    private func observeWindowMoves() {
+        if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
+        moveObserver = nil
+        lastWindowX = nil
+        reversals = []
+        guard let window else { return }
+        moveObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: window, queue: .main
+        ) { [weak self] note in
+            guard let x = (note.object as? NSWindow)?.frame.minX else { return }
+            MainActor.assumeIsolated { self?.windowMoved(toX: x) }
+        }
+    }
+
+    /// Counts quick left-right reversals of the window; enough of them in a
+    /// short span shakes the drift off the composer.
+    private func windowMoved(toX x: CGFloat) {
+        defer { lastWindowX = x }
+        guard let last = lastWindowX else { return }
+        let delta = x - last
+        guard abs(delta) >= Self.shakeMinStep else { return }
+        let direction: CGFloat = delta > 0 ? 1 : -1
+        let now = CACurrentMediaTime()
+        if lastMoveDirection != 0, direction != lastMoveDirection { reversals.append(now) }
+        lastMoveDirection = direction
+        reversals.removeAll { now - $0 > Self.shakeWindow }
+        if reversals.count >= Self.shakeReversals {
+            reversals = []
+            shakeOff(windowDirection: direction)
+        }
+    }
+
+    /// The drift breaks up into flakes that tumble off the card, trailing
+    /// the window's motion, and the pile and its specks fade away. Snow keeps
+    /// falling, so a new pile builds again.
+    private func shakeOff(windowDirection: CGFloat) {
+        guard isActive, depths.contains(where: { $0 > 0.5 }) else { return }
+        let ledge = Self.airHeight
+        // Snow lags behind the window, so it flies the other way.
+        let fling = -windowDirection
+        CATransaction.begin()
+        for i in stride(from: 0, to: depths.count, by: 2) where depths[i] > 0.5 {
+            let diameter = min(5.5, max(2, depths[i] * 0.6 + CGFloat.random(in: 0...1.5)))
+            let start = CGPoint(x: x(at: i), y: ledge - CGFloat.random(in: 0...depths[i]))
+            let flake = makeFlake(diameter: diameter, at: start)
+
+            // A small hop, then a fall past the card's edge, drifting with the fling.
+            let path = CGMutablePath()
+            path.move(to: start)
+            let end = CGPoint(
+                x: start.x + fling * CGFloat.random(in: 18...60),
+                y: ledge + Self.dropRoom + 6
+            )
+            path.addQuadCurve(
+                to: end,
+                control: CGPoint(x: start.x + fling * CGFloat.random(in: 10...30), y: start.y - CGFloat.random(in: 6...16))
+            )
+            let duration = Double.random(in: 0.7...1.2)
+            let delay = Double.random(in: 0...0.12)
+
+            let move = CAKeyframeAnimation(keyPath: "position")
+            move.path = path
+            move.duration = duration
+            move.beginTime = CACurrentMediaTime() + delay
+            move.fillMode = .backwards
+            move.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.5, 1]
+            fade.duration = duration
+            fade.beginTime = move.beginTime
+            fade.fillMode = .backwards
+
+            flake.position = end
+            flake.opacity = 0
+            container.addSublayer(flake)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + duration + 0.05) { [weak flake] in
+                flake?.removeFromSuperlayer()
+            }
+            flake.add(move, forKey: "shake")
+            flake.add(fade, forKey: "fade")
+        }
+        CATransaction.commit()
+
+        // The specks go with the snow they were in.
+        let specks = sprinkles.sublayers ?? []
+        for speck in specks {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.duration = 0.3
+            speck.opacity = 0
+            speck.add(fade, forKey: "fade")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            specks.forEach { $0.removeFromSuperlayer() }
+        }
+
+        depths = Array(repeating: 0, count: depths.count)
+        overflowLeft = 0
+        overflowRight = 0
+        redrawDrift(animated: true)
     }
 
     private func startSpawning() {
