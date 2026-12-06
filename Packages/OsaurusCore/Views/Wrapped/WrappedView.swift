@@ -161,6 +161,8 @@ struct WrappedView: View {
 
     @State private var stats: WrappedStats?
     @State private var index = 0
+    /// Which way the last step went: 1 forward, -1 back. Steers the slide.
+    @State private var direction: CGFloat = 1
     @State private var travel: Task<Void, Never>?
     /// Slides whose line has already played; they open on their stats.
     @State private var quipsPlayed: Set<WrappedSlide> = []
@@ -219,6 +221,19 @@ struct WrappedView: View {
     // MARK: Dino
 
     static let travelAnimation = Animation.spring(response: 0.9, dampingFraction: 0.82)
+
+    /// One timing for every step change (slide, line, stats, background) so
+    /// they move together.
+    static let stepAnimation = Animation.smooth(duration: 0.45)
+
+    /// The one step transition: a short slide in the travel direction with a
+    /// crossfade, the same for lines and stats, forward and back.
+    private var stepTransition: AnyTransition {
+        .asymmetric(
+            insertion: .offset(x: 36 * direction).combined(with: .opacity),
+            removal: .offset(x: -36 * direction).combined(with: .opacity)
+        )
+    }
 
     private var currentSlide: WrappedSlide? {
         guard let stats, stats.isEligible else { return nil }
@@ -295,7 +310,8 @@ struct WrappedView: View {
     /// The line has been read (or skipped): reveal the stats.
     private func finishQuip() {
         guard let slide = currentSlide else { return }
-        withAnimation(Self.travelAnimation) { _ = quipsPlayed.insert(slide) }
+        direction = 1
+        withAnimation(Self.stepAnimation) { _ = quipsPlayed.insert(slide) }
     }
 
     /// The spot the dino should stand on. It's the matched-geometry source;
@@ -348,7 +364,6 @@ struct WrappedView: View {
         let current = all[position]
         return ZStack(alignment: .top) {
             WrappedBackground(slide: current)
-                .animation(.easeInOut(duration: 0.6), value: current)
 
             if let line = quipLine {
                 // The slide's line first, typed out at center stage.
@@ -357,7 +372,7 @@ struct WrappedView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, 170)
                     .id("quip-\(current)")
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(stepTransition)
             } else {
                 WrappedSlideView(
                     slide: current,
@@ -369,7 +384,7 @@ struct WrappedView: View {
                     )
                 )
                     .id(current)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                    .transition(stepTransition)
             }
 
             // The middle of a slide also advances (or, during its opening line,
@@ -396,7 +411,6 @@ struct WrappedView: View {
                 .padding(.top, 30)
                 .padding(.horizontal, 20)
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: index)
     }
 
     /// Goes straight to a step picked on the progress bar.
@@ -404,7 +418,8 @@ struct WrappedView: View {
         guard let stats, stats.isEligible else { return }
         let count = WrappedSlide.slides(for: stats).count
         guard (0..<count).contains(step), step != index else { return }
-        withAnimation(Self.travelAnimation) { index = step }
+        direction = step > index ? 1 : -1
+        withAnimation(Self.stepAnimation) { index = step }
     }
 
     private func advance(_ step: Int) {
@@ -412,7 +427,8 @@ struct WrappedView: View {
         let count = WrappedSlide.slides(for: stats).count
         let next = max(0, min(count - 1, index + step))
         guard next != index else { return }
-        withAnimation(Self.travelAnimation) { index = next }
+        direction = next > index ? 1 : -1
+        withAnimation(Self.stepAnimation) { index = next }
     }
 }
 
@@ -528,7 +544,7 @@ struct WrappedBackground: View {
             .allowsHitTesting(false)
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.6), value: slide)
+        .animation(WrappedView.stepAnimation, value: slide)
         .onAppear { backdrop.preloadImages() }
     }
 
