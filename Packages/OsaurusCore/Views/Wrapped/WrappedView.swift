@@ -110,18 +110,27 @@ enum WrappedSlide: Hashable {
     case agents
     case summary
 
-    /// The slides worth showing for these stats, in order. With two or
-    /// more models, the podium follows the top model.
+    /// Most steps a story has, so Wrapped stays quick.
+    static let maxSlides = 5
+
+    /// The slides worth showing for these stats, in story order, capped at
+    /// `maxSlides`: the intro, messages and summary always, plus the
+    /// highest-ranked of the rest. With two or more models the podium stands
+    /// in for the single top model.
     static func slides(for stats: WrappedStats) -> [WrappedSlide] {
-        var slides: [WrappedSlide] = [.intro, .messages]
-        if !stats.topModels.isEmpty { slides.append(.model) }
-        if stats.topModels.count >= 2 { slides.append(.leaderboard) }
-        if stats.busiestHour != nil { slides.append(.rhythm) }
-        if stats.longestStreakDays >= 2 { slides.append(.streak) }
-        if stats.toolCalls > 0 { slides.append(.tools) }
-        if stats.tasksRun + stats.workflowRuns + stats.filesChanged > 0 { slides.append(.agents) }
-        slides.append(.summary)
-        return slides
+        var extras: [WrappedSlide] = []
+        if stats.topModels.count >= 2 {
+            extras.append(.leaderboard)
+        } else if !stats.topModels.isEmpty {
+            extras.append(.model)
+        }
+        if stats.tasksRun + stats.workflowRuns + stats.filesChanged > 0 { extras.append(.agents) }
+        if stats.toolCalls > 0 { extras.append(.tools) }
+        if stats.longestStreakDays >= 2 { extras.append(.streak) }
+        if stats.busiestHour != nil { extras.append(.rhythm) }
+        let fixed: [WrappedSlide] = [.intro, .messages, .summary]
+        let chosen = Set(fixed + extras.prefix(maxSlides - fixed.count))
+        return allSlides.filter(chosen.contains)
     }
 
     /// Every slide, in story order.
