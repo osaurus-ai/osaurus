@@ -290,11 +290,11 @@ struct WrappedView: View {
     }
 
     private var anchor: WrappedDino.Anchor {
-        guard stats != nil else { return WrappedDino.Anchor.message }
+        guard let stats else { return WrappedDino.Anchor.message }
         guard let slide = currentSlide else { return WrappedDino.Anchor.message }
         // Center stage under the line while it's being told.
         if quipLine != nil { return WrappedDino.Anchor.quip }
-        return WrappedDino.anchor(for: slide)
+        return WrappedDino.anchor(for: slide, podiumCount: min(3, stats.topModels.count))
     }
 
     /// Everything that moves or re-dresses the dino.

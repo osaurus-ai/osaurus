@@ -18,11 +18,19 @@ struct WrappedPodium: View {
     /// Block heights for places 1, 2 and 3.
     static let heights: [CGFloat] = [230, 170, 125]
     static let blockWidth: CGFloat = 190
+    static let spacing: CGFloat = 14
+
+    /// Horizontal offset of the first-place block's middle from the podium's
+    /// middle. With three blocks the winner is in the center. With two (2nd,
+    /// 1st) the pair is centered, so the winner sits half a block right.
+    static func winnerOffset(count: Int) -> CGFloat {
+        count == 2 ? (blockWidth + spacing) / 2 : 0
+    }
 
     @State private var risen = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 14) {
+        HStack(alignment: .bottom, spacing: Self.spacing) {
             // Ceremony order: second, first, third.
             ForEach([1, 0, 2].filter { $0 < models.count }, id: \.self) { place in
                 block(place: place, model: models[place])
