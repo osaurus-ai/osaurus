@@ -129,10 +129,6 @@ private extension ManagementView {
                     .transition(.identity)
                 }
             }
-            // The main window's page column, so a Settings page's edges sit
-            // where Home's, Workflows' and Help's do.
-            .frame(maxWidth: MainPageLayout.contentWidth + 2 * theme.settingsPageInset)
-            .frame(maxWidth: .infinity)
             // Propagate the pending landing anchor to every tab so the matched
             // control glows wherever it lives.
             .environment(\.settingsLandingPending, highlightCoordinator.pending)

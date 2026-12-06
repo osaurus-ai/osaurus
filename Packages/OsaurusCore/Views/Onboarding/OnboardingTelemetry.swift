@@ -187,20 +187,6 @@ enum OnboardingTelemetry {
         service.track("onboarding_agent_finished", withDistribution(props, distribution))
     }
 
-    /// An offer to keep a default workflow running settled. `offer` is
-    /// `turn_on`; `outcome` is `taken`, `declined`, or `failed`.
-    static func keepResolved(
-        offer: String,
-        outcome: OnboardingKeep.Outcome,
-        distribution: Distribution = .current,
-        service: TelemetryService = .shared
-    ) {
-        service.track(
-            "onboarding_keep_resolved",
-            withDistribution(["offer": offer, "outcome": outcome.telemetryName], distribution)
-        )
-    }
-
     /// The Choose a Brain sheet opened over the first-run chat.
     static func brainChooserOpened(
         distribution: Distribution = .current,
@@ -247,35 +233,6 @@ enum OnboardingTelemetry {
         service.track(
             "lesson_interview_completed",
             withDistribution(["answered": answered, "recommended": recommended], distribution))
-    }
-
-    // MARK: - Discovery
-
-    /// A discovery card showed in a new chat. `new` is false when the card
-    /// was shown before.
-    static func discoveryShown(_ item: DiscoveryItem, new: Bool, service: TelemetryService = .shared) {
-        service.track("discovery_card_shown", ["item": item.rawValue, "new": new])
-    }
-
-    /// A discovery was opened from its card.
-    static func discoveryOpened(_ item: DiscoveryItem, from source: String, service: TelemetryService = .shared) {
-        service.track("discovery_opened", ["item": item.rawValue, "source": source])
-    }
-
-    /// A discovery's primary action was taken.
-    static func discoveryTaken(_ item: DiscoveryItem, service: TelemetryService = .shared) {
-        service.track("discovery_taken", ["item": item.rawValue])
-    }
-
-    /// A card was dismissed (retired for good) or Not Now was chosen in its
-    /// walkthrough. `via` is `dismiss` or `not_now`.
-    static func discoveryDeclined(_ item: DiscoveryItem, via: String, service: TelemetryService = .shared) {
-        service.track("discovery_declined", ["item": item.rawValue, "via": via])
-    }
-
-    /// An item that had shown as a card became done in app state.
-    static func discoveryCompleted(_ item: DiscoveryItem, service: TelemetryService = .shared) {
-        service.track("discovery_completed", ["item": item.rawValue])
     }
 }
 

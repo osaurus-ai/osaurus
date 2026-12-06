@@ -15,7 +15,6 @@ enum AgentCreatorLauncher {
     enum Source: String {
         case agentsPage = "agents_page"
         case sidebar
-        case discovery
         case lesson
     }
 

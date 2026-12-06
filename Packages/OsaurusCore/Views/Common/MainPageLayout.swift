@@ -3,8 +3,9 @@
 //  osaurus
 //
 //  The column the main window's pages read in. Home, Spaces, every
-//  Workflows page, Help and the chat thread share its width, so moving
-//  between them keeps the content's edges where they were.
+//  Workflows page, Settings, Help and the chat thread share its width, so
+//  moving between them keeps the content's edges where they were. Settings
+//  pages get it from the kit (`settingsPageColumn`).
 //
 
 import SwiftUI

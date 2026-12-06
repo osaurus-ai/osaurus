@@ -53,6 +53,7 @@ struct InsightsView: View {
             }
             .clipped()
         }
+        .settingsPageFillsWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
         .environment(\.theme, themeManager.currentTheme)

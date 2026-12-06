@@ -106,7 +106,6 @@ enum ChatSessionImportCoordinator {
     enum EntryPoint: String {
         case sidebar
         case onboardingPrompt = "onboarding_prompt"
-        case discovery
     }
 
     /// Presents the open panel, parses the chosen export files and saves

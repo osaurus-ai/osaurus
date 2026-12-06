@@ -167,7 +167,7 @@ struct LocalSetupBridgeTests {
             SetupChecker.runSlot(writer, templateID: brief.id, environment: Self.env(bridge: nil)).locality == .localOnly)
         #expect(Self.modelItems(brief, Self.env(bridge: nil)).first?.isBlocking == true)
 
-        let personal = try #require(PreparedAskCatalog.templates().first { $0.id != OnboardingKeep.saveNoteId })
+        let personal = try #require(PreparedAskCatalog.templates().first { $0.id != PreparedAskCatalog.saveNoteId })
         let installed = try #require(PreparedAskCatalog.installed(id: personal.id, environment: Self.env()))
         #expect(installed.template.requirements.models.map(\.locality) == [.localOnly], "no cloud writer")
         #expect(Self.modelItems(installed.template, Self.env()).first?.isBlocking == true)

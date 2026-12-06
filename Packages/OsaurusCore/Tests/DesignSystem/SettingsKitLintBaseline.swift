@@ -175,7 +175,6 @@ enum SettingsKitLintBaseline {
             "Views/Settings/ServerSettings/ServerSettingsActionBar.swift": 1,
             "Views/Settings/ServerSettings/ServerSettingsHelpers.swift": 1,
             "Views/Settings/ServerSettings/ServerSettingsSidebarNav.swift": 1,
-            "Views/Settings/ServerSettingsTabContent.swift": 1,
             "Views/Settings/ServerView.swift": 2,
             "Views/Settings/SlackSettingsView.swift": 3,
             "Views/Settings/StorageSettingsView.swift": 2,

@@ -1111,16 +1111,6 @@ public enum SettingsSearchIndex {
             declarativeSection: "chat"
         ),
         .init(
-            id: "settings.chat.discoveryCards",
-            tab: .chat,
-            section: "Behavior",
-            title: "Show Discovery Cards",
-            keywords: [
-                "discovery", "tips", "suggestions card", "what to try", "new chat card", "setup suggestions",
-            ],
-            disambiguation: "Not Suggest Follow-Up Questions, which offers next questions after a reply."
-        ),
-        .init(
             id: "settings.chat.collapseLongPastes",
             tab: .chat,
             section: "Composer",

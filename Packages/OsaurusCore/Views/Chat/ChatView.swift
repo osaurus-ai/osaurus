@@ -75,14 +75,11 @@ private struct EmptyStateContent: View, Equatable {
     let sharedAgent: SharedAgentIdentity?
     let sharedAgentStatus: SharedAgentStatus?
     let hostedAgent: HostedAgentHero?
-    let discoveryCard: DiscoveryCard?
 
     let onOpenModelManager: () -> Void
     let onUseFoundation: (() -> Void)?
     let onQuickAction: (String) -> Void
     let onUseHostedWhilePending: (() async -> Bool)?
-    let onOpenDiscovery: (DiscoveryItem) -> Void
-    let onDismissDiscovery: (DiscoveryItem) -> Void
 
     // `nonisolated` because Equatable's `==` is a non-isolated requirement but
     // this view type is main-actor-isolated. Every compared field is a Sendable
@@ -102,7 +99,6 @@ private struct EmptyStateContent: View, Equatable {
             && lhs.sharedAgent == rhs.sharedAgent
             && lhs.sharedAgentStatus == rhs.sharedAgentStatus
             && lhs.hostedAgent == rhs.hostedAgent
-            && lhs.discoveryCard == rhs.discoveryCard
     }
 
     var body: some View {
@@ -126,10 +122,7 @@ private struct EmptyStateContent: View, Equatable {
             isConnecting: isConnecting,
             sharedAgent: sharedAgent,
             sharedAgentStatus: sharedAgentStatus,
-            hostedAgent: hostedAgent,
-            discoveryCard: discoveryCard,
-            onOpenDiscovery: onOpenDiscovery,
-            onDismissDiscovery: onDismissDiscovery
+            hostedAgent: hostedAgent
         )
     }
 }
@@ -2552,13 +2545,7 @@ final class ChatSession: ObservableObject {
     /// its cards and buttons under the latest authored line. Display-time
     /// only, like the follow-up suggestions.
     private func insertOnboardingBlocksIfNeeded(into blocks: [ContentBlock]) -> [ContentBlock] {
-        guard OnboardingFirstRun.shared.ownsSession(self) else {
-            guard let (turnId, panel) = DiscoveryCenter.shared.panel(for: self) else { return blocks }
-            var result = withoutAuthoredActions(blocks)
-            guard let index = result.lastIndex(where: { $0.turnId == turnId }) else { return blocks }
-            result.insert(.onboardingPanel(turnId: turnId, panel: panel), at: index + 1)
-            return result
-        }
+        guard OnboardingFirstRun.shared.ownsSession(self) else { return blocks }
         let stripped = withoutAuthoredActions(blocks)
         let streamingId = isStreaming ? turns.last?.id : nil
         var labels: [UUID: ContentBlock] = [:]
@@ -2583,8 +2570,7 @@ final class ChatSession: ObservableObject {
                 result.append(label)
             }
         }
-        // After the walkthrough, this chat can hold a discovery's panel too.
-        if let (turnId, panel) = OnboardingFirstRun.shared.panel(for: self) ?? DiscoveryCenter.shared.panel(for: self),
+        if let (turnId, panel) = OnboardingFirstRun.shared.panel(for: self),
             let index = result.lastIndex(where: { $0.turnId == turnId })
         {
             result.insert(.onboardingPanel(turnId: turnId, panel: panel), at: index + 1)
@@ -3701,8 +3687,6 @@ final class ChatSession: ObservableObject {
 
     func reset() {
         freshChatCount += 1
-        discoveryCard = nil
-        discoveryDrawn = false
         nextTurnOverrides = ChatTurnOverrides()
         turnParametersError = nil
         savedTurnOverridesOnCancel = nil
@@ -5466,7 +5450,6 @@ final class ChatSession: ObservableObject {
         rebuildVisibleBlocks()
         save()
         OnboardingFirstRun.shared.runEnded(in: self)
-        DiscoveryCenter.shared.runEnded(in: self)
         if let sid = sessionId, let sessionState {
             // A new chat gets its id in `save()`; the next turn's
             // extraction and handoffs address that id.
@@ -5893,10 +5876,6 @@ final class ChatSession: ObservableObject {
 
     /// Set for one send the first run already routed.
     private var bypassesOnboardingRouter = false
-
-    /// This new chat's discovery card, drawn once by `DiscoveryCenter`.
-    @Published var discoveryCard: DiscoveryCard?
-    var discoveryDrawn = false
 
     /// A message the first run handed to the Orchestrator.
     func sendBypassingOnboarding(_ text: String, attachments: [Attachment]) {
@@ -8555,8 +8534,8 @@ final class ChatSession: ObservableObject {
                     // history on the next turn, re-prefilling the last
                     // exchange every turn.) Skipped in Mode 2: requests stay
                     // bare and the remote agent applies its own context.
-                    // An ask button or Discovery card names its target, so the
-                    // host makes that call in the first step's place.
+                    // An ask button names its target, so the host makes that
+                    // call in the first step's place.
                     var routedDispatch: ServiceToolInvocation? =
                         effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget && hasContent
                         ? takePendingHostDispatch(for: trimmed) : nil
@@ -10756,7 +10735,6 @@ struct ChatView: View {
     /// User-adjustable width of the right-hand inspector, persisted like the
     /// sidebar's and clamped to `inspectorWidthRange` on read.
     @AppStorage("chatInspectorWidth") private var storedInspectorWidth: Double = ChatView.defaultInspectorWidth
-    @AppStorage(DiscoveryStore.enabledKey) private var discoveryEnabled = true
     /// Transient inspector width while its edge drag is in flight.
     @State private var liveInspectorWidth: Double?
     @State private var scrollToBottomTrigger: Int = 0
@@ -13229,8 +13207,6 @@ struct ChatView: View {
         // the whole session object, so its body re-evaluates on every published
         // change; `.equatable()` lets SwiftUI skip this subtree when the inputs
         // below are unchanged.
-        let isLocalAgentChrome =
-            !isRemoteAgentChrome && windowState.selectedRelayAgent == nil && hostedAgentHero == nil
         EmptyStateContent(
             selectedModel: session.selectedModel,
             agents: windowState.agents,
@@ -13246,7 +13222,6 @@ struct ChatView: View {
             sharedAgent: isRemoteAgentChrome ? windowState.sharedAgentIdentity : nil,
             sharedAgentStatus: isRemoteAgentChrome ? windowState.sharedAgentStatus : nil,
             hostedAgent: hostedAgentHero,
-            discoveryCard: isLocalAgentChrome && discoveryEnabled ? session.discoveryCard : nil,
             onOpenModelManager: {
                 AppDelegate.shared?.showManagementWindow(initialTab: .models)
             },
@@ -13261,12 +13236,9 @@ struct ChatView: View {
             },
             // Automatic while local setup is pending: connects the Router on
             // demand, with recovery UI if it cannot be reached.
-            onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() },
-            onOpenDiscovery: { DiscoveryCenter.shared.open($0, in: session) },
-            onDismissDiscovery: { DiscoveryCenter.shared.dismiss($0, in: session) }
+            onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() }
         )
         .equatable()
-        .onAppear { DiscoveryCenter.shared.draw(for: session) }
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
     }
 

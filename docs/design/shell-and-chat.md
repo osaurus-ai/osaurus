@@ -338,4 +338,15 @@ screens) lives in [design-library-integration.md](design-library-integration.md)
   the workflow guide topics that still describe the old inspector lenses.
 - Project pages are not reachable from the shell since the handoff removed
   their mount; they need an IA decision before they return.
-- Settings and the management window are not yet on this column model.
+
+## Page column
+
+Home, Spaces, Workflows, Settings and Help read in one centered column,
+`MainPageLayout.contentWidth` (952) wide, insets excluded. The column is
+applied inside each page's scroll view, never around it, so the scroller
+and the canvas run to the window's edge. Settings pages get it from the kit:
+`SettingsPageHeader`, `SettingsPageContent` and `.settingsPageInsets()` all
+place themselves through `.settingsPageColumn()`. Workspace pages with a side
+inspector (Insights, Local Models) opt out with `.settingsPageFillsWidth()`.
+Server › Settings keeps its section minimap and sections in the column by
+insetting the minimap, so its scroller stays at the window's edge too.

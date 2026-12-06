@@ -3,8 +3,7 @@
 //  osaurus
 //
 //  Opens a settings catalog row from anywhere: routes the destination's
-//  inner navigation, arms the landing glow, and shows the tab. Search
-//  results and discovery cards land the same way.
+//  inner navigation, arms the landing glow, and shows the tab.
 //
 
 import Foundation

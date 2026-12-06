@@ -2,10 +2,9 @@
 //  OnboardingPanelView.swift
 //  osaurus
 //
-//  The first run's setup card under its latest authored line, a
-//  discovery's buttons, and the run-location label under each reply. A tap
-//  goes straight to `OnboardingFirstRun` or `DiscoveryCenter`; nothing here
-//  generates.
+//  The first run's setup card under its latest authored line, and the
+//  run-location label under each reply. A tap goes straight to
+//  `OnboardingFirstRun`; nothing here generates.
 //
 
 import AppKit
@@ -18,10 +17,8 @@ struct OnboardingPanelView: View {
     @State private var topic = ""
 
     var body: some View {
-        Group {
-            if panel.isDiscovery { discovery } else { setupCard }
-        }
-        .padding(.vertical, theme.space.s8)
+        setupCard
+            .padding(.vertical, theme.space.s8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -30,11 +27,7 @@ struct OnboardingPanelView: View {
     private var controls: [OnboardingPanel.Button] { panel.buttons.filter { $0.style != .ask } }
 
     private func perform(_ action: OnboardingAction) {
-        if panel.isDiscovery {
-            DiscoveryCenter.shared.perform(action, sessionId: panel.sessionId)
-        } else {
-            OnboardingFirstRun.shared.perform(action, sessionId: panel.sessionId)
-        }
+        OnboardingFirstRun.shared.perform(action, sessionId: panel.sessionId)
     }
 
     private func button(_ button: OnboardingPanel.Button) -> some View {
@@ -134,58 +127,6 @@ struct OnboardingPanelView: View {
         }
     }
 
-    // MARK: - Discovery
-
-    private var discovery: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            if let note = panel.note {
-                Text(note)
-                    .textStyle(.footnote)
-                    .foregroundStyle(theme.text.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onboardingEntrance(1)
-            }
-            if !asks.isEmpty { askList(asks).onboardingEntrance(1) }
-            if !controls.isEmpty {
-                HStack(spacing: theme.space.s8) {
-                    ForEach(controls) { button($0) }
-                    Spacer(minLength: 0)
-                }
-                .onboardingEntrance(2)
-            }
-        }
-    }
-
-    private func askList(_ asks: [OnboardingPanel.Button]) -> some View {
-        let shape = RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
-        return VStack(alignment: .leading, spacing: theme.space.s0) {
-            ForEach(asks.indices, id: \.self) { index in
-                let ask = asks[index]
-                if index > 0 { divider }
-                SwiftUI.Button {
-                    perform(ask.action)
-                } label: {
-                    HStack(spacing: theme.space.s8) {
-                        Text(ask.title)
-                            .textStyle(.bodySmall)
-                            .foregroundStyle(theme.text.primary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "arrow.right")
-                            .glyphSize(.footnote, weight: .semibold)
-                            .foregroundStyle(theme.text.tertiary)
-                    }
-                    .padding(.horizontal, theme.space.s12)
-                    .padding(.vertical, theme.space.s12)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.border.subtle, lineWidth: theme.stroke.default))
-    }
 }
 
 /// "On this Mac · 42 tok/s" under a first-run reply.

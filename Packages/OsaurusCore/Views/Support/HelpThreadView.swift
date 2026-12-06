@@ -37,39 +37,35 @@ struct HelpThreadView: View {
 
     var body: some View {
         SettingsPage {
-            HelpColumn(header: true) {
-                // Not the subject: page titles are one line that never
-                // truncates, so a long description would push the status and
-                // refresh out of the window. The subject is the first message
-                // below.
-                SettingsPageHeader(
-                    title: "Report",
-                    subtitle: thread.map(Self.sentLine(for:)),
-                    verbatimSubtitle: true,
-                    onRefresh: { Task { await load() } },
-                    refreshHelp: "Check for replies",
-                    status: {
-                        if let thread {
-                            HelpStatusChip(status: thread.status)
-                        }
-                    },
-                    secondary: {
-                        if let thread, thread.isOpen, messages != nil {
-                            SettingsButton(
-                                .secondary, "Mark as Resolved", icon: "checkmark.circle", isLoading: isClosing
-                            ) { close() }
-                            .disabled(isClosing || isSending)
-                            .help(Text("Close this report. Writing again reopens it.", bundle: .module))
-                        }
+            // Not the subject: page titles are one line that never
+            // truncates, so a long description would push the status and
+            // refresh out of the window. The subject is the first message
+            // below.
+            SettingsPageHeader(
+                title: "Report",
+                subtitle: thread.map(Self.sentLine(for:)),
+                verbatimSubtitle: true,
+                onRefresh: { Task { await load() } },
+                refreshHelp: "Check for replies",
+                status: {
+                    if let thread {
+                        HelpStatusChip(status: thread.status)
                     }
-                )
-            }
-        } content: {
-            HelpColumn {
-                conversationSection
-                if messages != nil {
-                    replySection
+                },
+                secondary: {
+                    if let thread, thread.isOpen, messages != nil {
+                        SettingsButton(
+                            .secondary, "Mark as Resolved", icon: "checkmark.circle", isLoading: isClosing
+                        ) { close() }
+                        .disabled(isClosing || isSending)
+                        .help(Text("Close this report. Writing again reopens it.", bundle: .module))
+                    }
                 }
+            )
+        } content: {
+            conversationSection
+            if messages != nil {
+                replySection
             }
         }
         .task(id: threadId) { await load() }
