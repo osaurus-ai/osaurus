@@ -78,11 +78,16 @@ extension OsaurusConfigTool {
     }
 
     /// `previous_version` is the version just before this one, even when a
-    /// section or date filter leaves it out of the list.
-    static func historyRow(_ snapshot: ConfigSnapshot, previous: Int?, now: Date = Date()) -> [String: Any] {
+    /// section or date filter leaves it out of the list. `time` is in the
+    /// Mac's time zone with its offset, so it reads as the user's clock.
+    static func historyRow(
+        _ snapshot: ConfigSnapshot, previous: Int?, now: Date = Date(), timeZone: TimeZone = .current
+    ) -> [String: Any] {
+        let time = ISO8601DateFormatter()
+        time.timeZone = timeZone
         var row: [String: Any] = [
             "version": snapshot.sequence,
-            "time": ISO8601DateFormatter().string(from: snapshot.takenAt),
+            "time": time.string(from: snapshot.takenAt),
             "age": age(of: snapshot.takenAt, now: now),
             "changed_by": snapshot.caller.displayName,
             "sections_changed": snapshot.sectionsChanged.map(\.rawValue),

@@ -309,6 +309,16 @@ struct ConfigHistoryActionTests {
     }
 
     @Test
+    func historyTimeIsOnTheMacsClock() throws {
+        let takenAt = Date(timeIntervalSince1970: 1_796_559_971)
+        let snapshot = ConfigSnapshot(
+            sequence: 1, takenAt: takenAt, yaml: "chat: {}\n", sectionsChanged: [.chat], caller: .adminAPI)
+        let pacific = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let row = OsaurusConfigTool.historyRow(snapshot, previous: 0, now: takenAt, timeZone: pacific)
+        #expect(row["time"] as? String == "2026-12-06T04:26:11-08:00")
+    }
+
+    @Test
     func diffNamesWhatChangedBetweenVersionsAndAgainstCurrent() async throws {
         try await Self.withDatabase { database in
             let original = await Self.currentSpellCheck()
