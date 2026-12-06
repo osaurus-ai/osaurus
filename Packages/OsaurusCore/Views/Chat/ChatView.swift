@@ -10739,9 +10739,6 @@ struct ChatView: View {
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
     /// stale out-of-bounds value can never wedge the layout.
     @AppStorage("chatSidebarWidth") private var storedSidebarWidth: Double = 240
-    /// Settings → Chat → Chat Width: cap on the centered readable column.
-    @AppStorage(ChatColumnWidthSetting.defaultsKey) private var chatColumnWidth: ChatColumnWidth =
-        ChatColumnWidthSetting.defaultValue
     /// Transient width while an edge drag is in flight. Kept in view state so
     /// the resize tracks the cursor at 60fps without hitting UserDefaults on
     /// every frame; the final value is committed to `storedSidebarWidth` on
@@ -11872,8 +11869,7 @@ struct ChatView: View {
             contextRequested: isChat && contextPane != nil
                 && ChatShellLayout.contextReservesColumn(breakpoint),
             preferredContextWidth: ChatShellLayout.reservedContextWidth,
-            railWidth: railWidth,
-            maxReadableWidth: chatColumnWidth.maxWidth
+            railWidth: railWidth
         )
     }
 
@@ -13443,7 +13439,7 @@ struct ChatView: View {
             // with the message column instead of stretching across the full
             // chat area on wide windows.
             .padding(.horizontal, isCreationLayout ? 0 : CenteredMessageScrollView.minimumSideInset)
-            .frame(maxWidth: chatColumnWidth.maxWidth)
+            .frame(maxWidth: CenteredMessageScrollView.defaultMaxContentWidth)
             .padding(.top, 4 + findBarReservedHeight)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .allowsHitTesting(session.lastCompletionSummary != nil || session.currentTodo != nil)
@@ -13509,10 +13505,7 @@ struct ChatView: View {
                                 scrollToTurnTrigger &+= 1
                             }
                         )
-                        .padding(
-                            .trailing,
-                            ChatMinimap.trailingInset(
-                                threadWidth: proxy.size.width, maxContentWidth: chatColumnWidth.maxWidth))
+                        .padding(.trailing, ChatMinimap.trailingInset(threadWidth: proxy.size.width))
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 }

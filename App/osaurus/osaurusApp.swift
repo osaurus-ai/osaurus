@@ -530,10 +530,6 @@ private struct VADToggleMenuItem: View {
 /// items rather than re-evaluating every App-level `Commands` builder.
 private struct AppearanceMenuItems: View {
     @ObservedObject private var themeManager = ThemeManager.shared
-    /// Same key as Settings → Chat → Chat Width, so the menu and the picker
-    /// always agree.
-    @AppStorage(ChatColumnWidthSetting.defaultsKey) private var chatColumnWidth: ChatColumnWidth =
-        ChatColumnWidthSetting.defaultValue
 
     var body: some View {
         Menu {
@@ -567,24 +563,6 @@ private struct AppearanceMenuItems: View {
             }
         } label: {
             Text(verbatim: LCached("Theme"))
-        }
-
-        Menu {
-            ForEach(ChatColumnWidth.allCases, id: \.self) { choice in
-                Button {
-                    chatColumnWidth = choice
-                } label: {
-                    HStack {
-                        Text(verbatim: LCached(choice.label))
-                        if chatColumnWidth == choice {
-                            Spacer()
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-            }
-        } label: {
-            Text(verbatim: LCached("Chat Width"))
         }
 
         Divider()
