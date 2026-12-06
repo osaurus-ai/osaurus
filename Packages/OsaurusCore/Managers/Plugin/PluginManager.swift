@@ -236,6 +236,10 @@ final class PluginManager {
     }
 
     private func _loadAll(forceReload: Bool = false) async {
+        // Every path below touches `ToolRegistry.shared`; at launch this is
+        // usually its first access, so let the off-main built-in tool
+        // construction finish first (APPLE-MACOS-3YV).
+        await ToolRegistry.awaitBuiltInToolsPrewarm()
         Self.ensureToolsDirectoryExists()
 
         // Clear previous failures before scanning
