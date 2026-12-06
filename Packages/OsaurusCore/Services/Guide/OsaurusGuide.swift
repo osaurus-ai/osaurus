@@ -57,10 +57,11 @@ public enum OsaurusGuide {
         public let body: String
     }
 
-    /// The guide sections that share the most content words with `message`,
-    /// best first. A section needs at least two distinct shared words, so a
-    /// lone common word never pulls one in. Bodies are clipped to
-    /// `maxCharacters`.
+    /// The guide sections that best match the content words of `message`,
+    /// best first, by BM25: a rare shared word counts for more than a common
+    /// one, and a long section does not win just by containing more words.
+    /// A section needs at least two distinct shared words, so a lone common
+    /// word never pulls one in. Bodies are clipped to `maxCharacters`.
     public static func relevantSections(
         toMessage message: String,
         limit: Int = 2,
@@ -71,15 +72,21 @@ public enum OsaurusGuide {
                 $0.count > 2 && !SettingsSearchIndex.messageStopWords.contains($0)
             })
         guard !words.isEmpty else { return [] }
-        var scored: [(section: Section, score: Int, order: Int)] = []
-        var order = 0
-        for topic in topics {
-            for section in sections(of: topic) {
-                let text = Set(SearchService.tokenize(section.heading + " " + section.body))
-                let shared = words.intersection(text).count
-                if shared >= 2 { scored.append((section, shared, order)) }
-                order += 1
+        let index = sectionIndex
+        let k1 = 1.2
+        let b = 0.75
+        var scored: [(section: Section, score: Double, order: Int)] = []
+        for (order, entry) in index.entries.enumerated() {
+            let shared = words.filter { entry.termCounts[$0] != nil }
+            guard shared.count >= 2 else { continue }
+            let lengthNorm = 1 - b + b * Double(entry.length) / index.averageLength
+            let score = shared.reduce(0.0) { total, word in
+                let tf = Double(entry.termCounts[word] ?? 0)
+                let df = Double(index.documentFrequency[word] ?? 0)
+                let idf = log(1 + (Double(index.entries.count) - df + 0.5) / (df + 0.5))
+                return total + idf * tf * (k1 + 1) / (tf + k1 * lengthNorm)
             }
+            scored.append((entry.section, score, order))
         }
         return scored
             .sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
@@ -93,6 +100,43 @@ public enum OsaurusGuide {
                     body: String(body.prefix(maxCharacters)) + "…")
             }
     }
+
+    struct SectionIndex: Sendable {
+        struct Entry: Sendable {
+            let section: Section
+            let termCounts: [String: Int]
+            let length: Int
+        }
+        let entries: [Entry]
+        let documentFrequency: [String: Int]
+        let averageLength: Double
+    }
+
+    /// A heading word counts as this many body words: the heading says what
+    /// the section is about.
+    static let headingWeight = 3
+
+    /// Every section's word counts, built once: the corpus cannot change at
+    /// runtime.
+    static let sectionIndex: SectionIndex = {
+        var entries: [SectionIndex.Entry] = []
+        var documentFrequency: [String: Int] = [:]
+        for topic in topics {
+            for section in sections(of: topic) {
+                let heading = SearchService.tokenize(topic.title + " " + section.heading)
+                let tokens = SearchService.tokenize(section.body)
+                var counts: [String: Int] = [:]
+                for token in tokens { counts[token, default: 0] += 1 }
+                for token in heading { counts[token, default: 0] += headingWeight }
+                for token in counts.keys { documentFrequency[token, default: 0] += 1 }
+                entries.append(.init(section: section, termCounts: counts, length: tokens.count))
+            }
+        }
+        let total = entries.reduce(0) { $0 + $1.length }
+        return SectionIndex(
+            entries: entries, documentFrequency: documentFrequency,
+            averageLength: entries.isEmpty ? 1 : max(Double(total) / Double(entries.count), 1))
+    }()
 
     /// Split a topic body on `## ` headings. Text before the first heading
     /// is a section under the topic title.

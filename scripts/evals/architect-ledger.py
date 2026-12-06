@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Per-case cost and process table for Architect eval reports.
+"""Per-case cost and process table for eval reports that carry process INFO lines.
 
-Reads `osaurus-evals run --out` reports and prints, for each case, the
+Reads `osaurus-evals run --out` reports (Architect, Configurator, and any
+suite whose rows carry the same `INFO` lines) and prints, for each case, the
 outcome, steps, tool calls, failed calls, seconds to the first tool action,
 and the tokens the provider billed. With `--prices` it adds dollars and can
 append a row per report to a JSONL ledger.
@@ -10,8 +11,13 @@ append a row per report to a JSONL ledger.
         --prices 0.04,0.018,1.35 --ledger build/evals/architect/ledger.jsonl
 
 Prices are dollars per million tokens: input, cache read, output. The billed
-counts cover the Architect's own loop; model steps inside a test run are
-separate calls and are not included.
+counts cover the agent's own loop; model steps inside an Architect test run
+are separate calls and are not included.
+
+`--experience` adds a second table. For Architect reports it reads the
+transcripts; for Configurator reports it reads the rows' own INFO lines
+(lookups before the first change, changes accepted, reply length and rule
+breaks), so `--transcripts` is not needed there.
 """
 
 import argparse
@@ -23,13 +29,22 @@ import sys
 BILLED = re.compile(r"INFO billed tokens: input (\d+), cached (\d+), output (\d+)")
 CALLS = re.compile(r"INFO tool calls (\d+)")
 FAILED = re.compile(r"INFO failed calls (\d+): (.*)")
+STEPS = re.compile(r"INFO steps (\d+)/(\d+)")
+LOOKUPS = re.compile(r"INFO lookups before the first change: (\d+); changes accepted (\d+)/(\d+)")
+REPLY_WORDS = re.compile(r"INFO reply: (\d+) words")
+FIRST_STEP = re.compile(r"INFO first step: (\d+) output tokens")
+
+
+def short_id(case_id):
+    """The case id without its suite prefix (`architect.`, `configurator.`)."""
+    return case_id.split(".", 1)[1] if "." in case_id else case_id
 
 
 def case_row(case):
     notes = case.get("notes") or []
     telemetry = case.get("telemetry") or {}
     row = {
-        "id": case["id"].removeprefix("architect."),
+        "id": short_id(case["id"]),
         "outcome": case.get("outcome", "?"),
         "seconds": round((case.get("latencyMs") or 0) / 1000),
         "steps": telemetry.get("modelSteps"),
@@ -49,6 +64,8 @@ def case_row(case):
             row["input"], row["cached"], row["output"] = (int(g) for g in m.groups())
         elif m := CALLS.match(note):
             row["calls"] = int(m.group(1))
+        elif row["steps"] is None and (m := STEPS.match(note)):
+            row["steps"] = int(m.group(1))
         elif m := FAILED.match(note):
             row["failed_calls"] = int(m.group(1))
             row["failed_kinds"] = m.group(2)
@@ -87,7 +104,7 @@ def experience_row(case, transcripts_dir):
     reply = transcript.get("finalText", "").strip()
     output = [s.get("completionTokens") or 0 for s in steps]
     return {
-        "id": case["id"].removeprefix("architect."),
+        "id": short_id(case["id"]),
         "patches": patches,
         "first_try": applied / patches if patches else None,
         "think_1": output[0] if output else None,
@@ -97,6 +114,60 @@ def experience_row(case, transcripts_dir):
         "jargon": sorted({m.group(1).lower() for m in JARGON.finditer(reply)}),
         "plan_first": bool(steps) and (steps[0].get("contentCharacterCount") or 0) > 40,
     }
+
+
+def configurator_experience_row(case):
+    """What the handoff felt like, read from the row's INFO and WARN lines.
+
+    `lookups` counts calls before the first apply, revert or import; `accepted`
+    is the share of those changes the tool took as sent; `words` and `breaks`
+    describe the reply against the persona (brief, no tool names, no typed
+    YAML or JSON).
+    """
+    notes = case.get("notes") or []
+    row = {"id": short_id(case["id"]), "lookups": None, "accepted": None, "changes": 0,
+           "think_1": None, "words": None, "breaks": ""}
+    for note in notes:
+        if m := LOOKUPS.match(note):
+            row["lookups"] = int(m.group(1))
+            row["accepted"], row["changes"] = int(m.group(2)), int(m.group(3))
+        elif m := FIRST_STEP.match(note):
+            row["think_1"] = int(m.group(1))
+        elif m := REPLY_WORDS.match(note):
+            row["words"] = int(m.group(1))
+        elif note.startswith("WARN reply breaks the persona's rules: "):
+            row["breaks"] = note.split(": ", 1)[1]
+    return row
+
+
+def print_configurator_experience(cases):
+    rows = [configurator_experience_row(c) for c in cases if c.get("outcome") != "skipped"]
+    print(f"\n{'case':40} {'lookups':>7} {'changes':>9} {'think1':>6} {'words':>5}  reply breaks")
+    for r in rows:
+        changes = "-" if not r["changes"] else f"{r['accepted']}/{r['changes']}"
+        print(
+            f"{r['id'][:40]:40} {'-' if r['lookups'] is None else r['lookups']:>7} {changes:>9} "
+            f"{'-' if r['think_1'] is None else r['think_1']:>6} {'-' if r['words'] is None else r['words']:>5}  "
+            f"{r['breaks']}"
+        )
+    changes = sum(r["changes"] for r in rows)
+    accepted = sum(r["accepted"] or 0 for r in rows)
+    lookups = sorted(r["lookups"] for r in rows if r["lookups"] is not None)
+    words = sorted(r["words"] for r in rows if r["words"] is not None)
+    experience = {
+        "changes": changes,
+        "changes_accepted_first_try": accepted,
+        "median_lookups_before_change": lookups[len(lookups) // 2] if lookups else None,
+        "median_reply_words": words[len(words) // 2] if words else None,
+        "replies_breaking_rules": sum(1 for r in rows if r["breaks"]),
+        "cases": len(rows),
+    }
+    print(
+        f"changes accepted as sent {accepted}/{changes}; median lookups before a change "
+        f"{experience['median_lookups_before_change']}; median reply {experience['median_reply_words']} words; "
+        f"{experience['replies_breaking_rules']}/{len(rows)} replies break the persona's rules"
+    )
+    return experience
 
 
 def dollars(row, prices):
@@ -159,7 +230,10 @@ def main():
                     print(f"    failed calls: {row['failed_kinds'][:240]}")
         experience = None
         transcripts_dir = path.removesuffix(".json") + ".transcripts"
-        if args.experience and os.path.isdir(transcripts_dir):
+        domains = {c.get("domain") for c in report.get("cases", [])}
+        if args.experience and domains & {"configurator", "default_agent"}:
+            experience = print_configurator_experience(report.get("cases", []))
+        elif args.experience and os.path.isdir(transcripts_dir):
             found = [experience_row(c, transcripts_dir) for c in report.get("cases", [])]
             found = [r for r in found if r is not None]
             print(f"\n{'case':34} {'patches':>7} {'1st try':>7} {'think1':>6} {'to patch':>8} {'words':>5} {'plan':>4}  jargon")

@@ -255,7 +255,7 @@ EVALS_PR_REPORT_OUT := $(EVALS_PR_REPORT_OUT)
 EVALS_HOST_VERSION ?= $(shell sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' docs/appcast.xml | head -1)
 evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic \
 evals-capture-screen evals-loop evals-matrix evals-diff evals-compat evals-pr-report \
-evals-pr-report-baseline evals-scoreboard evals-architect evals-architect-claude-code: export OSAURUS_HOST_VERSION = $(EVALS_HOST_VERSION)
+evals-pr-report-baseline evals-scoreboard evals-architect evals-architect-claude-code evals-configurator: export OSAURUS_HOST_VERSION = $(EVALS_HOST_VERSION)
 EVALS_WATCHER_CHANNEL ?= main
 EVALS_WATCHER_OUT ?= build/evals/watcher
 EVALS_REPORT_PRESET ?= local-frontier
@@ -311,6 +311,31 @@ evals-architect:
 		--transcripts \
 		$(if $(FILTER),--filter $(FILTER),) \
 		--out build/evals/architect/$(ARCHITECT_LABEL).json
+
+# The Configurator lane (Osaurus settings handoff), hermetic like the
+# Architect's: an isolated config root, no Keychain, an empty models dir, and
+# every case EVALS_REPEAT times with transcripts. CONFIGURATOR_SUITE=AgentCreation
+# runs the New Agent chat cases instead. Rubrics are graded by a frontier model
+# on the same NEAR key, never by the model under test. Export the provider key
+# in the shell.
+#   make evals-configurator LABEL=baseline
+CONFIGURATOR_MODEL ?= nearai/Qwen/Qwen3.8-27B
+CONFIGURATOR_JUDGE ?= nearai/anthropic/claude-sonnet-5-5
+CONFIGURATOR_SUITE ?= Configurator
+CONFIGURATOR_ROOT ?= /tmp/osaurus-test
+CONFIGURATOR_LABEL ?= $(if $(LABEL),$(LABEL),$(shell date -u +%Y%m%dT%H%M%SZ))
+.PHONY: evals-configurator
+evals-configurator:
+	@mkdir -p build/evals/configurator
+	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=$(CONFIGURATOR_ROOT) OSU_MODELS_DIR=/tmp/osaurus-test-models \
+	JUDGE_MODEL=$(CONFIGURATOR_JUDGE) \
+	swift run --package-path Packages/OsaurusEvals osaurus-evals run \
+		--suite $(EVALS_ROOT)/$(CONFIGURATOR_SUITE) \
+		--model $(CONFIGURATOR_MODEL) \
+		--repeat $(if $(EVALS_REPEAT),$(EVALS_REPEAT),3) \
+		--transcripts-all \
+		$(if $(FILTER),--filter $(FILTER),) \
+		--out build/evals/configurator/$(CONFIGURATOR_LABEL).json
 
 # The same Architect cases with Claude Code designing: the real harness path
 # (agent token, `osaurus mcp` proxy, an in-process server on an ephemeral

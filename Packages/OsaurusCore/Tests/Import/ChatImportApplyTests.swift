@@ -340,6 +340,22 @@ struct OsaurusImportToolResultTests {
         plugin.state = .alreadyInstalled
         #expect(OsaurusImportTool.alreadyInstalledResult(review([plugin])) == nil)
     }
+
+    @Test
+    func mixedReimport_namesWhatWasAlreadyInstalled() {
+        var tempo = skillItem("Tempo")
+        tempo.state = .alreadyInstalled
+        tempo.included = false
+        let wallet = skillItem("Wallet")
+        let review = ChatImportReview(items: [tempo, wallet], refusals: [], notes: [], surface: .mainChat)
+        let results = [
+            ChatImportItemResult(kind: .skill, name: "Tempo", status: .skipped),
+            ChatImportItemResult(kind: .skill, name: "Wallet", status: .installed),
+        ]
+        #expect(OsaurusImportTool.unchangedNames(review, results) == ["Tempo"])
+        let ticked = [ChatImportItemResult(kind: .skill, name: "Tempo", status: .updated)] + results.suffix(1)
+        #expect(OsaurusImportTool.unchangedNames(review, ticked).isEmpty, "a row the user ticked again is not unchanged")
+    }
 }
 
 @Suite(.serialized)

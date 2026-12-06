@@ -370,6 +370,27 @@ struct ConfigurationReadScopeTests {
         #expect(result.contains("Apple Foundation"), "missing foundation teach: \(result)")
         #expect(result.contains("default_agent.model"))
     }
+
+    @Test
+    func listAllModels_saysWhichAreInstalled_andTheSchemaSaysToListOnlyTheNewOne() async throws {
+        // Read without an installed flag, the catalog looked like the installed
+        // set, and a one-model download was applied as the whole catalog.
+        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.configuratorId) {
+            try await OsaurusInspectTool().execute(
+                argumentsJSON: "{\"action\": \"list\", \"scope\": \"models\", \"filter\": \"all\"}"
+            )
+        }
+        let envelope = try #require(
+            JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any])
+        let payload = try #require(envelope["result"] as? [String: Any])
+        let items = try #require(payload["items"] as? [[String: Any]])
+        #expect(!items.isEmpty)
+        for item in items {
+            #expect(item["installed"] is Bool, "no installed flag on \(item["id"] ?? "?")")
+        }
+        #expect(ConfigSchemaReference.text.contains("ids left out stay as"))
+        #expect(ConfigSchemaReference.text.contains("To add one, list only that one."))
+    }
 }
 
 /// Weekday parsing for `schedules` entries with `frequency: weekly`. The

@@ -58,6 +58,16 @@ struct SettingsPathGroundingTests {
         #expect(EvalRunner.ungroundedSettingsPaths(in: t).isEmpty)
     }
 
+    @Test func theNextSentenceIsNotPartOfThePath() {
+        let t = Self.transcript(
+            answer: "Settings → Agents → Architect → Model → Architect Model. That's where you pick it.",
+            seed: "- Agents › Architect › Model › Architect Model")
+        #expect(EvalRunner.ungroundedSettingsPaths(in: t).isEmpty)
+        let versioned = Self.transcript(
+            answer: "Open Models → Qwen3.5 → Download.", seed: "- Models › Qwen3.5 › Download")
+        #expect(EvalRunner.ungroundedSettingsPaths(in: versioned).isEmpty, "a dot inside a word stays")
+    }
+
     @Test func anAnswerWithNoPathHasNothingToGround() {
         let t = Self.transcript(answer: "Follow-up suggestions are now off.")
         #expect(EvalRunner.ungroundedSettingsPaths(in: t).isEmpty)

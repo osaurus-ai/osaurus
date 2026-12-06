@@ -61,13 +61,15 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
     /// Breadcrumb shown in results, e.g. ["Voice", "Speech to Text", "Transcription Model"].
     /// A section that just repeats the tab label (e.g. the "General" card inside
     /// the General tab) is collapsed so results don't read "General › General".
+    /// A page nested under a sidebar row leads with that row ("Agents ›
+    /// Configurator"), the way the sidebar shows it.
     public var breadcrumb: [String] {
         let destination =
             switch tab {
             case .workflows: "Main window › Workflows"
             case .insights: "Main window › Insights"
             case .home: "Main window › Spaces"
-            default: tab.label
+            default: tab.parent.map { "\($0.label) › \(tab.label)" } ?? tab.label
             }
         return section.isEmpty || section == tab.label
             ? [destination, title]
@@ -2166,7 +2168,10 @@ public enum SettingsSearchIndex {
             keywords: [
                 "kill switch", "disable writes", "remote writes", "channel writes",
                 "sending", "read-only", "pause sending",
-            ]
+            ],
+            disambiguation:
+                "Global kill switch over every channel send (channels.write_enabled). Off stops all agent sends on every platform; per-room and per-account sending stay as set. Turning it back on is high risk.",
+            declarativeSection: "channels"
         ),
         .init(
             id: "agentChannels.focusOnInbound",

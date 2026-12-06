@@ -704,8 +704,13 @@ enum ConfigApplier {
             guard let template = AgentStarterTemplate(rawValue: rawTemplate.lowercased()),
                 template != .blank
             else {
-                return "template: `\(rawTemplate)` is not a starter template. Valid: "
+                var message = "template: `\(rawTemplate)` is not a starter template. Valid: "
                     + AgentStarterTemplate.configTemplateIds.joined(separator: ", ") + "."
+                if let saved = TemplateStore.shared.template(named: rawTemplate, kind: .agent) {
+                    message += " `\(saved.name)` is an agent template: apply it with the `template` argument"
+                        + " beside `yaml`, not inside the document, and name the new agent in `overrides`."
+                }
+                return message
             }
             if entry.systemPrompt?.isEmpty ?? true { entry.systemPrompt = template.systemPrompt }
             if entry.description?.isEmpty ?? true { entry.description = template.routingDescription }

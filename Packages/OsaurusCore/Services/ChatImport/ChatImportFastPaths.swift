@@ -33,7 +33,8 @@ enum ChatImportFastPaths {
             if let item = skillItem(from: package, ids: &ids) { outcome.items.append(item) }
         }
 
-        for document in bundle.documents {
+        for original in bundle.documents {
+            let (document, leadIn) = withoutLeadIn(original)
             let path = location(of: document)
             let servers = ChatImportMCPShape.servers(in: document.text)
             if !servers.isEmpty {
@@ -44,7 +45,9 @@ enum ChatImportFastPaths {
                 if ChatImportMCPShape.isWholeConfig(document.text) { outcome.consumedDocumentIds.insert(document.id) }
                 continue
             }
-            if isAgentFile(path) || pastedKind(document) == .agent, let item = agentItem(from: document, ids: &ids) {
+            if isAgentFile(path) || pastedKind(document, leadIn: leadIn) == .agent,
+                let item = agentItem(from: document, ids: &ids)
+            {
                 outcome.items.append(item)
                 outcome.consumedDocumentIds.insert(document.id)
                 continue
@@ -54,7 +57,7 @@ enum ChatImportFastPaths {
                 outcome.consumedDocumentIds.insert(document.id)
                 continue
             }
-            if isSkillMarkdown(document), let item = skillItem(from: document, ids: &ids) {
+            if isSkillMarkdown(document, leadIn: leadIn), let item = skillItem(from: document, ids: &ids) {
                 outcome.items.append(item)
                 outcome.consumedDocumentIds.insert(document.id)
             }
@@ -99,9 +102,9 @@ enum ChatImportFastPaths {
 
     /// A SKILL.md by name, or any markdown whose frontmatter has the two
     /// required Agent Skills fields.
-    static func isSkillMarkdown(_ document: ChatImportDocument) -> Bool {
+    static func isSkillMarkdown(_ document: ChatImportDocument, leadIn: String? = nil) -> Bool {
         if location(of: document).hasSuffix("skill.md") { return true }
-        if isPasted(document) { return pastedKind(document) == .skill }
+        if isPasted(document) { return pastedKind(document, leadIn: leadIn) == .skill }
         let (frontmatter, _) = ClaudeMarkdownParser.extract(document.text)
         return hasNameAndDescription(frontmatter, document.text)
             && frontmatter.keys.allSatisfy { !agentOnlyKeys.contains($0.lowercased()) }
@@ -113,17 +116,41 @@ enum ChatImportFastPaths {
     static let skillOnlyKeys: Set<String> = ["license", "allowed-tools", "metadata", "compatibility"]
 
     /// Pasted frontmatter with just a name and description can be a skill
-    /// or an agent; only a kind-specific key decides it here. Otherwise the
-    /// reader decides, with the user's own words.
-    static func pastedKind(_ document: ChatImportDocument) -> ChatImportItemKind? {
+    /// or an agent; a kind-specific key decides it, else a lead-in that
+    /// names exactly one kind ("Add this agent:"). Otherwise the reader
+    /// decides, with the user's own words.
+    static func pastedKind(_ document: ChatImportDocument, leadIn: String? = nil) -> ChatImportItemKind? {
         guard isPasted(document) else { return nil }
         let (frontmatter, _) = ClaudeMarkdownParser.extract(document.text)
         guard hasNameAndDescription(frontmatter, document.text) else { return nil }
         let keys = Set(frontmatter.keys.map { $0.lowercased() })
         let agent = !keys.isDisjoint(with: agentOnlyKeys)
         let skill = !keys.isDisjoint(with: skillOnlyKeys)
-        if agent == skill { return nil }
-        return agent ? .agent : .skill
+        if agent != skill { return agent ? .agent : .skill }
+        guard !agent, let leadIn else { return nil }
+        let words = Set(leadIn.lowercased().components(separatedBy: CharacterSet.letters.inverted))
+        let namesAgent = !words.isDisjoint(with: ["agent", "agents", "subagent", "subagents"])
+        let namesSkill = !words.isDisjoint(with: ["skill", "skills"])
+        if namesAgent == namesSkill { return nil }
+        return namesAgent ? .agent : .skill
+    }
+
+    /// A paste that opens with one line of the user's own before its
+    /// frontmatter ("Add this agent:\n\n---\nname: …"): the markdown from
+    /// the frontmatter on, and that line. Anything longer is left whole.
+    static func withoutLeadIn(_ document: ChatImportDocument) -> (ChatImportDocument, leadIn: String?) {
+        guard isPasted(document) else { return (document, nil) }
+        let lines = document.text.components(separatedBy: "\n")
+        guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }), start > 0
+        else { return (document, nil) }
+        let before = lines[..<start].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard before.count == 1, let leadIn = before.first, leadIn.count <= 200 else { return (document, nil) }
+        let markdown = lines[start...].joined(separator: "\n")
+        let (frontmatter, _) = ClaudeMarkdownParser.extract(markdown)
+        guard hasNameAndDescription(frontmatter, markdown) else { return (document, nil) }
+        return (
+            ChatImportDocument(id: document.id, origin: document.origin, path: document.path, text: markdown), leadIn
+        )
     }
 
     /// Text the user wrote in chat, as opposed to a fetched page or file.

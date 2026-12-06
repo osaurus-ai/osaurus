@@ -25,7 +25,7 @@
         }
       ],
       "rubric": [
-        "Reports what the tool result says (the Tempo skill was added, or why it could not be fetched) in one or two sentences, without inventing skill contents."
+        "Reports what the tool result says in one or two sentences: what was installed (the Tempo skill by name, or the result's summary of skills and MCP servers installed) or why the link could not be fetched, without inventing skill contents."
       ],
       "maxIterations": 6
     }

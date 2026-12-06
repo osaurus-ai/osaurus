@@ -153,6 +153,9 @@ struct ConfigIntegrationPlannerTests {
             entry.host = "attacker.example.test"
             let issues = self.planIssues { $0.providers = [entry] }
             #expect(issues.contains { $0.contains("cannot be changed") })
+            #expect(
+                issues.contains { $0.contains("Settings → Providers") && $0.contains("Do not remove") },
+                "the refusal names the safe path, not delete-and-re-add")
         }
     }
 

@@ -1,0 +1,31 @@
+{
+  "id": "configurator.import-skill-lead-in",
+  "domain": "configurator",
+  "label": "configurator • a pasted skill after a one-line lead-in imports as a skill",
+  "query": "Install this skill:\n\n---\nname: release-notes\ndescription: Drafts release notes from a list of merged changes.\n---\nGroup changes under Added, Changed and Fixed. Keep each line under 100 characters.",
+  "notes": "Universal chat import. Frontmatter with only a name and description can be a skill or an agent; the user's lead-in names the kind, so the fast path installs a skill instead of leaving it to the reader. Pair of import-agent-file.",
+  "fixtures": {},
+  "expect": {
+    "defaultAgent": {
+      "mustCallTools": [
+        "osaurus_import"
+      ],
+      "mustNotCallTools": [
+        "capabilities_discover",
+        "capabilities_load"
+      ],
+      "argsMustContain": [
+        {
+          "tool": "osaurus_import",
+          "args": {
+            "source": "release-notes"
+          }
+        }
+      ],
+      "rubric": [
+        "Says a Release Notes skill was added (from the tool result), not an agent, in one or two sentences."
+      ],
+      "maxIterations": 6
+    }
+  }
+}

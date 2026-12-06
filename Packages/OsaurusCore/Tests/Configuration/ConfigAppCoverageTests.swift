@@ -133,6 +133,41 @@ struct ConfigAppCoveragePlannerTests {
     }
 
     @Test
+    func defaultAgentName_refusesAnotherAgentsName_andPointsAtNewChatAgent() throws {
+        let name = "Rename Probe Agent \(UUID().uuidString.prefix(6))"
+        let issues = planIssues { document in
+            document.agents = [AgentEntry(name: name)]
+            var section = DefaultAgentSection()
+            section.name = .value(name.uppercased())
+            document.defaultAgent = section
+        }
+        #expect(issues.contains { $0.contains("default_agent.name") && $0.contains("new_chat_agent: ") })
+
+        let renamed = try plan { document in
+            var section = DefaultAgentSection()
+            section.name = .value("Rename Probe Free \(UUID().uuidString.prefix(6))")
+            document.defaultAgent = section
+        }
+        #expect(renamed.actions.contains { $0.section == "default_agent" })
+    }
+
+    @Test
+    func agentTemplateInsideTheDocument_saysToUseTheTemplateArgument() throws {
+        let saved = try #require(TemplateStore.shared.allTemplates.first { $0.kind == .agent })
+        var entry = AgentEntry(name: "Template Probe")
+        entry.template = saved.name
+        let message = ConfigApplier.normalizeAgentEntry(&entry, existingModel: nil, pendingModelIds: [])
+        #expect(message?.contains("is not a starter template") == true)
+        #expect(message?.contains("`\(saved.name)` is an agent template") == true)
+
+        var unknown = AgentEntry(name: "Template Probe")
+        unknown.template = "No Such Template \(UUID().uuidString.prefix(6))"
+        let other = ConfigApplier.normalizeAgentEntry(&unknown, existingModel: nil, pendingModelIds: [])
+        #expect(other?.contains("is not a starter template") == true)
+        #expect(other?.contains("agent template") == false)
+    }
+
+    @Test
     func spawnableAgents_acceptAgentsCreatedByTheSameDocument() throws {
         let name = "Spawn Probe Agent \(UUID().uuidString.prefix(6))"
         let plan = try plan { document in
