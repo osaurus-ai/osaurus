@@ -44,6 +44,14 @@ public enum AgentDatabaseError: Error, LocalizedError {
     /// Storage quota exceeded (spec §11.3). Carries the current file
     /// size and the configured limit so error messages can be specific.
     case storageQuotaExceeded(usedBytes: Int, limitBytes: Int)
+    /// The caller's `AgentDatabaseCancellation` fired. The interrupted
+    /// transaction rolled back; `committedRows` counts rows from earlier
+    /// bulk-write chunks that had already committed (0 for every other op).
+    case cancelled(committedRows: Int)
+    /// A bulk write failed after some of its rows had committed (an earlier
+    /// chunk, or the post-commit quota check). Those rows stay written;
+    /// retrying the whole batch would duplicate them.
+    case partiallyCommitted(committedRows: Int, reason: String)
 
     public var errorDescription: String? {
         switch self {
@@ -59,6 +67,14 @@ public enum AgentDatabaseError: Error, LocalizedError {
             return
                 "Storage quota exceeded: \(used) bytes used of \(limit) byte limit. "
                 + "Delete rows, drop unused tables, or raise the limit in Agent settings."
+        case .cancelled(let committed):
+            return committed == 0
+                ? "Cancelled. Nothing was written."
+                : "Cancelled after \(committed) row(s) were committed; the remaining rows were not written."
+        case .partiallyCommitted(let committed, let reason):
+            return
+                "\(reason) \(committed) row(s) were already committed and stay written; "
+                + "do not resend them."
         }
     }
 }
@@ -307,7 +323,12 @@ public final class AgentDatabase: @unchecked Sendable {
     /// and the eventual encoded tool-result size.
     public static let queryRowHardMax = 5000
 
-    private var db: OpaquePointer?
+    private var db: OpaquePointer? {
+        didSet { openFlag.store(db != nil) }
+    }
+    /// Mirrors `db != nil` so `isOpen` never waits on `queue`, which a
+    /// long statement can hold.
+    private let openFlag = AtomicBool(false)
     private let queue: DispatchQueue
     private let stmtCache = PreparedStatementCache(capacity: 32)
 
@@ -472,7 +493,7 @@ public final class AgentDatabase: @unchecked Sendable {
         }
     }
 
-    public var isOpen: Bool { queue.sync { db != nil } }
+    public var isOpen: Bool { openFlag.load() }
 
     private func openConnection() throws {
         do {
@@ -640,7 +661,8 @@ public final class AgentDatabase: @unchecked Sendable {
         columns: [AgentColumnSpec],
         indexes: [AgentIndexSpec] = [],
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> String {
         try Self.validateIdentifier(name)
         try Self.requireNotReservedTable(name)
@@ -648,7 +670,7 @@ public final class AgentDatabase: @unchecked Sendable {
             throw AgentDatabaseError.invalidArgument("createTable: purpose is required")
         }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             if try self.existsUserTableUnlocked(name) {
                 throw AgentDatabaseError.tableExists(name)
             }
@@ -786,7 +808,8 @@ public final class AgentDatabase: @unchecked Sendable {
         name: String,
         additions: [AgentColumnSpec],
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> [String] {
         try Self.validateIdentifier(name)
         try Self.requireNotReservedTable(name)
@@ -799,7 +822,7 @@ public final class AgentDatabase: @unchecked Sendable {
             _ = try Self.normalizeType(col.type)
         }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             guard try self.existsUserTableUnlocked(name) else {
                 throw AgentDatabaseError.tableNotFound(name)
             }
@@ -849,7 +872,8 @@ public final class AgentDatabase: @unchecked Sendable {
         downSQL: String,
         description: String,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws {
         guard !upSQL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AgentDatabaseError.invalidArgument("runMigration: upSQL is empty")
@@ -862,7 +886,7 @@ public final class AgentDatabase: @unchecked Sendable {
         if let reason = Self.forbiddenReason(in: upSQL) {
             throw AgentDatabaseError.forbidden(reason)
         }
-        try inTransaction { _ in
+        try inTransaction(cancellation: cancellation) { _ in
             try self.executeRaw(upSQL)
             try self.appendChangelogUnlocked(
                 runId: runId,
@@ -887,7 +911,8 @@ public final class AgentDatabase: @unchecked Sendable {
         keyColumns: [String],
         row: [String: AgentSQLValue],
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int64 {
         try Self.validateIdentifier(table)
         try Self.requireNotReservedTable(table)
@@ -903,7 +928,7 @@ public final class AgentDatabase: @unchecked Sendable {
         }
         for key in keyColumns { try Self.validateIdentifier(key) }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             let cols = Array(row.keys)
             let placeholders = (1 ... cols.count).map { "?\($0)" }.joined(separator: ", ")
             let setSQL =
@@ -990,7 +1015,8 @@ public final class AgentDatabase: @unchecked Sendable {
         row: [String: AgentSQLValue],
         returningPK: String = "id",
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int64 {
         try Self.validateIdentifier(table)
         try Self.requireNotReservedTable(table)
@@ -1002,7 +1028,7 @@ public final class AgentDatabase: @unchecked Sendable {
             try Self.requireNotReservedColumn(key)
         }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             let columns = Array(row.keys)
             let placeholders = (1 ... columns.count).map { "?\($0)" }.joined(separator: ", ")
             let cols = columns.joined(separator: ", ")
@@ -1039,7 +1065,8 @@ public final class AgentDatabase: @unchecked Sendable {
         whereClause: [String: AgentSQLValue],
         includeDeleted: Bool = false,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int {
         try Self.validateIdentifier(table)
         try Self.requireNotReservedTable(table)
@@ -1052,7 +1079,7 @@ public final class AgentDatabase: @unchecked Sendable {
         }
         for key in whereClause.keys { try Self.validateIdentifier(key) }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             // Capture before-image for changelog.
             let beforeRows = try self.selectMatchingRowsUnlocked(
                 table: table,
@@ -1108,13 +1135,14 @@ public final class AgentDatabase: @unchecked Sendable {
         table: String,
         whereClause: [String: AgentSQLValue],
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int {
         try Self.validateIdentifier(table)
         try Self.requireNotReservedTable(table)
         for key in whereClause.keys { try Self.validateIdentifier(key) }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             // Soft delete REQUIRES the marker column. A raw-SQL-created table
             // has no `_deleted_at`; the old code let SQLite fail the prepare
             // with a bare "no such column" — precise but unactionable. Tell
@@ -1227,14 +1255,19 @@ public final class AgentDatabase: @unchecked Sendable {
                 for c in 0 ..< colCount {
                     colNames.append(sqlite3_column_name(s, Int32(c)).map { String(cString: $0) } ?? "")
                 }
-                while sqlite3_step(s) == SQLITE_ROW {
+                var step = sqlite3_step(s)
+                while step == SQLITE_ROW {
                     var row: [String: AgentSQLValue] = [:]
                     for c in 0 ..< colCount {
                         row[colNames[c]] = Self.readColumn(s, index: c)
                     }
                     beforeRows.append(row)
+                    step = sqlite3_step(s)
                 }
                 sqlite3_finalize(s)
+                if let connection = self.db {
+                    try Self.requireScanCompleted(step, connection: connection)
+                }
 
                 let updateSQL = """
                         UPDATE \(table) SET _deleted_at = strftime('%s','now')
@@ -1270,13 +1303,14 @@ public final class AgentDatabase: @unchecked Sendable {
         table: String,
         whereClause: [String: AgentSQLValue],
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int {
         try Self.validateIdentifier(table)
         try Self.requireNotReservedTable(table)
         for key in whereClause.keys { try Self.validateIdentifier(key) }
 
-        return try inTransaction { _ in
+        return try inTransaction(cancellation: cancellation) { _ in
             // Same schema requirement as softDelete: no marker column means
             // there is nothing to restore from.
             guard try self.tableHasColumnUnlocked(table, column: "_deleted_at") else {
@@ -1348,7 +1382,8 @@ public final class AgentDatabase: @unchecked Sendable {
         rows: [[String: AgentSQLValue]],
         chunkSize: Int = 1000,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> [Int64] {
         try bulkWrite(
             table: table,
@@ -1358,7 +1393,8 @@ public final class AgentDatabase: @unchecked Sendable {
             loggingOp: .insert,
             captureRowIDs: true,
             actor: actor,
-            runId: runId
+            runId: runId,
+            cancellation: cancellation
         ).rowIDs
     }
 
@@ -1371,7 +1407,8 @@ public final class AgentDatabase: @unchecked Sendable {
         rows: [[String: AgentSQLValue]],
         chunkSize: Int = 1000,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int {
         try bulkWrite(
             table: table,
@@ -1381,7 +1418,8 @@ public final class AgentDatabase: @unchecked Sendable {
             loggingOp: .insert,
             captureRowIDs: false,
             actor: actor,
-            runId: runId
+            runId: runId,
+            cancellation: cancellation
         ).count
     }
 
@@ -1397,7 +1435,8 @@ public final class AgentDatabase: @unchecked Sendable {
         keyColumns: [String] = [],
         chunkSize: Int = 1000,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Int {
         let mode: BulkWriteMode =
             keyColumns.isEmpty ? .insert : .upsert(keyColumns: keyColumns)
@@ -1409,7 +1448,8 @@ public final class AgentDatabase: @unchecked Sendable {
             loggingOp: .bulkImport,
             captureRowIDs: false,
             actor: actor,
-            runId: runId
+            runId: runId,
+            cancellation: cancellation
         ).count
     }
 
@@ -1419,6 +1459,11 @@ public final class AgentDatabase: @unchecked Sendable {
     /// and the storage quota is re-checked between chunks (post-commit,
     /// like every other write path). One `_changelog` entry is written per
     /// committed chunk.
+    ///
+    /// Earlier chunks stay committed when a later one fails or is
+    /// cancelled, so those errors carry the committed count
+    /// (`cancelled(committedRows:)` / `partiallyCommitted`) instead of
+    /// reading as "nothing written".
     private func bulkWrite(
         table: String,
         rows: [[String: AgentSQLValue]],
@@ -1427,7 +1472,8 @@ public final class AgentDatabase: @unchecked Sendable {
         loggingOp: AgentDatabaseOp,
         captureRowIDs: Bool,
         actor: AgentDatabaseActor,
-        runId: UUID?
+        runId: UUID?,
+        cancellation: AgentDatabaseCancellation?
     ) throws -> (rowIDs: [Int64], count: Int) {
         try Self.validateIdentifier(table)
         try Self.requireNotReservedTable(table)
@@ -1473,29 +1519,43 @@ public final class AgentDatabase: @unchecked Sendable {
             let upper = min(index + safeChunk, rows.count)
             let chunk = Array(rows[index ..< upper])
             index = upper
-            let chunkResult = try inTransaction { connection in
-                let written = try self.writeChunkPrepared(
-                    connection: connection,
-                    chunk: chunk,
-                    table: table,
-                    mode: mode,
-                    keyColumns: keyColumns,
-                    captureRowIDs: captureRowIDs
+            do {
+                let chunkResult = try inTransaction(
+                    cancellation: cancellation,
+                    enforceQuota: false
+                ) { connection in
+                    let written = try self.writeChunkPrepared(
+                        connection: connection,
+                        chunk: chunk,
+                        table: table,
+                        mode: mode,
+                        keyColumns: keyColumns,
+                        captureRowIDs: captureRowIDs
+                    )
+                    try self.appendChangelogUnlocked(
+                        runId: runId,
+                        actor: actor,
+                        op: loggingOp,
+                        tableName: table,
+                        rowPK: nil,
+                        beforeJSON: nil,
+                        afterJSON: "{\"rows\":\(written.count)}",
+                        sql: nil
+                    )
+                    return written
+                }
+                allRowIDs.append(contentsOf: chunkResult.rowIDs)
+                total += chunkResult.count
+                try enforceStorageQuota()
+            } catch AgentDatabaseError.cancelled {
+                throw AgentDatabaseError.cancelled(committedRows: total)
+            } catch {
+                guard total > 0 else { throw error }
+                throw AgentDatabaseError.partiallyCommitted(
+                    committedRows: total,
+                    reason: error.localizedDescription
                 )
-                try self.appendChangelogUnlocked(
-                    runId: runId,
-                    actor: actor,
-                    op: loggingOp,
-                    tableName: table,
-                    rowPK: nil,
-                    beforeJSON: nil,
-                    afterJSON: "{\"rows\":\(written.count)}",
-                    sql: nil
-                )
-                return written
             }
-            allRowIDs.append(contentsOf: chunkResult.rowIDs)
-            total += chunkResult.count
         }
         return (allRowIDs, total)
     }
@@ -1598,7 +1658,8 @@ public final class AgentDatabase: @unchecked Sendable {
         sql: String,
         params: [AgentSQLValue] = [],
         limit: Int? = nil,
-        offset: Int? = nil
+        offset: Int? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> AgentQueryResult {
         guard !sql.isEmpty else {
             throw AgentDatabaseError.invalidArgument("query: sql must not be empty")
@@ -1610,41 +1671,63 @@ public final class AgentDatabase: @unchecked Sendable {
         let skip = max(0, offset ?? 0)
         return try queue.sync {
             guard let connection = db else { throw AgentDatabaseError.notOpen }
+            if cancellation?.isCancelled == true {
+                throw AgentDatabaseError.cancelled(committedRows: 0)
+            }
             try Self.executeRawOn(connection: connection, sql: "BEGIN DEFERRED")
             defer { try? Self.executeRawOn(connection: connection, sql: "ROLLBACK") }
-
-            var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(connection, sql, -1, &stmt, nil) == SQLITE_OK,
-                let prepared = stmt
-            else {
-                throw AgentDatabaseError.failedToPrepare(String(cString: sqlite3_errmsg(connection)))
+            return try AgentDatabaseCancellation.interruptible(cancellation, connection: connection) {
+                try Self.collectRows(
+                    connection: connection,
+                    sql: sql,
+                    params: params,
+                    rowCap: rowCap,
+                    skip: skip
+                )
             }
-            defer { sqlite3_finalize(prepared) }
+        }
+    }
 
-            for (i, value) in params.enumerated() {
-                Self.bind(prepared, index: i + 1, value: value)
-            }
+    /// Step a read statement into an `AgentQueryResult`. Must run on
+    /// `queue` inside the caller's read transaction.
+    private static func collectRows(
+        connection: OpaquePointer,
+        sql: String,
+        params: [AgentSQLValue],
+        rowCap: Int,
+        skip: Int
+    ) throws -> AgentQueryResult {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(connection, sql, -1, &stmt, nil) == SQLITE_OK,
+            let prepared = stmt
+        else {
+            throw AgentDatabaseError.failedToPrepare(String(cString: sqlite3_errmsg(connection)))
+        }
+        defer { sqlite3_finalize(prepared) }
 
-            let colCount = Int(sqlite3_column_count(prepared))
-            var columns: [String] = []
-            columns.reserveCapacity(colCount)
-            for c in 0 ..< colCount {
-                let name = sqlite3_column_name(prepared, Int32(c)).map { String(cString: $0) } ?? ""
-                columns.append(name)
-            }
+        for (i, value) in params.enumerated() {
+            Self.bind(prepared, index: i + 1, value: value)
+        }
 
-            var rows: [[AgentSQLValue]] = []
-            var truncated = false
-            var skipped = 0
-            while sqlite3_step(prepared) == SQLITE_ROW {
-                if skipped < skip {
-                    skipped += 1
-                    continue
-                }
-                if rows.count >= rowCap {
-                    truncated = true
-                    break
-                }
+        let colCount = Int(sqlite3_column_count(prepared))
+        var columns: [String] = []
+        columns.reserveCapacity(colCount)
+        for c in 0 ..< colCount {
+            let name = sqlite3_column_name(prepared, Int32(c)).map { String(cString: $0) } ?? ""
+            columns.append(name)
+        }
+
+        var rows: [[AgentSQLValue]] = []
+        var truncated = false
+        var skipped = 0
+        var step = sqlite3_step(prepared)
+        while step == SQLITE_ROW {
+            if skipped < skip {
+                skipped += 1
+            } else if rows.count >= rowCap {
+                truncated = true
+                break
+            } else {
                 var row: [AgentSQLValue] = []
                 row.reserveCapacity(colCount)
                 for c in 0 ..< colCount {
@@ -1652,9 +1735,26 @@ public final class AgentDatabase: @unchecked Sendable {
                 }
                 rows.append(row)
             }
-
-            return AgentQueryResult(columns: columns, rows: rows, truncated: truncated)
+            step = sqlite3_step(prepared)
         }
+        try requireScanCompleted(step, connection: connection, truncated: truncated)
+
+        return AgentQueryResult(columns: columns, rows: rows, truncated: truncated)
+    }
+
+    /// A step loop that left on anything but `SQLITE_DONE` (or a deliberate
+    /// early stop) hit an error mid-scan. Returning the rows read so far
+    /// would present a partial result as complete.
+    private static func requireScanCompleted(
+        _ step: Int32,
+        connection: OpaquePointer,
+        truncated: Bool = false
+    ) throws {
+        if step == SQLITE_DONE || (truncated && step == SQLITE_ROW) { return }
+        throw AgentDatabaseError.failedToExecute(
+            "query stopped mid-scan (step returned \(step)): "
+                + String(cString: sqlite3_errmsg(connection))
+        )
     }
 
     /// Validate that SQL is a read-only SELECT/WITH suitable for export
@@ -1682,45 +1782,61 @@ public final class AgentDatabase: @unchecked Sendable {
     public func forEachQueryRow(
         sql: String,
         params: [AgentSQLValue] = [],
+        cancellation: AgentDatabaseCancellation? = nil,
         handler: (_ columns: [String], _ row: [AgentSQLValue]) throws -> Bool
     ) throws -> Int {
         try Self.validateReadOnlyQuery(sql)
         return try queue.sync {
             guard let connection = db else { throw AgentDatabaseError.notOpen }
+            if cancellation?.isCancelled == true {
+                throw AgentDatabaseError.cancelled(committedRows: 0)
+            }
             try Self.executeRawOn(connection: connection, sql: "BEGIN DEFERRED")
             defer { try? Self.executeRawOn(connection: connection, sql: "ROLLBACK") }
 
-            var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(connection, sql, -1, &stmt, nil) == SQLITE_OK,
-                let prepared = stmt
-            else {
-                throw AgentDatabaseError.failedToPrepare(String(cString: sqlite3_errmsg(connection)))
-            }
-            defer { sqlite3_finalize(prepared) }
-
-            for (i, value) in params.enumerated() {
-                Self.bind(prepared, index: i + 1, value: value)
-            }
-
-            let colCount = Int(sqlite3_column_count(prepared))
-            var columns: [String] = []
-            columns.reserveCapacity(colCount)
-            for c in 0 ..< colCount {
-                let name = sqlite3_column_name(prepared, Int32(c)).map { String(cString: $0) } ?? ""
-                columns.append(name)
-            }
-
-            var count = 0
-            while sqlite3_step(prepared) == SQLITE_ROW {
-                var row: [AgentSQLValue] = []
-                row.reserveCapacity(colCount)
-                for c in 0 ..< colCount {
-                    row.append(Self.readColumn(prepared, index: c))
+            return try AgentDatabaseCancellation.interruptible(cancellation, connection: connection) {
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(connection, sql, -1, &stmt, nil) == SQLITE_OK,
+                    let prepared = stmt
+                else {
+                    throw AgentDatabaseError.failedToPrepare(
+                        String(cString: sqlite3_errmsg(connection))
+                    )
                 }
-                count += 1
-                if try !handler(columns, row) { break }
+                defer { sqlite3_finalize(prepared) }
+
+                for (i, value) in params.enumerated() {
+                    Self.bind(prepared, index: i + 1, value: value)
+                }
+
+                let colCount = Int(sqlite3_column_count(prepared))
+                var columns: [String] = []
+                columns.reserveCapacity(colCount)
+                for c in 0 ..< colCount {
+                    let name =
+                        sqlite3_column_name(prepared, Int32(c)).map { String(cString: $0) } ?? ""
+                    columns.append(name)
+                }
+
+                var count = 0
+                var stoppedEarly = false
+                var step = sqlite3_step(prepared)
+                while step == SQLITE_ROW {
+                    var row: [AgentSQLValue] = []
+                    row.reserveCapacity(colCount)
+                    for c in 0 ..< colCount {
+                        row.append(Self.readColumn(prepared, index: c))
+                    }
+                    count += 1
+                    if try !handler(columns, row) {
+                        stoppedEarly = true
+                        break
+                    }
+                    step = sqlite3_step(prepared)
+                }
+                try Self.requireScanCompleted(step, connection: connection, truncated: stoppedEarly)
+                return count
             }
-            return count
         }
     }
 
@@ -1733,7 +1849,8 @@ public final class AgentDatabase: @unchecked Sendable {
         sql: String,
         params: [AgentSQLValue] = [],
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> AgentExecuteResult {
         guard !sql.isEmpty else {
             throw AgentDatabaseError.invalidArgument("execute: sql must not be empty")
@@ -1747,7 +1864,7 @@ public final class AgentDatabase: @unchecked Sendable {
             warning = "Statement is destructive (DELETE/UPDATE without LIMIT). Logged in _changelog with op='raw'."
         }
 
-        return try inTransaction { connection in
+        return try inTransaction(cancellation: cancellation) { connection in
             // Multi-statement support: `sqlite3_prepare_v2` compiles only the
             // first statement and hands back the unconsumed tail. Loop over
             // the tail so a transform / migration script (`CREATE TEMP …;
@@ -1784,16 +1901,15 @@ public final class AgentDatabase: @unchecked Sendable {
                         }
                     }
 
-                    let step = sqlite3_step(prepared)
+                    var step = sqlite3_step(prepared)
                     // `SELECT` via execute returns SQLITE_ROW — we don't
                     // surface the rows (`query` exists for that); drain to
                     // DONE so the transaction can commit cleanly.
-                    if step == SQLITE_ROW {
+                    while step == SQLITE_ROW {
                         selectRowsDrained += 1
-                        while sqlite3_step(prepared) == SQLITE_ROW {
-                            selectRowsDrained += 1
-                        }
-                    } else if step != SQLITE_DONE {
+                        step = sqlite3_step(prepared)
+                    }
+                    if step != SQLITE_DONE {
                         throw AgentDatabaseError.failedToExecute(
                             "execute: step returned \(step): "
                                 + String(cString: sqlite3_errmsg(connection))
@@ -1846,7 +1962,8 @@ public final class AgentDatabase: @unchecked Sendable {
         refresh: String,
         description: String?,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> AgentSavedView {
         try Self.validateIdentifier(name)
         guard !sql.isEmpty else {
@@ -1870,7 +1987,7 @@ public final class AgentDatabase: @unchecked Sendable {
 
         let now = Date()
         let nowEpoch = Int64(now.timeIntervalSince1970)
-        try inTransaction { _ in
+        try inTransaction(cancellation: cancellation) { _ in
             // Naming collision = hard error (spec §16). Views and user
             // tables share a global namespace from the agent's
             // perspective — a saved view that shadows a table name
@@ -1949,11 +2066,12 @@ public final class AgentDatabase: @unchecked Sendable {
     public func dropView(
         name: String,
         actor: AgentDatabaseActor,
-        runId: UUID? = nil
+        runId: UUID? = nil,
+        cancellation: AgentDatabaseCancellation? = nil
     ) throws -> Bool {
         try Self.validateIdentifier(name)
         var existed = false
-        try inTransaction { _ in
+        try inTransaction(cancellation: cancellation) { _ in
             try self.transactionalStep("SELECT 1 FROM _views WHERE name = ?1") { stmt in
                 Self.bind(stmt, index: 1, value: .text(name))
                 if sqlite3_step(stmt) == SQLITE_ROW { existed = true }
@@ -2027,11 +2145,14 @@ public final class AgentDatabase: @unchecked Sendable {
     /// Run a saved view's SELECT/CTE and return the rows. Errors if
     /// the view doesn't exist. The query is still subject to the
     /// same row cap as `query`.
-    public func runView(name: String) throws -> AgentQueryResult {
+    public func runView(
+        name: String,
+        cancellation: AgentDatabaseCancellation? = nil
+    ) throws -> AgentQueryResult {
         guard let view = try savedView(named: name) else {
             throw AgentDatabaseError.invalidArgument("runView: no saved view named '\(name)'")
         }
-        return try query(sql: view.sql, params: [])
+        return try query(sql: view.sql, params: [], cancellation: cancellation)
     }
 
     // MARK: - Public: changelog
@@ -2321,13 +2442,16 @@ public final class AgentDatabase: @unchecked Sendable {
         for c in 0 ..< colCount {
             colNames.append(sqlite3_column_name(s, Int32(c)).map { String(cString: $0) } ?? "")
         }
-        while sqlite3_step(s) == SQLITE_ROW {
+        var step = sqlite3_step(s)
+        while step == SQLITE_ROW {
             var row: [String: AgentSQLValue] = [:]
             for c in 0 ..< colCount {
                 row[colNames[c]] = Self.readColumn(s, index: c)
             }
             rows.append(row)
+            step = sqlite3_step(s)
         }
+        if let connection = db { try Self.requireScanCompleted(step, connection: connection) }
         return rows
     }
 
@@ -2650,9 +2774,21 @@ public final class AgentDatabase: @unchecked Sendable {
         }
     }
 
-    private func inTransaction<T>(_ operation: (OpaquePointer) throws -> T) throws -> T {
+    /// `cancellation` interrupts only `operation`; BEGIN, COMMIT and
+    /// ROLLBACK run with no progress handler so a cancel can never leave the
+    /// transaction half-closed. A cancel that lands after `operation`
+    /// returns lets the commit finish, so a successful result always means
+    /// the write is durable.
+    private func inTransaction<T>(
+        cancellation: AgentDatabaseCancellation? = nil,
+        enforceQuota: Bool = true,
+        _ operation: (OpaquePointer) throws -> T
+    ) throws -> T {
         try queue.sync {
             guard let connection = db else { throw AgentDatabaseError.notOpen }
+            if cancellation?.isCancelled == true {
+                throw AgentDatabaseError.cancelled(committedRows: 0)
+            }
             // BEGIN IMMEDIATE (spec §16 Q1): the agent's DB is single-
             // writer-multi-reader WAL, but BEGIN DEFERRED's lock-upgrade
             // on first write can race against a concurrent UI reader
@@ -2661,7 +2797,12 @@ public final class AgentDatabase: @unchecked Sendable {
             // the writer slot for the whole transaction.
             try executeRaw("BEGIN IMMEDIATE")
             do {
-                let result = try operation(connection)
+                let result = try AgentDatabaseCancellation.interruptible(
+                    cancellation,
+                    connection: connection
+                ) {
+                    try operation(connection)
+                }
                 try executeRaw("COMMIT")
                 // Quota check is post-commit (spec §11.3): a single
                 // oversize transaction is allowed to land, but the next
@@ -2670,12 +2811,19 @@ public final class AgentDatabase: @unchecked Sendable {
                 // write through a `PRAGMA wal_checkpoint` to get an
                 // accurate file size, which is too expensive on the
                 // hot path.
-                try self.enforceStorageQuotaUnlocked()
+                if enforceQuota { try self.enforceStorageQuotaUnlocked() }
                 return result
             } catch {
                 try? executeRaw("ROLLBACK")
                 throw error
             }
         }
+    }
+
+    /// Post-commit quota check for callers that commit through
+    /// `inTransaction(enforceQuota: false)` and need to count the committed
+    /// work before the check can throw.
+    private func enforceStorageQuota() throws {
+        try queue.sync { try enforceStorageQuotaUnlocked() }
     }
 }

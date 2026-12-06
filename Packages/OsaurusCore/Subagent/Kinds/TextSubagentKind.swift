@@ -675,9 +675,22 @@ final class TextSubagentKind:
             guard !grants.isEmpty else { return nil }
             return SystemPromptTemplates.knowledgeGuidance(collections: grants)
         }
+        // Same gate as the composer's custom-agent path: the schema snapshot
+        // only when `dbEnabled` and `db_*` survived into the child's schema.
+        // When the toggle is on but the tools did not survive, say so once,
+        // so the child does not hunt for its database under other names.
+        let targetDBEnabled = await MainActor.run {
+            AgentManager.shared.effectiveCapabilities(for: agent.id).dbEnabled
+        }
+        let databaseSection = Self.childDatabaseSection(
+            dbEnabled: targetDBEnabled,
+            childToolNames: childToolNames,
+            schemaSnapshot: { SystemPromptComposer.renderSchemaSnapshot(agentId: agent.id) }
+        )
         self.systemPrompt = Self.childSystemPrompt(
             persona: agent.systemPrompt,
-            knowledgeSection: knowledgeSection
+            knowledgeSection: knowledgeSection,
+            databaseSection: databaseSection
         )
         // One shared path for precedence (eval seam → per-agent `spawn` override
         // → the target agent's own model), fail-closed override availability,
@@ -1876,15 +1889,38 @@ final class TextSubagentKind:
     }
 
     /// Child seed system prompt: the target agent's persona plus its
-    /// `## Knowledge` grant manifest, joined the way the direct-chat
-    /// composer stacks sections. Pure, for unit tests.
-    static func childSystemPrompt(persona: String, knowledgeSection: String?) -> String {
-        let trimmedPersona = persona.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            let section = knowledgeSection?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !section.isEmpty
-        else { return trimmedPersona }
-        return trimmedPersona.isEmpty ? section : trimmedPersona + "\n\n" + section
+    /// `## Knowledge` grant manifest and database section, joined the way
+    /// the direct-chat composer stacks sections. Pure, for unit tests.
+    static func childSystemPrompt(
+        persona: String,
+        knowledgeSection: String?,
+        databaseSection: String? = nil
+    ) -> String {
+        [persona, knowledgeSection, databaseSection]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
+    static let childDatabaseUnavailableLine =
+        "Your database is not available in this run. Do not look for it under "
+        + "other tool names or through the shell."
+
+    /// The child's database section: the live schema snapshot when `db_*`
+    /// tools are in its schema, one "not available" line when the agent has
+    /// Database on but none survived, otherwise nothing. Pure apart from the
+    /// injected snapshot read, for unit tests.
+    static func childDatabaseSection(
+        dbEnabled: Bool,
+        childToolNames: Set<String>,
+        schemaSnapshot: () -> String
+    ) -> String? {
+        guard dbEnabled else { return nil }
+        guard !childToolNames.isDisjoint(with: SystemPromptComposer.agentDBToolNames) else {
+            return childDatabaseUnavailableLine
+        }
+        let snapshot = schemaSnapshot()
+        return snapshot.isEmpty ? nil : snapshot
     }
 
     /// Child seed user content: the target agent's `[Memory]` recall rides
