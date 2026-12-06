@@ -85,19 +85,6 @@ actor OsaurusRouterAPIClient {
         return try decoder.decode(OsaurusRouterAnnouncementsResponse.self, from: data)
     }
 
-    /// `GET /learn` — the published tutorials Home lists under Learn.
-    /// Unauthenticated and IP rate-limited, like `/announcements`.
-    func learn() async throws -> OsaurusRouterLearnResponse {
-        let url = try url(path: "/learn")
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 10
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await perform(request)
-        try ensureOK(data: data, response: response)
-        return try decoder.decode(OsaurusRouterLearnResponse.self, from: data)
-    }
-
     /// `timeout` bounds the request for callers that must answer quickly (the
     /// local `GET /credits/balance` endpoint); nil keeps the session default.
     func balance(timeout: TimeInterval? = nil) async throws -> OsaurusRouterBalanceResponse {
@@ -866,7 +853,7 @@ actor OsaurusRouterAPIClient {
     nonisolated static func shouldLogControlPlaneCall(path: String?) -> Bool {
         guard let path else { return true }
         return path != "/v1/search" && path != "/v1/contents"
-            && path != "/announcements" && path != "/learn" && path != "/health"
+            && path != "/announcements" && path != "/health"
     }
 
     /// Plain-language purpose for a Router path, so the activity row reads

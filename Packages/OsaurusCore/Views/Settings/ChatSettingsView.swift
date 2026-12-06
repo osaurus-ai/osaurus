@@ -229,21 +229,12 @@ struct ChatSettingsView: View {
             SettingsToggle(
                 title: "Show Discovery Cards",
                 description:
-                    "Offer one thing you have not tried yet, and what is left to set up, under the greeting of a new chat. At most one new card a day.",
+                    "Offer one thing you have not tried yet under the greeting of a new chat. At most one new card a day.",
                 anchorId: "settings.chat.discoveryCards",
                 isOn: $discoveryCardsEnabled
             )
             .onChange(of: discoveryCardsEnabled) { _, enabled in
                 FeatureTelemetry.discoveryToggled(enabled: enabled)
-            }
-
-            SettingsLinkRow(
-                title: "Set Up Osaurus",
-                description: "Open a chat that lists what is left to set up.",
-                icon: "arrow.right",
-                anchorId: "settings.chat.setUpOsaurus"
-            ) {
-                DiscoveryCenter.shared.openSetUp(from: .settings)
             }
         }
     }

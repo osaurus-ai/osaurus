@@ -1,0 +1,12 @@
+{
+  "id": "onboarding.lessons-wording",
+  "domain": "onboarding",
+  "label": "onboarding • lesson, interview and Start here words have no exclamation marks, emoji or internal names",
+  "query": "lessons_wording",
+  "fixtures": {},
+  "expect": {
+    "onboarding": {
+      "check": "lessons_wording"
+    }
+  }
+}

@@ -930,6 +930,7 @@ struct FloatingInputCard: View {
         inputCard
         // Seasonal snow settles on this card's top edge (see `WrappedSnowPile`).
         .wrappedSnowPileSurface(cornerRadius: composerRadius)
+        .lessonAnchor("lessons.composer", radius: composerRadius)
         .anchoredCard(isPresented: $showWorkflowPicker, size: CGSize(width: 640, height: workflowPickerHeight),
                       alignment: .leading, constrainToWindow: true, takesFocus: true,
                       shadowPadding: 18, gap: 4,
@@ -3401,6 +3402,7 @@ extension FloatingInputCard {
             await refreshReasoningSelectionCapability()
         }
         .accessibilityValue(Text(verbatim: details))
+        .lessonAnchor("lessons.modelPicker", radius: .infinity)
         // Chip-wide hover target: the 6px dot alone is too small to hover.
         .modifier(
             ModelWarmupHelp(

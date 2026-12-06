@@ -1,0 +1,100 @@
+{
+  "questions": [
+    {
+      "id": "goal",
+      "title": "What would you like help with?",
+      "detail": "Pick as many as you like.",
+      "multiple": true,
+      "options": [
+        {
+          "id": "answers",
+          "title": "Answering questions and thinking things through",
+          "weights": { "start-a-chat": 3, "picking-a-model": 2 }
+        },
+        {
+          "id": "day",
+          "title": "Keeping on top of my day",
+          "weights": { "connect-to-calendar": 3, "connect-to-email": 3, "scheduling-work": 1 }
+        },
+        {
+          "id": "files",
+          "title": "Working with my files",
+          "weights": { "connect-to-data": 3, "create-an-agent": 1 }
+        },
+        {
+          "id": "automate",
+          "title": "Doing tasks I repeat for me",
+          "weights": { "creating-a-workflow": 3, "scheduling-work": 2 }
+        },
+        {
+          "id": "glance",
+          "title": "Seeing what matters at a glance",
+          "weights": { "customizing-home": 3, "creating-a-widget": 2, "creating-a-space": 2 }
+        }
+      ]
+    },
+    {
+      "id": "experience",
+      "title": "Have you used an AI assistant before?",
+      "multiple": false,
+      "options": [
+        {
+          "id": "new",
+          "title": "Never, or hardly ever",
+          "weights": { "start-a-chat": 2, "picking-a-model": 1 }
+        },
+        {
+          "id": "some",
+          "title": "Now and then",
+          "weights": { "picking-a-model": 1, "create-an-agent": 1 }
+        },
+        {
+          "id": "daily",
+          "title": "Every day",
+          "weights": { "create-an-agent": 2, "creating-a-workflow": 1, "connect-to-data": 1 }
+        }
+      ]
+    },
+    {
+      "id": "where",
+      "title": "Where would you like your AI to run?",
+      "detail": "You can change this whenever you like.",
+      "multiple": false,
+      "options": [
+        {
+          "id": "mac",
+          "title": "On this Mac, private and offline",
+          "weights": { "picking-a-model": 2 }
+        },
+        {
+          "id": "cloud",
+          "title": "Online, for the most powerful models",
+          "weights": { "picking-a-model": 1 }
+        },
+        {
+          "id": "unsure",
+          "title": "I'm not sure yet",
+          "weights": { "picking-a-model": 2 }
+        }
+      ]
+    },
+    {
+      "id": "team",
+      "title": "Would you like helpers for different jobs?",
+      "detail": "For example, one for your calendar and one for your email.",
+      "multiple": false,
+      "options": [
+        {
+          "id": "solo",
+          "title": "No, one assistant is enough",
+          "weights": { "customizing-home": 1 }
+        },
+        {
+          "id": "agents",
+          "title": "Yes, helpers that each have a job",
+          "weights": { "create-an-agent": 3, "creating-a-space": 1 }
+        }
+      ]
+    }
+  ]
+}

@@ -219,6 +219,7 @@ struct HomeBoardSection: View {
                 onAddWidget()
             }
             .fixedSize()
+            .lessonAnchor("lessons.addWidget")
             SettingsButton(.primary, L("Done"), size: .compact, verbatim: true) { editing = false }
                 .keyboardShortcut(finishesWithKeys ? .defaultAction : nil)
                 .fixedSize()
@@ -259,7 +260,7 @@ struct HomeBoardSection: View {
             SettingsEmptyState(
                 inline: "square.grid.2x2", title: "This Space is empty",
                 hint: "Add widgets from your workflows to see their latest results together.",
-                action: .init(title: L("Add widget"), icon: "plus", handler: onAddWidget)
+                action: .init(title: L("Add widget"), icon: "plus", handler: onAddWidget, lessonAnchor: "lessons.addWidget")
             )
             .frame(maxWidth: .infinity, minHeight: Self.slotHeight * 2)
             .overlay { Self.dashedOutline(theme) }

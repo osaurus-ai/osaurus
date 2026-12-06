@@ -1,0 +1,39 @@
+{
+  "id": "connect-to-data",
+  "title": "Connect Your Files",
+  "summary": "Let an agent work with a folder of your files, or with another app.",
+  "icon": "folder",
+  "minutes": 4,
+  "accomplishment": "Your agents can now work with your files.",
+  "steps": [
+    {
+      "id": "folder",
+      "title": "Give an agent a folder",
+      "body": "An agent can read and tidy the files in one folder you choose. In **Agents**, click an agent, open **Sandbox**, and choose its **Working Folder**.",
+      "go": "agents",
+      "highlight": "lessons.agent.keeper",
+      "completeWhen": { "increased": "workingFolders" }
+    },
+    {
+      "id": "tools",
+      "title": "Connect another app",
+      "body": "Osaurus can also work with other apps and services, like your notes or a database. In **Tools**, click **Add Service** to connect one, or click **Skip** for now.",
+      "go": "tools",
+      "highlight": "tools.addService",
+      "completeWhen": { "increased": "toolServers" }
+    },
+    {
+      "id": "ask",
+      "title": "Ask about your files",
+      "body": "We've typed a question into a new chat. Pick the agent with the folder, then click the send arrow (or press Return).",
+      "go": "newChat",
+      "highlight": "lessons.composer",
+      "actions": [
+        {
+          "setText": { "field": "chatInput", "text": "What files are in my folder, and what should I tidy up first?" }
+        }
+      ],
+      "completeWhen": { "increased": "chats" }
+    }
+  ]
+}

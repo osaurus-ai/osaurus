@@ -31,8 +31,6 @@ enum OnboardingAction: Hashable, Sendable {
     case doneExploring
     /// Takes the open discovery's next step.
     case discover
-    /// Opens a discovery from the Set Up Osaurus list.
-    case openDiscovery(DiscoveryItem)
 }
 
 struct OnboardingPanel: Equatable, Sendable {

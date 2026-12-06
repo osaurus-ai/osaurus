@@ -27,6 +27,8 @@ extension SettingsEmptyState {
         let title: String
         let icon: String
         let handler: () -> Void
+        /// A lesson step can point at this button by this id.
+        var lessonAnchor: String? = nil
     }
 
     enum Style {
@@ -137,6 +139,7 @@ struct SettingsEmptyState: View {
             verbatim: true,
             action: action.handler
         )
+        .lessonAnchor(action.lessonAnchor)
     }
 
     // MARK: - Hero

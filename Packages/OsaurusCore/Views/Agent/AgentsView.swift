@@ -411,6 +411,20 @@ struct AgentsView: View {
         return all.first { !$0.isBuiltIn }
     }
 
+    /// The id a lesson step points at this card by: the Planner, Courier
+    /// and Keeper by role, and the person's newest agent of their own.
+    static func lessonAnchor(for agent: Agent, in agents: [Agent]) -> String? {
+        switch agent.teammate {
+        case .planner?, .courier?, .keeper?:
+            return agent.teammate.map { "lessons.agent.\($0.rawValue)" }
+        case .scout?, .builder?:
+            return nil
+        case nil:
+            let newest = agents.filter { $0.teammate == nil }.max { $0.createdAt < $1.createdAt }
+            return newest?.id == agent.id ? "lessons.agent.newest" : nil
+        }
+    }
+
     // MARK: - Grid Content
 
     private var gridContent: some View {
@@ -476,6 +490,7 @@ struct AgentsView: View {
                                     onDelete: { deleteAgent(agent) },
                                     onOpenDatabase: { openDatabase(for: agent) }
                                 )
+                                .lessonAnchor(Self.lessonAnchor(for: agent, in: customAgents), radius: theme.radius.large)
                                 .gridDiffCell()
                             }
 
