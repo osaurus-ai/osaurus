@@ -40,6 +40,8 @@
         @State private var checkboxOn = false
         @State private var picker = "balanced"
         @State private var searchablePick: String?
+        @State private var symbolPick = "star"
+        @State private var symbolPickerOpen = false
         @State private var filter: GalleryFilter? = nil
         @State private var category: String? = nil
         @State private var chipSelected = true
@@ -1015,6 +1017,15 @@ HStack(spacing: theme.space.s8) {
                     searchPlaceholder: "Search models"
                 )
                 .padding(.vertical, theme.space.s12)
+                SettingsRow(
+                    title: "Symbol picker",
+                    description: "Icon tile that opens a searchable grid of SF Symbols.",
+                    verbatimTitle: true,
+                    verbatimDescription: true
+                ) {
+                    SettingsSymbolPicker(
+                        symbols: SpaceBoardStore.iconChoices, selection: $symbolPick, isPresented: $symbolPickerOpen)
+                }
             }
         }
 

@@ -12539,6 +12539,8 @@ struct ChatView: View {
                                 .pageArrival()
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .settingsTitleBarBack(
+                                SettingsBackDestination(title: "Chat") { windowState.showConversation() })
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .home {
                             let spacesLayout = ChatShellLayout.sidebarDestination(
@@ -12593,6 +12595,7 @@ struct ChatView: View {
                             .transition(pageTransition)
                         }
                     }
+                    .collectsSettingsBackInTitleBar { windowState.setPageBack($0) }
                     .zIndex(2)
                 }
                 .environment(\.workflowSharedGrid, windowState.workflowsShowsGrid)

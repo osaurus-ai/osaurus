@@ -2182,14 +2182,17 @@ private final class ChatToolbarDelegate: NSObject, NSToolbarDelegate {
 
 // MARK: - Toolbar Item Views
 
-/// Sidebar toggle button, then the way back when a link opened this surface.
+/// Sidebar toggle button, then the window's one back button: out of the
+/// page pushed on screen, else to the surface a link came from.
 private struct ChatToolbarSidebarView: View {
     @ObservedObject var windowState: ChatWindowState
 
     var body: some View {
         HStack(spacing: windowState.theme.space.s8) {
             sidebarControl
-            if windowState.mainSurface != .workflows, let back = windowState.surfaceBack {
+            if let page = windowState.pageBack {
+                PageBackButton(windowState: windowState, back: page)
+            } else if windowState.mainSurface != .workflows, let back = windowState.surfaceBack {
                 SurfaceBackButton(windowState: windowState, back: back)
             }
         }
@@ -2234,14 +2237,21 @@ private struct SurfaceBackButton: View {
     let back: ChatWindowState.SurfaceReturn
 
     var body: some View {
-        // Settings' child pages and Insights' detail page keep ⌘[ for
-        // their own back buttons.
-        SettingsBackButton(
-            title: back.title,
-            verbatim: true,
-            shortcut: windowState.showsPageSurface ? nil : KeyboardShortcut("[", modifiers: .command)
-        ) {
+        SettingsBackButton(title: back.title, verbatim: true) {
             _ = windowState.returnToPreviousSurface()
+        }
+    }
+}
+
+/// Out of a page pushed inside its surface (a Settings child or drill-in,
+/// an Insights record, a Help thread), named for the page under it.
+private struct PageBackButton: View {
+    @ObservedObject var windowState: ChatWindowState
+    let back: SettingsTitleBarBack
+
+    var body: some View {
+        SettingsBackButton(title: back.destination.title, verbatim: back.destination.verbatim) {
+            withAnimation(windowState.theme.motion.quick) { back.destination.action() }
         }
     }
 }
@@ -2286,9 +2296,11 @@ private struct WorkflowsTitleBarControls: View {
                     withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
                 }
             }
-            WorkflowsTitleBarBackButton(
-                windowState: windowState,
-                sidebarShown: hasSidebar && windowState.isWorkflowsSidebarVisible)
+            if windowState.pageBack == nil {
+                WorkflowsTitleBarBackButton(
+                    windowState: windowState,
+                    sidebarShown: hasSidebar && windowState.isWorkflowsSidebarVisible)
+            }
         }
     }
 }
@@ -2297,8 +2309,8 @@ private struct WorkflowsTitleBarControls: View {
 /// editor to the page under it, or from a pushed page to the one before.
 /// While the page a link opened is on screen, back returns to the link.
 /// With the sidebar showing, a page picked there has nothing to go back
-/// to: the sidebar is the way home. New Workflow is never picked there,
-/// so it always has a way back.
+/// to: the sidebar is the way home. A page opened any other way (New
+/// Workflow, a Home tile, an Activity row) always has a way back.
 private struct WorkflowsTitleBarBackButton: View {
     @ObservedObject var windowState: ChatWindowState
     var sidebarShown = false
@@ -2311,7 +2323,7 @@ private struct WorkflowsTitleBarBackButton: View {
             SettingsBackButton(title: WorkflowsView.backTitle(to: path.last), verbatim: true) {
                 windowState.goBack()
             }
-        } else if path.count > (sidebarShown && path.first != .create ? 1 : 0) {
+        } else if path.count > (sidebarShown && windowState.workflowsRootPickedInSidebar ? 1 : 0) {
             let target = path.dropLast().last
             SettingsBackButton(title: target == nil && sidebarShown ? L("Home") : WorkflowsView.backTitle(to: target), verbatim: true) {
                 withAnimation(windowState.theme.motion.quick) { _ = windowState.goBack() }

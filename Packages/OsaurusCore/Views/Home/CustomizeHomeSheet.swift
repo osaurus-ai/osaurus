@@ -2,8 +2,8 @@
 //  CustomizeHomeSheet.swift
 //  osaurus
 //
-//  Home ▸ Customize: which sections Home shows, and whether the app opens
-//  to Home. Each change applies at once; Done only closes the sheet.
+//  Home ▸ Customize: which sections Home shows. Each change applies at
+//  once; Done only closes the sheet.
 //
 
 import SwiftUI
@@ -48,12 +48,6 @@ struct CustomizeHomeSheet: View {
                         }
                     }
                 }
-            }
-            SettingsSection {
-                SettingsPickerRow(
-                    title: "When Osaurus opens", anchorId: "home.launch",
-                    selection: $preferences.launchSurface,
-                    options: [.init(.home, "Show Home"), .init(.restore, "Go back to where I was")])
             }
         }
     }

@@ -294,7 +294,6 @@ struct WorkflowsView: View {
                     windowState.showWorkflowRun(workflowID: id, runID: runID, agentId: windowState.agentId)
                 },
                 onShare: { share($0.template, entry: shareEntry(for: $0.templateID)) },
-                onDone: { windowState.popWorkflowsPage() },
                 onSeeAllRuns: { windowState.showWorkflowsActivity(.init(workflowID: $0.id)) },
                 takeIntent: { windowState.takeWorkflowsAutomationIntent() },
                 actionMenu: { detailMenu($0) }
@@ -304,13 +303,12 @@ struct WorkflowsView: View {
         case .run(let workflowID, let runID, let agentId)?:
             WorkflowRunPage(
                 windowState: windowState, workflowID: workflowID, runID: runID, agentId: agentId,
-                onBack: { windowState.popWorkflowsPage() },
                 onShowRun: { windowState.showWorkflowRun(workflowID: workflowID, runID: $0, agentId: agentId) },
                 onSetUp: { setupSubject = .setup($0) })
             .id("run-\(workflowID)")
             .transition(pushTransition)
         case .create?:
-            newWorkflowPage(onBack: { windowState.popWorkflowsPage() })
+            newWorkflowPage()
                 .id("create")
                 .transition(pushTransition)
         case .workspace(let id)?:
@@ -408,7 +406,7 @@ struct WorkflowsView: View {
         card.leadingMenuItems = AnyView(
             Group {
                 pinButton(workflow)
-                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
+                Button { windowState.selectWorkflowsPage(.workflow(workflow.id), fromSidebar: true) } label: {
                     Label(L("Automate…"), systemImage: "bolt")
                 }
                 Button { share(workflow.template, entry: shareEntry(for: workflow.templateID)) } label: {
@@ -442,7 +440,7 @@ struct WorkflowsView: View {
         if Self.isFirstRun(
                 installed: installed, drafts: drafts, hostedLinks: hostedLinks, workspaces: workspaces,
                 installing: hasInstalls) {
-            newWorkflowPage(onBack: nil)
+            newWorkflowPage()
                 .transition(.opacity)
         } else {
             ScrollViewReader { proxy in
@@ -467,14 +465,14 @@ struct WorkflowsView: View {
         }
     }
 
-    /// New Workflow: pushed over the home, or the whole screen (`onBack`
-    /// nil) while there are no workflows and no drafts.
-    private func newWorkflowPage(onBack: (() -> Void)?) -> some View {
+    /// New Workflow: pushed over the home (the title bar's back returns), or
+    /// the whole screen while there are no workflows and no drafts.
+    private func newWorkflowPage() -> some View {
         WorkflowCreationLanding(
             windowState: windowState, draft: windowState.workflowCreationSession,
             title: L("What would you like to automate?"),
             starters: notSetUp, starterCard: { templateCard($0) },
-            onBack: onBack, onImport: chooseFile)
+            onImport: chooseFile)
             .settingsLandingAnchor("workflows.new")
     }
 

@@ -15,8 +15,8 @@ struct SettingsSearchSelfFindProbe {
     func homeBelongsToMainNavigation() throws {
         let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "home.overview" })
         #expect(entry.breadcrumb.first == "Main window › Spaces")
-        let launch = try #require(SettingsSearchIndex.entries.first { $0.id == "home.launch" })
-        #expect(launch.breadcrumb == ["Main window › Spaces", "Customize Home", "When Osaurus opens"])
+        let learn = try #require(SettingsSearchIndex.entries.first { $0.id == "home.section.learn" })
+        #expect(learn.breadcrumb == ["Main window › Spaces", "Customize Home", "Learn"])
     }
 
     @Test("Workflows search points to the main window")
@@ -381,6 +381,8 @@ struct SettingsSearchSelfFindProbe {
             ("Delete Space", "spaces.new"),
             ("Rename Space", "spaces.rename"),
             ("Space name", "spaces.rename"),
+            ("Change Icon", "spaces.icon"),
+            ("Search icons", "spaces.icon"),
             ("Customize", "home.customize"),
             ("Customize Home", "home.customize"),
             ("Widgets", "home.section.board"),
@@ -395,9 +397,6 @@ struct SettingsSearchSelfFindProbe {
             ("Remove Widget", "home.board.edit"),
             ("From the Osaurus team", "home.section.fromTeam"),
             ("Learn", "home.section.learn"),
-            ("When Osaurus opens", "home.launch"),
-            ("Show Home", "home.launch"),
-            ("Go back to where I was", "home.launch"),
             ("Getting started", "home.gettingStarted"),
             ("Show Again", "home.gettingStarted"),
             // Images: Defaults / Image Models.

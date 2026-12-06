@@ -153,8 +153,12 @@ struct AllChatsPage: View {
                     )
                 }
             }
-            .padding(.horizontal, theme.space.s24)
-            .padding(.top, theme.space.s16)
+            // The page column without its bottom inset: the list scrolls
+            // to the window's edge.
+            .frame(maxWidth: MainPageLayout.contentWidth, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, MainPageLayout.horizontalInset(theme))
+            .padding(.top, MainPageLayout.topInset(theme))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if showsBatchBar(model) {
                 floatingBatchBar(model)

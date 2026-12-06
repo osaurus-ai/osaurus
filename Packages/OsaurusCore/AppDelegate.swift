@@ -1170,14 +1170,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     /// `AppReopenPolicy`. Opens a chat only when there is nothing to bring
     /// back.
     @MainActor
-    /// `coldStart`: the launch itself, which opens on Home unless the
-    /// person chose otherwise in Customize Home (never after onboarding,
-    /// which takes another path and lands on Home itself).
+    /// `coldStart`: the launch itself, which opens on Home (never after
+    /// onboarding, which takes another path and lands on Home itself).
     private func presentInitialWindow(coldStart: Bool = false) {
         if NSApp.isHidden { NSApp.unhide(nil) }
         _ = NSRunningApplication.current.activate(options: .activateAllWindows)
-        let opensHome = HomePreferences.opensHomeAtLaunch(
-            setting: HomePreferences.shared.launchSurface, isColdStart: coldStart, onboardingShown: false)
+        let opensHome = HomePreferences.opensHomeAtLaunch(isColdStart: coldStart, onboardingShown: false)
 
         let chats = ChatWindowManager.shared.nsWindowsByID
         let windows = WindowFocusHistory.shared.mostRecentFirst(Array(chats.values))

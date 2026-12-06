@@ -801,7 +801,7 @@ struct WorkflowsWindowRenderTests {
             try await renderLooks("26-workflow-page-latest-result", width: 1200, height: 900) {
                 WorkflowDetailPage(
                     windowState: window, workflowID: workflow.id, onSetUp: { _ in }, onRun: { _ in },
-                    onOpenRun: { _ in }, onShare: { _ in }, onDone: {}, onSeeAllRuns: { _ in },
+                    onOpenRun: { _ in }, onShare: { _ in }, onSeeAllRuns: { _ in },
                     actionMenu: { _ in EmptyView() })
             }
         }

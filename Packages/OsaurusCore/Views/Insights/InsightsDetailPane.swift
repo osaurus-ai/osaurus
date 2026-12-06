@@ -25,6 +25,7 @@ enum InsightsDetailPresentation: Equatable {
 
 struct InsightsDetailPane: View {
     @Environment(\.theme) private var theme
+    @Environment(\.settingsBackPlacement) private var backPlacement
 
     let log: RequestLog
     var presentation: InsightsDetailPresentation = .page
@@ -51,6 +52,8 @@ struct InsightsDetailPane: View {
             }
         }
         .background(theme.surface.canvas)
+        .settingsTitleBarBack(presentation == .page ? SettingsBackDestination(title: "Insights", action: onBack) : nil)
+        .onExitCommand { if presentation == .page, backPlacement == .titleBar { onBack() } }
         .id(log.id)
     }
 
@@ -59,7 +62,7 @@ struct InsightsDetailPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
             HStack(spacing: theme.space.s8) {
-                if presentation == .page {
+                if presentation == .page, backPlacement == .inline {
                     SettingsBackButton(title: "Insights", action: onBack)
                         .padding(.leading, -theme.space.s8)
                         .keyboardShortcut(.escape, modifiers: [])
@@ -323,7 +326,7 @@ struct InsightsDetailPane: View {
             )
             .padding(.horizontal, hInset)
             .padding(.vertical, theme.space.s16)
-            .frame(maxWidth: 920, alignment: .topLeading)
+            .frame(maxWidth: MainPageLayout.contentWidth + 2 * hInset, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
@@ -529,7 +532,7 @@ private struct PromptTab: View {
             }
             .padding(.horizontal, theme.space.s24)
             .padding(.vertical, theme.space.s16)
-            .frame(maxWidth: 920, alignment: .topLeading)
+            .frame(maxWidth: MainPageLayout.contentWidth + 2 * theme.space.s24, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
@@ -1076,7 +1079,7 @@ private struct OverviewTab: View {
             }
             .padding(.horizontal, hInset)
             .padding(.vertical, theme.space.s16)
-            .frame(maxWidth: 920, alignment: .topLeading)
+            .frame(maxWidth: MainPageLayout.contentWidth + 2 * hInset, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }

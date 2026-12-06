@@ -191,12 +191,20 @@ enum SpaceBoard: Hashable, Sendable {
     case space(UUID)
 }
 
-/// A board the person made: a name, shown in the sidebar and as the page
-/// title, and its widgets.
+/// A board the person made: a name and icon, shown in the sidebar and as
+/// the page title, and its widgets.
 struct Space: Codable, Equatable, Identifiable, Sendable {
+    /// Drawn while a Space has no icon of its own.
+    static let defaultIcon = "square.grid.2x2"
+
     let id: UUID
     var name: String
     var entries: [HomeBoardEntry]
+    /// An SF Symbol from `SpaceBoardStore.iconChoices`; nil draws `defaultIcon`.
+    /// Optional so Spaces saved before icons existed still decode.
+    var icon: String? = nil
+
+    var displayIcon: String { icon ?? Self.defaultIcon }
 }
 
 enum SpaceNameProblem: Equatable {
@@ -325,6 +333,23 @@ final class SpaceBoardStore: ObservableObject {
         let name = cleanedName(raw)
         guard spaces[index].name != name else { return true }
         spaces[index].name = name
+        saveSpaces()
+        return true
+    }
+
+    /// The symbols a Space can wear: its default, then the widget icon set.
+    static let iconChoices: [String] = [Space.defaultIcon] + WidgetCatalog.iconsInOrder
+
+    /// Sets the Space's icon; nil (or the default) goes back to the
+    /// default. False, leaving it as it was, for a symbol outside
+    /// `iconChoices`.
+    @discardableResult
+    func setIcon(_ id: UUID, to symbol: String?) -> Bool {
+        guard let index = spaces.firstIndex(where: { $0.id == id }) else { return false }
+        let icon = symbol == Space.defaultIcon ? nil : symbol
+        if let icon, !WidgetCatalog.icons.contains(icon) { return false }
+        guard spaces[index].icon != icon else { return true }
+        spaces[index].icon = icon
         saveSpaces()
         return true
     }

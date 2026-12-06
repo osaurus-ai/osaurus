@@ -238,6 +238,34 @@ struct WorkflowsWindowPresentationTests {
     }
 
     @Test
+    func onlyASidebarPick_hasTheSidebarAsItsWayHome() async throws {
+        try await ChatHistoryTestStorage.run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            let id = UUID()
+
+            window.selectWorkflowsPage(.workflow(id), fromSidebar: true)
+            #expect(window.workflowsRootPickedInSidebar)
+            window.showWorkflowRun(workflowID: id, runID: nil)
+            #expect(window.workflowsRootPickedInSidebar, "a page pushed over the pick keeps it")
+
+            window.selectWorkflowsPage(nil)
+            #expect(!window.workflowsRootPickedInSidebar)
+            window.pushWorkflowsPage(.workflow(id))
+            #expect(window.workflowsPath == [.workflow(id)])
+            #expect(!window.workflowsRootPickedInSidebar, "a Home tile pushes, so Back returns Home")
+
+            window.selectWorkflowsPage(.activity, fromSidebar: true)
+            window.popWorkflowsPage()
+            window.pushWorkflowsPage(.workflow(id))
+            #expect(!window.workflowsRootPickedInSidebar, "emptying the path forgets the pick")
+
+            window.selectWorkflowsPage(.workflow(id))
+            #expect(!window.workflowsRootPickedInSidebar, "a search or widget link leaves a way back")
+        }
+    }
+
+    @Test
     func newWorkflow_pushesItsPage_withTheComposerAskedForOnce() async throws {
         try await ChatHistoryTestStorage.run {
             let installed = InstalledWorkflowStore.shared

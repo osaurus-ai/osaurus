@@ -6124,7 +6124,7 @@ public enum SettingsSearchIndex {
                 "welcome", "osaurus://home", "spaces", "default space",
             ],
             disambiguation:
-                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Getting started (the first steps with workflows on a new setup, with Hide), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home. Right after setup, Home shows only the Start card (What would you like to try first?: See my day, Catch up on email, Look something up, Ask a question, More ideas, Skip for now) and Needs you when something waits; the rest of Home and the Spaces sidebar come back when the card ends."
+                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Getting started (the first steps with workflows on a new setup, with Hide), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections. Osaurus always opens to Home at launch. Right after setup, Home shows only the Start card (What would you like to try first?: See my day, Catch up on email, Look something up, Ask a question, More ideas, Skip for now) and Needs you when something waits; the rest of Home and the Spaces sidebar come back when the card ends."
         ),
         .init(
             id: "home.customize",
@@ -6135,7 +6135,7 @@ public enum SettingsSearchIndex {
                 "home layout", "reset home",
             ],
             disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Widgets, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
+                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Widgets, From the Osaurus team and Learn (Needs you is always on), and Getting started ▸ Show Again. Changes apply at once; Reset to default turns every section on. Osaurus always opens to Home at launch; that is not a choice."
         ),
         .init(
             id: "home.section.board",
@@ -6195,18 +6195,6 @@ public enum SettingsSearchIndex {
                 "Main window ▸ Spaces ▸ Home ▸ Customize ▸ Getting started ▸ Show Again puts Home's Start card back (What would you like to try first?, shown after setup until Done or Skip for now) and the Getting started steps that Hide put away. While the card is up the row says On Home. Each task on the card says what it reads, what it never does and where the answer is written before macOS asks for access; its widget is added to Home when it finishes."
         ),
         .init(
-            id: "home.launch",
-            tab: .home,
-            section: "Customize Home",
-            title: "When Osaurus opens",
-            keywords: [
-                "open to home", "launch screen", "start screen", "show home at launch", "open last chat",
-                "go back to where i was", "startup page",
-            ],
-            disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize: Show Home (default) opens the first window at launch on Home; Go back to where I was opens it as before, on a chat. A window opened by hand always starts on a chat, and the end of onboarding always lands on Home."
-        ),
-        .init(
             id: "spaces.new",
             tab: .home,
             section: "Spaces",
@@ -6217,7 +6205,7 @@ public enum SettingsSearchIndex {
                 "osaurus://spaces",
             ],
             disambiguation:
-                "Main window ▸ Spaces sidebar ▸ the + beside Spaces (or New Space while there are none) is not in Settings. A Space is a board of widgets from your workflows with a name of its own: New Space makes an Untitled Space and opens it with the cursor in its name; an empty Space offers Add widget. Each Space's row shows how many widgets it holds; its ⋯ (on hover, or right-click) has Rename Space and Delete Space (Undo in the toast brings it back), and dragging a row reorders the Spaces. The same widget can be on Home and on several Spaces. Home is the default Space and keeps its other sections. Spaces are saved on this Mac. Not to be confused with Instances, the separate Osaurus environments in the Dock menu, which used to be called Spaces."
+                "Main window ▸ Spaces sidebar ▸ the + beside Spaces (or New Space while there are none) is not in Settings. A Space is a board of widgets from your workflows with a name of its own: New Space makes an Untitled Space and opens it with the cursor in its name; an empty Space offers Add widget. Each Space's row shows how many widgets it holds; its ⋯ (on hover, or right-click) has Rename Space, Change Icon… and Delete Space (Undo in the toast brings it back), and dragging a row reorders the Spaces. The same widget can be on Home and on several Spaces. Home is the default Space and keeps its other sections. Spaces are saved on this Mac. Not to be confused with Instances, the separate Osaurus environments in the Dock menu, which used to be called Spaces."
         ),
         .init(
             id: "spaces.rename",
@@ -6227,6 +6215,18 @@ public enum SettingsSearchIndex {
             keywords: ["space name", "rename board", "board title", "nav title", "space title", "change space name"],
             disambiguation:
                 "Main window ▸ Spaces: a Space's name is the title at the top of its board and its row in the sidebar. Click the title to edit it in place (or use Rename Space in the row's menu), then type and press Return or click away. Names are up to 60 characters, unique, and can't be Home; a name it can't take keeps the old one and says why under the title."
+        ),
+        .init(
+            id: "spaces.icon",
+            tab: .home,
+            section: "Spaces",
+            title: "Change Icon",
+            keywords: [
+                "space icon", "board icon", "space symbol", "icon picker", "pick an icon", "choose icon",
+                "space glyph", "identify space", "search icons",
+            ],
+            disambiguation:
+                "Main window ▸ Spaces: the icon left of a Space's title (or Change Icon… in its sidebar row's ⋯ menu or right-click) opens a grid of icons with Search icons. Pick one and it shows beside the title and on the Space's sidebar row; the first icon is the default grid. Home's icon can't be changed. Icons are saved with the Space on this Mac."
         ),
     ] + appleAppEntries
 

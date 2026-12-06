@@ -430,8 +430,6 @@ struct WorkflowRunPage: View {
     /// The agent whose window a new run starts from (see
     /// `WorkflowRunLauncher.runAgent`).
     let agentId: UUID
-    /// Esc, and the way out once the workflow is uninstalled.
-    var onBack: (() -> Void)? = nil
     /// Shows another run of this workflow here, or the form for nil.
     let onShowRun: (UUID?) -> Void
     var onSetUp: (InstalledWorkflow) -> Void = { WorkflowRunLauncher.openSetup($0) }
@@ -466,8 +464,7 @@ struct WorkflowRunPage: View {
                 Spacer()
                 SettingsEmptyState(
                     inline: "trash", title: "This workflow was uninstalled.",
-                    hint: "Its runs are gone with it.",
-                    action: onBack.map { back in .init(title: L("Back to Workflows"), icon: "chevron.left", handler: back) })
+                    hint: "Its runs are gone with it.")
                 Spacer()
             }
         }
