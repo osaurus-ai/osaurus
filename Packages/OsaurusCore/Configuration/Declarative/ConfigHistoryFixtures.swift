@@ -118,8 +118,8 @@ public enum ConfigHistoryFixtures {
                 != (try? ConfigYAML.canonical(live.filtered(to: [section])))
         }
         guard !changed.isEmpty else { return ([], []) }
-        let results = await ConfigApplier.apply(
-            document: snapshot.filtered(to: changed), prune: false, caller: nil)
+        let document = snapshot.filtered(to: changed)
+        let results = await ConfigApplier.apply(document: document, prune: false, caller: nil)
         let failed = results.filter { $0.status != .done }.map {
             "\($0.section) \($0.target) \($0.status.rawValue): \($0.message ?? "")"
         }
