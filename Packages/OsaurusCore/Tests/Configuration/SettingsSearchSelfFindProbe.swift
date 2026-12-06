@@ -15,8 +15,8 @@ struct SettingsSearchSelfFindProbe {
     func homeBelongsToMainNavigation() throws {
         let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "home.overview" })
         #expect(entry.breadcrumb.first == "Main window › Spaces")
-        let learn = try #require(SettingsSearchIndex.entries.first { $0.id == "home.section.learn" })
-        #expect(learn.breadcrumb == ["Main window › Spaces", "Customize Home", "Learn"])
+        let lessons = try #require(SettingsSearchIndex.entries.first { $0.id == "home.section.lessons" })
+        #expect(lessons.breadcrumb == ["Main window › Spaces", "Customize Home", "Lessons"])
     }
 
     @Test("Workflows search points to the main window")
