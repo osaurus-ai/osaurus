@@ -20,15 +20,15 @@ import SwiftUI
 struct WrappedChatSnowfall: NSViewRepresentable {
     /// True while the new-chat greeting is showing.
     let isActive: Bool
-    /// Flake color, from the chat theme so snow reads on light and dark canvases.
-    let color: Color
+    /// Red, green, gold and white on light themes; plain white on dark ones.
+    let isColorful: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> SnowfallLayerView { SnowfallLayerView() }
 
     func updateNSView(_ view: SnowfallLayerView, context: Context) {
-        // `color` is kept for the call site; the snow uses WrappedSnowPalette.
+        view.isColorful = isColorful
         view.requestSnow(isActive && !reduceMotion)
     }
 }
@@ -36,6 +36,19 @@ struct WrappedChatSnowfall: NSViewRepresentable {
 final class SnowfallLayerView: NSView {
     /// Holds the flakes; its opacity carries the fade in and out.
     private let sky = CALayer()
+    /// Switching themes recolors the flakes already falling.
+    var isColorful = true {
+        didSet {
+            guard isColorful != oldValue else { return }
+            let colors = WrappedSnowPalette.colors(isColorful: isColorful)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for (i, flake) in (sky.sublayers ?? []).enumerated() {
+                flake.backgroundColor = colors[i % colors.count]
+            }
+            CATransaction.commit()
+        }
+    }
     private var isActive = false
     /// The size the current flakes were laid out for.
     private var builtSize: CGSize = .zero
@@ -150,7 +163,8 @@ final class SnowfallLayerView: NSView {
             let flake = CALayer()
             flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
             flake.cornerRadius = diameter / 2
-            flake.backgroundColor = WrappedSnowPalette.colors[i % WrappedSnowPalette.colors.count]
+            let colors = WrappedSnowPalette.colors(isColorful: isColorful)
+            flake.backgroundColor = colors[i % colors.count]
             // A faint shadow so the white flakes still read on light themes.
             flake.shadowColor = .black
             flake.shadowOpacity = 0.2

@@ -56,7 +56,7 @@ extension View {
     func wrappedSnowPile(
         isActive: Bool,
         isShown: Bool,
-        color: Color,
+        isColorful: Bool,
         onShake: @escaping () -> Void = {}
     ) -> some View {
         overlayPreferenceValue(WrappedComposerBoundsKey.self) { surface in
@@ -65,7 +65,7 @@ extension View {
                     let card = proxy[surface.bounds]
                     WrappedSnowPile(
                         isActive: isActive,
-                        color: color,
+                        isColorful: isColorful,
                         cornerRadius: surface.cornerRadius,
                         onShake: onShake
                     )
@@ -88,10 +88,14 @@ extension View {
 
 // MARK: - Style
 
-/// Seasonal snow is red, green, gold and white in every theme. (Snow in the
-/// theme's text color came out black on light themes.)
+/// Seasonal snow is red, green, gold and white on light themes, where plain
+/// white barely shows, and white on dark themes. (Snow in the theme's text
+/// color came out black on light themes.)
 enum WrappedSnowPalette {
-    static let colors: [CGColor] = [
+    static func colors(isColorful: Bool) -> [CGColor] { isColorful ? festive : [white] }
+
+    private static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.95)
+    private static let festive: [CGColor] = [
         CGColor(srgbRed: 0.84, green: 0.16, blue: 0.20, alpha: 0.9),
         CGColor(srgbRed: 0.13, green: 0.55, blue: 0.29, alpha: 0.9),
         CGColor(srgbRed: 0.95, green: 0.74, blue: 0.22, alpha: 0.95),
@@ -103,7 +107,8 @@ enum WrappedSnowPalette {
 
 struct WrappedSnowPile: NSViewRepresentable {
     let isActive: Bool
-    let color: Color
+    /// Colored flakes on light themes; white on dark ones.
+    let isColorful: Bool
     let cornerRadius: CGFloat
     var onShake: () -> Void = {}
 
@@ -112,7 +117,7 @@ struct WrappedSnowPile: NSViewRepresentable {
     func makeNSView(context: Context) -> SnowDriftView { SnowDriftView() }
 
     func updateNSView(_ view: SnowDriftView, context: Context) {
-        // `color` is kept for the call site; the snow uses WrappedSnowPalette.
+        view.isColorful = isColorful
         view.flakeColor = NSColor.white.withAlphaComponent(0.9).cgColor
         view.driftColor = NSColor.white.withAlphaComponent(0.95).cgColor
         view.cornerRadius = cornerRadius
@@ -144,6 +149,7 @@ final class SnowDriftView: NSView {
     private static let stopDebounce: TimeInterval = 0.25
 
     var flakeColor: CGColor = .white
+    var isColorful = true
     /// Called when the window is shaken while it snows; the chat stops the snow.
     var onShake: () -> Void = {}
     var driftColor: CGColor = .white {
@@ -573,7 +579,7 @@ final class SnowDriftView: NSView {
         let flake = CALayer()
         flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
         flake.cornerRadius = diameter / 2
-        flake.backgroundColor = WrappedSnowPalette.colors.randomElement() ?? flakeColor
+        flake.backgroundColor = WrappedSnowPalette.colors(isColorful: isColorful).randomElement() ?? flakeColor
         // A faint shadow so the white flakes still read on light themes.
         flake.shadowColor = .black
         flake.shadowOpacity = 0.18

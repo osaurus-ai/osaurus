@@ -12118,7 +12118,7 @@ struct ChatView: View {
                     // Seasonal snow behind the new-chat greeting; winds down
                     // once the chat has messages.
                     if WrappedWindow.isInSeason {
-                        WrappedChatSnowfall(isActive: showsSeasonalSnow, color: theme.text.primary)
+                        WrappedChatSnowfall(isActive: showsSeasonalSnow, isColorful: !theme.isDark)
                             .padding(.top, topInset)
                     }
 
@@ -12607,7 +12607,7 @@ struct ChatView: View {
                 .wrappedSnowPile(
                     isActive: showsSeasonalSnow,
                     isShown: isChatSurfaceShown,
-                    color: theme.text.primary,
+                    isColorful: !theme.isDark,
                     onShake: { snowShakenOff = true }
                 )
                 .onChange(of: isSnowyGreeting) { _, snowy in
