@@ -1007,6 +1007,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         }()
         let loggedModel = connection?.info.mode == .remoteAgentRun
             ? request.context.remoteAgentLogModel?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let requestBodyJSONProvider: (@Sendable () -> String?)? =
+            shouldLog ? { @Sendable in Self.serializeResponseRequestForLog(request) } : nil
         // Record caller overrides, not the dispatch placeholder. An omitted
         // limit is resolved later from runtime/bundle defaults; logging 16K
         // here would misrepresent that inherited request as an explicit cap.
@@ -1017,7 +1019,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             inputTokens: estimateInputTokens(request.input),
             temperature: request.generation.temperature,
             maxTokens: request.generation.maxOutputTokens,
-            requestBodyJSON: shouldLog ? Self.serializeResponseRequestForLog(request) : nil,
+            requestBodyJSONProvider: requestBodyJSONProvider,
             connection: connection?.info, logPath: connection?.path ?? "/responses",
             wireProbe: probe,
             secretToolWasExposed: request.tools?.contains {
@@ -1421,6 +1423,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         temperature: Float?,
         maxTokens: Int?,
         requestBodyJSON: String? = nil,
+        requestBodyJSONProvider: (@Sendable () -> String?)? = nil,
         connection: RequestConnectionInfo? = nil,
         logPath: String? = nil,
         wireProbe: WireTransportProbe? = nil,
@@ -1804,7 +1807,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     toolCalls: toolCallsLog,
                     finishReason: finishReason,
                     errorMessage: errorMsg,
-                    requestBody: requestBodyJSON,
+                    requestBody: requestBodyJSON ?? requestBodyJSONProvider?(),
                     responseBody: Self.streamResponseBody(
                         accumulated: responseAccumulator,
                         toolInvocation: toolInvocation

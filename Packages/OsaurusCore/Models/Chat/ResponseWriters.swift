@@ -1370,6 +1370,8 @@ final class OpenResponsesSSEWriter {
     private var reasoningSummaryIndex: Int = 0
     private var accumulatedReasoning: String = ""
     private var hasOpenReasoningItem: Bool = false
+    /// Reused per-stream encoder (channel writes are serialized on the NIO EventLoop).
+    private let sseEncoder = IkigaJSONEncoder()
 
     func writeHeaders(_ context: ChannelHandlerContext, extraHeaders: [(String, String)]? = nil) {
         var head = HTTPResponseHead(version: .http1_1, status: .ok)
@@ -1843,16 +1845,17 @@ final class OpenResponsesSSEWriter {
 
     @inline(__always)
     private func writeSSEEvent<T: Encodable>(_ eventType: String, payload: T, context: ChannelHandlerContext) {
-        let encoder = IkigaJSONEncoder()
         var buffer = context.channel.allocator.buffer(capacity: 512)
         buffer.writeString("event: ")
         buffer.writeString(eventType)
         buffer.writeString("\ndata: ")
         do {
-            try encoder.encodeAndWrite(payload, into: &buffer)
+            try sseEncoder.encodeAndWrite(payload, into: &buffer)
             buffer.writeString("\n\n")
             context.write(NIOAny(HTTPServerResponsePart.body(.byteBuffer(buffer))), promise: nil)
-            context.flush()
+            if context.channel.isWritable {
+                context.flush()
+            }
         } catch {
             print("Error encoding Open Responses SSE event: \(error)")
             context.close(promise: nil)

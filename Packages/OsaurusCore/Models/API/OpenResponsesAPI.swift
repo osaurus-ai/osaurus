@@ -1346,9 +1346,9 @@ extension OpenResponsesRequest {
             for item in items {
                 switch item {
                 case .message(let value):
+                    let raw = try value.originalJSON ?? nativeJSON(value)
                     if value.role.lowercased() == "assistant" {
                         assistant.text += value.content.chatPlainText ?? ""
-                        let raw = try nativeJSON(value)
                         assistant.items.append(raw)
                         if case .object(let fields) = raw,
                             case .string(let text) = fields["reasoning_content"]
@@ -1357,23 +1357,23 @@ extension OpenResponsesRequest {
                         flushAssistant()
                         var message = ChatMessage(role: value.role, content: value.content.chatPlainText,
                             contentParts: value.content.chatContentParts)
-                        message.responses_output_items = [try nativeJSON(value)]
+                        message.responses_output_items = [raw]
                         messages.append(message)
                     }
                 case .reasoning(let value):
                     assistant.reasoning += value.summary.map(\.text).joined()
                     assistant.reasoningID = value.id
                     assistant.encryptedReasoning = value.encrypted_content
-                    assistant.items.append(try nativeJSON(value))
+                    assistant.items.append(try value.originalJSON ?? nativeJSON(value))
                 case .functionCall(let value):
                     assistant.calls.append(ToolCall(id: value.call_id, type: "function",
                         function: ToolCallFunction(name: value.name, arguments: value.arguments)))
-                    assistant.items.append(try nativeJSON(value))
+                    assistant.items.append(try value.originalJSON ?? nativeJSON(value))
                 case .functionCallOutput(let value):
                     flushAssistant()
                     messages.append(ChatMessage(role: "tool", content: value.output,
                         tool_calls: nil, tool_call_id: value.call_id,
-                        responses_output_items: [try nativeJSON(value)]))
+                        responses_output_items: [try value.originalJSON ?? nativeJSON(value)]))
                 case .raw(let value):
                     // Provider-native state has no invented template text.
                     // It remains on the assistant carrier for the provider

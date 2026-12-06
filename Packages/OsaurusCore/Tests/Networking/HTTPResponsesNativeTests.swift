@@ -330,6 +330,27 @@ extension HTTPResponsesNativeTests {
         let restored = try HTTPHandler.applyOpenResponsesContext(to: followup, previousResponseId: responseID)
         #expect(!restored.input.contains { $0.content == "one-request-only" })
         #expect(restored.input.contains { $0.role == "system" && $0.content == "retained explicit history" })
+        #expect(restored.sessionID == "responses-chain:\(responseID)")
+    }
+
+    @Test func previousResponseIdPreservesStableCacheChainAcrossTurns() throws {
+        let turn1ID = "resp-chain-root-" + UUID().uuidString
+        let turn2ID = "resp-chain-turn2-" + UUID().uuidString
+        let first = ResponsesInferenceRequest(model: "fixture", input: [ChatMessage(role: "user", content: "hello")])
+        HTTPHandler.storeOpenResponsesContext(
+            responseId: turn1ID, model: "fixture", request: first,
+            assistantMessages: [ChatMessage(role: "assistant", content: "hi")])
+        let turn2Req = try HTTPHandler.applyOpenResponsesContext(
+            to: ResponsesInferenceRequest(model: "fixture", input: [ChatMessage(role: "user", content: "next")]),
+            previousResponseId: turn1ID)
+        #expect(turn2Req.sessionID == "responses-chain:\(turn1ID)")
+        HTTPHandler.storeOpenResponsesContext(
+            responseId: turn2ID, model: "fixture", request: turn2Req,
+            assistantMessages: [ChatMessage(role: "assistant", content: "done")])
+        let turn3Req = try HTTPHandler.applyOpenResponsesContext(
+            to: ResponsesInferenceRequest(model: "fixture", input: [ChatMessage(role: "user", content: "third")]),
+            previousResponseId: turn2ID)
+        #expect(turn3Req.sessionID == "responses-chain:\(turn1ID)")
     }
 
     @Test func ollamaThinkingAndOptionsAreCanonicalAndImagesRemainMedia() throws {
