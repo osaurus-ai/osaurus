@@ -179,7 +179,7 @@ cd osaurus
 open osaurus.xcworkspace
 ```
 
-Build and run the `osaurus` scheme. Requires Xcode 26+ and [Git LFS](https://git-lfs.com). See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for the project layout, architecture guide, tests, and git hooks.
+Build and run the `osaurus` scheme. Requires Xcode 26+, [Git LFS](https://git-lfs.com) and the Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`). See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for the project layout, architecture guide, tests, and git hooks.
 
 ## Contributing
 
