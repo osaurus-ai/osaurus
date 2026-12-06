@@ -123,22 +123,47 @@ struct SyncWorkflowArchitectTests {
         #expect(SyncManageFeed.needsSignedRequest(.deleteWorkflowDraft))
     }
 
-    @Test("saving needs a proposal from the Architect")
+    @Test("saving without a proposal still needs a draft the Mac would save")
     func saveNeedsProposal() {
         let store = WorkflowDraftStore.shared
         let session = UUID()
         let draft = store.create(sessionID: session.uuidString)
         defer { store.delete(draft.id) }
-        guard case .failure(.noProposal) = SyncWorkflowDrafts.save(
+        // No steps: the builder's Add is refused as the Mac's is.
+        guard case .failure(.notSaved) = SyncWorkflowDrafts.save(
             sessionId: session.uuidString, draftId: draft.id.uuidString, trigger: false)
         else {
-            Issue.record("saved without a proposal")
+            Issue.record("saved an empty draft")
             return
         }
         guard case .failure(.badRequest) = SyncWorkflowDrafts.save(sessionId: nil, draftId: nil, trigger: false) else {
             Issue.record("took a request with no ids")
             return
         }
+    }
+
+    @Test("the builder reads where a draft stands as the Mac's preview does, and tries only what can run")
+    func builderPhaseAndTry() throws {
+        let store = WorkflowDraftStore.shared
+        let session = UUID()
+        let draft = store.create(sessionID: session.uuidString)
+        defer { store.delete(draft.id) }
+        let record = SyncWorkflowDrafts.record(for: try #require(store.draft(id: draft.id)))
+        #expect(record.phase == "imagining")
+        #expect(record.lastTry == nil)
+        #expect(record.steps.isEmpty)
+        // Nothing to run yet: refused in the validator's words, and no run started.
+        guard case .failure(.invalidInput) = SyncWorkflowDrafts.tryDraft(
+            sessionId: session.uuidString, draftId: draft.id.uuidString, input: .object([:]))
+        else {
+            Issue.record("tried an empty draft")
+            return
+        }
+        #expect(store.draft(id: draft.id)?.testRunIDs.isEmpty == true)
+        let stopped = SyncWorkflowDrafts.stopTry(sessionId: session.uuidString, draftId: draft.id.uuidString)
+        #expect(Self.failure(stopped) == nil)
+        #expect(SyncManageFeed.needsSignedRequest(.tryWorkflowDraft))
+        #expect(SyncManageFeed.needsSignedRequest(.stopWorkflowDraftTry))
     }
 
     @Test("a change to the draft takes its proposal back")

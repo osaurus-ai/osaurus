@@ -241,8 +241,10 @@ enum WorkflowDialogNotifier {
             NotificationService.shared.postWorkflowNeedsInput(dialog)
         } else if reachesPhone(
             dialog.caller, hasReader: SyncPhoneDevices.shared.hasFeedReader,
-            hostedForPhone: dialog.caller.sessionID.flatMap(UUID.init(uuidString:))
+            hostedForPhone: (dialog.caller.sessionID.flatMap(UUID.init(uuidString:))
                 .map { SyncHostRunner.shared.isHosting(sessionId: $0) } ?? false)
+                // A try the phone's builder started (`tryWorkflowDraft`).
+                || SyncWorkflowDrafts.phoneTries.contains(dialog.caller.rootRunID ?? dialog.runID))
         {
             NotificationService.shared.postWorkflowNeedsInput(dialog, phoneOnly: true)
         }

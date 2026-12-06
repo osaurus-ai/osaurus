@@ -26,9 +26,22 @@ extension SyncDeviceFeedContract {
         var summary: String?
         /// The installed workflow the draft makes the next version of.
         var editing: DraftEditingInfo?
-        /// In run order, as the workflow page lists an installed workflow's (`workflow_details`).
-        var steps: [WorkflowStep]
+        /// In run order, with the fields a workflow page's steps have (`workflow_details`) and the builder's.
+        var steps: [DraftStep]
         var inputs: [WorkflowInputField]
+        /// Where it stands, as the Mac's living preview says it (`ArchitectPreviewPhase`): imagining, building,
+        /// needsSomething, almostThere, readyToTry, trying, didntWork, worked, added, live. Kept open.
+        var phase: String?
+        /// What the Architect is doing to it, or how a try is going: the preview's live line.
+        var liveLine: String?
+        /// What has to be set up on this Mac before it can run.
+        var blockers: [String]?
+        /// The draft's examples, to fill the Try It form with.
+        var examples: [DraftExample]?
+        /// What the last try ran on, the phone's fields only (never a path or a secret): the form starts there.
+        var prefill: [String: JSONValue]?
+        /// The latest try.
+        var lastTry: DraftTry?
         var outputs: [String]
         /// What stops a save, in the validator's words.
         var issues: [String]
@@ -41,6 +54,37 @@ extension SyncDeviceFeedContract {
         var saved: DraftSaved?
         /// When the draft last changed.
         var updatedMs: Int64
+    }
+
+    /// A step as the builder shows it: `name`, `kind`, `icon` and `badges` as a workflow page's step has them.
+    struct DraftStep: Codable, Equatable, Sendable {
+        var id: String
+        var name: String
+        var kind: String
+        var icon: String
+        var badges: [WorkflowChip]
+        /// What it does, in the Architect's words, when it wrote more than the name.
+        var sentence: String?
+        /// In the latest try (`WorkflowStoryView.StepState`): running, done, failed, skipped; nil before any.
+        var state: String?
+        /// The Architect's latest change touched it: it glows in.
+        var changed: Bool?
+    }
+
+    struct DraftExample: Codable, Equatable, Sendable {
+        var name: String
+        var input: JSONValue
+    }
+
+    struct DraftTry: Codable, Equatable, Sendable {
+        var runId: String
+        var status: String
+        /// "3 of 3 steps", "failed at Download".
+        var progress: String
+        var failedStep: String?
+        var error: String?
+        /// What it gave back, shortened.
+        var output: String?
     }
 
     struct DraftEditingInfo: Codable, Equatable, Sendable {
@@ -125,6 +169,8 @@ final class SyncWorkflowDrafts {
             // A test run finishing changes the draft's evidence, not the draft.
             .merge(with: WorkflowRunStore.shared.$live.map { _ in () })
             .merge(with: InstalledWorkflowStore.shared.$workflows.map { _ in () })
+            // The Architect starting or stopping for another device: Building, or not.
+            .merge(with: SyncHostRunner.shared.$runningFor.map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncWorkflowDrafts.shared.schedulePublish() } }
             .store(in: &cancellables)
@@ -224,6 +270,17 @@ final class SyncWorkflowDrafts {
         let installed = draft.templateID.flatMap { InstalledWorkflowStore.shared.workflow(templateID: $0) }
         let evidence = store.testEvidence(draft.id)
         let scope = WorkflowAccessScope.derive(definition)
+        // The living preview's own reading (`ArchitectPreviewPanel`), so the phone and the Mac never disagree.
+        let latest = draft.testRunIDs.last.flatMap { WorkflowRunStore.shared.run(id: $0) }
+        let status = DraftRevisionCache.status(draft, latest: latest)
+        let phase = ArchitectPreviewPhase.derive(draft: draft, status: status, isGenerating: isGenerating(draft))
+        // The try its steps show, as the preview's: one going while it builds, the latest once tried.
+        let shownRun: WorkflowRun? =
+            switch phase {
+            case .building: latest.flatMap { $0.status.isTerminal ? nil : $0 }
+            case .trying, .didntWork, .worked: latest
+            default: nil
+            }
         var record = SyncDeviceFeedContract.WorkflowDraftRecord(
             draftId: draft.id.uuidString.lowercased(),
             name: draft.name,
@@ -231,9 +288,7 @@ final class SyncWorkflowDrafts {
             editing: DraftEditing(draft).map {
                 .init(workflowId: installed?.id.uuidString.lowercased(), name: $0.name, version: $0.version)
             },
-            steps: WorkflowSummary.steps(definition).prefix(stepLimit).map {
-                .init(name: $0.name, kind: $0.kind, icon: $0.icon, badges: [])
-            },
+            steps: steps(draft, run: shownRun),
             inputs: fields.prefix(inputLimit).map {
                 .init(
                     key: $0.key, label: $0.label, type: $0.type.rawValue, required: $0.required,
@@ -270,7 +325,76 @@ final class SyncWorkflowDrafts {
                 workflowId: installed.id.uuidString.lowercased(), name: installed.name,
                 version: installed.template.version)
         }
+        record.phase = phaseName(phase)
+        if phase == .building || phase == .trying {
+            record.liveLine = clip(ArchitectPreviewPanel.liveLine(draft, latest: latest))
+        }
+        if !status.blockers.isEmpty { record.blockers = status.blockers.map(\.title) }
+        if !definition.examples.isEmpty {
+            record.examples = definition.examples.prefix(exampleLimit).map { .init(name: $0.name, input: $0.input) }
+        }
+        let phoneFields = Set(fields.filter { WorkflowDialogAttention.phoneTypes.contains($0.type) }.map(\.key))
+        if let input = latest?.input.objectValue?.filter({ phoneFields.contains($0.key) }), !input.isEmpty {
+            record.prefill = input
+        }
+        if let latest {
+            record.lastTry = .init(
+                runId: latest.id.uuidString.lowercased(),
+                status: latest.status.rawValue,
+                progress: ArchitectPreviewPanel.progressSummary(latest, definition: definition),
+                failedStep: latest.status == .failed
+                    ? latest.error?.nodeID.flatMap { definition.node($0)?.name } : nil,
+                error: latest.status == .failed ? latest.error.flatMap { clip($0.reason) } : nil,
+                output: latest.status == .completed
+                    ? latest.output.flatMap { clip(WorkflowSummary.preview($0, limit: textLimit)) } : nil)
+        }
         return record
+    }
+
+    static let exampleLimit = 5
+
+    /// A chat another device is running here now: the Architect is changing its draft.
+    static func isGenerating(_ draft: WorkflowDraft) -> Bool {
+        guard let session = draft.sessionID.flatMap(UUID.init(uuidString:)) else { return false }
+        return SyncHostRunner.shared.isHosting(sessionId: session)
+    }
+
+    /// The steps in run order, each with what it does, how it went in `run`, and whether the last change touched it.
+    private static func steps(_ draft: WorkflowDraft, run: WorkflowRun?) -> [SyncDeviceFeedContract.DraftStep] {
+        let definition = draft.definition
+        let changed = Set(draft.lastPatchedNodeIDs)
+        return WorkflowSummary.steps(definition).prefix(stepLimit).map { step in
+            let node = definition.node(step.id)
+            let sentence = node.map(WorkflowStoryView.sentence).flatMap { $0 == step.name ? nil : clip($0) }
+            var state: String?
+            if run != nil {
+                switch WorkflowStoryView.state(step.id, in: run) {
+                case .idle: state = nil
+                case .running: state = "running"
+                case .done: state = "done"
+                case .failed: state = "failed"
+                case .skipped: state = "skipped"
+                }
+            }
+            return .init(
+                id: step.id, name: step.name, kind: step.kind, icon: step.icon, badges: [], sentence: sentence,
+                state: state, changed: changed.contains(step.id) ? true : nil)
+        }
+    }
+
+    static func phaseName(_ phase: ArchitectPreviewPhase) -> String {
+        switch phase {
+        case .imagining: "imagining"
+        case .building: "building"
+        case .needsSomething: "needsSomething"
+        case .almostThere: "almostThere"
+        case .readyToTry: "readyToTry"
+        case .trying: "trying"
+        case .didntWork: "didntWork"
+        case .worked: "worked"
+        case .added: "added"
+        case .live: "live"
+        }
     }
 
     /// The draft's own test runs, newest first, as its evidence lists them.
@@ -309,6 +433,9 @@ final class SyncWorkflowDrafts {
         case workflowNotFound
         case chatHasDraft
         case draftBusy
+        case alreadyTrying
+        case invalidInput(String)
+        case needsSetup(String)
     }
 
     /// The draft `draftId` of the chat `sessionId`.
@@ -339,7 +466,16 @@ final class SyncWorkflowDrafts {
         case .success(let found): draft = found
         case .failure(let failure): return .failure(failure)
         }
-        guard let proposal = WorkflowDraftStore.shared.openSaves[draft.id] else { return .failure(.noProposal) }
+        // The Architect's proposal, else the builder's Add to My Workflows, as the Mac's preview adds it. Either
+        // way `WorkflowDraftSaver` refuses a change that hasn't passed a test.
+        let proposal =
+            WorkflowDraftStore.shared.openSaves[draft.id] ?? {
+                let saved = draft.templateID.flatMap { TemplateStore.shared.latest(id: $0)?.version }
+                let version = saved.map { $0 + 1 } ?? 1
+                return WorkflowDraftStore.SaveProposal(
+                    draftID: draft.id, name: draft.name, version: version,
+                    changelog: version > 1 ? L("Updated") : L("First version"), updates: DraftEditing(draft)?.name)
+            }()
         let card = WorkflowSavePromptState(
             draftID: draft.id, name: proposal.name, version: proposal.version, changelog: proposal.changelog,
             updates: proposal.updates, trigger: WorkflowDraftTrigger.proposed(for: draft.id))
@@ -364,6 +500,59 @@ final class SyncWorkflowDrafts {
             guard WorkflowDraftStore.shared.openSaves[draft.id] != nil else { return .success(()) }
             WorkflowDraftStore.shared.clearOpenSave(draft.id)
             WorkflowDraftStore.shared.notePending(draft.id, "The user chose not to save yet.")
+            return .success(())
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+
+    /// Runs started from the phone's Try It: their forms and folder cards go to the phone, nobody being at the Mac.
+    private(set) static var phoneTries: Set<UUID> = []
+
+    /// Try It, as the Mac's living preview tries it: one test run on `input`. The phone's fields come from the
+    /// phone; a file or folder only as a path this Mac listed to it (`mac_paths`), else as the form starts it.
+    static func tryDraft(sessionId: String?, draftId: String?, input: JSONValue?) -> Result<UUID, RequestFailure> {
+        let draft: WorkflowDraft
+        switch Self.draft(sessionId: sessionId, draftId: draftId) {
+        case .success(let found): draft = found
+        case .failure(let failure): return .failure(failure)
+        }
+        guard !isGenerating(draft) else { return .failure(.draftBusy) }
+        if let latest = draft.testRunIDs.last.flatMap({ WorkflowRunStore.shared.run(id: $0) }),
+            !latest.status.isTerminal
+        {
+            return .failure(.alreadyTrying)
+        }
+        let schema = draft.definition.inputSchema
+        let fields = WorkflowFormFields.fields(fromInputSchema: schema)
+        let values = WorkflowDialogAttention.phoneValues(input?.objectValue ?? [:], fields: fields, prefill: [:])
+        let value = JSONValue.object(values)
+        let problems = JSONSchemaValidator.validate(value, against: schema)
+        guard problems.isEmpty else {
+            return .failure(.invalidInput(problems.map(\.message).joined(separator: "; ")))
+        }
+        switch WorkflowDraftTester.startFromPanel(draftID: draft.id, input: value, sessionID: draft.sessionID) {
+        case .success(let runID):
+            phoneTries.insert(runID)
+            log.notice("draft \(draft.id.uuidString, privacy: .public) tried from another device")
+            return .success(runID)
+        case .failure(.missingDraft):
+            return .failure(.draftNotFound)
+        case .failure(.invalid(let issues)):
+            return .failure(.invalidInput(issues.map(\.message).joined(separator: "; ")))
+        case .failure(.needsSetup(let blocking)):
+            return .failure(.needsSetup(blocking.map(\.title).joined(separator: "; ")))
+        }
+    }
+
+    /// Stop, while a try runs.
+    static func stopTry(sessionId: String?, draftId: String?) -> Result<Void, RequestFailure> {
+        switch Self.draft(sessionId: sessionId, draftId: draftId) {
+        case .success(let draft):
+            guard let latest = draft.testRunIDs.last.flatMap({ WorkflowRunStore.shared.run(id: $0) }),
+                !latest.status.isTerminal
+            else { return .success(()) }
+            WorkflowRunService.shared.cancel(latest.id)
             return .success(())
         case .failure(let failure):
             return .failure(failure)

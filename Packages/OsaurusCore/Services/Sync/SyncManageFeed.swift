@@ -811,6 +811,18 @@ final class SyncManageFeed {
             case .success: return done()
             case .failure(let failure): return draftFailure(failure)
             }
+        case .tryWorkflowDraft:
+            switch SyncWorkflowDrafts.tryDraft(
+                sessionId: request.sessionId, draftId: request.draftId, input: request.input)
+            {
+            case .success(let runId): return answered(["runId": runId.uuidString.lowercased()])
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .stopWorkflowDraftTry:
+            switch SyncWorkflowDrafts.stopTry(sessionId: request.sessionId, draftId: request.draftId) {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
         case .deleteWorkflowDraft:
             switch SyncWorkflowDrafts.delete(draftId: request.draftId) {
             case .success: return done()
@@ -957,7 +969,7 @@ final class SyncManageFeed {
                 }
             case .setFavorite, .getModelOptions, .setModelOption, .contextUsage, .runWorkflow, .workflowOutput,
                 .workflowFile, .cancelCallback, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-                .listMacFolder, .deleteWorkflowDraft, .unsupported:
+                .listMacFolder, .deleteWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry, .unsupported:
                 return done()
             }
             return done(agentId: agentId)
@@ -971,7 +983,7 @@ final class SyncManageFeed {
     nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
         switch op {
         case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-            .listMacFolder, .deleteWorkflowDraft:
+            .listMacFolder, .deleteWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry:
             return true
         default: return false
         }
@@ -990,6 +1002,9 @@ final class SyncManageFeed {
         case .workflowNotFound: return failed("workflow_not_found", "That workflow isn't on this Mac.")
         case .chatHasDraft: return failed("chat_has_draft", "This chat is already building another workflow.")
         case .draftBusy: return failed("draft_busy", "The Architect is still working on it. Stop it first.")
+        case .alreadyTrying: return failed("already_trying", "It's already being tried.")
+        case .invalidInput(let message): return failed("invalid_input", message)
+        case .needsSetup(let what): return failed("needs_setup", "Finish setting it up on your Mac first. \(what)")
         }
     }
 

@@ -635,6 +635,8 @@ and appends to it, and each request has a unique `id`:
 | `dismissWorkflowSave` | `sessionId`, `draftId` (§5.11). Signed requests only | — |
 | `editWorkflow` | `workflowId`, `sessionId` (§5.11). Signed requests only | — |
 | `deleteWorkflowDraft` | `draftId` (§5.11): Delete Draft, as the Mac's Workflows list; its chat stays. Signed requests only | — |
+| `tryWorkflowDraft` | `sessionId`, `draftId`, `input` (§5.11): Try It. Signed requests only | `{runId}` |
+| `stopWorkflowDraftTry` | `sessionId`, `draftId` (§5.11): Stop a try. Signed requests only | — |
 | `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |
 
 Op notes:
@@ -1191,6 +1193,29 @@ Ops (§5.1), all signed requests only:
 - `deleteWorkflowDraft {draftId}` is the Drafts list's Delete Draft: the draft and its test runs go, its
   chat stays. Errors: `draft_not_found`, `draft_busy` (the Architect is working on it for a device),
   `bad_request`.
+
+**The builder** (the Mac's living preview, on the phone). The record also carries:
+
+- `phase`: where the draft stands, as the Mac's preview says it: `imagining`, `building` (the Architect is
+  changing it for a device), `needsSomething`, `almostThere`, `readyToTry`, `trying`, `didntWork`, `worked`,
+  `added`, `live`. Unknown values SHOULD read as `almostThere`.
+- `liveLine`: while `building` or `trying`, what the Architect is doing or how the try is going.
+- `blockers`: what has to be set up on the Mac first (`needsSomething`).
+- each step's `id`, `sentence` (what it does, when more than its name), `state` in the latest try
+  (`running`, `done`, `failed`, `skipped`; absent before one) and `changed` (the last change touched it).
+- `examples` `[{name, input}]`, `prefill` (the last try's input, the phone's field types only) and
+  `lastTry {runId, status, progress, failedStep?, error?, output?}`.
+
+Its actions, signed requests only:
+
+- `tryWorkflowDraft {sessionId, draftId, input}`: Try It, one test run, answered with `{runId}`. Fields the
+  phone fills in come from `input`; a file or folder only as a path the Mac listed to it (§5.12). Its forms
+  reach the phone (§4). Errors: `invalid_input`, `needs_setup`, `already_trying`, `draft_busy`,
+  `draft_not_found`.
+- `stopWorkflowDraftTry {sessionId, draftId}`: Stop, while a try runs.
+- `saveWorkflowDraft` with no proposal waiting is the builder's Add to My Workflows ("First version", or
+  "Updated" for a change to an installed workflow). The Mac refuses a change that hasn't passed a test
+  either way.
 
 ### 5.12 Picking files and folders on the Mac (`mac_paths`)
 

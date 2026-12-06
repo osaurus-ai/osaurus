@@ -313,6 +313,10 @@ enum SyncDeviceFeedContract {
             /// `draftId` (`workflow_architect`): the Drafts list's Delete Draft, as the Mac's: the draft and its test
             /// runs go, its chat stays.
             case deleteWorkflowDraft
+            /// `sessionId`, `draftId`, `input` (`workflow_architect`): the builder's Try It, one test run of the draft.
+            case tryWorkflowDraft
+            /// `sessionId`, `draftId`: the builder's Stop, while a try runs.
+            case stopWorkflowDraftTry
             /// An op this Mac's build doesn't know.
             case unsupported
 
