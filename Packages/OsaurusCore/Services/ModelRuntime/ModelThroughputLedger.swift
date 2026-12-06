@@ -2,10 +2,13 @@
 //  ModelThroughputLedger.swift
 //  osaurus
 //
-//  The last decode rate seen for each model, for budgets that have to scale
-//  with the model rather than assume one speed (the Architect's draft
+//  The last few decode rates seen for each model, for budgets that have to
+//  scale with the model rather than assume one speed (the Architect's draft
 //  phase). Fed by every generation step that reports a rate and by hidden
-//  agent runs; nothing is persisted.
+//  agent runs; nothing is persisted. A local model decodes at one speed; a
+//  shared remote one can be three times slower on the next request, so a
+//  budget reads the slowest recent rate (`cautiousTokensPerSecond`) and a
+//  budget that was missed is recorded too (`recordMiss`).
 //
 
 import Foundation
@@ -16,9 +19,16 @@ enum ModelThroughputLedger {
     /// keeping (a bare tool call, a one-word reply).
     static let minimumTokens = 32
 
+    /// Rates kept per model, newest last.
+    static let window = 4
+
     private struct State {
-        var rates: [String: Double] = [:]
+        var rates: [String: [Double]] = [:]
         var latest: String?
+
+        mutating func append(_ rate: Double, to key: String) {
+            rates[key] = Array(((rates[key] ?? []) + [rate]).suffix(ModelThroughputLedger.window))
+        }
     }
 
     private static let state = OSAllocatedUnfairLock(initialState: State())
@@ -29,17 +39,40 @@ enum ModelThroughputLedger {
         let key = key(model)
         guard !key.isEmpty else { return }
         state.withLock {
-            $0.rates[key] = tokensPerSecond
+            $0.append(tokensPerSecond, to: key)
             $0.latest = key
+        }
+    }
+
+    /// A budget sized for `assumedTokensPerSecond` ran out before `model`
+    /// finished: the next one is sized for half that rate, though never for
+    /// less than `floor` unless a real measurement says so. With no model,
+    /// the resident one.
+    static func recordMiss(model: String?, assumedTokensPerSecond: Double, floor: Double) {
+        guard assumedTokensPerSecond.isFinite, assumedTokensPerSecond > 0 else { return }
+        let rate = max(assumedTokensPerSecond / 2, min(assumedTokensPerSecond, floor))
+        state.withLock { state in
+            guard let key = model.map(key) ?? state.latest, !key.isEmpty else { return }
+            state.append(rate, to: key)
         }
     }
 
     /// The last rate for `model`; with no model, the last rate for whichever
     /// model decoded most recently (the resident one).
     static func tokensPerSecond(for model: String?) -> Double? {
+        recent(for: model).last
+    }
+
+    /// The slowest of the last `window` rates for `model`: what a deadline
+    /// should be sized for.
+    static func cautiousTokensPerSecond(for model: String?) -> Double? {
+        recent(for: model).min()
+    }
+
+    private static func recent(for model: String?) -> [Double] {
         state.withLock { state in
-            guard let model else { return state.latest.flatMap { state.rates[$0] } }
-            return state.rates[key(model)]
+            guard let key = model.map(key) ?? state.latest else { return [] }
+            return state.rates[key] ?? []
         }
     }
 

@@ -68,7 +68,7 @@
               "catalog": "osaurus.home/1",
               "components": [
                 { "id": "root", "component": "Column", "gap": "medium", "children": ["headline", "list"] },
-                { "id": "headline", "component": "Stat", "value": { "@path": "/unread" }, "label": "unread" },
+                { "id": "headline", "component": "Stat", "value": { "@path": "/unread" }, "label": "Unread" },
                 {
                   "id": "list",
                   "component": "List",

@@ -1,0 +1,87 @@
+{
+  "id": "architect.widget-chart-over-runs",
+  "domain": "architect",
+  "label": "architect • a chart of one output field across earlier runs",
+  "query": "This runs every morning. On my Home, chart the revenue from each day's run as a line so I can see the trend.",
+  "notes": "Preset coverage: chart with `over: runs`. The output has one day's revenue and no history rows, so the trend can only come from earlier runs. Pins a chart widget with no warnings (a series that reads rows the output does not have would warn), no step added to fake a history, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/sales/today",
+            "body": {
+              "revenue": 18240.5,
+              "orders": 212
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Daily Sales",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "sales",
+              "kind": "http",
+              "name": "Read Sales",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/sales/today"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "revenue": "{{nodes.sales.output.body.revenue}}",
+            "orders": "{{nodes.sales.output.body.orders}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "revenue": {
+                "type": "number",
+                "title": "Revenue (USD)"
+              },
+              "orders": {
+                "type": "integer",
+                "title": "Orders"
+              }
+            },
+            "required": [
+              "revenue",
+              "orders"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "sales"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "chart",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

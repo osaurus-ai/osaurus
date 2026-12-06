@@ -70,6 +70,36 @@ struct ArchitectWidgetOpTests {
         #expect(recorded.definition.widgets.count == 1)
     }
 
+    /// A renamed output field breaks the widget that read it; fixing a
+    /// widget the workflow already has is upkeep, not a new widget.
+    @Test
+    func setWidget_replacesAWidgetTheWorkflowHas_withoutANewAsk() throws {
+        var def = try mail()
+        def.widgets = [try widget(listWidget)]
+        let retitled = try op(listWidget.replacingOccurrences(of: #""title": "Inbox""#, with: #""title": "Mail""#))
+        let replaced = try WorkflowDraftPatcher.apply([retitled], to: def)
+        #expect(replaced.definition.widgets.map(\.title) == ["Mail"])
+        #expect(!replaced.widgetRequested)
+
+        let second = try op(listWidget.replacingOccurrences(of: #""id": "inbox""#, with: #""id": "second""#))
+        #expect(throws: WorkflowDraftPatcher.Failure(index: 0, message: WorkflowDraftPatcher.widgetNotRequested)) {
+            try WorkflowDraftPatcher.apply([second], to: def)
+        }
+    }
+
+    /// The op's `id` names the widget, so it may sit beside a full widget
+    /// that carries the same id or none.
+    @Test
+    func setWidget_takesItsIdBesideAFullWidget() throws {
+        let full = try widget(listWidget)
+        let encoded = String(decoding: try JSONEncoder().encode(full), as: UTF8.self)
+        let same = try widget(#"{"op": "set_widget", "id": "inbox", "widget": \#(encoded)}"#)
+        #expect(same.id == "inbox")
+        #expect(
+            message(#"{"op": "set_widget", "id": "other", "widget": \#(encoded)}"#).contains("move `id` into `widget`"))
+        #expect(message(#"{"op": "set_widget", "title": "Mail", "widget": \#(encoded)}"#).contains("not both"))
+    }
+
     @Test
     func quote_mustBeThePersonsWords() {
         let said = "Great, thanks! Can you show this on my Home, please?"
@@ -393,6 +423,7 @@ struct ArchitectWidgetStoreTests {
             try await WorkflowDraftTool().execute(argumentsJSON: ops)
         }
         #expect(refused.contains("did not say"), "\(refused.prefix(400))")
+        #expect(refused.contains(#"Their latest message is \"Find my unread mail.\""#), "\(refused.prefix(600))")
         #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.definition.widgets.isEmpty == true)
 
         let unasked = try await asArchitect(session: session, heard: "Find my unread mail.") {

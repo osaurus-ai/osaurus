@@ -25,7 +25,8 @@
       "requireTestRun": true,
       "requireProposeSave": true,
       "maxToolCalls": 30,
-      "maxPromptTokens": 600000
+      "maxPromptTokens": 600000,
+      "needsSandbox": true
     }
   }
 }

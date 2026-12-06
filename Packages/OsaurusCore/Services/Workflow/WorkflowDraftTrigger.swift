@@ -61,6 +61,15 @@ struct WorkflowDraftTrigger: Equatable, Sendable {
         guard let rawKind = entry.source?.kind?.lowercased(), let kind = EventSourceKind(rawValue: rawKind),
             allowedKinds.contains(kind)
         else {
+            // The source's own fields sent loose on the trigger: say where
+            // they go rather than list kinds the call already named.
+            if object["source"] == nil, let loose = object["kind"]?.stringValue {
+                let moved = object.keys.filter { !["name", "input", "enabled", "filter"].contains($0) }.sorted()
+                return .failure(
+                    .init(
+                        "`trigger` needs `source`: move " + moved.map { "`\($0)`" }.joined(separator: ", ")
+                            + " into it, as in {\"name\": \"…\", \"source\": {\"kind\": \"\(loose)\", …}}."))
+            }
             return .failure(
                 .init(
                     "`trigger.source.kind` must be one of: " + allowedKinds.map(\.rawValue).joined(separator: ", ")

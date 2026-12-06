@@ -57,9 +57,17 @@ public enum WidgetTextPreview {
             case "Text", "Markdown", "Tag":
                 line("\(c.component): \(shown(c["text"], r))")
             case "Stat":
-                var parts = [shown(c["value"], r)]
+                // As the stat is drawn: a percent of 12.5 reads 1,250%.
+                let format = c["format"]?.stringValue
+                let currency = r.text(c["currency"])
+                let value = WidgetStatFormat.value(
+                    r.resolve(c["value"]), format: format, currency: currency.isEmpty ? nil : currency, resolver: r)
+                var parts = [value.isEmpty ? "(empty)" : value]
                 if let label = c["label"] { parts.insert(shown(label, r), at: 0) }
-                if let change = c["change"] { parts.append("change \(shown(change, r))") }
+                if let change = c["change"] {
+                    let text = WidgetStatFormat.change(r.resolve(change), format: format, resolver: r)
+                    parts.append("change \(text.isEmpty ? "(empty)" : text)")
+                }
                 line("Stat: " + parts.joined(separator: " · "))
             case "KeyValue":
                 if case .array(let pairs)? = c["items"] {
@@ -108,7 +116,11 @@ public enum WidgetTextPreview {
                 line("Timeline: \(rows.count) entries from `\(path)`")
                 for row in rows.prefix(3) {
                     let ir = r.reading(row)
-                    line("  \(shown(c["time"], ir)) \(shown(c["title"], ir))")
+                    // As the row is drawn: the time formatted, then the
+                    // title, then the detail under it.
+                    let time = ir.timelineTime(c["time"])
+                    let detail = c["detail"].map { " · \(shown($0, ir))" } ?? ""
+                    line("  \(time.isEmpty ? "(empty)" : time) \(shown(c["title"], ir))\(detail)")
                 }
             case "Item":
                 var parts = [shown(c["title"], r)]

@@ -184,7 +184,9 @@ public enum SetupChecker {
         var attended: Bool = false
 
         @MainActor
-        static func live(secrets: SecretAudience = .caller(nil), attended: Bool = false) -> Environment {
+        static func live(
+            secrets: SecretAudience = .caller(nil), attended: Bool = false, exactSecrets: Bool = false
+        ) -> Environment {
             WorkflowToolCatalog.ensureRegistered()
             // Reading the collections folder blocks; the draft pane builds
             // this on every redraw.
@@ -220,6 +222,13 @@ public enum SetupChecker {
                 installedSkills: SkillManager.shared.skills
             )
             env.agentSecretPresent = { WorkflowCredentials.isSetUp(account: $0, agentId: $1) }
+            if exactSecrets {
+                // `isSetUp` answers false for a value saved before the
+                // unified store until its background lookup lands, which a
+                // view redraws on and a tool call's one answer cannot.
+                env.secretPresent = { WorkflowCredentials.hasValue(account: $0) }
+                env.agentSecretPresent = { WorkflowCredentials.hasValue(account: $0, agentId: $1) }
+            }
             env.callerConnection = { WorkflowConnectionSessions.binding(for: $0, agentId: $1) }
             env.mediaCandidatesLoaded = mediaLoaded
             let directory = AgentNodeExecutor.Directory.live()
@@ -349,11 +358,13 @@ public enum SetupChecker {
     @MainActor
     public static func check(
         _ template: Template, bindings: InstallBindings, subjectId: UUID, reconfirmSecrets: [String: String] = [:],
-        secrets: SecretAudience = .caller(nil), agentsByName: Bool = false, attended: Bool = false
+        secrets: SecretAudience = .caller(nil), agentsByName: Bool = false, attended: Bool = false,
+        exactSecrets: Bool = false
     ) -> SetupReport {
         check(
             template, bindings: bindings, subjectId: subjectId, reconfirmSecrets: reconfirmSecrets, secrets: secrets,
-            agentsByName: agentsByName, environment: .live(secrets: secrets, attended: attended))
+            agentsByName: agentsByName,
+            environment: .live(secrets: secrets, attended: attended, exactSecrets: exactSecrets))
     }
 
     /// Whether every blocker is a key the caller lacks, which Keys fills

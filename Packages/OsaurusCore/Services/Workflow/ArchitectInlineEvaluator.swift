@@ -137,14 +137,18 @@ public enum ArchitectInlineEvaluator {
             outcome.options = choices
             return outcome
         }
-        if let failure = (try? JSONSerialization.jsonObject(with: Data(envelope.utf8))) as? [String: Any],
-            (failure["message"] as? String)?.hasSuffix(ArchitectInlineHandoff.handBackNextStep) == true
-        {
+        let failure = (try? JSONSerialization.jsonObject(with: Data(envelope.utf8))) as? [String: Any]
+        if (failure?["message"] as? String)?.hasSuffix(ArchitectInlineHandoff.handBackNextStep) == true {
             outcome.result = "handed_back"
             return outcome
         }
         guard !ToolEnvelope.isError(envelope), let payload = ToolEnvelope.successPayload(envelope) as? [String: Any]
-        else { return outcome }
+        else {
+            // A run that did not complete is a typed failure that still
+            // carries the run's status.
+            if let status = failure?["status"] as? String { outcome.result = status }
+            return outcome
+        }
         outcome.result = payload["status"] as? String ?? "error"
         if let runID = WorkflowToolCall.runID(inResult: envelope), let run = WorkflowRunStore.shared.run(id: runID) {
             outcome.ephemeral = run.ephemeral

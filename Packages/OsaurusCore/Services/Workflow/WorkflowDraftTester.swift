@@ -27,7 +27,10 @@ enum WorkflowDraftTester {
         let issues = WorkflowValidator.validate(draft.definition, allowPlaceholders: false)
         guard issues.isEmpty else { return .failure(.invalid(issues)) }
         let bindings = drafts.testBindings(draft.id)
-        let report = SetupChecker.check(draft.template(), bindings: bindings, subjectId: draft.id, agentsByName: true)
+        // A test starts on a person's click or a tool call, so the keys are
+        // read exactly rather than from what the views last cached.
+        let report = SetupChecker.check(
+            draft.template(), bindings: bindings, subjectId: draft.id, agentsByName: true, exactSecrets: true)
         if report.hasBlockers {
             drafts.setupRequest = draft.id
             return .failure(.needsSetup(report.blocking))

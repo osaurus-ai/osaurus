@@ -42,4 +42,22 @@ struct RemoteProviderBootstrapTests {
         #expect(known.envKey == "OPENAI_API_KEY")
         #expect(EvalRemoteProviderBootstrap.preset(prefix: "lab", environment: [:]) == nil)
     }
+
+    @Test func nearAIRoutesByItsPrefixAndReadsItsOwnKey() throws {
+        let value = try #require(EvalRemoteProviderBootstrap.preset(prefix: "nearai", environment: [:]))
+        #expect(value.host == "cloud-api.near.ai")
+        #expect(value.basePath == "/v1")
+        #expect(value.envKey == "NEARAI_API_KEY")
+        #expect(value.providerType == .openaiLegacy)
+        // The provider name, lowercased, is the routing prefix.
+        #expect(value.name.lowercased() == "nearai")
+    }
+
+    @Test func requestTimeoutIsFiveMinutesUnlessTheEnvironmentSaysOtherwise() {
+        #expect(EvalRemoteProviderBootstrap.requestTimeout(environment: [:]) == 300)
+        #expect(EvalRemoteProviderBootstrap.requestTimeout(environment: ["OSAURUS_EVAL_PROVIDER_TIMEOUT": " 900 "]) == 900)
+        #expect(EvalRemoteProviderBootstrap.requestTimeout(environment: ["OSAURUS_EVAL_PROVIDER_TIMEOUT": "5"]) == 300)
+        #expect(EvalRemoteProviderBootstrap.requestTimeout(environment: ["OSAURUS_EVAL_PROVIDER_TIMEOUT": "soon"]) == 300)
+        #expect(EvalRemoteProviderBootstrap.requestTimeout(environment: ["OSAURUS_EVAL_PROVIDER_TIMEOUT": "99999"]) == 3_600)
+    }
 }

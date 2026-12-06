@@ -92,11 +92,11 @@ enum WorkflowCredentials {
 
     /// Presence behind a `secret:` account; other accounts (answers,
     /// connections) are answered by the workflow Keychain directly.
-    static func hasValue(account: String) -> Bool {
+    static func hasValue(account: String, agentId: UUID? = nil) -> Bool {
         guard let (scope, key) = parse(account: account) else {
             return WorkflowSecretsKeychain.hasValue(account: account)
         }
-        return hasValue(scope: scope, key: key)
+        return hasValue(scope: scope, key: key, agentId: agentId)
     }
 
     /// `isSetUp` behind a `secret:` account.

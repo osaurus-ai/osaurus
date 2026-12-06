@@ -632,7 +632,7 @@ public enum ToolEnvelope {
         rest.removeValue(forKey: "ok")
         guard
             let data = try? JSONSerialization.data(
-                withJSONObject: rest,
+                withJSONObject: JSONCanonicalization.shortestFractions(rest),
                 options: .osaurusCanonical
             ),
             let restJSON = String(data: data, encoding: .utf8)
