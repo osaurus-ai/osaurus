@@ -1114,18 +1114,9 @@ public enum SettingsSearchIndex {
             section: "Behavior",
             title: "Show Discovery Cards",
             keywords: [
-                "discovery", "tips", "suggestions card", "what to try", "new chat card", "skip setup",
-                "setup suggestions", "hide set up osaurus",
+                "discovery", "tips", "suggestions card", "what to try", "new chat card", "setup suggestions",
             ],
             disambiguation: "Not Suggest Follow-Up Questions, which offers next questions after a reply."
-        ),
-        .init(
-            id: "settings.chat.setUpOsaurus",
-            tab: .chat,
-            section: "Behavior",
-            title: "Set Up Osaurus",
-            keywords: ["setup", "onboarding", "getting started", "what is left", "first run"],
-            disambiguation: "Lists what is left to discover in a new chat; it does not restart the first run."
         ),
         .init(
             id: "settings.chat.collapseLongPastes",
@@ -5349,7 +5340,7 @@ public enum SettingsSearchIndex {
                 "onboarding", "first time",
             ],
             subTab: "workflows",
-            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it, together with Home's Getting started section (Customize Home ▸ Getting started ▸ Show Again brings both back), and it says You're all set once all four are done, then leaves after the next relaunch. It waits while Home's Start card is up, so a new setup has one guide at a time. Done steps and the hide stay on this Mac."
+            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it for good, and it says You're all set once all four are done, then leaves after the next relaunch. For a guided walk through building one, use the Creating a Workflow lesson (Home ▸ Start here ▸ Set Up a Workflow, or the Lessons window). Done steps and the hide stay on this Mac."
         ),
         .init(
             id: "workflows.yourWorkflows",
@@ -6120,11 +6111,11 @@ public enum SettingsSearchIndex {
             title: "Home",
             keywords: [
                 "home page", "start page", "dashboard", "overview", "needs you", "what needs me",
-                "from the osaurus team", "announcements", "learn", "tutorials",
-                "welcome", "osaurus://home", "spaces", "default space",
+                "from the osaurus team", "announcements",
+                "welcome", "osaurus://home", "spaces", "default space", "start here", "lessons",
             ],
             disambiguation:
-                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Getting started (the first steps with workflows on a new setup, with Hide), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections. Osaurus always opens to Home at launch. Right after setup, Home shows only the Start card (What would you like to try first?: See my day, Catch up on email, Look something up, Ask a question, More ideas, Skip for now) and Needs you when something waits; the rest of Home and the Spaces sidebar come back when the card ends."
+                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Start here (Get a Learning Plan and Set Up an Agent, a Workflow and a Space, or Go to Your Agents, Workflows and Spaces once you have them), Lessons (how many you've finished and the next lessons to take), Widgets (the workflow widgets you pick, each with its latest result) and From the Osaurus team. Customize in its header picks the sections. Osaurus always opens to Home at launch. Setup ends on Home with a welcome in place of the status line; while you work through the lessons, a line under the status says how many you've finished; a notice above Needs you says when no model is ready or setup moved you to Osaurus Cloud."
         ),
         .init(
             id: "home.customize",
@@ -6135,7 +6126,7 @@ public enum SettingsSearchIndex {
                 "home layout", "reset home",
             ],
             disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Widgets, From the Osaurus team and Learn (Needs you is always on), and Getting started ▸ Show Again. Changes apply at once; Reset to default turns every section on. Osaurus always opens to Home at launch; that is not a choice."
+                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Start here, Lessons, Widgets and From the Osaurus team (Needs you is always on). Changes apply at once; Reset to default turns every section on. Osaurus always opens to Home at launch; that is not a choice."
         ),
         .init(
             id: "home.section.board",
@@ -6173,26 +6164,42 @@ public enum SettingsSearchIndex {
                 "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides From the Osaurus team on Home. It does not affect the announcement dialog."
         ),
         .init(
-            id: "home.section.learn",
+            id: "home.section.startHere",
             tab: .home,
             section: "Customize Home",
-            title: "Learn",
-            keywords: ["tutorials", "videos", "guides", "hide learn", "how to videos"],
-            disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Learn (short videos and guides from the Osaurus team) on Home. Off, the list is never fetched."
-        ),
-        .init(
-            id: "home.gettingStarted",
-            tab: .home,
-            section: "Customize Home",
-            title: "Getting started",
+            title: "Start here",
             keywords: [
-                "start card", "first run", "first task", "what would you like to try first", "try first",
-                "show again", "skip for now", "bring back getting started", "welcome card", "first steps",
-                "see my day", "catch up on email", "look something up", "onboarding on home",
+                "start here", "getting started", "first steps", "start interview", "get a learning plan", "set up an agent",
+                "set up a workflow", "set up a space", "go to your agents", "go to your workflows",
+                "go to your spaces", "welcome", "onboarding on home", "first run", "hide start here",
             ],
             disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize ▸ Getting started ▸ Show Again puts Home's Start card back (What would you like to try first?, shown after setup until Done or Skip for now) and the Getting started steps that Hide put away. While the card is up the row says On Home. Each task on the card says what it reads, what it never does and where the answer is written before macOS asks for access; its widget is added to Home when it finishes."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Start here on Home. Start here lists Get a Learning Plan (four questions that make a learning plan), Set Up an Agent, Set Up a Workflow and Set Up a Space; each Set Up row opens its lesson in the Lessons window, and turns into Go to Your Agents, Go to Your Workflows or Go to Your Spaces once you have one. Not the Lessons section below it, and not the Workflows page's Get Started card."
+        ),
+        .init(
+            id: "home.section.lessons",
+            tab: .home,
+            section: "Customize Home",
+            title: "Lessons",
+            keywords: [
+                "lessons", "tutorial", "learn osaurus", "how do i", "walkthrough", "guided tour", "training",
+                "quest", "learning plan", "next lesson", "all lessons", "hide lessons", "lessons progress",
+            ],
+            disambiguation:
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides the Lessons section on Home: a ring and count of the lessons you've finished, the next few lessons (your plan's first, once the interview made one) with how far along each is, and All Lessons. A row opens the lesson in the Lessons window; All Lessons opens the window's list. Hiding the section leaves the window and the rail's Lessons button alone."
+        ),
+        .init(
+            id: "lessons.rail",
+            tab: .home,
+            title: "Lessons",
+            keywords: [
+                "lessons window", "learning window", "lessons button", "graduation cap", "show lessons",
+                "close lessons", "lesson guide", "lesson progress", "start over lessons", "reset lessons",
+                "interview", "help me choose", "learning plan", "what you've done", "show me", "quest log",
+                "continue lesson", "start lesson", "back to lessons", "lesson complete",
+            ],
+            disambiguation:
+                "Main window ▸ the Lessons button (graduation cap) in the window's left rail, above Insights, is not in Settings. It opens and closes the Lessons window, a separate window beside the main one that can sit behind other windows; it is selected while the window is open and shows a dot while a lesson is in progress. The window lists every lesson with how many you've finished, what to do next (Continue Lesson or Start Lesson), Help Me Choose (four questions that make a learning plan), Your Plan and What You've Done. A lesson walks you through a step at a time: it takes you to the right page, outlines what to press (Show Me takes you back to it), puts a demo prompt in an empty box, warns when the selected model is a poor fit, and shows permission buttons before macOS asks; a finished lesson says what you can do now, with Next Lesson and Back to Lessons. Start Over in the window's ⋯ menu forgets every lesson, answer and plan. The window reopens at launch if it was open. Progress stays on this Mac."
         ),
         .init(
             id: "spaces.new",

@@ -1,0 +1,111 @@
+{
+  "id": "architect.widget-agenda-meetings",
+  "domain": "architect",
+  "label": "architect • an agenda widget with each meeting's time",
+  "query": "Show today's meetings on my Home as an agenda, each with its start time and where it is.",
+  "notes": "Preset coverage: agenda. The harness installs \"Today's Meetings\" and opens it. Pins an agenda widget whose rows read `meetings` (time from `start`), the step kept, and a save proposal.",
+  "fixtures": {},
+  "expect": {
+    "architect": {
+      "maxIterations": 12,
+      "fixtureAPI": {
+        "routes": [
+          {
+            "path": "/v1/calendar/today",
+            "body": {
+              "meetings": [
+                {
+                  "start": "2026-12-05T09:30:00-08:00",
+                  "title": "Standup",
+                  "location": "Zoom"
+                },
+                {
+                  "start": "2026-12-05T13:00:00-08:00",
+                  "title": "Design review",
+                  "location": "Room 4"
+                },
+                {
+                  "start": "2026-12-05T16:00:00-08:00",
+                  "title": "1:1 with Sam",
+                  "location": "Cafe"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "seed": {
+        "name": "Today's Meetings",
+        "definition": {
+          "edges": [],
+          "examples": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "model_slots": [],
+          "nodes": [
+            {
+              "id": "calendar",
+              "kind": "http",
+              "name": "Read Calendar",
+              "http": {
+                "method": "GET",
+                "url": "{{fixture.base_url}}/v1/calendar/today"
+              },
+              "output_schema": {},
+              "timeout": 30
+            }
+          ],
+          "output": {
+            "meetings": "{{nodes.calendar.output.body.meetings}}"
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "meetings": {
+                "type": "array",
+                "title": "Meetings",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "location": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "meetings"
+            ]
+          },
+          "requirement_notes": {},
+          "secrets": []
+        }
+      },
+      "structure": {
+        "editsSeed": true,
+        "keepsNodes": [
+          "calendar"
+        ],
+        "maxAddedNodes": 0,
+        "widget": "agenda",
+        "widgetClean": true
+      },
+      "requiredCalls": [
+        "workflow_draft"
+      ],
+      "requireTestRun": false,
+      "requireProposeSave": true,
+      "maxToolCalls": 8
+    }
+  }
+}

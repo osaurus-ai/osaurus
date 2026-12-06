@@ -400,6 +400,29 @@ struct WorkflowValidatorTests {
         #expect(messages.contains { $0.contains("bare host name") })
     }
 
+    /// A port on an allowed host is the one thing wrong with it. The entry
+    /// is refused with the host to write, and is not also reported as a
+    /// blocked address, which reads as "this Mac cannot be reached".
+    @Test
+    func anAllowedHostWithAPortNamesTheHostAndIsNotCalledBlocked() {
+        var def = WF.intake()
+        def.nodes[1] = WorkflowNode(
+            id: "onboard", name: "Onboard",
+            kind: .http(
+                HTTPSpec(
+                    method: "GET", url: "http://127.0.0.1:58026/v1/invoices/7",
+                    allowedHosts: ["127.0.0.1:58026"])))
+        let messages = WorkflowValidator.validate(def, allowPlaceholders: false).map(\.message)
+        #expect(
+            messages.contains {
+                $0.contains("`allowed_hosts` entry `127.0.0.1:58026` must be a bare host name")
+                    && $0.contains("`127.0.0.1`")
+            })
+        #expect(!messages.contains { $0.contains("may not reach") })
+        #expect(WorkflowValidator.bareHostHint("https://api.example.com/v1") == "with no scheme, port or path: `api.example.com`")
+        #expect(WorkflowValidator.bareHostHint("not a host") == "like api.example.com")
+    }
+
     @Test
     func agenticNodesCannotListWorkflowTools() {
         var def = WF.intake()

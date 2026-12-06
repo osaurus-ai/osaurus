@@ -457,8 +457,8 @@ public struct OnboardingView: View {
         // No way out of the window leaves the first chat without a model.
         if skipStartsOnCloud {
             configureAIState.chooseOsaurusAndContinue(onComplete: {})
-            // Nothing on screen chose it, so Home's Start card says so.
-            if via == .skipButton { HomeFirstRunStore.shared.noteSkippedToCloud() }
+            // Nothing on screen chose it, so Home says so.
+            if via == .skipButton { HomeCloudNotice.noteSkippedToCloud() }
         }
 
         // Record where the user left and how: `finishButton` (the brain-setup
@@ -512,15 +512,12 @@ public struct OnboardingView: View {
                 brainIsLocal: configureAIState.selectedBrainSource == .local,
                 excludedTeammates: BundleOnboardingPreferences.effective.excludeTeammates
             )
-            // Home's Start card follows Skip setup too, since it has its own
-            // Skip for now; a bundle that skips the intro skips it as well.
-            // Armed before the seed, so the starter widgets wait for it.
-            let armsStartCard = via != .bundleSkip
-            if armsStartCard { HomeFirstRunStore.shared.arm() }
+            // Lessons open on Start here for a newcomer; a bundle that skips
+            // the intro leaves them collapsed.
+            if via != .bundleSkip { LessonProgressStore.shared.noteFreshInstall() }
             Task { @MainActor in
                 let team = await TeamSeeder.seedFreshInstall(options)
                 OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId] + team.map(\.id))
-                if armsStartCard, FirstTask.available().isEmpty { HomeFirstRunStore.shared.end(.unavailable) }
                 OnboardingService.shared.completeOnboarding()
                 playFarewell()
             }
@@ -549,9 +546,9 @@ public struct OnboardingView: View {
         finishClassicInstall()
     }
 
-    /// Creates the team and default workflows, arms Home's Start card, and
-    /// records the choice after the seed, so a quit mid-seed offers the
-    /// screen again on the next launch.
+    /// Creates the team and default workflows, and records the choice after
+    /// the seed, so a quit mid-seed offers the screen again on the next
+    /// launch.
     private func finishClassicInstall() {
         guard !isFinishing, !isSeedingTeam else { return }
         isSeedingTeam = true
@@ -570,13 +567,11 @@ public struct OnboardingView: View {
             brainIsLocal: brainIsLocal,
             excludedTeammates: BundleOnboardingPreferences.effective.excludeTeammates
         )
-        HomeFirstRunStore.shared.arm()
         Task { @MainActor in
             let team = await TeamSeeder.seedClassicUpgrade(options)
             // Pins only a brain chosen on Configure AI; otherwise the team
             // already runs on the Orchestrator's model.
             OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId] + team.map(\.id))
-            if FirstTask.available().isEmpty { HomeFirstRunStore.shared.end(.unavailable) }
             OnboardingService.shared.recordClassicUpgradeChoice(.installed)
             playFarewell()
         }

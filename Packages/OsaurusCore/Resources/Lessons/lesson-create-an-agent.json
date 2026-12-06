@@ -1,0 +1,46 @@
+{
+  "id": "create-an-agent",
+  "title": "Create an Agent",
+  "summary": "Make a helper with its own job, like planning your week.",
+  "icon": "person.crop.circle.badge.plus",
+  "minutes": 5,
+  "accomplishment": "You made your own agent.",
+  "steps": [
+    {
+      "id": "describe",
+      "title": "Describe your agent",
+      "body": "An agent is a helper you set up for one kind of job. Tell Osaurus what it should do, and it builds the agent with you as you chat. We've typed an idea into the message box. Click the send arrow (or press Return) to start.",
+      "go": "newAgent",
+      "highlight": "lessons.composer",
+      "actions": [
+        {
+          "setText": {
+            "field": "agentBrief",
+            "text": "An agent that helps me plan my week and keeps my to-do list tidy."
+          }
+        }
+      ],
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "Osaurus needs a model to build your agent, and none is picked yet.",
+          "offer": "osaurusCloud"
+        }
+      ],
+      "completeWhen": { "increased": "customAgents" }
+    },
+    {
+      "id": "chat",
+      "title": "Give it a first task",
+      "body": "Your new agent opens in its own chat. Ask it for something small, like “What should I focus on this week?”, to see how it works."
+    },
+    {
+      "id": "tune",
+      "title": "Choose what it can do",
+      "body": "In **Agents**, click your new agent to change its model, its tools and the apps it can use. Turn on only what it needs.",
+      "go": "agents",
+      "highlight": "lessons.agent.newest"
+    }
+  ]
+}

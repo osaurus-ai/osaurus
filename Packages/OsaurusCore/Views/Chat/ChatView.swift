@@ -76,7 +76,6 @@ private struct EmptyStateContent: View, Equatable {
     let sharedAgentStatus: SharedAgentStatus?
     let hostedAgent: HostedAgentHero?
     let discoveryCard: DiscoveryCard?
-    let setUpLeft: Int
 
     let onOpenModelManager: () -> Void
     let onUseFoundation: (() -> Void)?
@@ -84,8 +83,6 @@ private struct EmptyStateContent: View, Equatable {
     let onUseHostedWhilePending: (() async -> Bool)?
     let onOpenDiscovery: (DiscoveryItem) -> Void
     let onDismissDiscovery: (DiscoveryItem) -> Void
-    let onOpenSetUp: () -> Void
-    let onSkipSetUp: () -> Void
 
     // `nonisolated` because Equatable's `==` is a non-isolated requirement but
     // this view type is main-actor-isolated. Every compared field is a Sendable
@@ -106,7 +103,6 @@ private struct EmptyStateContent: View, Equatable {
             && lhs.sharedAgentStatus == rhs.sharedAgentStatus
             && lhs.hostedAgent == rhs.hostedAgent
             && lhs.discoveryCard == rhs.discoveryCard
-            && lhs.setUpLeft == rhs.setUpLeft
     }
 
     var body: some View {
@@ -133,10 +129,7 @@ private struct EmptyStateContent: View, Equatable {
             hostedAgent: hostedAgent,
             discoveryCard: discoveryCard,
             onOpenDiscovery: onOpenDiscovery,
-            onDismissDiscovery: onDismissDiscovery,
-            setUpLeft: setUpLeft,
-            onOpenSetUp: onOpenSetUp,
-            onSkipSetUp: onSkipSetUp
+            onDismissDiscovery: onDismissDiscovery
         )
     }
 }
@@ -3722,7 +3715,6 @@ final class ChatSession: ObservableObject {
 
     func reset() {
         discoveryCard = nil
-        setUpLeft = 0
         discoveryDrawn = false
         nextTurnOverrides = ChatTurnOverrides()
         turnParametersError = nil
@@ -3917,6 +3909,18 @@ final class ChatSession: ObservableObject {
             // before the restore) stays; the remembered ones join it.
             pendingAttachments.append(contentsOf: draft.attachments.filter { !pendingAttachments.contains($0) })
         }
+    }
+
+    /// Puts `text` in an empty composer without sending it. Returns false,
+    /// changing nothing, when the person has already typed something.
+    @discardableResult
+    func offerComposerText(_ text: String) -> Bool {
+        guard unsentComposerText.isEmpty, !text.isEmpty else { return false }
+        input = text
+        composerDraft = text
+        composerDraftIsAuthoritative = false
+        composerGeneration &+= 1
+        return true
     }
 
     // MARK: - LLM Context Compaction
@@ -5901,9 +5905,6 @@ final class ChatSession: ObservableObject {
 
     /// This new chat's discovery card, drawn once by `DiscoveryCenter`.
     @Published var discoveryCard: DiscoveryCard?
-    /// What is left in Set Up Osaurus when this new chat was drawn; the
-    /// greeting links to the list while it is above zero.
-    @Published var setUpLeft = 0
     var discoveryDrawn = false
 
     /// A message the first run handed to the Orchestrator.
@@ -11605,6 +11606,7 @@ struct ChatView: View {
     var body: some View {
         let _ = ChatPerfTrace.shared.count("body.ChatView")
         chatModeContent
+            .settingsLandingEnvironment()
             .themedAlert(
                 L("Do you want Osaurus to auto speak every reply in this chat?"),
                 isPresented: $showAutoSpeakPrompt,
@@ -12498,6 +12500,7 @@ struct ChatView: View {
                     .animation(isChatContentCovered ? nil : theme.motion.quick, value: isChatContentCovered)
                     .allowsHitTesting(!isChatContentCovered)
                     .accessibilityHidden(isChatContentCovered)
+                    .lessonCoachCovered(isChatContentCovered)
 
                     ZStack {
                         if windowState.mainSurface == .workflows && windowState.showsWorkflowLibrary {
@@ -13234,7 +13237,6 @@ struct ChatView: View {
             sharedAgentStatus: isRemoteAgentChrome ? windowState.sharedAgentStatus : nil,
             hostedAgent: hostedAgentHero,
             discoveryCard: isLocalAgentChrome && discoveryEnabled ? session.discoveryCard : nil,
-            setUpLeft: isLocalAgentChrome && discoveryEnabled ? session.setUpLeft : 0,
             onOpenModelManager: {
                 AppDelegate.shared?.showManagementWindow(initialTab: .models)
             },
@@ -13251,9 +13253,7 @@ struct ChatView: View {
             // demand, with recovery UI if it cannot be reached.
             onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() },
             onOpenDiscovery: { DiscoveryCenter.shared.open($0, in: session) },
-            onDismissDiscovery: { DiscoveryCenter.shared.dismiss($0, in: session) },
-            onOpenSetUp: { DiscoveryCenter.shared.showSetUp(in: session, source: .greeting) },
-            onSkipSetUp: { DiscoveryCenter.shared.skipSetUp() }
+            onDismissDiscovery: { DiscoveryCenter.shared.dismiss($0, in: session) }
         )
         .equatable()
         .onAppear { DiscoveryCenter.shared.draw(for: session) }
@@ -14287,6 +14287,7 @@ private struct MainNavigationRail: View {
             destination(.chat, symbol: "message", label: "Chat")
             destination(.workflows, symbol: "point.forward.to.point.capsulepath", label: "Workflows")
             Spacer(minLength: 8)
+            LessonsRailButton()
             NavigationUsageButton()
             destination(.insights, symbol: "chart.bar.doc.horizontal", label: "Insights")
             destination(.settings, symbol: "gearshape", label: "Settings")

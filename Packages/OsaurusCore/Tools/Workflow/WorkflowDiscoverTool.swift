@@ -113,7 +113,8 @@ final class WorkflowDiscoverTool: OsaurusTool, @unchecked Sendable {
             "query": .object([
                 "type": .string("string"),
                 "description": .string(
-                    "For `mcp`, `registry`, `templates`: words to search for (service or task name). For `apps`: the app's name."),
+                    "Words to search for. `mcp`, `registry`, and `apps` need it (a service or task name; for `apps`, "
+                        + "the app's name); `templates` lists the library without it."),
             ]),
             "url": .object([
                 "type": .string("string"),

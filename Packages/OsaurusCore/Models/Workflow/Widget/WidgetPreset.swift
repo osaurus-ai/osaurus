@@ -28,8 +28,8 @@ public enum WidgetPreset {
         "agenda": ["items", "time", "row_title", "detail", "limit", "empty_text"],
         "progress": ["value", "total", "label", "style"],
         "media": ["file", "files", "label"],
-        "quick_action": ["button", "input", "show"],
-        "capture": ["fields", "button", "input", "show"],
+        "quick_action": ["button", "input", "show", "label"],
+        "capture": ["fields", "button", "input", "show", "label"],
     ]
     static let required: [String: [String]] = [
         "list": ["items", "row_title"], "grouped_list": ["groups", "heading", "items", "row_title"],
@@ -240,7 +240,7 @@ public enum WidgetPreset {
             return [list, group, item("row")]
         case "table":
             guard let columns = o["columns"]?.arrayValue, !columns.isEmpty else {
-                throw Failure(message: "preset `table` needs `columns`: field names, or {title, value, align?} objects.")
+                throw Failure(message: "preset `table` needs `columns`: field names, or {title, value, align?: start|end} objects.")
             }
             let cells: [JSONValue] = columns.map { column in
                 if let name = column.stringValue {
@@ -334,17 +334,25 @@ public enum WidgetPreset {
             }
             if name == "capture" {
                 guard case .array(let fields)? = o["fields"], !fields.isEmpty else {
-                    throw Failure(message: "preset `capture` needs `fields`: input names, or {name, label?, kind?, options?, placeholder?}.")
+                    throw Failure(message: "preset `capture` needs `fields`: input names (each takes its label, type and choices from that input), or {name, label?, placeholder?, kind?: text|choice|toggle, options?}.")
                 }
                 run["fields"] = .array(fields)
             }
             let button = WidgetComponent(
                 id: id("button"), component: "Button",
                 properties: ["label": text(o["button"]!), "style": .string("primary"), "action": .object(["run": .object(run)])])
-            guard let show = o["show"], show != .null else { return [button] }
+            guard let show = o["show"], show != .null else {
+                if o["label"] != nil, o["label"] != .null {
+                    throw Failure(message: "preset `\(name)` `label` names the `show` value; add `show` or leave `label` out.")
+                }
+                return [button]
+            }
             let result = WidgetComponent(
                 id: id("result"), component: "Markdown", properties: ["text": binding(show), "max_lines": .number(5)])
-            return column([result, button])
+            guard let label = o["label"], label != .null else { return column([result, button]) }
+            let caption = WidgetComponent(
+                id: id("label"), component: "Text", properties: ["text": text(label), "style": .string("caption")])
+            return column([caption, result, button])
         default:
             return []
         }

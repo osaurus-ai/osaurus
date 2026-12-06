@@ -345,6 +345,7 @@ struct ArchitectPreviewPanel: View {
             ) { add(draft, trigger: WorkflowDraftTrigger.proposed(for: draft.id), evidence: evidence) }
             .disabled(!evidence.satisfied)
             .keyboardShortcut(.defaultAction)
+            .lessonAnchor("lessons.architectSave")
         case .added:
             SettingsButton(.secondary, "Run…", icon: "play.fill", help: L("Open its form, filled with the example")) {
                 runIt(draft)
@@ -665,7 +666,7 @@ struct ArchitectPreviewPanel: View {
                 case .trying, .didntWork, .worked: latest
                 default: nil
                 }
-            section(L("How it works")) {
+            section(L("How it works"), headerAnchor: "workflows.architectSteps") {
                 if !readOnly {
                     WorkflowFlowViewerButton(source: .draft(draft.id), onAsk: onAsk)
                 }
@@ -676,7 +677,6 @@ struct ArchitectPreviewPanel: View {
                     onSelect: readOnly ? nil : { drafts.select(nodeID: $0, in: draft.id) },
                     detail: { node in AnyView(stepDetail(draft, node: node)) })
             }
-            .settingsLandingAnchor("workflows.architectSteps")
         }
     }
 
@@ -856,11 +856,13 @@ struct ArchitectPreviewPanel: View {
     }
 
     private func section<Accessory: View, Content: View>(
-        _ title: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
+        _ title: String, headerAnchor: String? = nil, @ViewBuilder accessory: () -> Accessory,
+        @ViewBuilder content: () -> Content
     ) -> some View {
         let trailing = accessory()
         return VStack(alignment: .leading, spacing: theme.space.s10) {
             WorkflowSectionHeader(title: title, trailing: { trailing })
+                .settingsLandingAnchor(headerAnchor)
             content()
         }
     }

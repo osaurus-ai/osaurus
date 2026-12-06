@@ -4,7 +4,7 @@
 //
 //  Discovery in the app: draws one card for each new chat, runs the small
 //  walkthrough a card opens (an authored line and a panel of one or two
-//  steps), and lists what is left for Set Up Osaurus. A step that changes
+//  steps). A step that changes
 //  configuration goes to the Configurator through the approval card, in
 //  the Orchestrator's chat, so the Orchestrator has the chat afterwards.
 //  A typed message during a walkthrough goes straight to the Orchestrator.
@@ -44,18 +44,9 @@ final class DiscoveryCenter {
     var isPermissionGranted: (SystemPermission) -> Bool = { SystemPermissionService.shared.isGranted($0) }
     /// Whether the first run is still going, and who it started with.
     var firstRun: () -> (inProgress: Bool, startedWith: Teammate?) = { DiscoveryCenter.liveFirstRun() }
-    /// Says setup suggestions are off, with Undo.
-    var showSkipNotice: @MainActor (_ undo: @escaping @MainActor () -> Void) -> Void = {
-        DiscoveryCenter.showSkipToast(undo: $0)
-    }
-
-    private enum Overlay: Equatable {
-        case item(DiscoveryItem)
-        case setUp
-    }
 
     /// The open walkthrough in each chat and the authored line it sits under.
-    private var overlays: [UUID: (overlay: Overlay, turnId: UUID)] = [:]
+    private var overlays: [UUID: (item: DiscoveryItem, turnId: UUID)] = [:]
     /// The default workflow a Try card ran in each chat, by template id,
     /// until that run ends.
     private var trials: [UUID: UUID] = [:]
@@ -99,7 +90,6 @@ final class DiscoveryCenter {
             !firstRun().inProgress
         else { return }
         session.discoveryCard = card()
-        session.setUpLeft = remaining().count
     }
 
     private func card() -> DiscoveryCard? {
@@ -125,48 +115,13 @@ final class DiscoveryCenter {
         )
     }
 
-    /// Never while Home's Start card is up, or during a chat walkthrough
-    /// (including before its opening lands). The first task tried leads.
+    /// Never during a chat walkthrough (including before its opening
+    /// lands). The teammate it started with leads.
     static func liveFirstRun() -> (inProgress: Bool, startedWith: Teammate?) {
-        let home = HomeFirstRunStore.shared
         let run = OnboardingFirstRun.shared
         let plan = run.plan
         let pending = run.defaults.bool(forKey: OnboardingFirstRun.openingPendingKey)
-        return (
-            home.isPending || pending || plan.map { !$0.isFinished } == true,
-            home.firstTried?.teammate ?? plan?.path?.teammate
-        )
-    }
-
-    /// Skip setup under a new chat's greeting: the same switch as Settings →
-    /// Chat → Show Discovery Cards, so the card and the link leave every
-    /// new chat at once. Set Up Osaurus stays in the menu and in Settings.
-    func skipSetUp() {
-        guard store.isEnabled else { return }
-        store.isEnabled = false
-        FeatureTelemetry.discoveryToggled(enabled: false, source: "greeting")
-        showSkipNotice { [store] in
-            store.isEnabled = true
-            FeatureTelemetry.discoveryToggled(enabled: true, source: "undo")
-        }
-    }
-
-    private static let undoSkipActionId = "discovery.undoSkipSetUp"
-
-    static func showSkipToast(undo: @escaping @MainActor () -> Void) {
-        ToastManager.shared.registerActionHandler(for: undoSkipActionId) { _ in
-            MainActor.assumeIsolated { undo() }
-        }
-        ToastManager.shared.show(
-            Toast(
-                type: .info,
-                title: L("Setup suggestions are off"),
-                message: L("Turn them back on in Settings → Chat → Show Discovery Cards."),
-                timeout: 8,
-                actionTitle: L("Undo"),
-                actionId: undoSkipActionId
-            )
-        )
+        return (pending || plan.map { !$0.isFinished } == true, plan?.path?.teammate)
     }
 
     /// The dismiss control: retired for good.
@@ -201,50 +156,11 @@ final class DiscoveryCenter {
         if state.seen.contains(item) { OnboardingTelemetry.discoveryCompleted(item) }
     }
 
-    // MARK: - Set Up Osaurus
-
-    enum SetUpSource: String {
-        case menu
-        case settings
-        /// The link under a new chat's greeting.
-        case greeting
-    }
-
-    /// What is left, in order: every open item, dismissed ones included,
-    /// because the person asked.
-    func remaining() -> [DiscoveryItem] {
-        let snapshot = snapshot()
-        return DiscoveryCatalog.order(startedWith: firstRun().startedWith)
-            .filter { DiscoveryCatalog.status($0, in: snapshot) == .open }
-    }
-
-    /// Opens a new chat that lists what is left to set up.
-    func openSetUp(from source: SetUpSource) {
-        let windowId = ChatWindowManager.shared.createWindow(agentId: Agent.defaultId)
-        guard let session = ChatWindowManager.shared.windowState(id: windowId)?.session else { return }
-        showSetUp(in: session, source: source)
-    }
-
-    func showSetUp(in session: ChatSession, source: SetUpSource) {
-        let items = remaining()
-        FeatureTelemetry.setUpOsaurusOpened(source: source.rawValue, remaining: items.count)
-        session.discoveryDrawn = true
-        session.discoveryCard = nil
-        session.setUpLeft = 0
-        guard !items.isEmpty else {
-            appendAuthored(L("Everything is set up. Ask me anything."), to: session)
-            return
-        }
-        let turn = appendAuthored(L("Here is what is left to set up. Pick one, or ask me anything."), to: session)
-        if let sessionId = session.sessionId { overlays[sessionId] = (.setUp, turn.id) }
-        session.rebuildVisibleBlocks()
-    }
-
     // MARK: - The walkthrough
 
     private func start(_ item: DiscoveryItem, in session: ChatSession) {
         let turn = appendAuthored(line(for: item), to: session)
-        if let sessionId = session.sessionId { overlays[sessionId] = (.item(item), turn.id) }
+        if let sessionId = session.sessionId { overlays[sessionId] = (item, turn.id) }
         session.rebuildVisibleBlocks()
     }
 
@@ -267,35 +183,22 @@ final class DiscoveryCenter {
             session.turns.last?.id == open.turnId
         else { return nil }
         let snapshot = snapshot()
+        guard
+            let step = Self.step(
+                open.item,
+                snapshot: snapshot,
+                offer: workflowOffer(snapshot),
+                trial: trialOffer(snapshot)
+            )
+        else { return nil }
         var panel = OnboardingPanel(sessionId: sessionId)
         panel.isDiscovery = true
-        switch open.overlay {
-        case .setUp:
-            let names = teammateNames()
-            panel.buttons = remaining().map {
-                .init(
-                    action: .openDiscovery($0),
-                    title: DiscoveryCatalog.title($0, names: names),
-                    icon: nil,
-                    style: .ask
-                )
-            }
-        case .item(let item):
-            guard
-                let step = Self.step(
-                    item,
-                    snapshot: snapshot,
-                    offer: workflowOffer(snapshot),
-                    trial: trialOffer(snapshot)
-                )
-            else { return nil }
-            panel.note = step.note
-            panel.buttons = [
-                .init(action: .discover, title: step.title, icon: DiscoveryCatalog.icon(item), style: .primary),
-                .init(action: .skip, title: L("Not Now"), icon: nil, style: .quiet),
-            ]
-        }
-        return panel.buttons.isEmpty ? nil : (open.turnId, panel)
+        panel.note = step.note
+        panel.buttons = [
+            .init(action: .discover, title: step.title, icon: DiscoveryCatalog.icon(open.item), style: .primary),
+            .init(action: .skip, title: L("Not Now"), icon: nil, style: .quiet),
+        ]
+        return (open.turnId, panel)
     }
 
     /// The step an item is on, from app state: most have one; Builder,
@@ -356,21 +259,17 @@ final class DiscoveryCenter {
 
     func perform(_ action: OnboardingAction, in session: ChatSession) {
         guard let sessionId = session.sessionId, let open = overlays[sessionId] else { return }
-        switch (action, open.overlay) {
-        case (.openDiscovery(let item), .setUp):
-            appendAuthored(DiscoveryCatalog.title(item, names: teammateNames()), role: .user, to: session)
-            OnboardingTelemetry.discoveryOpened(item, from: "set_up")
-            start(item, in: session)
-        case (.skip, .item(let item)):
+        switch action {
+        case .skip:
             overlays[sessionId] = nil
-            OnboardingTelemetry.discoveryDeclined(item, via: "not_now")
-            appendAuthored(L("Okay. It is in Set Up Osaurus whenever you want it."), to: session)
-        case (.discover, .item(let item)):
+            OnboardingTelemetry.discoveryDeclined(open.item, via: "not_now")
+            appendAuthored(L("Okay. Maybe another time."), to: session)
+        case .discover:
             guard !inFlight else { return }
             inFlight = true
             Task {
                 defer { inFlight = false }
-                await take(item, in: session)
+                await take(open.item, in: session)
             }
         default:
             break
@@ -468,7 +367,7 @@ final class DiscoveryCenter {
                     String(format: L("%@ is on your team. Choose the project it works in."), name),
                     to: session
                 )
-                if let last = session.turns.last { overlays[sessionId] = (.item(.builder), last.id) }
+                if let last = session.turns.last { overlays[sessionId] = (.builder, last.id) }
                 session.rebuildVisibleBlocks()
                 return
             }
@@ -753,13 +652,5 @@ final class DiscoveryCenter {
         trials = [:]
         recentTrial = nil
         inFlight = false
-    }
-}
-
-/// The Set Up Osaurus command, for the app menu.
-@MainActor
-public enum SetUpOsaurusCommand {
-    public static func run() {
-        DiscoveryCenter.shared.openSetUp(from: .menu)
     }
 }

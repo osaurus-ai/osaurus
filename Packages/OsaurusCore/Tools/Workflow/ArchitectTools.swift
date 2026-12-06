@@ -118,17 +118,36 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
     let description =
         "Read or change this chat's workflow draft. `get` returns the definition, every issue that would stop "
         + "it from saving or testing (placeholders included), what this Mac still needs before it can run "
-        + "(`setup`), and what each step reaches (`risks`: hosts, files, shell or browser, cloud models). `patch` applies `ops` in order; if any op fails, nothing changes. One "
-        + "patch can carry many ops, and each call costs a step: lay out the whole graph in one patch "
-        + "(info, schemas, every `plan_placeholder`, every edge), then fill every placeholder with "
-        + "`update_node` (set `kind` and its spec) in the next. `tools` "
+        + "(`setup`), and what each step reaches (`risks`: hosts, files, shell or browser, cloud models). `patch` applies `ops` in order; if any op fails, nothing changes. Lay out "
+        + "the whole workflow in one patch (info, schemas, a `plan_placeholder` per step, the edges, the "
+        + "output). `node` then writes one step from this call's own arguments: `id`, `kind`, `spec` (that "
+        + "kind's settings), `input`, `output_schema`; a new `id` adds the step, and several `node` calls "
+        + "can go in one reply. `tools` "
         + "finds the tools a `tool` or agentic node can call on this Mac: with `query` (a few words), the "
         + "best matches with their argument `parameters` and, when declared, their `output_schema`; "
         + "without it, every tool by name and summary. `media_models` lists the image and video models a "
-        + "`media` step can run on here, with what each can do and the limits of its fields."
+        + "`media` step can run on here, with what each can do and the limits of its fields. `reference` "
+        + "returns one `topic` of your manual."
+
+    /// The actions that change the draft.
+    static let changeActions: Set<String> = ["patch", "node"]
+
+    /// Whether a call's arguments name an action that changes the draft.
+    static func changesDraft(argumentsJSON: String) -> Bool {
+        guard let action = JSONValue.parse(argumentsJSON)?.objectValue?["action"]?.stringValue else { return false }
+        return changeActions.contains(action)
+    }
 
     /// Matches `tools` returns with their full schemas.
     static let toolMatchLimit = 8
+
+    /// How a refused patch ends. A patch is all or nothing, and a model that
+    /// reads "ops[1]" tends to resend only that op, losing the ones before it.
+    static func noneApplied(_ count: Int) -> String {
+        count > 1
+            ? "No ops were applied: send all \(count) again with this one fixed."
+            : "No ops were applied."
+    }
 
     /// The listed names are not in the Architect's own schema; calling one
     /// directly is refused.
@@ -143,21 +162,51 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
             "action": .object([
                 "type": .string("string"),
                 "enum": .array([
-                    .string("get"), .string("patch"), .string("tools"), .string("media_models"),
+                    .string("get"), .string("patch"), .string("node"), .string("tools"), .string("media_models"),
+                    .string("reference"),
                 ]),
             ]),
+            "topic": .object([
+                "type": .string("string"),
+                "enum": .array(ArchitectReference.topicIDs.map { .string($0) }),
+                "description": .string("For `reference`: the topic to read."),
+            ]),
             "why": WorkflowDraftTool.stringField(
-                "For `patch`: one sentence on why this change, in the person's terms (\"Adds a retry so a slow "
+                "For `patch` and `node`: one sentence on why this change, in the person's terms (\"Adds a retry so a slow "
                     + "API doesn't fail the run\"). Shown beside the change in the draft's history."),
             "query": WorkflowDraftTool.stringField(
                 "For `tools`: words to search names, descriptions, and providers for. Without it, `tools` lists "
                     + "every tool by name and summary; with it, the best matches with their argument schemas."),
+            "id": WorkflowDraftTool.stringField("For `node`: the step's id, a short slug such as `classify`."),
+            "name": WorkflowDraftTool.stringField("For `node`: the step's name as the person reads it."),
+            "kind": .object([
+                "type": .string("string"),
+                "enum": .array(WorkflowNode.kindNames.map { .string($0) }),
+                "description": .string("For `node`: the step's kind."),
+            ]),
+            "spec": WorkflowDraftTool.openObject(
+                "For `node`: the settings of that kind, directly, e.g. {\"mode\": \"generate\", \"instructions\": \"…\"} "
+                    + "for inference or {\"name\": \"web_search\"} for tool. Replaces the step's settings; a new step "
+                    + "needs it."),
+            "input": .object([
+                "description": .string(
+                    "For `node`: what the step receives: a {{...}} string, or an object whose fields are {{...}} "
+                        + "strings or literal true/false, numbers, or null.")
+            ]),
+            "output_schema": WorkflowDraftTool.openObject("For `node`: the JSON Schema of the step's output."),
+            "timeout": .object(["type": .string("number"), "description": .string("For `node`: seconds.")]),
+            "retry": WorkflowDraftTool.openObject("For `node`: {max_attempts, backoff_seconds}."),
+            "on_error": .object([
+                "type": .string("string"),
+                "enum": .array([.string("fail"), .string("continue"), .string("skip")]),
+            ]),
+            "join": .object(["type": .string("string"), "enum": .array([.string("any"), .string("all")])]),
             "ops": .object([
                 "type": .string("array"),
                 "description": .string(
                     "For `patch`. Each op is an object with `op`: plan_placeholder {id, name, intent?}; "
-                        + "update_node {id, node: {the fields to change: name, kind and its spec, input, ...}} (only `id` sits beside `node`); remove_node {id}; add_edge {from, to, when?, on?}; "
-                        + "remove_edge {from, to}; set_schemas {input_schema?, output_schema?}; set_output {output}; "
+                        + "update_node {id, node: {the fields to change: name, kind and its spec, input, ...}} (only `id` sits beside `node`; action `node` writes a step with less nesting); remove_node {id}; add_edge {from, to, when?, on?}; "
+                        + "remove_edge {from, to}; set_schemas {input_schema} or {output_schema} (one schema an op); set_output {output}; "
                         + "set_info {name?, summary?}; declare_slot {slot, preferred?, strictness?, locality?, "
                         + "needs_tool_use?}; declare_secret {key, label, help?, oauth2?}; declare_connection "
                         + "{provider? | service?, key?, label?, help?, scopes?, sign_in?, oauth2?} (providers: "
@@ -333,7 +382,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
             "title": any("For `set_widget`: what the widget is (`Stock Price`), not one input value; a copy's inputs show beside it."),
             "size": .object(["type": .string("string"), "enum": .array([.string("half"), .string("full")])]),
             "columns": .object([
-                "type": .string("array"), "description": .string("For `set_widget` preset table: field names, or {title, value, align?}."),
+                "type": .string("array"), "description": .string("For `set_widget` preset table: field names, or {title, value, align?: start|end}."),
             ]),
             "stats": .object([
                 "type": .string("array"),
@@ -342,7 +391,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
             "series": any("For `set_widget` preset chart: a field of each row, or a list of them."),
             "fields": .object([
                 "type": .string("array"),
-                "description": .string("For `set_widget` preset capture: input names, or {name, label?, kind?, options?, placeholder?}."),
+                "description": .string("For `set_widget` preset capture: input names (each takes its label, type and choices from that input), or {name, label?, placeholder?, kind?: text|choice|toggle, options?}."),
             ]),
             "button": WorkflowDraftTool.stringField("For `set_widget` presets quick_action and capture: the run button's label."),
             "show": any("For `set_widget` presets quick_action and capture: the output field shown above the button."),
@@ -380,6 +429,9 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         let tool = name
         let query = args["query"]?.stringValue
         let heard = ChatExecutionContext.currentUserRequest?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if action == "reference" {
+            return Self.reference(args["topic"]?.stringValue, tool: tool)
+        }
         if action == "media_models" {
             let candidates = await MediaModelResolver.loadedLiveCandidates()
             return ToolEnvelope.success(tool: tool, result: Self.mediaModels(candidates))
@@ -415,7 +467,7 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         ops.append(try WorkflowDraftOp.parse(item))
                     } catch let e as WorkflowDraftOp.ParseError {
                         return ToolEnvelope.failure(
-                            kind: .invalidArgs, message: "ops[\(index)]: \(e.message) No ops were applied.",
+                            kind: .invalidArgs, message: "ops[\(index)]: \(e.message) \(Self.noneApplied(raw.count))",
                             field: "ops", tool: tool)
                     } catch {
                         return ToolEnvelope.failure(kind: .invalidArgs, message: "\(error)", tool: tool)
@@ -427,11 +479,13 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                     guard case .requestWidget(let quote) = op, !heard.isEmpty,
                         !WorkflowDraftOp.quote(quote, isFrom: heard)
                     else { continue }
+                    let latest = heard.count > 400 ? String(heard.prefix(399)) + "…" : heard
                     return ToolEnvelope.failure(
                         kind: .invalidArgs,
                         message: "ops[\(index)]: `request_widget` `quote` must be the person's words from their latest "
-                            + "message, and they did not say \"\(quote)\". Send it only when they ask for a Home widget. "
-                            + "No ops were applied.",
+                            + "message, and they did not say \"\(quote)\". Their latest message is \"\(latest)\": copy "
+                            + "the words that ask for a widget from it exactly, not reworded. Send it only when they ask "
+                            + "for a Home widget. " + Self.noneApplied(ops.count),
                         field: "ops", tool: tool)
                 }
                 // A sample travels with the workflow when it is shared, so
@@ -445,41 +499,205 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                         kind: .invalidArgs,
                         message: "ops[\(index)]: `set_widget` `sample` is the latest test's real output. A sample "
                             + "travels with the workflow when it is shared, so invent one in the output schema's shape "
-                            + "with made-up names and numbers. No ops were applied.",
+                            + "with made-up names and numbers. " + Self.noneApplied(ops.count),
                         field: "ops", tool: tool)
                 }
-                do {
-                    let result = try WorkflowDraftStore.shared.applyArchitectPatch(
-                        draft.id, ops: ops, why: args["why"]?.stringValue)
-                    let issues = WorkflowValidator.saveIssues(result.definition, allowPlaceholders: true)
-                    var out: [String: Any] = [
-                        "applied": ops.count,
-                        "touched_nodes": result.touchedNodeIDs,
-                        "node_count": result.definition.nodes.count,
-                        "placeholders": result.definition.nodes.filter { $0.kind == nil }.map(\.id),
-                        "issues": ArchitectToolGate.issueList(issues),
-                    ]
-                    let warnings = WorkflowValidator.warnings(
-                        result.definition, toolOutputSchema: WorkflowToolCatalog.publishedOutputSchema)
-                    if !warnings.isEmpty { out["warnings"] = ArchitectToolGate.issueList(warnings) }
-                    if let preview = Self.widgetPreview(result.definition, draft: draft) { out["widget_preview"] = preview }
-                    if let editing = ArchitectToolGate.currentDraft().flatMap(Self.editing) {
-                        out["editing"] = editing
-                    }
-                    return ToolEnvelope.success(tool: tool, result: out)
-                } catch let f as WorkflowDraftPatcher.Failure {
+                return Self.apply(ops, to: draft, why: args["why"]?.stringValue, tool: tool) { index, message in
+                    (message: "ops[\(index)]: \(message) \(Self.noneApplied(ops.count))", field: "ops")
+                }
+            case "node":
+                switch Self.nodeOps(args, definition: draft.definition) {
+                case .failure(let refusal):
                     return ToolEnvelope.failure(
-                        kind: .invalidArgs, message: "ops[\(f.index)]: \(f.message) No ops were applied.",
-                        field: "ops", tool: tool)
-                } catch {
-                    return ToolEnvelope.failure(kind: .executionError, message: "\(error)", tool: tool)
+                        kind: .invalidArgs, message: refusal.message, field: refusal.field, tool: tool)
+                case .success(let ops):
+                    let id = args["id"]?.stringValue ?? ""
+                    return Self.apply(ops, to: draft, why: args["why"]?.stringValue, tool: tool) { _, message in
+                        (message: "Step `\(id)`: \(message) The step was not changed.", field: "spec")
+                    }
                 }
             default:
                 return ToolEnvelope.failure(
-                    kind: .invalidArgs, message: "`action` must be get, patch, tools, or media_models.",
+                    kind: .invalidArgs,
+                    message: "`action` must be get, patch, node, tools, media_models, or reference.",
                     field: "action", tool: tool)
             }
         }
+    }
+
+    /// Applies `ops` to the draft as one change and reports what a `patch`
+    /// reports. `refusal` words a patcher failure for the caller's action.
+    @MainActor
+    static func apply(
+        _ ops: [WorkflowDraftOp], to draft: WorkflowDraft, why: String?, tool: String,
+        refusal: (Int, String) -> (message: String, field: String)
+    ) -> String {
+        do {
+            let result = try WorkflowDraftStore.shared.applyArchitectPatch(draft.id, ops: ops, why: why)
+            let issues = WorkflowValidator.saveIssues(result.definition, allowPlaceholders: true)
+            var out: [String: Any] = [
+                "applied": ops.count,
+                "touched_nodes": result.touchedNodeIDs,
+                "node_count": result.definition.nodes.count,
+                "placeholders": result.definition.nodes.filter { $0.kind == nil }.map(\.id),
+                "issues": ArchitectToolGate.issueList(issues),
+            ]
+            let warnings = WorkflowValidator.warnings(
+                result.definition, toolOutputSchema: WorkflowToolCatalog.publishedOutputSchema)
+            if !warnings.isEmpty { out["warnings"] = ArchitectToolGate.issueList(warnings) }
+            if let preview = Self.widgetPreview(result.definition, draft: draft) { out["widget_preview"] = preview }
+            if let editing = ArchitectToolGate.currentDraft().flatMap(Self.editing) {
+                out["editing"] = editing
+            }
+            return ToolEnvelope.success(tool: tool, result: out)
+        } catch let f as WorkflowDraftPatcher.Failure {
+            let worded = refusal(f.index, f.message)
+            return ToolEnvelope.failure(kind: .invalidArgs, message: worded.message, field: worded.field, tool: tool)
+        } catch {
+            return ToolEnvelope.failure(kind: .executionError, message: "\(error)", tool: tool)
+        }
+    }
+
+    /// `reference`: one topic of the manual. Without a topic, the topics.
+    static func reference(_ topic: String?, tool: String) -> String {
+        let wanted = topic?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if wanted.isEmpty {
+            return ToolEnvelope.success(
+                tool: tool,
+                result: [
+                    "topics": ArchitectReference.topics.map { ["topic": $0.id, "covers": $0.summary] },
+                    "note": "Send `topic` to read one.",
+                ])
+        }
+        guard let found = ArchitectReference.topic(wanted) else {
+            return ToolEnvelope.failure(
+                kind: .invalidArgs,
+                message: "There is no topic `\(wanted)`. Topics: \(ArchitectReference.topicIDs.joined(separator: ", ")).",
+                field: "topic", tool: tool)
+        }
+        return ToolEnvelope.success(tool: tool, result: ["topic": found.id, "text": found.text])
+    }
+
+    struct NodeRefusal: Error, Equatable {
+        var message: String
+        var field: String
+    }
+
+    /// The least a kind's `spec` holds, for the refusal of a step sent
+    /// without one.
+    static let specExamples: [String: String] = [
+        "inference": #"{"mode": "generate", "instructions": "…"}"#,
+        "tool": #"{"name": "<the tool's name>"}"#,
+        "code": #"{"source": "async function run(input, ctx) { … }"}"#,
+        "http": #"{"url": "https://…"}"#,
+    ]
+
+    /// The step fields `node` takes beside `id`, `kind`, and `spec`.
+    static let nodeFieldKeys = ["name", "input", "output_schema", "timeout", "retry", "on_error", "join"]
+
+    /// `node`: one step written with flat arguments, so no value nests
+    /// deeper than its own schema. `spec` is the kind's settings and lands
+    /// under the key named by `kind`; a step that does not exist yet is
+    /// added, so `plan_placeholder` first is optional.
+    static func nodeOps(_ args: [String: JSONValue], definition: WorkflowDefinition)
+        -> Result<[WorkflowDraftOp], NodeRefusal>
+    {
+        guard let id = args["id"]?.stringValue?.trimmingCharacters(in: .whitespaces), !id.isEmpty else {
+            return .failure(NodeRefusal(message: "`node` needs `id`: the step's short slug, such as `classify`.", field: "id"))
+        }
+        let existing = definition.node(id)
+        var fields: [String: JSONValue] = [:]
+        for key in nodeFieldKeys {
+            if let value = args[key], value != .null { fields[key] = value }
+        }
+        // `input` is a template string or an object, so its schema names no
+        // one type, and a provider that converts parameters by declared type
+        // hands an object over as its JSON text. That text is the object.
+        if case .string(let text)? = fields["input"] {
+            switch objectText(text) {
+            case .success(let object): if let object { fields["input"] = object }
+            case .failure(let refusal): return .failure(refusal)
+            }
+        }
+        let kind = args["kind"]?.stringValue
+        if let kind {
+            guard WorkflowNode.kindNames.contains(kind) else {
+                return .failure(
+                    NodeRefusal(
+                        message: "`kind` must be one of \(WorkflowNode.kindNames.joined(separator: ", ")).", field: "kind"))
+            }
+            fields["kind"] = .string(kind)
+        }
+        if let spec = args["spec"], spec != .null {
+            guard let target = kind ?? existing?.kind.map(WorkflowNode.kindName(of:)) else {
+                return .failure(
+                    NodeRefusal(message: "Step `\(id)` has no kind yet; send `kind` with `spec`.", field: "kind"))
+            }
+            guard case .object(let settings) = spec else {
+                return .failure(NodeRefusal(message: "`spec` must be an object: the settings of a `\(target)` step.", field: "spec"))
+            }
+            if settings.count == 1, case .object? = settings[target] {
+                return .failure(
+                    NodeRefusal(
+                        message: "`spec` already is the `\(target)` settings; put its fields directly in `spec`, not "
+                            + "under a `\(target)` key.",
+                        field: "spec"))
+            }
+            // `name` and `timeout` are settings of some kinds too, so only
+            // the keys no spec has are called out.
+            let stepOnly = ["id", "kind", "input", "output_schema", "retry", "on_error", "join"]
+            let misplaced = settings.keys.filter(stepOnly.contains).sorted()
+            if !misplaced.isEmpty {
+                return .failure(
+                    NodeRefusal(
+                        message: "`spec` holds only the `\(target)` settings; "
+                            + misplaced.map { "`\($0)`" }.joined(separator: ", ")
+                            + " belong beside `spec`, as arguments of this call.",
+                        field: "spec"))
+            }
+            fields[target] = spec
+        }
+        guard !fields.isEmpty else {
+            return .failure(
+                NodeRefusal(
+                    message: "`node` needs something to write for `\(id)`: `kind` and `spec`, `input`, `output_schema`, "
+                        + "or `name`.",
+                    field: "spec"))
+        }
+        // A step that gets its kind here has no settings of that kind yet.
+        if let kind, args["spec"] ?? .null == .null, existing?.kind.map(WorkflowNode.kindName(of:)) != kind {
+            let example = specExamples[kind].map { ", such as `\($0)`" } ?? ""
+            return .failure(
+                NodeRefusal(
+                    message: "Step `\(id)` needs `spec` too: the settings of a `\(kind)` step\(example). Send this call "
+                        + "again with `spec` added.",
+                    field: "spec"))
+        }
+        guard existing == nil else { return .success([.updateNode(id: id, fields: fields)]) }
+        guard kind != nil else {
+            return .failure(
+                NodeRefusal(
+                    message: "There is no step `\(id)` yet (steps: "
+                        + (definition.nodes.isEmpty ? "none" : definition.nodes.map(\.id).joined(separator: ", "))
+                        + "). To add it, send `kind` and `spec` too.",
+                    field: "id"))
+        }
+        let name = args["name"]?.stringValue ?? ""
+        return .success([
+            .planPlaceholder(id: id, name: name, intent: name.isEmpty ? id : name),
+            .updateNode(id: id, fields: fields),
+        ])
+    }
+
+    /// A string that is the JSON text of an object, as the object. Nil for
+    /// any other string (a `{{...}}` template included); a refusal when the
+    /// text opens an object and does not parse.
+    static func objectText(_ text: String) -> Result<JSONValue?, NodeRefusal> {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"), !trimmed.hasPrefix("{{") else { return .success(nil) }
+        if case .object(let fields)? = JSONValue.parse(trimmed) { return .success(.object(fields)) }
+        let why = SchemaValidator.brokenJSON(trimmed, opening: "{", name: "input") ?? "It is not a JSON object."
+        return .failure(NodeRefusal(message: "`input` must be a {{...}} string or an object. \(why)", field: "input"))
     }
 
     /// What `media_models` returns: each ready model with the actions it
@@ -515,7 +733,8 @@ final class WorkflowDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
         let template = draft.template()
         let issues = WorkflowValidator.saveIssues(draft.definition)
         let bindings = WorkflowDraftStore.shared.testBindings(draft.id)
-        let report = SetupChecker.check(template, bindings: bindings, subjectId: draft.id, agentsByName: true)
+        let report = SetupChecker.check(
+            template, bindings: bindings, subjectId: draft.id, agentsByName: true, exactSecrets: true)
         let catalog = ConfigModelReference.liveCatalog()
         let history = WorkflowStepRisk.history(from: draft.testRunIDs.compactMap { WorkflowRunStore.shared.run(id: $0) })
         var out: [String: Any] = [
@@ -583,11 +802,13 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
     let defaultPermissionPolicy: ToolPermissionPolicy = .auto
     let description =
         "Run the draft for real with the user's models and secrets and return every node's status, model, "
-        + "duration, output, and error. Dialog nodes ask the user in this chat during the test, so `input` holds "
+        + "duration, output, and error. The call returns when the run has finished. A dialog node asks the user "
+        + "in this chat and the call waits for their answer, so `input` holds "
         + "only the workflow's input, never a dialog's answers. Leave folder and file input fields out of "
-        + "`input`: the user picks them in a native picker in this chat (listed as `picked_inputs`), and later "
+        + "`input` unless the user named the path: the user picks them in a native picker in this chat (listed as `picked_inputs`), and later "
         + "tests reuse that pick (`reused_inputs`). Pass `input`, or `examples` to "
-        + "run saved examples (added with the `add_example` op) in turn and report pass/fail for each. "
+        + "run examples in turn and report pass/fail for each: `{name, input}` saves an example with the "
+        + "draft and runs it, a name runs a saved one, `[\"*\"]` runs them all. "
         + "`from_node` re-runs one step and everything after it, reusing the last test's (or `from_run`'s) input "
         + "and the results (and files) of the steps before it; it refuses when one of those steps changed since, "
         + "and names it. "
@@ -605,10 +826,15 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
             ]),
             "examples": .object([
                 "type": .string("array"),
-                "items": .object(["type": .string("string")]),
+                // A saved example's name, or a new one to save and run.
+                "items": .object([
+                    "description": .string(
+                        "{\"name\": \"Typical order\", \"input\": {…the workflow input…}} saves the example "
+                            + "and runs it; a saved example's name runs that one; \"*\" runs every saved example.")
+                ]),
                 "description": .string(
-                    "Run these saved examples one after another (`[\"*\"]` for all) and report each result. "
-                        + "Cannot combine with `input`, `from_node`, or `from_run`."),
+                    "Run these examples one after another and report each result. Cannot combine with `input`, "
+                        + "`from_node`, or `from_run`."),
             ]),
             "from_run": .object([
                 "type": .string("string"),
@@ -648,8 +874,31 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
             }
             guard cleared else { return ArchitectToolGate.noSessionFailure(tool: tool) }
         }
-        if case .array(let names)? = args["examples"], !names.isEmpty {
-            return await runExamples(names.compactMap(\.stringValue), args: args, tool: tool)
+        if case .array(let items)? = args["examples"], !items.isEmpty {
+            let listed: (names: [String], new: [WorkflowExample])
+            switch Self.examples(items) {
+            case .success(let parsed): listed = parsed
+            case .failure(let refusal):
+                return ToolEnvelope.failure(kind: .invalidArgs, message: refusal.message, field: "examples", tool: tool)
+            }
+            if !listed.new.isEmpty {
+                let saved: String? = await MainActor.run {
+                    guard let draft = ArchitectToolGate.currentDraft() else {
+                        return ArchitectToolGate.noSessionFailure(tool: tool)
+                    }
+                    let count = listed.new.count
+                    do {
+                        _ = try WorkflowDraftStore.shared.applyArchitectPatch(
+                            draft.id, ops: listed.new.map { .addExample($0) },
+                            why: count == 1 ? "Adds an example to test with." : "Adds \(count) examples to test with.")
+                        return nil
+                    } catch {
+                        return ToolEnvelope.failure(kind: .executionError, message: "\(error)", tool: tool)
+                    }
+                }
+                if let saved { return saved }
+            }
+            return await runExamples(listed.names, saved: listed.new.map(\.name), args: args, tool: tool)
         }
         if let fromNode = args["from_node"]?.stringValue {
             return await runFromNode(fromNode, args: args, tool: tool)
@@ -923,7 +1172,37 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
     }
 
     /// Runs saved examples one after another and reports each.
-    private func runExamples(_ requested: [String], args: [String: JSONValue], tool: String) async -> String {
+    struct ExamplesRefusal: Error, Equatable { var message: String }
+
+    /// `examples`: each item is a saved example's name (or `*`), or a new
+    /// `{name, input}` to save with the draft and run.
+    static func examples(_ items: [JSONValue]) -> Result<(names: [String], new: [WorkflowExample]), ExamplesRefusal> {
+        var names: [String] = []
+        var new: [WorkflowExample] = []
+        for (index, item) in items.enumerated() {
+            if let name = item.stringValue {
+                names.append(name)
+                continue
+            }
+            let name = item.objectValue?["name"]?.stringValue?.trimmingCharacters(in: .whitespaces) ?? ""
+            guard case .object(let fields) = item, !name.isEmpty, let input = fields["input"], case .object = input
+            else {
+                return .failure(
+                    ExamplesRefusal(
+                        message: "examples[\(index)] must be a saved example's name, or {\"name\": …, \"input\": {…}} "
+                            + "with `input` an object matching the workflow's input schema, which saves the example "
+                            + "and runs it."))
+            }
+            new.removeAll { $0.name == name }
+            new.append(WorkflowExample(name: name, input: input))
+            if !names.contains(name) { names.append(name) }
+        }
+        return .success((names, new))
+    }
+
+    private func runExamples(
+        _ requested: [String], saved: [String] = [], args: [String: JSONValue], tool: String
+    ) async -> String {
         for key in ["input", "from_node", "from_run"] where args[key] != nil {
             return ToolEnvelope.failure(
                 kind: .invalidArgs, message: "`examples` cannot be combined with `\(key)`.", field: "examples", tool: tool)
@@ -957,7 +1236,8 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
                     .init(
                         ToolEnvelope.failure(
                             kind: .rejected,
-                            message: "The draft has no examples yet. Add a few with the `add_example` op, then run them.",
+                            message: "The draft has no examples yet. Pass a few as `examples`, each {\"name\": …, "
+                                + "\"input\": {…}}, to save them and run them.",
                             tool: tool)))
             }
             return .success((draft, examples))
@@ -1013,6 +1293,7 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
         ]
         if rows.count < examples.count { result["not_run"] = examples.count - rows.count }
         if !failures.isEmpty { result["failures"] = failures }
+        if !saved.isEmpty { result["saved_examples"] = saved }
         Self.addAccess(draft, run: nil, to: &result)
         return ToolEnvelope.success(tool: tool, result: result)
     }
@@ -1062,7 +1343,8 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
         let drafts = WorkflowDraftStore.shared
         if let draft = drafts.draft(id: run.workflowID) {
             let report = SetupChecker.check(
-                draft.template(), bindings: drafts.testBindings(draft.id), subjectId: draft.id, agentsByName: true)
+                draft.template(), bindings: drafts.testBindings(draft.id), subjectId: draft.id, agentsByName: true,
+                exactSecrets: true)
             if report.hasBlockers {
                 drafts.setupRequest = draft.id
                 return setupHint(report.blocking)
@@ -1213,7 +1495,8 @@ final class WorkflowProposeSaveTool: OsaurusTool, @unchecked Sendable {
                         + "month dow`, dow 0-6 with Sun = 0; weekly: MON..SUN), frequency_time_of_day \"HH:mm\"}; "
                         + "folder {path, recursive?}; webhook {provider?}; rss {url}; sse {url}; run_failed; app; "
                         + "mac_app {bundle_id, app_events?: launched | quit | activated | deactivated}. "
-                        + "Weekdays at 7: {kind: schedule, frequency: cron, frequency_value: \"0 7 * * 1-5\"}."),
+                        + "Weekdays at 7: {\"name\": \"Weekdays at 7\", \"source\": {\"kind\": \"schedule\", "
+                        + "\"frequency\": \"cron\", \"frequency_value\": \"0 7 * * 1-5\"}}."),
             ]),
         ]),
         "required": .array([.string("changelog")]),

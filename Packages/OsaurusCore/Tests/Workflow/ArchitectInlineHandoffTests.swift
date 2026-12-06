@@ -269,6 +269,35 @@ struct ArchitectInlineHandoffTests {
     }
 
     @Test
+    func theDraftBudgetIsSizedForTheSlowestRecentRateAndGrowsAfterAMiss() {
+        // A shared remote model: 20 tok/s on one request, 54 on the next.
+        let model = "eval-ledger/Shared-Model-\(UUID().uuidString)"
+        ModelThroughputLedger.record(model: model, tokensPerSecond: 20, tokens: 800)
+        ModelThroughputLedger.record(model: model, tokensPerSecond: 54, tokens: 800)
+        #expect(ModelThroughputLedger.tokensPerSecond(for: model) == 54)
+        #expect(DraftBudget.wallClock(model: model) == 60, "one fast request does not shorten the budget")
+        for _ in 1 ... ModelThroughputLedger.window {
+            ModelThroughputLedger.record(model: model, tokensPerSecond: 60, tokens: 800)
+        }
+        #expect(DraftBudget.wallClock(model: model) == 20, "the slow request ages out")
+
+        // The 20 s budget ran out: the next is 40 s, then 80 s, and no more.
+        DraftBudget.missed(model: model, seconds: 20)
+        #expect(DraftBudget.wallClock(model: model) == 40)
+        DraftBudget.missed(model: model, seconds: 40)
+        #expect(DraftBudget.wallClock(model: model) == 80)
+        DraftBudget.missed(model: model, seconds: 80)
+        #expect(DraftBudget.wallClock(model: model) == 80, "a miss stops at what an unmeasured model gets")
+        #expect(ModelThroughputLedger.tokensPerSecond(for: model) == 15)
+
+        // A model measured slower than that keeps its own, longer budget.
+        let slow = "eval-ledger/Slow-Model-\(UUID().uuidString)"
+        ModelThroughputLedger.record(model: slow, tokensPerSecond: 6, tokens: 800)
+        DraftBudget.missed(model: slow, seconds: 200)
+        #expect(DraftBudget.wallClock(model: slow) == 200)
+    }
+
+    @Test
     func theCardKeepsPlanningAsACollapsedFirstStep() throws {
         let draft = WorkflowDraftStore.shared.createInline()
         defer { WorkflowDraftStore.shared.delete(draft.id) }
@@ -351,12 +380,56 @@ struct ArchitectInlineHandoffTests {
     }
 
     @Test
+    func anInlineDraftTakesTheRequestAndReturnsItsLastStep() throws {
+        let store = WorkflowDraftStore.shared
+        let draft = store.createInline()
+        defer { store.delete(draft.id) }
+        #expect(draft.definition.inputSchema == ArchitectInlineHandoff.requestSchema)
+        #expect(ArchitectInlineHandoff.returningLastStep(draft.definition) == nil, "no steps, no last step")
+
+        func step(_ id: String, field: String) -> [WorkflowDraftOp] {
+            let node: [String: JSONValue] = [
+                "kind": .string("inference"),
+                "inference": .object(["instructions": .string("Do it."), "mode": .string("generate")]),
+                "input": .string("{{input.request}}"),
+                "output_schema": .object([
+                    "type": .string("object"),
+                    "properties": .object([field: .object(["type": .string("string"), "title": .string("Plan")])]),
+                    "required": .array([.string(field)]),
+                ]),
+            ]
+            return [.planPlaceholder(id: id, name: id, intent: id), .updateNode(id: id, fields: node)]
+        }
+        _ = try store.applyArchitectPatch(
+            draft.id, ops: step("sort", field: "sorted") + step("plan", field: "plan"))
+        var definition = try #require(store.draft(id: draft.id)).definition
+        #expect(ArchitectInlineHandoff.returningLastStep(definition) == nil, "two unconnected steps have no one last step")
+
+        _ = try store.applyArchitectPatch(draft.id, ops: [.addEdge(WorkflowEdge(from: "sort", to: "plan"))])
+        definition = try #require(store.draft(id: draft.id)).definition
+        let ops = try #require(ArchitectInlineHandoff.returningLastStep(definition))
+        _ = try store.applyArchitectPatch(draft.id, ops: ops)
+        definition = try #require(store.draft(id: draft.id)).definition
+        #expect(definition.output == .template("{{nodes.plan.output}}"))
+        #expect(definition.outputSchema == definition.node("plan")?.outputSchema)
+        #expect(WorkflowValidator.validate(definition, allowPlaceholders: false).isEmpty)
+        #expect(ArchitectInlineHandoff.returningLastStep(definition) == nil, "an output the draft binds stands")
+    }
+
+    @Test
     func theFastPersonaIsShortAndNamesOnlyTheDraftTool() {
         let persona = ArchitectSystemPromptBuilder.fastDraft
         #expect(persona.count < ArchitectSystemPromptBuilder.render().count / 4)
         #expect(persona.contains("at most \(ArchitectSystemPromptBuilder.fastDraftMaxNodes) steps"))
         #expect(!persona.contains("workflow_test"))
         #expect(!persona.contains("clarify"))
+        #expect(
+            persona.contains("the workflow returns what its last step returns"),
+            "the input is seeded and the output is the last step's")
+        #expect(
+            persona.contains("Only when the person also wants an earlier step's result"),
+            "`set_output` is for returning more than the last step, not for every draft")
+        #expect(!persona.contains("input_schema"))
         #expect(ArchitectInlineHandoff.draftTarget.toolNames() == [WorkflowDraftTool.toolName])
     }
 

@@ -3204,6 +3204,36 @@ struct AgentToolLoopParallelBatchTests {
         #expect(completion.first == "c3")
     }
 
+    @Test func workflowDraftCallsRunInModelOrder() async {
+        // A reply that lays out the draft, writes a step, and tests: the
+        // patch is slow, yet the step and the test still wait for it. A
+        // lookup beside them overlaps freely.
+        let recorder = CompletionRecorder()
+        func call(_ tool: String, _ arguments: String, _ id: String) -> (
+            invocation: ServiceToolInvocation, callId: String
+        ) {
+            (ServiceToolInvocation(toolName: tool, jsonArguments: arguments, toolCallId: nil), id)
+        }
+        let calls = [
+            call("workflow_draft", #"{"action":"patch","ops":[]}"#, "patch"),
+            call("workflow_draft", #"{"action":"node","id":"a"}"#, "node"),
+            call("workflow_test", #"{"input":{}}"#, "test"),
+            call("workflow_discover", #"{"action":"apps"}"#, "lookup"),
+        ]
+        let executions = await AgentToolLoop.runBatchInParallel(calls) { _, callId in
+            if callId == "patch" { try? await Task.sleep(nanoseconds: 100 * 1_000_000) }
+            await recorder.record(callId)
+            return "ran:\(callId)"
+        }
+        #expect(executions.map(\.result) == ["ran:patch", "ran:node", "ran:test", "ran:lookup"])
+        let completion = await recorder.order
+        #expect(completion == ["lookup", "patch", "node", "test"])
+        #expect(
+            AgentToolLoop.serializationKey(for: calls[0].invocation)
+                == AgentToolLoop.serializationKey(for: calls[2].invocation))
+        #expect(AgentToolLoop.serializationKey(for: calls[3].invocation) == nil)
+    }
+
     @Test func pathSerializationKeyNormalizesEquivalentPaths() {
         let write = ServiceToolInvocation(
             toolName: "file_write",

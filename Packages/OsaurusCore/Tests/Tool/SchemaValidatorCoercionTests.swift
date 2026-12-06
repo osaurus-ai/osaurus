@@ -245,6 +245,104 @@ struct SchemaValidatorCoercionTests {
         #expect(r.errorMessage?.contains("must be an array, not a string") == true)
     }
 
+    @Test func arrayWithOneBraceTooMany_saysWhereTheValueEnded() {
+        // Observed live on Qwen 3.8 27B: a long `ops` array closed with one
+        // `}` too many, sent again unchanged three times against "must be
+        // an array, not a string".
+        let r = SchemaValidator.validate(
+            arguments: ["xs": #"[{"op": "set_info", "name": "Morning note"}]}"#],
+            against: arraySchema
+        )
+        #expect(!r.isValid)
+        let message = r.errorMessage ?? ""
+        #expect(message.contains("must be an array, not a string"))
+        #expect(message.contains(#"the value is complete at `…[{"op": "set_info", "name": "Morning note"}]`"#), "\(message)")
+        #expect(message.contains("`}` follows it"), "\(message)")
+    }
+
+    @Test func arrayLeftOpen_saysItEndedEarly() {
+        let r = SchemaValidator.validate(
+            arguments: ["xs": #"[{"op": "update_node", "node": {"input": {"a": "b"}}}"#],
+            against: arraySchema
+        )
+        #expect(!r.isValid)
+        #expect(
+            r.errorMessage?.contains("with these still open, innermost first: `xs` (`[`).") == true,
+            "\(r.errorMessage ?? "")")
+    }
+
+    @Test func aBraceTooManyDeepInASchema_namesWhatTheRunOfClosersClosed() {
+        // Observed live on Qwen 3.8 27B, twice in a row: six `}` after the
+        // last property where five were meant. The parser breaks one item
+        // later, so "it breaks at" alone had the same text sent again.
+        let ops = #"""
+            [{"op": "set_info", "name": "Unread mail check"}, {"op": "set_schemas", "output_schema": {"type": "object", "properties": {"unread": {"type": "number"}, "messages": {"type": "array", "items": {"type": "object", "properties": {"subject": {"type": "string"}, "from": {"type": "string", "title": "From"}}}}}}, "required": ["unread", "messages"]}}, {"op": "set_output", "output": {"unread": "{{nodes.fetch.output.body.unread}}"}}]
+            """#
+        let r = SchemaValidator.validate(arguments: ["xs": ops], against: arraySchema)
+        let message = r.errorMessage ?? ""
+        #expect(message.contains("That `}` meets `xs`, opened with `[`"), "\(message)")
+        #expect(
+            message.contains(
+                "`}}}}}}` after `…rom\": {\"type\": \"string\", \"title\": \"From\"` closed, in order: "
+                    + "`from`, `properties`, `items`, `messages`, `properties`, `output_schema`."),
+            "\(message)")
+        #expect(message.contains("not the same text"), "\(message)")
+    }
+
+    @Test func anUnescapedQuoteInAString_saysSo() {
+        // Observed live: JavaScript `source` with a double-quoted string in it.
+        let r = SchemaValidator.validate(
+            arguments: ["o": #"{"source": "lines.push("| Number | Match |");\n return lines;"}"#],
+            against: .object([
+                "type": .string("object"),
+                "properties": .object(["o": .object(["type": .string("object")])]),
+            ])
+        )
+        let message = r.errorMessage ?? ""
+        #expect(message.contains(#"a string closes at `…{"source": "lines.push("`"#), "\(message)")
+        #expect(message.contains(#"A `"` inside a string is written `\"`."#), "\(message)")
+        #expect(!message.contains("brackets"), "\(message)")
+    }
+
+    @Test func bracketTraceFollowsKeysAndIndexes() {
+        let text = #"[{"a": [1, {"b": {"c": "}]"}}]}, {"d": {"#
+        let trace = JSONBracketTrace.scan(Array(text.utf8), upTo: text.utf8.count, root: "ops")
+        #expect(trace.open.map(\.path) == ["ops", "ops[1]", "ops[1].d"])
+        #expect(trace.run == nil, "a new top-level item forgets the runs of the one before")
+        let first = #"[{"a": [1, {"b": {"c": "}]"}}]}"#
+        let closed = JSONBracketTrace.scan(Array(first.utf8), upTo: first.utf8.count, root: "ops")
+        #expect(closed.open.map(\.path) == ["ops"])
+        #expect(closed.run?.closed == ["ops[0].a[1].b", "ops[0].a[1]", "ops[0].a", "ops[0]"])
+        #expect(closed.run?.closers == "}}]}")
+    }
+
+    @Test func arrayBrokenInTheMiddle_quotesTheSpot() {
+        let r = SchemaValidator.validate(
+            arguments: ["xs": #"[{"node": {"spec": {"text": "x"}, "mode": "generate"}, "input": {"m": 1}}}]"#],
+            against: arraySchema
+        )
+        #expect(!r.isValid)
+        #expect(r.errorMessage?.contains("it breaks at `") == true, "\(r.errorMessage ?? "")")
+    }
+
+    @Test func objectSentAsBrokenText_saysWhy() {
+        let r = SchemaValidator.validate(
+            arguments: ["o": #"{"a": {"b": 1}}}"#],
+            against: .object([
+                "type": .string("object"),
+                "properties": .object(["o": .object(["type": .string("object")])]),
+            ])
+        )
+        #expect(!r.isValid)
+        #expect(r.errorMessage?.contains("must be an object, not a string") == true, "\(r.errorMessage ?? "")")
+        #expect(r.errorMessage?.contains("follows it") == true, "\(r.errorMessage ?? "")")
+    }
+
+    @Test func plainTextForAnArrayKeepsTheShortMessage() {
+        let r = SchemaValidator.validate(arguments: ["xs": "numpy"], against: arraySchema)
+        #expect(r.errorMessage?.contains("Send the items as a JSON array itself, not as text.") == true)
+    }
+
     // MARK: - String (regression guard — must stay strict)
 
     @Test func stringStillRejectsInteger() {
@@ -582,6 +680,24 @@ struct SchemaValidatorCoercionTests {
         ]),
         "required": .array([.string("pattern")]),
     ])
+
+    /// `{"reference": "", "topic": "widgets"}` for `{"action": "reference",
+    /// …}`: the refusal names the value that was sent as a key.
+    @Test func aMissingKeysValueSentAsAKey_isNamed() {
+        let schema: JSONValue = .object([
+            "type": .string("object"),
+            "properties": .object([
+                "action": .object(["type": .string("string"), "enum": .array([.string("get"), .string("reference")])]),
+                "topic": .object(["type": .string("string")]),
+            ]),
+            "required": .array([.string("action")]),
+        ])
+        let r = SchemaValidator.validate(arguments: ["reference": "", "topic": "widgets"], against: schema)
+        #expect(!r.isValid)
+        #expect(
+            r.errorMessage?.contains(#"`reference` is a value of `action`, not a key of its own: send "action": "reference""#)
+                == true, "got: \(r.errorMessage ?? "?")")
+    }
 
     @Test func renamesCaseDriftedKeyToDeclaredSpelling() throws {
         let coerced =

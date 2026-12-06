@@ -209,67 +209,44 @@ enum OnboardingTelemetry {
         service.track("onboarding_brain_chooser_opened", withDistribution([:], distribution))
     }
 
-    // MARK: - Start card on Home
+    // MARK: - Lessons
 
-    // Closed tokens and counts only: no topic, file, folder, result or
-    // model id.
+    // Closed tokens and counts only: a lesson id is one the app bundles,
+    // never anything the person typed.
 
-    /// Home's Start card appeared, once per launch. `brain` is where the
-    /// answers are written, as for the chat opening.
-    static func startCardShown(
-        brain: OnboardingBrainState,
-        distribution: Distribution = .current,
-        service: TelemetryService = .shared
-    ) {
-        service.track("home_start_card_shown", withDistribution(["brain": brain.telemetryName], distribution))
-    }
-
-    /// A first task was picked on the card.
-    static func firstTaskPicked(
-        _ task: FirstTask,
-        distribution: Distribution = .current,
-        service: TelemetryService = .shared
-    ) {
-        service.track("home_first_task_picked", withDistribution(["task": task.rawValue], distribution))
-    }
-
-    /// The access step settled: `granted` or `denied` (a refused macOS
-    /// dialog or a cancelled project panel).
-    static func firstTaskAccess(
-        _ task: FirstTask,
-        granted: Bool,
+    /// A lesson opened in the Lessons window. `source` is `start_here`,
+    /// `home_lessons`, `index`, `notice` or `plan`.
+    static func lessonOpened(
+        _ lesson: String,
+        source: LessonOpenSource,
         distribution: Distribution = .current,
         service: TelemetryService = .shared
     ) {
         service.track(
-            "home_first_task_access",
-            withDistribution(["task": task.rawValue, "outcome": granted ? "granted" : "denied"], distribution))
+            "lesson_opened", withDistribution(["lesson": lesson, "source": source.rawValue], distribution))
     }
 
-    /// A run started from the card settled. `next` is true for a Try next
-    /// run; `outcome` is `completed` or `failed`.
-    static func firstTaskFinished(
-        _ task: FirstTask,
-        next: Bool,
-        completed: Bool,
+    /// Every step of a lesson is done. `steps` counts them.
+    static func lessonCompleted(
+        _ lesson: String,
+        steps: Int,
+        distribution: Distribution = .current,
+        service: TelemetryService = .shared
+    ) {
+        service.track("lesson_completed", withDistribution(["lesson": lesson, "steps": steps], distribution))
+    }
+
+    /// The interview finished. `answered` counts the questions answered,
+    /// `recommended` the lessons it put first.
+    static func lessonInterviewCompleted(
+        answered: Int,
+        recommended: Int,
         distribution: Distribution = .current,
         service: TelemetryService = .shared
     ) {
         service.track(
-            "home_first_task_finished",
-            withDistribution(
-                ["task": task.rawValue, "next": next, "outcome": completed ? "completed" : "failed"], distribution))
-    }
-
-    /// The card ended. `via` is `finished`, `skipped`, `asked` or
-    /// `unavailable`; `tried` counts the first tasks that finished.
-    static func startCardEnded(
-        via: HomeFirstRunStore.Ending,
-        tried: Int,
-        distribution: Distribution = .current,
-        service: TelemetryService = .shared
-    ) {
-        service.track("home_start_card_ended", withDistribution(["via": via.rawValue, "tried": tried], distribution))
+            "lesson_interview_completed",
+            withDistribution(["answered": answered, "recommended": recommended], distribution))
     }
 
     // MARK: - Discovery
@@ -280,7 +257,7 @@ enum OnboardingTelemetry {
         service.track("discovery_card_shown", ["item": item.rawValue, "new": new])
     }
 
-    /// A discovery was opened from its card or from Set Up Osaurus.
+    /// A discovery was opened from its card.
     static func discoveryOpened(_ item: DiscoveryItem, from source: String, service: TelemetryService = .shared) {
         service.track("discovery_opened", ["item": item.rawValue, "source": source])
     }

@@ -716,10 +716,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         // Before any window, so Home seeds from the upgraded workflows: an
         // unedited default workflow takes its new bundled version, so its
-        // widget fits its output; a walkthrough left from an earlier build
-        // gives way to the Start card.
+        // widget fits its output; a Start card or walkthrough left from an
+        // earlier build gives way to Start here.
         TeamSeeder.upgradeUneditedDefaultWorkflows()
-        HomeFirstRunUpgrade.moveWalkthroughToStartCard()
+        HomeStartCardRetirement.run()
 
         Task { @MainActor in
             await embeddingInitTask.value

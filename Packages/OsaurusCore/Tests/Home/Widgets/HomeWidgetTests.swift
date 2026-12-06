@@ -397,11 +397,74 @@ struct HomeWidgetTests {
     @Test func textPreviewSaysWhatThePersonSees() throws {
         let widget = try WidgetFixtures.widget("stock-ticker")
         let lines = WidgetTextPreview.lines(widget, output: widget.sample)
-        #expect(lines.contains("Stat: AAPL · 231.42 · change 1.24%"), "\(lines)")
+        let price = WidgetResolver(output: widget.sample).formatCurrency(231.42, code: "USD")
+        #expect(lines.contains("Stat: AAPL · \(price) · change 1.24%"), "\(lines)")
         #expect(lines.contains("Chart line: 5 points from `/history`; close 226.1–231.42"), "\(lines)")
         var broken = widget
         broken.components[1].properties["label"] = .string("/symbol")
         #expect(WidgetTextPreview.lines(broken, output: widget.sample).contains { $0.contains("/symbol") })
         #expect(WidgetTextPreview.lines(widget, output: nil).contains { $0.contains("(empty)") })
+    }
+
+    /// An agenda row is drawn with its time formatted and its detail under
+    /// the title, and the preview says so: a raw timestamp and no detail read
+    /// as a widget that needs rework.
+    @Test func textPreviewShowsAnAgendaRowAsItIsDrawn() throws {
+        let sample = try #require(
+            JSONValue.parse(
+                #"{"meetings": [{"title": "Design review", "start": "2026-01-15T09:30:00Z", "location": "Room 2B"}]}"#))
+        let widget = try WidgetPreset.expand([
+            "id": .string("agenda"), "title": .string("Today"), "preset": .string("agenda"),
+            "items": .string("meetings"), "time": .string("start"), "row_title": .string("title"),
+            "detail": .string("location"), "sample": sample,
+        ])
+        let lines = WidgetTextPreview.lines(widget, output: sample)
+        let row = try #require(lines.first { $0.contains("Design review") }, "\(lines)")
+        let shown = WidgetResolver(output: sample).reading(sample.objectValue!["meetings"]!.arrayValue![0])
+            .timelineTime(.object(["@path": .string("start")]))
+        #expect(!shown.contains("2026-01-15T"), "the time is formatted: \(shown)")
+        #expect(row.contains(shown), "\(lines)")
+        #expect(row.hasSuffix("Design review · Room 2B"), "\(lines)")
+        #expect(!row.contains("2026-01-15T09:30"), "\(lines)")
+    }
+
+    /// A stat's preview carries its format, so a percent written as 12.5
+    /// reads 1,250% there, as it will on Home.
+    @Test func textPreviewShowsAStatInItsFormat() throws {
+        let sample = try #require(JSONValue.parse(#"{"revenue": 1248.5, "change_percent": 12.5}"#))
+        let widget = try WidgetPreset.expand([
+            "id": .string("revenue"), "title": .string("Today"), "preset": .string("stat"),
+            "stats": .array([
+                .object(["value": .string("revenue"), "label": .string("Today"), "format": .string("currency"), "currency": .string("USD")]),
+                .object(["value": .string("change_percent"), "label": .string("vs yesterday"), "format": .string("percent")]),
+            ]),
+            "sample": sample,
+        ])
+        let lines = WidgetTextPreview.lines(widget, output: sample)
+        let resolver = WidgetResolver(output: sample)
+        let money = resolver.formatCurrency(1248.5, code: "USD")
+        let percent = resolver.formatNumber(12.5, style: "percent", digits: nil)
+        #expect(lines.contains { $0.contains("Today · \(money)") }, "\(lines)")
+        #expect(lines.contains { $0.contains("vs yesterday · \(percent)") }, "\(lines)")
+        #expect(!lines.contains { $0.hasSuffix("· 12.5") }, "\(lines)")
+    }
+
+    /// A form's result can carry a caption, drawn above the value it names.
+    @Test func captureShowsItsResultUnderALabel() throws {
+        let sample = try #require(JSONValue.parse(#"{"month_total": 182.55}"#))
+        let widget = try WidgetPreset.expand([
+            "id": .string("log"), "title": .string("Log Expense"), "preset": .string("capture"),
+            "fields": .array([.string("amount"), .string("note")]), "button": .string("Log"),
+            "show": .string("month_total"), "label": .string("This month"), "sample": sample,
+        ])
+        let lines = WidgetTextPreview.lines(widget, output: sample)
+        #expect(lines.first?.hasSuffix("This month") == true, "\(lines)")
+        #expect(lines.contains { $0.contains("182.55") }, "\(lines)")
+        #expect(throws: WidgetPreset.Failure.self) {
+            try WidgetPreset.expand([
+                "id": .string("go"), "title": .string("Go"), "preset": .string("quick_action"),
+                "button": .string("Run"), "label": .string("Result"), "sample": sample,
+            ])
+        }
     }
 }

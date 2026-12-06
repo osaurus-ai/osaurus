@@ -113,6 +113,7 @@ struct WorkflowDetailPage<Actions: View>: View {
                     .onChange(of: highlight.pending) { _, id in scrollToLanding(id, proxy: proxy) }
                 }
                 .environment(\.settingsLandingPending, highlight.pending)
+                .environment(\.lessonHeldAnchor, highlight.held)
             } else {
                 Spacer()
                 SettingsEmptyState(

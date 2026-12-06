@@ -25,9 +25,13 @@ Rules that follow from this:
 
 - The first window at launch opens on Home
   (`HomePreferences.opensHomeAtLaunch`). The end of onboarding always
-  lands on Home, where the Start card (`HomeStartCard`,
-  `HomeFirstRunStore`) offers a first task and the rest of Home waits
-  until it ends. A window opened by hand starts on Chat.
+  lands on Home, with Start here (`HomeStartHereSection`) and Lessons
+  (`HomeLessonsSection`). A lesson runs in the Lessons window
+  (`LessonsWindow`, driven by `LessonRunner`), a standalone window beside
+  the main one that the rail's Lessons button toggles; it is not part of
+  any sidebar. The highlight on what to press is drawn by `LessonCoach` in
+  a click-through window over the main one, so no scroll view or window
+  edge clips it. A window opened by hand starts on Chat.
 - A destination owns the sidebar column and the content area. Chat's
   sidebar lists chats; Workflows has its own sidebar
   (`WorkflowsSidebar`) in the same column, at the same width and with the

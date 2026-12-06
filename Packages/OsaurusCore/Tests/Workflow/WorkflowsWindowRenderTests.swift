@@ -628,20 +628,24 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
-    /// Home right after setup: the welcome header over the Start card, as
-    /// `HomeView` lays it out while the card is up.
+    /// Home right after setup: the welcome header over Start here and
+    /// Lessons, as `HomeView` lays out a newcomer's left lane.
     private struct FirstRunHome: View {
         @Environment(\.theme) private var theme
         let window: ChatWindowState
-        let model: HomeFirstRunModel
-        var flat: Bool?
+        let runner: LessonRunner
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.s32) {
-                    HomeHeader(windowState: window, firstRun: true)
-                    HomeStartCard(windowState: window, model: model, reducesTransparency: flat)
-                        .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
+                    HomeHeader(
+                        windowState: window, welcomes: runner.store.isNewcomer,
+                        lessonsLine: HomeHeader.lessonsLine(runner))
+                    VStack(alignment: .leading, spacing: theme.space.s32) {
+                        HomeStartHereSection(windowState: window, runner: runner)
+                        HomeLessonsSection(runner: runner)
+                    }
+                    .frame(maxWidth: HomeLayout.leftLaneWidth, alignment: .topLeading)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .mainPageColumn(theme)
@@ -649,140 +653,119 @@ struct WorkflowsWindowRenderTests {
         }
     }
 
-    private static func startCardModel(
-        _ byTemplate: [UUID: InstalledWorkflow],
-        brain: OnboardingBrainState = .local(comfortable: true),
-        readiness: @escaping (FirstTask) -> FirstTaskReadiness = { _ in .ready },
-        granted: Bool = true,
-        skippedToCloud: Bool = false
-    ) -> HomeFirstRunModel {
-        let store = HomeFirstRunStore(
-            defaults: UserDefaults(suiteName: "start-card-render-\(UUID().uuidString)")!, releaseStarters: { _ in })
-        store.arm()
-        if skippedToCloud { store.noteSkippedToCloud() }
-        let model = HomeFirstRunModel(store: store, observesRuns: false)
-        let team = Teammate.allCases.map { Agent(name: $0.rawValue.capitalized, sourceTemplateID: $0.templateID) }
-        model.agents = { team }
-        model.workflow = { byTemplate[$0] }
-        model.installed = { id in byTemplate.values.first { $0.id == id } }
-        model.access = FirstTaskAccess(
-            requestPermission: { _ in granted }, isPermissionGranted: { _ in false }, readDownloads: { granted },
-            pickProjectFolder: { nil }, setBuilderFolder: { _ in true })
-        model.start = { _, _, _ in .started(UUID()) }
-        model.addToHome = { _ in }
-        model.currentBrain = { brain }
-        model.welcomeCredit = { nil }
-        model.computeReadiness = { task, _, _, _ in readiness(task) }
-        model.refresh(windowAgent: Agent.defaultId)
-        return model
+    private static func lessonRunner(
+        _ change: (inout LessonProgress) -> Void = { _ in }, host: FakeLessonHost = FakeLessonHost()
+    ) -> LessonRunner {
+        let name = "lessons-render-\(UUID().uuidString)"
+        let store = LessonProgressStore(defaults: UserDefaults(suiteName: name)!)
+        store.update {
+            $0.freshInstall = true
+            change(&$0)
+        }
+        return LessonRunner(catalog: .bundled, store: store, host: host, polls: false, actionDelay: 0)
     }
 
-    /// Home's Start card in each state: the choices (ready, More ideas
-    /// open, no model, a private model downloading), an access step on this
-    /// Mac and on a cloud model, the topic field, a calm refusal, a run
-    /// going, and the first result with its agent and Try next. The choices
-    /// also render in each time of day, and the choices and the result
-    /// with Reduce Transparency.
-    @Test func homeStartCard_everyState() async throws {
-        try await ChatHistoryTestStorage.run {
-            let installed = InstalledWorkflowStore.shared
-            installed.reload()
-            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
-            let hourKey = OnboardingScene.hourOverrideKey
-            let hourBefore = UserDefaults.standard.object(forKey: hourKey)
-            defer {
-                if let hourBefore { UserDefaults.standard.set(hourBefore, forKey: hourKey) }
-                else { UserDefaults.standard.removeObject(forKey: hourKey) }
-                Self.tearDown(nil)
-                window.cleanup()
-            }
-            var byTemplate: [UUID: InstalledWorkflow] = [:]
-            for name in [
-                "morning-brief", "mail-triage", "meeting-prep", "end-of-day", "new-download", "research-brief",
-                "repo-digest",
-            ] {
-                let workflow = try installed.install(
-                    try #require(TeamSeeder.loadBundled("default-workflow-\(name)")), bindings: InstallBindings())
-                byTemplate[workflow.templateID] = workflow
-            }
-            let brief = try #require(byTemplate[FirstTask.Template.morningBrief])
-            UserDefaults.standard.set(8, forKey: hourKey)
+    /// Home right after setup, and each page of the Lessons window at its
+    /// default size: the overview (fresh, and with a plan, progress and
+    /// milestones), the plan, a step with a model note and its offer, a
+    /// permission step, a manual step just after one finished, a step whose
+    /// target is off screen, the interview, and a finished lesson (also at
+    /// halfway and with every lesson done).
+    @Test func homeLessons_everyState() async throws {
+        let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+        defer { window.cleanup() }
 
-            try await renderEverywhere("30-start-choose") { FirstRunHome(window: window, model: Self.startCardModel(byTemplate)) }
-            try await renderEverywhere("30-start-choose-more") {
-                let model = Self.startCardModel(byTemplate)
-                model.showsMore = true
-                return FirstRunHome(window: window, model: model)
-            }
-            try await renderEverywhere("30-start-choose-skipped-to-cloud") {
-                FirstRunHome(
-                    window: window,
-                    model: Self.startCardModel(
-                        byTemplate, brain: .provider(OnboardingBrainState.osaurusCloudName), skippedToCloud: true))
-            }
-            try await renderEverywhere("30-start-choose-no-model") {
-                FirstRunHome(
-                    window: window, model: Self.startCardModel(byTemplate, brain: .none, readiness: { _ in .noModel }))
-            }
-            try await renderEverywhere("30-start-choose-downloading") {
-                FirstRunHome(
-                    window: window,
-                    model: Self.startCardModel(
-                        byTemplate, brain: .bridged,
-                        readiness: { $0.readsPersonalData ? .waitsForDownload : .ready }))
-            }
-            try await renderEverywhere("31-start-access-local") {
-                let model = Self.startCardModel(byTemplate)
-                model.pick(.seeMyDay)
-                return FirstRunHome(window: window, model: model)
-            }
-            try await renderEverywhere("31-start-access-cloud") {
-                let model = Self.startCardModel(byTemplate, brain: .provider(OnboardingBrainState.osaurusCloudName))
-                model.pick(.catchUpOnEmail)
-                return FirstRunHome(window: window, model: model)
-            }
-            try await renderEverywhere("31-start-access-topic") {
-                let model = Self.startCardModel(byTemplate)
-                model.pick(.lookSomethingUp)
-                return FirstRunHome(window: window, model: model)
-            }
-            // The refusal and the run need the access step to settle first.
-            let refused = Self.startCardModel(byTemplate, granted: false)
-            refused.pick(.seeMyDay)
-            await refused.allowAndStart(.seeMyDay, windowAgent: Agent.defaultId)
-            #expect(refused.phase == .denied(.seeMyDay))
-            try await renderEverywhere("32-start-refused") { FirstRunHome(window: window, model: refused) }
+        try await renderEverywhere("30-home-welcome") { FirstRunHome(window: window, runner: Self.lessonRunner()) }
+        try await renderEverywhere("30-home-welcome-progress") {
+            FirstRunHome(
+                window: window,
+                runner: Self.lessonRunner {
+                    $0.plan = ["creating-a-workflow", "connect-to-calendar"]
+                    $0.interviewCompletedAt = Date()
+                    $0.lessons["start-a-chat"] = .init(doneSteps: ["open", "reply", "find"], completedAt: Date())
+                    $0.lessons["creating-a-workflow"] = .init(doneSteps: ["describe"], startedAt: Date())
+                })
+        }
 
-            let running = Self.startCardModel(byTemplate)
-            running.pick(.seeMyDay)
-            await running.allowAndStart(.seeMyDay, windowAgent: Agent.defaultId)
-            WorkflowRunStore.shared.record(Self.run(brief, .running, ago: 0, took: nil))
-            try await renderEverywhere("33-start-running") { FirstRunHome(window: window, model: running) }
-
-            WorkflowRunStore.shared.deleteRuns(workflowID: brief.id)
-            var done = Self.run(brief, .completed, ago: 0, took: 9)
-            done.output = brief.definition.widgets.first?.sample
-            WorkflowRunStore.shared.record(done)
-            NotificationCenter.default.post(name: .workflowRunFinished, object: nil, userInfo: ["runID": done.id])
-            running.runFinished(done)
-            #expect(running.isFirstResult)
-            try await renderEverywhere("34-start-first-result", height: 1200) {
-                FirstRunHome(window: window, model: running)
-            }
-
-            for (hour, scene) in [(8, "morning"), (13, "day"), (18, "evening"), (23, "night")] {
-                UserDefaults.standard.set(hour, forKey: hourKey)
-                try await renderEverywhere("35-start-scene-\(scene)") {
-                    FirstRunHome(window: window, model: Self.startCardModel(byTemplate))
-                }
-            }
-            try await renderEverywhere("36-start-reduce-transparency-choose") {
-                FirstRunHome(window: window, model: Self.startCardModel(byTemplate), flat: true)
-            }
-            try await renderEverywhere("36-start-reduce-transparency-result", height: 1200) {
-                FirstRunHome(window: window, model: running, flat: true)
+        let width = LessonsWindow.defaultSize.width
+        let height = LessonsWindow.defaultSize.height
+        func page(_ name: String, _ runner: LessonRunner, targetVisible: Bool = true) async throws {
+            try await renderLooks(name, width: width, height: height) {
+                LessonsWindowView(runner: runner, targetVisible: targetVisible)
             }
         }
+
+        try await page("37-lessons-overview", Self.lessonRunner())
+        let progressed = Self.lessonRunner {
+            $0.plan = ["creating-a-workflow", "scheduling-work"]
+            $0.interviewCompletedAt = Date()
+            $0.lessons["start-a-chat"] = .init(doneSteps: ["open", "reply", "find"], completedAt: Date())
+            $0.lessons["creating-a-workflow"] = .init(doneSteps: ["describe"], startedAt: Date())
+            $0.activeLesson = "creating-a-workflow"
+            $0.milestones = ["first-chat": Date(timeIntervalSinceNow: -60), "local-model": Date()]
+        }
+        progressed.showOverview()
+        try await page("37-lessons-overview-progress", progressed)
+
+        let planned = Self.lessonRunner()
+        planned.openInterview()
+        for question in planned.catalog.interview.questions {
+            planned.choose(question.options[0], in: question)
+            planned.nextQuestion()
+        }
+        #expect(planned.page == .plan)
+        try await page("39-lessons-plan", planned)
+
+        let host = FakeLessonHost()
+        host.current.model = .init(id: "small", displayName: "Small Model", kinds: [.local, .smallLocal])
+        host.models = [.osaurusCloud: "DeepSeek Flash", .largestLocal: "Raptor 0.7"]
+        let workflow = Self.lessonRunner(host: host)
+        workflow.open(lesson: "creating-a-workflow", source: .index)
+        try await page("38-lessons-step-model-note", workflow)
+
+        let calendar = Self.lessonRunner()
+        calendar.open(lesson: "connect-to-calendar", source: .index)
+        try await page("38-lessons-step-permission", calendar)
+
+        let manual = Self.lessonRunner()
+        manual.open(lesson: "customizing-home", source: .index)
+        manual.completeStep()
+        #expect(manual.justFinishedStep?.id == "edit")
+        try await page("38-lessons-step-just-done", manual)
+
+        let offScreen = Self.lessonRunner()
+        offScreen.open(lesson: "creating-a-space", source: .index)
+        try await page("38-lessons-step-show-me", offScreen, targetVisible: false)
+
+        let interview = Self.lessonRunner()
+        interview.openInterview()
+        let goal = try #require(interview.catalog.interview.questions.first)
+        interview.choose(goal.options[0], in: goal)
+        interview.choose(goal.options[3], in: goal)
+        try await page("39-lessons-interview", interview)
+
+        func finished(_ change: @escaping (inout LessonProgress) -> Void = { _ in }) -> LessonRunner {
+            let runner = Self.lessonRunner(change)
+            runner.open(lesson: "start-a-chat", source: .index)
+            for _ in 0 ..< 3 { runner.completeStep() }
+            return runner
+        }
+        let one = finished()
+        #expect(one.page == .finished("start-a-chat"))
+        try await page("39-lessons-finished", one)
+        let lessons = LessonCatalog.bundled.orderedLessons.filter { $0.id != "start-a-chat" }
+        let halfway = finished { progress in
+            for lesson in lessons.prefix((lessons.count + 2) / 2 - 1) {
+                progress.lessons[lesson.id] = .init(completedAt: Date())
+            }
+        }
+        #expect(halfway.moment == .halfway)
+        try await page("39-lessons-finished-halfway", halfway)
+        let all = finished { progress in
+            for lesson in lessons { progress.lessons[lesson.id] = .init(completedAt: Date()) }
+        }
+        #expect(all.moment == .allDone)
+        try await page("39-lessons-finished-all", all)
     }
 
     /// A workflow's page leads with its widget, drawn as Home draws it.

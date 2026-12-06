@@ -16,6 +16,9 @@ final class SettingsHighlightCoordinator: ObservableObject {
 
     /// Anchor id of the control to scroll to and glow. Matches `SettingsSearchEntry.id`.
     @Published var pending: String?
+    /// The anchor a lesson step points at, ringed as well as glowing until
+    /// the step lets it go.
+    @Published private(set) var held: String?
 
     private var clearTask: Task<Void, Never>?
 
@@ -34,6 +37,23 @@ final class SettingsHighlightCoordinator: ObservableObject {
             if self?.pending == anchorId { self?.pending = nil }
         }
     }
+
+    /// Keeps `anchorId` glowing until `release`, for a lesson step that
+    /// points at a control while the person works.
+    func hold(_ anchorId: String) {
+        clearTask?.cancel()
+        clearTask = nil
+        pending = nil
+        pending = anchorId
+        held = anchorId
+    }
+
+    /// Lets a held glow go. A search landing that replaced it stays.
+    func release(_ anchorId: String?) {
+        guard let anchorId, held == anchorId else { return }
+        held = nil
+        if pending == anchorId, clearTask == nil { pending = nil }
+    }
 }
 
 /// The coordinator's current pending anchor, propagated through the environment
@@ -45,14 +65,32 @@ private struct SettingsLandingPendingKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
 
+private struct LessonHeldAnchorKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 extension EnvironmentValues {
     var settingsLandingPending: String? {
         get { self[SettingsLandingPendingKey.self] }
         set { self[SettingsLandingPendingKey.self] = newValue }
     }
+
+    /// `SettingsHighlightCoordinator.held`, injected beside the pending id.
+    var lessonHeldAnchor: String? {
+        get { self[LessonHeldAnchorKey.self] }
+        set { self[LessonHeldAnchorKey.self] = newValue }
+    }
 }
 
 extension View {
+    /// Publishes the coordinator's pending anchor to everything inside, for
+    /// a window outside Settings (the main window's Home, chat and
+    /// Workflows). Observing here keeps a glow change from re-rendering the
+    /// whole window.
+    func settingsLandingEnvironment() -> some View {
+        modifier(SettingsLandingEnvironmentModifier())
+    }
+
     /// Marks a settings control as the scroll target + glow recipient for the
     /// landing anchor `id`. Pairs `.id(id)` (so a `ScrollViewReader` can reach
     /// it) with a glow that fires while this id is the pending landing target.
@@ -76,15 +114,29 @@ struct SettingsLandingAnchorsKey: PreferenceKey {
     }
 }
 
-private struct SettingsLandingAnchorModifier: ViewModifier {
-    let anchorId: String
-    @Environment(\.settingsLandingPending) private var pending
+private struct SettingsLandingEnvironmentModifier: ViewModifier {
+    @ObservedObject private var coordinator = SettingsHighlightCoordinator.shared
 
     func body(content: Content) -> some View {
         content
+            .environment(\.settingsLandingPending, coordinator.pending)
+            .environment(\.lessonHeldAnchor, coordinator.held)
+    }
+}
+
+private struct SettingsLandingAnchorModifier: ViewModifier {
+    @Environment(\.theme) private var theme
+    let anchorId: String
+    @Environment(\.settingsLandingPending) private var pending
+    @Environment(\.lessonHeldAnchor) private var held
+
+    func body(content: Content) -> some View {
+        content
+            // A held anchor gets the lesson ring and no glow: one highlight.
+            .lessonCoachTarget(anchorId, isHeld: held == anchorId, radius: theme.radius.medium)
             .id(anchorId)
             // `preference(key:value:)` would hide anchors nested inside this one.
             .transformPreference(SettingsLandingAnchorsKey.self) { $0.insert(anchorId) }
-            .settingsSearchHighlight(pending == anchorId)
+            .settingsSearchHighlight(pending == anchorId && held != anchorId)
     }
 }

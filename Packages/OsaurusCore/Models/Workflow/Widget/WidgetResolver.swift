@@ -278,6 +278,18 @@ public struct WidgetResolver: Sendable {
         }
     }
 
+    /// What a Timeline row shows for its time: a date-time as its time
+    /// (with the date when it is not today), a date as the date, any other
+    /// text as written.
+    public func timelineTime(_ value: JSONValue?) -> String {
+        let value = resolve(value)
+        guard case .string(let s)? = value, s.contains("T") || s.contains("-"), let date = Self.date(value)
+        else { return display(value) }
+        if !s.contains("T") { return formatDate(date, style: "date") }
+        return Calendar.current.isDate(date, inSameDayAs: now)
+            ? formatDate(date, style: "time") : formatDate(date, style: "datetime")
+    }
+
     func relative(_ date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = style.locale

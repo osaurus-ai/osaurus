@@ -1092,6 +1092,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let requireProposeSave: Bool?
         /// The person's replies to `clarify`, in order.
         public let replies: [String]?
+        /// The person's next messages in the same chat, each sent once the
+        /// Architect has finished answering the one before (built-in driver).
+        public let followUps: [String]?
         /// Values the person holds for declared secrets, by key (`"*"` for any).
         public let secrets: [String: String]?
         /// A saved workflow the chat starts editing; with `failingInput` it
@@ -1116,6 +1119,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let maxPromptTokens: Int?
         /// Skipped as blocked when no image model is available.
         public let needsImageModel: Bool?
+        /// Skipped as blocked when the Linux sandbox is not provisioned.
+        public let needsSandbox: Bool?
         /// A loopback HTTP API the case's workflow talks to. Its base URL
         /// replaces `{{fixture.base_url}}` in the brief, replies, and seed.
         public let fixtureAPI: EvalFixtureAPI?

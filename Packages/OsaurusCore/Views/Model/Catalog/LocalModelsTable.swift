@@ -18,6 +18,7 @@ struct LocalModelsTable: View {
     let perform: (LocalModelCatalogItem.Action) -> Void
 
     var body: some View {
+        let recommended = Self.recommendedId(in: items)
         SettingsDataTable(
             columns: columns.map(\.tableColumn),
             rows: items,
@@ -26,9 +27,18 @@ struct LocalModelsTable: View {
             selection: $selection,
             isLoading: isLoading
         ) { item, column in
-            LocalModelCell(item: item, column: LocalModelColumn(rawValue: column.id) ?? .model, perform: perform)
-                .equatable()
+            LocalModelCell(
+                item: item, column: LocalModelColumn(rawValue: column.id) ?? .model,
+                isRecommended: item.id == recommended, perform: perform
+            )
+            .equatable()
         }
+    }
+
+    /// The first Top Pick not downloaded yet, whose Download button the
+    /// Picking a Model lesson points at.
+    static func recommendedId(in items: [LocalModelCatalogItem]) -> String? {
+        items.first { $0.isTopPick && $0.status == .available && $0.primaryAction != nil }?.id
     }
 }
 
@@ -40,18 +50,23 @@ private struct LocalModelCell: View, Equatable {
 
     let item: LocalModelCatalogItem
     let column: LocalModelColumn
+    let isRecommended: Bool
     let perform: (LocalModelCatalogItem.Action) -> Void
     private let drawn: LocalModelCatalogItem.Drawn
 
-    init(item: LocalModelCatalogItem, column: LocalModelColumn, perform: @escaping (LocalModelCatalogItem.Action) -> Void) {
+    init(
+        item: LocalModelCatalogItem, column: LocalModelColumn, isRecommended: Bool,
+        perform: @escaping (LocalModelCatalogItem.Action) -> Void
+    ) {
         self.item = item
         self.column = column
+        self.isRecommended = isRecommended
         self.perform = perform
         self.drawn = item.drawn
     }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.column == rhs.column && lhs.drawn == rhs.drawn
+        lhs.column == rhs.column && lhs.isRecommended == rhs.isRecommended && lhs.drawn == rhs.drawn
     }
 
     var body: some View {
@@ -61,7 +76,9 @@ private struct LocalModelCell: View, Equatable {
         case .memory: metric(item.memoryText)
         case .size: metric(item.sizeText)
         case .released: metric(item.releasedText)
-        case .status: LocalModelStatusCell(item: item, perform: perform)
+        case .status:
+            LocalModelStatusCell(
+                item: item, primaryLessonAnchor: isRecommended ? "lessons.recommendedModel" : nil, perform: perform)
         }
     }
 
@@ -140,6 +157,8 @@ struct LocalModelStatusCell: View {
     @Environment(\.theme) private var theme
 
     let item: LocalModelCatalogItem
+    /// A lesson step can point at the row's main action by this id.
+    var primaryLessonAnchor: String?
     let perform: (LocalModelCatalogItem.Action) -> Void
 
     var body: some View {
@@ -194,6 +213,7 @@ struct LocalModelStatusCell: View {
     private var primaryButton: some View {
         if let action = item.primaryAction {
             actionButton(action)
+                .lessonAnchor(primaryLessonAnchor)
         }
     }
 

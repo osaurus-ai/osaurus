@@ -51,7 +51,7 @@ also reaches beta users who updated earlier and still have no team.
 
 - **Add starter team** creates Planner, Courier, Keeper and Scout (Builder
   too on a developer Mac) and the default workflows, with no schedules, then
-  opens Home with its Start card, which offers a first task. The Privacy Filter is left
+  opens Home, where Start here and Lessons offer the first steps. The Privacy Filter is left
   as it was. If the Orchestrator has no model, the Model step runs first.
 - **Keep my setup**, or **Skip setup**, creates nothing and changes no model,
   agent, or credit. **Create starter agents** in Agents → Delegation adds the
