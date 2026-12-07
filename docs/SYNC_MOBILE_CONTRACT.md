@@ -1201,6 +1201,7 @@ Ops (§5.1), all signed requests only:
   changing it for a device), `needsSomething`, `almostThere`, `readyToTry`, `trying`, `didntWork`, `worked`,
   `added`, `live`. Unknown values SHOULD read as `almostThere`.
 - `liveLine`: while `building` or `trying`, what the Architect is doing or how the try is going.
+- `why` (any phase): the Architect's own one-sentence reason for its latest change (`workflow_draft` `patch` `why`), absent until it has given one. The phone's status line, in the model's words.
 - `blockers`: what has to be set up on the Mac first (`needsSomething`).
 - each step's `id`, `sentence` (what it does, when more than its name), `state` in the latest try
   (`running`, `done`, `failed`, `skipped`; absent before one) and `changed` (the last change touched it).

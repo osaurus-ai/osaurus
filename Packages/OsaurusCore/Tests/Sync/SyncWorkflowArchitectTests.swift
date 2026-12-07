@@ -123,6 +123,23 @@ struct SyncWorkflowArchitectTests {
         #expect(SyncManageFeed.needsSignedRequest(.deleteWorkflowDraft))
     }
 
+    @Test("A draft's record carries the Architect's latest why in every phase, and loses it with an undo")
+    func recordCarriesWhy() throws {
+        let store = WorkflowDraftStore.shared
+        let draft = store.create(sessionID: UUID().uuidString)
+        defer { store.delete(draft.id) }
+        #expect(SyncWorkflowDrafts.record(for: try #require(store.draft(id: draft.id))).why == nil)
+        try store.applyArchitectPatch(
+            draft.id, ops: [.setInfo(name: "Digest", summary: nil)], why: "Names it after what it sends you")
+        try store.applyArchitectPatch(draft.id, ops: [.setInfo(name: "Daily Digest", summary: nil)])
+        // The latest change without one leaves the one before it standing.
+        let record = SyncWorkflowDrafts.record(for: try #require(store.draft(id: draft.id)))
+        #expect(record.why == "Names it after what it sends you")
+        store.undo(draft.id)
+        store.undo(draft.id)
+        #expect(SyncWorkflowDrafts.record(for: try #require(store.draft(id: draft.id))).why == nil)
+    }
+
     @Test("Undo Last Change puts back the draft as it was, and only when there is a change")
     func undoDraft() throws {
         let store = WorkflowDraftStore.shared

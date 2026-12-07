@@ -34,6 +34,9 @@ extension SyncDeviceFeedContract {
         var phase: String?
         /// What the Architect is doing to it, or how a try is going: the preview's live line.
         var liveLine: String?
+        /// The Architect's own sentence for its latest change (`workflow_draft` `patch` `why`), in every phase: the
+        /// phone's status line, so it says in the model's words what was done rather than a fixed phrase.
+        var why: String?
         /// What has to be set up on this Mac before it can run.
         var blockers: [String]?
         /// The draft's examples, to fill the Try It form with.
@@ -329,6 +332,7 @@ final class SyncWorkflowDrafts {
                 version: installed.template.version)
         }
         record.phase = phaseName(phase)
+        record.why = latestWhy(draft).flatMap { clip($0) }
         if phase == .building || phase == .trying {
             record.liveLine = clip(ArchitectPreviewPanel.liveLine(draft, latest: latest))
         }
@@ -352,6 +356,15 @@ final class SyncWorkflowDrafts {
                     ? latest.output.flatMap { clip(WorkflowSummary.preview($0, limit: textLimit)) } : nil)
         }
         return record
+    }
+
+    /// The `why` of the Architect's latest change that has one: what it last did, in its own words.
+    static func latestWhy(_ draft: WorkflowDraft) -> String? {
+        for edit in draft.history.reversed() where edit.source == .architect {
+            let why = edit.why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !why.isEmpty { return why }
+        }
+        return nil
     }
 
     static let exampleLimit = 5
