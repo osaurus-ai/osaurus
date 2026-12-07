@@ -143,9 +143,10 @@ public struct SandboxNetworkSubnet: Sendable, Hashable, CustomStringConvertible 
         return parseRouteDump(Array(buffer.prefix(length)))
     }
 
-    /// Network routes from a `NET_RT_DUMP` buffer. Host and default routes
-    /// are skipped: a host route is one address already covered by its
-    /// interface, and the default route overlaps everything.
+    /// Network routes from a `NET_RT_DUMP` buffer. Host, default and
+    /// loopback routes are skipped: a host route is one address already
+    /// covered by its interface, the default route overlaps everything, and
+    /// 127.0.0.0/8 never leaves the Mac.
     static func parseRouteDump(_ buffer: [UInt8]) -> [SandboxNetworkSubnet] {
         let headerSize = MemoryLayout<rt_msghdr>.size
         var result: [SandboxNetworkSubnet] = []
@@ -175,7 +176,7 @@ public struct SandboxNetworkSubnet: Sendable, Hashable, CustomStringConvertible 
                     }
                     cursor += saLength > 0 ? (1 + ((saLength - 1) | 3)) : 4
                 }
-                guard let destination, let netmask, netmask != 0 else { continue }
+                guard let destination, let netmask, netmask != 0, destination >> 24 != 127 else { continue }
                 if let subnet = SandboxNetworkSubnet(address: destination, prefix: netmask.nonzeroBitCount) {
                     result.append(subnet)
                 }

@@ -91,6 +91,7 @@ struct SandboxNetworkSubnetTests {
             + Self.routeMessage(flags: RTF_UP, destination: [192, 168, 1, 0], mask: [255, 255, 255])
             + Self.routeMessage(flags: RTF_UP | RTF_HOST, destination: [192, 168, 1, 7], mask: nil)
             + Self.routeMessage(flags: RTF_UP | RTF_GATEWAY, destination: [0, 0, 0, 0], mask: [])
+            + Self.routeMessage(flags: RTF_UP | RTF_STATIC, destination: [127, 0, 0, 0], mask: [255])
         let routes = SandboxNetworkSubnet.parseRouteDump(buffer)
         #expect(routes.map(\.description) == ["10.8.0.0/16", "192.168.1.0/24"])
     }
