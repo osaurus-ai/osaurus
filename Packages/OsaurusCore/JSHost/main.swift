@@ -35,7 +35,7 @@ func writeLine(_ object: [String: Any]) {
         return
     }
     data.append(0x0A)
-    FileHandle.standardOutput.write(data)
+    try? FileHandle.standardOutput.write(contentsOf: data)
 }
 
 func readLine() -> Data? {

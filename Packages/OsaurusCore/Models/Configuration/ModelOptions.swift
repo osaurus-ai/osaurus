@@ -891,14 +891,16 @@ struct ZaiGlmReasoningProfile: ModelProfile {
 
 // MARK: - Qwen Thinking Profile
 
-/// Qwen3 / Qwen3.5 local models — supports disabling thinking via `enable_thinking` chat template kwarg.
-/// Excludes Qwen3-Coder variants which are non-thinking only.
+/// Qwen3 / Qwen3.5 / Qwen4 / QwQ models — supports toggling thinking via `enable_thinking`
+/// chat template kwarg (and `reasoning_effort` on Ollama `/v1`).
+/// Excludes Coder variants which are non-thinking only.
 struct QwenThinkingProfile: ModelProfile {
     static let displayName = "Qwen Thinking"
 
     static func matches(modelId: String) -> Bool {
         let lower = modelId.lowercased()
-        return lower.contains("qwen3") && !lower.contains("coder")
+        guard !lower.contains("coder") else { return false }
+        return lower.contains("qwen3") || lower.contains("qwen4") || lower.contains("qwq")
     }
 
     static let options: [ModelOptionDefinition] = [

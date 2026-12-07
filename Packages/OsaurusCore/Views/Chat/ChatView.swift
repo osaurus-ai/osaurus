@@ -6621,8 +6621,9 @@ final class ChatSession: ObservableObject {
                     )
                     currentTurn.pendingToolName = nil
                     currentTurn.clearPendingToolArgs()
-                    if currentTurn.toolCalls == nil { currentTurn.toolCalls = [] }
-                    currentTurn.toolCalls!.append(call)
+                    var updatedCalls = currentTurn.toolCalls ?? []
+                    updatedCalls.append(call)
+                    currentTurn.toolCalls = updatedCalls
                     // Duration spans the pending-detect phase here (call + result
                     // arrive together), so the timer started when `pendingToolName` set.
                     currentTurn.markToolCallStarted(done.callId)
@@ -9919,8 +9920,9 @@ final class ChatSession: ObservableObject {
                             )
                             assistantTurn.pendingToolName = nil
                             assistantTurn.clearPendingToolArgs()
-                            if assistantTurn.toolCalls == nil { assistantTurn.toolCalls = [] }
-                            assistantTurn.toolCalls!.append(call)
+                            var updatedCalls = assistantTurn.toolCalls ?? []
+                            updatedCalls.append(call)
+                            assistantTurn.toolCalls = updatedCalls
                             // Start the duration timer now; the call renders running
                             // until `recordToolTurn` lands the result after execution.
                             assistantTurn.markToolCallStarted(callId)

@@ -403,12 +403,29 @@ extension ChatMessage {
         case reasoning_content
     }
 
+    private enum AltReasoningCodingKeys: String, CodingKey {
+        case reasoning
+        case thinking
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.role = try container.decode(String.self, forKey: .role)
         self.tool_calls = try? container.decode([ToolCall].self, forKey: .tool_calls)
         self.tool_call_id = try? container.decode(String.self, forKey: .tool_call_id)
-        self.reasoning_content = try? container.decode(String.self, forKey: .reasoning_content)
+        let primaryReasoning = try? container.decode(String.self, forKey: .reasoning_content)
+        if let primaryReasoning, !primaryReasoning.isEmpty {
+            self.reasoning_content = primaryReasoning
+        } else if let altContainer = try? decoder.container(keyedBy: AltReasoningCodingKeys.self) {
+            let altReasoning = try? altContainer.decode(String.self, forKey: .reasoning)
+            let altThinking = try? altContainer.decode(String.self, forKey: .thinking)
+            self.reasoning_content =
+                ((altReasoning?.isEmpty == false) ? altReasoning : nil)
+                ?? ((altThinking?.isEmpty == false) ? altThinking : nil)
+                ?? primaryReasoning
+        } else {
+            self.reasoning_content = primaryReasoning
+        }
         // Responses-only carriers; never present in OpenAI chat-completions JSON.
         self.reasoning_item_id = nil
         self.reasoning_encrypted = nil
@@ -966,14 +983,19 @@ struct ChatCompletionRequest: Codable, Sendable {
         case chat_template_kwargs
     }
 
-    /// Thinking budget spellings, decoded only. `reasoning` is OpenRouter's
-    /// object; only its `max_tokens` is read here.
+    /// Thinking budget and OpenRouter/DeepSeek/Anthropic-style reasoning objects, decoded only.
     private enum ReasoningBudgetCodingKeys: String, CodingKey {
-        case thinking_token_budget, reasoning
+        case thinking_token_budget, reasoning, thinking
     }
 
     private struct ReasoningBudgetObject: Decodable {
         let max_tokens: Int?
+        let effort: String?
+    }
+
+    private struct InboundThinkingObject: Decodable {
+        let type: String?
+        let budget_tokens: Int?
     }
 
     func withModel(_ newModel: String) -> ChatCompletionRequest {
@@ -1123,9 +1145,27 @@ extension ChatCompletionRequest {
         }
         let budgetContainer = try decoder.container(keyedBy: ReasoningBudgetCodingKeys.self)
         let reasoningObject = try? budgetContainer.decodeIfPresent(ReasoningBudgetObject.self, forKey: .reasoning)
+        let thinkingObject = try? budgetContainer.decodeIfPresent(InboundThinkingObject.self, forKey: .thinking)
+        if reasoning_effort == nil,
+            let nestedEffort = reasoningObject?.effort?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !nestedEffort.isEmpty
+        {
+            reasoning_effort = nestedEffort
+        }
+        if enable_thinking == nil, let thinkingType = thinkingObject?.type?.lowercased() {
+            switch thinkingType {
+            case "enabled":
+                enable_thinking = true
+            case "disabled":
+                enable_thinking = false
+            default:
+                break
+            }
+        }
         thinking_token_budget =
             try budgetContainer.decodeIfPresent(Int.self, forKey: .thinking_token_budget)
             ?? reasoningObject?.max_tokens
+            ?? thinkingObject?.budget_tokens
         if let reason = RequestValidator.reasoningBudgetReason(thinking_token_budget) {
             throw DecodingError.dataCorruptedError(forKey: .thinking_token_budget, in: budgetContainer,
                 debugDescription: reason)
@@ -1306,6 +1346,11 @@ struct DeltaContent: Codable, Sendable {
         }
     }
 
+    private enum AltDeltaReasoningCodingKeys: String, CodingKey {
+        case reasoning
+        case thinking
+    }
+
     init(from decoder: Decoder) throws {
         // Preserve the synthesized decoder's throwing `decodeIfPresent`
         // semantics for every field: a present-but-malformed value must throw so
@@ -1315,7 +1360,23 @@ struct DeltaContent: Codable, Sendable {
         self.role = try container.decodeIfPresent(String.self, forKey: .role)
         self.refusal = try container.decodeIfPresent(String.self, forKey: .refusal)
         self.tool_calls = try container.decodeIfPresent([DeltaToolCall].self, forKey: .tool_calls)
-        let explicitReasoning = try container.decodeIfPresent(String.self, forKey: .reasoning_content)
+        let primaryReasoning = try container.decodeIfPresent(String.self, forKey: .reasoning_content)
+        // Ollama `/v1/chat/completions` (`openai/openai.go`), OpenRouter, LM Studio,
+        // and llama.cpp stream separate-channel reasoning on `delta.reasoning` (or
+        // `delta.thinking`) rather than `delta.reasoning_content`.
+        let altContainer = try? decoder.container(keyedBy: AltDeltaReasoningCodingKeys.self)
+        let altReasoning = (try? altContainer?.decodeIfPresent(String.self, forKey: .reasoning)) ?? nil
+        let altThinking = (try? altContainer?.decodeIfPresent(String.self, forKey: .thinking)) ?? nil
+        let explicitReasoning: String?
+        if let primaryReasoning, !primaryReasoning.isEmpty {
+            explicitReasoning = primaryReasoning
+        } else if let altReasoning, !altReasoning.isEmpty {
+            explicitReasoning = altReasoning
+        } else if let altThinking, !altThinking.isEmpty {
+            explicitReasoning = altThinking
+        } else {
+            explicitReasoning = primaryReasoning
+        }
 
         do {
             // Standard OpenAI-compatible shape: `content` is a string (or absent).

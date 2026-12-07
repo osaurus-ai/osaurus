@@ -179,14 +179,26 @@ extension AgentGenerationSettings {
         if generation.seed == nil, let seed { generation.seed = seed }
         if generation.stop == nil, let stop { generation.stop = stop }
         // Do not cross-pollute `enableThinking` and `reasoningEffort` when the incoming request
-        // explicitly set the opposing reasoning control (prevents Qwen4 Jinja conflict errors),
+        // explicitly set the opposing reasoning control (including via `chat_template_kwargs`),
         // while preserving all saved agent defaults when the request omitted both fields.
-        let requestSetEnableThinking = generation.enableThinking != nil
-        let requestSetReasoningEffort = generation.reasoningEffort != nil
+        let kwargsThinking: Bool? = {
+            if case .bool(let b)? = generation.templateKwargs?["enable_thinking"] { return b }
+            if case .bool(let b)? = generation.templateKwargs?["thinking"] { return b }
+            return nil
+        }()
+        let kwargsSetEffort: Bool = {
+            if case .string(let s)? = generation.templateKwargs?["reasoning_effort"] {
+                return !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            return false
+        }()
+        let effectiveRequestThinking = generation.enableThinking ?? kwargsThinking
+        let requestSetEnableThinking = effectiveRequestThinking != nil
+        let requestSetReasoningEffort = generation.reasoningEffort != nil || kwargsSetEffort
         if !requestSetEnableThinking, !requestSetReasoningEffort, let enableThinking {
             generation.enableThinking = enableThinking
         }
-        if !requestSetReasoningEffort, !(requestSetEnableThinking && generation.enableThinking == false),
+        if !requestSetReasoningEffort, !(requestSetEnableThinking && effectiveRequestThinking == false),
             let reasoningEffort
         {
             generation.reasoningEffort = reasoningEffort
