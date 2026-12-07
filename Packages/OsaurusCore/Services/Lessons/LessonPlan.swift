@@ -2,10 +2,11 @@
 //  LessonPlan.swift
 //  osaurus
 //
-//  Turns the interview's answers into a learning plan: every lesson an
-//  answer recommends, strongest first, ties in index order. Lessons the
-//  person already finished go to the back rather than vanish, so the plan
-//  still reads as theirs.
+//  Turns the interview's answers into a learning plan: the index's
+//  essentials first, since every other lesson needs a model that works,
+//  then every lesson an answer recommends, strongest first, ties in index
+//  order. Lessons the person already finished go to the back rather than
+//  vanish, so the plan still reads as theirs.
 //
 
 import Foundation
@@ -21,13 +22,15 @@ enum LessonPlan {
                 }
             }
         }
+        var seen: Set<String> = []
+        let essentials = catalog.index.essentials.filter { catalog.lessons[$0] != nil && seen.insert($0).inserted }
         let order = catalog.orderedLessons.map(\.id)
         let position = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
-        return score.filter { $0.value > 0 }.keys.sorted { a, b in
-            let doneA = completed.contains(a), doneB = completed.contains(b)
-            if doneA != doneB { return !doneA }
+        let scored = score.filter { $0.value > 0 && !seen.contains($0.key) }.keys.sorted { a, b in
             if score[a] != score[b] { return score[a, default: 0] > score[b, default: 0] }
             return position[a, default: .max] < position[b, default: .max]
         }
+        let plan = essentials + scored
+        return plan.filter { !completed.contains($0) } + plan.filter { completed.contains($0) }
     }
 }

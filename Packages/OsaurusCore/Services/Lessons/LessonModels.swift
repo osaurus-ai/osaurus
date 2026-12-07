@@ -18,12 +18,19 @@ struct LessonIndex: Codable, Equatable, Sendable {
     var startHere: [LessonQuest]
     var groups: [LessonGroup]
     var milestones: [LessonMilestone]
+    /// Lessons every learning plan starts with, in order: what the rest
+    /// need working first.
+    var essentials: [String]
 
-    init(version: Int, startHere: [LessonQuest], groups: [LessonGroup], milestones: [LessonMilestone] = []) {
+    init(
+        version: Int, startHere: [LessonQuest], groups: [LessonGroup], milestones: [LessonMilestone] = [],
+        essentials: [String] = []
+    ) {
         self.version = version
         self.startHere = startHere
         self.groups = groups
         self.milestones = milestones
+        self.essentials = essentials
     }
 
     init(from decoder: Decoder) throws {
@@ -32,6 +39,7 @@ struct LessonIndex: Codable, Equatable, Sendable {
         startHere = try c.decode([LessonQuest].self, forKey: .startHere)
         groups = try c.decode([LessonGroup].self, forKey: .groups)
         milestones = try c.decodeIfPresent([LessonMilestone].self, forKey: .milestones) ?? []
+        essentials = try c.decodeIfPresent([String].self, forKey: .essentials) ?? []
     }
 }
 
@@ -137,6 +145,8 @@ struct LessonStep: Codable, Equatable, Identifiable, Sendable {
     var go: LessonDestination?
     /// The anchor glowing while the step is current.
     var highlight: String?
+    /// What Show Me opens so the highlight can be seen.
+    var reveal: LessonReveal?
     var actions: [LessonAction]?
     var notes: [LessonNote]?
     var control: LessonControl?
@@ -147,6 +157,12 @@ struct LessonStep: Codable, Equatable, Identifiable, Sendable {
     var button: String?
     /// A page on the web for people who want the longer story.
     var learnMore: LessonLink?
+}
+
+/// Something Show Me opens, never the step on its own.
+enum LessonReveal: String, Codable, Sendable {
+    /// The model picker in the message box.
+    case modelPicker
 }
 
 /// A link a step offers at its foot. Opens in the browser, https only.
@@ -268,6 +284,9 @@ enum LessonModelChoice: String, Codable, CaseIterable, Sendable {
     /// The default end-to-end encrypted Osaurus Cloud model; none while
     /// encryption is off or no encrypted model is in the catalog.
     case encryptedCloud
+    /// The largest chat model on this Mac with Effort levels, else the
+    /// Osaurus Cloud model when it has them.
+    case effortModel
 }
 
 /// What a condition can say about the model selected where the person is.
@@ -283,6 +302,19 @@ enum LessonModelKind: String, Codable, CaseIterable, Sendable {
     case foundation
     /// A model whose catalog says it can't call tools.
     case noTools
+    /// A model with Effort levels to choose from.
+    case effortLevels
+    /// A model that only turns thinking on or off.
+    case thinkingOnly
+    /// A model that can't change how hard it thinks. Not claimed while a
+    /// local model's bundle is still being read.
+    case noEffort
+    /// Effort is set to Light (some models say Low).
+    case lightEffort
+    /// Effort is set to High or higher.
+    case highEffort
+    /// Effort is set to None, or thinking is off.
+    case effortNone
 }
 
 /// Things a condition can count.

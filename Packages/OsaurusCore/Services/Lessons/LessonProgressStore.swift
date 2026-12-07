@@ -56,6 +56,26 @@ struct LessonProgress: Codable, Equatable {
     var windowOpen = false
     /// Milestone id to when it was first reached.
     var milestones: [String: Date] = [:]
+    /// The last of `milestoneRechecks` applied. Saved progress without it
+    /// predates them all.
+    var milestonesRevision = Self.latestMilestoneRevision
+
+    /// Milestones once reached too easily, by the revision that stopped
+    /// it: they're forgotten once, then come back only if they hold. 1:
+    /// the default team arrives with Calendar, Mail and folders set.
+    static let milestoneRechecks: [(revision: Int, ids: Set<String>)] = [
+        (1, ["calendar", "mail", "folder"])
+    ]
+    static var latestMilestoneRevision: Int { milestoneRechecks.map(\.revision).max() ?? 0 }
+
+    /// Forgets the milestones rechecked since `milestonesRevision`.
+    mutating func applyMilestoneRechecks() {
+        let from = milestonesRevision
+        for recheck in Self.milestoneRechecks where recheck.revision > from {
+            for id in recheck.ids { milestones[id] = nil }
+        }
+        milestonesRevision = Self.latestMilestoneRevision
+    }
 
     init() {}
 
@@ -69,6 +89,7 @@ struct LessonProgress: Codable, Equatable {
         freshInstall = (try? c.decodeIfPresent(Bool.self, forKey: .freshInstall)) ?? false
         windowOpen = (try? c.decodeIfPresent(Bool.self, forKey: .windowOpen)) ?? false
         milestones = (try? c.decodeIfPresent([String: Date].self, forKey: .milestones)) ?? [:]
+        milestonesRevision = (try? c.decodeIfPresent(Int.self, forKey: .milestonesRevision)) ?? 0
     }
 
     func record(_ lesson: String) -> Record { lessons[lesson] ?? Record() }
@@ -115,6 +136,9 @@ final class LessonProgressStore: ObservableObject {
         } else {
             progress = LessonProgress()
         }
+        if progress.milestonesRevision < LessonProgress.latestMilestoneRevision {
+            update { $0.applyMilestoneRechecks() }
+        }
     }
 
     /// A newcomer: onboarding finished in this install, and they have not
@@ -146,6 +170,7 @@ final class LessonProgressStore: ObservableObject {
             $0.freshInstall = kept.freshInstall
             $0.windowOpen = kept.windowOpen
             $0.milestones = kept.milestones
+            $0.milestonesRevision = kept.milestonesRevision
         }
     }
 }

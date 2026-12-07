@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  The Lessons window's pages: the overview (progress, what to do next,
-//  what you've done, every lesson), a lesson one step at a time with its
+//  the plan or every lesson, what you've done), a lesson one step at a time with its
 //  checklist, the interview, the plan it makes, and a finished lesson.
 //  Every page is a title, one short line, then its content, with at most
 //  one primary button.
@@ -71,10 +71,13 @@ struct LessonsWindowView: View {
 // MARK: - Scaffold
 
 /// The bar in the title bar's place: the window's name, Back on every page
-/// but the overview, and the overflow menu once there is progress to lose.
+/// but the overview, and the overflow menu: restart, redo the plan and
+/// reset once there is something to redo, and report an issue always.
 private struct LessonsHeader: View {
     @Environment(\.theme) private var theme
     @ObservedObject var runner: LessonRunner
+    @State private var confirmsReset = false
+    @State private var confirmsRedo = false
 
     /// The bar's height outside a window, where no title bar sets it.
     static let minimumHeight: CGFloat = 38
@@ -97,21 +100,74 @@ private struct LessonsHeader: View {
                     .transition(.opacity)
                 }
                 Spacer(minLength: theme.space.s0)
-                if runner.completedCount > 0 || runner.progress.interviewCompletedAt != nil {
-                    SettingsOverflowMenu(help: "More actions", size: .compact) {
-                        Button {
-                            runner.startOver()
-                        } label: {
-                            Text("Start Over", bundle: .module)
-                        }
-                    }
-                }
+                SettingsOverflowMenu(help: "More actions", size: .compact) { menu }
             }
             .padding(.leading, Self.windowButtonsWidth)
             .padding(.trailing, theme.space.s12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WindowDragArea())
+        .themedAlert(
+            L("Reset All Lessons"),
+            isPresented: $confirmsReset,
+            message: L("Your lesson progress, interview answers and plan are cleared. What you've done stays."),
+            primaryButton: .destructive(L("Reset"), action: { runner.resetAll() }),
+            secondaryButton: .cancel(L("Cancel")))
+        .themedAlert(
+            L("Redo Learning Plan"),
+            isPresented: $confirmsRedo,
+            message: L("Start from your earlier answers, or answer the questions fresh?"),
+            buttons: [
+                .cancel(L("Cancel")),
+                .primary(L("Start Fresh")) { runner.openInterview(keepingAnswers: false) },
+                .primary(L("Use My Answers")) { runner.openInterview(keepingAnswers: true) },
+            ])
+    }
+
+    private var openLessonId: String? {
+        switch runner.page {
+        case .lesson(let id), .finished(let id): id
+        default: nil
+        }
+    }
+
+    private var hasProgress: Bool {
+        runner.completedCount > 0 || runner.activeLesson != nil || runner.progress.interviewCompletedAt != nil
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        if let id = openLessonId {
+            Button {
+                runner.restartLesson(id)
+            } label: {
+                Label { Text("Restart This Lesson", bundle: .module) } icon: { Image(systemName: "arrow.counterclockwise") }
+            }
+        }
+        if runner.progress.interviewCompletedAt != nil {
+            Button {
+                confirmsRedo = true
+            } label: {
+                Label { Text("Redo Learning Plan…", bundle: .module) } icon: { Image(systemName: "list.bullet.clipboard") }
+            }
+        }
+        if hasProgress {
+            Button(role: .destructive) {
+                confirmsReset = true
+            } label: {
+                Label { Text("Reset All Lessons…", bundle: .module) } icon: {
+                    Image(systemName: "arrow.uturn.backward.circle")
+                }
+            }
+        }
+        if openLessonId != nil || hasProgress {
+            Divider()
+        }
+        Button {
+            runner.reportIssue()
+        } label: {
+            Label { Text("Report an Issue…", bundle: .module) } icon: { Image(systemName: "exclamationmark.bubble") }
+        }
     }
 }
 
@@ -284,6 +340,11 @@ private struct LessonRow: View {
 private struct LessonsOverviewPage: View {
     @Environment(\.theme) private var theme
     @ObservedObject var runner: LessonRunner
+    @State private var list: LessonList = .plan
+
+    /// With a plan, the lessons show one list at a time: the plan, or every
+    /// lesson by group.
+    enum LessonList: Hashable { case plan, all }
 
     var body: some View {
         LessonsPage {
@@ -299,12 +360,39 @@ private struct LessonsOverviewPage: View {
                 LessonsInterviewInvite(runner: runner)
             }
             let plan = runner.plan
-            if !plan.isEmpty {
-                section(title: L("Your Plan"), caption: caption(for: plan)) {
-                    WorkflowRowList(items: plan) { lesson in LessonRow(runner: runner, lesson: lesson, source: .plan) }
+            if plan.isEmpty {
+                groups
+            } else {
+                VStack(alignment: .leading, spacing: theme.space.s16) {
+                    InspectorSubTabBar(
+                        selection: $list,
+                        tabs: [
+                            .init(.plan, L("Your Plan"), count: plan.count),
+                            .init(.all, L("All Lessons"), count: runner.totalCount),
+                        ],
+                        horizontalPadding: 0)
+                    switch list {
+                    case .plan:
+                        VStack(alignment: .leading, spacing: theme.settingsSectionHeaderGap) {
+                            Text(verbatim: caption(for: plan))
+                                .font(SettingsFont.caption)
+                                .foregroundStyle(theme.text.secondary)
+                            WorkflowRowList(items: plan) { lesson in
+                                LessonRow(runner: runner, lesson: lesson, source: .plan)
+                            }
+                        }
+                    case .all:
+                        groups
+                    }
                 }
+                .animation(theme.motion.quick, value: list)
             }
             LessonsAccomplishments(runner: runner)
+        }
+    }
+
+    private var groups: some View {
+        VStack(alignment: .leading, spacing: theme.space.s20) {
             ForEach(runner.catalog.index.groups) { group in
                 let lessons = group.lessons.compactMap(runner.catalog.lesson)
                 section(title: group.title, caption: caption(for: lessons)) {
@@ -529,8 +617,12 @@ private struct LessonsStepPage: View {
 
     @ViewBuilder
     private func footer(_ step: LessonStep, isLast: Bool) -> some View {
-        let manual = step.completeWhen == nil
+        let manual = !runner.checksItself(step)
         let canShow = step.go != nil || step.highlight != nil
+        if runner.canGoBack {
+            SettingsButton(.secondary, "Back", size: .compact) { runner.previousStep() }
+                .help(L("Goes back to the step before"))
+        }
         if !manual {
             SettingsButton(.tertiary, "Skip", size: .compact) { runner.skipStep() }
                 .help(L("Moves on to the next step"))
@@ -604,7 +696,7 @@ private struct LessonsStepCard: View {
         if step.highlight != nil, !targetVisible {
             return ("eye", L("Click **Show Me** to find it."))
         }
-        if step.completeWhen != nil {
+        if runner.checksItself(step) {
             return ("checkmark.circle", L("This step checks itself off once you've done it."))
         }
         return nil

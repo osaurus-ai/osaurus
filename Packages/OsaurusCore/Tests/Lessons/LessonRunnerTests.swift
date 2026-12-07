@@ -3,8 +3,9 @@
 //  osaurusTests
 //
 //  Driving a lesson: where a step takes the person, what it fills, when
-//  it finishes on its own, what it holds glowing, the interview and its
-//  plan, and progress that survives a relaunch and a changed catalog.
+//  it finishes on its own, what it holds glowing, going back a step, the
+//  window's menu, the interview and its plan, and progress that survives
+//  a relaunch and a changed catalog.
 //
 
 import Foundation
@@ -121,7 +122,7 @@ struct LessonRunnerTests {
         #expect(runner.progress.activeLesson == nil)
         #expect(runner.completedCount == 1)
         #expect(host.heldAnchor == nil, "nothing glows once it is done")
-        #expect(runner.nextLesson?.id == "start-a-chat")
+        #expect(runner.nextLesson?.id == "picking-a-model", "a model and its effort come before the first chat")
     }
 
     @Test func takingAFinishedLessonAgain_keepsItFinished() {
@@ -234,8 +235,8 @@ struct LessonRunnerTests {
         runner.refresh()
         #expect(runner.reachedMilestones.map(\.milestone.id) == ["first-chat"], "a milestone stays reached")
         #expect(runner.reachedMilestones.first?.date == first.date)
-        runner.startOver()
-        #expect(runner.reachedMilestones.count == 1, "starting over keeps what the person did")
+        runner.resetAll()
+        #expect(runner.reachedMilestones.count == 1, "resetting keeps what the person did")
     }
 
     @Test func halfwayAndEveryLessonAreMoments() {
@@ -322,17 +323,16 @@ struct LessonRunnerTests {
         runner.nextQuestion()
         #expect(runner.page == .plan)
         #expect(runner.progress.interviewCompletedAt != nil)
-        #expect(runner.progress.plan.first == "creating-a-workflow")
+        #expect(runner.progress.plan.prefix(3) == ["picking-a-model", "choosing-effort", "creating-a-workflow"])
         #expect(runner.progress.plan.contains("scheduling-work"))
-        #expect(runner.nextLesson?.id == "creating-a-workflow")
+        #expect(runner.nextLesson?.id == "picking-a-model")
     }
 
     @Test func thePlanPutsFinishedLessonsLast() {
         let catalog = LessonCatalog.bundled
         let answers = ["goal": ["answers", "automate"]]
         let plan = LessonPlan.recommend(answers: answers, catalog: catalog, completed: ["start-a-chat"])
-        #expect(plan.last == "start-a-chat")
-        #expect(plan.first == "creating-a-workflow")
+        #expect(plan == ["picking-a-model", "choosing-effort", "creating-a-workflow", "scheduling-work", "start-a-chat"])
     }
 
     // MARK: Start here
@@ -378,6 +378,29 @@ struct LessonRunnerTests {
         #expect(LessonProgressStore(defaults: defaults).progress == LessonProgress())
     }
 
+    @Test func milestonesTheDefaultTeamFaked_areRecheckedOnce() throws {
+        let defaults = defaults()
+        let reached = Date(timeIntervalSince1970: 1_000)
+        let old = try JSONSerialization.data(withJSONObject: [
+            "milestones": ["calendar": 1_000, "mail": 1_000, "folder": 1_000, "first-chat": 1_000]
+        ])
+        defaults.set(old, forKey: LessonProgressStore.stateKey)
+        let store = LessonProgressStore(defaults: defaults)
+        #expect(store.progress.milestones.keys.sorted() == ["first-chat"])
+        #expect(store.progress.milestonesRevision == LessonProgress.latestMilestoneRevision)
+        store.update { $0.milestones["calendar"] = reached }
+        #expect(LessonProgressStore(defaults: defaults).progress.milestones["calendar"] == reached, "only once")
+        store.reset()
+        #expect(LessonProgressStore(defaults: defaults).progress.milestones["calendar"] == reached, "reset keeps them")
+    }
+
+    @Test func aTeammatesOwnFolder_isNotOneTheyPicked() {
+        #expect(!LiveLessonHost.isChosenFolder(NSHomeDirectory() + "/Downloads", teammate: .keeper))
+        #expect(!LiveLessonHost.isChosenFolder(NSHomeDirectory() + "/Downloads/", teammate: .keeper))
+        #expect(LiveLessonHost.isChosenFolder(NSHomeDirectory() + "/Projects", teammate: .keeper))
+        #expect(LiveLessonHost.isChosenFolder(NSHomeDirectory() + "/Downloads", teammate: nil))
+    }
+
     @Test func aNewcomerIsWelcomed_untilTheyStart() {
         let store = LessonProgressStore(defaults: defaults())
         #expect(!store.isNewcomer, "an upgrade is never welcomed")
@@ -389,11 +412,11 @@ struct LessonRunnerTests {
         #expect(!store.isNewcomer)
     }
 
-    @Test func startOver_forgetsEverything() {
+    @Test func resetAll_forgetsEverything() {
         let runner = runner()
         runner.open(lesson: "customizing-home", source: .index)
         runner.completeStep()
-        runner.startOver()
+        runner.resetAll()
         #expect(runner.progress.lessons.isEmpty)
         #expect(runner.progress.activeLesson == nil)
         #expect(runner.page == .overview)
@@ -407,5 +430,144 @@ struct LessonRunnerTests {
         progress.lessons["start-a-chat"] = .init(completedAt: Date())
         let shown = HomeLessons.shown(catalog: catalog, progress: progress).map(\.id)
         #expect(shown == ["connect-to-data", "scheduling-work", "picking-a-model"])
+    }
+
+    @Test func withoutAnInterview_homeOffersAModelAndItsEffortBeforeTheFirstChat() {
+        let shown = HomeLessons.shown(catalog: .bundled, progress: LessonProgress()).map(\.id)
+        #expect(shown == ["picking-a-model", "choosing-effort", "start-a-chat"])
+    }
+
+    // MARK: Show Me opens the picker
+
+    @Test func showMe_opensTheModelPicker_onAStepThatRevealsIt() async {
+        let host = FakeLessonHost()
+        let runner = runner(host)
+        runner.open(lesson: "choosing-effort", source: .index)
+        await settle()
+        #expect(host.openedPicker == 0, "beginning the step never opens it")
+        runner.completeStep()
+        #expect(runner.currentStep?.id == "levels")
+        runner.showMe()
+        await settle()
+        #expect(host.openedPicker == 1)
+        #expect(host.heldAnchor == "lessons.modelPicker.effort")
+    }
+
+    @Test func showMe_leavesThePickerAlone_onOtherSteps() async {
+        let host = FakeLessonHost()
+        let runner = runner(host)
+        runner.open(lesson: "start-a-chat", source: .index)
+        runner.showMe()
+        await settle()
+        #expect(host.openedPicker == 0)
+    }
+
+    // MARK: Back
+
+    @Test func back_returnsToThePreviousStep_whichWaitsForNext() throws {
+        let host = FakeLessonHost()
+        host.current.counts[.chats] = 1
+        let runner = runner(host)
+        runner.open(lesson: "start-a-chat", source: .index)
+        #expect(!runner.canGoBack, "the first step has nothing before it")
+        host.current.counts[.chats] = 2
+        runner.refresh()
+        #expect(runner.currentStep?.id == "reply")
+        #expect(runner.canGoBack)
+
+        runner.previousStep()
+        #expect(runner.currentStep?.id == "open")
+        #expect(runner.justFinishedStep == nil)
+        let open = try #require(runner.currentStep)
+        #expect(!runner.checksItself(open), "a step gone back to waits for Next")
+        host.current.counts[.chats] = 3
+        runner.refresh()
+        #expect(runner.currentStep?.id == "open", "it doesn't check itself off again")
+
+        runner.completeStep()
+        #expect(runner.currentStep?.id == "reply")
+        #expect(runner.revisitingStep == nil)
+    }
+
+    @Test func back_isForgottenOnLeavingTheLesson() {
+        let runner = runner()
+        runner.open(lesson: "customizing-home", source: .index)
+        runner.completeStep()
+        runner.previousStep()
+        #expect(runner.revisitingStep == "edit")
+        runner.showOverview()
+        #expect(runner.revisitingStep == nil)
+    }
+
+    // MARK: Menu
+
+    @Test func restartingALesson_startsItFromTheTop_andKeepsItFinished() {
+        let runner = runner()
+        runner.open(lesson: "customizing-home", source: .index)
+        for _ in 0 ..< 3 { runner.completeStep() }
+        #expect(runner.page == .finished("customizing-home"))
+        runner.restartLesson("customizing-home")
+        #expect(runner.page == .lesson("customizing-home"))
+        #expect(runner.currentStep?.id == "edit")
+        #expect(runner.progress.isCompleted("customizing-home"))
+
+        runner.completeStep()
+        runner.restartLesson("customizing-home")
+        #expect(runner.currentStep?.id == "edit", "a lesson part way through starts over too")
+    }
+
+    @Test func redoingThePlan_keepsTheAnswers_orStartsFresh() {
+        let runner = runner()
+        let goal = runner.catalog.interview.questions[0]
+        runner.openInterview()
+        runner.choose(goal.options[0], in: goal)
+        runner.finishInterview()
+        let plan = runner.progress.plan
+
+        runner.openInterview(keepingAnswers: true)
+        #expect(runner.page == .interview(0))
+        #expect(runner.isChosen(goal.options[0], in: goal))
+
+        runner.openInterview(keepingAnswers: false)
+        #expect(runner.progress.answers.isEmpty)
+        #expect(runner.progress.plan == plan, "the old plan stays until the new one is made")
+    }
+
+    @Test func reportingAnIssue_namesTheLessonAndStep() {
+        let host = FakeLessonHost()
+        let runner = runner(host)
+        runner.reportIssue()
+        #expect(host.supportContexts == ["Lessons"])
+        runner.open(lesson: "choosing-effort", source: .index)
+        runner.completeStep()
+        runner.reportIssue()
+        #expect(host.supportContexts.last == "Lesson: Choosing Effort, step 2: Pick how hard it thinks")
+        runner.completeStep()
+        runner.completeStep()
+        runner.reportIssue()
+        #expect(host.supportContexts.last == "Lesson: Choosing Effort")
+    }
+
+    // MARK: Interview personas
+
+    private func plan(_ answers: [String: [String]]) -> [String] {
+        LessonPlan.recommend(answers: answers, catalog: .bundled)
+    }
+
+    @Test func everyPlanStartsWithAModelAndItsEffort() {
+        #expect(plan([:]) == ["picking-a-model", "choosing-effort"], "skipping every question still teaches the basics")
+        #expect(
+            plan(["goal": ["answers"], "experience": ["new"], "where": ["mac"], "team": ["solo"]])
+                == ["picking-a-model", "choosing-effort", "start-a-chat"])
+        #expect(
+            plan(["goal": ["day"], "experience": ["daily"], "where": ["cloud"], "team": ["agents"]])
+                == [
+                    "picking-a-model", "choosing-effort", "create-an-agent", "private-cloud-chats",
+                    "connect-to-calendar", "connect-to-email", "connect-to-data", "creating-a-workflow",
+                    "scheduling-work", "creating-a-space",
+                ])
+        let finished = LessonPlan.recommend(
+            answers: ["goal": ["answers"]], catalog: .bundled, completed: ["picking-a-model"])
+        #expect(finished == ["choosing-effort", "start-a-chat", "picking-a-model"], "a finished essential moves back")
     }
 }

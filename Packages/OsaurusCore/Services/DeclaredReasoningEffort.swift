@@ -127,6 +127,14 @@ enum DeclaredReasoningEffort {
         declaration(forModelId: modelId)?.control
     }
 
+    /// Whether the bundle has been read, so a nil control means it has
+    /// none rather than that the read hasn't finished. Starts the read.
+    static func isResolved(forModelId modelId: String) -> Bool {
+        if testDeclarationOverride != nil { return true }
+        _ = declaration(forModelId: modelId)
+        return cache.lookup(modelId.lowercased()) != nil
+    }
+
     static func preserveThinking(forModelId modelId: String) -> PreserveThinking? {
         declaration(forModelId: modelId)?.preserveThinking
     }

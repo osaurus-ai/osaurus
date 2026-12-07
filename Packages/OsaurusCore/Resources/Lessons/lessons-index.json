@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "essentials": ["picking-a-model", "choosing-effort"],
   "startHere": [
     {
       "id": "interview",
@@ -52,7 +53,7 @@
     {
       "id": "basics",
       "title": "The Basics",
-      "lessons": ["start-a-chat", "picking-a-model", "private-cloud-chats"]
+      "lessons": ["picking-a-model", "choosing-effort", "start-a-chat", "private-cloud-chats"]
     },
     {
       "id": "connect",

@@ -635,7 +635,7 @@ public enum OnboardingEvalHarness {
     // MARK: - Lessons
 
     static let requiredLessons = [
-        "start-a-chat", "picking-a-model", "connect-to-email", "connect-to-calendar", "connect-to-data",
+        "start-a-chat", "picking-a-model", "choosing-effort", "connect-to-email", "connect-to-calendar", "connect-to-data",
         "create-an-agent", "scheduling-work", "creating-a-space", "customizing-home", "creating-a-workflow",
         "creating-a-widget", "private-cloud-chats",
     ]
@@ -684,7 +684,17 @@ public enum OnboardingEvalHarness {
         let plan = LessonPlan.recommend(answers: everything, catalog: catalog)
         probe.expect(Set(plan) == Set(plan).intersection(catalog.lessons.keys), "the plan only names shipped lessons")
         probe.expect(!plan.isEmpty, "answering the interview makes a plan")
-        probe.expect(LessonPlan.recommend(answers: [:], catalog: catalog).isEmpty, "no answers, no plan")
+        let essentials = catalog.index.essentials
+        probe.expect(
+            essentials.first == "picking-a-model" && essentials.contains("choosing-effort"),
+            "every plan starts with picking a model and its effort")
+        probe.expect(Array(plan.prefix(essentials.count)) == essentials, "a full plan starts with the essentials")
+        probe.expect(
+            LessonPlan.recommend(answers: [:], catalog: catalog) == essentials, "no answers, just the essentials")
+        let order = catalog.orderedLessons.map(\.id)
+        probe.expect(
+            Array(order.prefix(3)) == ["picking-a-model", "choosing-effort", "start-a-chat"],
+            "without a plan, a model and its effort come before the first chat")
     }
 
     static func lessonsWording(_ probe: inout Probe) {

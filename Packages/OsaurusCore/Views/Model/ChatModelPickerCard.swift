@@ -71,6 +71,13 @@ struct ChatPickerOptionsSnapshot: Equatable {
 
     static let thinkingSectionID = "thinking"
 
+    /// The section that says how hard the model thinks: its effort levels,
+    /// else its Thinking on/off row.
+    var effortSectionID: String? {
+        ["reasoningEffort", "reasoning-unsupported", Self.thinkingSectionID]
+            .first { id in sections.contains { $0.id == id } }
+    }
+
     static func make(modelID: String?, control: ModelPickerOptionsControl?) -> ChatPickerOptionsSnapshot? {
         guard let control, !control.isEmpty else { return nil }
         var sections: [Section] = []
@@ -397,6 +404,8 @@ struct ChatModelPickerCard: View {
         columns
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .pickerCardSurface(assignmentFamily: 26)
+            // The card is hosted in its own panel, outside the window's environment.
+            .settingsLandingEnvironment()
             .contentShape(Rectangle())
             .onAppear {
                 keyboardNavigation = NSApp.currentEvent?.type == .keyDown
@@ -492,15 +501,16 @@ struct ChatModelPickerCard: View {
         DispatchQueue.main.async { onSizeChange(size) }
     }
 
-    private func heading(_ title: String) -> some View {
+    private func heading(_ title: String, lessonAnchor anchor: String? = nil) -> some View {
         PickerCardHeading(title: title, assignmentFamily: 26) { EmptyView() }
+            .lessonAnchor(anchor, radius: theme.radius.small)
             .padding(.bottom, ModelPickerInspectionStyle.metric("elements.layout.headingGap", theme.space.s8, theme))
             .nativeCatalogTarget(["component.library.26.elements.heading.heading", "component.library.26.elements.body.foreground", "component.library.26.elements.layout.headingGap"], "\(title) heading → content")
     }
 
     private var providerColumn: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(L("Provider"))
+            heading(L("Provider"), lessonAnchor: "lessons.modelPicker.provider")
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: ChatPickerLayout.rowSpacing) {
@@ -538,7 +548,7 @@ struct ChatModelPickerCard: View {
 
     private var modelColumn: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(L("Model"))
+            heading(L("Model"), lessonAnchor: "lessons.modelPicker.model")
             if (provider?.models.count ?? 0) > 10 {
                 SearchField(text: $search, placeholder: "Find a model", fillsAvailableWidth: true,
                     onFocusChange: { focused in
@@ -701,8 +711,11 @@ struct ChatModelPickerCard: View {
         // A lone titled section names the column itself instead of nesting
         // under a generic heading.
         let promotedTitle = snapshot.sections.count == 1 ? snapshot.sections.first?.title : nil
+        let effortIsPromoted = promotedTitle != nil && snapshot.sections.first?.id == snapshot.effortSectionID
         return VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(promotedTitle ?? L("Model options"))
+            heading(
+                promotedTitle ?? L("Model options"),
+                lessonAnchor: effortIsPromoted ? "lessons.modelPicker.effort" : nil)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: ChatPickerLayout.sectionSpacing) {
@@ -728,6 +741,9 @@ struct ChatModelPickerCard: View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
             if showsTitle, let title = section.title {
                 PickerCardSectionTitle(title: title, assignmentFamily: 26) { EmptyView() }
+                    .lessonAnchor(
+                        section.id == snapshot.effortSectionID ? "lessons.modelPicker.effort" : nil,
+                        radius: theme.radius.small)
             }
             VStack(spacing: ChatPickerLayout.rowSpacing) {
                 ForEach(section.rows) { row in

@@ -1,0 +1,79 @@
+{
+  "id": "choosing-effort",
+  "title": "Choosing Effort",
+  "summary": "Choose how long the AI thinks before it answers, and why it changes the wait.",
+  "icon": "gauge.with.dots.needle.50percent",
+  "minutes": 2,
+  "accomplishment": "You know how Effort changes speed and quality.",
+  "steps": [
+    {
+      "id": "check",
+      "title": "Check your model can think harder",
+      "body": "Some models can think before they answer. Open the model picker in the message box. If the model has an **Effort** column, you can choose how long it thinks. Some models name it differently or only offer on and off, and some can't change it at all.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker.effort",
+      "reveal": "modelPicker",
+      "notes": [
+        {
+          "when": { "model": "none" },
+          "tone": "warning",
+          "text": "No model is picked yet. Choose one in the model picker to start chatting.",
+          "offer": "effortModel"
+        },
+        {
+          "when": { "model": "noEffort" },
+          "tone": "warning",
+          "text": "This model can't change how hard it thinks, so Effort won't do anything here. Switch to a model that can.",
+          "offer": "effortModel"
+        },
+        {
+          "when": { "model": "thinkingOnly" },
+          "tone": "info",
+          "text": "This model can only turn thinking on or off. A model with Effort levels gives you more choice.",
+          "offer": "effortModel"
+        },
+        {
+          "when": { "model": "effortLevels" },
+          "tone": "info",
+          "text": "This model lets you choose how hard it thinks."
+        }
+      ]
+    },
+    {
+      "id": "levels",
+      "title": "Pick how hard it thinks",
+      "body": "**None** answers right away. **Light** thinks briefly first and suits most questions; some models call it **Low**. **High** and **Extra High** think much longer, which helps with planning, math and code but can take a minute or more. The level with a checkmark is the one in use.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker.effort",
+      "reveal": "modelPicker",
+      "notes": [
+        {
+          "when": { "model": "lightEffort" },
+          "tone": "info",
+          "text": "Light is a good balance of speed and quality for most questions."
+        },
+        {
+          "when": { "model": "highEffort" },
+          "tone": "info",
+          "text": "Effort is set high, so answers will take longer. Try **Light** for everyday questions."
+        },
+        {
+          "when": { "model": "effortNone" },
+          "tone": "info",
+          "text": "Effort is set to **None**, so answers come fastest but with less care. Try **Light** if answers miss things."
+        },
+        {
+          "when": { "model": "noEffort" },
+          "tone": "warning",
+          "text": "This model can't change how hard it thinks. Pick a model with an Effort column to try this.",
+          "offer": "effortModel"
+        }
+      ]
+    },
+    {
+      "id": "match",
+      "title": "Match the effort to the task",
+      "body": "Start with **Light**. Go down to **None** for quick facts, and up when an answer misses something or the task has many steps. If a reply is taking a long time, check Effort first. Whatever a model calls its levels, lower means faster and higher means more careful."
+    }
+  ]
+}
