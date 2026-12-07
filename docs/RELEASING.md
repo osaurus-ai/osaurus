@@ -45,7 +45,9 @@ These steps are how 0.25.N releases were made.
 3. Create a draft release for the tag with hand-written notes. The pipeline
    publishes the draft and starts the notes with a fixed line saying this is a
    Classic maintenance release. Without a draft it generates notes from the
-   previous 0.25 tag.
+   previous 0.25 tag. A push to `main` while the draft is the newest one
+   replaces its body with the 1.x changelog, as happened to 0.25.34, so
+   check the draft's body right before tagging.
 4. Push the `0.25.N` tag.
 
 ## Nightly builds
