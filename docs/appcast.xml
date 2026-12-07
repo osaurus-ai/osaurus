@@ -3,6 +3,41 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>0.25.34</title>
+            <pubDate>Mon, 07 Dec 2026 09:56:23 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>0.25.34</sparkle:version>
+            <sparkle:shortVersionString>0.25.34</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/0.25.34/Osaurus-0.25.34.dmg" length="98661705" type="application/octet-stream" sparkle:edSignature="c2cI7mFpWNEK+FrZBvGMUuYwxeQUzHJeU49yZPXjimRvMooft/SJlBkhljYaxzalelD3sVBnPYBohdmG+2YdBQ=="/>
+            <description sparkle:format="markdown"><![CDATA[
+This is a maintenance release for Osaurus Classic. New users should download Osaurus 1.0 from https://osaurus.ai.
+
+## What's Changed
+
+- Sandbox: let users pin the VM network subnet (#3672) by @tpae
+- First-run access: ask before the run, not during it (#3670) by @tpae
+- Badges: read ToolRegistry.ifLoaded to avoid main-thread hang during startup refresh (#3631) by @[sentry[bot]](https://github.com/apps/sentry)
+- perf(catalog): resolve family display names off-main in makeLists (#3665) by @[sentry[bot]](https://github.com/apps/sentry)
+- perf(models): cache scope and chips once per render in LocalModelsCatalogPage (#3656) by @[sentry[bot]](https://github.com/apps/sentry)
+- Lessons: Choosing Effort, Show Me opens the picker, plan tabs, honest milestones (#3668) by @universenz
+- Settings column, Discovery removal, and File Changes panel polish (#3666) by @tpae
+- perf(deps): pin vmlx-swift Waves 13–14 \& MLX 2c8c576c (b2947c40) (#3662) by @jjang-ai
+- Configurator: reliable on Qwen 3.8 27B, guide fixes, expanded evals (#3659) by @tpae
+- Encrypted Osaurus Cloud: encrypted models first, encrypted defaults, Private Cloud Chats lesson (#3661) by @tpae
+
+## 🐛 Bug Fixes
+
+- fix(api,runtime): fix #3657 Ollama thinking switch, API parameter/streaming parity, and pin vmlx-swift c7e01ca1d (#3669) by @jjang-ai
+- fix(chat): size the chat thread from SwiftUI's proposal, not the table frame (#3667) by @tpae
+- fix(agent-db): real query cancellation and db\_\* tools in spawned children (#3660) by @tpae
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.18...1.0.19
+
+]]></description>
+        </item>
+        <item>
             <title>1.0.18</title>
             <pubDate>Sun, 06 Dec 2026 14:55:11 +0000</pubDate>
             <sparkle:version>1.0.18</sparkle:version>
