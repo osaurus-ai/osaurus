@@ -71,6 +71,43 @@ extension View {
     func settingsPageInsets() -> some View {
         modifier(SettingsPageInsetsModifier())
     }
+
+    /// The page column without its vertical insets: the side insets, capped
+    /// at the main window's page width and centered. Apply inside the scroll
+    /// view, so the scroller stays at the window's edge.
+    func settingsPageColumn() -> some View {
+        modifier(SettingsPageColumnModifier())
+    }
+
+    /// Lets this page's header and body run the full width instead of the
+    /// page column, for a workspace page with a side inspector (Insights).
+    func settingsPageFillsWidth() -> some View {
+        environment(\.settingsPageFillsWidth, true)
+    }
+}
+
+private struct SettingsPageFillsWidthKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
+extension EnvironmentValues {
+    var settingsPageFillsWidth: Bool {
+        get { self[SettingsPageFillsWidthKey.self] }
+        set { self[SettingsPageFillsWidthKey.self] = newValue }
+    }
+}
+
+private struct SettingsPageColumnModifier: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.settingsPageFillsWidth) private var fillsWidth
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: fillsWidth ? .infinity : MainPageLayout.contentWidth)
+            .padding(.horizontal, theme.settingsPageInset)
+            .frame(maxWidth: .infinity)
+    }
 }
 
 private struct SettingsPageInsetsModifier: ViewModifier {
@@ -78,10 +115,9 @@ private struct SettingsPageInsetsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, theme.settingsPageInset)
             .padding(.top, theme.settingsPageTop)
             .padding(.bottom, theme.settingsPageBottom)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsPageColumn()
     }
 }
 
@@ -425,7 +461,7 @@ struct SettingsPageHeader<
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .padding(.horizontal, theme.settingsPageInset)
+        .settingsPageColumn()
         .padding(.top, inlineBack == nil ? theme.space.s24 : theme.space.s16)
         .padding(.bottom, theme.space.s16)
         .background(theme.surface.canvas)

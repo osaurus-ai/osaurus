@@ -3,9 +3,8 @@
 //  osaurus
 //
 //  Small underlined tabs over a hairline, for switching views inside one
-//  inspector lens: Design | Test in the Draft lens, Chats | Runs in
-//  History. A tab can carry a count and a badge (something needs you, or
-//  something is running).
+//  inspector pane, like Files | Timeline in File Changes. A tab can carry
+//  a count and a badge (something needs you, or something is running).
 //
 
 import SwiftUI

@@ -147,21 +147,6 @@ final class AgentChannelConnectionManager: @unchecked Sendable {
         ChannelAccounts.multiAccountKinds.flatMap { ChannelAccounts.accounts(kind: $0) }.filter { !$0.isPrimary }
     }
 
-    /// Whether any channel is set up, counted as the Channels screen counts
-    /// it, plus custom connections. Credentials are read off the main thread.
-    func anyChannelConfigured() async -> Bool {
-        if !editableConnections().isEmpty || Self.isIMessageConfigured() || Self.isWhatsAppConfigured()
-            || EmailChannelService.shared.configuration()
-                .account(channelConnectionId: AgentChannelConnection.nativeEmailConnectionId) != nil
-            || !Self.extraAccounts().isEmpty
-        {
-            return true
-        }
-        if await DiscordConnectionService.shared.hasBotTokenOffMain() { return true }
-        if await TelegramConnectionService.shared.hasBotTokenOffMain() { return true }
-        return await SlackConnectionService.shared.credentialPresenceOffMain().botToken
-    }
-
     func editableConnections() -> [AgentChannelConnection] {
         loadConfiguration().connections
             .filter { !Self.reservedConnectionIds.contains($0.id.lowercased()) }

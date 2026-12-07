@@ -57,32 +57,28 @@ struct HelpView: View {
 
     private var helpPage: some View {
         SettingsPage {
-            HelpColumn(header: true) {
-                SettingsPageHeader(
-                    title: "Help",
-                    subtitle: "Tell us what went wrong. We read every report and reply here.",
-                    // Unread replies: the same number as the rail dot.
-                    count: support.unreadCount > 0 ? support.unreadCount : nil,
-                    onRefresh: hasIdentity ? { Task { await support.refreshIfDue(trigger: .helpOpened) } } : nil,
-                    refreshHelp: "Check for replies",
-                    isRefreshing: support.isRefreshing
-                )
-            }
+            SettingsPageHeader(
+                title: "Help",
+                subtitle: "Tell us what went wrong. We read every report and reply here.",
+                // Unread replies: the same number as the rail dot.
+                count: support.unreadCount > 0 ? support.unreadCount : nil,
+                onRefresh: hasIdentity ? { Task { await support.refreshIfDue(trigger: .helpOpened) } } : nil,
+                refreshHelp: "Check for replies",
+                isRefreshing: support.isRefreshing
+            )
         } content: {
-            HelpColumn {
-                if !announcements.standingAnnouncements.isEmpty {
-                    announcementsSection
-                }
-                if hasIdentity {
-                    if showsReports {
-                        reportsSection
-                    }
-                    HelpReportForm(onOpenThread: { push(.thread($0)) })
-                } else {
-                    identityRequiredSection
-                }
-                otherHelpSection
+            if !announcements.standingAnnouncements.isEmpty {
+                announcementsSection
             }
+            if hasIdentity {
+                if showsReports {
+                    reportsSection
+                }
+                HelpReportForm(onOpenThread: { push(.thread($0)) })
+            } else {
+                identityRequiredSection
+            }
+            otherHelpSection
         }
         .task { await support.refreshIfDue(trigger: .helpOpened) }
         // Same 30-minute throttle as activation, so an announcement the
@@ -221,32 +217,6 @@ struct HelpThreadRow: View {
                 HelpStatusChip(status: thread.status)
             }
         )
-    }
-}
-
-// MARK: - Column
-
-/// Help's pages read in the Workflows column, centered in the window, so a
-/// wide window doesn't stretch the form. The header pads itself by the
-/// page inset, so its column is that much wider to line up with the
-/// sections.
-struct HelpColumn<Content: View>: View {
-    @Environment(\.theme) private var theme
-    var header = false
-    @ViewBuilder let content: Content
-
-    init(header: Bool = false, @ViewBuilder content: () -> Content) {
-        self.header = header
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: theme.settingsSectionGap) { content }
-            .frame(
-                maxWidth: MainPageLayout.contentWidth + (header ? 2 * theme.settingsPageInset : 0),
-                alignment: .leading
-            )
-            .frame(maxWidth: .infinity)
     }
 }
 

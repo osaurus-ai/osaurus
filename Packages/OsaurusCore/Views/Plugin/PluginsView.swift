@@ -641,8 +641,8 @@ struct PluginsView: View {
             if let errorMessage = repoLastError {
                 VStack(spacing: theme.space.s12) {
                     offlineBanner(message: errorMessage)
-                        .padding(.horizontal, theme.settingsPageInset)
                         .padding(.top, theme.settingsPageTop)
+                        .settingsPageColumn()
                     nativeBrowseGrid
                 }
             } else if isRepoRefreshing && filteredPlugins.isEmpty {

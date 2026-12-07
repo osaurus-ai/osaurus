@@ -31,7 +31,6 @@ Files worker choice per model in `Suites/Orchestrator`
 | `seeded_state` | The handover holds facts and leaves the walkthrough behind. |
 | `wording` | No tool or role names, no request to go offline, one question per opening. |
 | `prompt_budget` | The walkthrough prompt stays within its token budget over 20 long turns. |
-| `discovery` | One new card a day, a dismissed card never returns, done items are done. |
 | `lessons_catalog` | Every bundled lesson decodes into known destinations, anchors, fields and conditions with unique ids; the index, Start here and interview name only real lessons; each lesson runs to completion against a fake app. |
 | `lessons_wording` | Lesson, interview and Start here words have no exclamation marks, emoji, or internal names such as tool or role names. |
 | `bundled_contracts` | Every default workflow and prepared ask passes the strict validator, and each tool step sends only arguments its registered tool declares, with every required one. |

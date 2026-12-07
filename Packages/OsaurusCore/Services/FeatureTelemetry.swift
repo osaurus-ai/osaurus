@@ -893,13 +893,6 @@ enum FeatureTelemetry {
         )
     }
 
-    // MARK: - Discovery
-
-    /// The discovery setting changed. Boolean only. `source` is `settings`.
-    static func discoveryToggled(enabled: Bool, source: String = "settings", service: TelemetryService = .shared) {
-        service.track("discovery_toggled", ["enabled": enabled, "source": source])
-    }
-
     /// The day-one team was created. `source` is `fresh_install` (end of
     /// onboarding), `classic_upgrade` (the upgrade screen after updating
     /// from Classic), or `starter_agents` (Settings' Create Starter Agents).

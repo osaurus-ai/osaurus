@@ -2359,8 +2359,10 @@ extension Notification.Name {
 /// The single trailing toolbar item: the context panel toggle, then Help
 /// in the corner, the same `HeaderActionButton` the sidebar toggle uses at
 /// the other end. Requests waiting on the owner are in the menu bar, not
-/// here. The context toggle (a change-list glyph) opens the File Changes
-/// card or closes it, rendering active while open. It only exists once the
+/// here. The context toggle (`sidebar.right`, mirroring the sidebar toggle
+/// at the other end) opens the File Changes pane or closes it, rendering
+/// active while open. Its glyph is a step under Help's because Help's
+/// symbol carries its own ring; at those sizes the two match optically. It only exists once the
 /// chat has changed a file; while closed it carries the count of files this
 /// chat changed.
 ///
@@ -2372,13 +2374,15 @@ private struct ChatToolbarTrailingView: View {
     @ObservedObject var windowState: ChatWindowState
 
     var body: some View {
-        HStack(spacing: theme.space.s8) {
+        HStack(spacing: theme.space.s0) {
             if windowState.mainSurface == .chat, windowState.hasContextPanel {
                 HeaderActionButton(
-                    icon: "list.bullet.rectangle",
+                    icon: "sidebar.right",
                     help: contextToggleHelp,
                     isActive: windowState.isContextPanelOpen,
-                    badge: windowState.inspectorBadgeCount
+                    badge: windowState.inspectorBadgeCount,
+                    glyph: .medium,
+                    flushTrailing: true
                 ) {
                     withAnimation(windowState.theme.motion.quick) {
                         windowState.toggleContextPanel()

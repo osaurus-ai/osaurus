@@ -902,7 +902,6 @@ struct SettingsSearchSelfFindProbe {
             ("Shared Memory", "projects.sharedMemory"),
             ("Open in Memory", "projects.sharedMemory"),
             ("Delete Project", "projects.delete"),
-            ("Show Discovery Cards", "settings.chat.discoveryCards"),
         ]
 
         let missed = labels.filter { label in

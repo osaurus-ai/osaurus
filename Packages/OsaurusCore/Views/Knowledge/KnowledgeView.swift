@@ -510,8 +510,8 @@ struct KnowledgeView: View {
                     .settingsChrome(.inset)
                 }
             }
-            .padding(.horizontal, theme.settingsPageInset)
             .padding(.top, theme.settingsPageTop)
+            .settingsPageColumn()
         }
     }
 

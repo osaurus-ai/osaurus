@@ -52,41 +52,37 @@ struct HelpReportsListView: View {
 
     var body: some View {
         SettingsPage {
-            HelpColumn(header: true) {
-                SettingsPageHeader(
-                    title: "All Reports",
-                    subtitle: "Everything you have sent, with our replies.",
-                    onRefresh: { Task { await support.refreshIfDue(trigger: .helpOpened) } },
-                    refreshHelp: "Check for replies",
-                    isRefreshing: support.isRefreshing,
-                    toolbar: {
-                        SettingsTabsRow(selection: $tab, counts: counts, badges: badges, showSearch: false)
-                    }
-                )
-            }
+            SettingsPageHeader(
+                title: "All Reports",
+                subtitle: "Everything you have sent, with our replies.",
+                onRefresh: { Task { await support.refreshIfDue(trigger: .helpOpened) } },
+                refreshHelp: "Check for replies",
+                isRefreshing: support.isRefreshing,
+                toolbar: {
+                    SettingsTabsRow(selection: $tab, counts: counts, badges: badges, showSearch: false)
+                }
+            )
         } content: {
-            HelpColumn {
-                SettingsSection {
-                    let threads = support.threads.filter(tab.contains)
-                    if threads.isEmpty {
-                        switch tab {
-                        case .open:
-                            SettingsEmptyState(
-                                inline: "tray",
-                                title: "No open reports",
-                                hint: "Reports you send stay here until they are resolved."
-                            )
-                        case .resolved:
-                            SettingsEmptyState(
-                                inline: "checkmark.circle",
-                                title: "No resolved reports",
-                                hint: "Reports you mark as resolved, or that we close, move here."
-                            )
-                        }
-                    } else {
-                        ForEach(threads) { thread in
-                            HelpThreadRow(thread: thread) { onOpen(thread.id) }
-                        }
+            SettingsSection {
+                let threads = support.threads.filter(tab.contains)
+                if threads.isEmpty {
+                    switch tab {
+                    case .open:
+                        SettingsEmptyState(
+                            inline: "tray",
+                            title: "No open reports",
+                            hint: "Reports you send stay here until they are resolved."
+                        )
+                    case .resolved:
+                        SettingsEmptyState(
+                            inline: "checkmark.circle",
+                            title: "No resolved reports",
+                            hint: "Reports you mark as resolved, or that we close, move here."
+                        )
+                    }
+                } else {
+                    ForEach(threads) { thread in
+                        HelpThreadRow(thread: thread) { onOpen(thread.id) }
                     }
                 }
             }
