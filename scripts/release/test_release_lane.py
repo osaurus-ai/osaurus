@@ -132,6 +132,32 @@ class ReleaseLaneTests(unittest.TestCase):
         self.assertIn("<sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>", offer)
         self.assertIn('sparkle:edSignature="sig-1.0.1"', offer)
 
+    def test_upgrade_offer_leads_the_release_notes_with_the_upgrade_notice(self):
+        notes = '      <description sparkle:format="markdown"><![CDATA[\n## What\'s Changed\n* A fix\n]]></description>\n'
+        item = feed_item("1.0.1", "release").replace("    </item>", notes + "    </item>")
+        updated = lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.1"),
+                                             generated_feed(feed_item("0.25.33")), generated_feed(item))
+
+        offer = updated[updated.index("<item>"):updated.index("</item>")]
+        self.assertEqual(offer.count(lanes.UPGRADE_NOTICE), 1)
+        self.assertEqual(offer.count("<description"), 1)
+        self.assertLess(offer.index(lanes.UPGRADE_NOTICE), offer.index("## What's Changed"))
+        self.assertNotIn("]]>", lanes.UPGRADE_NOTICE)
+
+    def test_upgrade_offer_without_release_notes_gets_the_notice_alone(self):
+        updated = lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.1"),
+                                             generated_feed(feed_item("0.25.33")),
+                                             generated_feed(feed_item("1.0.1")))
+        offer = updated[updated.index("<item>"):updated.index("</item>")]
+        self.assertIn(f'<description sparkle:format="markdown"><![CDATA[\n{lanes.UPGRADE_NOTICE}\n]]></description>',
+                      offer)
+
+    def test_upgrade_offer_refuses_a_description_it_cannot_extend(self):
+        item = feed_item("1.0.1").replace("    </item>", "      <description>plain</description>\n    </item>")
+        with self.assertRaises(ValueError):
+            lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.1"),
+                                       generated_feed(feed_item("0.25.33")), generated_feed(item))
+
     def test_upgrade_offer_into_a_feed_with_no_items(self):
         updated = lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.0"), generated_feed(),
                                              generated_feed(feed_item("1.0.0")))

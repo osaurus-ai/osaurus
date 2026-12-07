@@ -35,6 +35,21 @@ CLASSIC_NOTICE = (
     "This is a maintenance release for Osaurus Classic. "
     "New users should download Osaurus 1.0 from https://osaurus.ai."
 )
+# Leads the offer's notes in appcast.xml: a Classic user deciding whether to
+# install 1.x sees this before the release's own changes.
+UPGRADE_NOTICE = (
+    "**This update moves you from Osaurus Classic to Osaurus 1.0.** "
+    "Your chats, agents, models, providers, MCP servers, plugins, themes, schedules and settings carry over.\n\n"
+    "- The first start rebuilds the sandbox, which needs a connection. Packages installed inside the old "
+    "sandbox have to be reinstalled; files in its workspace are kept.\n"
+    "- Older iPhone and Mac builds can no longer pair with this Mac over the local network. "
+    "Access keys you already gave out keep working.\n"
+    "- Updates can't be undone. Going back means reinstalling Osaurus Classic from "
+    "https://github.com/osaurus-ai/osaurus/releases.\n\n"
+    "What changes, and what going back costs: "
+    "https://github.com/osaurus-ai/osaurus/blob/main/docs/UPGRADE_CLASSIC_TO_1.0.md"
+)
+_DESCRIPTION_OPEN = re.compile(r"<description\b[^>]*><!\[CDATA\[")
 
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+)|(-dev))?$")
 
@@ -192,13 +207,21 @@ def check_feed(lane, feed_file, appcast_text):
 
 
 def upgrade_item(item_text):
-    """The 1.x feed item, moved to the beta channel and marked as a major upgrade."""
+    """The 1.x feed item, moved to the beta channel, marked as a major upgrade, with the upgrade notice."""
     item = re.sub(r"\s*<sparkle:(channel|minimumAutoupdateVersion)>[^<]*</sparkle:\1>", "", item_text)
     indent = re.search(r"\n([ \t]+)<", item)
     indent = indent.group(1) if indent else "      "
-    extra = (f"{indent}<sparkle:channel>{UPGRADE_CHANNEL}</sparkle:channel>\n"
-             f"{indent}<sparkle:minimumAutoupdateVersion>{UPGRADE_MINIMUM_AUTOUPDATE_VERSION}"
-             f"</sparkle:minimumAutoupdateVersion>\n")
+    extra = ""
+    description = _DESCRIPTION_OPEN.search(item)
+    if description:
+        item = item[:description.end()] + f"\n{UPGRADE_NOTICE}\n\n---\n" + item[description.end():]
+    elif "<description" in item:
+        raise ValueError("the release's feed item has a description without CDATA; cannot add the upgrade notice")
+    else:
+        extra += f'{indent}<description sparkle:format="markdown"><![CDATA[\n{UPGRADE_NOTICE}\n]]></description>\n'
+    extra += (f"{indent}<sparkle:channel>{UPGRADE_CHANNEL}</sparkle:channel>\n"
+              f"{indent}<sparkle:minimumAutoupdateVersion>{UPGRADE_MINIMUM_AUTOUPDATE_VERSION}"
+              f"</sparkle:minimumAutoupdateVersion>\n")
     closing = item.rindex("</item>")
     line_start = item.rfind("\n", 0, closing) + 1
     return item[:line_start] + extra + item[line_start:]
