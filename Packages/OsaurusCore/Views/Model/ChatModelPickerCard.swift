@@ -48,6 +48,9 @@ struct ChatPickerOptionsSnapshot: Equatable {
         /// (toggle options) where a heading would only repeat the label.
         let title: String?
         let rows: [Row]
+        /// What the section's feature does; shown behind an info icon.
+        var info: String? = nil
+        /// State the user must see without hovering (validation, blocked).
         let footnote: String?
         /// Quiet "Reset to default" link shown when the user has an explicit
         /// value and the section has no dedicated Default row.
@@ -70,12 +73,18 @@ struct ChatPickerOptionsSnapshot: Equatable {
     }
 
     static let thinkingSectionID = "thinking"
+    private static let effortSectionIDs = ["reasoningEffort", "reasoning-unsupported", thinkingSectionID]
+
+    static var effortInfo: String {
+        L("How much the model thinks before it answers. Higher effort helps with harder questions but takes longer and uses more tokens.")
+    }
 
     /// The section that says how hard the model thinks: its effort levels,
     /// else its Thinking on/off row.
-    var effortSectionID: String? {
-        ["reasoningEffort", "reasoning-unsupported", Self.thinkingSectionID]
-            .first { id in sections.contains { $0.id == id } }
+    var effortSectionID: String? { Self.effortSectionID(in: sections) }
+
+    private static func effortSectionID(in sections: [Section]) -> String? {
+        effortSectionIDs.first { id in sections.contains { $0.id == id } }
     }
 
     static func make(modelID: String?, control: ModelPickerOptionsControl?) -> ChatPickerOptionsSnapshot? {
@@ -166,8 +175,9 @@ struct ChatPickerOptionsSnapshot: Equatable {
                 }
                 sections.append(
                     Section(id: option.id, title: option.label, rows: rows,
+                            info: option.help,
                             footnote: option.id == "reasoningEffort" && control.thinking == nil
-                                ? control.reasoningValidationMessage ?? option.help : option.help,
+                                ? control.reasoningValidationMessage ?? option.notice : option.notice,
                             reset: hasDefaultSegment ? nil : resetRow)
                 )
             case .toggle:
@@ -185,7 +195,8 @@ struct ChatPickerOptionsSnapshot: Equatable {
                                 action: .toggle(optionID: option.id)
                             )
                         ],
-                        footnote: option.help,
+                        info: option.help,
+                        footnote: option.notice,
                         reset: resetRow
                     )
                 )
@@ -203,6 +214,10 @@ struct ChatPickerOptionsSnapshot: Equatable {
         }
 
         guard !sections.isEmpty else { return nil }
+        let effortID = effortSectionID(in: sections)
+        if let index = sections.firstIndex(where: { $0.id == effortID }), sections[index].info == nil {
+            sections[index].info = effortInfo
+        }
         return ChatPickerOptionsSnapshot(modelID: modelID, sections: sections)
     }
 
@@ -501,8 +516,8 @@ struct ChatModelPickerCard: View {
         DispatchQueue.main.async { onSizeChange(size) }
     }
 
-    private func heading(_ title: String, lessonAnchor anchor: String? = nil) -> some View {
-        PickerCardHeading(title: title, assignmentFamily: 26) { EmptyView() }
+    private func heading(_ title: String, info: String? = nil, lessonAnchor anchor: String? = nil) -> some View {
+        PickerCardHeading(title: title, assignmentFamily: 26, info: info) { EmptyView() }
             .lessonAnchor(anchor, radius: theme.radius.small)
             .padding(.bottom, ModelPickerInspectionStyle.metric("elements.layout.headingGap", theme.space.s8, theme))
             .nativeCatalogTarget(["component.library.26.elements.heading.heading", "component.library.26.elements.body.foreground", "component.library.26.elements.layout.headingGap"], "\(title) heading → content")
@@ -639,14 +654,17 @@ struct ChatModelPickerCard: View {
 
     /// "Encrypted" heading over the encrypted models, with the explainer on hover.
     private var encryptedGroupTitle: some View {
-        PickerCardSectionTitle(title: EncryptedChatCopy.badge, assignmentFamily: 26) {
-            Image(systemName: "info.circle")
-                .glyphSize(.footnote)
-                .foregroundStyle(theme.text.tertiary)
-                .encryptedChatHoverCard { EncryptedChatExplainerCard() }
-                .accessibilityLabel(EncryptedChatCopy.title)
-                .accessibilityHint(EncryptedChatCopy.body)
-        }
+        PickerCardSectionTitle(
+            title: EncryptedChatCopy.badge, assignmentFamily: 26,
+            titleAccessory: AnyView(
+                Image(systemName: "info.circle")
+                    .glyphSize(.footnote)
+                    .foregroundStyle(theme.text.tertiary)
+                    .contentShape(Rectangle())
+                    .pickerHoverCard { EncryptedChatExplainerCard() }
+                    .accessibilityLabel(EncryptedChatCopy.title)
+                    .accessibilityHint(EncryptedChatCopy.body))
+        ) { EmptyView() }
         .accessibilityIdentifier("chat-model-picker-encrypted-group")
     }
 
@@ -715,6 +733,7 @@ struct ChatModelPickerCard: View {
         return VStack(alignment: .leading, spacing: theme.space.s0) {
             heading(
                 promotedTitle ?? L("Model options"),
+                info: promotedTitle != nil ? snapshot.sections.first?.info : nil,
                 lessonAnchor: effortIsPromoted ? "lessons.modelPicker.effort" : nil)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -740,7 +759,7 @@ struct ChatModelPickerCard: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
             if showsTitle, let title = section.title {
-                PickerCardSectionTitle(title: title, assignmentFamily: 26) { EmptyView() }
+                PickerCardSectionTitle(title: title, assignmentFamily: 26, info: section.info) { EmptyView() }
                     .lessonAnchor(
                         section.id == snapshot.effortSectionID ? "lessons.modelPicker.effort" : nil,
                         radius: theme.radius.small)

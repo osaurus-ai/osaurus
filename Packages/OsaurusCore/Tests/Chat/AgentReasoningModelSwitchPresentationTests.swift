@@ -153,4 +153,35 @@ struct AgentReasoningModelSwitchPresentationTests {
                 == .segment(optionID: FloatingInputCard.nativeMTPOptionID, segmentID: "off"))
         #expect(overrideMTPSection.reset?.action == .reset(optionID: FloatingInputCard.nativeMTPOptionID))
     }
+
+    @Test("option help moves behind the info icon while notices and validation stay inline")
+    func helpBecomesInfoNoticeStaysFootnote() throws {
+        let mtp = ModelOptionDefinition(id: "nativeMTP", label: "Speculative Decoding",
+            kind: .segmented([.init(id: "off", label: "Off (AR)")]),
+            help: "What it does.", notice: "Blocked for this bundle.")
+        let toggle = ModelOptionDefinition(id: "sampleToggle", label: "Sample", kind: .toggle(default: false),
+            help: "Toggle help.")
+        let control = ModelPickerOptionsControl(capabilities: efforts,
+            options: [efforts.reasoningOptionDefinition, mtp, toggle],
+            values: [:], defaults: ["reasoningEffort": .string("xhigh")], onChange: { _, _ in })
+        let snapshot = try #require(ChatPickerOptionsSnapshot.make(modelID: "m", control: control))
+
+        let effort = try #require(snapshot.sections.first { $0.id == "reasoningEffort" })
+        #expect(effort.info == ChatPickerOptionsSnapshot.effortInfo)
+        #expect(effort.footnote == nil)
+        let speculation = try #require(snapshot.sections.first { $0.id == "nativeMTP" })
+        #expect(speculation.info == "What it does.")
+        #expect(speculation.footnote == "Blocked for this bundle.")
+        let toggleSection = try #require(snapshot.sections.first { $0.id == "sampleToggle" })
+        #expect(toggleSection.footnote == nil)
+        #expect(toggleSection.rows.first?.help == "Toggle help.")
+
+        let thinkingOnly = ModelPickerOptionsControl(capabilities: nil,
+            thinking: ModelPickerThinkingControl(isEnabled: true, isExplicit: false, onSetEnabled: { _ in }),
+            options: [], values: [:], defaults: [:], onChange: { _, _ in },
+            reasoningValidationMessage: "Choose a supported reasoning setting.")
+        let thinking = try #require(ChatPickerOptionsSnapshot.make(modelID: "t", control: thinkingOnly)?.sections.first)
+        #expect(thinking.info == ChatPickerOptionsSnapshot.effortInfo)
+        #expect(thinking.footnote == "Choose a supported reasoning setting.")
+    }
 }

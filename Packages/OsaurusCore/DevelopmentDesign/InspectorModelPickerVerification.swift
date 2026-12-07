@@ -126,7 +126,8 @@ private struct CatalogModelOptionSectionsExample: View {
                 supportsUnspecifiedDefault: true),
             options: [ModelOptionDefinition(id: "design-effort", label: "Reasoning effort", kind: .segmented([
                 ModelOptionSegment(id: "low", label: "Low"), ModelOptionSegment(id: "high", label: "High")
-            ]), help: "Example supporting text for styling option sections.")],
+            ]), help: "Example info text shown behind the heading's info icon.",
+                notice: "Example supporting text for styling option sections.")],
             values: values, defaults: ["design-effort": .string("low")],
             onChange: { key, value in values[key] = value })
     }

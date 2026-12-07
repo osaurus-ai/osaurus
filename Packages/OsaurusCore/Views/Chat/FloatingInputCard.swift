@@ -2611,14 +2611,14 @@ extension FloatingInputCard {
                         ModelOptionSegment(id: "auto", label: L("On (Adaptive)")),
                     ]
             ),
-            // Depth controls speculation, not the user's sampling settings.
-            help: manuallyBlocked
+            help: L(
+                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back."
+            ),
+            notice: manuallyBlocked
                 ? L(
                     "Speculative decoding is disabled for this bundle because its MTP head is not safe for production use."
                 )
-                : L(
-                    "Off uses ordinary autoregressive decoding. On uses a compatible bundled drafter (DSpark, Uno or DFlash 2), a selected DFlash 2 drafter, or adaptive native MTP when supported. Ineligible requests continue with ordinary decoding; see Speculative Decoding settings for the resolved reason. Sampling stays unchanged."
-                )
+                : nil
         )
     }
 

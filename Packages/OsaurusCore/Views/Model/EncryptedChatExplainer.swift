@@ -12,9 +12,9 @@ import SwiftUI
 
 enum EncryptedChatCopy {
     static var badge: String { L("Encrypted") }
-    static var title: String { L("Private chat") }
+    static var title: String { L("End-to-End Encrypted") }
     static var body: String {
-        L("Your messages are locked on this Mac and can only be opened inside a sealed computer that runs this model. Osaurus and the cloud provider can't read them. After each reply, Osaurus checks proof that it came from that sealed computer.")
+        L("Your messages are encrypted on this Mac and processed securely by this model. Neither Osaurus nor the model provider can read them.")
     }
     static var footnote: String {
         L("Osaurus still sees that a message was sent and how large it was, to bill credits.")
@@ -56,20 +56,21 @@ struct EncryptedChatExplainerCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(verbatim: fellBack ? EncryptedChatCopy.fallbackBody : EncryptedChatCopy.body)
-                .textStyle(.body)
+                .textStyle(.bodySmall)
                 .foregroundColor(theme.text.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !fellBack {
-                Text(verbatim: EncryptedChatCopy.footnote)
-                    .textStyle(.caption)
-                    .foregroundColor(theme.text.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let policyLine {
-                Text(verbatim: policyLine)
-                    .textStyle(.caption)
-                    .foregroundColor(theme.text.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !fellBack || policyLine != nil {
+                VStack(alignment: .leading, spacing: theme.space.s4) {
+                    if !fellBack {
+                        Text(verbatim: EncryptedChatCopy.footnote)
+                    }
+                    if let policyLine {
+                        Text(verbatim: policyLine)
+                    }
+                }
+                .textStyle(.caption)
+                .foregroundColor(theme.text.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
             }
             if let onOpenSettings {
                 SettingsButton(.secondary, "Privacy Settings…", size: .compact, action: onOpenSettings)
@@ -80,55 +81,5 @@ struct EncryptedChatExplainerCard: View {
         .frame(width: Self.width, alignment: .leading)
         .background(theme.surface.canvas)
         .accessibilityElement(children: .contain)
-    }
-}
-
-extension View {
-    /// Shows `card` in a popover while the pointer rests on this view. A
-    /// click (via `pinned`) keeps it open so links inside can be reached.
-    func encryptedChatHoverCard<Card: View>(
-        pinned: Binding<Bool> = .constant(false),
-        @ViewBuilder card: @escaping () -> Card
-    ) -> some View {
-        modifier(EncryptedChatHoverCardModifier(pinned: pinned, card: card))
-    }
-}
-
-private struct EncryptedChatHoverCardModifier<Card: View>: ViewModifier {
-    @Binding var pinned: Bool
-    let card: () -> Card
-    @Environment(\.theme) private var theme
-    @State private var hovered = false
-    @State private var pending: Task<Void, Never>?
-
-    func body(content: Content) -> some View {
-        content
-            .onPopoverHover { inside in
-                hovered = inside
-                pending?.cancel()
-                pending = Task { @MainActor in
-                    // Open after a short rest so sweeping past doesn't flash a card.
-                    try? await Task.sleep(for: .milliseconds(inside ? 350 : 150))
-                    guard !Task.isCancelled else { return }
-                    hoverPresented = hovered
-                }
-            }
-            .popover(isPresented: presented, arrowEdge: .top) {
-                card().environment(\.theme, theme)
-            }
-    }
-
-    @State private var hoverPresented = false
-
-    private var presented: Binding<Bool> {
-        Binding(
-            get: { hoverPresented || pinned },
-            set: { shown in
-                if !shown {
-                    hoverPresented = false
-                    pinned = false
-                }
-            }
-        )
     }
 }

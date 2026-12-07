@@ -104,17 +104,22 @@ private struct PickerCardRowChromeModifier: ViewModifier {
 struct PickerCardHeading<Accessory: View>: View {
     let title: String
     var assignmentFamily = 16
+    /// Explanation shown behind an info icon right after the title.
+    var info: String? = nil
     @ViewBuilder var accessory: () -> Accessory
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.assignedMetric("component.library.\(assignmentFamily).gap", fallback: theme.space.s8)) {
-            Text(title)
-                .assignedTypography("component.library.\(assignmentFamily)." + (assignmentFamily == 25 ? "label" : "heading"), fallback: SettingsFont.body)
-                .foregroundStyle(theme.assignedColor("component.library.\(assignmentFamily)." + (enabled ? "foreground" : "disabledForeground"), fallback: theme.text.secondary))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: theme.space.s4) {
+                Text(title)
+                    .assignedTypography("component.library.\(assignmentFamily)." + (assignmentFamily == 25 ? "label" : "heading"), fallback: SettingsFont.body)
+                    .foregroundStyle(theme.assignedColor("component.library.\(assignmentFamily)." + (enabled ? "foreground" : "disabledForeground"), fallback: theme.text.secondary))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if let info { PickerCardInfoButton(title: title, text: info) }
+            }
             Spacer(minLength: 0)
             accessory()
         }
@@ -135,15 +140,25 @@ extension PickerCardHeading where Accessory == EmptyView {
 struct PickerCardSectionTitle<Accessory: View>: View {
     let title: String
     var assignmentFamily = 16
+    /// Explanation shown behind an info icon right after the title.
+    var info: String? = nil
+    /// A custom view right after the title, for explainers `info` can't express.
+    var titleAccessory: AnyView? = nil
     @ViewBuilder var accessory: () -> Accessory
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: theme.assignedMetric("component.library.\(assignmentFamily).gap", fallback: theme.space.s6)) {
-            Text(title)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .center, spacing: theme.space.s4) {
+                Text(title)
+                    // The model picker's label token matches its rows, so weight sets titles apart.
+                    .fontWeight(assignmentFamily == 26 ? .semibold : nil)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if let info { PickerCardInfoButton(title: title, text: info) }
+                titleAccessory
+            }
             Spacer(minLength: 0)
             accessory()
         }
@@ -375,5 +390,98 @@ struct ChatContextMenuRowStyle: ButtonStyle {
                 .onHover { hovered = $0 }
                 .nativeCatalogTarget(ChatContextMenuAssignments.keys("row", ["label", "foreground", "disabledForeground", "hover", "radius", "paddingX", "paddingTrailing", "paddingY", "height"]), "Menu action row")
         }
+    }
+}
+
+/// Info glyph beside a heading that explains the feature on hover, so the
+/// explanation doesn't sit inline under the controls.
+struct PickerCardInfoButton: View {
+    let title: String
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Image(systemName: "info.circle")
+            .glyphSize(.footnote)
+            .foregroundStyle(theme.text.tertiary)
+            .contentShape(Rectangle())
+            .pickerHoverCard { PickerCardInfoCard(title: title, text: text) }
+            .accessibilityElement()
+            .accessibilityLabel(String(format: L("About %@"), title))
+            .accessibilityHint(text)
+            .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+struct PickerCardInfoCard: View {
+    let title: String
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            Text(verbatim: title)
+                .catalogTypography(.heading, theme: theme, fallback: SettingsFont.sectionTitle)
+                .foregroundColor(theme.text.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: text)
+                .textStyle(.body)
+                .foregroundColor(theme.text.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(theme.space.s16)
+        .frame(width: PickerCardMetrics.infoCardWidth, alignment: .leading)
+        .background(theme.surface.canvas)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Shows `card` in a popover while the pointer rests on this view. A
+    /// click (via `pinned`) keeps it open so links inside can be reached.
+    func pickerHoverCard<Card: View>(
+        pinned: Binding<Bool> = .constant(false),
+        @ViewBuilder card: @escaping () -> Card
+    ) -> some View {
+        modifier(PickerHoverCardModifier(pinned: pinned, card: card))
+    }
+}
+
+private struct PickerHoverCardModifier<Card: View>: ViewModifier {
+    @Binding var pinned: Bool
+    let card: () -> Card
+    @Environment(\.theme) private var theme
+    @State private var hovered = false
+    @State private var pending: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .onPopoverHover { inside in
+                hovered = inside
+                pending?.cancel()
+                pending = Task { @MainActor in
+                    // Open after a short rest so sweeping past doesn't flash a card.
+                    try? await Task.sleep(for: .milliseconds(inside ? 350 : 150))
+                    guard !Task.isCancelled else { return }
+                    hoverPresented = hovered
+                }
+            }
+            .popover(isPresented: presented, arrowEdge: .top) {
+                card().environment(\.theme, theme)
+            }
+    }
+
+    @State private var hoverPresented = false
+
+    private var presented: Binding<Bool> {
+        Binding(
+            get: { hoverPresented || pinned },
+            set: { shown in
+                if !shown {
+                    hoverPresented = false
+                    pinned = false
+                }
+            }
+        )
     }
 }
