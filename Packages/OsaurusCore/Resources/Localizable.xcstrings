@@ -385748,6 +385748,370 @@
           }
         }
       }
+    },
+    "Allow the macOS access %@ needs, then try again, or remove the step." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube den macOS-Zugriff, den %@ braucht, und versuche es erneut, oder entferne den Schritt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 필요한 macOS 접근을 허용한 뒤 다시 시도하거나, 이 단계를 제거하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите доступ macOS, который нужен %@, и попробуйте снова, или удалите шаг."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许 %@ 所需的 macOS 访问权限后再试一次，或移除此步骤。"
+          }
+        }
+      }
+    },
+    "Asking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird angefragt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요청 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрос"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在请求"
+          }
+        }
+      }
+    },
+    "For %@. %@ still runs without it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für %1$@. %2$@ läuft auch ohne."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@에 사용. 없어도 %2$@은(는) 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для %1$@. %2$@ работает и без этого."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于 %1$@。没有它，%2$@ 仍会运行。"
+          }
+        }
+      }
+    },
+    "It is still off. Turn on Osaurus in System Settings, then check again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist noch aus. Aktiviere Osaurus in den Systemeinstellungen und prüfe dann erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 꺼져 있습니다. 시스템 설정에서 Osaurus를 켠 뒤 다시 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ всё ещё выключен. Включите Osaurus в Системных настройках и проверьте снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍未开启。请在“系统设置”中开启 Osaurus，然后再检查一次。"
+          }
+        }
+      }
+    },
+    "It needs access to %@ to run." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für die Ausführung braucht es Zugriff auf %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행하려면 %@ 접근이 필요합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для запуска нужен доступ к %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要访问 %@ 才能运行。"
+          }
+        }
+      }
+    },
+    "Osaurus tried to run “%@”, but macOS has not given it access to %@ yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus wollte „%1$@“ ausführen, aber macOS hat noch keinen Zugriff auf %2$@ erlaubt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus가 “%1$@” 단계를 실행하려 했지만, macOS가 아직 %2$@ 접근을 허용하지 않았습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus пытался выполнить «%1$@», но macOS ещё не дал доступ к %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 尝试运行“%1$@”，但 macOS 尚未授予其访问 %2$@ 的权限。"
+          }
+        }
+      }
+    },
+    "Ready to run." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit zur Ausführung."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행할 준비가 되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово к запуску."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已可运行。"
+          }
+        }
+      }
+    },
+    "Turn on Osaurus in System Settings → Privacy & Security, then come back. It runs once access is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere Osaurus unter Systemeinstellungen → Datenschutz & Sicherheit und komm dann zurück. Es läuft, sobald der Zugriff erlaubt ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시스템 설정 → 개인정보 보호 및 보안에서 Osaurus를 켠 뒤 돌아오세요. 접근이 켜지면 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите Osaurus в разделе «Системные настройки» → «Конфиденциальность и безопасность», затем вернитесь. Запуск начнётся, как только доступ будет включён."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“系统设置”→“隐私与安全性”中开启 Osaurus，然后返回。开启访问权限后即会运行。"
+          }
+        }
+      }
+    },
+    "%@ open so macOS can ask." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ werden geöffnet, damit macOS fragen kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS가 물어볼 수 있도록 %@이(가) 열립니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ откроются, чтобы macOS мог спросить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将打开 %@，以便 macOS 询问。"
+          }
+        }
+      }
+    },
+    "%@ opens so macOS can ask." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geöffnet, damit macOS fragen kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS가 물어볼 수 있도록 %@이(가) 열립니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ откроется, чтобы macOS мог спросить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将打开 %@，以便 macOS 询问。"
+          }
+        }
+      }
+    },
+    "%@ needs %@. Run asks for it before the run starts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ braucht %2$@. „Ausführen“ fragt danach, bevor der Lauf startet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@에는 %2$@이(가) 필요합니다. 실행하면 시작 전에 요청합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ нужен доступ: %2$@. Кнопка «Запустить» запросит его до начала запуска."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 需要 %2$@。点击“运行”会在开始前请求此权限。"
+          }
+        }
+      }
+    },
+    "%@ needs access" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ braucht Zugriff"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 접근 권한이 필요합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ нужен доступ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 需要访问权限"
+          }
+        }
+      }
+    },
+    "%@ uses %@. macOS asks for each, one at a time, then it runs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ nutzt %2$@. macOS fragt nacheinander nach jedem, dann läuft es."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@은(는) %2$@을(를) 사용합니다. macOS가 하나씩 차례로 물어본 뒤 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ использует %2$@. macOS спросит о каждом по очереди, затем запуск начнётся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 会使用 %2$@。macOS 会逐一询问，然后开始运行。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
