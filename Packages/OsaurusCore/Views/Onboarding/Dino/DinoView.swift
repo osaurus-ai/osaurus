@@ -27,9 +27,7 @@ struct DinoView: View {
         ZStack {
             switch director.phase {
             case .ready:
-                RiveUIViewRepresentable(rive: director.rive)
-                    .paused(director.isPaused || !isOnScreen)
-                    .frameRate(frameRate)
+                ClickThroughRiveView(rive: director.rive, isPaused: director.isPaused || !isOnScreen, frameRate: frameRate)
                     .frame(width: size * Self.renderScale, height: size * Self.renderScale)
                     .transition(.opacity)
             case .failed:
@@ -99,5 +97,36 @@ private struct DinoWindowVisibility: NSViewRepresentable {
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+private struct ClickThroughRiveView: NSViewRepresentable {
+    let rive: Rive?
+    let isPaused: Bool
+    let frameRate: FrameRate
+
+    func makeNSView(context: Context) -> ClickThroughView {
+        let container = ClickThroughView()
+        let canvas = RiveUIView(rive: rive, isPaused: isPaused)
+        canvas.frameRate = frameRate
+        canvas.autoresizingMask = [.width, .height]
+        canvas.frame = container.bounds
+        container.addSubview(canvas)
+        container.canvas = canvas
+        return container
+    }
+
+    func updateNSView(_ container: ClickThroughView, context: Context) {
+        guard let canvas = container.canvas else { return }
+        if canvas.rive !== rive { canvas.rive = rive }
+        if canvas.isPaused != isPaused { canvas.isPaused = isPaused }
+        if canvas.frameRate != frameRate { canvas.frameRate = frameRate }
+    }
+
+    final class ClickThroughView: NSView {
+        var canvas: RiveUIView?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
+        override func isAccessibilityElement() -> Bool { false }
     }
 }
