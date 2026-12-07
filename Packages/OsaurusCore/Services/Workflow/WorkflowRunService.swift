@@ -110,6 +110,10 @@ public final class WorkflowRunService {
         _ workflow: InstalledWorkflow, input: JSONValue, caller: WorkflowCaller, runID: UUID, folderRoot: URL?,
         resuming: WorkflowRun?
     ) -> WorkflowRunner.Request {
+        var caller = caller
+        if caller.isAttended, caller.skippedPermissions.isEmpty {
+            caller.skippedPermissions = WorkflowRunAccess.skipped(for: workflow.id).map(\.rawValue).sorted()
+        }
         var request = WorkflowRunner.Request(
             runID: runID, workflowID: workflow.id, workflowName: workflow.name,
             template: MCPServerResolution.liveRunnable(workflow.template, bindings: workflow.bindings),
@@ -207,9 +211,10 @@ public final class WorkflowRunService {
         guard workflow.template.version == run.templateVersion, workflow.template.id == run.templateID else {
             return L("The workflow has changed since this run; start a new run instead.")
         }
-        let report = SetupChecker.check(
-            workflow, secrets: .caller(run.caller.credentialAgentID), attended: run.caller.isAttended)
-        guard report.blocking.isEmpty else {
+        // A retry is asked for by the person, who answers the access card
+        // before it starts, so macOS access does not stop it here.
+        let report = SetupChecker.check(workflow, secrets: .caller(run.caller.credentialAgentID), attended: true)
+        guard report.blocking.allSatisfy({ $0.kind == .systemPermission }) else {
             return SetupChecker.onlyKeysMissing(report)
                 ? L("The workflow is missing keys: \(SetupChecker.missingKeys(report).joined(separator: ", ")). Add them in Settings → Vault.")
                 : L("The workflow needs setup.")

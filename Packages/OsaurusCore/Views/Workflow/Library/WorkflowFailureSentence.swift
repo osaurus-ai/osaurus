@@ -80,6 +80,9 @@ enum WorkflowFailureSentence {
         case "http_401", "http_403":
             return L("Osaurus tried to run “\(step)”, but the service turned down its sign-in.")
         case "permission_denied":
+            if case .fix(.allowPermission(let permission))? = remedy {
+                return L("Osaurus tried to run “\(step)”, but macOS has not given it access to \(permission.displayName) yet.")
+            }
             return L("Osaurus tried to run “\(step)”, but macOS has not given it permission yet.")
         case "user_denied", "folder_denied":
             return L("“\(step)” stopped because the request to allow it was declined.")

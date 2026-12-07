@@ -314,6 +314,8 @@ public enum TeamSeeder {
             (206, "fb19639f5d365f9cce5f9b00540fa7ac0ab87223c8644082fe6bedbb0708ec93"),
             (207, "5012a20d7c1f83bc0531025f379d17607b8e5720303cebf5bef83a87a5430267"),
             (207, "efe7bfe7ab09f5de76c6243a68b9b6682a6b3ac42e559233a64859720325930c"),
+            // Morning Brief before "Read what is due" could fail.
+            (201, "8da68311d612938f5c3390620a7fea9b39bfd053bcc438c0a627644020abaac4"),
         ]
         var prints: [UUID: Set<String>] = [:]
         for (number, print) in earlier {

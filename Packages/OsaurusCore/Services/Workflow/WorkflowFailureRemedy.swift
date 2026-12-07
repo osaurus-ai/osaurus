@@ -11,6 +11,9 @@ import AppKit
 import Foundation
 
 enum WorkflowFailureRemedy: Equatable, Sendable {
+    /// Allow the macOS permission a step was refused: macOS asks again
+    /// while it still can, else System Settings opens at its pane.
+    case allowPermission(SystemPermission)
     /// Grant a macOS permission. The tool's declared requirements say which.
     case systemSettings(tool: String?)
     /// Give the step's agent a folder: none is set, or it is not a git repository.
@@ -20,6 +23,7 @@ enum WorkflowFailureRemedy: Equatable, Sendable {
 
     var title: String {
         switch self {
+        case .allowPermission(let permission): return L("Allow \(permission.displayName)")
         case .systemSettings: return L("Open System Settings")
         case .chooseFolder: return L("Choose Folder")
         case .searchSettings: return L("Search settings")
@@ -46,6 +50,9 @@ enum WorkflowFailureRemedy: Equatable, Sendable {
         case "no_model", "model_unavailable":
             return .chooseModel
         case "permission_denied":
+            if let permission = failure.permission.flatMap(SystemPermission.init(rawValue:)) {
+                return .allowPermission(permission)
+            }
             return .systemSettings(tool: failure.tool)
         default:
             break
@@ -59,9 +66,14 @@ enum WorkflowFailureRemedy: Equatable, Sendable {
         return noFolder || notARepository ? .chooseFolder(agent: failure.agent) : nil
     }
 
+    /// `onGranted` runs once the permission is on: right after macOS's
+    /// dialog, or when the person comes back from System Settings with it
+    /// turned on.
     @MainActor
-    func perform(over window: NSWindow?) {
+    func perform(over window: NSWindow?, onGranted: (@MainActor () -> Void)? = nil) {
         switch self {
+        case .allowPermission(let permission):
+            Task { @MainActor in await Self.allow(permission, onGranted: onGranted) }
         case .systemSettings(let tool):
             let info = tool.flatMap { ToolRegistry.shared.policyInfo(for: $0) }
             let needed = info?.systemPermissions ?? []
@@ -89,6 +101,45 @@ enum WorkflowFailureRemedy: Equatable, Sendable {
             AppDelegate.shared?.showManagementWindow(initialTab: .search)
         case .chooseModel:
             BrainChooserSheet.present(over: window)
+        }
+    }
+
+    @MainActor
+    private static func allow(_ permission: SystemPermission, onGranted: (@MainActor () -> Void)?) async {
+        switch await WorkflowRunAccess.status(of: permission) {
+        case .granted:
+            onGranted?()
+        case .askable:
+            if await SystemPermissionGate.requestFromMacOS(permission) {
+                SystemPermissionService.shared.updatePermissionState(permission, isGranted: true)
+                onGranted?()
+            }
+        case .inSettings:
+            SystemPermissionService.shared.openSystemSettings(for: permission)
+            PermissionReturn.watch(permission, onGranted: onGranted)
+        }
+    }
+}
+
+/// Back from System Settings: whether the permission is on now, once.
+@MainActor
+enum PermissionReturn {
+    private static var observer: NSObjectProtocol?
+
+    static func watch(_ permission: SystemPermission, onGranted: (@MainActor () -> Void)?) {
+        observer.map(NotificationCenter.default.removeObserver)
+        observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                observer.map(NotificationCenter.default.removeObserver)
+                observer = nil
+                Task { @MainActor in
+                    let granted = await WorkflowRunAccess.recheck(permission)
+                    SystemPermissionService.shared.updatePermissionState(permission, isGranted: granted)
+                    if granted { onGranted?() }
+                }
+            }
         }
     }
 }

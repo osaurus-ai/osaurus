@@ -33,6 +33,7 @@ struct WorkflowsActivityPage: View {
     @State private var focusItemID: String?
     /// Bumps once the recorded runs load.
     @State private var recordedCount = -1
+    @State private var accessRequest: WorkflowAccessRequest?
 
     var body: some View {
         let _ = recordedCount
@@ -78,6 +79,7 @@ struct WorkflowsActivityPage: View {
         }
         .background(theme.surface.canvas)
         .settingsLandingAnchor("workflows.activity")
+        .workflowAccessSheet($accessRequest)
     }
 
     private var items: [WorkflowActivityItem] {
@@ -272,13 +274,26 @@ struct WorkflowsActivityPage: View {
 
     private func perform(_ remedy: WorkflowActivityRemedy, for item: WorkflowActivityItem) {
         switch remedy {
-        case .fix(let fix): fix.perform(over: NSApp.keyWindow)
+        case .fix(let fix): fix.perform(over: NSApp.keyWindow) { runAgain(item) }
         case .signInAgain:
             if let workflow = item.workflowID.flatMap(installed.workflow(id:)) { onSetUp(workflow) }
         }
     }
 
     private func runAgain(_ item: WorkflowActivityItem) {
+        guard item.run != nil, let workflow = item.workflowID.flatMap(installed.workflow(id:)) else {
+            retryNow(item)
+            return
+        }
+        let request = WorkflowAccessRequest.make(workflow) { start in
+            accessRequest = nil
+            if start { DispatchQueue.main.async { retryNow(item) } }
+        }
+        accessRequest = request
+        if request == nil { retryNow(item) }
+    }
+
+    private func retryNow(_ item: WorkflowActivityItem) {
         if let run = item.run, WorkflowRunService.reasonNotToRetry(run) == nil,
             let newID = WorkflowRunService.shared.retry(runID: run.id)
         {

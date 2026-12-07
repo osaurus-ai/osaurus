@@ -762,7 +762,7 @@ public enum SetupChecker {
                 title: need.permission.displayName,
                 detail: blocking
                     ? L("\(need.tool) needs \(need.permission.displayName). Grant it in System Settings.")
-                    : L("\(need.tool) needs \(need.permission.displayName). macOS asks the first time the step runs."),
+                    : L("\(need.tool) needs \(need.permission.displayName). Run asks for it before the run starts."),
                 value: need.permission.rawValue)
         }
     }
