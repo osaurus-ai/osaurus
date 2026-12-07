@@ -377,6 +377,15 @@ struct MessageTableRepresentable: NSViewRepresentable {
         }
     }
 
+    /// The thread fills whatever SwiftUI offers. Left to the default, SwiftUI
+    /// sizes it from the scroll view's Auto Layout fitting size, which follows
+    /// the table's current frame. `tile()` resizes the table during layout, so
+    /// every pass could hand SwiftUI a new size and request another pass, a
+    /// loop AppKit ends by throwing from `_postWindowNeedsUpdateConstraints`.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     /// Break the hover closures (which capture the coordinator) and stop any
     /// further `mouseMoved`/`mouseExited` dispatch when SwiftUI tears down
     /// the representable. Belt-and-suspenders against the launch SIGABRT: a
