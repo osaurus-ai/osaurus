@@ -1614,7 +1614,7 @@
         }
       }
     },
-    "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Answers stay the same either way." : {
+    "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back." : {
 
     },
     "Osaurus needs a model to write its answers. Choose one to get started." : {
@@ -1651,35 +1651,35 @@
         }
       }
     },
-    "Osaurus only sees message size, for billing credits." : {
+    "Osaurus still sees that a message was sent and how large it was, to bill credits." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Osaurus sieht weiterhin, dass eine Nachricht gesendet wurde und wie groß sie war, um Guthaben abzurechnen."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Osaurus는 크레딧 청구를 위해 메시지가 전송되었다는 사실과 그 크기는 계속 확인합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "Osaurus по-прежнему видит, что сообщение было отправлено, и его размер — для списания кредитов."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "为计费积分，Osaurus 仍会看到消息已发送及其大小。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "為計費點數，Osaurus 仍會看到訊息已傳送及其大小。"
           }
         }

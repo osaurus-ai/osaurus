@@ -2612,7 +2612,7 @@ extension FloatingInputCard {
                     ]
             ),
             help: L(
-                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Answers stay the same either way."
+                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back."
             ),
             notice: manuallyBlocked
                 ? L(

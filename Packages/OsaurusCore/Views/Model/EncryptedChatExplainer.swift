@@ -17,7 +17,7 @@ enum EncryptedChatCopy {
         L("Your messages are encrypted on this Mac and processed securely by this model. Neither Osaurus nor the model provider can read them.")
     }
     static var footnote: String {
-        L("Osaurus only sees message size, for billing credits.")
+        L("Osaurus still sees that a message was sent and how large it was, to bill credits.")
     }
     static var fallbackTitle: String { L("Last message was sent without encryption") }
     static var fallbackBody: String {
