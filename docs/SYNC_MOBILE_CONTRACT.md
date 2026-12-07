@@ -635,6 +635,7 @@ and appends to it, and each request has a unique `id`:
 | `dismissWorkflowSave` | `sessionId`, `draftId` (§5.11). Signed requests only | — |
 | `editWorkflow` | `workflowId`, `sessionId` (§5.11). Signed requests only | — |
 | `deleteWorkflowDraft` | `draftId` (§5.11): Delete Draft, as the Mac's Workflows list; its chat stays. Signed requests only | — |
+| `undoWorkflowDraft` | `sessionId`, `draftId` (§5.11): Undo Last Change, as the Mac's preview: the draft as it was before its last edit. `draft_busy` while the Architect works on it, `nothing_to_undo` when the record's `canUndo` is false. Signed requests only | — |
 | `tryWorkflowDraft` | `sessionId`, `draftId`, `input` (§5.11): Try It. Signed requests only | `{runId}` |
 | `stopWorkflowDraftTry` | `sessionId`, `draftId` (§5.11): Stop a try. Signed requests only | — |
 | `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |

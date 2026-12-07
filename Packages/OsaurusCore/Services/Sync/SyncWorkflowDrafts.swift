@@ -52,6 +52,8 @@ extension SyncDeviceFeedContract {
         var save: DraftSave?
         /// Set once the draft as it stands is saved.
         var saved: DraftSaved?
+        /// Something to undo: the draft's edit history isn't empty. Absent from a Desktop before Undo.
+        var canUndo: Bool?
         /// When the draft last changed.
         var updatedMs: Int64
     }
@@ -310,6 +312,7 @@ final class SyncWorkflowDrafts {
                 runs: testRuns(draft)),
             save: nil,
             saved: nil,
+            canUndo: !draft.history.isEmpty,
             updatedMs: Int64((draft.updatedAt.timeIntervalSince1970 * 1000).rounded())
         )
         if let proposal = store.openSaves[draft.id] {
@@ -436,6 +439,7 @@ final class SyncWorkflowDrafts {
         case alreadyTrying
         case invalidInput(String)
         case needsSetup(String)
+        case nothingToUndo
     }
 
     /// The draft `draftId` of the chat `sessionId`.
@@ -553,6 +557,25 @@ final class SyncWorkflowDrafts {
                 !latest.status.isTerminal
             else { return .success(()) }
             WorkflowRunService.shared.cancel(latest.id)
+            return .success(())
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+
+    /// Undo Last Change, as the Mac's preview has it: the draft as it was before its last edit, the Architect told
+    /// of it with its next turn. Not while it is working on the draft: its next patch would land on the undone one.
+    static func undo(sessionId: String?, draftId: String?) -> Result<Void, RequestFailure> {
+        switch draft(sessionId: sessionId, draftId: draftId) {
+        case .success(let draft):
+            if let session = draft.sessionID.flatMap(UUID.init(uuidString:)),
+                SyncHostRunner.shared.isHosting(sessionId: session)
+            {
+                return .failure(.draftBusy)
+            }
+            guard !draft.history.isEmpty else { return .failure(.nothingToUndo) }
+            WorkflowDraftStore.shared.undo(draft.id)
+            log.notice("undid the last change to draft \(draft.id.uuidString, privacy: .public) from another device")
             return .success(())
         case .failure(let failure):
             return .failure(failure)

@@ -823,6 +823,11 @@ final class SyncManageFeed {
             case .success: return done()
             case .failure(let failure): return draftFailure(failure)
             }
+        case .undoWorkflowDraft:
+            switch SyncWorkflowDrafts.undo(sessionId: request.sessionId, draftId: request.draftId) {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
         case .deleteWorkflowDraft:
             switch SyncWorkflowDrafts.delete(draftId: request.draftId) {
             case .success: return done()
@@ -969,7 +974,8 @@ final class SyncManageFeed {
                 }
             case .setFavorite, .getModelOptions, .setModelOption, .contextUsage, .runWorkflow, .workflowOutput,
                 .workflowFile, .cancelCallback, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-                .listMacFolder, .deleteWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry, .unsupported:
+                .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry,
+                .unsupported:
                 return done()
             }
             return done(agentId: agentId)
@@ -983,7 +989,7 @@ final class SyncManageFeed {
     nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
         switch op {
         case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-            .listMacFolder, .deleteWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry:
+            .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry:
             return true
         default: return false
         }
@@ -1005,6 +1011,7 @@ final class SyncManageFeed {
         case .alreadyTrying: return failed("already_trying", "It's already being tried.")
         case .invalidInput(let message): return failed("invalid_input", message)
         case .needsSetup(let what): return failed("needs_setup", "Finish setting it up on your Mac first. \(what)")
+        case .nothingToUndo: return failed("nothing_to_undo", "There's no change to undo.")
         }
     }
 

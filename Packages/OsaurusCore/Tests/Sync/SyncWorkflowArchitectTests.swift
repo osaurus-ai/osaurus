@@ -123,6 +123,23 @@ struct SyncWorkflowArchitectTests {
         #expect(SyncManageFeed.needsSignedRequest(.deleteWorkflowDraft))
     }
 
+    @Test("Undo Last Change puts back the draft as it was, and only when there is a change")
+    func undoDraft() throws {
+        let store = WorkflowDraftStore.shared
+        let session = UUID()
+        let draft = store.create(sessionID: session.uuidString)
+        defer { store.delete(draft.id) }
+        let ids = (session.uuidString.lowercased(), draft.id.uuidString.lowercased())
+        #expect(Self.failure(SyncWorkflowDrafts.undo(sessionId: ids.0, draftId: ids.1)) == .nothingToUndo)
+        store.applyUserEdit(draft.id) { $0.name = "Renamed" }
+        let record = SyncWorkflowDrafts.record(for: try #require(store.draft(id: draft.id)))
+        #expect(record.canUndo == true)
+        #expect(Self.failure(SyncWorkflowDrafts.undo(sessionId: UUID().uuidString, draftId: ids.1)) == .draftNotFound)
+        #expect(Self.failure(SyncWorkflowDrafts.undo(sessionId: ids.0, draftId: ids.1)) == nil)
+        #expect(store.draft(id: draft.id)?.name != "Renamed")
+        #expect(SyncManageFeed.needsSignedRequest(.undoWorkflowDraft))
+    }
+
     @Test("saving without a proposal still needs a draft the Mac would save")
     func saveNeedsProposal() {
         let store = WorkflowDraftStore.shared
