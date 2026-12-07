@@ -5979,7 +5979,18 @@ public enum SettingsSearchIndex {
                 "sandbox network", "vm network", "network access", "filtered per agent", "sandbox egress",
                 "sandbox internet",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings. Read-only: the running sandbox's network (Open, Filtered per agent, Off), composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). There is no sandbox-wide network switch."
+            disambiguation: "Developer Tools → Sandbox → Settings. Read-only: the running sandbox's network (Open, Filtered per agent, Off) and its IPv4 range, composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). There is no sandbox-wide network switch."
+        ),
+        .init(
+            id: "sandbox.subnet",
+            tab: .sandbox,
+            section: "Settings",
+            title: "Subnet",
+            keywords: [
+                "subnet", "cidr", "vmnet", "bridge100", "ip range", "sandbox ip", "vm subnet", "vpn conflict",
+                "lan conflict", "network overlap", "shared_net_address",
+            ],
+            disambiguation: "Developer Tools → Sandbox → Settings, VM sandbox only. The private IPv4 range (for example 10.77.0.0/24, /16 to /29) the sandbox VM's network uses, for open and filtered boots alike; applies when the sandbox restarts. Empty (Automatic) lets macOS pick a free range each start. Warns when it overlaps a network or VPN route on this Mac. Osaurus does not read com.apple.vmnet.plist. Not the per-agent Sandbox Network setting."
         ),
         .init(
             id: "sandbox.agentsKeptWarm",

@@ -938,6 +938,7 @@ public final class SandboxToolRegistrar {
         "sandbox_timeout",
         "sandbox_ownership_conflict",
         "sandbox_integrity_check_failed",
+        "sandbox_network_subnet",
         "cancelled",
         "url_offline",
         "url_timeout",
@@ -982,6 +983,7 @@ public final class SandboxToolRegistrar {
             case .ownershipConflict: return "sandbox_ownership_conflict"
             case .integrityCheckFailed: return "sandbox_integrity_check_failed"
             case .busy: return "sandbox_busy"
+            case .networkSubnet: return "sandbox_network_subnet"
             }
         }
         if error is CancellationError { return "cancelled" }
