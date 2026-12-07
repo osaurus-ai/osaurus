@@ -95,7 +95,9 @@ exit 0
         self.assertIn("<sparkle:version>1.0.1</sparkle:version>", main)
         self.assertIn("<sparkle:version>1.0.0</sparkle:version>", main)
         self.assertNotIn("<sparkle:channel>", main)
+        self.assertNotIn("Osaurus Classic to Osaurus 1.0", main)
         classic = (pushed / "appcast.xml").read_text()
+        self.assertEqual(classic.count("This update moves you from Osaurus Classic to Osaurus 1.0."), 1)
         self.assertIn("<sparkle:version>0.25.33</sparkle:version>", classic)
         offer = classic[classic.index("<item>"):classic.index("</item>")]
         self.assertIn("<sparkle:version>1.0.1</sparkle:version>", offer)

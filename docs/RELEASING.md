@@ -103,7 +103,9 @@ Each stable 1.x release also writes its feed item into `appcast.xml` on the
 `beta` channel, replacing the previous offer. Classic asks Sparkle for the
 `beta` channel only when **Beta Updates** is on in Settings → General, so only
 those users are offered 1.x, and Sparkle asks before installing it
-(`minimumAutoupdateVersion` 1.0.0). Everyone else stays on Classic.
+(`minimumAutoupdateVersion` 1.0.0). Everyone else stays on Classic. The
+offer's notes start with `UPGRADE_NOTICE` from `release_lane.py`, which says
+what carries over and what changes, then the release's own notes.
 
 `appcast.xml` may hold exactly one 1.x item, and only on the beta channel.
 Classic patches publish around it.
