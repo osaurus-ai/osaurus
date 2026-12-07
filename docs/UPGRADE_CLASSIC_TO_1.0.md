@@ -11,12 +11,14 @@ Two products ship from this repository (see [RELEASING.md](RELEASING.md)):
 
 - **Osaurus 1.x** is what new downloads, Homebrew, and the website install.
   It updates from `appcast-next.xml`.
-- **Osaurus Classic** (0.25.N) gets fixes only and updates from
+- **Osaurus Classic** (0.25.N) ended with 0.25.34 and updates from
   `appcast.xml`.
 
-A Classic user is offered 1.0 only after turning on **Beta Updates** in
-Settings → General. Sparkle asks before installing it. Everyone else stays on
-Classic until Classic support ends.
+Every Classic install is offered 1.0 through `appcast.xml`'s release
+channel, with or without **Beta Updates**. The offer is phased: Sparkle
+shows it to a seventh of installs each day after the release, and **Check
+for Updates** shows it at once. Sparkle asks before installing it, even when
+automatic installs are on.
 
 ## Carries over unchanged
 
