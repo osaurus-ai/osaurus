@@ -114,6 +114,7 @@ struct ClassicResaveRecoveryTests {
             config.lastRootfsFormatVersion = "rootfs-fixture"
             config.maxRetainedEnvironments = 7
             config.idleShutdownMinutes = 15
+            config.networkSubnet = "10.77.0.0/24"
             SandboxConfigurationStore.save(config)
             SandboxConfigurationStore.flushPendingWrites()
 
@@ -129,6 +130,7 @@ struct ClassicResaveRecoveryTests {
             #expect(loaded.lastRootfsFormatVersion == "rootfs-fixture")
             #expect(loaded.maxRetainedEnvironments == 7)
             #expect(loaded.idleShutdownMinutes == 15)
+            #expect(loaded.networkSubnet == "10.77.0.0/24")
             // Without maxRetainedEnvironments, 3 containers reads as the
             // pre-split default and is replaced by the RAM-scaled one.
             #expect(loaded.maxAgentEnvironments == SandboxConfiguration.legacyDefaultContainersPerBoot)
@@ -147,6 +149,7 @@ struct ClassicResaveRecoveryTests {
         remote.accessRevokedAt = Date()
         var sandbox = SandboxConfiguration.default
         sandbox.lastRootfsFormatVersion = "rootfs-fixture"
+        sandbox.networkSubnet = "10.77.0.0/24"
 
         let records: [(Data, [ClassicResaveRecovery.FieldPath])] = [
             (try encoder.encode(Self.agentWithEveryClassicUnknownField()), AgentStore.classicUnknownFields),

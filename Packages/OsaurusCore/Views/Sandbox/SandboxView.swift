@@ -53,6 +53,9 @@ struct SandboxView: View {
     /// can flip its value during a single visit to this tab).
     @State private var needsBridgeMigrationRestart = false
 
+    /// This Mac's IPv4 networks, for the Subnet overlap warning.
+    @State private var hostNetworks: [SandboxNetworkSubnet] = []
+
     init() {
         // Load the persisted sandbox configuration exactly once per view
         // construction and seed both the committed and pending copies from
@@ -1022,6 +1025,10 @@ private extension SandboxView {
 
                 networkRow
 
+                if !isSeatbelt {
+                    subnetRow
+                }
+
                 SettingsToggle(
                     title: "Auto-Start",
                     description: "Start the sandbox when Osaurus launches. When off, it starts the first time an agent runs a command.",
@@ -1054,6 +1061,7 @@ private extension SandboxView {
                             size: .compact,
                             action: applyResourceChanges
                         )
+                        .disabled(subnetError != nil)
                     }
                 }
             }
@@ -1085,11 +1093,63 @@ private extension SandboxView {
 
     var networkValue: String {
         if isSeatbelt { return L("Per agent") }
+        let mode: String
         switch sandboxState.podNetwork {
-        case .nat?: return L("Open")
-        case .filtered?: return L("Filtered per agent")
+        case .nat?: mode = L("Open")
+        case .filtered?: mode = L("Filtered per agent")
         case .some(.none): return L("Off")
         case nil: return L("Per agent")
+        }
+        guard let subnet = sandboxState.podSubnet else { return mode }
+        return "\(mode) · \(subnet.description)"
+    }
+
+    var subnetText: Binding<String> {
+        Binding(
+            get: { pendingConfig.networkSubnet ?? "" },
+            set: { pendingConfig.networkSubnet = $0.isEmpty ? nil : $0 }
+        )
+    }
+
+    var subnetError: String? {
+        do {
+            _ = try SandboxNetworkSubnet.configured(pendingConfig.networkSubnet)
+            return nil
+        } catch {
+            return error.errorDescription
+        }
+    }
+
+    var subnetOverlaps: [SandboxNetworkSubnet] {
+        guard let subnet = try? SandboxNetworkSubnet.configured(pendingConfig.networkSubnet) else { return [] }
+        return SandboxNetworkSubnet.overlaps(subnet, with: hostNetworks)
+    }
+
+    var subnetRow: some View {
+        VStack(alignment: .leading, spacing: theme.space.s4) {
+            SettingsFieldRow(
+                label: "Subnet",
+                hint: subnetError
+                    ?? "IPv4 range for the sandbox VM's network, applied when it restarts. Leave empty to pick a free range each start; set one if that range collides with your LAN or VPN.",
+                anchorId: "sandbox.subnet",
+                verbatimHint: subnetError != nil
+            ) {
+                SettingsTextField(
+                    placeholder: L("Automatic"), text: subnetText, monospaced: true, isInvalid: subnetError != nil)
+            }
+            let overlaps = subnetOverlaps
+            if !overlaps.isEmpty {
+                hostWarning(
+                    L(
+                        "Overlaps \(overlaps.map(\.description).joined(separator: ", ")) on this Mac. While the sandbox runs, those addresses go to the sandbox instead."
+                    ))
+            }
+        }
+        .task(id: "\(sandboxState.podSubnet?.description ?? "")|\(pendingConfig.networkSubnet ?? "")") {
+            let own = sandboxState.podSubnet
+            hostNetworks = await Task.detached(priority: .utility) {
+                SandboxNetworkSubnet.hostNetworks(excluding: own)
+            }.value
         }
     }
 
@@ -1314,6 +1374,9 @@ private extension SandboxView {
     }
 
     func applyResourceChanges() {
+        guard subnetError == nil else { return }
+        let subnet = try? SandboxNetworkSubnet.configured(pendingConfig.networkSubnet)
+        pendingConfig.networkSubnet = subnet?.description
         SandboxConfigurationStore.save(pendingConfig)
         config = pendingConfig
         actionError = nil

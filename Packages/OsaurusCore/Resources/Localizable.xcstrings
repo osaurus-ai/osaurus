@@ -273,6 +273,40 @@
         }
       }
     },
+    "A /%lld range isn't supported. Use a prefix from /16 to /29." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein /%lld-Bereich wird nicht unterstützt. Verwende ein Präfix von /16 bis /29."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/%lld 범위는 지원되지 않습니다. /16에서 /29 사이의 접두사를 사용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диапазон /%lld не поддерживается. Используйте префикс от /16 до /29."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支持 /%lld 范围。请使用 /16 到 /29 之间的前缀。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支援 /%lld 範圍。請使用 /16 到 /29 之間的前綴。"
+          }
+        }
+      }
+    },
     "A removed widget" : {
       "localizations" : {
         "de" : {
@@ -851,6 +885,40 @@
         }
       }
     },
+    "Enter an IPv4 range like 10.77.0.0/24." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib einen IPv4-Bereich wie 10.77.0.0/24 ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10.77.0.0/24 같은 IPv4 범위를 입력하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите диапазон IPv4, например 10.77.0.0/24."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 IPv4 范围，例如 10.77.0.0/24。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請輸入 IPv4 範圍，例如 10.77.0.0/24。"
+          }
+        }
+      }
+    },
     "Every lesson in your plan is done." : {
       "localizations" : {
         "de" : {
@@ -1085,6 +1153,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Входные данные: %@"
+          }
+        }
+      }
+    },
+    "IPv4 range for the sandbox VM's network, applied when it restarts. Leave empty to pick a free range each start; set one if that range collides with your LAN or VPN." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4-Bereich für das Netzwerk der Sandbox-VM, wird beim Neustart übernommen. Leer lassen, um bei jedem Start einen freien Bereich zu wählen; einen festlegen, wenn dieser Bereich mit deinem LAN oder VPN kollidiert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "샌드박스 VM 네트워크의 IPv4 범위로, 다시 시작할 때 적용됩니다. 비워 두면 시작할 때마다 사용 가능한 범위를 고릅니다. 그 범위가 LAN이나 VPN과 겹치면 직접 지정하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диапазон IPv4 для сети ВМ песочницы; применяется при перезапуске. Оставьте пустым, чтобы при каждом запуске выбирался свободный диапазон; задайте его, если этот диапазон пересекается с вашей локальной сетью или VPN."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沙盒虚拟机网络使用的 IPv4 范围，重新启动时生效。留空则每次启动时自动选择空闲范围；如果该范围与你的局域网或 VPN 冲突，请指定一个。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沙盒虛擬機網路使用的 IPv4 範圍，重新啟動時生效。留空則每次啟動時自動選擇閒置範圍；如果該範圍與你的區域網路或 VPN 衝突，請指定一個。"
           }
         }
       }
@@ -1595,6 +1697,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他模型"
+          }
+        }
+      }
+    },
+    "Overlaps %@ on this Mac. While the sandbox runs, those addresses go to the sandbox instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überschneidet sich mit %@ auf diesem Mac. Solange die Sandbox läuft, gehen diese Adressen stattdessen an die Sandbox."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 %@와(과) 겹칩니다. 샌드박스가 실행되는 동안 해당 주소로 가는 트래픽은 샌드박스로 전달됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пересекается с %@ на этом Mac. Пока работает песочница, эти адреса будут направляться в неё."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与此 Mac 上的 %@ 重叠。沙盒运行期间，发往这些地址的流量会改为进入沙盒。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "與此 Mac 上的 %@ 重疊。沙盒執行期間，傳往這些位址的流量會改為進入沙盒。"
           }
         }
       }
@@ -2285,6 +2421,40 @@
         }
       }
     },
+    "Subnet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subnetz"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서브넷"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подсеть"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子网"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子網路"
+          }
+        }
+      }
+    },
     "Switch to %@" : {
       "localizations" : {
         "de" : {
@@ -2349,6 +2519,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有課程都學完了。現在你已經熟悉 Osaurus 了。"
+          }
+        }
+      }
+    },
+    "The sandbox subnet %@ couldn't be used: %@ Change Subnet in Developer Tools → Sandbox → Settings, or clear it to let the sandbox pick a range." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Sandbox-Subnetz %1$@ konnte nicht verwendet werden: %2$@ Ändere „Subnetz“ unter Entwicklerwerkzeuge → Sandbox → Einstellungen oder leere das Feld, damit die Sandbox einen Bereich wählt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "샌드박스 서브넷 %1$@을(를) 사용할 수 없습니다: %2$@ 개발자 도구 → 샌드박스 → 설정에서 서브넷을 변경하거나, 비워 두어 샌드박스가 범위를 고르게 하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось использовать подсеть песочницы %1$@: %2$@ Измените «Подсеть» в разделе Инструменты разработчика → Песочница → Настройки или очистите поле, чтобы песочница выбрала диапазон сама."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法使用沙盒子网 %1$@：%2$@ 请在开发者工具 → 沙盒 → 设置中更改子网，或将其清空，让沙盒自动选择范围。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法使用沙盒子網路 %1$@：%2$@ 請在開發者工具 → 沙盒 → 設定中更改子網路，或將其清空，讓沙盒自動選擇範圍。"
           }
         }
       }
@@ -2621,6 +2825,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "接下來：%@"
+          }
+        }
+      }
+    },
+    "Use a private range: 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende einen privaten Bereich: 10.0.0.0/8, 172.16.0.0/12 oder 192.168.0.0/16."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사설 범위를 사용하세요: 10.0.0.0/8, 172.16.0.0/12 또는 192.168.0.0/16."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используйте частный диапазон: 10.0.0.0/8, 172.16.0.0/12 или 192.168.0.0/16."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用私有范围：10.0.0.0/8、172.16.0.0/12 或 192.168.0.0/16。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請使用私有範圍：10.0.0.0/8、172.16.0.0/12 或 192.168.0.0/16。"
           }
         }
       }

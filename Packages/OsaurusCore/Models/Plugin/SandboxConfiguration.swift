@@ -70,6 +70,9 @@ public struct SandboxConfiguration: Codable, Sendable, Equatable {
     public var maxRetainedEnvironments: Int
     /// Minutes the VM may run with no work before it stops; 0 = never.
     public var idleShutdownMinutes: Int
+    /// IPv4 CIDR for the VM's vmnet network (`SandboxNetworkSubnet`
+    /// validates it). `nil` or empty lets vmnet pick a free range each boot.
+    public var networkSubnet: String?
 
     /// The pre-split default for `maxAgentEnvironments`. A file written
     /// before `maxRetainedEnvironments` existed with this value was never
@@ -124,7 +127,8 @@ public struct SandboxConfiguration: Codable, Sendable, Equatable {
         lastRootfsFormatVersion: String? = nil,
         maxAgentEnvironments: Int = SandboxConfiguration.defaultContainersPerBoot(),
         maxRetainedEnvironments: Int = SandboxConfiguration.defaultRetainedEnvironments,
-        idleShutdownMinutes: Int = 0
+        idleShutdownMinutes: Int = 0,
+        networkSubnet: String? = nil
     ) {
         self.cpus = cpus
         self.memoryGB = memoryGB
@@ -140,6 +144,7 @@ public struct SandboxConfiguration: Codable, Sendable, Equatable {
         self.maxAgentEnvironments = maxAgentEnvironments
         self.maxRetainedEnvironments = maxRetainedEnvironments
         self.idleShutdownMinutes = idleShutdownMinutes
+        self.networkSubnet = networkSubnet
     }
 
     public init(from decoder: Decoder) throws {
@@ -169,6 +174,7 @@ public struct SandboxConfiguration: Codable, Sendable, Equatable {
         }
         maxRetainedEnvironments = retained ?? Self.defaultRetainedEnvironments
         idleShutdownMinutes = try container.decodeIfPresent(Int.self, forKey: .idleShutdownMinutes) ?? 0
+        networkSubnet = try container.decodeIfPresent(String.self, forKey: .networkSubnet)
     }
 }
 
@@ -184,6 +190,7 @@ public struct SandboxConfigurationStore {
         ["lastRootfsFormatVersion"],
         ["maxRetainedEnvironments"],
         ["idleShutdownMinutes"],
+        ["networkSubnet"],
     ]
 
     /// Lock-guarded in-memory cache. `SandboxView` is destroyed and

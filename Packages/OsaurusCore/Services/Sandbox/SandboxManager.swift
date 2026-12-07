@@ -250,6 +250,8 @@
             @Published public var containerInfo: ContainerInfo?
             /// The running VM's composed network; nil when stopped.
             @Published public var podNetwork: SandboxPodNetwork?
+            /// The running VM's vmnet range; nil when stopped or with no network.
+            @Published public var podSubnet: SandboxNetworkSubnet?
             /// Mirror of `SandboxToolRegistrar.unavailabilityReason(for:)`
             /// for the currently active agent. Lets SwiftUI views (e.g. the
             /// sandbox chip) observe failures without coupling to the
@@ -480,9 +482,12 @@
             }
         }
 
-        private func setBootNetwork(_ network: SandboxPodNetwork?) {
+        private func setBootNetwork(_ network: SandboxPodNetwork?, subnet: SandboxNetworkSubnet? = nil) {
             bootNetwork = network
-            Task { @MainActor in State.shared.podNetwork = network }
+            Task { @MainActor in
+                State.shared.podNetwork = network
+                State.shared.podSubnet = subnet
+            }
         }
 
         private func scheduleDeferredNetworkRestart() {
@@ -1330,15 +1335,18 @@
                     var proxyGateway: ProxyGateway?
                     await teardownEgressProxy()
                     if networkEnabled {
-                        let vmnet: VmnetNetwork
-                        if network == .filtered {
-                            vmnet = try VmnetNetwork(mode: .VMNET_HOST_MODE)
-                            proxyGateway = ProxyGateway(address: vmnet.ipv4Gateway.description, required: true)
-                        } else {
-                            vmnet = try VmnetNetwork()
-                            proxyGateway = ProxyGateway(address: vmnet.ipv4Gateway.description, required: false)
-                        }
+                        let vmnet = try Self.makeVmnet(
+                            mode: network == .filtered ? .VMNET_HOST_MODE : .VMNET_SHARED_MODE,
+                            configuredSubnet: config.networkSubnet
+                        )
+                        proxyGateway = ProxyGateway(
+                            address: vmnet.ipv4Gateway.description, required: network == .filtered)
                         podNetwork = vmnet
+                        setBootNetwork(
+                            network,
+                            subnet: SandboxNetworkSubnet(
+                                address: vmnet.subnet.lower.value, prefix: Int(vmnet.subnet.prefix.length))
+                        )
                     }
 
                     let inputs = BootInputs(
@@ -1877,6 +1885,25 @@
             inFlightStartTask = task
             defer { inFlightStartTask = nil }
             try await task.value
+        }
+
+        /// The boot's vmnet network, on the user's Subnet when one is set.
+        /// A set Subnet that is invalid or that vmnet refuses fails the boot
+        /// rather than quietly moving the VM to a range the user didn't pick.
+        @available(macOS 26, *)
+        static func makeVmnet(mode: operating_modes_t, configuredSubnet raw: String?) throws -> VmnetNetwork {
+            let subnet: SandboxNetworkSubnet?
+            do {
+                subnet = try SandboxNetworkSubnet.configured(raw)
+            } catch {
+                throw SandboxError.networkSubnet(raw ?? "", reason: error.localizedDescription)
+            }
+            guard let subnet else { return try VmnetNetwork(mode: mode) }
+            do {
+                return try VmnetNetwork(mode: mode, subnet: CIDRv4(subnet.description))
+            } catch {
+                throw SandboxError.networkSubnet(subnet.description, reason: String(describing: error))
+            }
         }
 
         // MARK: - Egress Proxy Lifecycle
@@ -4022,6 +4049,7 @@
             )
 
         private static func friendlyError(from error: Error) -> Error {
+            if case SandboxError.networkSubnet = error { return error }
             let nsError = error as NSError
             if nsError.domain == NSCocoaErrorDomain,
                 let message = startFailureHints.cocoa[nsError.code]
@@ -4950,6 +4978,8 @@
         /// Joining needs a VM restart, and these agents or workflows still
         /// have work running in it.
         case busy(holders: [String])
+        /// The Subnet setting is invalid or vmnet refused it.
+        case networkSubnet(String, reason: String)
 
         public var errorDescription: String? {
             switch self {
@@ -4967,6 +4997,10 @@
             case .busy(let holders):
                 L(
                     "The sandbox is busy: joining needs a restart, and work is still running for \(SandboxError.holderLabel(holders)). Try again when it finishes."
+                )
+            case .networkSubnet(let subnet, let reason):
+                L(
+                    "The sandbox subnet \(subnet) couldn't be used: \(reason) Change Subnet in Developer Tools → Sandbox → Settings, or clear it to let the sandbox pick a range."
                 )
             }
         }
