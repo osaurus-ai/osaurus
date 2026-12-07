@@ -28,7 +28,10 @@ permissions:
 env:
   # Bump to invalidate every cache entry without source surgery (e.g., after a
   # known-bad cache or an Xcode toolchain upgrade we want to flush manually).
-  CACHE_SALT: v2-vmlx-5b84387
+  # Caches are saved only from main, whose dependency graph no longer
+  # resolves with Classic's manifests, so Classic's salt must never prefix-match
+  # main's keys.
+  CACHE_SALT: classic-v2-vmlx-5b84387
   # Pin Xcode so cache keys are stable across runner image bumps. When you
   # need to upgrade, change here AND in setup-xcode below.
   XCODE_VERSION: "26.4.1"
