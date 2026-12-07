@@ -1146,6 +1146,10 @@ struct FloatingInputCard: View {
                     startVoiceInput()
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .lessonOpenModelPicker)) { notification in
+                guard let target = notification.object as? UUID, target == windowId else { return }
+                requestModelPicker()
+            }
             .onReceive(NotificationCenter.default.publisher(for: LocalVisionEvidence.evidenceReady)) { _ in
                 mediaEvidenceGeneration &+= 1
             }
@@ -2273,22 +2277,7 @@ extension FloatingInputCard {
                 ToastManager.shared.infoLocalized("Clear Chat", message: "Pass an onClearChat handler to enable /clear")
             }
         case "model":
-            // Ignored while pinned: a remote agent's model is its owner's,
-            // and a locked agent's model changes only in its settings.
-            switch modelPin {
-            case .remoteAgent:
-                ToastManager.shared.infoLocalized(
-                    "Model Pinned",
-                    message: "This chat runs on the remote agent's own model, set by its owner."
-                )
-            case .agentLocked:
-                ToastManager.shared.infoLocalized(
-                    "Model Locked",
-                    message: "This agent is locked to its model. Change it in the agent's settings."
-                )
-            case nil:
-                openModelPicker()
-            }
+            requestModelPicker()
         case "agent":
             NotificationCenter.default.post(
                 name: .chatToolbarOpenAgentPicker,
@@ -3360,6 +3349,26 @@ extension FloatingInputCard {
             return L("This agent is locked to its model. Change it in the agent's settings.")
         case .remoteAgent, nil:
             return L("This chat runs on the remote agent's own model — chosen by the agent's owner and not changeable here.")
+        }
+    }
+
+    /// `/model` and a lesson's Show Me. Ignored while pinned: a remote
+    /// agent's model is its owner's, and a locked agent's model changes
+    /// only in its settings.
+    private func requestModelPicker() {
+        switch modelPin {
+        case .remoteAgent:
+            ToastManager.shared.infoLocalized(
+                "Model Pinned",
+                message: "This chat runs on the remote agent's own model, set by its owner."
+            )
+        case .agentLocked:
+            ToastManager.shared.infoLocalized(
+                "Model Locked",
+                message: "This agent is locked to its model. Change it in the agent's settings."
+            )
+        case nil:
+            openModelPicker()
         }
     }
 

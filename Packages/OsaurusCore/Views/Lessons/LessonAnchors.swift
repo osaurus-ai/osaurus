@@ -16,6 +16,9 @@ enum LessonAnchors {
     static let lessonOnly: Set<String> = [
         "lessons.composer",
         "lessons.modelPicker",
+        "lessons.modelPicker.provider",
+        "lessons.modelPicker.model",
+        "lessons.modelPicker.effort",
         "lessons.encryptedChip",
         "lessons.addWidget",
         "lessons.recommendedModel",
@@ -46,6 +49,29 @@ enum LessonAnchors {
     ]
 
     static var all: Set<String> { lessonOnly.union(settings) }
+
+    /// Anchors that only exist while something is open, and what to ring
+    /// until then, best first: the model picker's column headings show only
+    /// while the picker is open, so the model picker button stands in for
+    /// them. A model without an Effort column rings the Model heading,
+    /// where another model is chosen.
+    static let fallback: [String: [String]] = [
+        "lessons.modelPicker.provider": ["lessons.modelPicker"],
+        "lessons.modelPicker.model": ["lessons.modelPicker"],
+        "lessons.modelPicker.effort": ["lessons.modelPicker.model", "lessons.modelPicker"],
+    ]
+
+    /// The anchors to look for while `held` is held, best first.
+    static func candidates(for held: String) -> [String] {
+        [held] + (fallback[held] ?? [])
+    }
+
+    /// Whether the control marked `anchorId` is ringed, or may be, while
+    /// `held` is held.
+    static func isTarget(_ anchorId: String, whileHolding held: String?) -> Bool {
+        guard let held else { return false }
+        return candidates(for: held).contains(anchorId)
+    }
 }
 
 extension View {
@@ -66,7 +92,9 @@ private struct LessonAnchorModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if let anchorId {
-            content.lessonCoachTarget(anchorId, isHeld: held == anchorId, radius: radius ?? theme.radius.medium)
+            content.lessonCoachTarget(
+                anchorId, isHeld: LessonAnchors.isTarget(anchorId, whileHolding: held),
+                radius: radius ?? theme.radius.medium)
         } else {
             content
         }

@@ -96,14 +96,15 @@ final class LessonCoach: ObservableObject {
 
     private func update() {
         locators = locators.filter { $0.value.view != nil }
-        guard let held, let target = bestLocator(for: held), let window = target.window else {
+        // A stand-in anchor takes over only while the held one isn't showing.
+        let found = held.map { LessonAnchors.candidates(for: $0).compactMap { bestLocator(for: $0) } } ?? []
+        guard let target = found.first(where: Self.isShown) ?? found.first, let window = target.window else {
             hideRing()
             return
         }
         let bounds = target.bounds
         let visible = target.shownRect
-        let shown = bounds.height > 0 && bounds.width > 0
-            && visible.height * visible.width >= bounds.height * bounds.width * Self.minimumVisible
+        let shown = Self.isShown(target)
         if let until = revealUntil {
             let whole = visible.width >= bounds.width - 1 && visible.height >= bounds.height - 1
             if until < Date() {
@@ -124,10 +125,17 @@ final class LessonCoach: ObservableObject {
             radius: target.radius,
             color: NSColor(target.ringColor),
             over: window,
-            pulses: pulsed != held
+            pulses: pulsed != target.anchorId
         )
-        pulsed = held
+        pulsed = target.anchorId
         if !isTargetVisible { isTargetVisible = true }
+    }
+
+    private static func isShown(_ locator: LessonAnchorLocatorView) -> Bool {
+        let bounds = locator.bounds
+        let visible = locator.shownRect
+        return bounds.height > 0 && bounds.width > 0
+            && visible.height * visible.width >= bounds.height * bounds.width * minimumVisible
     }
 
     private func hideRing() {

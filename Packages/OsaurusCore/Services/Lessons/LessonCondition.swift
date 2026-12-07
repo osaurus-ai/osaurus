@@ -163,6 +163,29 @@ enum LessonModelReading {
         return kinds
     }
 
+    /// What a model offers for Effort and where it is set. `levels` are the
+    /// effort ids its Effort column lists, nil without one; `hasThinking`
+    /// is a Thinking on/off row; `effort` is the level in use; `resolved`
+    /// is false while a local bundle is still being read, so nothing is
+    /// claimed about it yet.
+    static func effortKinds(
+        levels: [String]?, hasThinking: Bool, effort: String?, resolved: Bool = true
+    ) -> Set<LessonModelKind> {
+        let thinkingLevels = (levels ?? []).filter { !DeclaredReasoningEffort.isOffEffort($0) }
+        if thinkingLevels.count >= 2 {
+            var kinds: Set<LessonModelKind> = [.effortLevels]
+            switch effort?.lowercased() {
+            case let value? where DeclaredReasoningEffort.isOffEffort(value): kinds.insert(.effortNone)
+            case "low": kinds.insert(.lightEffort)
+            case "high", "xhigh", "max", "ultra": kinds.insert(.highEffort)
+            default: break
+            }
+            return kinds
+        }
+        if thinkingLevels.count == 1 || hasThinking { return [.thinkingOnly] }
+        return resolved ? [.noEffort] : []
+    }
+
     /// The largest downloaded chat model, by parameter count.
     static func largestLocal(in items: [ModelPickerItem]) -> ModelPickerItem? {
         items

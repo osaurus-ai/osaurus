@@ -149,6 +149,8 @@ public enum ThemedAlertScope: Hashable, Sendable {
     case toolPermission(UUID)
     /// Alert scoped to one presented sheet (see `themedAlertSheetHost()`)
     case sheet(UUID)
+    /// Alert scoped to the Lessons window
+    case lessons
     /// Fallback scope for unspecified contexts
     case unspecified
 }

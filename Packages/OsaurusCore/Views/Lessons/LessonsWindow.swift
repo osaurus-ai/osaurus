@@ -12,8 +12,13 @@ import SwiftUI
 
 @MainActor
 enum LessonsWindow {
-    static let defaultSize = NSSize(width: 380, height: 600)
-    static let minimumSize = NSSize(width: 340, height: 460)
+    static let defaultSize = NSSize(width: 460, height: 640)
+    /// Wide enough for a 380pt alert with room either side, and for the
+    /// page's inset around every card; tall enough for the header, a step
+    /// and its footer.
+    static let minimumSize = NSSize(width: 440, height: 480)
+    /// Past this the lines get too long to follow beside the main window.
+    static let maximumWidth: CGFloat = 640
     private static let autosaveName = "LessonsWindow"
     /// Room between the main window and this one.
     private static let gap: CGFloat = 12
@@ -41,7 +46,9 @@ enum LessonsWindow {
         let target = window ?? makeWindow()
         if window == nil {
             window = target
-            if !target.setFrameUsingName(autosaveName) || !isOnScreen(target.frame) { place(target) }
+            let restored = target.setFrameUsingName(autosaveName)
+            if restored { clampSize(target) }
+            if !restored || !isOnScreen(target.frame) { place(target) }
             target.setFrameAutosaveName(autosaveName)
         } else if !target.isVisible, !isOnScreen(target.frame) {
             place(target)
@@ -61,6 +68,16 @@ enum LessonsWindow {
     static func close() {
         guard let window, window.isVisible else { return }
         window.close()
+    }
+
+    /// A frame saved before the limits keeps its place but not its size.
+    private static func clampSize(_ window: NSWindow) {
+        var frame = window.frame
+        let size = clamped(frame.size)
+        guard size != frame.size else { return }
+        frame.origin.y += frame.height - size.height
+        frame.size = size
+        window.setFrame(frame, display: false)
     }
 
     private static func isOnScreen(_ frame: NSRect) -> Bool {
@@ -107,15 +124,29 @@ enum LessonsWindow {
         new.isReleasedWhenClosed = false
         new.tabbingMode = .disallowed
         new.collectionBehavior.insert(.fullScreenAuxiliary)
-        new.contentMinSize = minimumSize
         new.delegate = delegate
         let hosting = NSHostingView(rootView: LessonsWindowRoot())
         hosting.sizingOptions = []
         new.contentView = hosting
+        // After the content view, which can replace them. The delegate
+        // holds the window to them too.
+        new.minSize = minimumSize
+        new.maxSize = NSSize(width: maximumWidth, height: .greatestFiniteMagnitude)
         return new
     }
 
+    /// A window size within the limits.
+    static func clamped(_ size: NSSize) -> NSSize {
+        NSSize(
+            width: min(max(size.width, minimumSize.width), maximumWidth),
+            height: max(size.height, minimumSize.height))
+    }
+
     private final class Delegate: NSObject, NSWindowDelegate {
+        func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+            MainActor.assumeIsolated { LessonsWindow.clamped(frameSize) }
+        }
+
         func windowWillClose(_ notification: Notification) {
             MainActor.assumeIsolated { LessonRunner.shared.windowDidClose() }
         }
@@ -128,6 +159,10 @@ private struct LessonsWindowRoot: View {
 
     var body: some View {
         LessonsWindowView(runner: .shared)
+            // Its own window: alerts raised in it need a host here, or they
+            // never show.
+            .themedAlertScope(.lessons)
+            .overlay(ThemedAlertHost(scope: .lessons))
             .environment(\.theme, themeManager.currentTheme)
     }
 }

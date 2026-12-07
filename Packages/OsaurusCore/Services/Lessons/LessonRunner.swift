@@ -61,6 +61,9 @@ final class LessonRunner: ObservableObject {
     /// The step just finished in the lesson on screen, so the next page
     /// can mark it. Cleared when the person leaves the lesson.
     @Published private(set) var justFinishedStep: LessonStep?
+    /// The step the person went Back to. It waits for Next rather than
+    /// checking itself off, since what it checks already happened.
+    @Published private(set) var revisitingStep: String?
 
     private var storeChanges: AnyCancellable?
     private var timer: Timer?
@@ -202,6 +205,7 @@ final class LessonRunner: ObservableObject {
     func showOverview() {
         pendingActions?.cancel()
         justFinishedStep = nil
+        revisitingStep = nil
         page = .overview
         syncHighlight()
     }
@@ -230,6 +234,7 @@ final class LessonRunner: ObservableObject {
             if $0.lessons[id]?.startedAt == nil { $0.lessons[id, default: .init()].startedAt = Date() }
         }
         justFinishedStep = nil
+        revisitingStep = nil
         page = .lesson(id)
         setWindowOpen(true)
         beginCurrentStep(of: lesson, navigates: true)
@@ -254,7 +259,7 @@ final class LessonRunner: ObservableObject {
         guard let step = currentStep else { return }
         if let go = step.go { host.go(go) } else { host.focusMainWindow() }
         if isWindowOpen { host.presentWindow(activate: false) }
-        scheduleActions(for: step)
+        scheduleActions(for: step, revealing: true)
         syncHighlight()
         host.revealHighlight()
     }
@@ -264,6 +269,33 @@ final class LessonRunner: ObservableObject {
         guard let lesson = activeLesson, let step = currentStep else { return }
         markDone(step, of: lesson)
         advance(lesson)
+    }
+
+    /// Goes back to the step before the current one, which waits for Next.
+    func previousStep() {
+        guard let lesson = activeLesson, let step = currentStep,
+            let index = lesson.steps.firstIndex(where: { $0.id == step.id }), index > 0
+        else { return }
+        let previous = lesson.steps[index - 1]
+        store.update {
+            $0.lessons[lesson.id]?.doneSteps.remove(previous.id)
+            $0.lessons[lesson.id]?.baselineStep = nil
+            $0.lessons[lesson.id]?.baseline = [:]
+        }
+        justFinishedStep = nil
+        revisitingStep = previous.id
+        beginCurrentStep(of: lesson, navigates: true)
+    }
+
+    /// Whether the current step can go Back.
+    var canGoBack: Bool {
+        guard let lesson = activeLesson, let step = currentStep else { return false }
+        return (lesson.steps.firstIndex { $0.id == step.id } ?? 0) > 0
+    }
+
+    /// Whether `step` finishes on its own; one gone Back to waits for Next.
+    func checksItself(_ step: LessonStep) -> Bool {
+        step.completeWhen != nil && step.id != revisitingStep
     }
 
     /// Moves past the step without praising it: the lesson still counts
@@ -280,13 +312,51 @@ final class LessonRunner: ObservableObject {
         refresh()
     }
 
-    /// Forgets every lesson, answer and plan.
-    func startOver() {
+    /// Forgets every lesson, answer and plan. Milestones stay.
+    func resetAll() {
         pendingActions?.cancel()
         store.reset()
         justFinishedStep = nil
+        revisitingStep = nil
         page = .overview
         syncHighlight()
+    }
+
+    /// Takes `id` again from its first step. A lesson finished before still
+    /// counts as finished.
+    func restartLesson(_ id: String) {
+        guard catalog.lesson(id) != nil else { return }
+        store.update {
+            $0.lessons[id] = LessonProgress.Record(startedAt: Date(), completedAt: $0.lessons[id]?.completedAt)
+        }
+        revisitingStep = nil
+        open(lesson: id, source: .index)
+    }
+
+    /// The lesson a report is about: the one on screen, else the one in
+    /// progress.
+    var lessonForReport: Lesson? {
+        switch page {
+        case .lesson(let id), .finished(let id): return catalog.lesson(id)
+        default: return activeLesson
+        }
+    }
+
+    /// Opens Help's report form, saying which lesson and step it is about.
+    func reportIssue() {
+        let context: String
+        if let lesson = lessonForReport {
+            if lesson.id == activeLesson?.id, case .lesson = page, let step = currentStep,
+                let number = lesson.steps.firstIndex(where: { $0.id == step.id }).map({ $0 + 1 })
+            {
+                context = L("Lesson: \(lesson.title), step \(number): \(step.title)")
+            } else {
+                context = L("Lesson: \(lesson.title)")
+            }
+        } else {
+            context = L("Lessons")
+        }
+        host.openSupport(context: context)
     }
 
     private func markDone(_ step: LessonStep, of lesson: Lesson) {
@@ -295,6 +365,7 @@ final class LessonRunner: ObservableObject {
             $0.lessons[lesson.id]?.baselineStep = nil
             $0.lessons[lesson.id]?.baseline = [:]
         }
+        if revisitingStep == step.id { revisitingStep = nil }
         if page == .lesson(lesson.id) { justFinishedStep = step }
     }
 
@@ -330,7 +401,7 @@ final class LessonRunner: ObservableObject {
             return
         }
         recordBaseline(for: step, of: lesson)
-        if let condition = step.completeWhen, holds(condition, for: lesson) {
+        if checksItself(step), let condition = step.completeWhen, holds(condition, for: lesson) {
             markDone(step, of: lesson)
             advance(lesson)
             return
@@ -363,11 +434,13 @@ final class LessonRunner: ObservableObject {
         return condition.holds(in: snapshot, baseline: baseline, completed: progress.completedLessons)
     }
 
-    /// Fills the step's fields once the destination has had a moment to
-    /// show its composer.
-    private func scheduleActions(for step: LessonStep) {
+    /// Fills the step's fields, and for Show Me opens what it reveals, once
+    /// the destination has had a moment to show its composer.
+    private func scheduleActions(for step: LessonStep, revealing: Bool = false) {
         pendingActions?.cancel()
-        guard let actions = step.actions, !actions.isEmpty else { return }
+        let actions = step.actions ?? []
+        let reveal = revealing ? step.reveal : nil
+        guard !actions.isEmpty || reveal != nil else { return }
         let stepId = step.id
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.currentStep?.id == stepId else { return }
@@ -375,6 +448,10 @@ final class LessonRunner: ObservableObject {
                 switch action {
                 case .setText(let field, let text): self.host.offerText(text, in: field)
                 }
+            }
+            switch reveal {
+            case .modelPicker?: self.host.openModelPicker()
+            case nil: break
             }
             self.refresh()
         }
@@ -384,7 +461,10 @@ final class LessonRunner: ObservableObject {
 
     // MARK: - Interview
 
-    func openInterview() {
+    /// Opens the interview. `keepingAnswers: false` clears the earlier
+    /// answers first; the plan stays until the new one is made.
+    func openInterview(keepingAnswers: Bool = true) {
+        if !keepingAnswers { store.update { $0.answers = [:] } }
         pendingActions?.cancel()
         justFinishedStep = nil
         page = .interview(0)
@@ -439,7 +519,8 @@ final class LessonRunner: ObservableObject {
     /// Reads the app now, finishing the current step if it holds.
     func refresh() {
         read()
-        guard let lesson = activeLesson, let step = currentStep, let condition = step.completeWhen else { return }
+        guard let lesson = activeLesson, let step = currentStep, checksItself(step), let condition = step.completeWhen
+        else { return }
         recordBaseline(for: step, of: lesson)
         if holds(condition, for: lesson) {
             markDone(step, of: lesson)

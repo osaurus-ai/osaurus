@@ -117,6 +117,9 @@ struct LessonCatalog: Equatable, Sendable {
                 if lessons[id] == nil { problems.append("group `\(group.id)` names missing lesson `\(id)`") }
             }
         }
+        for id in index.essentials where !lessonIds.contains(id) {
+            problems.append("essential `\(id)` isn't a lesson any group lists")
+        }
         var questIds: Set<String> = []
         for quest in index.startHere {
             if !questIds.insert(quest.id).inserted { problems.append("quest `\(quest.id)` is listed twice") }
@@ -135,6 +138,9 @@ struct LessonCatalog: Equatable, Sendable {
                 if !stepIds.insert(step.id).inserted { problems.append("lesson `\(id)` repeats step `\(step.id)`") }
                 if let anchor = step.highlight, !knownAnchors.contains(anchor) {
                     problems.append("lesson `\(id)` step `\(step.id)` highlights unknown anchor `\(anchor)`")
+                }
+                if step.reveal == .modelPicker, !(step.highlight ?? "").hasPrefix("lessons.modelPicker") {
+                    problems.append("lesson `\(id)` step `\(step.id)` reveals the model picker without highlighting in it")
                 }
                 if let link = step.learnMore, link.url.scheme != "https" || link.url.host == nil {
                     problems.append("lesson `\(id)` step `\(step.id)` links to `\(link.url)`, which isn't an https page")

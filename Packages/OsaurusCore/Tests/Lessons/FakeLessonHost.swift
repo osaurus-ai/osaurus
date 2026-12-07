@@ -3,7 +3,8 @@
 //  osaurusTests
 //
 //  A `LessonHost` over plain values: what the app reads is `current`, and
-//  every navigation, filled field, model switch and highlight is recorded.
+//  every navigation, filled field, model switch, highlight, opened picker
+//  and support report is recorded.
 //
 
 import Foundation
@@ -63,4 +64,10 @@ final class FakeLessonHost: LessonHost {
     }
 
     func focusMainWindow() { focusedMain += 1 }
+
+    var openedPicker = 0
+    func openModelPicker() { openedPicker += 1 }
+
+    var supportContexts: [String] = []
+    func openSupport(context: String) { supportContexts.append(context) }
 }

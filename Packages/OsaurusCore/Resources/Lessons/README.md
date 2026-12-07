@@ -50,4 +50,8 @@ on them:
 - `learnMore`: an optional `{ "title", "url" }` link at the foot of a step,
   for people who want the longer story. The title is sentence case, at most
   32 characters, no period; the URL is an https page.
+- `reveal`: `"modelPicker"` on a step whose highlight sits inside the model
+  picker. **Show Me** opens the picker; beginning the step never does.
+- `essentials` in the index: the lessons every learning plan starts with,
+  in order, before the lessons the interview's answers pick.
 - Interview titles end in "?".
