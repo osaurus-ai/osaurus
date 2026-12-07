@@ -5152,6 +5152,12 @@
             "value" : "1 Seite besucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1ページ訪問"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -6307,6 +6313,12 @@
             "value" : "Webadresse eingeben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webアドレスを入力"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -6987,6 +6999,12 @@
             "value" : "Noch keine Seite geöffnet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "まだページが開かれていません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -7272,6 +7290,12 @@
             "value" : "Seitenvorschau"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ページのプレビュー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -7298,6 +7322,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Pausiert, während du den Browser steuerst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブラウザの操作中は一時停止"
           }
         },
         "ko" : {
@@ -8613,6 +8643,12 @@
             "value" : "Der Agent braucht dich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントが対応を求めています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -8639,6 +8675,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Der Agent wartet, bis du ihn zurückgibst."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントは操作が戻るまで待機します。"
           }
         },
         "ko" : {
@@ -9485,6 +9527,12 @@
             "value" : "Wartet im Chat auf deine Freigabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットで承認を待っています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -9601,6 +9649,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Du steuerst den Browser"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブラウザを操作中です"
           }
         },
         "ko" : {
@@ -15794,6 +15848,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " in der Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "（サンドボックス内）"
           }
         },
         "ko" : {
@@ -38937,6 +38997,12 @@
             "value" : "1 earlier step"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1つ前のステップ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -40319,6 +40385,12 @@
             "value" : "1 Token"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1トークン"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -41364,6 +41436,12 @@
             "value" : "512 × 512"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "512 × 512"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -41402,6 +41480,12 @@
             "value" : "768 × 768"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "768 × 768"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -41431,6 +41515,12 @@
     "1024 × 1024" : {
       "localizations" : {
         "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1024 × 1024"
+          }
+        },
+        "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "1024 × 1024"
@@ -44215,6 +44305,12 @@
             "value" : "ein Teammitglied"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チームメイト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44632,6 +44728,12 @@
             "value" : "ein Tool"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツール"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44705,6 +44807,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A topic to look into"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "調べるトピック"
           }
         },
         "ko" : {
@@ -46471,6 +46579,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Konto pausiert – Credits zur Wiederaufnahme hinzufügen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アカウントが一時停止中です。再開するにはクレジットを追加してください。"
           }
         },
         "ko" : {
@@ -51616,6 +51730,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nachher"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更後"
           }
         },
         "ko" : {
@@ -64754,6 +64874,12 @@
             "value" : "ARGUMENTE"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "引数"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -67111,6 +67237,12 @@
             "value" : "Audio"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "音声"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -68897,6 +69029,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Auto-speak every reply in this chat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このチャットのすべての返信を自動で読み上げ"
           }
         },
         "ko" : {
@@ -71046,6 +71184,12 @@
             "value" : "zurück auf den Stand vor dieser Änderung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この変更前に戻る"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -71078,6 +71222,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "zurück auf den Stand vor diesem Chat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このチャットの前に戻る"
           }
         },
         "ko" : {
@@ -71282,6 +71432,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "zurück zur ältesten noch gespeicherten Änderung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "履歴の最古の変更まで戻る"
           }
         },
         "ko" : {
@@ -72030,6 +72186,12 @@
             "value" : "Balanced. Good detail at a moderate speed."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バランス。適度な速度で十分な精細さ。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -72691,6 +72853,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vorher"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更前"
           }
         },
         "ko" : {
@@ -74945,6 +75113,12 @@
             "value" : "Aufschlüsselung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "内訳"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77097,6 +77271,12 @@
             "value" : "Modellmaximum des Bundles"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バンドルモデルの上限"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -78373,6 +78553,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nicht wiederherstellbar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "復元できません"
           }
         },
         "ko" : {
@@ -80917,6 +81103,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungen nicht erfasst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更は追跡されていません"
           }
         },
         "ko" : {
@@ -85895,6 +86087,12 @@
             "value" : "Choose a supported reasoning setting."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サポートされている推論設定を選択してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -88143,6 +88341,12 @@
             "value" : "Classifier-free guidance"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "分類器フリーガイダンス"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -89065,6 +89269,12 @@
             "value" : "Clear unsupported edit settings"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サポートされていない編集設定をクリア"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -89562,6 +89772,12 @@
             "value" : "Zum Beheben klicken."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "クリックして修正。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -89603,6 +89819,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Click to keep open"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "クリックして開いたままにする"
           }
         },
         "ko" : {
@@ -106527,6 +106749,12 @@
             "value" : "Created"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作成日時"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -107102,6 +107330,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Credits"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "クレジット"
           }
         },
         "ko" : {
@@ -114797,6 +115031,12 @@
             "value" : "Denoising steps"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ノイズ除去ステップ数"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -115180,6 +115420,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Describe the image..."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を説明..."
           }
         },
         "ko" : {
@@ -122541,6 +122787,12 @@
             "value" : "Dauer"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "長さ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -125848,6 +126100,12 @@
             "value" : "seitdem bearbeitet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以降に編集済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -125880,6 +126138,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seitdem bearbeitet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "以降に編集済み"
           }
         },
         "ko" : {
@@ -130342,6 +130606,12 @@
             "value" : "Enter a prompt to generate an image."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像生成用のプロンプトを入力"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -131327,6 +131597,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Enter zum Speichern · Esc zum Abbrechen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enterで保存 · Escでキャンセル"
           }
         },
         "ko" : {
@@ -135218,6 +135494,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aufklappen, um Dateien und Unterschiede zu sehen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "展開してファイルと差分を表示"
           }
         },
         "ko" : {
@@ -142901,6 +143183,12 @@
             "value" : "Festes Modellmaximum"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "固定のモデル上限"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -149458,6 +149746,12 @@
             "value" : "Zu diesem Tab wechseln"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのタブへ移動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -150535,6 +150829,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus Zugriff auf diesen Ordner gewähren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "osaurusにこのフォルダへのアクセスを許可"
           }
         },
         "ko" : {
@@ -151699,6 +151999,12 @@
             "value" : "Eine Aufgabe an den Agenten eines Teammitglieds übergeben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チームメイトのエージェントにタスクを渡す"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -151731,6 +152037,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eine Aufgabe an einen anderen Agenten übergeben"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "別のエージェントにタスクを渡す"
           }
         },
         "ko" : {
@@ -152574,6 +152886,12 @@
             "value" : "Höhe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "高さ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -152606,6 +152924,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hallo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "こんにちは"
           }
         },
         "ko" : {
@@ -158764,6 +159088,12 @@
             "value" : "Image generation failed:"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像生成に失敗しました:"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -158796,6 +159126,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Image generation failed: no model selected"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像生成に失敗しました: モデルが選択されていません"
           }
         },
         "ko" : {
@@ -163913,6 +164249,12 @@
             "value" : "Insights Unavailable"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インサイトは利用できません"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -164425,6 +164767,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Inspect response"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "レスポンスを検査"
           }
         },
         "ko" : {
@@ -188060,6 +188408,12 @@
             "value" : "Nachricht oder Dateien anhängen…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージを入力するかファイルを添付..."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -188789,6 +189143,12 @@
             "value" : "Fallback aus Metadaten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メタデータのフォールバック"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -189219,6 +189579,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Datenbank migrieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースを移行"
           }
         },
         "ko" : {
@@ -192830,6 +193196,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "More"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その他"
           }
         },
         "ko" : {
@@ -196924,6 +197296,12 @@
             "value" : "Netzwerk: aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネットワーク: オフ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -196956,6 +197334,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Netzwerk: an"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネットワーク: オン"
           }
         },
         "ko" : {
@@ -197544,6 +197928,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Chat with"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新規チャット:"
           }
         },
         "ko" : {
@@ -201456,6 +201846,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "No checklist items parsed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チェックリスト項目が解析されませんでした。"
           }
         },
         "ko" : {
@@ -211120,6 +211516,12 @@
             "value" : "Not now"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今はしない"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -212212,6 +212614,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht erfasst"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "追跡対象外"
           }
         },
         "ko" : {
@@ -220902,6 +221310,12 @@
             "value" : "Lauf öffnen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "実行を開く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -222857,6 +223271,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Optional numeric seed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "任意の数値シード"
           }
         },
         "ko" : {
@@ -229014,6 +229434,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Teilweise zurückgesetzt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一部元に戻し済み"
           }
         },
         "ko" : {
@@ -238058,6 +238484,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Premium"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プレミアム"
           }
         },
         "ko" : {
@@ -250470,6 +250902,12 @@
             "value" : "Modellmaximum des Anbieters"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダーモデルの上限"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -251349,6 +251787,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese Änderung wiederherstellen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この変更を元に戻す"
           }
         },
         "ko" : {
@@ -253193,6 +253637,12 @@
             "value" : "Eine Datenbankansicht ausgeführt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "データベースビューを実行しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -253283,6 +253733,12 @@
             "value" : "Ohne Genehmigungskarte ausgeführt."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "承認カードなしで実行しました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -253315,6 +253771,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ohne Nachfrage ausgeführt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "確認なしで実行"
           }
         },
         "ko" : {
@@ -257512,6 +257974,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Recent activity"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近のアクティビティ"
           }
         },
         "ko" : {
@@ -265012,6 +265480,12 @@
             "value" : "Erneut öffnen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再度開く"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -272271,6 +272745,12 @@
             "value" : "ERGEBNIS"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "結果"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -272310,6 +272790,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ergebnis nicht empfangen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "結果を受信していません"
           }
         },
         "ko" : {
@@ -273966,6 +274452,12 @@
             "value" : "Alle Änderungen dieses Chats zurücksetzen?"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このチャットの変更をすべて元に戻しますか？"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -274158,6 +274650,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "zurückgesetzt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "元に戻し済み"
           }
         },
         "ko" : {
@@ -275207,6 +275705,12 @@
             "value" : "Auf den Stand davor zurückrollen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この変更前までロールバック"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -275239,6 +275743,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bis zu diesem Punkt zurückrollen?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この時点までロールバックしますか？"
           }
         },
         "ko" : {
@@ -277055,6 +277565,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Lauf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "実行"
           }
         },
         "ko" : {
@@ -282757,6 +283273,12 @@
             "value" : "Sandbox startet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを起動中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -283068,6 +283590,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox startet bei Bedarf"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスは必要なときに起動します"
           }
         },
         "ko" : {
@@ -289773,6 +290301,12 @@
             "value" : "Gesucht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -289927,6 +290461,12 @@
             "value" : "Gesucht nach"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索:"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -290039,6 +290579,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Web gesucht nach"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webで検索:"
           }
         },
         "ko" : {
@@ -290430,6 +290976,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sucht im Web nach"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Webで検索中:"
           }
         },
         "ko" : {
@@ -293619,6 +294171,12 @@
             "value" : "Send now · interrupts current run"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今すぐ送信（現在の実行を中断）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -295024,6 +295582,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird verschlüsselt nur an diesen Mac gesendet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのMac宛てにのみ暗号化して送信しました。"
           }
         },
         "ko" : {
@@ -299672,6 +300236,12 @@
             "value" : "mit dir geteilt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたと共有済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -299704,6 +300274,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit dir geteilt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたと共有"
           }
         },
         "ko" : {
@@ -302493,6 +303069,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeigt, was sich in dieser Datei geändert hat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このファイルで変更された内容を表示"
           }
         },
         "ko" : {
@@ -307612,6 +308194,12 @@
             "value" : "Einige Dateien wurden nach dieser Änderung bearbeitet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一部のファイルはこの変更の後に編集されています"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -308979,6 +309567,12 @@
             "value" : "Laut vorlesen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "音声で読み上げ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -309151,6 +309745,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spricht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み上げ中"
           }
         },
         "ko" : {
@@ -309618,6 +310218,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gesprochen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み上げました"
           }
         },
         "ko" : {
@@ -312712,6 +313318,12 @@
             "value" : "Schritte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ステップ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -313160,6 +313772,12 @@
             "value" : "Anhalten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "停止"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -313480,6 +314098,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diesen Lauf stoppen – der Aufrufer sieht das Ende"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この実行を停止 — 呼び出し側に終了が表示されます"
           }
         },
         "ko" : {
@@ -318476,6 +319100,12 @@
             "value" : "Ziel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ターゲット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -320666,6 +321296,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Terms to avoid during image generation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像生成で避ける用語"
           }
         },
         "ko" : {
@@ -326970,6 +327606,12 @@
             "value" : "Das Bild konnte nicht gelesen oder neu kodiert werden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像を読み取るか再エンコードできませんでした。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -328086,6 +328728,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "The model returned no visible text"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルは表示可能なテキストを返しませんでした"
           }
         },
         "ko" : {
@@ -329598,6 +330246,12 @@
             "value" : "der Remote-Agent"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リモートエージェント"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -329922,6 +330576,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die angeforderte Aktion wurde nicht abgeschlossen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "要求された操作は完了しませんでした。"
           }
         },
         "ko" : {
@@ -337626,6 +338286,12 @@
             "value" : "Dies gilt nur fuer diesen Chat."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "これはこのチャットにのみ適用されます。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -341310,6 +341976,12 @@
             "value" : "Nachgedacht für"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "思考時間"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -341976,6 +342648,12 @@
             "value" : "Zeitleiste"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タイムライン"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -342620,6 +343298,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Todo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ToDo"
           }
         },
         "ko" : {
@@ -355081,6 +355765,12 @@
             "value" : "Use source aspect ratio"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "元の縦横比を使用"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -357714,6 +358404,12 @@
             "value" : "Modelldaten werden vor dem Ersetzen überprüft…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "置き換え前にモデルデータを検証中…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -358365,6 +359061,12 @@
             "value" : "Änderung anzeigen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更を表示"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -358397,6 +359099,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungen anzeigen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更を表示"
           }
         },
         "ko" : {
@@ -358537,6 +359245,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "View in Insights"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インサイトで表示"
           }
         },
         "ko" : {
@@ -363587,6 +364301,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Websuche pausiert. Credits hinzufügen, um fortzufahren."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web検索が一時停止中です。再開するにはクレジットを追加してください。"
           }
         },
         "ko" : {
@@ -368955,6 +369675,12 @@
             "value" : "Breite"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "幅"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -368989,6 +369715,12 @@
             "value" : "wird gelöscht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "削除されます"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -369021,6 +369753,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "wird neu erstellt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再作成されます"
           }
         },
         "ko" : {
@@ -369607,6 +370345,12 @@
             "value" : "Gearbeitet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業しました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -369639,6 +370383,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gearbeitet für"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業時間"
           }
         },
         "ko" : {
@@ -370728,6 +371478,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arbeitet…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作業中…"
           }
         },
         "ko" : {
@@ -375787,6 +376543,12 @@
             "value" : "Dein Agent – Relay verbindet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのエージェント — リレー接続中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -376060,6 +376822,12 @@
             "value" : "Dein Agent · anderes Gerät"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのエージェント · 別のデバイス"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -376126,6 +376894,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dein Agent auf einem anderen Gerät"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "別のデバイス上のあなたのエージェント"
           }
         },
         "ko" : {
@@ -376196,6 +376970,12 @@
             "value" : "dein Agent, Fernzugriff aus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのエージェント、リモートアクセスはオフ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -376228,6 +377008,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "dein Agent, läuft auf diesem Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのエージェント、このMacで実行中"
           }
         },
         "ko" : {
@@ -377357,6 +378143,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "dein iPhone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのiPhone"
           }
         },
         "ko" : {
@@ -378598,6 +379390,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Your provider"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたのプロバイダー"
           }
         },
         "ko" : {
