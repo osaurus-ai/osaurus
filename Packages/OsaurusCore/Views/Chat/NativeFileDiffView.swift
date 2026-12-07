@@ -449,7 +449,10 @@ final class NativeFileDiffView: NSView {
         addSubview(bgView)
         diffBackground = bgView
 
-        let tv = CodeNSTextView()
+        // TextKit 1 from birth: this view reads `.layoutManager`, and a default-init
+        // (TextKit 2) view lazily downgrades on that access, leaving arrow-key
+        // navigation with a stale container (Sentry APPLE-MACOS-465 / APPLE-MACOS-YG).
+        let tv = CodeNSTextView(usingTextLayoutManager: false)
         tv.translatesAutoresizingMaskIntoConstraints = false
         tv.isEditable = false
         tv.isSelectable = true

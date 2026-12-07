@@ -828,7 +828,10 @@ final class NativeCodeBlockView: NSView {
 
     private func ensureCodeView(theme: any ThemeProtocol) -> CodeNSTextView {
         if let cv = codeView { return cv }
-        let cv = CodeNSTextView()
+        // TextKit 1 from birth: this view reads `.layoutManager`, and a default-init
+        // (TextKit 2) view lazily downgrades on that access, leaving arrow-key
+        // navigation with a stale container (Sentry APPLE-MACOS-465 / APPLE-MACOS-YG).
+        let cv = CodeNSTextView(usingTextLayoutManager: false)
         cv.translatesAutoresizingMaskIntoConstraints = false
         cv.isEditable = false
         cv.isSelectable = true
@@ -1374,7 +1377,11 @@ final class NativeMarkdownTableView: NSView {
         weight: NSFont.Weight,
         theme: any ThemeProtocol
     ) -> CellTextView {
-        let tv = CellTextView(frame: .zero)
+        // TextKit 1 from birth: this view reads `.layoutManager`, and a default-init
+        // (TextKit 2) view lazily downgrades on that access, leaving arrow-key
+        // navigation with a stale container (Sentry APPLE-MACOS-465 / APPLE-MACOS-YG).
+        let tv = CellTextView(usingTextLayoutManager: false)
+        tv.frame = .zero
         // Frame-based: `placeCells` owns the frame. Without constraints an
         // Auto Layout cell is ambiguous and the engine may move it on any pass.
         tv.translatesAutoresizingMaskIntoConstraints = true
