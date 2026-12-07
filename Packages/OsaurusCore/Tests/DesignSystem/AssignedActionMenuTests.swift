@@ -94,4 +94,60 @@ struct AssignedActionMenuTests {
             "menu triggers must not mount nested NSHostingViews (APPLE-MACOS-1ZM)")
         trigger.cancelPresentation()
     }
+
+    /// The Review menu's items as `NSHostingMenu` builds them.
+    private static func reviewMenuItems(encrypted: Bool, overridden: Bool) -> [NSMenuItem] {
+        let content = PrivacyComposerMenuContent(
+            policy: .ask, defaultPolicy: overridden ? .autoRedact : nil,
+            encryptedSummary: encrypted ? "Encrypted summary" : nil,
+            redactionCount: 0, canForget: false,
+            setPolicy: { _ in }, showRedactions: {}, forget: {}, openSettings: {})
+        let menu = NSHostingMenu.fresh(AnyView(content.environment(\.theme, ThemeManager.shared.currentTheme)))
+        menu.update()
+        return menu.items.filter { !$0.isHidden }
+    }
+
+    /// One token per item the renderer draws once edge separators are
+    /// trimmed: `—` for a separator, `#Title` for a section header.
+    private static func renderedTokens(_ items: [NSMenuItem]) -> [String] {
+        let trimmed = AssignedNativeMenuItems.edgeSeparatorIndices(items)
+        return items.indices.filter { !trimmed.contains($0) }.map { index in
+            let item = items[index]
+            return item.isSeparatorItem ? "—" : item.isSectionHeader ? "#" + item.title : item.title
+        }
+    }
+
+    @Test func edgeSeparatorsAreOnlyThoseOutsideTheContent() {
+        func item(_ separator: Bool, hidden: Bool = false) -> NSMenuItem {
+            let item = separator ? NSMenuItem.separator() : NSMenuItem(title: "Row", action: nil, keyEquivalent: "")
+            item.isHidden = hidden
+            return item
+        }
+        let items = [item(true), item(false, hidden: true), item(true), item(false), item(true), item(true),
+                     item(false), item(true), item(false, hidden: true)]
+        #expect(AssignedNativeMenuItems.edgeSeparatorIndices(items) == [0, 2, 7])
+        #expect(AssignedNativeMenuItems.edgeSeparatorIndices([item(true), item(true)]) == [0, 1])
+        #expect(AssignedNativeMenuItems.edgeSeparatorIndices([]).isEmpty)
+    }
+
+    @Test func reviewMenuDrawsOneRuleBetweenGroupsAndAnIconOnEveryRow() {
+        let policies = ConversationPrivacyPolicy.allCases.map(\.menuTitle)
+        let redactions = L("Redactions in This Conversation (0)…")
+        let forget = L("Forget Redactions in This Conversation")
+        let settings = L("Privacy Filter Settings…")
+        let useDefault = L("Use Default (\(ConversationPrivacyPolicy.autoRedact.menuTitle))")
+        let cases: [(encrypted: Bool, overridden: Bool, expected: [String])] = [
+            (false, false, policies + ["—", redactions, forget, "—", settings]),
+            (false, true, policies + [useDefault, "—", redactions, forget, "—", settings]),
+            (true, false, policies
+                + ["—", redactions, forget, "—", "#" + L("Encrypted Model"), "Encrypted summary", "—", settings]),
+        ]
+        for testCase in cases {
+            let items = Self.reviewMenuItems(encrypted: testCase.encrypted, overridden: testCase.overridden)
+            #expect(Self.renderedTokens(items) == testCase.expected,
+                    "encrypted=\(testCase.encrypted) overridden=\(testCase.overridden)")
+            let actions = items.filter { !$0.isSeparatorItem && !$0.isSectionHeader && $0.title != "Encrypted summary" }
+            #expect(actions.allSatisfy { $0.image != nil }, "every action row carries an icon")
+        }
+    }
 }

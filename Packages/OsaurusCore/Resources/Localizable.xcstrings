@@ -341,6 +341,9 @@
         }
       }
     },
+    "About %@" : {
+
+    },
     "Active days" : {
       "localizations" : {
         "de" : {
@@ -374,6 +377,9 @@
           }
         }
       }
+    },
+    "Adds Venice's own instructions to the conversation alongside yours. Turn it off to use only your instructions." : {
+
     },
     "Agents at work" : {
       "localizations" : {
@@ -1055,6 +1061,12 @@
         }
       }
     },
+    "Higher resolutions take longer and cost more. Auto lets the model pick." : {
+
+    },
+    "How much the model thinks before it answers. Higher effort helps with harder questions but takes longer and uses more tokens." : {
+
+    },
     "In your plan" : {
       "localizations" : {
         "de" : {
@@ -1429,6 +1441,9 @@
         }
       }
     },
+    "Lets Venice search the web before it answers. Auto lets the model decide when a search is needed." : {
+
+    },
     "Moves on to the next step" : {
       "localizations" : {
         "de" : {
@@ -1599,6 +1614,9 @@
         }
       }
     },
+    "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Answers stay the same either way." : {
+
+    },
     "Osaurus needs a model to write its answers. Choose one to get started." : {
       "localizations" : {
         "de" : {
@@ -1633,35 +1651,35 @@
         }
       }
     },
-    "Osaurus still sees that a message was sent and how large it was, to bill credits." : {
+    "Osaurus only sees message size, for billing credits." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus sieht weiterhin, dass eine Nachricht gesendet wurde und wie groß sie war, um Guthaben abzurechnen."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus는 크레딧 청구를 위해 메시지가 전송되었다는 사실과 그 크기는 계속 확인합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Osaurus по-прежнему видит, что сообщение было отправлено, и его размер — для списания кредитов."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "为计费积分，Osaurus 仍会看到消息已发送及其大小。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "為計費點數，Osaurus 仍會看到訊息已傳送及其大小。"
           }
         }
@@ -2013,35 +2031,35 @@
         }
       }
     },
-    "Private chat" : {
+    "End-to-End Encrypted" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Privater Chat"
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "비공개 채팅"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Приватный чат"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "私密聊天"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "私密聊天"
           }
         }
@@ -2489,6 +2507,9 @@
         }
       }
     },
+    "Text & Image can reply with words alongside the picture. Image Only returns just the picture." : {
+
+    },
     "That's every lesson. You know your way around Osaurus now." : {
       "localizations" : {
         "de" : {
@@ -2931,6 +2952,9 @@
         }
       }
     },
+    "When on, the model answers right away without reasoning first. Turn it off for harder questions." : {
+
+    },
     "You finished “%@”." : {
       "localizations" : {
         "de" : {
@@ -3237,35 +3261,35 @@
         }
       }
     },
-    "Your messages are locked on this Mac and can only be opened inside a sealed computer that runs this model. Osaurus and the cloud provider can't read them. After each reply, Osaurus checks proof that it came from that sealed computer." : {
+    "Your messages are encrypted on this Mac and processed securely by this model. Neither Osaurus nor the model provider can read them." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Deine Nachrichten werden auf diesem Mac verschlossen und lassen sich nur in einem versiegelten Computer öffnen, auf dem dieses Modell läuft. Weder Osaurus noch der Cloud-Anbieter können sie lesen. Nach jeder Antwort prüft Osaurus den Nachweis, dass sie von diesem versiegelten Computer stammt."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "메시지는 이 Mac에서 잠긴 뒤, 이 모델을 실행하는 봉인된 컴퓨터 안에서만 열 수 있습니다. Osaurus와 클라우드 제공업체는 메시지를 읽을 수 없습니다. Osaurus는 응답마다 그 응답이 해당 봉인된 컴퓨터에서 왔다는 증명을 확인합니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Ваши сообщения запираются на этом Mac, и открыть их можно только внутри защищённого компьютера, на котором работает эта модель. Ни Osaurus, ни облачный провайдер не могут их прочитать. После каждого ответа Osaurus проверяет доказательство того, что он пришёл с этого защищённого компьютера."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "你的消息会在这台 Mac 上加密锁定，只有运行此模型的密封计算机内部才能打开。Osaurus 和云服务提供商都无法读取。每次回复后，Osaurus 都会核验它确实来自那台密封计算机。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "你的訊息會在這台 Mac 上加密鎖定，只有執行此模型的密封電腦內部才能開啟。Osaurus 和雲端服務供應商都無法讀取。每次回覆後，Osaurus 都會核驗它確實來自那台密封電腦。"
           }
         }

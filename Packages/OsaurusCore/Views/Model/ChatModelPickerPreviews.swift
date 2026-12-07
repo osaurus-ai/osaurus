@@ -129,7 +129,8 @@ private struct ChatModelPickerPreview: View {
                             ModelOptionSegment(id: "auto", label: "Auto"),
                             ModelOptionSegment(id: "2", label: "2"),
                         ]),
-                        help: "Sample footnote: depth controls speculation, not sampling."
+                        help: "Sample info: depth controls speculation, not sampling.",
+                        notice: "Sample notice: shown inline under the rows."
                     ),
                     ModelOptionDefinition(
                         id: "sampleToggle",

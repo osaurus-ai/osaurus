@@ -228,10 +228,19 @@ enum AssignedMenuAppearance { case catalog, chatContext }
 private struct AssignedMenuAppearanceKey: EnvironmentKey {
     static let defaultValue = AssignedMenuAppearance.chatContext
 }
+private struct AssignedMenuTrimsEdgeSeparatorsKey: EnvironmentKey {
+    static let defaultValue = false
+}
 extension EnvironmentValues {
     var assignedMenuAppearance: AssignedMenuAppearance {
         get { self[AssignedMenuAppearanceKey.self] }
         set { self[AssignedMenuAppearanceKey.self] = newValue }
+    }
+    /// Opt-in per menu: skip separators before the first and after the last
+    /// visible item, which a leading or trailing `Section` always adds.
+    var assignedMenuTrimsEdgeSeparators: Bool {
+        get { self[AssignedMenuTrimsEdgeSeparatorsKey.self] }
+        set { self[AssignedMenuTrimsEdgeSeparatorsKey.self] = newValue }
     }
 }
 
@@ -450,7 +459,9 @@ struct AssignedActionMenuInput: View {
             }
             view.nativeMenu = nativeMenu
             view.makeMenuContent = { [weak view] menu in
-                AnyView(AssignedMenuSurface(content: AssignedNativeMenuItems(menu: menu, dismiss: { view?.dismissAll() }))
+                AnyView(AssignedMenuSurface(content: AssignedNativeMenuItems(
+                    menu: menu, dismiss: { view?.dismissAll() },
+                    trimsEdgeSeparators: environment.assignedMenuTrimsEdgeSeparators))
                     // A new panel must own its focus environment. Copy only the
                     // content values it needs, as the native Picker adapter does.
                     .environment(\.theme, environment.theme)
@@ -601,6 +612,7 @@ struct AssignedNativeMenuItems: View {
     @Environment(\.assignedMenuAppearance) private var appearance
     let menu: NSMenu
     let dismiss: @MainActor @Sendable () -> Void
+    var trimsEdgeSeparators = false
     @Environment(\.theme) private var theme
     @Environment(\.assignedMenuScrollTo) private var scrollTo
     @FocusState private var focused: Int?
@@ -617,9 +629,19 @@ struct AssignedNativeMenuItems: View {
             VStack(alignment: .leading, spacing: theme.space.s0) { menuRows }
         }
     }
+    /// Indices of separators before the first and after the last visible
+    /// non-separator item.
+    static func edgeSeparatorIndices(_ items: [NSMenuItem]) -> Set<Int> {
+        let content = items.indices.filter { !items[$0].isHidden && !items[$0].isSeparatorItem }
+        guard let first = content.first, let last = content.last else {
+            return Set(items.indices.filter { items[$0].isSeparatorItem })
+        }
+        return Set(items.indices.filter { items[$0].isSeparatorItem && ($0 < first || $0 > last) })
+    }
     @ViewBuilder private var menuRows: some View {
+            let trimmed = trimsEdgeSeparators ? Self.edgeSeparatorIndices(menu.items) : []
             ForEach(Array(menu.items.enumerated()), id: \.offset) { index, item in
-                if item.isHidden { EmptyView() }
+                if item.isHidden || trimmed.contains(index) { EmptyView() }
                 else if item.isSeparatorItem {
                     if appearance == .chatContext { ChatContextMenuDivider() }
                     else { Divider().overlay(theme.assignedColor("component.library.5.border", fallback: theme.border.default)) }

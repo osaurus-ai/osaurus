@@ -423,7 +423,7 @@ private struct CloudModelBrowserRow: View {
                         .lineLimit(1)
                     if isEncrypted {
                         EncryptedChatBadge()
-                            .encryptedChatHoverCard { EncryptedChatExplainerCard() }
+                            .pickerHoverCard { EncryptedChatExplainerCard() }
                     }
                     if let category = CloudModelCategory.displayCategory(for: model) {
                         CloudCategoryTag(category: category)

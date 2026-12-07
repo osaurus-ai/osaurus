@@ -49,7 +49,7 @@ struct EncryptedComposerChip: View {
         }
         .composerChipButtonStyle()
         .fixedSize()
-        .encryptedChatHoverCard(pinned: $pinned) {
+        .pickerHoverCard(pinned: $pinned) {
             EncryptedChatExplainerCard(fellBack: fellBack, policyLine: policyLine) {
                 pinned = false
                 ManagementStateManager.shared.privacySubTabRequest = PrivacyTab.overview.rawValue
