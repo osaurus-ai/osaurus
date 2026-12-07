@@ -36,11 +36,21 @@ enum LanguageModelCatalog {
         /// `MLXModel.isDecision`, whose cold path probes the bundle on disk
         /// (`DecisionBundle.declaresDecisionModel`) and hung the main thread.
         var decisionIds: Set<String> = []
+        /// Family-card titles keyed by model id, resolved off the main actor
+        /// in `makeLists`. Rows read this instead of calling
+        /// `ModelMetadataParser.familyDisplayName`, whose cache-miss path
+        /// runs a chain of regex replacements and hung the main thread
+        /// (APPLE-MACOS-4EC).
+        var displayNames: [String: String] = [:]
 
         var catalog: [MLXModel] { suggested + others }
 
         func isDecision(_ model: MLXModel) -> Bool {
             decisionIds.contains(model.id.lowercased())
+        }
+
+        func displayName(for model: MLXModel) -> String? {
+            displayNames[model.id]
         }
 
         static let empty = Lists(suggested: [], others: [], downloaded: [])
@@ -282,6 +292,12 @@ enum LanguageModelCatalog {
             _ = model.isDownloaded
             if model.isDecision { decisionIds.insert(model.id.lowercased()) }
         }
+        // Family titles run several regex passes per id on a cache miss;
+        // resolve them here so `apply` never does that on the main actor.
+        var displayNames: [String: String] = [:]
+        for model in topPicks + others {
+            displayNames[model.id] = ModelMetadataParser.familyDisplayName(from: model.id)
+        }
 
         return Lists(
             suggested: topPicks,
@@ -289,7 +305,8 @@ enum LanguageModelCatalog {
             downloaded: downloaded,
             ownedFamilies: ownedFamilies,
             variantsByFamily: variantsByFamily,
-            decisionIds: decisionIds
+            decisionIds: decisionIds,
+            displayNames: displayNames
         )
     }
 
@@ -559,7 +576,7 @@ final class LanguageCatalogSource: LocalModelCatalogSource {
 
         var item = LocalModelCatalogItem(
             id: model.id,
-            name: isFamily ? ModelMetadataParser.familyDisplayName(from: model.id) : model.name,
+            name: isFamily ? (lists.displayName(for: model) ?? model.name) : model.name,
             subtitle: subtitle.joined(separator: " · "),
             description: model.description,
             icon: showsVision ? "eye" : "text.bubble",
