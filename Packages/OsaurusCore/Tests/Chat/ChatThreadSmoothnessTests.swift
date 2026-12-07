@@ -11,6 +11,7 @@
 
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import OsaurusCore
@@ -659,6 +660,59 @@ struct ChatThreadSmoothnessTests {
         // The column stays centered: equal side insets.
         #expect(abs(scrollView.contentInsets.left - scrollView.contentInsets.right) <= 0.5)
         scrollView.columnWidthPolicy = nil
+    }
+
+    /// `tile()` resizes the table inside a layout pass. If SwiftUI sized the
+    /// hosted thread from the table's frame, that resize would ask SwiftUI
+    /// for another pass, and the next pass resizes the scroll view and tiles
+    /// again: AppKit stops the loop by throwing from
+    /// `_postWindowNeedsUpdateConstraints`.
+    @Test func swiftUISizesTheHostedThreadIndependentlyOfTheTableFrame() throws {
+        let memoizer = BlockMemoizer()
+        let turns = [
+            ChatTurn(role: .user, content: "Question"),
+            ChatTurn(role: .assistant, content: Thread.paragraph),
+        ]
+        let thread = MessageTableRepresentable(
+            blocks: memoizer.blocks(from: turns, streamingTurnId: nil, agentName: "Osaurus"),
+            groupHeaderMap: memoizer.groupHeaderMap, width: 720, agentName: "Osaurus", agentAvatar: nil,
+            agentCustomAvatarPath: nil, isStreaming: false, lastAssistantTurnId: turns.last?.id,
+            autoScrollEnabled: true, theme: ThemeManager.shared.currentTheme,
+            expandedBlocksStore: ExpandedBlocksStore(), scrollPositionStore: ThreadScrollPositionStore(),
+            scrollToBottomTrigger: 0, onScrolledToBottom: {}, onScrolledAwayFromBottom: {}, onCopy: nil,
+            onRegenerate: nil, onEdit: nil, onDelete: nil, onSpeak: nil, onDeleteMessage: nil,
+            editingTurnId: nil, editText: nil, onConfirmEdit: nil, onCancelEdit: nil)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 500), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: VStack(spacing: 0) { thread; Color.clear.frame(height: 50) })
+        window.contentView = host
+        window.layoutIfNeeded()
+
+        let scrollView = try #require(Self.firstSubview(of: CenteredMessageScrollView.self, in: host))
+        let tableView = try #require(scrollView.documentView as? NSTableView)
+        // A cell laid out with constraints puts the table's frame in the
+        // hosting view's Auto Layout engine.
+        let constrained = NSView()
+        constrained.translatesAutoresizingMaskIntoConstraints = false
+        tableView.addSubview(constrained)
+        NSLayoutConstraint.activate([
+            constrained.widthAnchor.constraint(equalToConstant: 10),
+            constrained.heightAnchor.constraint(equalToConstant: 10),
+            constrained.leadingAnchor.constraint(equalTo: tableView.leadingAnchor),
+            constrained.topAnchor.constraint(equalTo: tableView.topAnchor),
+        ])
+        window.layoutIfNeeded()
+        let fitting = host.fittingSize
+        let threadFrame = scrollView.frame
+        for size in [NSSize(width: 300, height: 3000), NSSize(width: 1400, height: 40)] {
+            tableView.setFrameSize(size)
+            #expect(host.fittingSize == fitting, "table at \(size): fitting \(host.fittingSize) vs \(fitting)")
+            window.layoutIfNeeded()
+            #expect(scrollView.frame == threadFrame, "table at \(size): thread \(scrollView.frame)")
+        }
     }
 
     private static func firstSubview<V: NSView>(of type: V.Type, in view: NSView) -> V? {
