@@ -791,12 +791,19 @@ enum Functions {
                 for i in 0..<k { result *= Double(n - i) }
             }
             return result
-        case "min": return args.min()!
-        case "max": return args.max()!
+        case "min":
+            guard let m = args.min() else { throw CalculatorError("min needs at least 1 value.") }
+            return m
+        case "max":
+            guard let m = args.max() else { throw CalculatorError("max needs at least 1 value.") }
+            return m
         case "sum": return args.reduce(0, +)
         case "product": return args.reduce(1, *)
-        case "mean", "avg", "average": return args.reduce(0, +) / Double(args.count)
+        case "mean", "avg", "average":
+            guard !args.isEmpty else { throw CalculatorError("\(name) needs at least 1 value.") }
+            return args.reduce(0, +) / Double(args.count)
         case "median":
+            guard !args.isEmpty else { throw CalculatorError("median needs at least 1 value.") }
             let s = args.sorted()
             return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
         case "variance", "var", "stdev", "std":
@@ -807,6 +814,7 @@ enum Functions {
             return name.hasPrefix("var") ? v : v.squareRoot()
         case "hypot": return args.reduce(0) { $0 + $1 * $1 }.squareRoot()
         case "gcd", "lcm":
+            guard !args.isEmpty else { throw CalculatorError("\(name) needs at least 1 value.") }
             var acc = try integer(name, args[0])
             for a in args.dropFirst() {
                 let b = try integer(name, a)

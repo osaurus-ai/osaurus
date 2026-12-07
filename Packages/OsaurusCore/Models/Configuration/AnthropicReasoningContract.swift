@@ -133,7 +133,9 @@ enum AnthropicReasoningContract {
     static func wireControls(
         capabilities: AnthropicModelCapabilities?,
         effort: String?,
-        maxTokens: Int
+        maxTokens: Int,
+        explicitBudget: Int? = nil,
+        enableThinkingExplicit: Bool = false
     ) -> WireControls? {
         guard let capabilities, supportsThinking(capabilities) else { return nil }
         let effort = effort?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -153,7 +155,19 @@ enum AnthropicReasoningContract {
         }
 
         if supportsManualOnly(capabilities) {
-            guard let effort, let budget = manualBudgets[effort], maxTokens > minimumBudget else { return nil }
+            guard effort != offLevelId, maxTokens > minimumBudget else { return nil }
+            if let explicitBudget, explicitBudget >= minimumBudget {
+                return WireControls(
+                    thinking: AnthropicThinkingConfig(
+                        type: "enabled",
+                        budget_tokens: max(minimumBudget, min(explicitBudget, maxTokens - 1))
+                    )
+                )
+            }
+            let resolvedBudget =
+                effort.flatMap { manualBudgets[$0] }
+                ?? (enableThinkingExplicit ? manualBudgets["medium"] : nil)
+            guard let budget = resolvedBudget else { return nil }
             return WireControls(
                 thinking: AnthropicThinkingConfig(
                     type: "enabled",

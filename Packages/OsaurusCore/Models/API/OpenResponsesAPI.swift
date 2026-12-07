@@ -124,6 +124,8 @@ public struct OpenResponsesRequest: Codable, Sendable {
     /// Optional extensions for local and compatible Responses endpoints.
     public var seed: Int? = nil
     public var repetition_penalty: Float? = nil
+    public var frequency_penalty: Float? = nil
+    public var presence_penalty: Float? = nil
     public var enable_thinking: Bool? = nil
     public var chat_template_kwargs: [String: JSONValue]? = nil
 }
@@ -1031,16 +1033,27 @@ public struct OpenResponsesUsage: Codable, Sendable {
     /// Optional measured runtime decode rate; absent when upstream did not report one.
     public let tokens_per_second: Double?
     public let input_tokens_details: InputTokenDetails?
+    public let output_tokens_details: OutputTokenDetails?
     public struct InputTokenDetails: Codable, Sendable {
         public let cached_tokens: Int
     }
+    public struct OutputTokenDetails: Codable, Sendable {
+        public let reasoning_tokens: Int
+    }
 
-    public init(inputTokens: Int, outputTokens: Int, tokensPerSecond: Double? = nil, cachedInputTokens: Int? = nil) {
+    public init(
+        inputTokens: Int,
+        outputTokens: Int,
+        tokensPerSecond: Double? = nil,
+        cachedInputTokens: Int? = nil,
+        reasoningTokens: Int? = nil
+    ) {
         self.input_tokens = inputTokens
         self.output_tokens = outputTokens
         self.total_tokens = inputTokens + outputTokens
         self.tokens_per_second = tokensPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.input_tokens_details = cachedInputTokens.map { .init(cached_tokens: $0) }
+        self.output_tokens_details = reasoningTokens.map { .init(reasoning_tokens: $0) }
     }
 }
 
@@ -1411,6 +1424,8 @@ extension OpenResponsesRequest {
         request.generation.minP = min_p
         request.generation.seed = seed
         request.generation.repetitionPenalty = repetition_penalty
+        request.generation.frequencyPenalty = frequency_penalty
+        request.generation.presencePenalty = presence_penalty
         request.generation.enableThinking = enable_thinking
         request.generation.templateKwargs = chat_template_kwargs
         if let format = text?.format {
@@ -1704,8 +1719,8 @@ extension OpenResponsesRequest {
             stream: stream,
             top_p: top_p,
             top_k: top_k,
-            frequency_penalty: nil,
-            presence_penalty: nil,
+            frequency_penalty: frequency_penalty,
+            presence_penalty: presence_penalty,
             stop: nil,
             n: nil,
             tools: openAITools,

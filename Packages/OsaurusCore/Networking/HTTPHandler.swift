@@ -16278,13 +16278,97 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
     /// prefix fidelity and carry real images through the ordinary media path.
     static func decodeOllamaChatRequest(_ data: Data) throws -> ChatCompletionRequest {
         guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw NSError(domain: "OsaurusOllamaRequest", code: 400)
+            throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid request format"])
         }
+        return try decodeOllamaChatObject(&object)
+    }
+
+    /// Decode an Ollama `/api/generate` request into the canonical `ChatCompletionRequest`,
+    /// preserving `think`, `format`, `images`, and full `options` sampler controls.
+    static func decodeOllamaGenerateRequest(_ data: Data) throws -> ChatCompletionRequest {
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let prompt = object["prompt"] as? String
+        else {
+            throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid request format"])
+        }
+        var messages: [[String: Any]] = []
+        if let system = (object["system"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !system.isEmpty
+        {
+            messages.append(["role": "system", "content": system])
+        }
+        var userMessage: [String: Any] = ["role": "user", "content": prompt]
+        if let images = object["images"] {
+            userMessage["images"] = images
+        }
+        messages.append(userMessage)
+        object["messages"] = messages
+        object.removeValue(forKey: "prompt")
+        object.removeValue(forKey: "system")
+        object.removeValue(forKey: "images")
+        return try decodeOllamaChatObject(&object)
+    }
+
+    private static func ollamaBadRequestMessage(for error: Error) -> String {
+        let nsError = error as NSError
+        if nsError.domain == "OsaurusOllamaRequest", !nsError.localizedDescription.isEmpty {
+            return nsError.localizedDescription
+        }
+        return RequestValidator.chatRequestDecodingMessage(for: error)
+    }
+
+    private static func ollamaErrorJSONBody(_ message: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["error": message]),
+            let text = String(data: data, encoding: .utf8)
+        else {
+            return #"{"error":"Invalid request format"}"#
+        }
+        return text
+    }
+
+    private static func decodeOllamaChatObject(_ object: inout [String: Any]) throws -> ChatCompletionRequest {
         if let options = object["options"] as? [String: Any] {
-            for (source, target) in ["num_predict": "max_tokens", "temperature": "temperature",
-                "top_p": "top_p", "top_k": "top_k", "min_p": "min_p", "seed": "seed", "stop": "stop"]
-            where object[target] == nil {
+            if let numPredict = options["num_predict"] as? Int, numPredict <= 0 {
+                // Ollama `num_predict <= 0` means default/unlimited rather than zero tokens.
+            } else if object["max_tokens"] == nil {
+                object["max_tokens"] = options["num_predict"]
+            }
+            for (source, target) in [
+                "temperature": "temperature",
+                "top_p": "top_p",
+                "top_k": "top_k",
+                "min_p": "min_p",
+                "repeat_penalty": "repetition_penalty",
+                "presence_penalty": "presence_penalty",
+                "frequency_penalty": "frequency_penalty",
+                "seed": "seed",
+                "stop": "stop",
+            ] where object[target] == nil {
                 object[target] = options[source]
+            }
+        }
+        if object["response_format"] == nil, let format = object["format"], !(format is NSNull) {
+            if let formatStr = format as? String {
+                if formatStr.lowercased() == "json" {
+                    object["response_format"] = ["type": "json_object"]
+                } else if !formatStr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                        userInfo: [NSLocalizedDescriptionKey: "Ollama format string must be \"json\" or a JSON Schema object."])
+                }
+            } else if let schemaObj = format as? [String: Any] {
+                object["response_format"] = [
+                    "type": "json_schema",
+                    "json_schema": [
+                        "name": "ollama_format",
+                        "schema": schemaObj,
+                        "strict": true,
+                    ] as [String: Any],
+                ]
+            } else {
+                throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                    userInfo: [NSLocalizedDescriptionKey: "Ollama format must be \"json\", a JSON Schema object, or null."])
             }
         }
         if object["enable_thinking"] == nil {
@@ -16342,13 +16426,17 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             requestBodyString = nil
         }
 
-        guard var decodedReq = try? Self.decodeOllamaChatRequest(data) else {
+        var decodedReq: ChatCompletionRequest
+        do {
+            decodedReq = try Self.decodeOllamaChatRequest(data)
+        } catch {
+            let message = Self.ollamaBadRequestMessage(for: error)
             sendResponse(
                 context: context,
                 version: head.version,
                 status: .badRequest,
-                headers: [("Content-Type", "text/plain; charset=utf-8")],
-                body: "Invalid request format"
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: Self.ollamaErrorJSONBody(message)
             )
             logRequest(
                 method: "POST",
@@ -16357,7 +16445,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 requestBody: requestBodyString,
                 responseStatus: 400,
                 startTime: startTime,
-                errorMessage: "Invalid request format"
+                errorMessage: message
             )
             return
         }
@@ -16639,13 +16727,17 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             requestBodyString = nil
         }
 
-        guard let ollama = try? JSONDecoder().decode(OllamaGenerateRequest.self, from: data) else {
+        var chatRequestDraft: ChatCompletionRequest
+        do {
+            chatRequestDraft = try Self.decodeOllamaGenerateRequest(data)
+        } catch {
+            let message = Self.ollamaBadRequestMessage(for: error)
             sendResponse(
                 context: context,
                 version: head.version,
                 status: .badRequest,
-                headers: [("Content-Type", "text/plain; charset=utf-8")],
-                body: "Invalid request format"
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: Self.ollamaErrorJSONBody(message)
             )
             logRequest(
                 method: "POST",
@@ -16654,32 +16746,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 requestBody: requestBodyString,
                 responseStatus: 400,
                 startTime: startTime,
-                errorMessage: "Invalid request format"
+                errorMessage: message
             )
             return
         }
-
-        let maxTokens = ollama.options?.num_predict.flatMap { $0 > 0 ? $0 : nil }
-        var messages: [ChatMessage] = []
-        if let system = ollama.system?.trimmingCharacters(in: .whitespacesAndNewlines), !system.isEmpty {
-            messages.append(ChatMessage(role: "system", content: system))
-        }
-        messages.append(ChatMessage(role: "user", content: ollama.prompt))
-        var chatRequestDraft = ChatCompletionRequest(
-            model: ollama.model,
-            messages: messages,
-            temperature: ollama.options?.temperature,
-            max_tokens: maxTokens,
-            stream: ollama.stream,
-            top_p: ollama.options?.top_p,
-            frequency_penalty: nil,
-            presence_penalty: nil,
-            stop: ollama.options?.stop?.values,
-            n: nil,
-            tools: nil,
-            tool_choice: nil,
-            session_id: nil
-        )
         chatRequestDraft.idempotencyKey = Self.httpIdempotencyKey(head: head)
         let chatRequest = chatRequestDraft
 
@@ -16693,11 +16763,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 userAgent: userAgent,
                 requestBody: requestBodyString,
                 startTime: startTime,
-                model: ollama.model
+                model: chatRequest.model
             )
         else { return }
 
-        let shouldStream = ollama.stream ?? true
+        let shouldStream = chatRequest.stream ?? true
         if !shouldStream {
             handleOllamaGenerateNonStreaming(
                 head: head,

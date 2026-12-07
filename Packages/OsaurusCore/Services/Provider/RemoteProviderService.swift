@@ -2289,7 +2289,12 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
 
         if let parts = chunk.candidates?.first?.content?.parts {
             for part in parts {
-                if part.thought == true { continue }
+                if part.thought == true {
+                    if case .text(let thoughtText) = part.content, !thoughtText.isEmpty {
+                        yield(StreamingReasoningHint.encode(thoughtText))
+                    }
+                    continue
+                }
 
                 switch part.content {
                 case .text(let text):
@@ -3614,22 +3619,27 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         tools: [Tool]?,
         toolChoice: ToolChoiceOption?
     ) -> RemoteChatRequest {
+        let resolvedPort =
+            provider.baseURL?.port ?? provider.port ?? RemoteReasoningPolicy.parsedPort(fromHost: provider.host)
         let reasoningPolicy = RemoteReasoningPolicy.resolve(
             providerType: provider.providerType,
             host: provider.host,
             model: model,
-            port: provider.port
+            port: resolvedPort
         )
         let (requestedEffort, effortThinking) = reasoningPolicy.controls(
             effort: parameters.modelOptions["reasoningEffort"]?.stringValue
         )
-        // "Reasoning off" (disableThinking, or a none/off effort) must reach the
-        // wire in the form this host reads, or a reasoning model spends the
-        // whole budget thinking and answers with empty content (#3036).
-        let reasoningOff = reasoningPolicy.reasoningOffControls(
-            disableThinking: RemoteReasoningPolicy.requestsReasoningOff(parameters.modelOptions))
-        let effortValue = reasoningOff.effort ?? requestedEffort
-        let thinking = effortThinking ?? reasoningOff.thinking
+        // "Reasoning off" (`disableThinking == true`, or a none/off effort) and
+        // explicit "Reasoning on" (`disableThinking == false` on Ollama / DeepSeek)
+        // must reach the wire in the form this host reads (#3036, #3657).
+        let disableThinkingState = RemoteReasoningPolicy.requestsThinkingDisableState(parameters.modelOptions)
+        let toggleControls = reasoningPolicy.reasoningToggleControls(
+            disableThinking: disableThinkingState,
+            hasExplicitEffort: requestedEffort != nil
+        )
+        let effortValue = toggleControls.effort ?? requestedEffort
+        let thinking = effortThinking ?? toggleControls.thinking
         let isAgentRun = parameters.runAsRemoteAgent
         var maxTokens = Self.remoteChatMaxTokens(providerType: provider.providerType, parameters: parameters)
         if provider.providerType == .anthropic, !parameters.maxTokensExplicit, !isAgentRun, let resolved = maxTokens,
@@ -3654,7 +3664,9 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                 effort: RemoteReasoningPolicy.requestsReasoningOff(parameters.modelOptions)
                     ? AnthropicReasoningContract.offLevelId
                     : parameters.modelOptions["reasoningEffort"]?.stringValue,
-                maxTokens: maxTokens ?? RemoteChatRequest.anthropicFallbackMaxTokens
+                maxTokens: maxTokens ?? RemoteChatRequest.anthropicFallbackMaxTokens,
+                explicitBudget: parameters.reasoningBudgetTokens,
+                enableThinkingExplicit: disableThinkingState == false
             )
             : nil
         // DeepSeek thinking mode rejects forced tool choices (HTTP 400
@@ -3680,6 +3692,9 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                 host: provider.host
             )
         let isReasoningModel = OpenAIReasoningProfile.matches(modelId: model)
+        let reasoningSuppressesSamplers =
+            isReasoningModel
+            && !(effortValue == "none" && ModelPickerItem.officialOpenAIAcceptsNoneEffort(modelId: model))
 
         // Strict wire targets get sanitized tool parameters; Osaurus still
         // validates calls locally against the original full schema.
@@ -3708,15 +3723,15 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             messages: messages,
             // Reasoning models (o1, gpt-5) forbid temperature/top_p when reasoning is active as inferred from
             // https://community.openai.com/t/gpt-5-nano-accepted-parameters/1355086/2
-            temperature: isAgentRun ? nil : (isReasoningModel ? nil : parameters.temperature),
+            temperature: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.temperature),
             max_completion_tokens: isAgentRun ? nil : maxTokens,
             stream: stream,
-            top_p: isAgentRun ? nil : (isReasoningModel ? nil : parameters.topPOverride),
+            top_p: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.topPOverride),
             // Forward the raw OpenAI penalties — most upstream OpenAI-
             // compatible providers accept these natively, and stripping
             // them silently was a previous gap that surprised clients.
-            frequency_penalty: isAgentRun ? nil : (isReasoningModel ? nil : parameters.frequencyPenalty),
-            presence_penalty: isAgentRun ? nil : (isReasoningModel ? nil : parameters.presencePenalty),
+            frequency_penalty: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.frequencyPenalty),
+            presence_penalty: isAgentRun ? nil : (reasoningSuppressesSamplers ? nil : parameters.presencePenalty),
             stop: nil,
             tools: wireTools,
             tool_choice: wireToolChoice,
@@ -3820,8 +3835,17 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         // included.
         // Canonical signed Int seeds use a UInt64 bit pattern in the local
         // sampler. Recover that same signed value on remote wires (including -1).
+        let gatesOpenAISamplerExtensions =
+            !isAgentRun
+            && (provider.providerType == .openaiLegacy
+                || provider.providerType == .openResponses
+                || provider.providerType == .azureOpenAI)
+            && !RemoteReasoningPolicy.supportsExtendedOpenAISamplers(
+                providerType: provider.providerType,
+                host: provider.host
+            )
         request.seed = parameters.seed.map { Int(truncatingIfNeeded: $0) }
-        request.repetition_penalty = parameters.repetitionPenalty
+        request.repetition_penalty = gatesOpenAISamplerExtensions ? nil : parameters.repetitionPenalty
         if !isAgentRun {
             if let schema = parameters.responseSchema {
                 request.response_format = .jsonSchema(schema)
@@ -3836,9 +3860,9 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         request.responsesProviderOptions = parameters.responsesProviderOptions
         request.runAsRemoteAgent = parameters.runAsRemoteAgent
         if !isAgentRun {
-            request.top_k = parameters.topKOverride
-            request.min_p = parameters.minPOverride
-            var kwargs = reasoningOff.templateKwargs?.mapValues(JSONValue.bool) ?? [:]
+            request.top_k = gatesOpenAISamplerExtensions ? nil : parameters.topKOverride
+            request.min_p = gatesOpenAISamplerExtensions ? nil : parameters.minPOverride
+            var kwargs = toggleControls.templateKwargs?.mapValues(JSONValue.bool) ?? [:]
             kwargs.merge(parameters.templateKwargs ?? [:]) { _, explicit in explicit }
             // Match local dispatch precedence when both representations exist.
             if let disabled = parameters.modelOptions["disableThinking"]?.boolValue {
@@ -3849,7 +3873,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             if kwargs["reasoning_effort"] != nil, let effortValue {
                 kwargs["reasoning_effort"] = .string(effortValue)
             }
-            request.chat_template_kwargs = kwargs.isEmpty ? nil : kwargs
+            request.chat_template_kwargs = (gatesOpenAISamplerExtensions || kwargs.isEmpty) ? nil : kwargs
         }
         // Mode 2 against an Osaurus peer: thread the conversation id so the
         // host groups this chat's turns into one history row (see
@@ -3896,13 +3920,13 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
 
         let hasNonDefaults =
             (webSearch != nil && webSearch != "off")
-            || disableThinking == true
+            || disableThinking != nil
             || includeSystemPrompt == false
         guard hasNonDefaults else { return nil }
 
         return VeniceParameters(
             enable_web_search: (webSearch != nil && webSearch != "off") ? webSearch : nil,
-            disable_thinking: disableThinking == true ? true : nil,
+            disable_thinking: disableThinking,
             include_venice_system_prompt: includeSystemPrompt == false ? false : nil
         )
     }
@@ -4157,7 +4181,12 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                     var pendingToolCalls: [ServiceToolInvocation] = []
 
                     for part in parts {
-                        if part.thought == true { continue }
+                        if part.thought == true {
+                            if case .text(let thoughtText) = part.content, !thoughtText.isEmpty {
+                                continuation.yield(StreamingReasoningHint.encode(thoughtText))
+                            }
+                            continue
+                        }
 
                         switch part.content {
                         case .text(let text):
@@ -4444,7 +4473,17 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         case .openResponses:
             var outbound = request
             outbound.messages = ToolResultMediaBridge.hoistingToolImagesToUserMessages(outbound.messages)
-            let openResponsesRequest = try outbound.toOpenResponsesRequest()
+            var openResponsesRequest = try outbound.toOpenResponsesRequest()
+            if !RemoteReasoningPolicy.supportsExtendedOpenAISamplers(
+                providerType: requestProviderType,
+                host: provider.host
+            ) {
+                openResponsesRequest.top_k = nil
+                openResponsesRequest.min_p = nil
+                openResponsesRequest.seed = nil
+                openResponsesRequest.repetition_penalty = nil
+                openResponsesRequest.chat_template_kwargs = nil
+            }
             bodyData = try encoder.encode(openResponsesRequest)
         case .openAICodex:
             var outbound = request
@@ -5488,7 +5527,13 @@ struct RemoteChatRequest: Encodable {
         try container.encodeIfPresent(repetition_penalty, forKey: .repetition_penalty)
         try container.encodeIfPresent(frequency_penalty, forKey: .frequency_penalty)
         try container.encodeIfPresent(presence_penalty, forKey: .presence_penalty)
-        try container.encodeIfPresent(stop, forKey: .stop)
+        let bareOSeries =
+            model.lowercased().split(separator: "/").last.map(String.init) ?? model.lowercased()
+        let omitsOSeriesStop =
+            bareOSeries.hasPrefix("o1") || bareOSeries.hasPrefix("o3") || bareOSeries.hasPrefix("o4")
+        if !omitsOSeriesStop {
+            try container.encodeIfPresent(stop, forKey: .stop)
+        }
         try container.encodeIfPresent(tools, forKey: .tools)
         try container.encodeIfPresent(tool_choice, forKey: .tool_choice)
         try container.encodeIfPresent(reasoning_effort, forKey: .reasoning_effort)
@@ -5742,14 +5787,17 @@ struct RemoteChatRequest: Encodable {
         let outputConfig =
             effort == nil && outputFormat == nil ? nil : AnthropicOutputConfig(effort: effort, format: outputFormat)
 
+        let effectiveTemperature = deprecatesSamplerKnobs ? nil : temperature.map { Double($0) }
+        let effectiveTopP = (deprecatesSamplerKnobs || effectiveTemperature != nil) ? nil : top_p.map { Double($0) }
+
         return AnthropicMessagesRequest(
             model: model,
             max_tokens: max_completion_tokens ?? Self.anthropicFallbackMaxTokens,
             system: systemContent,
             messages: anthropicMessages,
             stream: stream,
-            temperature: deprecatesSamplerKnobs ? nil : temperature.map { Double($0) },
-            top_p: deprecatesSamplerKnobs ? nil : top_p.map { Double($0) },
+            temperature: effectiveTemperature,
+            top_p: effectiveTopP,
             top_k: deprecatesSamplerKnobs ? nil : top_k,
             stop_sequences: stop,
             tools: anthropicTools,
@@ -6459,6 +6507,10 @@ struct RemoteChatRequest: Encodable {
                 nil
             }
         let isReasoningModel = OpenAIReasoningProfile.matches(modelId: model)
+        let effectiveResponsesEffort = (responsesProviderOptions?.reasoning ?? reasoning)?.effort?.lowercased()
+        let reasoningSuppressesSamplers =
+            isReasoningModel
+            && !(effectiveResponsesEffort == "none" && ModelPickerItem.officialOpenAIAcceptsNoneEffort(modelId: model))
         let responseText: OpenResponsesTextConfig? = {
             if let spec = response_format?.json_schema {
                 return OpenResponsesTextConfig(
@@ -6477,9 +6529,9 @@ struct RemoteChatRequest: Encodable {
             stream: stream,
             tools: responsesProviderOptions?.tools ?? openResponsesTools,
             tool_choice: responsesProviderOptions?.toolChoice ?? openResponsesToolChoice,
-            temperature: isReasoningModel ? nil : temperature,
+            temperature: reasoningSuppressesSamplers ? nil : temperature,
             max_output_tokens: max_completion_tokens,
-            top_p: isReasoningModel ? nil : top_p,
+            top_p: reasoningSuppressesSamplers ? nil : top_p,
             instructions: instructions,
             previous_response_id: nil,
             metadata: responsesProviderOptions?.metadata,
@@ -6860,6 +6912,9 @@ extension RemoteProviderService {
             !isVeniceProvider(provider)
         {
             let discovery = try await fetchOpenAICompatibleModelsDiscovery(from: provider)
+            if RemoteReasoningPolicy.isOllamaProvider(provider) {
+                await OllamaModelCatalog.fetchAndStoreCapabilities(for: provider, models: discovery.models)
+            }
             return (discovery.models, discovery.contextLengths)
         }
         // ChatGPT/Codex sign-in models expose their real per-model window via
