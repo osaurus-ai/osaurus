@@ -117,6 +117,14 @@ struct LocalizationCacheTests {
         #expect(LCached(key) == L(String.LocalizationValue(key)))
     }
 
+    /// Interpolated label from `AgentSidebarRow.agentContextMenu`, built for
+    /// every sidebar row (production hang APPLE-MACOS-47B).
+    @Test("LCachedFormat matches interpolated L", arguments: ["Osaurus", "Research Bot", "Ünïcødé 🦖"])
+    func cachedFormatMatchesInterpolatedLookup(name: String) {
+        #expect(LCachedFormat("All chats with %@", name) == L("All chats with \(name)"))
+        #expect(LCachedFormat("All chats with %@", name) == LCachedFormat("All chats with %@", name))
+    }
+
     @Test("LCached returns empty key unchanged")
     func emptyKey() {
         #expect(LCached("") == "")

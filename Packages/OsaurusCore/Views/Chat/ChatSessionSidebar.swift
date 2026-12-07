@@ -2431,7 +2431,7 @@ private struct AgentSidebarRow: View {
         }
         if let onShowAllChats {
             Button(action: onShowAllChats) {
-                Label(L("All chats with \(agent.displayName)"), systemImage: "clock")
+                Label(LCachedFormat("All chats with %@", agent.displayName), systemImage: "clock")
             }
         }
         if let onSelectChats {

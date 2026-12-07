@@ -793,7 +793,10 @@ struct AssignedNativeMenuItems: View {
 import SwiftUI
 
 private struct ExistingContextMenuInspection<MenuContent: View>: ViewModifier {
-    let menuContent: MenuContent
+    /// Kept as a closure so the menu (and every label it localizes) is only
+    /// built when the menu actually opens, not on every row render
+    /// (production hang APPLE-MACOS-47B).
+    let menuContent: () -> MenuContent
     var chatMenu = true
     @State private var presented = false
     @ViewBuilder func body(content: Content) -> some View {
@@ -805,14 +808,14 @@ private struct ExistingContextMenuInspection<MenuContent: View>: ViewModifier {
 
 extension View {
     /// Keep the existing actions; all app context menus share one recipe.
-    func assignedContextMenu<MenuContent: View>(chatMenu: Bool = true, @ViewBuilder menuItems: () -> MenuContent) -> some View {
-        modifier(ExistingContextMenuInspection(menuContent: menuItems(), chatMenu: chatMenu))
+    func assignedContextMenu<MenuContent: View>(chatMenu: Bool = true, @ViewBuilder menuItems: @escaping () -> MenuContent) -> some View {
+        modifier(ExistingContextMenuInspection(menuContent: menuItems, chatMenu: chatMenu))
     }
 }
 
 private struct ExistingContextMenuInspectionAnchor<MenuContent: View>: NSViewRepresentable {
     @Binding var presented: Bool
-    let menuContent: MenuContent
+    let menuContent: () -> MenuContent
     var appearance: AssignedMenuAppearance? = nil
     @Environment(\.self) private var environment
 
@@ -825,7 +828,7 @@ private struct ExistingContextMenuInspectionAnchor<MenuContent: View>: NSViewRep
         // Every row with a context menu updates whenever its parent renders;
         // build the menu only when it opens.
         let menuContent = menuContent, environment = environment
-        view.makeMenu = { AnyView(menuContent.environment(\.self, environment)) }
+        view.makeMenu = { AnyView(menuContent().environment(\.self, environment)) }
         view.onRequest = { binding.wrappedValue = true }
         view.onClose = { binding.wrappedValue = false }
         let show = presented && environment.isEnabled
