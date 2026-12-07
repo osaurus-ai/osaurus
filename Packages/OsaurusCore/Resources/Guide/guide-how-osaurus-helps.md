@@ -50,7 +50,7 @@ While the sketch is written, the card shows **Planning**. Writing it gets at lea
 - When two options are close, it asks you which one should handle it.
 - When nothing fits, it asks one question about where to start.
 
-A sketch that fails tells you which step failed and why. When the fix is yours to make, the workflow card offers it: **Open System Settings** for a permission, **Choose Folder** when a step needs a folder or a git repository, **Search settings** when a web search failed, and **Choose a Model** when no model can run it.
+A sketch that fails tells you which step failed and why. When the fix is yours to make, the workflow card offers it: **Allow Calendar** (or whichever permission it was refused), which asks macOS again or opens System Settings when only there can turn it on, **Choose Folder** when a step needs a folder or a git repository, **Search settings** when a web search failed, and **Choose a Model** when no model can run it.
 
 ## Keeping what worked
 

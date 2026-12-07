@@ -438,7 +438,9 @@ enum WorkflowToolCall {
     static func start(
         workflowID: UUID, input: JSONValue, caller: WorkflowCaller, tool: String
     ) async -> Result<UUID, WorkflowCallFailure> {
-        await MainActor.run {
+        let access = await askForAccess(workflowID: workflowID, caller: caller, tool: tool)
+        if let refusal = access.refusal { return .failure(refusal) }
+        return await MainActor.run {
             guard let workflow = InstalledWorkflowStore.shared.workflow(id: workflowID) else {
                 recordRefusalNow(caller: caller, target: "installed", reason: "not_installed")
                 return .failure(.init(ToolEnvelope.failure(
@@ -452,8 +454,14 @@ enum WorkflowToolCall {
                 recordRefusalNow(caller: caller, target: "installed", reason: "not_open_to_teammates")
                 return .failure(.init(teammateRefusal(workflow: workflow.name, tool: tool)))
             }
-            let report = SetupChecker.check(
+            var report = SetupChecker.check(
                 workflow, secrets: .caller(caller.credentialAgentID), attended: caller.isAttended)
+            if access.asked {
+                // The person settled access on the card; what is still off
+                // is a step that may fail.
+                report = SetupReport(
+                    subjectId: report.subjectId, items: report.items.filter { $0.kind != .systemPermission })
+            }
             guard report.blocking.isEmpty else {
                 // A key this caller lacks is not the workflow's setup:
                 // another agent, or the shared Keys, may have it.
@@ -475,6 +483,39 @@ enum WorkflowToolCall {
             auditTeammateRun(.workflowRunStarted, caller: caller, workflow: workflow.name, runID: runID)
             return .success(runID)
         }
+    }
+
+    /// A run the person starts from chat asks for the macOS access it needs
+    /// first, on the same card Run shows in the app, instead of failing at
+    /// the step. `asked`: the card settled access for this run. Not Now is
+    /// a typed refusal naming the permissions, with no run started.
+    @MainActor
+    static func askForAccess(
+        workflowID: UUID, caller: WorkflowCaller, tool: String
+    ) async -> (asked: Bool, refusal: WorkflowCallFailure?) {
+        guard caller.isAttended, caller.onBehalfOf == nil, WorkflowAccessPrompt.canPresent,
+            let workflow = InstalledWorkflowStore.shared.workflow(id: workflowID)
+        else { return (false, nil) }
+        let needs = WorkflowRunAccess.missing(workflow)
+        guard !needs.isEmpty else { return (true, nil) }
+        if await WorkflowAccessPrompt.ask(workflow) { return (true, nil) }
+        let required = needs.filter { !$0.optional }
+        let named = required.isEmpty ? needs : required
+        recordRefusalNow(caller: caller, target: "installed", reason: "permission_denied")
+        return (
+            true,
+            .init(
+                ToolEnvelope.failure(
+                    kind: .permissionDenied,
+                    message:
+                        "The person chose Not Now when asked to allow \(WorkflowRunAccess.list(named)) for \(workflow.name), so it did not run. Do not call it again unless they ask.",
+                    tool: tool, retryable: false,
+                    metadata: [
+                        "permission": named[0].permission.rawValue,
+                        "permissions": named.map(\.permission.rawValue).joined(separator: ","),
+                        "permission_outcome": "not_now",
+                    ]))
+        )
     }
 
     static func setupResult(_ report: SetupReport) -> WorkflowCallResult {

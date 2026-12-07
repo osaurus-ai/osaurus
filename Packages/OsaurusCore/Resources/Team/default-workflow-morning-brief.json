@@ -3,8 +3,8 @@
   "format_version": 7,
   "id": "0f5c1a4e-6b7d-4c1a-9a01-000000000201",
   "kind": "workflow",
-  "version": 4,
-  "changelog": "Home counts today's events, what is due and the mail that needs a reply, above the day's schedule.",
+  "version": 5,
+  "changelog": "The brief still comes together from your calendar when Reminders is not allowed.",
   "name": "Morning Brief",
   "summary": "Your day on one page: today's events, what is due, and the mail that needs a reply.",
   "author": {"name": "Osaurus"},
@@ -75,7 +75,8 @@
         "name": "Read what is due",
         "kind": "tool",
         "tool": {"name": "reminders_fetch", "agent": "EE32D938-0336-4E73-8B5E-41DBEE2ECC72"},
-        "input": {"due_before": "{{nodes.range.output.end}}"}
+        "input": {"due_before": "{{nodes.range.output.end}}"},
+        "on_error": "continue"
       },
       {
         "id": "mail",
@@ -140,7 +141,7 @@
       {"from": "range", "to": "events"},
       {"from": "range", "to": "due"},
       {"from": "events", "to": "agenda"},
-      {"from": "due", "to": "agenda"},
+      {"from": "due", "to": "agenda", "on": "always"},
       {"from": "mail", "to": "agenda", "on": "always"},
       {"from": "agenda", "to": "brief"},
       {"from": "agenda", "to": "replies"},

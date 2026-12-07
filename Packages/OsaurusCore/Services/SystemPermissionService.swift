@@ -226,6 +226,12 @@ final class SystemPermissionService: NSObject, ObservableObject, CLLocationManag
         permissionStates[permission] ?? false
     }
 
+    /// The last state recorded for `permission`; nil when nothing was ever
+    /// read for it (an Automation target never probed).
+    func cachedState(_ permission: SystemPermission) -> Bool? {
+        permissionStates[permission]
+    }
+
     /// Check if a system permission is currently granted
     func isGranted(_ permission: SystemPermission) -> Bool {
         switch permission {

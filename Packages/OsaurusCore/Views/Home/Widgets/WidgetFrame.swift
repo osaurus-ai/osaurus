@@ -37,10 +37,13 @@ struct WidgetFrame: View {
     var board: SpaceBoard?
     @ObservedObject private var model = HomeWidgetModel.shared
     @ObservedObject private var live = WorkflowLiveRuns.shared
+    @ObservedObject private var permissions = SystemPermissionService.shared
 
     @State private var pendingURL: URL?
     /// A run that needs input first: the form opens beside Run.
     @State private var formRequest: FormRequest?
+    /// A run that needs macOS access first: the access card opens beside Run.
+    @State private var access: WorkflowAccessRequest?
     /// The last Run could not start for setup; the widget says what to do.
     @State private var blocked = false
     @State private var editingInputs = false
@@ -246,6 +249,7 @@ struct WidgetFrame: View {
             .popover(item: $formRequest, arrowEdge: .bottom) { request in
                 runForm(input: request.input, fields: []) { formRequest = nil }
             }
+            .background { if let access { WorkflowAccessPopoverAnchor(request: access) } }
         }
     }
 
@@ -285,23 +289,31 @@ struct WidgetFrame: View {
             })
     }
 
-    /// Run with `input`, staying on Home: the form opens when something
-    /// must be filled in, and the setup notice when setup stands in the way.
-    private func start(_ input: [String: JSONValue]) {
+    /// Run with `input`, staying on Home: the access card opens when macOS
+    /// access is missing, the form when something must be filled in, and
+    /// the setup notice when setup stands in the way. Set Up there is the
+    /// only way to the setup wizard. `checkAccess` false: the card already ran.
+    private func start(_ input: [String: JSONValue], checkAccess: Bool = true) {
         let base = placedID != nil && !input.isEmpty ? ownLastInput ?? [:] : nil
         switch HomeWidgetRunner.run(
-            workflow, inputs: input, windowAgent: windowState.agentId, widget: placedID, base: base)
+            workflow, inputs: input, windowAgent: windowState.agentId, widget: placedID, base: base,
+            checkAccess: checkAccess)
         {
         case .started(let runID):
             blocked = false
             repoint(after: runID)
         case .needsInput: formRequest = FormRequest(input: input)
-        case .blocked:
-            if workflow.needsSetup {
-                HomeWidgetRunner.openSetup(workflow, in: windowState)
-            } else {
-                blocked = true
+        case .blocked: blocked = true
+        case .needsAccess:
+            blocked = false
+            let request = WorkflowAccessRequest.make(workflow, title: title) { go in
+                access = nil
+                guard go else { return }
+                // After the card's popover is down: the form may open in its place.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { start(input, checkAccess: false) }
             }
+            access = request
+            if request == nil { start(input, checkAccess: false) }
         }
     }
 
@@ -342,8 +354,9 @@ struct WidgetFrame: View {
 
     /// Why Run did not start, with the way to fix it.
     private var setupNotice: some View {
-        let report = WorkflowRunStarter.setupReport(workflow, windowAgent: windowState.agentId)
-        let reason = report.blocking.first?.title ?? L("Something it needs is not set up.")
+        let blockers = WorkflowRunStarter.blockers(
+            WorkflowRunStarter.setupReport(workflow, windowAgent: windowState.agentId))
+        let reason = blockers.first?.title ?? L("Something it needs is not set up.")
         return HStack(alignment: .center, spacing: theme.space.s8) {
             Image(systemName: "exclamationmark.circle")
                 .foregroundStyle(theme.statusInk(.warning))
@@ -366,7 +379,7 @@ struct WidgetFrame: View {
         }
         .padding(theme.space.s12)
         .settingsChrome(.status(.warning))
-        .onChange(of: report.hasBlockers) { _, stillBlocked in if !stillBlocked { blocked = false } }
+        .onChange(of: blockers.isEmpty) { _, cleared in if cleared { blocked = false } }
     }
 
     /// The result the widget draws, as the run page's Copy All copies it.
@@ -402,9 +415,21 @@ struct WidgetFrame: View {
     private func content(_ state: HomeWidgetState, now: Date) -> some View {
         switch state {
         case .needsSetup:
-            placeholder(
-                title: nil, line: L("Finish setting this up to use it."), button: L("Set Up"),
-                action: { HomeWidgetRunner.openSetup(workflow, in: windowState) })
+            if WorkflowRunStarter.setupBlocks(workflow, windowAgent: windowState.agentId) {
+                placeholder(
+                    title: nil, line: L("Finish setting this up to use it."), button: L("Set Up"),
+                    action: { HomeWidgetRunner.openSetup(workflow, in: windowState) })
+            } else {
+                // Refused while nobody was there to allow macOS access (an
+                // automation): Run asks for it now.
+                let needs = WorkflowRunAccess.missing(workflow)
+                placeholder(
+                    title: nil,
+                    line: needs.isEmpty
+                        ? L("Ready to run.") : L("It needs access to \(WorkflowRunAccess.list(needs)) to run."),
+                    button: needs.isEmpty ? L("Run now") : L("Allow Access"),
+                    action: { run(state) })
+            }
         case .notRunYet:
             if drawsWithoutResult {
                 result(nil, now: now)
@@ -528,8 +553,8 @@ struct WidgetFrame: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: theme.space.s8) {
-                if let remedy = explanation.remedy {
-                    SettingsButton(.primary, remedy.title, size: .compact, verbatim: true) { perform(remedy) }
+                if let remedy = explanation.remedy, !isAllowedNow(remedy) {
+                    SettingsButton(.primary, remedy.title, size: .compact, verbatim: true) { perform(remedy, for: run) }
                         .fixedSize()
                 } else {
                     SettingsButton(.primary, L("Retry"), icon: "arrow.clockwise", size: .compact, verbatim: true) {
@@ -545,19 +570,42 @@ struct WidgetFrame: View {
         }
         .padding(theme.space.s12)
         .settingsChrome(.status(.warning))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Back from System Settings: Retry once the permission is on.
+            if case .fix(.allowPermission)? = explanation.remedy { permissions.refreshAllPermissions() }
+        }
     }
 
     /// From the failed step when it can, else the same input again.
+    /// The access card first when access is still missing.
     private func retry(_ run: WorkflowRun) {
-        if WorkflowRunService.reasonNotToRetry(run) == nil, WorkflowRunService.shared.retry(runID: run.id) != nil {
+        let input = run.input.objectValue ?? scope
+        guard WorkflowRunService.reasonNotToRetry(run) == nil else {
+            start(input)
             return
         }
-        start(run.input.objectValue ?? scope)
+        let request = WorkflowAccessRequest.make(workflow, title: title) { go in
+            access = nil
+            if go { DispatchQueue.main.async { retryNow(run, input: input) } }
+        }
+        access = request
+        if request == nil { retryNow(run, input: input) }
     }
 
-    private func perform(_ remedy: WorkflowActivityRemedy) {
+    private func retryNow(_ run: WorkflowRun, input: [String: JSONValue]) {
+        if WorkflowRunService.shared.retry(runID: run.id) == nil { start(input, checkAccess: false) }
+    }
+
+    /// The permission a step was refused is on now (turned on in System
+    /// Settings): Retry instead of asking for it.
+    private func isAllowedNow(_ remedy: WorkflowActivityRemedy) -> Bool {
+        guard case .fix(.allowPermission(let permission)) = remedy else { return false }
+        return permissions.cachedIsGranted(permission)
+    }
+
+    private func perform(_ remedy: WorkflowActivityRemedy, for run: WorkflowRun) {
         switch remedy {
-        case .fix(let fix): fix.perform(over: NSApp.keyWindow)
+        case .fix(let fix): fix.perform(over: NSApp.keyWindow) { retry(run) }
         case .signInAgain:
             ManagementStateManager.shared.pendingSetupSubject = .workflow(.setup(workflow))
             windowState.showWorkflowsHome()

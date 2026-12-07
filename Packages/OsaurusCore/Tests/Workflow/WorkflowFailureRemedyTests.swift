@@ -33,6 +33,31 @@ struct WorkflowFailureRemedyTests {
         #expect(WorkflowFailureRemedy.from(result: result) == .systemSettings(tool: "calendar_events"))
     }
 
+    /// The gate's refusal and a tool body's own (`AppleToolError`) both
+    /// name the permission, so the fix asks for that one.
+    @Test
+    func aDenialThatNamesThePermission_allowsIt() throws {
+        let error = WorkflowNodeError.toolFailed(
+            tool: "reminders_fetch", kind: "permission_denied", message: "Reminders access is not granted to Osaurus.",
+            retryable: false)
+        for envelope in [
+            ToolEnvelope.failure(
+                kind: .permissionDenied, message: "Reminders access is not granted to Osaurus.", tool: "reminders_fetch",
+                retryable: false, metadata: ["permission": "reminders", "permission_outcome": "declined"]),
+            AppleToolError.permissionDenied(.reminders).envelope(tool: "reminders_fetch"),
+        ] {
+            let classified = try #require(ToolNodeExecutor.permissionFailure(error, envelope: envelope))
+            #expect(classified.failure.permission == "reminders")
+            let remedy = WorkflowFailureRemedy.from(failure: classified.failure, reason: classified.message)
+            #expect(remedy == .allowPermission(.reminders))
+            #expect(remedy?.title == "Allow Reminders")
+            let sentence = WorkflowFailureSentence.sentence(
+                kind: "permission_denied", step: "Read what is due", remedy: remedy.map(WorkflowActivityRemedy.fix),
+                message: nil)
+            #expect(sentence == "Osaurus tried to run “Read what is due”, but macOS has not given it access to Reminders yet.")
+        }
+    }
+
     @Test
     func noFolderOrNotARepository_choosesAFolder_forTheStepsAgent() {
         let builder = Teammate.builder.templateID.uuidString

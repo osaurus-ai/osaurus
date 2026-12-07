@@ -460,7 +460,7 @@ enum WorkflowFailure {
                 .person,
                 L("The person didn't allow replacing existing files. Run again and allow it, or save results to a new folder."))
         case "permission_denied":
-            return make(.settings, L("Grant \(tool) its permission, or remove the step."))
+            return make(.settings, L("Allow the macOS access \(tool) needs, then try again, or remove the step."))
         case "unavailable":
             return make(.settings, L("\(tool) cannot run on this Mac right now; the message says why."))
         case "command_not_found":
