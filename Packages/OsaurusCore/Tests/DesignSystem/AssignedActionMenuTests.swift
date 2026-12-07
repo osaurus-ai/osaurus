@@ -132,7 +132,8 @@ struct AssignedActionMenuTests {
 
     @Test func reviewMenuDrawsOneRuleBetweenGroupsAndAnIconOnEveryRow() {
         let policies = ConversationPrivacyPolicy.allCases.map(\.menuTitle)
-        let redactions = L("Redactions in This Conversation (0)…")
+        let redactionCount = 0
+        let redactions = L("Redactions in This Conversation (\(redactionCount))…")
         let forget = L("Forget Redactions in This Conversation")
         let settings = L("Privacy Filter Settings…")
         let useDefault = L("Use Default (\(ConversationPrivacyPolicy.autoRedact.menuTitle))")
