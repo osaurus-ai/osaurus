@@ -48,6 +48,24 @@ struct ManagementBadgeStoreTests {
         #expect(counts(customAgents: 0, remoteAgents: 1)[.agents] == 1)
     }
 
+    @Test("Tools badge is omitted until the tool registry has loaded")
+    func toolsCountBeforeRegistryLoads() {
+        let c = ManagementBadgeStore.mainActorCounts(
+            providers: 0,
+            tools: nil,
+            skills: 0,
+            customCommands: 0,
+            customAgents: 0,
+            remoteAgents: 0,
+            events: 0,
+            knowledgeCollections: 0,
+            workspaces: 0,
+            observedChannelCount: nil
+        )
+        #expect(c[.tools] == nil)
+        #expect(counts()[.tools] == 12)
+    }
+
     @Test("Channels badge is only present once the page has reported a count")
     func channelsCount() {
         #expect(counts(observedChannelCount: nil)[.agentChannels] == nil)

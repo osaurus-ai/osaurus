@@ -190,6 +190,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // Decode agent records off main so `AgentManager.shared`'s first
         // synchronous load finds them memoized.
         AgentStore.prewarmInBackground()
+        // Construct the built-in tools off main so the first
+        // `ToolRegistry.shared` access (plugin load, sandbox registrar, first
+        // chat compose, badge poll) doesn't build them on the main thread
+        // (APPLE-MACOS-3YV).
+        ToolRegistry.prewarmBuiltInToolsInBackground()
         // Before any chat window exists, so the first `restoreDraft` sees them.
         ChatDraftStore.shared.restorePersisted()
 
