@@ -188,35 +188,6 @@ struct OnboardingHandoverTests {
     }
 
     @Test
-    func eachScheduledDefault_isAnAutomationTheSchedulerCanRun() throws {
-        let scheduled: [(UUID, String)] = [
-            (OnboardingPaths.morningBriefId, "Morning Brief"), (OnboardingPaths.meetingPrepId, "Meeting Prep"),
-            (OnboardingPaths.mailTriageId, "Mail Triage"), (OnboardingPaths.newDownloadId, "New Download"),
-            (OnboardingPaths.endOfDayId, "End of Day"), (TeamSeeder.repoDigestTemplateID, "Repo Digest"),
-        ]
-        for (id, name) in scheduled {
-            let automation = try #require(OnboardingKeep.automation(workflowId: id, name: name), "\(name)")
-            #expect(automation.entry.workflow == id.uuidString)
-            #expect(automation.entry.name == name)
-            let source = try #require(automation.entry.source)
-            if source.kind == "schedule" {
-                let parsed = ConfigScheduleFrequency.parse(
-                    frequency: source.frequency ?? "",
-                    value: source.frequencyValue,
-                    timeOfDay: nil
-                )
-                guard case .success = parsed else {
-                    Issue.record("\(name): \(source.frequencyValue ?? "")")
-                    continue
-                }
-            } else {
-                #expect(source.kind == "folder" && source.path?.hasSuffix("/Downloads") == true, "\(name)")
-            }
-        }
-        #expect(OnboardingKeep.automation(workflowId: OnboardingPaths.researchBriefId, name: "Research Brief") == nil)
-    }
-
-    @Test
     func theDefaultWorkflows_areReachedThroughTheirInstalledCopies() throws {
         let wanted = [OnboardingPaths.morningBriefId, OnboardingPaths.researchBriefId]
         let installed = try TeamSeeder.bundledDefaultWorkflows().filter { wanted.contains($0.id) }.map {
@@ -226,12 +197,7 @@ struct OnboardingHandoverTests {
         let brief = try #require(installed.first { $0.templateID == OnboardingPaths.morningBriefId })
         let research = try #require(installed.first { $0.templateID == OnboardingPaths.researchBriefId })
         #expect(brief.id != OnboardingPaths.morningBriefId, "an install has an id of its own")
-
-        let automation = OnboardingKeep.automation(workflowId: OnboardingPaths.morningBriefId, name: brief.name)
-        let entry = try #require(automation?.entry)
-        #expect(entry.workflow == brief.id.uuidString)
-        #expect(ConfigEvents.liveWorkflowResolver(entry.workflow ?? "") == brief.id)
-        #expect(OnboardingKeep.permissions(forWorkflow: OnboardingPaths.morningBriefId).contains(.calendar))
+        #expect(OnboardingPaths.installed(OnboardingPaths.morningBriefId)?.id == brief.id)
 
         let call = try #require(OnboardingFirstRun.dispatch(for: OnboardingPaths.topicAsk("tide pools")))
         let args = JSONValue.parse(call.jsonArguments)?.objectValue
@@ -240,7 +206,7 @@ struct OnboardingHandoverTests {
 
     @Test
     func theSaveNoteWrite_isOneNotesCreate_underKeeper() throws {
-        let template = try #require(PreparedAskCatalog.template(id: OnboardingKeep.saveNoteId))
+        let template = try #require(PreparedAskCatalog.template(id: PreparedAskCatalog.saveNoteId))
         let def = try #require(template.workflow)
         let refs = def.nodes.flatMap(\.calledTools)
         #expect(refs.map(\.name) == ["notes_create"])
@@ -248,7 +214,7 @@ struct OnboardingHandoverTests {
         #expect(def.modelSlots.isEmpty, "the note is saved as written")
         let required = def.inputSchema.objectValue?["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
         #expect(Set(required) == ["title", "body"])
-        #expect(PreparedAskCatalog.installed(id: OnboardingKeep.saveNoteId)?.orchestratorVisible == false)
+        #expect(PreparedAskCatalog.installed(id: PreparedAskCatalog.saveNoteId)?.orchestratorVisible == false)
     }
 
     @Test

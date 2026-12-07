@@ -129,6 +129,7 @@ struct LocalModelsCatalogPage: View {
             .opacity(hasAppeared ? 1 : 0)
             .animation(theme.motion.quick, value: selectedItem?.id)
         }
+        .settingsPageFillsWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
         .onAppear {

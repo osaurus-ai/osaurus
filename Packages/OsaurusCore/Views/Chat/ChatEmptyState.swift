@@ -110,10 +110,6 @@ struct ChatEmptyState: View {
     var sharedAgentStatus: SharedAgentStatus?
     /// One of the user's agents on another of their Macs, which runs it.
     var hostedAgent: HostedAgentHero?
-    /// The new chat's discovery card, under the greeting.
-    var discoveryCard: DiscoveryCard? = nil
-    var onOpenDiscovery: ((DiscoveryItem) -> Void)? = nil
-    var onDismissDiscovery: ((DiscoveryItem) -> Void)? = nil
 
     @State private var hasAppeared = false
     @Environment(\.theme) private var theme
@@ -395,17 +391,6 @@ struct ChatEmptyState: View {
                     .offset(y: hasAppeared ? 0 : 12)
                     .animation(theme.motion.springAnimation.delay(0.24), value: hasAppeared)
                 }
-            }
-
-            if let discoveryCard {
-                GreetingDiscoveryCard(
-                    card: discoveryCard,
-                    onOpen: { onOpenDiscovery?(discoveryCard.item) },
-                    onDismiss: { onDismissDiscovery?(discoveryCard.item) }
-                )
-                .opacity(hasAppeared ? 1 : 0)
-                .offset(y: hasAppeared ? 0 : 12)
-                .animation(theme.motion.springAnimation.delay(0.24), value: hasAppeared)
             }
 
             if !effectiveQuickActions.isEmpty {
@@ -1574,63 +1559,6 @@ private struct ChatEmptyStateNoModels: View {
             }
         }
         .padding(.horizontal, theme.space.s40)
-    }
-}
-
-// MARK: - Greeting Discovery Card
-
-/// The next discovery to try, under the greeting: open it, or dismiss it
-/// for good.
-struct GreetingDiscoveryCard: View {
-    let card: DiscoveryCard
-    var onOpen: () -> Void = {}
-    var onDismiss: () -> Void = {}
-
-    @State private var isDiscoveryHovered = false
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        discoveryRow
-            .frame(maxWidth: 420)
-            .settingsChrome(.card)
-            .padding(.top, theme.space.s4)
-    }
-
-    /// The whole row opens the walkthrough; its hover wash sits inset from
-    /// the card's edge so the card's own corners stay clean.
-    private var discoveryRow: some View {
-        HStack(spacing: theme.space.s8) {
-            Button(action: onOpen) {
-                HStack(spacing: theme.space.s10) {
-                    SettingsIconTile(icon: card.icon, size: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
-                    Text(card.title)
-                        .textStyle(.label, weight: 500)
-                        .foregroundColor(theme.text.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: theme.space.s4)
-                    Image(systemName: "chevron.right")
-                        .glyphSize(.tiny, weight: .semibold)
-                        .foregroundColor(isDiscoveryHovered ? theme.text.secondary : theme.text.tertiary)
-                }
-                .padding(.leading, theme.space.s8)
-                .padding(.vertical, theme.space.s8)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .pointingHandCursor()
-            .onHover { isDiscoveryHovered = $0 }
-            .accessibilityHint(Text("Opens a short walkthrough", bundle: .module))
-
-            SettingsIconButton("xmark", help: L("Dismiss"), size: .extraSmall, role: .tertiary, action: onDismiss)
-                .accessibilityLabel(Text("Dismiss", bundle: .module))
-        }
-        .padding(.trailing, theme.space.s6)
-        .settingsChrome(isDiscoveryHovered ? .hover : nil)
-        .padding(theme.space.s4)
-        .animation(theme.motion.quick, value: isDiscoveryHovered)
     }
 }
 

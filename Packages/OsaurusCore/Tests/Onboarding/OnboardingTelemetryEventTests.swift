@@ -234,22 +234,6 @@ struct OnboardingTelemetryEventTests {
         #expect(business(event.props).count == 2)
     }
 
-    @Test func keepResolved_maps_each_outcome_to_its_token() {
-        let (service, rec, cleanup) = makeRecordingService()
-        defer { cleanup() }
-
-        OnboardingTelemetry.keepResolved(offer: "turn_on", outcome: .turnedOn, service: service)
-        OnboardingTelemetry.keepResolved(offer: "turn_on", outcome: .declined, service: service)
-        OnboardingTelemetry.keepResolved(offer: "turn_on", outcome: .failed("no schedule"), service: service)
-
-        #expect(rec.events.map(\.name) == Array(repeating: "onboarding_keep_resolved", count: 3))
-        #expect(rec.events.map { $0.props["outcome"] as? String } == ["taken", "declined", "failed"])
-        #expect(rec.events.allSatisfy { $0.props["offer"] as? String == "turn_on" })
-        // The failure reason is free text and never leaves the Mac.
-        #expect(rec.events.allSatisfy { business($0.props).count == 2 })
-        #expect(rec.events.allSatisfy { $0.props["distribution"] != nil })
-    }
-
     @Test func brainChooserOpened_has_no_business_props() {
         let (service, rec, cleanup) = makeRecordingService()
         defer { cleanup() }

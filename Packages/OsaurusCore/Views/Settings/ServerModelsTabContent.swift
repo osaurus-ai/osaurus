@@ -131,9 +131,8 @@ struct ServerModelsTabContent: View {
                     }
                 }
             }
-            .padding(.horizontal, theme.space.s24)
             .padding(.vertical, theme.space.s24)
-            .frame(maxWidth: .infinity)
+            .settingsPageColumn()
         }
         .task {
             reloadRemoteGroups()

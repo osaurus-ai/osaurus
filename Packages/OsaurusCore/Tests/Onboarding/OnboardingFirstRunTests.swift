@@ -456,7 +456,6 @@ struct OnboardingPanelTests {
         let granted = try #require(panel(plan("planner", outcome: .granted)))
         let controls = granted.buttons.filter { $0.style != .ask }.map(\.action)
         #expect(controls == [.back])
-        #expect(OnboardingKeep.schedule(workflowId: OnboardingPaths.meetingPrepId)?.source.frequencyValue == "30 7 * * 1-5")
     }
 
     @Test
@@ -505,7 +504,7 @@ struct PreparedAskTests {
     func everyPreparedAsk_parses_readsOnce_underATeammate_andWritesLocally() throws {
         let all = PreparedAskCatalog.templates()
         #expect(all.count == PreparedAskCatalog.resourceNames.count + PreparedAskCatalog.writeResourceNames.count)
-        let templates = all.filter { $0.id != OnboardingKeep.saveNoteId }
+        let templates = all.filter { $0.id != PreparedAskCatalog.saveNoteId }
         #expect(templates.count == PreparedAskCatalog.resourceNames.count)
         let teammateIDs = Set(Teammate.allCases.map(\.templateID.uuidString))
         for template in templates {

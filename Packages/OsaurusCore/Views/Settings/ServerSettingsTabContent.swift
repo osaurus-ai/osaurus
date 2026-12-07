@@ -177,6 +177,7 @@ struct ServerSettingsTabContent: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.settingsLandingPending) private var pendingLandingAnchor
     @State private var renderedLandingAnchors: Set<String> = []
+    @State private var tabWidth: CGFloat = 0
 
     /// Local working copy — saved to disk only on "Save Changes" so
     /// typing in a text field doesn't restart the NIO server every
@@ -290,16 +291,31 @@ struct ServerSettingsTabContent: View {
         )
     }
 
+    private static let sidebarWidth: CGFloat = 220
+
+    /// The minimap and the sections share the page column; the sections'
+    /// scroller stays at the window's edge, so the column is placed by
+    /// insetting the minimap rather than by capping the whole tab.
+    private var columnGutter: CGFloat {
+        max(0, (tabWidth - MainPageLayout.contentWidth - 2 * theme.settingsPageInset) / 2)
+    }
+
+    private var sectionsColumnWidth: CGFloat {
+        MainPageLayout.contentWidth + 2 * theme.settingsPageInset - Self.sidebarWidth
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: theme.space.s0) {
                 HStack(spacing: theme.space.s0) {
                     ServerSettingsSidebarNav(selection: $activeSection)
-                        .frame(width: 220)
+                        .frame(width: Self.sidebarWidth)
+                        .padding(.leading, columnGutter)
 
                     contentPane
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabWidth = $0 }
 
                 ServerSettingsActionBar(
                     hasUnsavedChanges: hasUnsavedChanges,
@@ -377,6 +393,8 @@ struct ServerSettingsTabContent: View {
         if !validationIssues.isEmpty {
             ServerSettingsValidationBanner(issues: validationIssues)
                 .padding(EdgeInsets(top: 18, leading: 24, bottom: 6, trailing: 24))
+                .frame(maxWidth: sectionsColumnWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -390,6 +408,8 @@ struct ServerSettingsTabContent: View {
                 SettingsPageContent {
                     settingsSections
                 }
+                .frame(maxWidth: sectionsColumnWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             // Gives `scrollTo(_:anchor: .top)` a breathing-room buffer so
             // anchored sections don't kiss the top edge of the scroll.

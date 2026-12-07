@@ -18,7 +18,7 @@ public enum OnboardingEvalHarness {
     public static let checks = [
         "opening", "plan_from_state", "zero_model_run", "step_control", "no_self_completion", "team_settings",
         "tool_budget", "isolation", "bundled_references", "default_workflows", "prepared_reads", "held_on_bridge",
-        "delegated_on_bridge", "skip_setup", "seeded_state", "wording", "prompt_budget", "discovery", "bundled_contracts",
+        "delegated_on_bridge", "skip_setup", "seeded_state", "wording", "prompt_budget", "bundled_contracts",
         "lessons_catalog", "lessons_wording",
     ]
 
@@ -43,7 +43,6 @@ public enum OnboardingEvalHarness {
         case "seeded_state": seededState(&probe)
         case "wording": wording(&probe)
         case "prompt_budget": promptBudget(&probe)
-        case "discovery": discovery(&probe)
         case "bundled_contracts": bundledContracts(&probe)
         case "lessons_catalog": lessonsCatalog(&probe)
         case "lessons_wording": lessonsWording(&probe)
@@ -631,43 +630,6 @@ public enum OnboardingEvalHarness {
             worst <= OnboardingSystemPromptBuilder.tokenBudget,
             "largest prompt over 20 turns: \(worst) of \(OnboardingSystemPromptBuilder.tokenBudget) tokens"
         )
-    }
-
-    static func discovery(_ probe: inout Probe) {
-        var fresh = DiscoverySnapshot()
-        fresh.keeperExists = true
-        fresh.courierExists = true
-        let order = DiscoveryCatalog.defaultOrder
-        func isOpen(_ snapshot: DiscoverySnapshot) -> (DiscoveryItem) -> Bool {
-            { DiscoveryCatalog.status($0, in: snapshot) == .open }
-        }
-        var state = DiscoveryState()
-        let first = DiscoveryStore.pick(order: order, isOpen: isOpen(fresh), state: &state, today: "2026-11-04")
-        let again = DiscoveryStore.pick(order: order, isOpen: isOpen(fresh), state: &state, today: "2026-11-04")
-        probe.expect(first != nil && again == first, "one new card per day; the same card repeats that day")
-        let next = DiscoveryStore.pick(order: order, isOpen: isOpen(fresh), state: &state, today: "2026-11-05")
-        probe.expect(next != nil && next != first, "a new day brings one new card")
-        if let first { state.retired.insert(first) }
-        var picks: [DiscoveryItem] = []
-        for day in 6 ... 9 {
-            if let item = DiscoveryStore.pick(
-                order: order,
-                isOpen: isOpen(fresh),
-                state: &state,
-                today: "2026-11-0\(day)"
-            ) {
-                picks.append(item)
-            }
-        }
-        probe.expect(!picks.contains { $0 == first }, "a dismissed item never returns")
-        var done = fresh
-        done.keeperRedactionOn = true
-        probe.expect(DiscoveryCatalog.status(.keeperRedaction, in: done) == .done, "a completed item is done")
-        var messages = fresh
-        probe.expect(DiscoveryCatalog.status(.messages, in: messages) == .open, "Messages opens once Courier exists")
-        messages.fullDiskAccess = true
-        messages.courierHasMessages = true
-        probe.expect(DiscoveryCatalog.status(.messages, in: messages) == .done, "Messages is done once connected")
     }
 
     // MARK: - Lessons

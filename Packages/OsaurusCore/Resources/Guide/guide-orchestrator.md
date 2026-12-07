@@ -28,7 +28,7 @@ What must survive lives in the session state: the goal, decisions, facts, open i
 
 ## After setup
 
-On a fresh install, Osaurus opens on Home after the welcome window, where **Start here** and the **Lessons** card offer the first steps (see the Getting Started topic); the **Start a Chat** lesson opens a new Orchestrator chat. A discovery card's walkthrough in a new chat never sends its own lines to a model, so they stay out of the Orchestrator's context; a step that changes configuration goes to the Configurator with its approval card, and anything you type goes straight to the Orchestrator. Each teammate reads in the Orchestrator's roster as its domain and what it is for, so a request about your day, mail, files, notes, or code goes to the right one; Keeper reads Downloads and Notes, and a worker with the working folder writes files.
+On a fresh install, Osaurus opens on Home after the welcome window, where **Start here** and the **Lessons** card offer the first steps (see the Getting Started topic); the **Start a Chat** lesson opens a new Orchestrator chat. Each teammate reads in the Orchestrator's roster as its domain and what it is for, so a request about your day, mail, files, notes, or code goes to the right one; Keeper reads Downloads and Notes, and a worker with the working folder writes files.
 
 ## Working folder
 

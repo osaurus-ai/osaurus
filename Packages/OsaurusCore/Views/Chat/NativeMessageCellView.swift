@@ -4641,14 +4641,6 @@ enum NativeCellHeightEstimator {
             // Corrected by the measured-height report.
             let asks = CGFloat(panel.buttons.filter { $0.style == .ask }.count)
             let hasControls = panel.buttons.contains(where: { $0.style != .ask })
-            guard !panel.isDiscovery else {
-                // A 40pt ask row each, a 28pt control row, the note.
-                var h: CGFloat = 16 + 12
-                if asks > 0 { h += asks * 40 + 12 }
-                if hasControls { h += 28 }
-                if panel.note != nil { h += 32 }
-                return h
-            }
             // The setup card: a 104pt header, 57pt teammate rows, the padded
             // note and topic field, 45pt ask rows, a 53pt footer.
             var h: CGFloat = 16 + 2 + 104

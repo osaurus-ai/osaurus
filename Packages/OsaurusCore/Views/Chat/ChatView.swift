@@ -75,14 +75,11 @@ private struct EmptyStateContent: View, Equatable {
     let sharedAgent: SharedAgentIdentity?
     let sharedAgentStatus: SharedAgentStatus?
     let hostedAgent: HostedAgentHero?
-    let discoveryCard: DiscoveryCard?
 
     let onOpenModelManager: () -> Void
     let onUseFoundation: (() -> Void)?
     let onQuickAction: (String) -> Void
     let onUseHostedWhilePending: (() async -> Bool)?
-    let onOpenDiscovery: (DiscoveryItem) -> Void
-    let onDismissDiscovery: (DiscoveryItem) -> Void
 
     // `nonisolated` because Equatable's `==` is a non-isolated requirement but
     // this view type is main-actor-isolated. Every compared field is a Sendable
@@ -102,7 +99,6 @@ private struct EmptyStateContent: View, Equatable {
             && lhs.sharedAgent == rhs.sharedAgent
             && lhs.sharedAgentStatus == rhs.sharedAgentStatus
             && lhs.hostedAgent == rhs.hostedAgent
-            && lhs.discoveryCard == rhs.discoveryCard
     }
 
     var body: some View {
@@ -126,10 +122,7 @@ private struct EmptyStateContent: View, Equatable {
             isConnecting: isConnecting,
             sharedAgent: sharedAgent,
             sharedAgentStatus: sharedAgentStatus,
-            hostedAgent: hostedAgent,
-            discoveryCard: discoveryCard,
-            onOpenDiscovery: onOpenDiscovery,
-            onDismissDiscovery: onDismissDiscovery
+            hostedAgent: hostedAgent
         )
     }
 }
@@ -2552,13 +2545,7 @@ final class ChatSession: ObservableObject {
     /// its cards and buttons under the latest authored line. Display-time
     /// only, like the follow-up suggestions.
     private func insertOnboardingBlocksIfNeeded(into blocks: [ContentBlock]) -> [ContentBlock] {
-        guard OnboardingFirstRun.shared.ownsSession(self) else {
-            guard let (turnId, panel) = DiscoveryCenter.shared.panel(for: self) else { return blocks }
-            var result = withoutAuthoredActions(blocks)
-            guard let index = result.lastIndex(where: { $0.turnId == turnId }) else { return blocks }
-            result.insert(.onboardingPanel(turnId: turnId, panel: panel), at: index + 1)
-            return result
-        }
+        guard OnboardingFirstRun.shared.ownsSession(self) else { return blocks }
         let stripped = withoutAuthoredActions(blocks)
         let streamingId = isStreaming ? turns.last?.id : nil
         var labels: [UUID: ContentBlock] = [:]
@@ -2583,8 +2570,7 @@ final class ChatSession: ObservableObject {
                 result.append(label)
             }
         }
-        // After the walkthrough, this chat can hold a discovery's panel too.
-        if let (turnId, panel) = OnboardingFirstRun.shared.panel(for: self) ?? DiscoveryCenter.shared.panel(for: self),
+        if let (turnId, panel) = OnboardingFirstRun.shared.panel(for: self),
             let index = result.lastIndex(where: { $0.turnId == turnId })
         {
             result.insert(.onboardingPanel(turnId: turnId, panel: panel), at: index + 1)
@@ -3701,8 +3687,6 @@ final class ChatSession: ObservableObject {
 
     func reset() {
         freshChatCount += 1
-        discoveryCard = nil
-        discoveryDrawn = false
         nextTurnOverrides = ChatTurnOverrides()
         turnParametersError = nil
         savedTurnOverridesOnCancel = nil
@@ -5466,7 +5450,6 @@ final class ChatSession: ObservableObject {
         rebuildVisibleBlocks()
         save()
         OnboardingFirstRun.shared.runEnded(in: self)
-        DiscoveryCenter.shared.runEnded(in: self)
         if let sid = sessionId, let sessionState {
             // A new chat gets its id in `save()`; the next turn's
             // extraction and handoffs address that id.
@@ -5893,10 +5876,6 @@ final class ChatSession: ObservableObject {
 
     /// Set for one send the first run already routed.
     private var bypassesOnboardingRouter = false
-
-    /// This new chat's discovery card, drawn once by `DiscoveryCenter`.
-    @Published var discoveryCard: DiscoveryCard?
-    var discoveryDrawn = false
 
     /// A message the first run handed to the Orchestrator.
     func sendBypassingOnboarding(_ text: String, attachments: [Attachment]) {
@@ -8555,8 +8534,8 @@ final class ChatSession: ObservableObject {
                     // history on the next turn, re-prefilling the last
                     // exchange every turn.) Skipped in Mode 2: requests stay
                     // bare and the remote agent applies its own context.
-                    // An ask button or Discovery card names its target, so the
-                    // host makes that call in the first step's place.
+                    // An ask button names its target, so the host makes that
+                    // call in the first step's place.
                     var routedDispatch: ServiceToolInvocation? =
                         effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget && hasContent
                         ? takePendingHostDispatch(for: trimmed) : nil
@@ -10756,7 +10735,6 @@ struct ChatView: View {
     /// User-adjustable width of the right-hand inspector, persisted like the
     /// sidebar's and clamped to `inspectorWidthRange` on read.
     @AppStorage("chatInspectorWidth") private var storedInspectorWidth: Double = ChatView.defaultInspectorWidth
-    @AppStorage(DiscoveryStore.enabledKey) private var discoveryEnabled = true
     /// Transient inspector width while its edge drag is in flight.
     @State private var liveInspectorWidth: Double?
     @State private var scrollToBottomTrigger: Int = 0
@@ -11871,7 +11849,9 @@ struct ChatView: View {
     /// draft lives in the Workflows split, so none of them opens here.
     private var contextPane: ChatInspectorPane? { windowState.contextPane }
 
-    private func contextPanel(pane: ChatInspectorPane, width: CGFloat, maxHeight: CGFloat) -> some View {
+    private func contextPanel(
+        pane: ChatInspectorPane, width: CGFloat, maxHeight: CGFloat, isDocked: Bool
+    ) -> some View {
         ChatInspectorPanel(
             windowState: windowState,
             pane: pane,
@@ -11879,24 +11859,40 @@ struct ChatView: View {
             maxHeight: maxHeight,
             sessionId: session.sessionId,
             focusSetId: $windowState.changesPanelFocusSetId,
-            userPrompt: { userPromptExcerpt(for: $0) }
+            userPrompt: { userPromptExcerpt(for: $0) },
+            isDocked: isDocked
         )
     }
 
-    /// The context panel as a card at the window's top trailing corner,
-    /// below the titlebar strip. In a wide window it sits in the column
-    /// set aside for it (`reservedWidth`); narrower, it floats over the
-    /// content. It grows from that corner (where the toolbar's context
-    /// button sits) and shrinks back into it.
+    /// File Changes docked in a wide window: a full-height pane on the
+    /// window material, the sidebar's mirror. Like the sidebar it stays
+    /// mounted at its own width while the column animates open or shut,
+    /// clipped to the column, so it slides in and out at the trailing edge
+    /// instead of fading over the conversation.
+    private func dockedContextColumn(width: CGFloat, paneWidth: CGFloat, mounted: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            if mounted {
+                contextPanel(pane: .fileChanges, width: paneWidth, maxHeight: .infinity, isDocked: true)
+                    .padding(.top, topInset)
+            }
+        }
+        .frame(width: width, alignment: .topLeading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .allowsHitTesting(width > 0)
+        .accessibilityHidden(width == 0)
+    }
+
+    /// The context panel in a window too narrow to dock it: a card
+    /// floating over the content's top trailing corner, below the titlebar
+    /// strip, growing from that corner and shrinking back into it.
     private func floatingContextCard(contentWidth: CGFloat, reservedWidth: CGFloat, height: CGFloat) -> some View {
-        let pane = windowState.mainSurface == .chat ? contextPane : nil
-        var size = ChatShellLayout.floatingContextSize(
-            contentWidth: reservedWidth > 0 ? reservedWidth : contentWidth,
-            height: height, headerHeight: Self.headerHeight(theme))
-        if reservedWidth > 0 { size.width = reservedWidth - 2 * ChatShellLayout.floatingContextInset }
+        let pane = windowState.mainSurface == .chat && reservedWidth == 0 ? contextPane : nil
+        let size = ChatShellLayout.floatingContextSize(
+            contentWidth: contentWidth, height: height, headerHeight: Self.headerHeight(theme))
         return ZStack(alignment: .topTrailing) {
             if let pane {
-                contextPanel(pane: pane, width: size.width, maxHeight: size.height)
+                contextPanel(pane: pane, width: size.width, maxHeight: size.height, isDocked: false)
                     .padding(.top, Self.headerHeight(theme) + ChatShellLayout.floatingContextInset)
                     .padding(.trailing, ChatShellLayout.floatingContextInset)
                     .transition(.scale(scale: 0.94, anchor: .topTrailing).combined(with: .opacity))
@@ -12105,9 +12101,16 @@ struct ChatView: View {
                 // Main chat area
                 ZStack {
                     // Keep the titlebar over the window material, outside the chat canvas.
+                    // A docked File Changes pane gets the same rounded
+                    // corner the canvas shows the sidebar.
                     Group {
                         if windowState.workflowsShowsGrid { WorkflowCanvasGrid() }
-                        else { theme.surface.canvas }
+                        else {
+                            UnevenRoundedRectangle(
+                                topTrailingRadius: min(theme.radius.xlarge, inspectorWidth), style: .continuous
+                            )
+                            .fill(theme.surface.canvas)
+                        }
                     }
                         .padding(.top, topInset)
 
@@ -12624,12 +12627,15 @@ struct ChatView: View {
                 // instead of squeezing it.
                 .overlay { compactSidebarOverlay(layout: layout) }
 
-                // The column a wide window sets aside for the File Changes
-                // card: the same canvas as the conversation, so the card
-                // reads as floating beside it.
-                theme.surface.canvas
-                    .padding(.top, topInset)
-                    .frame(width: inspectorWidth)
+                // The column a wide window sets aside for File Changes,
+                // on the window material like the sidebar.
+                dockedContextColumn(
+                    width: inspectorWidth,
+                    paneWidth: ChatShellLayout.dockedContextWidth(
+                        available: max(0, proxy.size.width - (isEmbedded ? 0 : ChatShellLayout.railWidth)),
+                        sidebarWidth: sidebarWidth, preferred: ChatShellLayout.reservedContextWidth),
+                    mounted: !isEmbedded && windowState.mainSurface == .chat && windowState.hasContextPanel
+                        && ChatShellLayout.contextReservesColumn(layout.breakpoint))
                 }
                 // Everything beside the rail meets it with one rounded
                 // corner, whichever surface or sidebar is first. Leave the
@@ -12641,8 +12647,8 @@ struct ChatView: View {
                     }
                 }
             }
-            // The card sits in that column when there is one, otherwise
-            // over the content's trailing edge.
+            // Without a docked column, File Changes floats as a card over
+            // the content's trailing edge.
             .overlay {
                 if !isEmbedded {
                     floatingContextCard(
@@ -13229,8 +13235,6 @@ struct ChatView: View {
         // the whole session object, so its body re-evaluates on every published
         // change; `.equatable()` lets SwiftUI skip this subtree when the inputs
         // below are unchanged.
-        let isLocalAgentChrome =
-            !isRemoteAgentChrome && windowState.selectedRelayAgent == nil && hostedAgentHero == nil
         EmptyStateContent(
             selectedModel: session.selectedModel,
             agents: windowState.agents,
@@ -13246,7 +13250,6 @@ struct ChatView: View {
             sharedAgent: isRemoteAgentChrome ? windowState.sharedAgentIdentity : nil,
             sharedAgentStatus: isRemoteAgentChrome ? windowState.sharedAgentStatus : nil,
             hostedAgent: hostedAgentHero,
-            discoveryCard: isLocalAgentChrome && discoveryEnabled ? session.discoveryCard : nil,
             onOpenModelManager: {
                 AppDelegate.shared?.showManagementWindow(initialTab: .models)
             },
@@ -13261,12 +13264,9 @@ struct ChatView: View {
             },
             // Automatic while local setup is pending: connects the Router on
             // demand, with recovery UI if it cannot be reached.
-            onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() },
-            onOpenDiscovery: { DiscoveryCenter.shared.open($0, in: session) },
-            onDismissDiscovery: { DiscoveryCenter.shared.dismiss($0, in: session) }
+            onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() }
         )
         .equatable()
-        .onAppear { DiscoveryCenter.shared.draw(for: session) }
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
     }
 
