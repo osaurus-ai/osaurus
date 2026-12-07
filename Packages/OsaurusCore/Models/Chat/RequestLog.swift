@@ -1146,10 +1146,19 @@ struct RequestLog: Identifiable, Sendable, Codable {
     }
 
     /// Day bucket (local calendar) for grouped lists.
+    ///
+    /// Called for every row on each Insights list render (main thread), so it
+    /// must stay cheap: building a `DateFormatter` per call initialises ICU
+    /// locale/number formatters and hung the app (APPLE-MACOS-4F4).
     var dayKey: String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: timestamp)
+        Self.dayKey(for: timestamp)
+    }
+
+    /// `yyyy-MM-dd` for `date` in `calendar` (local by default), built from
+    /// date components so no formatter is allocated.
+    static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     /// Short hash prefix for the integrity line in the detail pane.

@@ -369,17 +369,28 @@ struct InsightsView: View {
         return order.map { DayGroup(key: $0, rows: buckets[$0] ?? []) }
     }
 
-    static func dayLabel(_ key: String, now: Date = Date()) -> String {
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: key) else { return key }
-        let cal = Calendar.current
-        if cal.isDateInToday(date) { return L("Today") }
-        if cal.isDateInYesterday(date) { return L("Yesterday") }
+    /// Shared formatters for day headers. Creating a `DateFormatter` is
+    /// expensive (ICU setup) and this runs for every section on each render
+    /// (APPLE-MACOS-4F4), so build them once. Confined to the main actor.
+    private static let dayKeyParser: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static let dayLabelFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .full
         f.timeStyle = .none
-        return f.string(from: date)
+        return f
+    }()
+
+    static func dayLabel(_ key: String, now: Date = Date()) -> String {
+        guard let date = dayKeyParser.date(from: key) else { return key }
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return L("Today") }
+        if cal.isDateInYesterday(date) { return L("Yesterday") }
+        return dayLabelFormatter.string(from: date)
     }
 }
 
