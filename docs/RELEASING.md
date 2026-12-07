@@ -35,6 +35,9 @@ does not.
 
 ## Releasing a Classic patch
 
+Classic is frozen (see [End of Classic support](#end-of-classic-support)).
+These steps are how 0.25.N releases were made.
+
 1. Branch from `classic`, fix, and merge the PR into `classic`. Start the PR
    title with `Classic:` so it is never confused with a `main` PR of the
    same name. A hotfix branch cut from `classic` can be tagged directly.
@@ -42,7 +45,9 @@ does not.
 3. Create a draft release for the tag with hand-written notes. The pipeline
    publishes the draft and starts the notes with a fixed line saying this is a
    Classic maintenance release. Without a draft it generates notes from the
-   previous 0.25 tag.
+   previous 0.25 tag. A push to `main` while the draft is the newest one
+   replaces its body with the 1.x changelog, as happened to 0.25.34, so
+   check the draft's body right before tagging.
 4. Push the `0.25.N` tag.
 
 ## Nightly builds
@@ -100,19 +105,20 @@ checks as a release must be green.
 ## Classic upgrade offer
 
 Each stable 1.x release also writes its feed item into `appcast.xml` on the
-`beta` channel, replacing the previous offer. Classic asks Sparkle for the
-`beta` channel only when **Beta Updates** is on in Settings → General, so only
-those users are offered 1.x, and Sparkle asks before installing it
-(`minimumAutoupdateVersion` 1.0.0). Everyone else stays on Classic. The
-offer's notes start with `UPGRADE_NOTICE` from `release_lane.py`, which says
-what carries over and what changes, then the release's own notes.
+`release` channel, replacing the previous offer. Every Classic install reads
+that channel, so every Classic user is offered 1.x, and Sparkle asks before
+installing it (`minimumAutoupdateVersion` 1.0.0), even for users who chose
+automatic installs. The item carries `sparkle:phasedRolloutInterval` 86400:
+Sparkle splits installs into seven groups that see the offer a day apart
+after its `pubDate`, and **Check for Updates** skips the wait. The offer's
+notes start with `UPGRADE_NOTICE` from `release_lane.py`, which says what
+carries over and what changes, then the release's own notes.
 
-`appcast.xml` may hold exactly one 1.x item, and only on the beta channel.
-Classic patches publish around it.
+`appcast.xml` may hold exactly one 1.x item, and only on the release channel.
 
 ## End of Classic support
 
-Moving every Classic user to 1.x means publishing a 1.x item to `appcast.xml`
-on the release channel. The lane rules forbid that today, so it needs a
-deliberate change to `release_lane.py` when the date comes. After that
-release, `classic` is frozen.
+Classic ended with 0.25.34. The first stable 1.x release after it moved the
+offer to the release channel, and `classic` is frozen: no further 0.25.N
+tags. Classic's own `release_lane.py` refuses a release-channel 1.x item in
+`appcast.xml`, so a Classic tag can no longer publish.

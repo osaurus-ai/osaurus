@@ -76,9 +76,10 @@ tagging, publishing, or editing release scripts or feeds.
 
 - `main` is Osaurus 1.x: tags `1.Y.Z` / `1.Y.Z-beta.N`, feed
   `docs/appcast-next.xml`, Latest on GitHub.
-- `classic` is Osaurus Classic: fixes only, tags `0.25.N`, feed
-  `docs/appcast.xml`, never Latest. Classic fixes go to `classic`, not `main`,
-  and every PR into `classic` starts its title with `Classic:`.
+- `classic` is Osaurus Classic: frozen after 0.25.34, feed
+  `docs/appcast.xml`, never Latest. Every stable 1.x release offers itself to
+  all Classic users there (release channel, phased). Do not tag another
+  `0.25.N`; Classic's release scripts refuse to publish next to that offer.
 - Never tag a 0.x version on 1.x code or a 1.x version on Classic code, and
   never edit either appcast by hand. The release pipeline writes both.
 - Tag only a commit whose CI is green, and only when the user asks for a

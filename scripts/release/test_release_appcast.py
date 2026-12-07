@@ -87,7 +87,7 @@ exit 0
         self.assertIn("<sparkle:version>0.25.33</sparkle:version>", classic)
         self.assertEqual((pushed / "appcast-next.xml").read_text(), feed())
 
-    def test_main_release_offers_itself_to_classic_beta_users(self):
+    def test_main_release_offers_itself_to_every_classic_user(self):
         result, pushed, calls = self.deploy("1.0.1", feed("0.25.33"), feed("1.0.0"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("add docs/appcast-next.xml docs/appcast.xml", calls)
@@ -101,8 +101,10 @@ exit 0
         self.assertIn("<sparkle:version>0.25.33</sparkle:version>", classic)
         offer = classic[classic.index("<item>"):classic.index("</item>")]
         self.assertIn("<sparkle:version>1.0.1</sparkle:version>", offer)
-        self.assertIn("<sparkle:channel>beta</sparkle:channel>", offer)
+        self.assertIn("<sparkle:channel>release</sparkle:channel>", offer)
         self.assertIn("<sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>", offer)
+        self.assertIn("<sparkle:phasedRolloutInterval>86400</sparkle:phasedRolloutInterval>", offer)
+        self.assertNotIn("phasedRolloutInterval", main)
 
     def test_main_beta_writes_only_appcast_next_xml(self):
         result, pushed, calls = self.deploy("1.0.1-beta.1", feed("0.25.33"), feed("1.0.0"))

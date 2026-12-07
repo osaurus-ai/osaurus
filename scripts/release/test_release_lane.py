@@ -91,22 +91,22 @@ class ReleaseLaneTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lanes.check_feed(lanes.ReleaseLane.for_version("1.0.1"), "appcast-next.xml", appcast("1.0.0", "0.25.34"))
 
-    def test_classic_feed_accepts_one_beta_channel_upgrade_offer(self):
-        classic = generated_feed(feed_item("1.0.0", "beta"), feed_item("0.25.33", "release"))
+    def test_classic_feed_accepts_one_release_channel_upgrade_offer(self):
+        classic = generated_feed(feed_item("1.0.0", "release"), feed_item("0.25.33", "release"))
         lanes.check_feed(lanes.ReleaseLane.for_version("0.25.34"), "appcast.xml", classic)
         lanes.check_feed(lanes.ReleaseLane.for_version("1.0.1"), "appcast.xml", classic)
 
-    def test_classic_feed_refuses_an_upgrade_every_classic_user_would_see(self):
+    def test_classic_feed_refuses_an_upgrade_off_the_release_channel_or_a_second_one(self):
         classic = lanes.ReleaseLane.for_version("0.25.34")
-        for channel in ("release", None):
+        for channel in ("beta", None):
             with self.assertRaises(ValueError):
                 lanes.check_feed(classic, "appcast.xml", generated_feed(feed_item("1.0.0", channel)))
         with self.assertRaises(ValueError):
             lanes.check_feed(classic, "appcast.xml",
-                             generated_feed(feed_item("1.0.1", "beta"), feed_item("1.0.0", "beta")))
+                             generated_feed(feed_item("1.0.1", "release"), feed_item("1.0.0", "release")))
         with self.assertRaises(ValueError):
             lanes.check_feed(lanes.ReleaseLane.for_version("1.0.1"), "appcast-next.xml",
-                             generated_feed(feed_item("0.25.33", "beta")))
+                             generated_feed(feed_item("0.25.33", "release")))
 
     def test_only_a_stable_main_release_may_write_the_classic_feed(self):
         classic = generated_feed(feed_item("0.25.33"))
@@ -124,13 +124,27 @@ class ReleaseLaneTests(unittest.TestCase):
         updated = lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.1"), classic, release)
 
         self.assertEqual(lanes.feed_items(updated),
-                         [("1.0.1", "beta"), ("0.25.34-beta.1", "beta"), ("0.25.33", "release")])
+                         [("1.0.1", "release"), ("0.25.34-beta.1", "beta"), ("0.25.33", "release")])
         for item in classic_items:
             self.assertIn(item, updated)
         offer = updated[updated.index("<item>"):updated.index("</item>")]
         self.assertEqual(offer.count("<sparkle:channel>"), 1)
         self.assertIn("<sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>", offer)
+        self.assertIn("<sparkle:phasedRolloutInterval>86400</sparkle:phasedRolloutInterval>", offer)
         self.assertIn('sparkle:edSignature="sig-1.0.1"', offer)
+
+    def test_upgrade_offer_replaces_the_beta_channel_offer_earlier_releases_wrote(self):
+        beta_offer = feed_item("1.0.18", "beta").replace(
+            "    </item>", "      <sparkle:minimumAutoupdateVersion>1.0.0</sparkle:minimumAutoupdateVersion>\n    </item>")
+        classic = generated_feed(beta_offer, feed_item("0.25.34", "release"))
+        release = generated_feed(feed_item("1.0.19").replace(
+            "    </item>", "      <sparkle:phasedRolloutInterval>3600</sparkle:phasedRolloutInterval>\n    </item>"))
+        updated = lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.19"), classic, release)
+
+        self.assertEqual(lanes.feed_items(updated), [("1.0.19", "release"), ("0.25.34", "release")])
+        offer = updated[updated.index("<item>"):updated.index("</item>")]
+        self.assertEqual(offer.count("<sparkle:phasedRolloutInterval>"), 1)
+        self.assertEqual(offer.count("<sparkle:minimumAutoupdateVersion>"), 1)
 
     def test_upgrade_offer_leads_the_release_notes_with_the_upgrade_notice(self):
         notes = '      <description sparkle:format="markdown"><![CDATA[\n## What\'s Changed\n* A fix\n]]></description>\n'
@@ -161,7 +175,7 @@ class ReleaseLaneTests(unittest.TestCase):
     def test_upgrade_offer_into_a_feed_with_no_items(self):
         updated = lanes.with_classic_upgrade(lanes.ReleaseLane.for_version("1.0.0"), generated_feed(),
                                              generated_feed(feed_item("1.0.0")))
-        self.assertEqual(lanes.feed_items(updated), [("1.0.0", "beta")])
+        self.assertEqual(lanes.feed_items(updated), [("1.0.0", "release")])
 
     def test_upgrade_offer_refuses_betas_classic_and_missing_items(self):
         classic = generated_feed(feed_item("0.25.33"))
