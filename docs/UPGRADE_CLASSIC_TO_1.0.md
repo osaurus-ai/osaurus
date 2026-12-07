@@ -3,7 +3,8 @@
 What an in-place update (Sparkle, same `com.dinoki.osaurus` app and
 `~/.osaurus` data) changes for someone on Osaurus Classic, and what going back
 costs. Use it for release notes and support answers. The details below were
-verified against Classic 0.25.33. `ClassicRootUpgradeTests` runs the
+verified against Classic 0.25.33 and 0.25.34, the last Classic release.
+`ClassicRootUpgradeTests` runs the
 first-launch migrations on a data root written by 0.25.33's own stores
 (regenerate it with `scripts/classic-fixture/generate.sh`),
 `scripts/live-proof/run-classic-upgrade-proof.sh` launches a built app on it,
