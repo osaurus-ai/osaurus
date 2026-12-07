@@ -1,0 +1,33 @@
+{
+  "defaultReadLimit" : 50,
+  "ignoreBotMessages" : true,
+  "ignoreSelfMessages" : true,
+  "inboundDispatch" : {
+    "autoReplyEnabled" : false,
+    "continueThreads" : true,
+    "enabled" : true,
+    "requireMention" : false,
+    "routes" : [
+
+    ],
+    "target" : {
+      "id" : "C1A55100-0000-4000-8000-0000000000A1",
+      "kind" : "local"
+    },
+    "targetAgentId" : "C1A55100-0000-4000-8000-0000000000A1"
+  },
+  "longPollingEnabled" : false,
+  "longPollingLimit" : 100,
+  "longPollingTimeoutSeconds" : 20,
+  "readableChatIds" : [
+    "1001"
+  ],
+  "receiveStorageEnabled" : true,
+  "senderAllowlist" : [
+
+  ],
+  "writableChatIds" : [
+
+  ],
+  "writeEnabled" : false
+}

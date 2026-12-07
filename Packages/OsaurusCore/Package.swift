@@ -671,7 +671,7 @@ let package = Package(
             resources: [
                 .process("ComputerUse/Fixtures"), .copy("Identity/Fixtures"), .copy("Workflow/RegistryFixtures"),
                 .copy("Sync/SyncFixtures"), .copy("TEE/TEEFixtures"), .copy("Home/Widgets/WidgetFixtures"),
-                .copy("Onboarding/StarterV1Fixtures"),
+                .copy("Onboarding/StarterV1Fixtures"), .copy("Upgrade/ClassicRootFixture"),
             ]
         ),
     ]

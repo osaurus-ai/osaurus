@@ -1,0 +1,106 @@
+{
+  "animationConfig" : {
+    "durationMedium" : 0.25,
+    "durationQuick" : 0.15,
+    "durationSlow" : 0.35,
+    "springDamping" : 0.82,
+    "springResponse" : 0.35
+  },
+  "background" : {
+    "type" : "solid"
+  },
+  "borders" : {
+    "borderOpacity" : 0.5,
+    "cardCornerRadius" : 10,
+    "defaultWidth" : 1,
+    "inputCornerRadius" : 7
+  },
+  "colors" : {
+    "accentColor" : "#1E88E5",
+    "accentColorLight" : "#64d2ff",
+    "buttonBackground" : "#3a3a3c",
+    "buttonBorder" : "#545458",
+    "cardBackground" : "#2c2c2e",
+    "cardBorder" : "#48484a",
+    "codeBlockBackground" : "#1c1c1e",
+    "cursorColor" : "#0a84ff",
+    "errorColor" : "#ff453a",
+    "focusBorder" : "#0a84ff",
+    "glassTintOverlay" : "#00000050",
+    "infoColor" : "#64d2ff",
+    "inputBackground" : "#2c2c2e",
+    "inputBorder" : "#545458",
+    "placeholderText" : "#8e8e93",
+    "primaryBackground" : "#1c1c1e",
+    "primaryBorder" : "#38383a",
+    "primaryText" : "#f5f5f7",
+    "secondaryBackground" : "#2c2c2e",
+    "secondaryBorder" : "#48484a",
+    "secondaryText" : "#d1d1d6",
+    "selectionColor" : "#0a84ff45",
+    "shadowColor" : "#000000",
+    "sidebarBackground" : "#252527",
+    "sidebarSelectedBackground" : "#0a3d70",
+    "successColor" : "#30d158",
+    "tertiaryBackground" : "#3a3a3c",
+    "tertiaryText" : "#98989d",
+    "warningColor" : "#ff9f0a"
+  },
+  "followsSystemAccent" : true,
+  "glass" : {
+    "blurRadius" : 20,
+    "edgeLight" : "#ffffff30",
+    "enabled" : true,
+    "inputEnabled" : false,
+    "material" : "windowBackground",
+    "opacityPrimary" : 0.82,
+    "opacitySecondary" : 0.68,
+    "opacityTertiary" : 0.5,
+    "sidebarEnabled" : true,
+    "tintColor" : "#000000",
+    "tintOpacity" : 0.12,
+    "windowBackingOpacity" : 0.94
+  },
+  "inputStyle" : "gradient",
+  "isBuiltIn" : false,
+  "isDark" : true,
+  "library" : {
+    "source" : "local"
+  },
+  "messages" : {
+    "agentNameSize" : 13,
+    "assistantBubbleOpacity" : 0.95,
+    "borderWidth" : 0.5,
+    "bubbleCornerRadius" : 18,
+    "inlineAvatarSize" : 24,
+    "showAgentName" : true,
+    "showEdgeLight" : true,
+    "showInlineAvatar" : true,
+    "userBubbleOpacity" : 0.2
+  },
+  "metadata" : {
+    "author" : "Fixture",
+    "createdAt" : "2026-10-01T17:00:00Z",
+    "id" : "C1A55100-0000-4000-8000-0000000000E1",
+    "name" : "Fixture Ocean",
+    "updatedAt" : "2026-10-01T17:00:00Z",
+    "version" : "2.0"
+  },
+  "shadows" : {
+    "cardShadowRadius" : 10,
+    "cardShadowRadiusHover" : 18,
+    "cardShadowY" : 3,
+    "cardShadowYHover" : 7,
+    "shadowOpacity" : 0.32
+  },
+  "typography" : {
+    "bodySize" : 15,
+    "captionSize" : 12,
+    "codeSize" : 13,
+    "headingSize" : 18,
+    "monoFont" : "SF Mono",
+    "primaryFont" : "SF Pro",
+    "smallBodySize" : 14,
+    "titleSize" : 26
+  }
+}
