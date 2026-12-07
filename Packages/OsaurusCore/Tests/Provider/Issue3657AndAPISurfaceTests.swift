@@ -495,7 +495,7 @@ struct Issue3657AndAPISurfaceTests {
                 .utf8)
         let anthropicReq = try JSONDecoder().decode(AnthropicMessagesRequest.self, from: anthropicData)
         let convertedAnthropic = anthropicReq.toChatCompletionRequest()
-        #expect(convertedAnthropic.enable_thinking == true)
+        #expect(convertedAnthropic.enable_thinking == nil)
         #expect(convertedAnthropic.reasoning_effort == "high")
         #expect(convertedAnthropic.response_format?.type == "json_schema")
         #expect(convertedAnthropic.response_format?.json_schema?.strict == true)

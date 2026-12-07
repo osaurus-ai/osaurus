@@ -1154,7 +1154,7 @@ extension ChatCompletionRequest {
         }
         if enable_thinking == nil, let thinkingType = thinkingObject?.type?.lowercased() {
             switch thinkingType {
-            case "enabled", "adaptive":
+            case "enabled":
                 enable_thinking = true
             case "disabled":
                 enable_thinking = false

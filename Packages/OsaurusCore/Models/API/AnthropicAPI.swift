@@ -1177,8 +1177,6 @@ extension AnthropicMessagesRequest {
         case "enabled":
             request.enable_thinking = true
             if let budget = thinking?.budget_tokens, budget > 0 { request.thinking_token_budget = budget }
-        case "adaptive":
-            request.enable_thinking = (trimmedEffort?.lowercased() == "none") ? false : true
         case "disabled":
             request.enable_thinking = false
         default:
