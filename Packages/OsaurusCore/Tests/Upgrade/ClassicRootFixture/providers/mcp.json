@@ -1,0 +1,34 @@
+{
+  "providers" : [
+    {
+      "args" : [
+
+      ],
+      "authType" : "bearerToken",
+      "autoConnect" : true,
+      "command" : "",
+      "customHeaders" : {
+
+      },
+      "discoveryTimeout" : 20,
+      "enabled" : true,
+      "env" : {
+
+      },
+      "executionHost" : "sandbox",
+      "id" : "C1A55100-0000-4000-8000-0000000000D1",
+      "name" : "Fixture MCP",
+      "progressHardCap" : 600,
+      "secretEnvKeys" : [
+
+      ],
+      "secretHeaderKeys" : [
+
+      ],
+      "streamingEnabled" : false,
+      "toolCallTimeout" : 45,
+      "transport" : "http",
+      "url" : "https:\/\/mcp.fixture.invalid\/mcp"
+    }
+  ]
+}

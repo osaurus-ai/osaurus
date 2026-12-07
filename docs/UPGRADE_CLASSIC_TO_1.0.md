@@ -3,7 +3,13 @@
 What an in-place update (Sparkle, same `com.dinoki.osaurus` app and
 `~/.osaurus` data) changes for someone on Osaurus Classic, and what going back
 costs. Use it for release notes and support answers. The details below were
-verified against Classic 0.25.33.
+verified against Classic 0.25.33 and 0.25.34, the last Classic release.
+`ClassicRootUpgradeTests` runs the
+first-launch migrations on a data root written by 0.25.33's own stores
+(regenerate it with `scripts/classic-fixture/generate.sh`),
+`scripts/live-proof/run-classic-upgrade-proof.sh` launches a built app on it,
+and `scripts/classic-fixture/read-back.sh` reads the result back with
+Classic's own stores.
 
 ## Who gets 1.0
 
@@ -29,7 +35,9 @@ Classic until Classic support ends.
 - Databases. Chat history moves from schema 24 to 26 (two added columns);
   Classic opens a newer stamp. Memory and Knowledge schemas are unchanged.
 - Schedules, watchers, and channel inbound routes. `EventMigration` copies
-  them into `events/` once, as automations, and leaves the originals.
+  them into `events/` once, as automations, and leaves the originals. A
+  schedule's run history comes along, but Automations keep runs for 30 days,
+  so older runs are dropped at launch; the Classic files still hold them.
 - Onboarding. Someone who finished it on any earlier build does not see the
   full onboarding again; see [The upgrade screen](#the-upgrade-screen).
   What's New is gone.
@@ -112,6 +120,9 @@ page; Classic is never marked Latest). After that:
   other new sections of a saved config template, the default agent's avatar,
   the Slack workspace name, and the newer chat tab layout fields.
 - Chats created only in the sync store are missing.
+- Classic opens with its default theme. 1.0 removes the `activeThemeId`
+  setting when it converts the active theme; the theme itself is still in
+  Classic's list.
 - The sandbox is rebuilt again, and packages installed after the update are
   gone.
 
