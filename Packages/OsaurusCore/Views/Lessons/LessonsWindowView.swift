@@ -118,9 +118,9 @@ private struct LessonsHeader: View {
             isPresented: $confirmsRedo,
             message: L("Start from your earlier answers, or answer the questions fresh?"),
             buttons: [
-                .cancel(L("Cancel")),
-                .primary(L("Start Fresh")) { runner.openInterview(keepingAnswers: false) },
                 .primary(L("Use My Answers")) { runner.openInterview(keepingAnswers: true) },
+                .primary(L("Start Fresh")) { runner.openInterview(keepingAnswers: false) },
+                .cancel(L("Cancel")),
             ])
     }
 
