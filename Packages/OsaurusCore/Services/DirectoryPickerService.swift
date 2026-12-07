@@ -138,11 +138,28 @@ public final class DirectoryPickerService: ObservableObject {
             },
             directoryChanged: {
                 ModelManager.invalidateLocalModelsCache()
-                SystemMonitorService.shared.updateStoragePath(Self.effectiveModelsDirectory().path)
+                Self.refreshStoragePathOffMain()
                 NotificationCenter.default.post(name: .localModelsChanged, object: nil)
             }
         )
-        SystemMonitorService.shared.updateStoragePath(Self.effectiveModelsDirectory().path)
+        Self.refreshStoragePathOffMain()
+    }
+
+    /// Resolve the effective models directory off the main thread, then hand
+    /// the path to `SystemMonitorService` on the main actor.
+    ///
+    /// Without a saved bookmark, resolution enumerates `~/MLXModels` and the
+    /// legacy `~/Documents/MLXModels`; on iCloud-synced or TCC-gated
+    /// `~/Documents` that `open()` can block for seconds. `shared` is first
+    /// touched from `applicationDidFinishLaunching`, so doing this inline
+    /// froze launch (APPLE-MACOS-4DS).
+    private static func refreshStoragePathOffMain() {
+        Task.detached(priority: .utility) {
+            let path = Self.effectiveModelsDirectory().path
+            await MainActor.run {
+                SystemMonitorService.shared.updateStoragePath(path)
+            }
+        }
     }
 
     /// Injected stores and side-effect sinks keep directory-selection tests out
