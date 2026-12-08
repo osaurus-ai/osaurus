@@ -1,0 +1,83 @@
+//
+//  SettingsSectionHeaderFitTests.swift
+//  osaurusTests
+//
+//  A section header with buttons, rendered at three widths: the buttons sit
+//  beside the title with labels, then as icons, then under the title, so
+//  the title never breaks mid-word. Set `WORKFLOW_RENDER_DIR=/some/dir` to
+//  also write each render as a PNG.
+//
+
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import OsaurusCore
+
+@MainActor
+@Suite(.serialized)
+struct SettingsSectionHeaderFitTests {
+    private final class KeyWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
+    }
+
+    private struct Header: View {
+        @Environment(\.theme) private var theme
+
+        var body: some View {
+            SettingsSectionHeader(
+                title: "Action Bar", caption: "4 custom",
+                subtitle: "Quick prompts shown under the composer in a new chat."
+            ) {
+                HStack(spacing: theme.space.s8) {
+                    SettingsButton(.tertiary, "Reset to Defaults", icon: "arrow.uturn.backward", size: .compact) {}
+                    SettingsButton(.secondary, "Suggest Prompts", icon: "sparkles", size: .compact) {}
+                    SettingsButton(.secondary, "Add Action", icon: "plus", size: .compact) {}
+                }
+            }
+        }
+    }
+
+    /// Renders the header `width` points wide and returns its height.
+    private static func height(width: CGFloat) async throws -> CGFloat {
+        let theme: ThemeProtocol = CustomizableTheme.dark()
+        let root = Header()
+            .frame(width: width)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(theme.surface.canvas)
+            .environment(\.theme, theme)
+        let host = NSHostingView(rootView: root)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: 200)
+        let window = KeyWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        // The header settles over a few passes as it measures each form.
+        for _ in 0 ..< 4 {
+            try await Task.sleep(nanoseconds: 250_000_000)
+            host.frame.size = NSSize(width: width, height: host.fittingSize.height)
+            host.layoutSubtreeIfNeeded()
+        }
+        if let dir = ProcessInfo.processInfo.environment["WORKFLOW_RENDER_DIR"],
+            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+        {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: dir).appendingPathComponent("section-header-\(Int(width)).png"))
+        }
+        return host.fittingSize.height
+    }
+
+    @Test func buttons_collapseThenStack_asThePageNarrows() async throws {
+        let wide = try await Self.height(width: 640)
+        let iconsBeside = try await Self.height(width: 360)
+        let stacked = try await Self.height(width: 240)
+        // Beside the title (labels or icons) the header keeps the title's two lines.
+        #expect(abs(wide - iconsBeside) < 4)
+        // Under the title it gains a row.
+        #expect(stacked > wide + 16)
+    }
+}

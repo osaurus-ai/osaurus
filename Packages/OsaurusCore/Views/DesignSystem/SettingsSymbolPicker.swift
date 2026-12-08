@@ -145,6 +145,11 @@ struct SettingsSymbolPickerGrid: View {
     private var gridWidth: CGFloat {
         CGFloat(Self.columnCount) * cell + CGFloat(Self.columnCount - 1) * spacing
     }
+    private var inset: CGFloat { theme.space.s12 }
+    /// Extra popover width for the scroller. A legacy scroller takes this
+    /// from the scroll view, which would otherwise squeeze and off-center
+    /// the grid; an overlay one floats over this margin instead of a column.
+    private static let scrollerGutter = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
 
     var body: some View {
         let groups = groups
@@ -156,7 +161,8 @@ struct SettingsSymbolPickerGrid: View {
                 onCancel: onCancel,
                 autofocus: true
             )
-            .padding(theme.space.s8)
+            .padding(.horizontal, inset)
+            .padding(.vertical, theme.space.s10)
             Divider()
             if first == nil {
                 Text("No matches", bundle: .module)
@@ -186,17 +192,21 @@ struct SettingsSymbolPickerGrid: View {
                             }
                         }
                     }
-                    .padding(theme.space.s8)
+                    .padding(.horizontal, inset)
+                    .padding(.top, theme.space.s4)
+                    .padding(.bottom, inset)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(height: (cell + spacing) * 6 + theme.space.s16)
+                .frame(height: (cell + spacing) * 6 + theme.space.s24)
             }
             if allowsCustom {
                 Divider()
                 customRow
-                    .padding(theme.space.s8)
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, theme.space.s8)
             }
         }
-        .frame(width: gridWidth + theme.space.s16)
+        .frame(width: gridWidth + 2 * inset + Self.scrollerGutter)
     }
 
     private func symbolButton(_ symbol: String) -> some View {
