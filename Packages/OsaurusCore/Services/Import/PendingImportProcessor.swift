@@ -667,8 +667,7 @@ public final class PendingImportProcessor {
             else {
                 return result(.failed, "The agent was applied but could not be found afterwards.")
             }
-            if let quickActions {
-                agent.chatQuickActions = quickActions
+            if let quickActions, agent.appendQuickActions(quickActions) > 0 {
                 AgentManager.shared.update(agent)
             }
             var notes = item.notes
