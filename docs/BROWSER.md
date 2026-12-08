@@ -246,7 +246,7 @@ WebView, so the user sees exactly the page the agent is on.
 - **Sign-ins.** The child never types credentials. On a sign-in wall or a
   CAPTCHA it calls `browser_ask_user`; the user works in the preview window
   on the page the agent was already on, and the run continues there.
-- **Settings → Computer & Browser Use → Browser Use** lists every profile
+- **Settings → Browser Use** lists every profile
   with its live or saved state, last page and per-service sign-in badges.
   **Open** shows the preview window: read-only while a run is live,
   otherwise the user browses as the agent from its last page. **Close**
@@ -314,7 +314,7 @@ Further hardening:
 - `PluginManager.supersededPluginIds` includes `osaurus.browser`: its tools
   and its skill are not loaded (the skill teaches tools that no longer
   exist). The installed card stays with a "Built into Osaurus" banner that
-  links to Settings → Computer & Browser Use → Browser Use, and uninstall
+  links to Settings → Browser Use, and uninstall
   works normally.
 - At launch, `BrowserPluginMigration` copies each agent's exact
   `osaurus.browser/profile_id` Keychain value into the native session

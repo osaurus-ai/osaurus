@@ -21,7 +21,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     case fireworks
     case mistral
     case minimax
-    case venice
     case openrouter
     case ollama
     case custom
@@ -41,7 +40,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "Fireworks AI"
         case .mistral: return "Mistral"
         case .minimax: return "MiniMax"
-        case .venice: return "Venice AI"
         case .openrouter: return "OpenRouter"
         case .ollama: return "Ollama"
         case .custom: return "Custom"
@@ -61,7 +59,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return L("Serverless open models")
         case .mistral: return L("Mistral Small/Medium models")
         case .minimax: return L("MiniMax M-series models")
-        case .venice: return L("Privacy-first AI")
         case .openrouter: return L("Multi-provider")
         case .ollama: return L("Run models locally via Ollama")
         case .custom: return L("Custom endpoint")
@@ -81,7 +78,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "flame.fill"
         case .mistral: return "wind"
         case .minimax: return "m.square.fill"
-        case .venice: return "lock.shield.fill"
         case .openrouter: return "arrow.triangle.branch"
         case .ollama: return "shippingbox.fill"
         case .custom: return "slider.horizontal.3"
@@ -101,7 +97,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "https://app.fireworks.ai/settings/users/api-keys"
         case .mistral: return "https://console.mistral.ai/api-keys"
         case .minimax: return "https://platform.minimax.io/user-center/basic-information/interface-key"
-        case .venice: return "https://venice.ai/settings/api"
         case .openrouter: return "https://openrouter.ai/keys"
         case .ollama: return "https://ollama.com/download"
         case .custom: return ""
@@ -112,7 +107,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     var badge: String? {
         switch self {
         case .azureOpenAI: return "Azure"
-        case .venice: return L("Privacy")
         case .ollama: return L("Local")
         default: return nil
         }
@@ -127,17 +121,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         case .fireworks: return "https://docs.fireworks.ai"
         case .mistral: return "https://docs.mistral.ai/api"
         case .minimax: return "https://platform.minimax.io/docs/api-reference/api-overview"
-        case .venice: return "https://docs.venice.ai"
         case .ollama: return "https://github.com/ollama/ollama"
-        default: return nil
-        }
-    }
-
-    /// Optional custom image asset name (from the app's asset catalog).
-    /// When non-nil, `ProviderIcon` renders this instead of the SF Symbol.
-    var imageAssetName: String? {
-        switch self {
-        case .venice: return "venice-keys"
         default: return nil
         }
     }
@@ -164,13 +148,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
                 L("Go to the OpenAI Platform API keys page"),
                 L("Sign in to your developer account"),
                 L("Create a new API key"),
-                L("Copy and paste it here"),
-            ]
-        case .venice:
-            return [
-                L("Go to Venice AI settings page"),
-                L("Sign in or create an account"),
-                L("Generate a new API key"),
                 L("Copy and paste it here"),
             ]
         case .deepseek:
@@ -402,16 +379,6 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
                     "MiniMax-M2",
                 ]
             )
-        case .venice:
-            return ProviderPresetConfiguration(
-                name: "Venice AI",
-                host: "api.venice.ai",
-                providerProtocol: .https,
-                port: nil,
-                basePath: "/api/v1",
-                authType: .apiKey,
-                providerType: .openaiLegacy
-            )
         case .openrouter:
             return ProviderPresetConfiguration(
                 name: "OpenRouter",
@@ -450,7 +417,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
     /// Best-effort lookup keyed by `RemoteProviderType` (used by the credential
     /// prompt service to pick a preset for an existing provider) — picks the
     /// unambiguous preset for distinctive types and `nil` for `.openaiLegacy`
-    /// (shared by xAI, DeepSeek, Venice, OpenRouter, Ollama, and custom) so the
+    /// (shared by xAI, DeepSeek, OpenRouter, Ollama, and custom) so the
     /// caller can fall back to `.custom`.
     static func preferred(for providerType: RemoteProviderType) -> ProviderPreset? {
         switch providerType {
@@ -482,7 +449,7 @@ public enum ProviderPreset: String, CaseIterable, Identifiable, Sendable {
         // custom-host Anthropic/OpenAI/Gemini provider keeps its branded card and
         // native editor instead of looking like a generic custom provider.
         // `openaiLegacy` is intentionally excluded as it's shared by many presets
-        // (xAI, DeepSeek, Venice, OpenRouter, Ollama) so it can't identify one.
+        // (xAI, DeepSeek, OpenRouter, Ollama) so it can't identify one.
         switch provider.providerType {
         case .anthropic: return .anthropic
         case .gemini: return .google
@@ -528,7 +495,7 @@ struct ProviderPresetConfiguration {
 
 // MARK: - Provider Badge View
 
-/// Reusable badge pill shown next to a provider name (e.g. "Privacy" for Venice AI).
+/// Reusable badge pill shown next to a provider name (e.g. "Local" for Ollama).
 struct ProviderBadge: View {
     @Environment(\.theme) private var theme
     let text: String
@@ -560,24 +527,16 @@ struct ProviderBadge: View {
 
 // MARK: - Provider Icon View
 
-/// Renders a provider's icon, using a custom image asset when available or an SF Symbol as fallback.
+/// Renders a provider's SF Symbol icon.
 struct ProviderIcon: View {
     let preset: ProviderPreset
     let size: CGFloat
     let color: Color
 
     var body: some View {
-        if let assetName = preset.imageAssetName {
-            Image(assetName)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: size, height: size)
-                .foregroundColor(color)
-        } else {
-            Image(systemName: preset.icon)
-                .glyphSize(points: size, weight: .medium)
-                .foregroundColor(color)
-        }
+        Image(systemName: preset.icon)
+            .glyphSize(points: size, weight: .medium)
+            .foregroundColor(color)
     }
 }
 

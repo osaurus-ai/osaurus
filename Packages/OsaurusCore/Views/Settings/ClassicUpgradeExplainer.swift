@@ -299,17 +299,18 @@ private struct ClassicUpgradeCanvas: View {
         static let height: CGFloat = 300
         static let phoneX: CGFloat = 120
         static let macX: CGFloat = 536
-        static let deviceY: CGFloat = 112
+        // The rows span the status line at the top to the notes under the devices, centred in the canvas.
+        static let deviceY: CGFloat = 140
         static let relayX: CGFloat = 328
         /// Classic: the relay sits on the line between the two, the only way across. Sync: above it, the devices'
         /// own link below.
-        static let relayYClassic: CGFloat = 112
-        static let relayY: CGFloat = 50
-        static let directLabelY: CGFloat = 162
-        static let dataY: CGFloat = 196
-        static let noteY: CGFloat = 230
+        static let relayYClassic: CGFloat = 140
+        static let relayY: CGFloat = 78
+        static let directLabelY: CGFloat = 190
+        static let dataY: CGFloat = 224
+        static let noteY: CGFloat = 258
         static let comparedY: CGFloat = 150
-        static let statusY: CGFloat = 18
+        static let statusY: CGFloat = 46
     }
 
     private var isClassic: Bool { stage.isClassic }

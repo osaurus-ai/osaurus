@@ -761,12 +761,12 @@ public enum ConfigManifest {
                             .string, example: "anthropic",
                             allowed: [
                                 "anthropic", "openai", "codex_oauth", "azure_openai",
-                                "google", "xai", "deepseek", "venice", "openrouter",
+                                "google", "xai", "deepseek", "openrouter",
                                 "ollama", "custom", "osaurus_agent",
                             ]),
                         comment: "anthropic | openai | codex_oauth | azure_openai |",
                         moreComments: [
-                            "google | xai | deepseek | venice | openrouter |",
+                            "google | xai | deepseek | openrouter |",
                             "ollama | custom | osaurus_agent",
                             "required to create; immutable after",
                         ]),

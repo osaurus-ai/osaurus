@@ -1381,7 +1381,6 @@ struct DayOfMonthPicker: View {
 
 struct AgentPicker: View {
     @Environment(\.theme) private var baseTheme
-    @Environment(\.isEnabled) private var inspectorEnabled
     private var theme: any ThemeProtocol { baseTheme }
     /// Local agent (`.local`) or a teammate's shared agent (`.workspace`).
     @Binding var selectedTarget: AgentDispatchTarget?
@@ -1389,7 +1388,6 @@ struct AgentPicker: View {
     /// Shared agents from every joined workspace, minus this instance's own.
     let workspaceAgents: [WorkspaceAgentPickerOption]
 
-    @State private var isHovering = false
     @State private var showingPopover = false
 
     private var selectedAgentId: UUID? { selectedTarget?.localId }
@@ -1423,50 +1421,37 @@ struct AgentPicker: View {
         return desc.isEmpty ? nil : desc
     }
 
-    private var hasDescription: Bool {
-        selectedAgentDescription != nil
+    private var selectedArt: AgentPickerAvatarArt {
+        if selectedWorkspaceOption != nil { return .symbol("person.2.fill") }
+        if let agent = selectedAgent {
+            return .agent(mascotId: agent.avatar, customImageURL: agent.customAvatarURL)
+        }
+        return .symbol("person.fill")
     }
-
-    private func agentColor(for name: String) -> Color { theme.dataInk(seed: name) }
 
     var body: some View {
         SettingsPopUpButton(style: .field, isActive: showingPopover) {
             showingPopover.toggle()
         } label: {
             HStack(spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s12, theme)) {
-                Circle()
-                    .fill(theme.dataWash(seed: selectedAgentName))
-                    .frame(width: 32, height: 32)
-                    .overlay(
-                        Image(systemName: selectedWorkspaceOption == nil ? "person.fill" : "person.2.fill")
-                            .glyphSize(.body, weight: .medium)
-                            .foregroundColor(agentColor(for: selectedAgentName))
-                    )
-                    .overlay(alignment: .bottomTrailing) {
-                        if let option = selectedWorkspaceOption {
-                            Circle()
-                                .fill(option.presence.agentPickerIndicatorColor(theme: theme, enabled: inspectorEnabled))
-                                .frame(width: 9, height: 9)
-                                .overlay(Circle().stroke(theme.surface.raised, lineWidth: theme.stroke.default))
-                                .help(option.presenceLabel)
-                        }
-                    }
+                AgentPickerAvatar(
+                    name: selectedAgentName,
+                    art: selectedArt,
+                    presence: selectedWorkspaceOption?.presence,
+                    presenceHelp: selectedWorkspaceOption?.presenceLabel,
+                    diameter: theme.space.s32
+                )
 
-                if hasDescription {
-                    VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme)) {
-                        Text(selectedAgentName)
-                            .agentPickerFont(SettingsFont.rowTitle, property: "label")
-                            .agentPickerInk("foreground", fallback: theme.text.primary)
-
-                        Text(selectedAgentDescription!)
+                VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme)) {
+                    Text(selectedAgentName)
+                        .agentPickerFont(SettingsFont.rowTitle, property: "label")
+                        .agentPickerInk("foreground", fallback: theme.text.primary)
+                    if let description = selectedAgentDescription {
+                        Text(description)
                             .agentPickerFont(SettingsFont.rowDescription, property: "text")
                             .agentPickerInk("secondary", fallback: theme.text.tertiary)
                             .lineLimit(1)
                     }
-                } else {
-                    Text(selectedAgentName)
-                        .agentPickerFont(SettingsFont.rowTitle, property: "label")
-                        .agentPickerInk("foreground", fallback: theme.text.primary)
                 }
             }
         }
@@ -1475,126 +1460,48 @@ struct AgentPicker: View {
 
     var inspectorMenu: some View { pickerContent }
 
+    private func choose(_ target: AgentDispatchTarget?) {
+        selectedTarget = target
+        showingPopover = false
+    }
+
     private var pickerContent: some View {
-            VStack(alignment: .leading, spacing: theme.space.s0) {
-                AgentOptionRow(
-                    name: "Default",
-                    description: "Uses the default system behavior",
-                    isSelected: selectedTarget == nil,
-                    action: {
-                        selectedTarget = nil
-                        showingPopover = false
-                    }
-                )
+        AgentPickerPanel {
+            AgentPickerRow(
+                name: L("Default"),
+                subtitle: L("Uses the default system behavior"),
+                art: .symbol("person.fill"),
+                isSelected: selectedTarget == nil
+            ) { choose(nil) }
 
-                if !agents.isEmpty {
-                    Divider()
-                        .padding(.vertical, AgentPickerInspectionStyle.metric("gap", theme.space.s4, theme))
-
-                    VStack(alignment: .leading, spacing: theme.space.s4) {
-                        ForEach(agents, id: \.id) { agent in
-                            AgentOptionRow(
-                                name: agent.name,
-                                description: agent.routingDescription,
-                                isSelected: selectedAgentId == agent.id,
-                                action: {
-                                    selectedTarget = .local(agent.id)
-                                    showingPopover = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                if !workspaceAgents.isEmpty {
-                    Divider()
-                        .padding(.vertical, AgentPickerInspectionStyle.metric("gap", theme.space.s4, theme))
-
-                    Text("Workspace agents", bundle: .module)
-                        .agentPickerFont(SettingsFont.chip, property: "heading")
-                        .agentPickerInk("secondary", fallback: theme.text.tertiary)
-                        .padding(.horizontal, AgentPickerInspectionStyle.metric("padding", theme.space.s10, theme))
-                        .padding(.bottom, AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme))
-
-                    VStack(alignment: .leading, spacing: theme.space.s4) {
-                        ForEach(workspaceAgents) { option in
-                            AgentOptionRow(
-                                name: option.name,
-                                description: option.description.map { "\(option.subtitle) — \($0)" } ?? option.subtitle,
-                                isSelected: selectedTarget?.workspaceRef == option.ref,
-                                presence: option.presence,
-                                action: {
-                                    selectedTarget = .workspace(option.ref)
-                                    showingPopover = false
-                                }
-                            )
-                        }
-                    }
+            if !agents.isEmpty {
+                AgentPickerSectionLabel(title: "Agents")
+                ForEach(agents, id: \.id) { agent in
+                    AgentPickerRow(
+                        name: agent.name,
+                        subtitle: agent.routingDescription,
+                        art: .agent(mascotId: agent.avatar, customImageURL: agent.customAvatarURL),
+                        isSelected: selectedAgentId == agent.id
+                    ) { choose(.local(agent.id)) }
                 }
             }
-            .padding(.horizontal, AgentPickerInspectionStyle.metric("padding", theme.space.s8, theme)).padding(.vertical, AgentPickerInspectionStyle.metric("padding", theme.space.s8, theme))
-            .frame(width: 360)
-            .agentPickerSurface()
-    }
-}
 
-// MARK: - Agent Option Row
-
-struct AgentOptionRow: View {
-    @Environment(\.theme) private var baseTheme
-    @Environment(\.isEnabled) private var inspectorEnabled
-    private var theme: any ThemeProtocol { baseTheme }
-
-    let name: String
-    let description: String
-    let isSelected: Bool
-    /// Cached roster presence for shared workspace agents; nil for local.
-    var presence: WorkspaceRosterStore.Presence? = nil
-    let action: () -> Void
-
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s10, theme)) {
-                if let presence {
-                    Circle()
-                        .fill(presence.agentPickerIndicatorColor(theme: theme, enabled: inspectorEnabled))
-                        .frame(width: 7, height: 7)
+            if !workspaceAgents.isEmpty {
+                AgentPickerSectionLabel(title: "Workspace agents")
+                ForEach(workspaceAgents) { option in
+                    AgentPickerRow(
+                        name: option.name,
+                        subtitle: option.description.map { "\(option.subtitle) — \($0)" } ?? option.subtitle,
+                        art: .symbol("person.2.fill"),
+                        presence: option.presence,
+                        presenceHelp: option.presenceLabel,
+                        isSelected: selectedTarget?.workspaceRef == option.ref
+                    ) { choose(.workspace(option.ref)) }
                 }
-                VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme)) {
-                    Text(name)
-                        .agentPickerFont(SettingsFont.rowTitle, property: "label")
-                        .agentPickerInk("foreground", fallback: theme.text.primary)
-
-                    if !description.isEmpty {
-                        Text(description)
-                            .agentPickerFont(SettingsFont.rowDescription, property: "text")
-                            .agentPickerInk("secondary", fallback: theme.text.tertiary)
-                            .lineLimit(2)
-                    }
-                }
-
-                Spacer()
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .glyphSize(.caption, weight: .semibold)
-                        .agentPickerInk("accent", fallback: theme.text.link)
-                }
-            }
-            .agentPickerRowLayout(horizontal: 10, vertical: 8, selected: isSelected)
-            .contentShape(Rectangle())
-        }
-        .agentPickerButtonStyle()
-        .onHover { hovering in
-            withAnimation(theme.motion.quick) {
-                isHovering = hovering
             }
         }
     }
 }
-
 
 // MARK: - Editor Section
 

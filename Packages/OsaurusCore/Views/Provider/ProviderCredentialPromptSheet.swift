@@ -703,8 +703,8 @@ struct ProviderCredentialPromptSheet: View {
 
     /// Minimal per-provider default endpoint config used solely by the
     /// inline test button. Sources from `preset.configuration` so the
-    /// five legacy-shaped vendors (OpenRouter, DeepSeek, xAI, Venice,
-    /// Ollama) each ping their own host. Falls back to the legacy
+    /// legacy-shaped vendors (OpenRouter, DeepSeek, xAI, Ollama) each
+    /// ping their own host. Falls back to the legacy
     /// provider-type defaults when no preset is attached (Osaurus peer
     /// agent) or when Codex bypasses the preset path.
     private func testConnectionDefaults() -> (

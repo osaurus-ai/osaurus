@@ -53,8 +53,20 @@ struct KeysView: View {
             }
             switch tab {
             case .keys:
-                if !filteredMissing.isEmpty { missingSection }
-                keysSection
+                if agentId == nil, query.isEmpty, filteredRows.isEmpty, filteredMissing.isEmpty {
+                    SettingsEmptyState(
+                        icon: "key.fill",
+                        title: "No Keys Yet",
+                        subtitle: "Add an API key, token or setting once, and every agent can use it.",
+                        primaryAction: .init(title: L("Add Key"), icon: "plus") {
+                            editor = CredentialEditorRequest(scope: .global)
+                        }
+                    )
+                    .settingsLandingAnchor("keys.allAgents")
+                } else {
+                    if !filteredMissing.isEmpty { missingSection }
+                    keysSection
+                }
             case .appKeys:
                 appKeysSection
             case .accounts:

@@ -12593,7 +12593,8 @@ struct ChatView: View {
                                 sidebarWidthRange: Self.sidebarWidthRange,
                                 storedSidebarWidth: $storedSidebarWidth,
                                 liveSidebarWidth: $liveSidebarWidth,
-                                searchFocusRequest: windowState.settingsSearchFocusRequestID
+                                searchFocusRequest: windowState.settingsSearchFocusRequestID,
+                                onPageBack: { windowState.setPageBack($0) }
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)

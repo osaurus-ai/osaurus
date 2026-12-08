@@ -1600,7 +1600,7 @@ private struct PluginDetailView: View {
         let detail: LocalizedStringKey =
             switch plugin.pluginId {
             case "osaurus.browser":
-                "The browser is now a native feature. This plugin's tools and skill are no longer loaded — enable Browser Use on a custom agent under Abilities → Subagents, and manage sessions in Settings → Computer & Browser Use → Browser Use. You can uninstall this plugin."
+                "The browser is now a native feature. This plugin's tools and skill are no longer loaded — enable Browser Use on a custom agent under Abilities → Subagents, and manage sessions in Settings → Browser Use. You can uninstall this plugin."
             case "osaurus.search":
                 "Web search is now a native feature. This plugin's tools are no longer loaded — configure providers in Settings → Search. You can uninstall this plugin."
             default:
