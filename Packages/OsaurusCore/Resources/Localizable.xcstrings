@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld of %lld on" : {
+
+    },
+    "Close Session" : {
+
+    },
+    "Create an agent in the Agents tab, then turn Browser Use on for it here." : {
+
+    },
+    "Create an agent in the Agents tab, then turn Computer Use on for it here." : {
+
+    },
+    "Reads what's on screen to understand each app, from on-screen text by default." : {
+
+    },
+    "Reset Session…" : {
+
+    },
+    "Reset every agent's browser session (deletes all browsing data)" : {
+
+    },
+    "Sign-in badges show what Osaurus has actually observed, never guessed from cookies." : {
+
+    },
+    "Stop a run at any time from the activity feed in chat or the status pill." : {
+
+    },
+    "Tools are off for this agent, so it can't use this until they're turned on." : {
+
+    },
+    "Use a Previous Identity" : {
+
+    },
     "%@ days in a row. Your houseplants wish they got this kind of attention." : {
       "localizations" : {
         "de" : {
