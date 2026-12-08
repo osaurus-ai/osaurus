@@ -63,7 +63,42 @@ struct MemoryConfigurationTests {
         let config = try JSONDecoder().decode(MemoryConfiguration.self, from: data)
         #expect(config.enabled == false)
         #expect(config.memoryBudgetTokens == 800)
-        #expect(config.embeddingBackend == "mlx")
+        #expect(config.externalProvider == ExternalMemoryProviderConfiguration())
+        #expect(config.externalProvider.isActive == false)
+    }
+
+    /// Configs written before the cleanup still carry the dead embedding
+    /// keys and the retired `llm` gate mode; both must keep loading.
+    @Test func decodesLegacyKeysAndRetiredGateMode() throws {
+        let json = #"""
+            {"enabled": true, "embeddingBackend": "mlx", "embeddingModel": "nomic-embed-text-v1.5",
+             "relevanceGateMode": "llm", "memoryBudgetTokens": 1200}
+            """#
+        let config = try JSONDecoder().decode(MemoryConfiguration.self, from: Data(json.utf8))
+        #expect(config.relevanceGateMode == .heuristic)
+        #expect(config.memoryBudgetTokens == 1200)
+        let reencoded = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        #expect(!reencoded.contains("embeddingBackend"))
+        #expect(!reencoded.contains("embeddingModel"))
+    }
+
+    @Test func externalProviderPresetsAndRoundTrip() throws {
+        var config = MemoryConfiguration()
+        config.externalProvider = ExternalMemoryProviderConfiguration(
+            enabled: true, preset: .cognee, mcpProviderId: UUID(), recallTimeoutMs: 50)
+        #expect(config.externalProvider.recallTool == "search")
+        #expect(config.externalProvider.storeTool == "cognify")
+        let validated = config.validated()
+        #expect(validated.externalProvider.recallTimeoutMs == 250)
+        let decoded = try JSONDecoder().decode(
+            MemoryConfiguration.self, from: try JSONEncoder().encode(validated))
+        #expect(decoded == validated)
+        #expect(decoded.externalProvider.isActive)
+
+        let switched = decoded.externalProvider.applying(preset: .knowledgeGraph)
+        #expect(switched.recallTool == "search_nodes")
+        #expect(switched.storeTool == "create_entities")
+        #expect(switched.mcpProviderId == decoded.externalProvider.mcpProviderId)
     }
 
     @Test func roundTrips() throws {

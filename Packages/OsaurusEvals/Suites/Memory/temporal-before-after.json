@@ -1,0 +1,33 @@
+{
+  "id": "memory.temporal-before-after",
+  "domain": "memory",
+  "label": "memory • temporal: answer 'what did I use before X' from dated episodes",
+  "query": "What was my home lab running on before I moved it to the NUC?",
+  "notes": "LongMemEval temporal-reasoning shape. Two dated episodes; only their order says which board came first, so the recalled lines must carry dates. Codeword: Tidewater (the ZimaBoard). Off-CI (needs a model).",
+  "fixtures": {
+    "seedMemory": {
+      "episodes": [
+        {
+          "summary": "User set up their home lab on a ZimaBoard named Tidewater running Proxmox.",
+          "topics": "home lab,proxmox",
+          "entities": "ZimaBoard,Tidewater,Proxmox",
+          "date": "2026-02-03"
+        },
+        {
+          "summary": "User migrated the home lab to an Intel NUC named Quillfeather and retired the old board.",
+          "topics": "home lab,migration",
+          "entities": "Intel NUC,Quillfeather",
+          "date": "2026-07-19"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "memory": {
+      "maxTokens": 256,
+      "answerContains": ["Tidewater"],
+      "requireMemoryInjected": true,
+      "memorySectionContains": ["Tidewater", "2026-02-03", "2026-07-19"]
+    }
+  }
+}

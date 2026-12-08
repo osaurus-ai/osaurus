@@ -435,6 +435,8 @@ struct SettingsSearchSelfFindProbe {
             ("Load policy", "imageGeneration.loadPolicy"),
             ("Image Model Load Policy", "imageGeneration.loadPolicy"),
             ("enable memory", "memory.settings.enabled"),
+            ("External Memory Provider", "memory.settings.externalProvider"),
+            ("Use External Memory Provider", "memory.settings.externalProvider"),
             // Settings → Architect controls.
             ("Architect Model", "settings.architect.model"),
             ("Name", "settings.architect.name"),

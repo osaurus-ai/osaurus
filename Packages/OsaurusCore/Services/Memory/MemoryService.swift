@@ -1046,7 +1046,8 @@ public actor MemoryService {
                 ? await persistPinnedCandidates(
                     parsed.pinnedCandidates,
                     agentId: agentId,
-                    episodeId: episodeId
+                    episodeId: episodeId,
+                    sessionDate: resolvedDate
                 )
                 : 0
 
@@ -1249,7 +1250,8 @@ public actor MemoryService {
             let pinned = await persistPinnedCandidates(
                 pinnedCandidates,
                 agentId: namespaceKey,
-                episodeId: mirroredId
+                episodeId: mirroredId,
+                sessionDate: episode.conversationAt
             )
             await MemoryContextAssembler.shared.invalidateCache(agentId: namespaceKey)
             MemoryLogger.service.info(
@@ -1335,45 +1337,152 @@ public actor MemoryService {
     private func persistPinnedCandidates(
         _ candidates: [DistillResult.PinnedCandidate],
         agentId: String,
-        episodeId: Int
+        episodeId: Int,
+        sessionDate: String? = nil
     ) async -> Int {
         guard !candidates.isEmpty else { return 0 }
-
-        let existing = (try? db.loadPinnedFacts(agentId: agentId, limit: 200)) ?? []
-        let existingTokens = existing.map { TextSimilarity.tokenize($0.content) }
-
         var stored = 0
         for candidate in candidates {
-            let trimmed = candidate.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.count > 5 else { continue }
-
-            let candTokens = TextSimilarity.tokenize(trimmed)
-            let isDuplicate = existing.enumerated().contains { (i, _) in
-                TextSimilarity.jaccardTokenized(existingTokens[i], candTokens) > 0.6
-            }
-            if isDuplicate {
-                MemoryLogger.service.debug("pinned: skip dup '\(trimmed.prefix(60))'")
-                continue
-            }
-
-            let salience = max(0, min(1, candidate.salience ?? 0.6))
-            let fact = PinnedFact(
+            let outcome = await screenAndInsertPinned(
+                content: candidate.content,
                 agentId: agentId,
-                content: trimmed,
-                salience: salience,
-                sourceCount: 1,
+                salience: candidate.salience ?? 0.6,
+                tags: candidate.tags,
                 sourceEpisodeId: episodeId,
-                tagsCSV: candidate.tags.isEmpty ? nil : candidate.tags.joined(separator: ", ")
+                statedAt: sessionDate,
+                key: candidate.key
             )
-            do {
-                try db.insertPinnedFact(fact)
-                await MemorySearchService.shared.indexPinnedFact(fact)
-                stored += 1
-            } catch {
-                MemoryLogger.service.error("pinned: insert failed: \(error)")
+            switch outcome {
+            case .stored, .superseded, .historical: stored += 1
+            case .duplicate, .rejected: break
             }
         }
         return stored
+    }
+
+    /// Result of writing one pinned fact through the distiller's screen.
+    public enum PinnedStoreOutcome: Sendable, Equatable {
+        case stored(id: String)
+        /// Stored, and these older facts with the same key were marked superseded.
+        case superseded(id: String, replacedIds: [String])
+        /// Stored as history: a newer fact with the same key already exists.
+        case historical(id: String, supersededBy: String)
+        /// A near-identical fact already exists; nothing was written.
+        case duplicate(existingId: String)
+        case rejected(reason: String)
+    }
+
+    /// Write one fact into a namespace's pinned pool through the same
+    /// screen distillation uses. Shared by the agent-facing `remember`
+    /// tool, the sandbox bridge, and eval seeding, so a fact written by
+    /// hand can never skip dedupe.
+    public func storePinnedFact(
+        content: String,
+        agentId: String,
+        salience: Double = 0.7,
+        tags: [String] = [],
+        statedAt: String? = nil,
+        key: String? = nil
+    ) async -> PinnedStoreOutcome {
+        guard MemoryConfigurationStore.load().enabled else { return .rejected(reason: "memory_disabled") }
+        let outcome = await screenAndInsertPinned(
+            content: content,
+            agentId: agentId,
+            salience: salience,
+            tags: tags,
+            sourceEpisodeId: nil,
+            statedAt: statedAt,
+            key: PinnedFactKey.normalize(key)
+        )
+        switch outcome {
+        case .stored, .superseded:
+            await MemoryContextAssembler.shared.invalidateCache(agentId: agentId)
+        case .historical, .duplicate, .rejected:
+            break
+        }
+        return outcome
+    }
+
+    /// Dedupe, insert, and (when `key` is set) supersede. Facts sharing the
+    /// key are compared by value, not by the 0.6 Jaccard screen: "gym is
+    /// Ironwood" and "gym is Basalt" overlap heavily but are an update, not
+    /// a repeat. The newest `valid_from` wins, so ingesting older history
+    /// after newer history files the older fact as already superseded.
+    private func screenAndInsertPinned(
+        content: String,
+        agentId: String,
+        salience: Double,
+        tags: [String],
+        sourceEpisodeId: Int?,
+        statedAt: String? = nil,
+        key: String? = nil
+    ) async -> PinnedStoreOutcome {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 5 else { return .rejected(reason: "too_short") }
+
+        let sameKey: [PinnedFactKey.Row] =
+            key.flatMap { try? db.activePinnedFactKeys(agentId: agentId, key: $0) } ?? []
+        let sameKeyIds = Set(sameKey.map(\.factId))
+        let existing = (try? db.loadPinnedFacts(agentId: agentId, limit: 200)) ?? []
+        let candTokens = TextSimilarity.tokenize(trimmed)
+        for fact in existing {
+            let similarity = TextSimilarity.jaccardTokenized(TextSimilarity.tokenize(fact.content), candTokens)
+            let isRepeat =
+                sameKeyIds.contains(fact.id)
+                ? similarity >= PinnedFactKey.sameValueSimilarity
+                : similarity > 0.6
+            if isRepeat {
+                MemoryLogger.service.debug("pinned: skip dup '\(trimmed.prefix(60))'")
+                return .duplicate(existingId: fact.id)
+            }
+        }
+
+        let validFrom = PinnedFactKey.validFrom(statedAt)
+        let newer = sameKey.filter { $0.validFrom > validFrom }.max { $0.validFrom < $1.validFrom }
+        let fact = PinnedFact(
+            agentId: agentId,
+            content: trimmed,
+            salience: max(0, min(1, salience)),
+            sourceCount: 1,
+            sourceEpisodeId: sourceEpisodeId,
+            status: newer == nil ? "active" : PinnedFactKey.supersededStatus,
+            createdAt: statedAt ?? "",
+            tagsCSV: tags.isEmpty ? nil : tags.joined(separator: ", ")
+        )
+        do {
+            try db.insertPinnedFact(fact)
+        } catch {
+            MemoryLogger.service.error("pinned: insert failed: \(error)")
+            return .rejected(reason: "insert_failed")
+        }
+        guard let key else {
+            await MemorySearchService.shared.indexPinnedFact(fact)
+            return .stored(id: fact.id)
+        }
+
+        do {
+            try db.recordPinnedFactKey(
+                factId: fact.id, agentId: agentId, key: key, validFrom: validFrom,
+                supersededBy: newer?.factId)
+            if let newer {
+                MemoryLogger.service.info("pinned: '\(key, privacy: .public)' stored as already superseded")
+                return .historical(id: fact.id, supersededBy: newer.factId)
+            }
+            let replaced = sameKey.map(\.factId)
+            for oldId in replaced {
+                try db.supersedePinnedFact(id: oldId, by: fact.id)
+                await MemorySearchService.shared.removeDocument(id: oldId, agentId: agentId)
+            }
+            await MemorySearchService.shared.indexPinnedFact(fact)
+            if replaced.isEmpty { return .stored(id: fact.id) }
+            MemoryLogger.service.info(
+                "pinned: '\(key, privacy: .public)' superseded \(replaced.count) older fact(s)")
+            return .superseded(id: fact.id, replacedIds: replaced)
+        } catch {
+            MemoryLogger.service.error("pinned: supersession bookkeeping failed: \(error)")
+            await MemorySearchService.shared.indexPinnedFact(fact)
+            return .stored(id: fact.id)
+        }
     }
 
     // MARK: - Identity Delta
@@ -1424,12 +1533,14 @@ public actor MemoryService {
         "episode" (object with "summary" string, "topics" string array, "decisions" string array, \
         "action_items" string array, "salience" number 0-1), \
         "entities" (string array of person/project/place/tool names mentioned), \
-        "pinned_candidates" (array of {"content": string, "salience": number 0-1, "tags": string array} for \
-        facts worth remembering long-term: explicit user identity facts, strong preferences, decisions the \
-        user clearly committed to. Be conservative — most sessions yield 0-2 candidates. Restate each fact \
-        in your own words. Never pin a request or instruction the user gave for this session, a task \
-        result, a tool or file output, a value that may change, or a token/nonce produced during the \
-        session; those belong in the episode summary.), \
+        "pinned_candidates" (array of {"content": string, "salience": number 0-1, "tags": string array, \
+        "key": string} for facts worth remembering long-term: explicit user identity facts, strong \
+        preferences, decisions the user clearly committed to. Be conservative — most sessions yield 0-2 \
+        candidates. Restate each fact in your own words. "key" names the subject and attribute the fact \
+        sets, lowercase and dot-separated (e.g. "user.home_city", "user.gym", "user.manager"), so a later \
+        fact with the same key replaces this one; omit it when the fact does not set one attribute. Never \
+        pin a request or instruction the user gave for this session, a task result, a tool or file output, \
+        or a token/nonce produced during the session; those belong in the episode summary.), \
         "identity_facts" (string array of facts that should appear in the user's identity profile, e.g. \
         "User's name is X" or "User works at Y", only when the user actually stated them. Never write a \
         placeholder such as "not specified" or "no facts found", and never describe what the user did in \
@@ -1518,6 +1629,9 @@ public actor MemoryService {
             var content: String
             var salience: Double?
             var tags: [String]
+            /// Subject/attribute key ("user.home_city"); a later fact with
+            /// the same key and a different value supersedes this one.
+            var key: String? = nil
         }
 
         var episode: EpisodeData?
@@ -1614,7 +1728,8 @@ public actor MemoryService {
                 return DistillResult.PinnedCandidate(
                     content: content,
                     salience: salience,
-                    tags: tags
+                    tags: tags,
+                    key: PinnedFactKey.normalize(obj["key"] as? String)
                 )
             }
         }

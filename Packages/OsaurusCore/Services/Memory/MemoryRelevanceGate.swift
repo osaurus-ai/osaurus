@@ -7,8 +7,7 @@
 //  uses to decide which slice to fetch.
 //
 //  Heuristic mode is fully synchronous: pronouns referencing prior context,
-//  entity-name hits, temporal markers, and identity-curious phrases. LLM
-//  mode adds a single classifier call when the heuristic is ambiguous.
+//  entity-name hits, temporal markers, and identity-curious phrases.
 //
 
 import Foundation
@@ -27,6 +26,41 @@ public enum MemoryRecallSection: String, Sendable {
 }
 
 public enum MemoryRelevanceGate {
+    /// Every heuristic that fired for a query. The fused planner turns these
+    /// into lane boosts; `decide` reduces them to one section.
+    public struct Signals: Sendable, Equatable {
+        public var identityCurious = false
+        public var literalRecall = false
+        public var temporal = false
+        public var priorContext = false
+        public var entityHit = false
+        public var recallVerb = false
+        public var possessive = false
+
+        public init() {}
+
+        public var pointsAtPinned: Bool { entityHit || recallVerb || possessive }
+        public var pointsAtEpisodes: Bool { temporal || priorContext }
+        /// Raw turns are only worth their noise when the user asks about
+        /// earlier words or an earlier time.
+        public var pointsAtTranscript: Bool { literalRecall || temporal || priorContext }
+    }
+
+    public static func signals(query: String, knownEntities: [String]) -> Signals {
+        var s = Signals()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 3 else { return s }
+        let lower = trimmed.lowercased()
+        s.identityCurious = isIdentityCurious(lower)
+        s.literalRecall = isLiteralRecall(lower)
+        s.temporal = hasTemporalMarker(lower)
+        s.priorContext = hasPriorContextPronoun(lower)
+        s.entityHit = hasEntityHit(lower, entities: knownEntities)
+        s.recallVerb = hasExplicitRecallVerb(lower)
+        s.possessive = isPossessiveReference(lower)
+        return s
+    }
+
     /// Decide which (if any) memory section to surface for this query.
     public static func decide(
         query: String,
@@ -35,43 +69,11 @@ public enum MemoryRelevanceGate {
         mode: MemoryRelevanceGateMode
     ) -> MemoryRecallSection {
         guard mode != .off else { return .episode }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 3 else { return .none }
-
-        let lower = trimmed.lowercased()
-
-        if isIdentityCurious(lower) {
-            return .identity
-        }
-
-        if isLiteralRecall(lower) {
-            return .transcript
-        }
-
-        if hasTemporalMarker(lower) || hasPriorContextPronoun(lower) {
-            return .episode
-        }
-
-        if hasEntityHit(lower, entities: knownEntities) {
-            return .pinned
-        }
-
-        if hasExplicitRecallVerb(lower) {
-            return .pinned
-        }
-
-        if isPossessiveReference(lower) {
-            return .pinned
-        }
-
-        // Heuristic-only: when no signal fired, skip memory.
-        if mode == .heuristic {
-            return .none
-        }
-
-        // LLM mode would fall back to a tiny classifier call. We keep this
-        // synchronous for now and default to skipping; the classifier hook
-        // can be wired in later without changing call sites.
+        let s = signals(query: query, knownEntities: knownEntities)
+        if s.identityCurious { return .identity }
+        if s.literalRecall { return .transcript }
+        if s.pointsAtEpisodes { return .episode }
+        if s.pointsAtPinned { return .pinned }
         return .none
     }
 

@@ -3560,7 +3560,7 @@ struct AgentDetailView: View {
                 SettingsAbilityRow(
                     title: "Memory Recall",
                     description:
-                        "Let the agent search its own memory mid-conversation to pull up past details on demand. Separate from Memory above, which only auto-injects and saves.",
+                        "Let the agent search its own memory mid-conversation to pull up past details on demand, and save a fact when you ask it to remember something. Separate from Memory above, which only auto-injects and saves.",
                     icon: "magnifyingglass",
                     isOn: toolBackedSaveBinding($searchMemoryEnabled),
                     pausedNote: toolsPausedNote,

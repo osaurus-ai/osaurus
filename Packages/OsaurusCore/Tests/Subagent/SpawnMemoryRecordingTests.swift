@@ -141,8 +141,11 @@ struct SpawnMemoryRecordingTests {
 
         #expect(cleanCase.lowerBound < recorderCall.lowerBound)
         #expect(recorderCall.upperBound < cancelledCase.lowerBound)
-        // Production default routes through the delegated buffer entry point
-        // (never bufferTurn, which would re-point activeConversation).
-        #expect(text.contains("MemoryService.shared.bufferDelegatedTurn("))
+        // Production default routes through the coordinator with delegated
+        // distillation (never a session turn, which would re-point
+        // activeConversation) and no transcript rows.
+        #expect(text.contains("MemoryCoordinator.shared.recordTurn("))
+        #expect(text.contains("distill: .delegated"))
+        #expect(text.contains("writesAgentTranscript: false"))
     }
 }

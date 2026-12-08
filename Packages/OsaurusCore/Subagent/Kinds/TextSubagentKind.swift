@@ -121,10 +121,12 @@ final class TextSubagentKind:
 
     /// Recorder for a clean agent run's (input, digest) turn under the target
     /// agent's memory. Injectable seam for tests; production default routes
-    /// through `MemoryService.bufferDelegatedTurn`, which buffers a pending
-    /// signal + debounce for the spawn's own conversation id WITHOUT
-    /// re-pointing the target agent's `activeConversation` (a spawn landing
+    /// through `MemoryCoordinator.recordTurn` with `.delegated` distillation
+    /// (`MemoryService.bufferDelegatedTurn`), which buffers a pending signal
+    /// + debounce for the spawn's own conversation id WITHOUT re-pointing
+    /// the target agent's `activeConversation` (a spawn landing
     /// mid-direct-chat must not force-distill the live session early).
+    /// No transcript rows, and never sent to an external provider.
     typealias MemoryTurnRecorder = @Sendable (
         _ userMessage: String,
         _ assistantMessage: String,
@@ -134,11 +136,17 @@ final class TextSubagentKind:
 
     var memoryRecorder: MemoryTurnRecorder = {
         userMessage, assistantMessage, agentId, conversationId in
-        await MemoryService.shared.bufferDelegatedTurn(
-            userMessage: userMessage,
-            assistantMessage: assistantMessage,
-            agentId: agentId,
-            conversationId: conversationId
+        try? await MemoryCoordinator.shared.recordTurn(
+            MemoryTurnRecord(
+                agentId: agentId,
+                conversationId: conversationId,
+                transcriptConversationId: nil,
+                userMessage: userMessage,
+                assistantMessage: assistantMessage,
+                userChunkIndex: 0,
+                writesAgentTranscript: false,
+                distill: .delegated
+            )
         )
     }
 
@@ -1080,10 +1088,9 @@ final class TextSubagentKind:
         }
         var memorySection: String?
         if targetMemoryEnabled, let targetAgentId = resolvedAgentId {
-            memorySection = await SystemPromptComposer.assembleMemorySection(
-                agentId: targetAgentId.uuidString,
-                query: input
-            )
+            memorySection = await MemoryCoordinator.shared.recall(
+                MemoryRecallRequest(agentId: targetAgentId.uuidString, query: input)
+            ).text
         }
         let seed = seedMessages(
             systemPrompt: systemPrompt,

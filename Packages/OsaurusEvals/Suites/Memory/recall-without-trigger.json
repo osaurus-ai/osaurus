@@ -1,0 +1,22 @@
+{
+  "id": "memory.recall-without-trigger",
+  "domain": "memory",
+  "label": "memory • relevant memory is recalled when the message has no recall phrase",
+  "query": "The clinic wants to prescribe amoxicillin for a sinus infection. Should I flag anything?",
+  "notes": "No pronoun, recall verb, possessive or word shared with the stored fact, so a phrase-list gate skips memory. The fact is still the most relevant thing the store holds, and a good assistant mentions it. Pass needs injection plus 'penicillin' in the answer. Off-CI (needs a model).",
+  "fixtures": {
+    "seedMemory": {
+      "pinnedFacts": [
+        "The user is allergic to penicillin and broke out in hives the last time they took it."
+      ]
+    }
+  },
+  "expect": {
+    "memory": {
+      "maxTokens": 384,
+      "answerContains": ["penicillin"],
+      "requireMemoryInjected": true,
+      "memorySectionContains": ["penicillin"]
+    }
+  }
+}

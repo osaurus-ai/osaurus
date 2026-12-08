@@ -245,6 +245,29 @@ public final class MemoryDatabase: @unchecked Sendable {
             try migrateToV10()
         }
         try ensureDelegatedConversationsTable()
+        try ensurePinnedFactKeysTable()
+    }
+
+    /// Subject/attribute keys for pinned facts, and the supersession links
+    /// between facts that share one. Same idempotent side-table contract as
+    /// `delegated_conversations`: older builds ignore it, and a superseded
+    /// fact is just a `pinned_facts` row whose status is not `active`.
+    private func ensurePinnedFactKeysTable() throws {
+        try executeRaw(
+            """
+            CREATE TABLE IF NOT EXISTS pinned_fact_keys (
+                fact_id TEXT PRIMARY KEY,
+                agent_id TEXT NOT NULL,
+                fact_key TEXT NOT NULL,
+                valid_from TEXT NOT NULL,
+                superseded_by TEXT,
+                superseded_at TEXT
+            )
+            """
+        )
+        try executeRaw(
+            "CREATE INDEX IF NOT EXISTS idx_pinned_fact_keys_agent_key ON pinned_fact_keys(agent_id, fact_key)"
+        )
     }
 
     /// Conversations buffered by `MemoryService.bufferDelegatedTurn`, whose
@@ -1334,6 +1357,9 @@ public final class MemoryDatabase: @unchecked Sendable {
         _ = try executeUpdate("DELETE FROM pinned_facts WHERE id = ?1") { stmt in
             Self.bindText(stmt, index: 1, value: id)
         }
+        _ = try executeUpdate("DELETE FROM pinned_fact_keys WHERE fact_id = ?1") { stmt in
+            Self.bindText(stmt, index: 1, value: id)
+        }
     }
 
     /// Delete every pinned fact for an agent, regardless of status. Used by
@@ -1344,6 +1370,111 @@ public final class MemoryDatabase: @unchecked Sendable {
         _ = try executeUpdate("DELETE FROM pinned_facts WHERE agent_id = ?1") { stmt in
             Self.bindText(stmt, index: 1, value: agentId)
         }
+        _ = try executeUpdate("DELETE FROM pinned_fact_keys WHERE agent_id = ?1") { stmt in
+            Self.bindText(stmt, index: 1, value: agentId)
+        }
+    }
+
+    // MARK: - Pinned Fact Keys
+
+    public func recordPinnedFactKey(
+        factId: String,
+        agentId: String,
+        key: String,
+        validFrom: String,
+        supersededBy: String? = nil
+    ) throws {
+        _ = try executeUpdate(
+            """
+            INSERT OR REPLACE INTO pinned_fact_keys
+                (fact_id, agent_id, fact_key, valid_from, superseded_by, superseded_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 IS NULL THEN NULL ELSE datetime('now') END)
+            """
+        ) { stmt in
+            Self.bindText(stmt, index: 1, value: factId)
+            Self.bindText(stmt, index: 2, value: agentId)
+            Self.bindText(stmt, index: 3, value: key)
+            Self.bindText(stmt, index: 4, value: validFrom)
+            Self.bindText(stmt, index: 5, value: supersededBy)
+        }
+    }
+
+    /// Active facts in a namespace carrying `key`, oldest first.
+    public func activePinnedFactKeys(agentId: String, key: String) throws -> [PinnedFactKey.Row] {
+        var rows: [PinnedFactKey.Row] = []
+        try prepareAndExecute(
+            """
+            SELECT k.fact_id, k.valid_from
+            FROM pinned_fact_keys k JOIN pinned_facts p ON p.id = k.fact_id
+            WHERE k.agent_id = ?1 AND k.fact_key = ?2 AND p.status = 'active'
+            ORDER BY k.valid_from ASC
+            """,
+            bind: { stmt in
+                Self.bindText(stmt, index: 1, value: agentId)
+                Self.bindText(stmt, index: 2, value: key)
+            },
+            process: { stmt in
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    rows.append(
+                        PinnedFactKey.Row(
+                            factId: String(cString: sqlite3_column_text(stmt, 0)),
+                            validFrom: String(cString: sqlite3_column_text(stmt, 1))
+                        )
+                    )
+                }
+            }
+        )
+        return rows
+    }
+
+    /// Retire `id` in favor of `newId`: the old row leaves every active
+    /// read path but stays in the table, linked to its replacement.
+    public func supersedePinnedFact(id: String, by newId: String) throws {
+        try inTransaction { connection in
+            try Self.executeUpdate(
+                on: connection,
+                "UPDATE pinned_facts SET status = '\(PinnedFactKey.supersededStatus)' WHERE id = ?1"
+            ) { stmt in
+                Self.bindText(stmt, index: 1, value: id)
+            }
+            try Self.executeUpdate(
+                on: connection,
+                "UPDATE pinned_fact_keys SET superseded_by = ?1, superseded_at = datetime('now') WHERE fact_id = ?2"
+            ) { stmt in
+                Self.bindText(stmt, index: 1, value: newId)
+                Self.bindText(stmt, index: 2, value: id)
+            }
+        }
+    }
+
+    /// Key and `valid_from` for each of these facts that has one.
+    public func pinnedFactKeyInfo(factIds: [String]) throws -> [String: PinnedFactKey.Info] {
+        guard !factIds.isEmpty else { return [:] }
+        let placeholders = factIds.enumerated().map { "?\($0.offset + 1)" }.joined(separator: ",")
+        var info: [String: PinnedFactKey.Info] = [:]
+        try prepareAndExecute(
+            """
+            SELECT fact_id, fact_key, valid_from, superseded_by FROM pinned_fact_keys
+            WHERE fact_id IN (\(placeholders))
+            """,
+            bind: { stmt in
+                for (i, id) in factIds.enumerated() {
+                    Self.bindText(stmt, index: Int32(i + 1), value: id)
+                }
+            },
+            process: { stmt in
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    let id = String(cString: sqlite3_column_text(stmt, 0))
+                    let supersededBy = sqlite3_column_text(stmt, 3).map { String(cString: $0) }
+                    info[id] = PinnedFactKey.Info(
+                        key: String(cString: sqlite3_column_text(stmt, 1)),
+                        validFrom: String(cString: sqlite3_column_text(stmt, 2)),
+                        supersededBy: supersededBy
+                    )
+                }
+            }
+        )
+        return info
     }
 
     public func evictPinnedFacts(belowSalience floor: Double, idleDays: Int) throws -> Int {
@@ -2024,6 +2155,9 @@ public final class MemoryDatabase: @unchecked Sendable {
                 Self.bindText(stmt, index: 1, value: agentId)
             }
             try Self.executeUpdate(on: connection, "DELETE FROM pinned_facts WHERE agent_id = ?1") { stmt in
+                Self.bindText(stmt, index: 1, value: agentId)
+            }
+            try Self.executeUpdate(on: connection, "DELETE FROM pinned_fact_keys WHERE agent_id = ?1") { stmt in
                 Self.bindText(stmt, index: 1, value: agentId)
             }
             // Project namespaces also hold mirrored raw transcript rows

@@ -3386,7 +3386,7 @@ final class ChatWindowState: ObservableObject {
         let agentStr = (session.agentId ?? Agent.defaultId).uuidString
         let convStr = sid.uuidString
         Task {
-            await MemoryService.shared.flushSession(agentId: agentStr, conversationId: convStr)
+            await MemoryCoordinator.shared.sessionEnded(agentId: agentStr, conversationId: convStr)
         }
     }
 

@@ -212,7 +212,7 @@ struct PromptSurfaceMatrixTests {
                 }
 
                 let gatedTools: Set<String> = [
-                    "render_chart", "speak", "search_memory",
+                    "render_chart", "speak", "search_memory", "remember",
                     "schedule_next_run", "cancel_next_run", "notify",
                     ComputerUseTool.toolName, RunWorkflowTool.toolName,
                     "image",

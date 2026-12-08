@@ -1182,6 +1182,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 handleOpenResponses(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/memory/ingest" {
                 handleMemoryIngest(head: head, context: context, startTime: startTime, userAgent: userAgent)
+            } else if head.method == .POST, path == "/memory/context" {
+                handleMemoryContext(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if Self.retiredPhonePairingPaths.contains(path), pairingRetiredProvider() {
                 sendJSONBody(
                     .gone,
@@ -4964,42 +4966,20 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
                 for (i, turn) in req.turns.enumerated() {
                     let turnDate = turn.date ?? req.session_date
-
-                    let pairs: [(role: String, content: String, index: Int)] = [
-                        ("user", turn.user, i * 2),
-                        ("assistant", turn.assistant, i * 2 + 1),
-                    ]
-                    for (role, content, chunkIndex) in pairs {
-                        let tokens = TokenEstimator.estimate(content)
-                        let storedTurn = TranscriptTurn(
-                            conversationId: req.conversation_id,
-                            chunkIndex: chunkIndex,
-                            role: role,
-                            content: content,
-                            tokenCount: tokens,
-                            agentId: canonicalAgentId
-                        )
-                        try db.insertTranscriptTurn(
+                    try await MemoryCoordinator.shared.recordTurn(
+                        MemoryTurnRecord(
                             agentId: canonicalAgentId,
                             conversationId: req.conversation_id,
-                            chunkIndex: chunkIndex,
-                            role: role,
-                            content: content,
-                            tokenCount: tokens,
-                            createdAt: turnDate
-                        )
-                        await MemorySearchService.shared.indexTranscriptTurn(storedTurn)
-                    }
-
-                    if !skipExtraction {
-                        await MemoryService.shared.bufferTurn(
+                            transcriptConversationId: req.conversation_id,
                             userMessage: turn.user,
                             assistantMessage: turn.assistant,
-                            agentId: canonicalAgentId,
-                            conversationId: req.conversation_id,
-                            sessionDate: turnDate
+                            userChunkIndex: i * 2,
+                            sessionDate: turnDate,
+                            transcriptDate: turnDate,
+                            writesAgentTranscript: true,
+                            distill: skipExtraction ? .none : .session(.user)
                         )
-                    }
+                    )
                 }
             } catch {
                 let responseBody = #"{"error":"memory_ingest_failed","message":"Memory transcript write failed"}"#
@@ -5098,6 +5078,112 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 responseStatus: 200,
                 startTime: logStartTime
             )
+        }
+    }
+
+    /// Request body for `/memory/context`.
+    private struct MemoryContextRequest: Codable {
+        let agent_id: String
+        let query: String
+        let project_id: String?
+    }
+
+    /// The memory block the next turn for `agent_id` would carry for
+    /// `query`, through the same coordinator the chat composer uses.
+    /// Read-only; owner-only because it reveals stored memory.
+    private func handleMemoryContext(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let path = "/memory/context"
+        guard callerOwnsThisMac(context) else {
+            sendOwnerOnlyForbidden(head: head, context: context, path: path, startTime: startTime, userAgent: userAgent)
+            return
+        }
+        if requiresOwnerChannel(head: head, context: context, path: path, startTime: startTime, userAgent: userAgent) {
+            return
+        }
+        let cors = stateRef.value.corsHeaders
+        func reply(_ status: HTTPResponseStatus, _ body: String) {
+            var headers = [("Content-Type", "application/json; charset=utf-8")]
+            headers.append(contentsOf: cors)
+            sendResponse(context: context, version: head.version, status: status, headers: headers, body: body)
+            logRequest(
+                method: "POST", path: path, userAgent: userAgent, requestBody: nil,
+                responseBody: body, responseStatus: Int(status.code), startTime: startTime)
+        }
+
+        var data = Data()
+        if var body = stateRef.value.requestBodyBuffer {
+            data = Data(body.readBytes(length: body.readableBytes) ?? [])
+        }
+        guard let request = try? JSONDecoder().decode(MemoryContextRequest.self, from: data) else {
+            reply(.badRequest, #"{"error":"bad_request","message":"Expected {agent_id, query, project_id?}"}"#)
+            return
+        }
+        guard MemoryConfigurationStore.load().enabled else {
+            reply(.serviceUnavailable, #"{"error":"memory_disabled","message":"Memory is disabled"}"#)
+            return
+        }
+
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        let agentId = UUID(uuidString: request.agent_id)?.uuidString ?? request.agent_id
+        let projectId = request.project_id.flatMap(UUID.init(uuidString:))
+        runRequestTask(priority: .userInitiated) {
+            let agentMemoryOn = await MainActor.run { () -> Bool in
+                guard let uuid = UUID(uuidString: agentId) else { return true }
+                return !AgentManager.shared.effectiveMemoryDisabled(for: uuid)
+            }
+            let started = Date()
+            let recall = await MemoryCoordinator.shared.recall(
+                MemoryRecallRequest(
+                    agentId: agentId,
+                    query: request.query,
+                    projectId: projectId,
+                    includeAgentLane: agentMemoryOn
+                )
+            )
+            let text = recall.text ?? ""
+            var payload: [String: Any] = [
+                "agent_id": agentId,
+                "context": text,
+                "tokens": TokenEstimator.estimate(text),
+                "sections": recall.sectionTitles,
+                "latency_ms": Int(Date().timeIntervalSince(started) * 1000),
+            ]
+            if let provider = recall.externalProvider {
+                var external: [String: Any] = ["provider": provider, "injected": recall.externalText != nil]
+                if let latency = recall.externalLatencyMs { external["latency_ms"] = latency }
+                if let error = recall.externalError { external["error"] = error }
+                payload["external"] = external
+            }
+            if agentMemoryOn {
+                payload["candidates"] = await MemoryContextAssembler.shared.lastRecallCandidates(agentId: agentId)
+                    .map { candidate -> [String: Any] in
+                        var row: [String: Any] = [
+                            "lane": candidate.lane.rawValue, "rank": candidate.rank,
+                            "lexical": candidate.lexicalScore, "fused": candidate.fusedScore,
+                            "outcome": candidate.outcome.rawValue, "line": String(candidate.line.prefix(160)),
+                        ]
+                        if let vector = candidate.vectorScore { row["vector"] = vector }
+                        return row
+                    }
+            }
+            let json =
+                (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? #"{"context":""}"#
+            hop {
+                var headers = [("Content-Type", "application/json; charset=utf-8")]
+                headers.append(contentsOf: cors)
+                self.sendResponse(context: ctx.value, version: head.version, status: .ok, headers: headers, body: json)
+                self.logRequest(
+                    method: "POST", path: path, userAgent: userAgent, requestBody: nil,
+                    responseBody: json, responseStatus: 200, startTime: startTime)
+            }
         }
     }
 
@@ -9790,7 +9876,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         "/agents", "/models/picker", "/models/favorites", "/models/options", "/privacy", "/config/approvals",
         "/computer-use", "/secrets", "/approvals", "/pair/unpair",
         "/workspaces", "/workspace-agents", "/projects", "/sessions",
-        "/runs", "/artifacts", "/images/jobs", "/tasks", "/memory/ingest",
+        "/runs", "/artifacts", "/images/jobs", "/tasks", "/memory/ingest", "/memory/context",
         "/credits/balance",
     ]
 

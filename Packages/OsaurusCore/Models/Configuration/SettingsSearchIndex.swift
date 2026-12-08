@@ -3668,6 +3668,19 @@ public enum SettingsSearchIndex {
             keywords: ["retention", "prune", "days", "history cleanup"],
             subTab: "settings"
         ),
+        .init(
+            id: "memory.settings.externalProvider",
+            tab: .memory,
+            section: "External Memory Provider",
+            title: "Use External Memory Provider",
+            keywords: [
+                "external memory provider", "pluggable memory", "memory mcp", "mcp memory server", "basic memory",
+                "knowledge graph memory", "cognee", "memory plugin", "third party memory",
+            ],
+            subTab: "settings",
+            disambiguation:
+                "Adds recall from one local MCP memory server (stdio or localhost only) next to built-in memory, inside the same Memory Budget; one store shared by every agent with memory on. The server itself is added under Tools. Not Search & Memory (the embedding model) and not a project's Shared Memory."
+        ),
 
         // MARK: Projects
         // Landing anchors live on `ProjectsView`: list rows land on the
