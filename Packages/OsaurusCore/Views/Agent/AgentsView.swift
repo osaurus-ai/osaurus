@@ -1626,6 +1626,9 @@ struct AgentDetailView: View {
     /// `views` / `activity` map to sections). Cleared once the user
     /// navigates away so manual re-entry lands on the default section.
     @State private var databaseSection: AgentDatabaseSection = .overview
+    @State private var abilitiesRowWidth: CGFloat = 0
+    @State private var abilitiesTabsWidth: CGFloat = 0
+    @State private var abilitiesContextWidth: CGFloat = 0
     @State private var saveIndicator: String?
     @State private var saveDebounceTask: Task<Void, Never>?
     @State private var showDeleteConfirm = false
@@ -2328,23 +2331,41 @@ struct AgentDetailView: View {
     private var abilitiesSubTabs: some View {
         let pages = abilitiesPages
         let failed = pages.filter { if case .failedPlugin = $0.tab { return true } else { return false } }
-        return HStack(spacing: theme.settingsInlineGap) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                AnimatedTabSelector(
-                    selection: abilitiesPageBinding,
-                    tabs: pages,
-                    badges: Dictionary(uniqueKeysWithValues: failed.map { ($0, 1) })
-                )
-                .fixedSize()
-            }
-            AgentAbilityContextPreviewBar(
-                preview: abilityContextPreview,
-                delta: abilityContextDelta,
-                enabledCount: abilityFlagValues.filter { $0 }.count,
-                totalCount: abilityFlagValues.count
+        let tabs = ScrollView(.horizontal, showsIndicators: false) {
+            AnimatedTabSelector(
+                selection: abilitiesPageBinding,
+                tabs: pages,
+                badges: Dictionary(uniqueKeysWithValues: failed.map { ($0, 1) })
             )
             .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesTabsWidth = $0 }
         }
+        let context = AgentAbilityContextPreviewBar(
+            preview: abilityContextPreview,
+            delta: abilityContextDelta,
+            enabledCount: abilityFlagValues.filter { $0 }.count,
+            totalCount: abilityFlagValues.count
+        )
+        .fixedSize()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesContextWidth = $0 }
+        // The estimate drops under the tabs rather than cutting them off.
+        let stacks = abilitiesRowWidth > 0
+            && abilitiesTabsWidth + theme.settingsInlineGap + abilitiesContextWidth > abilitiesRowWidth
+        return Group {
+            if stacks {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    tabs
+                    context
+                }
+            } else {
+                HStack(spacing: theme.settingsInlineGap) {
+                    tabs
+                    context
+                }
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesRowWidth = $0 }
     }
 
     /// Overview, Tables, Saved Views and History, with the workspace-wide
