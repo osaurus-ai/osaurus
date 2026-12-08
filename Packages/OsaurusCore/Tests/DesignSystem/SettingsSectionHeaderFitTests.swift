@@ -39,10 +39,34 @@ struct SettingsSectionHeaderFitTests {
         }
     }
 
+    /// Shaped like an agent's page header: avatar, name, a template chip,
+    /// Share and the overflow menu.
+    private struct PageHeader: View {
+        var body: some View {
+            SettingsPageHeader(
+                title: "Planner",
+                verbatimTitle: true,
+                subtitle: "Calendar and reminders. Use for events, the schedule, availability, to-dos, and due dates.",
+                verbatimSubtitle: true,
+                subtitleLineLimit: 2,
+                leading: { RoundedRectangle(cornerRadius: 12).frame(width: 48, height: 48) },
+                status: { StatusChip("From the Planner template") },
+                utilities: { SettingsIconButton("square.and.arrow.up", help: "Share Agent") {} },
+                overflow: { Button("Delete Agent…") {} }
+            )
+        }
+    }
+
     /// Renders the header `width` points wide and returns its height.
     private static func height(width: CGFloat) async throws -> CGFloat {
+        try await height(of: Header(), width: width, name: "section-header")
+    }
+
+    private static func height<Content: View>(of content: Content, width: CGFloat, name: String) async throws
+        -> CGFloat
+    {
         let theme: ThemeProtocol = CustomizableTheme.dark()
-        let root = Header()
+        let root = content
             .frame(width: width)
             .fixedSize(horizontal: false, vertical: true)
             .background(theme.surface.canvas)
@@ -66,7 +90,7 @@ struct SettingsSectionHeaderFitTests {
         {
             host.cacheDisplay(in: host.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?
-                .write(to: URL(fileURLWithPath: dir).appendingPathComponent("section-header-\(Int(width)).png"))
+                .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(Int(width)).png"))
         }
         return host.fittingSize.height
     }
@@ -79,5 +103,11 @@ struct SettingsSectionHeaderFitTests {
         #expect(abs(wide - iconsBeside) < 4)
         // Under the title it gains a row.
         #expect(stacked > wide + 16)
+    }
+
+    @Test func pageActions_moveUnderTheTitle_onANarrowPage() async throws {
+        let wide = try await Self.height(of: PageHeader(), width: 900, name: "page-header")
+        let narrow = try await Self.height(of: PageHeader(), width: 420, name: "page-header")
+        #expect(narrow > wide + 16)
     }
 }
