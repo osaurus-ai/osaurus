@@ -416,9 +416,10 @@ let package = Package(
         // vmlx-swift#852 (Wave 10C) adds Adaptive Native MTP .kvCacheOnly/.lastRowOnly & lazy verify submit, Bonsai 2.5 FP16 MultiRow/GDN, and unified Metal 3 DSpark kernels.
         // vmlx-swift#853 (Wave 10D) adds 1M O(budget) chunked sparse QSA prefill, M1-M4 Metal 3 vectorized staging, and persistent BatchKVCache reuse.
         // vmlx-swift#854 (Wave 10E) adds In-RAM-cache-gated FP8 (.mxfp8) & TurboQuant KV for all models with compact exact-boundary RAM storage and zero upfront preallocation (native FP16 remains strict default).
+        // vmlx-swift#863 (Wave 15) caches GPU.deviceInfo()/hardwareBackend to eliminate ~200x/step WindowServer IPC across all models, upgrades Qwen4Exp mHC/QSA/Metal 3 kernels, adds grid.y row-tiled Q8 SwiGLU (M=2..16), disables narrowLinear split on M5 NAX, and aligns DFlash2Prewarm tracksClock default.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "c7e01ca1da00664343e143865d10259090c3fdab"
+            revision: "35e89b314dd252f4330c8f8477fa1758ce740038"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
