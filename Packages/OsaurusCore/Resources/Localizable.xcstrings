@@ -1,6 +1,90 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ answers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ antwortet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) 답변합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечает %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由 %@ 回复"
+          }
+        }
+      }
+    },
+    "%@ approvals are handled in its own settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Freigaben für %@ werden in dessen eigenen Einstellungen verwaltet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 승인은 해당 설정에서 처리합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Одобрения для %@ настраиваются в его собственных настройках."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 的批准在其自身设置中处理。"
+          }
+        }
+      }
+    },
+    "%@ can reach the bot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ kann den Bot erreichen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) 봇에 연락할 수 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ может писать боту"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 现在可以联系机器人"
+          }
+        }
+      }
+    },
     "%@ days in a row. Your houseplants wish they got this kind of attention." : {
       "localizations" : {
         "de" : {
@@ -103,6 +187,90 @@
         }
       }
     },
+    "%@ sent %lld messages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ hat %lld Nachrichten gesendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) 메시지 %lld개를 보냈습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ отправил(а) сообщений: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 发送了 %lld 条消息"
+          }
+        }
+      }
+    },
+    "%@ sent a message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ hat eine Nachricht gesendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) 메시지를 보냈습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ отправил(а) сообщение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 发送了一条消息"
+          }
+        }
+      }
+    },
+    "%@ stopped receiving messages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ empfängt keine Nachrichten mehr"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에서 메시지 수신이 중단되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ перестал получать сообщения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已停止接收消息"
+          }
+        }
+      }
+    },
     "%@ tool calls. That's %@ for every message you sent. Your AI does not believe in doing one thing at a time." : {
       "localizations" : {
         "de" : {
@@ -133,6 +301,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ 次工具呼叫。你每傳一則訊息就有 %2$@ 次。你的 AI 不相信一次只做一件事。"
+          }
+        }
+      }
+    },
+    "%@ wants to talk on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ möchte über %@ schreiben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) %@에서 대화하려고 합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ хочет написать в %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 想通过 %@ 交谈"
+          }
+        }
+      }
+    },
+    "%@ will receive messages, but no agent answers them until you add a rule in Routing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ empfängt Nachrichten, aber kein Agent beantwortet sie, bis du in „Routing“ eine Regel hinzufügst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에서 메시지를 받지만, 라우팅에 규칙을 추가하기 전까지는 어떤 에이전트도 답변하지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ будет получать сообщения, но ни один агент не ответит, пока вы не добавите правило в разделе «Маршрутизация»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 会接收消息，但在你于“路由”中添加规则之前，没有智能体会回复。"
           }
         }
       }
@@ -273,6 +497,90 @@
         }
       }
     },
+    "%lld people are waiting for approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld Personen warten auf Freigabe"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld명이 승인을 기다리고 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ожидают одобрения: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 人正在等待批准"
+          }
+        }
+      }
+    },
+    "%lld received in the last check" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld bei der letzten Prüfung empfangen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 확인에서 %lld개 수신"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Получено при последней проверке: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次检查收到 %lld 条"
+          }
+        }
+      }
+    },
+    "1 person is waiting for approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 Person wartet auf Freigabe"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1명이 승인을 기다리고 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 человек ожидает одобрения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 人正在等待批准"
+          }
+        }
+      }
+    },
     "A /%lld range isn't supported. Use a prefix from /16 to /29." : {
       "localizations" : {
         "de" : {
@@ -378,8 +686,148 @@
         }
       }
     },
+    "Add a Rule" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Regel hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "규칙 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить правило"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加规则"
+          }
+        }
+      }
+    },
+    "Add an outgoing (SMTP) server to %@, or turn off Allow Sending Email." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge %@ einen Postausgangsserver (SMTP) hinzu oder deaktiviere „E-Mail-Versand erlauben“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에 보내는 메일(SMTP) 서버를 추가하거나 이메일 보내기 허용을 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавьте сервер исходящей почты (SMTP) для %@ или выключите «Разрешить отправку почты»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "为 %@ 添加发件 (SMTP) 服务器，或关闭“允许发送电子邮件”。"
+          }
+        }
+      }
+    },
+    "Add at least one allowed sender address or @domain in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge unter „Empfang“ mindestens eine erlaubte Absenderadresse oder @Domain hinzu."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 허용할 보낸 사람 주소나 @도메인을 하나 이상 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавьте в разделе «Получение» хотя бы один разрешённый адрес или @домен."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中至少添加一个允许的发件人地址或 @域名。"
+          }
+        }
+      }
+    },
+    "Add the bot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bot hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "봇 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавьте бота"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加机器人"
+          }
+        }
+      }
+    },
     "Adds Venice's own instructions to the conversation alongside yours. Turn it off to use only your instructions." : {
 
+    },
+    "Agent name, such as Assistant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Agentenname, z. B. Assistent"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트 이름(예: Assistant)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Имя агента, например «Помощник»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "智能体名称，例如 Assistant"
+          }
+        }
+      }
     },
     "Agents at work" : {
       "localizations" : {
@@ -483,6 +931,118 @@
         }
       }
     },
+    "Allow Osaurus to control Mail in System Settings → Privacy & Security → Automation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erlaube Osaurus unter Systemeinstellungen → Datenschutz & Sicherheit → Automation, Mail zu steuern."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 Osaurus가 Mail을 제어하도록 허용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешите Osaurus управлять Почтой: Системные настройки → Конфиденциальность и безопасность → Автоматизация."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“系统设置”→“隐私与安全性”→“自动化”中允许 Osaurus 控制“邮件”。"
+          }
+        }
+      }
+    },
+    "Allow Osaurus to control Messages under macOS permissions in Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erlaube Osaurus unter „Verbinden“ bei den macOS-Berechtigungen, Nachrichten zu steuern."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결의 macOS 권한에서 Osaurus가 메시지를 제어하도록 허용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешите Osaurus управлять Сообщениями в разделе «Подключение» → разрешения macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”的 macOS 权限中允许 Osaurus 控制“信息”。"
+          }
+        }
+      }
+    },
+    "Allowing…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wird erlaubt …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "허용하는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешение…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在允许…"
+          }
+        }
+      }
+    },
+    "Another app is already receiving this bot's messages, so Osaurus can't. Disconnect the other app, then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eine andere App empfängt bereits die Nachrichten dieses Bots, daher kann Osaurus es nicht. Trenne die andere App und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 앱이 이미 이 봇의 메시지를 받고 있어 Osaurus가 받을 수 없습니다. 다른 앱의 연결을 끊은 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сообщения этого бота уже получает другое приложение, поэтому Osaurus не может. Отключите другое приложение и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一个应用已在接收此机器人的消息，因此 Osaurus 无法接收。请断开该应用，然后点按“测试连接”。"
+          }
+        }
+      }
+    },
     "Another copy of this widget here already uses these inputs." : {
       "localizations" : {
         "de" : {
@@ -513,6 +1073,202 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Другая копия этого виджета здесь уже использует эти входные данные."
+          }
+        }
+      }
+    },
+    "Answer mail from the senders you allow, in the same thread" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "E-Mails von erlaubten Absendern im selben Verlauf beantworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "허용한 보낸 사람의 메일에 같은 스레드에서 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать на письма разрешённых отправителей в той же цепочке"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在同一会话中回复你允许的发件人的邮件"
+          }
+        }
+      }
+    },
+    "Answer messages in the Messages chats you allow on this Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten in erlaubten Chats der Nachrichten-App auf diesem Mac beantworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서 허용한 메시지 채팅에 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать в разрешённых чатах Сообщений на этом Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此 Mac 上回复你允许的“信息”聊天中的消息"
+          }
+        }
+      }
+    },
+    "Answer messages in the WhatsApp chats you allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten in erlaubten WhatsApp-Chats beantworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "허용한 WhatsApp 채팅에 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать в разрешённых чатах WhatsApp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回复你允许的 WhatsApp 聊天中的消息"
+          }
+        }
+      }
+    },
+    "Answer messages in the channels and DMs you allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten in erlaubten Kanälen und Direktnachrichten beantworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "허용한 채널과 DM에 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать в разрешённых каналах и личных сообщениях"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回复你允许的频道和私信中的消息"
+          }
+        }
+      }
+    },
+    "Answer messages in the chats you allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten in erlaubten Chats beantworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "허용한 채팅에 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать в разрешённых чатах"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回复你允许的聊天中的消息"
+          }
+        }
+      }
+    },
+    "Answer messages in the server channels you allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten in erlaubten Serverkanälen beantworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "허용한 서버 채널에 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать в разрешённых каналах сервера"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回复你允许的服务器频道中的消息"
+          }
+        }
+      }
+    },
+    "Answer with This Agent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit diesem Agenten antworten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 에이전트로 답변"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отвечать этим агентом"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由此智能体回复"
           }
         }
       }
@@ -653,6 +1409,34 @@
         }
       }
     },
+    "Channels work while Osaurus is open" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kanäle funktionieren, solange Osaurus geöffnet ist"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채널은 Osaurus가 열려 있을 때만 작동합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Каналы работают, пока Osaurus открыт"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "频道仅在 Osaurus 打开时工作"
+          }
+        }
+      }
+    },
     "Chat style" : {
       "localizations" : {
         "de" : {
@@ -683,6 +1467,286 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "聊天風格"
+          }
+        }
+      }
+    },
+    "Check for a Reply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Auf Antwort prüfen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "답변 확인"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Проверить ответ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "检查回复"
+          }
+        }
+      }
+    },
+    "Choose a mail account in Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle unter „Verbinden“ ein E-Mail-Konto."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결에서 메일 계정을 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите почтовую учётную запись в разделе «Подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中选择一个邮件账户。"
+          }
+        }
+      }
+    },
+    "Choose at least one channel in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle unter „Empfang“ mindestens einen Kanal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 채널을 하나 이상 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите хотя бы один канал в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中至少选择一个频道。"
+          }
+        }
+      }
+    },
+    "Choose at least one chat in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle unter „Empfang“ mindestens einen Chat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 채팅을 하나 이상 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите хотя бы один чат в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中至少选择一个聊天。"
+          }
+        }
+      }
+    },
+    "Choose at least one conversation in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle unter „Empfang“ mindestens eine Unterhaltung."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 대화를 하나 이상 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите хотя бы одну беседу в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中至少选择一个对话。"
+          }
+        }
+      }
+    },
+    "Choose at least one person who can reach agents in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle unter „Empfang“ mindestens eine Person, die Agenten erreichen kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 에이전트에 연락할 수 있는 사람을 한 명 이상 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите в разделе «Получение» хотя бы одного человека, который может писать агентам."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中至少选择一个可以联系智能体的人。"
+          }
+        }
+      }
+    },
+    "Choose at least one person who can reach the bot in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle unter „Empfang“ mindestens eine Person, die den Bot erreichen kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 봇에 연락할 수 있는 사람을 한 명 이상 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите в разделе «Получение» хотя бы одного человека, который может писать боту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中至少选择一个可以联系机器人的人。"
+          }
+        }
+      }
+    },
+    "Choose rooms in Receiving first; they appear here to make writable." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle zuerst unter „Empfang“ Räume aus; sie erscheinen dann hier, um Schreiben zu erlauben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 수신에서 방을 선택하세요. 여기에 표시되면 쓰기를 허용할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сначала выберите комнаты в разделе «Получение» — они появятся здесь, и вы сможете разрешить запись."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请先在“接收”中选择房间；它们会出现在这里，供你设为可写。"
+          }
+        }
+      }
+    },
+    "Choose the agent that answers. You can give it instructions later in Agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle den Agenten, der antwortet. Anweisungen kannst du ihm später unter „Agenten“ geben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "답변할 에이전트를 선택하세요. 지침은 나중에 에이전트에서 지정할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите агента, который будет отвечать. Инструкции можно задать позже в разделе «Агенты»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选择回复的智能体。之后可以在“智能体”中为它编写指令。"
+          }
+        }
+      }
+    },
+    "Choose who can reach the bot to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle, wer den Bot erreichen kann, um fortzufahren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계속하려면 봇에 연락할 수 있는 사람을 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы продолжить, выберите, кто может писать боту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选择可以联系机器人的人以继续。"
           }
         }
       }
@@ -755,6 +1819,34 @@
         }
       }
     },
+    "Close Anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Trotzdem schließen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "그래도 닫기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Всё равно закрыть"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仍然关闭"
+          }
+        }
+      }
+    },
     "Computed on your Mac. Nothing was sent anywhere." : {
       "localizations" : {
         "de" : {
@@ -789,6 +1881,230 @@
         }
       }
     },
+    "Connect an n8n workflow with an HTTP Request node." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verbinde einen n8n-Workflow über einen HTTP-Request-Knoten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP Request 노드로 n8n 워크플로를 연결하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подключите процесс n8n через узел HTTP Request."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "通过 HTTP Request 节点连接 n8n 工作流。"
+          }
+        }
+      }
+    },
+    "Connect checks the token with Discord and saves it to the macOS Keychain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Verbinden“ prüft das Token bei Discord und speichert es im macOS-Schlüsselbund."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결을 누르면 Discord에서 토큰을 확인하고 macOS 키체인에 저장합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "«Подключить» проверяет токен в Discord и сохраняет его в Связке ключей macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“连接”会向 Discord 验证令牌，并将其保存到 macOS 钥匙串。"
+          }
+        }
+      }
+    },
+    "Connect checks the token with Telegram and saves it to the macOS Keychain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Verbinden“ prüft das Token bei Telegram und speichert es im macOS-Schlüsselbund."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결을 누르면 Telegram에서 토큰을 확인하고 macOS 키체인에 저장합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "«Подключить» проверяет токен в Telegram и сохраняет его в Связке ключей macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“连接”会向 Telegram 验证令牌，并将其保存到 macOS 钥匙串。"
+          }
+        }
+      }
+    },
+    "Connect checks the tokens with Slack and saves them to the macOS Keychain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Verbinden“ prüft die Tokens bei Slack und speichert sie im macOS-Schlüsselbund."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결을 누르면 Slack에서 토큰을 확인하고 macOS 키체인에 저장합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "«Подключить» проверяет токены в Slack и сохраняет их в Связке ключей macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“连接”会向 Slack 验证令牌，并将其保存到 macOS 钥匙串。"
+          }
+        }
+      }
+    },
+    "Connect the account to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verbinde das Konto, um fortzufahren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계속하려면 계정을 연결하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы продолжить, подключите учётную запись."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "连接账户以继续。"
+          }
+        }
+      }
+    },
+    "Connect the bot to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verbinde den Bot, um fortzufahren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계속하려면 봇을 연결하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы продолжить, подключите бота."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "连接机器人以继续。"
+          }
+        }
+      }
+    },
+    "Create a Slack app from a ready-made manifest and paste two tokens." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erstelle eine Slack-App aus einem fertigen Manifest und füge zwei Tokens ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "준비된 매니페스트로 Slack 앱을 만들고 토큰 두 개를 붙여 넣으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создайте приложение Slack из готового манифеста и вставьте два токена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "用现成的清单创建 Slack 应用，并粘贴两个令牌。"
+          }
+        }
+      }
+    },
+    "Create a bot in the Discord Developer Portal and invite it to your server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erstelle einen Bot im Discord Developer Portal und lade ihn auf deinen Server ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord Developer Portal에서 봇을 만들고 서버에 초대하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Создайте бота в Discord Developer Portal и пригласите его на свой сервер."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 Discord Developer Portal 中创建机器人，并邀请它加入你的服务器。"
+          }
+        }
+      }
+    },
     "Day streak" : {
       "localizations" : {
         "de" : {
@@ -819,6 +2135,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "連續天數"
+          }
+        }
+      }
+    },
+    "Describe an HTTP channel in JSON." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beschreibe einen HTTP-Kanal in JSON."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "JSON으로 HTTP 채널을 정의하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Опишите HTTP-канал в JSON."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "用 JSON 描述 HTTP 频道。"
+          }
+        }
+      }
+    },
+    "Discord did not accept this bot token. Press Reset Token on the Bot page and copy it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord hat dieses Bot-Token nicht akzeptiert. Klicke auf der Bot-Seite auf „Reset Token“ und kopiere es erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord에서 이 봇 토큰을 받아들이지 않았습니다. Bot 페이지에서 Reset Token을 누르고 다시 복사하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord не принял этот токен бота. Нажмите Reset Token на странице Bot и скопируйте его снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord 未接受此机器人令牌。请在 Bot 页面点按 Reset Token 并重新复制。"
+          }
+        }
+      }
+    },
+    "Discord has not accepted the bot token yet. Check it in Connect, then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord hat das Bot-Token noch nicht akzeptiert. Prüfe es unter „Verbinden“ und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord에서 아직 봇 토큰을 받아들이지 않았습니다. 연결에서 확인한 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord ещё не принял токен бота. Проверьте его в разделе «Подключение» и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Discord 尚未接受机器人令牌。请在“连接”中检查，然后点按“测试连接”。"
           }
         }
       }
@@ -993,6 +2393,62 @@
         }
       }
     },
+    "Getting ready to listen for messages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bereitet den Empfang von Nachrichten vor."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메시지를 받을 준비를 하는 중입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подготовка к приёму сообщений."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在准备接收消息。"
+          }
+        }
+      }
+    },
+    "Give Osaurus Full Disk Access under macOS permissions in Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib Osaurus unter „Verbinden“ bei den macOS-Berechtigungen Festplattenvollzugriff."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결의 macOS 권한에서 Osaurus에 전체 디스크 접근 권한을 주세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предоставьте Osaurus полный доступ к диску в разделе «Подключение» → разрешения macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”的 macOS 权限中授予 Osaurus 完全磁盘访问权限。"
+          }
+        }
+      }
+    },
     "Goes back to the step before" : {
       "localizations" : {
         "de" : {
@@ -1066,6 +2522,146 @@
     },
     "How much the model thinks before it answers. Higher effort helps with harder questions but takes longer and uses more tokens." : {
 
+    },
+    "In %@, which isn't picked yet. %@. Allow adds the chat and this person." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In %@, der noch nicht ausgewählt ist. %@. „Erlauben“ fügt den Chat und diese Person hinzu."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에서(아직 선택되지 않음). %@. 허용하면 채팅과 이 사람이 추가됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В %@ (ещё не выбран). %@. «Разрешить» добавит чат и этого человека."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 %@ 中（尚未选择）。%@。“允许”会添加该聊天和此人。"
+          }
+        }
+      }
+    },
+    "In %@. %@. Allow lets this person reach the agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In %@. %@. „Erlauben“ lässt diese Person den Agenten erreichen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에서. %@. 허용하면 이 사람이 에이전트에 연락할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В %@. %@. «Разрешить» позволит этому человеку писать агенту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 %@ 中。%@。“允许”后此人可以联系智能体。"
+          }
+        }
+      }
+    },
+    "In Slack, open a direct message with the app, or invite it to a channel, and send any message. It shows up here so you can allow it. Nothing reaches an agent before you do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne in Slack eine Direktnachricht mit der App oder lade sie in einen Kanal ein und sende eine beliebige Nachricht. Sie erscheint hier, damit du sie erlauben kannst. Vorher erreicht nichts einen Agenten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack에서 앱과 DM을 열거나 채널에 초대한 다음 아무 메시지나 보내세요. 여기에 표시되면 허용할 수 있습니다. 허용하기 전에는 어떤 메시지도 에이전트에 전달되지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В Slack откройте личные сообщения с приложением или пригласите его в канал и отправьте любое сообщение. Оно появится здесь, чтобы вы могли его разрешить. До этого ничего не попадёт к агенту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 Slack 中与该应用开启私信，或邀请它加入频道，然后发送任意消息。消息会显示在这里供你允许。在你允许之前，任何内容都不会到达智能体。"
+          }
+        }
+      }
+    },
+    "In Telegram, open your bot and send it any message. It shows up here so you can allow it. Nothing reaches an agent before you do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne in Telegram deinen Bot und sende ihm eine beliebige Nachricht. Sie erscheint hier, damit du sie erlauben kannst. Vorher erreicht nichts einen Agenten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram에서 봇을 열고 아무 메시지나 보내세요. 여기에 표시되면 허용할 수 있습니다. 허용하기 전에는 어떤 메시지도 에이전트에 전달되지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В Telegram откройте своего бота и отправьте ему любое сообщение. Оно появится здесь, чтобы вы могли его разрешить. До этого ничего не попадёт к агенту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 Telegram 中打开你的机器人并发送任意消息。消息会显示在这里供你允许。在你允许之前，任何内容都不会到达智能体。"
+          }
+        }
+      }
+    },
+    "In Telegram, search for %@ and send it any message. It shows up here so you can allow it. Nothing reaches an agent before you do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Suche in Telegram nach %@ und sende eine beliebige Nachricht. Sie erscheint hier, damit du sie erlauben kannst. Vorher erreicht nichts einen Agenten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram에서 %@을(를) 검색해 아무 메시지나 보내세요. 여기에 표시되면 허용할 수 있습니다. 허용하기 전에는 어떤 메시지도 에이전트에 전달되지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В Telegram найдите %@ и отправьте любое сообщение. Оно появится здесь, чтобы вы могли его разрешить. До этого ничего не попадёт к агенту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 Telegram 中搜索 %@ 并发送任意消息。消息会显示在这里供你允许。在你允许之前，任何内容都不会到达智能体。"
+          }
+        }
+      }
     },
     "In your plan" : {
       "localizations" : {
@@ -1203,6 +2799,118 @@
         }
       }
     },
+    "Install a small helper and scan a QR code with your phone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Installiere ein kleines Hilfsprogramm und scanne einen QR-Code mit deinem Telefon."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "작은 도우미를 설치하고 휴대폰으로 QR 코드를 스캔하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Установите небольшой помощник и отсканируйте QR-код телефоном."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "安装一个小助手，并用手机扫描二维码。"
+          }
+        }
+      }
+    },
+    "Install the Messages helper in Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Installiere unter „Verbinden“ das Nachrichten-Hilfsprogramm."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결에서 메시지 도우미를 설치하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Установите помощник Сообщений в разделе «Подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中安装“信息”助手。"
+          }
+        }
+      }
+    },
+    "Install the WhatsApp bridge helper in Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Installiere unter „Verbinden“ das WhatsApp-Bridge-Hilfsprogramm."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결에서 WhatsApp 브리지 도우미를 설치하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Установите помощник-мост WhatsApp в разделе «Подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中安装 WhatsApp 桥接助手。"
+          }
+        }
+      }
+    },
+    "It works" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es funktioniert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "작동합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Работает"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一切正常"
+          }
+        }
+      }
+    },
     "Its widget was removed" : {
       "localizations" : {
         "de" : {
@@ -1237,6 +2945,62 @@
         }
       }
     },
+    "Last checked %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuletzt geprüft %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 확인: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Последняя проверка: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次检查：%@"
+          }
+        }
+      }
+    },
+    "Last message %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letzte Nachricht %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 메시지: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Последнее сообщение: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最后一条消息：%@"
+          }
+        }
+      }
+    },
     "Last message was sent without encryption" : {
       "localizations" : {
         "de" : {
@@ -1267,6 +3031,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上一則訊息未加密傳送"
+          }
+        }
+      }
+    },
+    "Last problem %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letztes Problem %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 문제: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Последняя проблема: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次出错：%@"
+          }
+        }
+      }
+    },
+    "Last status, %@: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Letzter Status, %@: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "마지막 상태(%@): %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Последний статус, %@: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "上次状态（%@）：%@"
           }
         }
       }
@@ -1441,8 +3261,260 @@
         }
       }
     },
+    "Let agents answer where you already talk. Easiest first; each setup ends by checking that a message gets an answer." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lass Agenten dort antworten, wo du schon schreibst. Die einfachsten zuerst; jede Einrichtung endet mit einer Prüfung, ob eine Nachricht beantwortet wird."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이미 대화하는 곳에서 에이전트가 답변하게 하세요. 가장 쉬운 것부터 표시되며, 설정 마지막에 메시지에 답변이 오는지 확인합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пусть агенты отвечают там, где вы уже общаетесь. Сначала самые простые; каждая настройка заканчивается проверкой, что на сообщение пришёл ответ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "让智能体在你常用的地方回复。最简单的排在前面；每次设置最后都会检查消息是否得到回复。"
+          }
+        }
+      }
+    },
+    "Let agents post in the Discord channels ticked Write. The global Sending switch in Channels must also be on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lass Agenten in den Discord-Kanälen posten, bei denen „Schreiben“ angehakt ist. Der globale Schalter „Senden“ unter „Kanäle“ muss ebenfalls aktiviert sein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "쓰기가 체크된 Discord 채널에 에이전트가 게시하도록 허용합니다. 채널의 전역 보내기 스위치도 켜져 있어야 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешить агентам писать в каналы Discord с отметкой «Запись». Общий переключатель «Отправка» в разделе «Каналы» тоже должен быть включён."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允许智能体在勾选了“写入”的 Discord 频道中发帖。“频道”中的全局“发送”开关也必须打开。"
+          }
+        }
+      }
+    },
+    "Let agents post in the Slack channels ticked Write. The global Sending switch in Channels must also be on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lass Agenten in den Slack-Kanälen posten, bei denen „Schreiben“ angehakt ist. Der globale Schalter „Senden“ unter „Kanäle“ muss ebenfalls aktiviert sein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "쓰기가 체크된 Slack 채널에 에이전트가 게시하도록 허용합니다. 채널의 전역 보내기 스위치도 켜져 있어야 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешить агентам писать в каналы Slack с отметкой «Запись». Общий переключатель «Отправка» в разделе «Каналы» тоже должен быть включён."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允许智能体在勾选了“写入”的 Slack 频道中发帖。“频道”中的全局“发送”开关也必须打开。"
+          }
+        }
+      }
+    },
+    "Let agents post in the Telegram chats ticked Write. The global Sending switch in Channels must also be on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lass Agenten in den Telegram-Chats posten, bei denen „Schreiben“ angehakt ist. Der globale Schalter „Senden“ unter „Kanäle“ muss ebenfalls aktiviert sein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "쓰기가 체크된 Telegram 채팅에 에이전트가 게시하도록 허용합니다. 채널의 전역 보내기 스위치도 켜져 있어야 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Разрешить агентам писать в чаты Telegram с отметкой «Запись». Общий переключатель «Отправка» в разделе «Каналы» тоже должен быть включён."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "允许智能体在勾选了“写入”的 Telegram 聊天中发帖。“频道”中的全局“发送”开关也必须打开。"
+          }
+        }
+      }
+    },
     "Lets Venice search the web before it answers. Auto lets the model decide when a search is needed." : {
 
+    },
+    "Link your WhatsApp account in Connect by scanning the QR code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verknüpfe unter „Verbinden“ dein WhatsApp-Konto, indem du den QR-Code scannst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결에서 QR 코드를 스캔해 WhatsApp 계정을 연결하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Привяжите аккаунт WhatsApp в разделе «Подключение», отсканировав QR-код."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中扫描二维码以关联你的 WhatsApp 账户。"
+          }
+        }
+      }
+    },
+    "Listening for new messages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wartet auf neue Nachrichten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 메시지를 기다리는 중입니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ожидание новых сообщений."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在接收新消息。"
+          }
+        }
+      }
+    },
+    "Lost the connection. Trying again %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verbindung verloren. Neuer Versuch %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결이 끊겼습니다. %@ 다시 시도합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Соединение потеряно. Повтор %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "连接已断开。将在 %@ 重试。"
+          }
+        }
+      }
+    },
+    "Lost the connection. Trying again shortly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verbindung verloren. Neuer Versuch in Kürze."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결이 끊겼습니다. 곧 다시 시도합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Соединение потеряно. Скоро повторим."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "连接已断开。稍后重试。"
+          }
+        }
+      }
+    },
+    "Messages are received only while Osaurus is running and this Mac is awake. Turn on Start at Login so channels come back after a restart." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nachrichten werden nur empfangen, solange Osaurus läuft und dieser Mac wach ist. Aktiviere „Bei Anmeldung starten“, damit Kanäle nach einem Neustart wieder laufen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메시지는 Osaurus가 실행 중이고 이 Mac이 깨어 있을 때만 수신됩니다. 재시작 후에도 채널이 돌아오도록 로그인 시 시작을 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сообщения принимаются, только пока Osaurus запущен и этот Mac не спит. Включите «Запуск при входе», чтобы каналы возобновлялись после перезагрузки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有在 Osaurus 运行且此 Mac 处于唤醒状态时才会接收消息。打开“登录时启动”，重启后频道会自动恢复。"
+          }
+        }
+      }
     },
     "Moves on to the next step" : {
       "localizations" : {
@@ -1508,6 +3580,202 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "很好，「%@」已完成。"
+          }
+        }
+      }
+    },
+    "No agent can answer yet. Create one here; you can give it instructions later in Agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch kann kein Agent antworten. Erstelle hier einen; Anweisungen kannst du ihm später unter „Agenten“ geben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 답변할 수 있는 에이전트가 없습니다. 여기에서 만드세요. 지침은 나중에 에이전트에서 지정할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Пока ни один агент не может отвечать. Создайте его здесь; инструкции можно задать позже в разделе «Агенты»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目前还没有可回复的智能体。在这里创建一个；之后可以在“智能体”中为它编写指令。"
+          }
+        }
+      }
+    },
+    "No message arrived in two minutes. Send the bot a message, then press Check Again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In zwei Minuten ist keine Nachricht angekommen. Sende dem Bot eine Nachricht und klicke dann auf „Erneut prüfen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2분 동안 메시지가 도착하지 않았습니다. 봇에 메시지를 보낸 다음 다시 확인을 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "За две минуты сообщений не было. Напишите боту и нажмите «Проверить снова»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "两分钟内没有收到消息。给机器人发送一条消息，然后点按“再次检查”。"
+          }
+        }
+      }
+    },
+    "No reply yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch keine Antwort"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 답변 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ответа пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尚无回复"
+          }
+        }
+      }
+    },
+    "No rule answered this message: it did not start with a rule's name and no rule covers this room. Check the rules in Routing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine Regel hat diese Nachricht beantwortet: Sie begann nicht mit dem Namen einer Regel, und keine Regel gilt für diesen Raum. Prüfe die Regeln unter „Routing“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 메시지에 답변한 규칙이 없습니다. 메시지가 규칙 이름으로 시작하지 않았고 이 방을 다루는 규칙도 없습니다. 라우팅의 규칙을 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ни одно правило не ответило: сообщение не начиналось с имени правила, и ни одно правило не охватывает эту комнату. Проверьте правила в разделе «Маршрутизация»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有规则回复此消息：消息不是以规则名称开头，也没有规则覆盖此房间。请检查“路由”中的规则。"
+          }
+        }
+      }
+    },
+    "No rule answers in this room. In Routing, add the room to a rule, or set a rule's Where to Any room." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Keine Regel antwortet in diesem Raum. Füge den Raum unter „Routing“ einer Regel hinzu oder setze „Wo“ einer Regel auf „Jeder Raum“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 방에서 답변하는 규칙이 없습니다. 라우팅에서 규칙에 이 방을 추가하거나 규칙의 위치를 모든 방으로 설정하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В этой комнате не отвечает ни одно правило. В разделе «Маршрутизация» добавьте комнату в правило или задайте для правила «Где» → «Любая комната»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此房间没有规则回复。在“路由”中把该房间加入某条规则，或把规则的“位置”设为“任意房间”。"
+          }
+        }
+      }
+    },
+    "Nobody answers messages yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch beantwortet niemand Nachrichten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 메시지에 답변하는 대상이 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "На сообщения пока никто не отвечает"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "目前还没有人回复消息"
+          }
+        }
+      }
+    },
+    "Nobody answers this channel yet. Open Routing in this channel and press Add Rule to choose who answers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "In diesem Kanal antwortet noch niemand. Öffne in diesem Kanal „Routing“ und klicke auf „Regel hinzufügen“, um festzulegen, wer antwortet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 채널에는 아직 답변하는 대상이 없습니다. 이 채널의 라우팅을 열고 규칙 추가를 눌러 답변할 대상을 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В этом канале пока никто не отвечает. Откройте «Маршрутизацию» этого канала и нажмите «Добавить правило», чтобы выбрать, кто отвечает."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此频道还没有人回复。在此频道中打开“路由”，点按“添加规则”来选择由谁回复。"
           }
         }
       }
@@ -1617,6 +3885,90 @@
     "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back." : {
 
     },
+    "Open Start at Login" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Bei Anmeldung starten“ öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "로그인 시 시작 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Открыть «Запуск при входе»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打开“登录时启动”"
+          }
+        }
+      }
+    },
+    "Open the Mail app; Osaurus checks mail only while it is open." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffne die Mail-App; Osaurus prüft E-Mails nur, während sie geöffnet ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mail 앱을 여세요. Osaurus는 Mail이 열려 있을 때만 메일을 확인합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Откройте Почту: Osaurus проверяет письма, только пока она открыта."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请打开“邮件”应用；Osaurus 仅在其打开时检查邮件。"
+          }
+        }
+      }
+    },
+    "Osaurus can't use the workspace %@. Install the app in that workspace again, then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus kann den Workspace %@ nicht verwenden. Installiere die App in diesem Workspace erneut und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus에서 워크스페이스 %@을(를) 사용할 수 없습니다. 해당 워크스페이스에 앱을 다시 설치한 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus не может использовать рабочее пространство %@. Установите приложение в нём заново и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 无法使用工作区 %@。请在该工作区重新安装应用，然后点按“测试连接”。"
+          }
+        }
+      }
+    },
     "Osaurus needs a model to write its answers. Choose one to get started." : {
       "localizations" : {
         "de" : {
@@ -1681,6 +4033,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "為計費點數，Osaurus 仍會看到訊息已傳送及其大小。"
+          }
+        }
+      }
+    },
+    "Osaurus stopped listening. Check the details in Connect, then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus empfängt nicht mehr. Prüfe die Details unter „Verbinden“ und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus가 수신을 멈췄습니다. 연결에서 자세한 내용을 확인한 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus перестал принимать сообщения. Посмотрите подробности в разделе «Подключение» и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 已停止接收。请在“连接”中查看详情，然后点按“测试连接”。"
           }
         }
       }
@@ -1753,6 +4133,118 @@
         }
       }
     },
+    "Paste a bot token from @BotFather, then message your bot." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge ein Bot-Token von @BotFather ein und schreibe dann deinem Bot."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "@BotFather에서 받은 봇 토큰을 붙여 넣고 봇에 메시지를 보내세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вставьте токен бота от @BotFather и напишите своему боту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "粘贴来自 @BotFather 的机器人令牌，然后给机器人发消息。"
+          }
+        }
+      }
+    },
+    "Paste the App-Level Token in Connect so Osaurus can receive messages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge unter „Verbinden“ das App-Level-Token ein, damit Osaurus Nachrichten empfangen kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus가 메시지를 받을 수 있도록 연결에 App-Level Token을 붙여 넣으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вставьте App-Level Token в разделе «Подключение», чтобы Osaurus мог получать сообщения."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中粘贴 App-Level Token，以便 Osaurus 接收消息。"
+          }
+        }
+      }
+    },
+    "Paste the Bot Token in Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge unter „Verbinden“ das Bot-Token ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결에 Bot Token을 붙여 넣으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вставьте Bot Token в разделе «Подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中粘贴 Bot Token。"
+          }
+        }
+      }
+    },
+    "Paste the bot token in Connect, then press Connect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge unter „Verbinden“ das Bot-Token ein und klicke dann auf „Verbinden“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결에 봇 토큰을 붙여 넣고 연결을 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вставьте токен бота в разделе «Подключение» и нажмите «Подключить»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“连接”中粘贴机器人令牌，然后点按“连接”。"
+          }
+        }
+      }
+    },
     "Pick a model that runs on this Mac." : {
       "localizations" : {
         "de" : {
@@ -1783,6 +4275,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇一個在這台 Mac 上執行的模型。"
+          }
+        }
+      }
+    },
+    "Pick an agent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Agent auswählen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트 선택"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Выберите агента"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选择智能体"
           }
         }
       }
@@ -1891,6 +4411,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "根據你的回答挑選。你也可以在首頁找到這些課程。"
+          }
+        }
+      }
+    },
+    "Press Test Connection so Osaurus can check that the bot is free to receive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klicke auf „Verbindung testen“, damit Osaurus prüfen kann, ob der Bot empfangen kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결 테스트를 눌러 봇이 메시지를 받을 수 있는지 Osaurus가 확인하게 하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нажмите «Проверить подключение», чтобы Osaurus убедился, что бот может принимать сообщения."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "点按“测试连接”，让 Osaurus 检查机器人能否接收消息。"
+          }
+        }
+      }
+    },
+    "Press Test Connection so Osaurus can find your workspace." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klicke auf „Verbindung testen“, damit Osaurus deinen Workspace finden kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "연결 테스트를 눌러 Osaurus가 워크스페이스를 찾게 하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нажмите «Проверить подключение», чтобы Osaurus нашёл ваше рабочее пространство."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "点按“测试连接”，让 Osaurus 找到你的工作区。"
           }
         }
       }
@@ -2099,6 +4675,62 @@
         }
       }
     },
+    "Quick setup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schnelleinrichtung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "빠른 설정"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Быстрая настройка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "快速设置"
+          }
+        }
+      }
+    },
+    "Receiving is off. Turn it on in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Empfang ist aus. Aktiviere ihn unter „Empfang“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신이 꺼져 있습니다. 수신에서 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Получение выключено. Включите его в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接收已关闭。请在“接收”中打开。"
+          }
+        }
+      }
+    },
     "Redo Learning Plan" : {
       "localizations" : {
         "de" : {
@@ -2303,6 +4935,62 @@
         }
       }
     },
+    "Rooms agents may post in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Räume, in denen Agenten posten dürfen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트가 게시할 수 있는 방"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Комнаты, где агенты могут писать"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "智能体可以发帖的房间"
+          }
+        }
+      }
+    },
+    "Say hi" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hallo sagen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "인사하기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Поздоровайтесь"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "打个招呼"
+          }
+        }
+      }
+    },
     "See My Plan" : {
       "localizations" : {
         "de" : {
@@ -2333,6 +5021,202 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看我的計畫"
+          }
+        }
+      }
+    },
+    "Send it a message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Schick ihm eine Nachricht"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메시지 보내기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отправьте ему сообщение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "给它发条消息"
+          }
+        }
+      }
+    },
+    "Send the bot a message and allow it to continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sende dem Bot eine Nachricht und erlaube sie, um fortzufahren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계속하려면 봇에 메시지를 보내고 허용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы продолжить, напишите боту и разрешите сообщение."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "给机器人发送一条消息并允许它，以继续。"
+          }
+        }
+      }
+    },
+    "Send the bot another message to check that a reply comes back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sende dem Bot eine weitere Nachricht, um zu prüfen, ob eine Antwort kommt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "봇에 메시지를 한 번 더 보내 답변이 오는지 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Напишите боту ещё раз, чтобы проверить, что приходит ответ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再给机器人发送一条消息，检查是否会收到回复。"
+          }
+        }
+      }
+    },
+    "Sign in to a mail account, or use the Mail app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Melde dich bei einem E-Mail-Konto an oder verwende die Mail-App."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메일 계정에 로그인하거나 Mail 앱을 사용하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Войдите в почтовую учётную запись или используйте Почту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "登录邮件账户，或使用“邮件”应用。"
+          }
+        }
+      }
+    },
+    "Sign in to the Messages app on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Melde dich auf diesem Mac in der Nachrichten-App an."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac에서 메시지 앱에 로그인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Войдите в Сообщения на этом Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在此 Mac 上登录“信息”应用。"
+          }
+        }
+      }
+    },
+    "Slack did not accept this Bot Token. Copy the Bot User OAuth Token from “Install App” again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack hat dieses Bot-Token nicht akzeptiert. Kopiere das Bot User OAuth Token unter „Install App“ erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack에서 이 Bot Token을 받아들이지 않았습니다. “Install App”에서 Bot User OAuth Token을 다시 복사하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack не принял этот Bot Token. Скопируйте Bot User OAuth Token в разделе «Install App» ещё раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack 未接受此 Bot Token。请从“Install App”重新复制 Bot User OAuth Token。"
+          }
+        }
+      }
+    },
+    "Slack has not accepted the Bot Token yet. Check it in Connect, then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack hat das Bot-Token noch nicht akzeptiert. Prüfe es unter „Verbinden“ und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack에서 아직 Bot Token을 받아들이지 않았습니다. 연결에서 확인한 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack ещё не принял Bot Token. Проверьте его в разделе «Подключение» и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slack 尚未接受 Bot Token。请在“连接”中检查，然后点按“测试连接”。"
           }
         }
       }
@@ -2507,6 +5391,62 @@
         }
       }
     },
+    "Telegram did not accept this bot token. Copy it again from @BotFather." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram hat dieses Bot-Token nicht akzeptiert. Kopiere es erneut von @BotFather."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram에서 이 봇 토큰을 받아들이지 않았습니다. @BotFather에서 다시 복사하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram не принял этот токен бота. Скопируйте его снова у @BotFather."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram 未接受此机器人令牌。请从 @BotFather 重新复制。"
+          }
+        }
+      }
+    },
+    "Telegram has not accepted the bot token yet. Check it in Connect, then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram hat das Bot-Token noch nicht akzeptiert. Prüfe es unter „Verbinden“ und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram에서 아직 봇 토큰을 받아들이지 않았습니다. 연결에서 확인한 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram ещё не принял токен бота. Проверьте его в разделе «Подключение» и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Telegram 尚未接受机器人令牌。请在“连接”中检查，然后点按“测试连接”。"
+          }
+        }
+      }
+    },
     "Text & Image can reply with words alongside the picture. Image Only returns just the picture." : {
 
     },
@@ -2540,6 +5480,202 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有課程都學完了。現在你已經熟悉 Osaurus 了。"
+          }
+        }
+      }
+    },
+    "The agent answered. People you allow can now talk to it here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Agent hat geantwortet. Erlaubte Personen können jetzt hier mit ihm sprechen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트가 답변했습니다. 이제 허용한 사람들이 여기에서 에이전트와 대화할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Агент ответил. Разрешённые люди теперь могут общаться с ним здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "智能体已回复。你允许的人现在可以在这里与它交谈。"
+          }
+        }
+      }
+    },
+    "The agent was still replying in this conversation, so this message was skipped. Send it again once the agent replies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Agent hat in dieser Unterhaltung noch geantwortet, daher wurde diese Nachricht übersprungen. Sende sie erneut, sobald der Agent geantwortet hat."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "에이전트가 이 대화에서 아직 답변 중이어서 이 메시지를 건너뛰었습니다. 에이전트가 답변한 후 다시 보내세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Агент ещё отвечал в этой беседе, поэтому сообщение пропущено. Отправьте его снова, когда агент ответит."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "智能体仍在此对话中回复，因此跳过了这条消息。等智能体回复后再发送一次。"
+          }
+        }
+      }
+    },
+    "The matching rule is turned off. Turn it on in Routing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die passende Regel ist deaktiviert. Aktiviere sie unter „Routing“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "일치하는 규칙이 꺼져 있습니다. 라우팅에서 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Подходящее правило выключено. Включите его в разделе «Маршрутизация»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "匹配的规则已关闭。请在“路由”中打开。"
+          }
+        }
+      }
+    },
+    "The message did not pass the rule's filter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Nachricht hat den Filter der Regel nicht passiert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메시지가 규칙의 필터를 통과하지 못했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сообщение не прошло фильтр правила."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "消息未通过规则的筛选条件。"
+          }
+        }
+      }
+    },
+    "The reply stayed in Osaurus because the rule's Replies is not set to Automatically. Change it in Routing to post replies back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Antwort blieb in Osaurus, weil „Antworten“ der Regel nicht auf „Automatisch“ steht. Ändere es unter „Routing“, um Antworten zurückzusenden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "규칙의 답변이 자동으로 설정되어 있지 않아 답변이 Osaurus에 남았습니다. 답변을 다시 보내려면 라우팅에서 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ответ остался в Osaurus, потому что для правила «Ответы» не установлено «Автоматически». Измените это в разделе «Маршрутизация», чтобы ответы отправлялись обратно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回复留在了 Osaurus 中，因为规则的“回复”未设为“自动”。在“路由”中更改后即可把回复发回去。"
+          }
+        }
+      }
+    },
+    "The rule's agent no longer exists. Edit the rule in Routing and choose another agent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Agent der Regel existiert nicht mehr. Bearbeite die Regel unter „Routing“ und wähle einen anderen Agenten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "규칙의 에이전트가 더 이상 없습니다. 라우팅에서 규칙을 편집해 다른 에이전트를 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Агента этого правила больше нет. Измените правило в разделе «Маршрутизация» и выберите другого агента."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "规则的智能体已不存在。请在“路由”中编辑规则并选择其他智能体。"
+          }
+        }
+      }
+    },
+    "The rule's workflow is no longer installed. Edit the rule in Routing and choose another one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Workflow der Regel ist nicht mehr installiert. Bearbeite die Regel unter „Routing“ und wähle einen anderen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "규칙의 워크플로가 더 이상 설치되어 있지 않습니다. 라우팅에서 규칙을 편집해 다른 워크플로를 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Процесс этого правила больше не установлен. Измените правило в разделе «Маршрутизация» и выберите другой."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "规则的工作流已不再安装。请在“路由”中编辑规则并选择其他工作流。"
           }
         }
       }
@@ -2642,6 +5778,146 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Виджет, который обновляла эта автоматизация, удалён. Добавьте расписание другому виджету или удалите эту автоматизацию."
+          }
+        }
+      }
+    },
+    "Their chat can also get replies. Next, choose who answers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ihr Chat kann auch Antworten erhalten. Wähle als Nächstes, wer antwortet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 사람의 채팅에도 답변이 갈 수 있습니다. 다음으로 답변할 대상을 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "В их чат тоже можно отвечать. Далее выберите, кто будет отвечать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "他们的聊天也可以收到回复。接下来，选择由谁回复。"
+          }
+        }
+      }
+    },
+    "Their message was not answered. Allow or deny it under Channels → %@ → Receiving, then ask them to write again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Nachricht wurde nicht beantwortet. Erlaube oder verweigere sie unter Kanäle → %@ → Empfang und bitte die Person, erneut zu schreiben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메시지에 답변하지 않았습니다. 채널 → %@ → 수신에서 허용하거나 거부한 다음 다시 메시지를 보내 달라고 요청하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "На сообщение не ответили. Разрешите или отклоните его в разделе «Каналы» → %@ → «Получение» и попросите написать снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "其消息未被回复。请在“频道”→ %@ →“接收”中允许或拒绝，然后请对方再发一次。"
+          }
+        }
+      }
+    },
+    "This bot already sends its messages to another service. Disconnect that service (or delete its webhook), then press Test Connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Bot sendet seine Nachrichten bereits an einen anderen Dienst. Trenne diesen Dienst (oder lösche seinen Webhook) und klicke dann auf „Verbindung testen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 봇은 이미 다른 서비스로 메시지를 보내고 있습니다. 해당 서비스의 연결을 끊거나 웹훅을 삭제한 다음 연결 테스트를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот бот уже отправляет сообщения в другой сервис. Отключите его (или удалите вебхук) и нажмите «Проверить подключение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此机器人已将消息发送到另一个服务。请断开该服务（或删除其 Webhook），然后点按“测试连接”。"
+          }
+        }
+      }
+    },
+    "This channel is no longer set up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Kanal ist nicht mehr eingerichtet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 채널은 더 이상 설정되어 있지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот канал больше не настроен."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此频道已不再设置。"
+          }
+        }
+      }
+    },
+    "This message was already answered." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Nachricht wurde bereits beantwortet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 메시지에는 이미 답변했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "На это сообщение уже ответили."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此消息已回复过。"
           }
         }
       }
@@ -2778,6 +6054,230 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Этот виджет запускается с этими данными и показывает только запуски с ними. Оставьте поле пустым, чтобы подходило любое значение."
+          }
+        }
+      }
+    },
+    "Tick Write on a channel in Sending, or turn off Allow Sending on Discord." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hake unter „Senden“ bei einem Kanal „Schreiben“ an oder deaktiviere „Senden erlauben“ für Discord."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내기에서 채널에 쓰기를 체크하거나 Discord의 보내기 허용을 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отметьте «Запись» у канала в разделе «Отправка» или выключите «Разрешить отправку» для Discord."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“发送”中为某个频道勾选“写入”，或关闭 Discord 的“允许发送”。"
+          }
+        }
+      }
+    },
+    "Tick Write on a chat in Sending, or turn off Allow Sending on Telegram." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hake unter „Senden“ bei einem Chat „Schreiben“ an oder deaktiviere „Senden erlauben“ für Telegram."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내기에서 채팅에 쓰기를 체크하거나 Telegram의 보내기 허용을 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отметьте «Запись» у чата в разделе «Отправка» или выключите «Разрешить отправку» для Telegram."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“发送”中为某个聊天勾选“写入”，或关闭 Telegram 的“允许发送”。"
+          }
+        }
+      }
+    },
+    "Tick Write on a chat in Sending, or turn off Allow Sending on WhatsApp." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hake unter „Senden“ bei einem Chat „Schreiben“ an oder deaktiviere „Senden erlauben“ für WhatsApp."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내기에서 채팅에 쓰기를 체크하거나 WhatsApp의 보내기 허용을 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отметьте «Запись» у чата в разделе «Отправка» или выключите «Разрешить отправку» для WhatsApp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“发送”中为某个聊天勾选“写入”，或关闭 WhatsApp 的“允许发送”。"
+          }
+        }
+      }
+    },
+    "Tick Write on a chat in Sending, or turn off Allow Sending on iMessage." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hake unter „Senden“ bei einem Chat „Schreiben“ an oder deaktiviere „Senden erlauben“ für iMessage."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내기에서 채팅에 쓰기를 체크하거나 iMessage의 보내기 허용을 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отметьте «Запись» у чата в разделе «Отправка» или выключите «Разрешить отправку» для iMessage."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“发送”中为某个聊天勾选“写入”，或关闭 iMessage 的“允许发送”。"
+          }
+        }
+      }
+    },
+    "Tick Write on a conversation in Sending, or turn off Allow Sending on Slack." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hake unter „Senden“ bei einer Unterhaltung „Schreiben“ an oder deaktiviere „Senden erlauben“ für Slack."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "보내기에서 대화에 쓰기를 체크하거나 Slack의 보내기 허용을 끄세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отметьте «Запись» у беседы в разделе «Отправка» или выключите «Разрешить отправку» для Slack."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“发送”中为某个对话勾选“写入”，或关闭 Slack 的“允许发送”。"
+          }
+        }
+      }
+    },
+    "Turn on Receive Mail in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktiviere unter „Empfang“ „E-Mails empfangen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 메일 받기를 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Включите «Получать почту» в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中打开“接收邮件”。"
+          }
+        }
+      }
+    },
+    "Turn on Receive Messages in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktiviere unter „Empfang“ „Nachrichten empfangen“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 메시지 받기를 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Включите «Получать сообщения» в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中打开“接收消息”。"
+          }
+        }
+      }
+    },
+    "Turn on Store Incoming Messages in Receiving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktiviere unter „Empfang“ „Eingehende Nachrichten speichern“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "수신에서 받은 메시지 저장을 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Включите «Сохранять входящие сообщения» в разделе «Получение»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在“接收”中打开“存储收到的消息”。"
           }
         }
       }
@@ -2948,6 +6448,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用我的回答"
+          }
+        }
+      }
+    },
+    "Uses this Mac's Messages app. Needs Full Disk Access." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Verwendet die Nachrichten-App dieses Macs. Benötigt Festplattenvollzugriff."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac의 메시지 앱을 사용합니다. 전체 디스크 접근 권한이 필요합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Использует Сообщения на этом Mac. Нужен полный доступ к диску."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "使用此 Mac 上的“信息”应用。需要完全磁盘访问权限。"
+          }
+        }
+      }
+    },
+    "Waiting for a message…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Warte auf eine Nachricht …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메시지를 기다리는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ожидание сообщения…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在等待消息…"
+          }
+        }
+      }
+    },
+    "Waiting for your message and the agent's reply…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Warte auf deine Nachricht und die Antwort des Agenten …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "내 메시지와 에이전트의 답변을 기다리는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ожидание вашего сообщения и ответа агента…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在等待你的消息和智能体的回复…"
+          }
+        }
+      }
+    },
+    "Watch at least one mailbox." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Beobachte mindestens ein Postfach."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "메일함을 하나 이상 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Следите хотя бы за одним почтовым ящиком."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "至少监视一个邮箱。"
           }
         }
       }

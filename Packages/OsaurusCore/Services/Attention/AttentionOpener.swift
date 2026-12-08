@@ -33,6 +33,8 @@ enum AttentionOpener {
             WorkflowRunLauncher.open(runID: runID)
         case .agentDetail(let agentId, let viewRef):
             AppDelegate.shared?.showAgentDetail(agentId: agentId, tab: "views", viewRef: viewRef)
+        case .management(let tab):
+            AppDelegate.shared?.showManagementWindow(initialTab: tab)
         }
     }
 

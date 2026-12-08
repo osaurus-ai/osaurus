@@ -28,7 +28,7 @@ Everything channel-specific lives in:
 - `Models/AgentChannel/N8nPairingCode.swift` — the one-string pairing code
   the `@osaurus/n8n-nodes-osaurus` credential consumes, scoped by caller
   location and gated by `readiness`.
-- `Services/AgentChannel/AgentChannelN8nPendingContactCenter.swift` —
+- `Services/AgentChannel/AgentChannelPendingContactCenter.swift` —
   session-scoped approve-on-first-contact requests.
 - `Views/Settings/N8nSettingsView.swift` — the Connection Center setup sheet
   (*Name it → Where is your n8n? → Who answers? → Pair → Prove it*).
@@ -154,7 +154,7 @@ Rules (`AgentChannelN8nEnvelope.parse`):
 | `202` | `{"status":"accepted","event_id","dispatch":"dispatched","task_id","session_id","poll_url"}` | Stored and dispatched. `task_id == session_id` (deterministic from the session partition). |
 | `202` | `{"status":"accepted","event_id","dispatch":"fired"}` | Only workflow events claimed the envelope. There is no chat task to poll; the runs are on the event's **Runs** list, and the output is pushed to `outbound.webhookURL` when the event replies. |
 | `202` | `{"status":"accepted","dispatch":"suppressed:<reason>", ...}` | Stored but not dispatched (no enabled event for this connection — `no_event_configured` — or the event refused the fire). Polling returns `404` until a dispatch exists. |
-| `202` | `{"status":"rejected","event_id","reason":"pending_approval"}` | Secret verified and envelope parsed, but `conversation_id` / `sender.id` are not allowlisted yet. The identity is recorded in `AgentChannelN8nPendingContactCenter` (session-scoped, max 20 per connection) and shown under *Prove it → Who may speak* as **Allow / Deny**. Allow appends both ids to the allowlists via `approveN8nContact`; the workflow is then re-run. Nothing dispatches before approval. An identity denied this session falls back to the bare reason below. |
+| `202` | `{"status":"rejected","event_id","reason":"pending_approval"}` | Secret verified and envelope parsed, but `conversation_id` / `sender.id` are not allowlisted yet. The identity is recorded in `AgentChannelPendingContactCenter` (session-scoped, max 20 per connection) and shown under *Prove it → Who may speak* as **Allow / Deny**. Allow appends both ids to the allowlists via `approveN8nContact`; the workflow is then re-run. Nothing dispatches before approval. An identity denied this session falls back to the bare reason below. |
 | `202` | `{"status":"rejected","event_id","reason":"sender_not_allowlisted"}` | Authorization denied; audit row written, no dispatch. Also `room_not_allowlisted` (both only after a session-scoped Deny), `space_not_allowlisted`, `bot_message_denied`. |
 | `200` | `{"status":"duplicate","event_id","task_id","session_id","poll_url"}` | Replayed `event_id`; no new task or store row. |
 | `400` | `unsupported_envelope_version` / `invalid_payload` / `unsupported_kind` / `invalid_task_id` | Contract errors. |

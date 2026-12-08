@@ -44,6 +44,34 @@ A default enabled policy with no allowlists permits any sender that satisfies
 the minimum trust level. Channel setup should configure sender, group, or thread
 allowlists before enabling receive flows in shared spaces.
 
+## Approve by First Message
+
+Native channel listeners may start before their allowlists are filled so that
+a person can message the bot and the user can approve them from Osaurus:
+
+- Telegram and Slack start with only a token. Unknown chats and people are
+  refused.
+- Discord, iMessage, and WhatsApp still require picked rooms or chats; only
+  people inside them can wait for approval.
+- Email starts once Receive is on; senders not on the account's allowlist are
+  refused.
+
+A refused message never reaches an agent, is not stored as a message, and is
+not dispatched. `AgentChannelConnectionService.authorizeInboundMessage` (and
+Slack's conversation check, which runs before it) records one pending request
+per connection, room, and sender in `AgentChannelPendingContactCenter`. The
+request holds ids, the sender's display name when the provider supplies one,
+the last event id, and a count. It never holds message text. Bot and own
+messages are not recorded. The center is in memory only, capped per
+connection, and Deny suppresses the same identity for the rest of the
+session.
+
+**Allow** (`AgentChannelPendingContactApproval`) writes the real room and
+sender ids into that channel's own allowlists, the same fields its Receiving
+step edits, then refreshes the listener. The refused message is not replayed;
+the person writes again. A pending request can only add ids that the provider
+actually reported, so a sender cannot pick their own identity.
+
 ## Reply Tokens
 
 `ChannelReplyTokenService` issues scoped HMAC-signed reply tokens with:

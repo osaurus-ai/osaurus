@@ -62,10 +62,17 @@ struct AgentChannelInboundActivityEvent: Codable, Equatable, Sendable, Identifia
 /// In-memory ring of recent inbound stage records per connection. Session
 /// scoped by design, like `AgentChannelTransportHealthCenter`.
 actor AgentChannelInboundActivityCenter {
-    static let shared = AgentChannelInboundActivityCenter()
+    static let shared = AgentChannelInboundActivityCenter(healthCenter: .shared)
     static let maxEventsPerConnection = 100
 
     private var eventsByConnection: [String: [AgentChannelInboundActivityEvent]] = [:]
+    /// Told when a message arrives, so the channel can show when it last
+    /// heard something after a relaunch.
+    private let healthCenter: AgentChannelTransportHealthCenter?
+
+    init(healthCenter: AgentChannelTransportHealthCenter? = nil) {
+        self.healthCenter = healthCenter
+    }
 
     @discardableResult
     func record(
@@ -88,6 +95,10 @@ actor AgentChannelInboundActivityCenter {
             rows.removeFirst(rows.count - Self.maxEventsPerConnection)
         }
         eventsByConnection[event.connectionId] = rows
+        if stage == .received, let healthCenter {
+            let connectionId = event.connectionId
+            Task { await healthCenter.noteMessageReceived(connectionId: connectionId, at: recordedAt) }
+        }
         return event
     }
 
@@ -172,31 +183,31 @@ enum AgentChannelInboundActivityPresentation {
         case "mention_required":
             return L("Mentions are required to start a conversation. Mention the bot user (not the Osaurus agent name) in your message.")
         case "no_event_configured", "inbound_dispatch_disabled", "inbound_dispatch_not_configured":
-            return L("No automation uses this channel yet. Add one in Automations (Add Automation → this channel) to choose what runs.")
+            return L("Nobody answers this channel yet. Open Routing in this channel and press Add Rule to choose who answers.")
         case "no_event_for_room":
-            return L("No automation covers this room. Add the room to an automation in Automations, or leave an automation's rooms empty to cover every room.")
+            return L("No rule answers in this room. In Routing, add the room to a rule, or set a rule's Where to Any room.")
         case "agent_unavailable", "agent_not_selected", "inbound_agent_unavailable":
-            return L("The automation's agent no longer exists. Pick a different agent for it in Automations.")
+            return L("The rule's agent no longer exists. Edit the rule in Routing and choose another agent.")
         case "disabled":
-            return L("The matching automation is turned off. Turn it on in Automations.")
+            return L("The matching rule is turned off. Turn it on in Routing.")
         case let value? where value.hasPrefix("filtered:"):
-            return L("The message did not pass the automation's Only When filter.")
+            return L("The message did not pass the rule's filter.")
         case let value? where value.hasPrefix("duplicate_of:"):
-            return L("This message was already handled by the automation.")
+            return L("This message was already answered.")
         case let value? where EventTargetProblem(rawValue: value) != nil:
             return EventTargetProblem(rawValue: value)?.message
         case "workflow_unavailable":
-            return L("The automation's workflow is no longer installed. Pick another workflow in Automations.")
+            return L("The rule's workflow is no longer installed. Edit the rule in Routing and choose another one.")
         case "conversation_busy":
-            return L("The agent was still replying in this conversation, and this automation skips new messages while it replies. To keep them, let it hold messages in the automation's Queueing step.")
+            return L("The agent was still replying in this conversation, so this message was skipped. Send it again once the agent replies.")
         case "conversation_queue_full":
             return L("Too many messages are waiting for this conversation's current turn to finish. Send this one again once the agent replies.")
         case "invalid_dispatch_payload":
             return L("The message had no usable content to dispatch.")
         case "no_event_matched", "no_route_matched":
-            return L("No automation claimed this message: an automation's name prefix did not match and none covers this room. Check the automations for this channel in Automations.")
+            return L("No rule answered this message: it did not start with a rule's name and no rule covers this room. Check the rules in Routing.")
         case "auto_reply_disabled":
-            return L("The reply stayed in Osaurus because Reply Automatically is off for this automation. Turn it on in the automation's Reply step to post replies back.")
+            return L("The reply stayed in Osaurus because the rule's Replies is not set to Automatically. Change it in Routing to post replies back.")
         case "global_writes_disabled":
             return L("The reply stayed in Osaurus because sending is paused. Turn on Allow Agents to Send Messages in Channels to post replies back.")
         case "rate_limited":

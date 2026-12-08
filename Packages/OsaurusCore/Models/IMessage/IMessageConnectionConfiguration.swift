@@ -205,11 +205,11 @@ struct IMessageConnectionConfiguration: Codable, Equatable, Sendable {
     }
 
     /// Whether the local desktop receive loop should run.
+    /// Chats must be picked; people inside them may wait for approval.
     func canStartReceive() -> Bool {
         receiveStorageEnabled
             && receivePollingEnabled
             && !readableChatIds.isEmpty
-            && !senderAllowlist.isEmpty
     }
 
     /// True when a candidate attachment path is inside an allowlisted root

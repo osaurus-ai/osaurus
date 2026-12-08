@@ -1051,6 +1051,7 @@ final class IMessageConnectionService: @unchecked Sendable {
                     spaceId: Self.spaceId,
                     roomId: event.roomId,
                     senderId: event.senderId,
+                    senderName: event.authorName,
                     isBotMessage: false,
                     isSelfMessage: event.isSelfMessage
                 ),

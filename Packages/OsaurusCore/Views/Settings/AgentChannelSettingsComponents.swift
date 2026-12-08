@@ -182,6 +182,9 @@ struct AgentChannelSetupScaffold<Content: View, StatusBar: View, FooterLeading: 
     var onBack: (() -> Void)?
     /// Set while a new account waits for its token or mail account.
     var pendingAccount: AgentChannelPendingAccount?
+    /// What the open step still needs before Continue, or nil when it may
+    /// be left. Only first-time setup reads it.
+    var continueRequirement: ((String) -> String?)?
     private let contentBuilder: (String) -> Content
     let statusBar: StatusBar
     let footerLeading: FooterLeading
@@ -197,6 +200,7 @@ struct AgentChannelSetupScaffold<Content: View, StatusBar: View, FooterLeading: 
         sectionStatus: @escaping (String) -> AgentChannelSetupSectionStatus,
         onBack: (() -> Void)? = nil,
         pendingAccount: AgentChannelPendingAccount? = nil,
+        continueRequirement: ((String) -> String?)? = nil,
         @ViewBuilder content: @escaping (String) -> Content,
         @ViewBuilder statusBar: () -> StatusBar,
         @ViewBuilder footerLeading: () -> FooterLeading,
@@ -211,6 +215,7 @@ struct AgentChannelSetupScaffold<Content: View, StatusBar: View, FooterLeading: 
         self.sectionStatus = sectionStatus
         self.onBack = onBack
         self.pendingAccount = pendingAccount
+        self.continueRequirement = continueRequirement
         self.contentBuilder = content
         self.statusBar = statusBar()
         self.footerLeading = footerLeading()
@@ -451,6 +456,16 @@ struct AgentChannelSetupScaffold<Content: View, StatusBar: View, FooterLeading: 
             Spacer()
 
             if !isEditing {
+                let requirement = continueRequirement?(selection)
+                if let requirement, AgentChannelSetupFlow.next(after: selection, in: sections) != nil {
+                    Text(requirement)
+                        .font(SettingsFont.footnote)
+                        .foregroundColor(theme.text.tertiary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 220, alignment: .trailing)
+                }
+
                 if let previous = AgentChannelSetupFlow.previous(before: selection, in: sections) {
                     Button {
                         withAnimation(theme.motion.quick) {
@@ -475,11 +490,32 @@ struct AgentChannelSetupScaffold<Content: View, StatusBar: View, FooterLeading: 
                         }
                     }
                     .assignedSettingsButtonStyle()
+                    .disabled(requirement != nil)
                 }
             }
 
             footerTrailing
         }
+    }
+}
+
+extension View {
+    /// Asked when first-time setup closes with no one answering messages.
+    func channelUnansweredConfirmation(
+        isPresented: Binding<Bool>,
+        channelName: String,
+        onAddRule: @escaping () -> Void,
+        onCloseAnyway: @escaping () -> Void
+    ) -> some View {
+        themedAlert(
+            L("Nobody answers messages yet"),
+            isPresented: isPresented,
+            message: L(
+                "\(channelName) will receive messages, but no agent answers them until you add a rule in Routing."
+            ),
+            primaryButton: .primary(L("Add a Rule"), action: onAddRule),
+            secondaryButton: .cancel(L("Close Anyway"), action: onCloseAnyway)
+        )
     }
 }
 
@@ -979,6 +1015,68 @@ struct AgentChannelSelectorListCard<
         .foregroundColor(theme.text.tertiary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, theme.space.s8)
+    }
+}
+
+// MARK: - Writable Rooms
+
+/// One readable room offered for posting in the Sending step.
+struct AgentChannelWritableRoom: Identifiable, Equatable {
+    let id: String
+    let name: String
+}
+
+/// The rooms the bot reads, each with a Write tick, so choosing where agents
+/// may post happens in Sending instead of back in Receiving.
+struct AgentChannelWritableRoomsList: View {
+    @Environment(\.theme) private var theme
+
+    let rooms: [AgentChannelWritableRoom]
+    let writable: Set<String>
+    let toggle: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            Text("Rooms agents may post in", bundle: .module)
+                .font(SettingsFont.compactLabel)
+                .foregroundColor(theme.text.primary)
+            if rooms.isEmpty {
+                Text("Choose rooms in Receiving first; they appear here to make writable.", bundle: .module)
+                    .font(SettingsFont.footnote)
+                    .foregroundColor(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(rooms) { room in
+                        HStack(spacing: theme.space.s8) {
+                            VStack(alignment: .leading, spacing: theme.space.s2) {
+                                Text(room.name)
+                                    .font(SettingsFont.smallLabel)
+                                    .foregroundColor(theme.text.primary)
+                                    .lineLimit(1)
+                                if room.name != room.id {
+                                    Text(room.id)
+                                        .font(SettingsFont.monoSmall)
+                                        .foregroundColor(theme.text.tertiary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 6)
+                            AgentChannelSelectorToggle(title: L("Write"), selected: writable.contains(room.id)) {
+                                toggle(room.id)
+                            }
+                        }
+                        .padding(.horizontal, theme.space.s8)
+                        .padding(.vertical, theme.space.s8)
+                        if room.id != rooms.last?.id {
+                            Divider().foregroundColor(theme.border.default)
+                        }
+                    }
+                }
+                .settingsChrome(.surface)
+            }
+        }
+        .settingsLandingAnchor("agentChannels.writableRooms")
     }
 }
 

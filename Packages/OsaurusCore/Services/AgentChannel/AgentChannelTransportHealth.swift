@@ -134,15 +134,91 @@ struct AgentChannelTransportHealthState: Codable, Equatable, Sendable {
     }
 }
 
+extension Notification.Name {
+    /// Posted by the shared health center when a transport's status or
+    /// severity changes. The `object` is the new
+    /// `AgentChannelTransportHealthState`.
+    static let agentChannelTransportHealthChanged = Notification.Name("AgentChannelTransportHealthChanged")
+}
+
+/// What the shared center keeps across launches: the last state each
+/// transport reported and when each connection last received a message.
+struct AgentChannelTransportHealthMemory: Codable, Equatable, Sendable {
+    var states: [String: AgentChannelTransportHealthState] = [:]
+    var lastMessageAt: [String: Date] = [:]
+}
+
 actor AgentChannelTransportHealthCenter {
-    static let shared = AgentChannelTransportHealthCenter()
+    static let shared = AgentChannelTransportHealthCenter(
+        memoryFile: OsaurusPaths.agentChannels().appendingPathComponent("transport-health.json", isDirectory: false),
+        announcesChanges: true
+    )
+
+    /// Message times closer together than this are not written to disk.
+    static let messageTimeSaveInterval: TimeInterval = 60
 
     private var states: [String: AgentChannelTransportHealthState] = [:]
+    private let memoryFile: URL?
+    private let announcesChanges: Bool
+    private lazy var memory: AgentChannelTransportHealthMemory = loadMemory()
+    private var lastSavedMessageAt: [String: Date] = [:]
+
+    init(memoryFile: URL? = nil, announcesChanges: Bool = false) {
+        self.memoryFile = memoryFile
+        self.announcesChanges = announcesChanges
+    }
 
     @discardableResult
     func update(_ state: AgentChannelTransportHealthState) -> AgentChannelTransportHealthState {
-        states[Self.key(connectionId: state.connectionId, transportId: state.transportId)] = state
+        let key = Self.key(connectionId: state.connectionId, transportId: state.transportId)
+        let previous = states[key]
+        states[key] = state
+        if previous?.status != state.status || previous?.severity != state.severity {
+            memory.states[key] = state
+            saveMemory()
+            if announcesChanges {
+                NotificationCenter.default.post(name: .agentChannelTransportHealthChanged, object: state)
+            }
+        }
         return state
+    }
+
+    /// The state each transport of a connection reported last, including
+    /// ones from before this launch.
+    func lastKnownStates(connectionId: String) -> [AgentChannelTransportHealthState] {
+        let normalized = AgentChannelConnection.normalizedId(connectionId)
+        return memory.states.values.filter { $0.connectionId == normalized }.sorted { $0.transportId < $1.transportId }
+    }
+
+    func noteMessageReceived(connectionId: String, at date: Date = Date()) {
+        let normalized = AgentChannelConnection.normalizedId(connectionId)
+        memory.lastMessageAt[normalized] = date
+        let lastSaved = lastSavedMessageAt[normalized] ?? .distantPast
+        guard date.timeIntervalSince(lastSaved) >= Self.messageTimeSaveInterval else { return }
+        lastSavedMessageAt[normalized] = date
+        saveMemory()
+    }
+
+    func lastMessageAt(connectionId: String) -> Date? {
+        memory.lastMessageAt[AgentChannelConnection.normalizedId(connectionId)]
+    }
+
+    private func loadMemory() -> AgentChannelTransportHealthMemory {
+        guard let memoryFile, let data = try? Data(contentsOf: memoryFile) else { return .init() }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode(AgentChannelTransportHealthMemory.self, from: data)) ?? .init()
+    }
+
+    private func saveMemory() {
+        guard let memoryFile else { return }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(memory) else { return }
+        try? FileManager.default.createDirectory(
+            at: memoryFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: memoryFile, options: .atomic)
     }
 
     func state(connectionId: String, transportId: String) -> AgentChannelTransportHealthState? {
@@ -172,15 +248,19 @@ actor AgentChannelTransportHealthCenter {
     func clear(connectionId: String, transportId: String? = nil) {
         let normalizedConnectionId = AgentChannelConnection.normalizedId(connectionId)
         if let transportId {
-            states.removeValue(
-                forKey: Self.key(
-                    connectionId: normalizedConnectionId,
-                    transportId: AgentChannelConnection.normalizedId(transportId)
-                )
+            let key = Self.key(
+                connectionId: normalizedConnectionId,
+                transportId: AgentChannelConnection.normalizedId(transportId)
             )
+            states.removeValue(forKey: key)
+            memory.states.removeValue(forKey: key)
+            saveMemory()
             return
         }
         states = states.filter { _, state in state.connectionId != normalizedConnectionId }
+        memory.states = memory.states.filter { _, state in state.connectionId != normalizedConnectionId }
+        memory.lastMessageAt.removeValue(forKey: normalizedConnectionId)
+        saveMemory()
     }
 
     private static func key(connectionId: String, transportId: String) -> String {

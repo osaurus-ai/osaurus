@@ -69,7 +69,7 @@ struct AgentChannelConnectionCenterView: View {
     @State private var anyNativeConfigured = false
     @State private var connections: [AgentChannelConnection] = []
     /// n8n workflows waiting for approve-on-first-contact, per connection id.
-    @State private var n8nPendingCounts: [String: Int] = [:]
+    @State private var pendingCounts: [String: Int] = [:]
     /// Effective posting rooms: stored bindings plus automatic ones derived
     /// from the channel setup (writable rooms × assigned agents).
     /// Rows needing operator attention (pending approvals + unconfirmed
@@ -79,6 +79,9 @@ struct AgentChannelConnectionCenterView: View {
 
     @State private var globalWritesEnabled = true
     @State private var focusChatOnInboundEnabled = false
+    /// When each channel last received a message, kept across launches.
+    @State private var lastMessageTimes: [String: Date] = [:]
+    @AppStorage("agentChannels.awakeNoticeDismissed") private var awakeNoticeDismissed = false
 
     private let manager = AgentChannelConnectionManager.shared
     private let writeKillSwitch = ChannelWriteKillSwitch.shared
@@ -147,12 +150,19 @@ struct AgentChannelConnectionCenterView: View {
         }
         .onReceive(
             NotificationCenter.default
-                .publisher(for: .agentChannelN8nPendingContactsChanged)
+                .publisher(for: .agentChannelPendingContactsChanged)
                 .receive(on: DispatchQueue.main)
         ) { _ in
-            reloadN8nPendingCounts()
+            reloadPendingCounts()
         }
         .onReceive(NotificationCenter.default.publisher(for: .eventsChanged).receive(on: DispatchQueue.main)) { _ in
+            refreshNativeBadges()
+        }
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: .agentChannelTransportHealthChanged)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
             refreshNativeBadges()
         }
         .task {
@@ -309,9 +319,9 @@ struct AgentChannelConnectionCenterView: View {
         Self.nativeProviderKinds.filter { nativeConfigured[$0] == true }
     }
 
-    /// Channels with no account at all.
+    /// Channels with no account at all, easiest first.
     private var availableNativeKinds: [AgentChannelKind] {
-        Self.nativeProviderKinds.filter { !hasAccount($0) }
+        AgentChannelSetupEffort.order.filter { !hasAccount($0) }
     }
 
     private var connectionsPage: some View {
@@ -325,6 +335,9 @@ struct AgentChannelConnectionCenterView: View {
         ScrollView {
             SettingsPageContent {
                 if !isFirstRun {
+                    if showsAwakeNotice {
+                        awakeNotice
+                    }
                     connectedSection
                 }
 
@@ -332,11 +345,55 @@ struct AgentChannelConnectionCenterView: View {
                     availableSection
                 }
 
-                incomingSection
+                // Nothing to receive or send before the first channel exists.
+                if !isFirstRun {
+                    incomingSection
 
-                sendingSection
+                    sendingSection
+                }
             }
         }
+    }
+
+    private var showsAwakeNotice: Bool {
+        !awakeNoticeDismissed && AppDelegate.shared?.serverController.configuration.startAtLogin != true
+    }
+
+    /// Channels listen from this Mac, so a closed app or a sleeping Mac
+    /// means no replies. Shown until Start at Login is on or dismissed.
+    private var awakeNotice: some View {
+        SettingsCallout(
+            icon: "moon.zzz",
+            title: "Channels work while Osaurus is open",
+            message:
+                "Messages are received only while Osaurus is running and this Mac is awake. Turn on Start at Login so channels come back after a restart."
+        ) {
+            SettingsButton(.secondary, "Open Start at Login", size: .compact) {
+                SettingsLanding.open(id: "settings.general.login")
+            }
+        }
+        .dismissible { awakeNoticeDismissed = true }
+        .settingsLandingAnchor("agentChannels.awakeNotice")
+    }
+
+    /// People waiting for approval come first; otherwise when the last
+    /// message arrived.
+    private func nativeRowNote(_ connectionId: String) -> String? {
+        let waiting = pendingCounts[AgentChannelConnection.normalizedId(connectionId)] ?? 0
+        if waiting > 0 {
+            return waiting == 1
+                ? L("1 person is waiting for approval")
+                : L("\(waiting) people are waiting for approval")
+        }
+        return lastMessageNote(connectionId)
+    }
+
+    /// "Last message 2 hours ago", or nil before the first one.
+    private func lastMessageNote(_ connectionId: String) -> String? {
+        guard let date = lastMessageTimes[AgentChannelConnection.normalizedId(connectionId)] else { return nil }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return L("Last message \(formatter.localizedString(for: date, relativeTo: Date()))")
     }
 
     /// What happens on this Mac when a channel message arrives. Today: an
@@ -398,7 +455,8 @@ struct AgentChannelConnectionCenterView: View {
                         connectionId: connectionId, kind: kind,
                         name: ChannelAccounts.account(connectionId: connectionId).map(\.name)
                             .flatMap { $0.isEmpty ? nil : $0 } ?? kind.displayName,
-                        badge: nativeBadges[kind], open: { activeSheet = .native(kind) }))
+                        badge: nativeBadges[kind], note: nativeRowNote(connectionId),
+                        open: { activeSheet = .native(kind) }))
             }
             for account in extraAccounts where account.kind == kind {
                 entries.append(
@@ -406,11 +464,12 @@ struct AgentChannelConnectionCenterView: View {
                         connectionId: account.connectionId, kind: kind,
                         name: account.name.isEmpty ? kind.displayName : account.name,
                         badge: accountBadges[account.connectionId],
+                        note: nativeRowNote(account.connectionId),
                         open: { activeSheet = .account(kind, account.connectionId) }))
             }
         }
         for connection in connections {
-            let pendingCount = connection.kind == .n8n ? (n8nPendingCounts[connection.id] ?? 0) : 0
+            let pendingCount = connection.kind == .n8n ? (pendingCounts[connection.id] ?? 0) : 0
             entries.append(
                 ChannelOverviewEntry(
                     connectionId: connection.id,
@@ -444,7 +503,7 @@ struct AgentChannelConnectionCenterView: View {
             SettingsSection(
                 title: "Connect Your First Channel",
                 subtitle:
-                    "Let agents read and reply where your team already talks. Each guided setup ends with a live verification of an incoming message.",
+                    "Let agents answer where you already talk. Easiest first; each setup ends by checking that a message gets an answer.",
                 anchorId: "agentChannels.overview"
             ) {
                 ForEach(availableNativeKinds, id: \.self) { kind in
@@ -500,7 +559,7 @@ struct AgentChannelConnectionCenterView: View {
             gradient: kind.brandGradient,
             title: kind.displayName,
             subtitle: Self.nativeSubtitle(for: kind),
-            badge: nativeBadges[kind],
+            badge: nil,
             detail: nativeRoutingDetails[kind],
             anchorId: "agentChannels.\(kind.rawValue)"
         ) {
@@ -514,17 +573,9 @@ struct AgentChannelConnectionCenterView: View {
         .discord, .slack, .telegram, .imessage, .whatsapp, .email,
     ]
 
+    /// What setting the channel up takes, in one line.
     private static func nativeSubtitle(for kind: AgentChannelKind) -> String {
-        switch kind {
-        case .discord: return L("Bot access to allowlisted servers and channels")
-        case .slack: return L("Bot access to allowlisted channels and DMs")
-        case .telegram: return L("Bot access to allowlisted chats and groups")
-        case .imessage: return L("This Mac's Messages app, allowlisted chats only")
-        case .whatsapp: return L("QR-linked WhatsApp Web bridge, allowlisted chats only")
-        case .email: return L("Mail app or IMAP accounts, allowlisted senders only")
-        case .n8n: return L("n8n HTTP Request in, poll or webhook out")
-        case .customHTTP: return L("JSON-defined HTTP channel")
-        }
+        AgentChannelSetupEffort.hint(for: kind)
     }
 
     private func handleSheetDismiss() {
@@ -656,6 +707,22 @@ struct AgentChannelConnectionCenterView: View {
             }
         }
         refreshAccountBadges(extras, email: emailConfig)
+        refreshLastMessageTimes(extras)
+    }
+
+    private func refreshLastMessageTimes(_ extras: [ChannelAccount]) {
+        let ids =
+            Self.nativeProviderKinds.compactMap { ChannelMessageSourceConfig.nativeConnectionId(for: $0) }
+            + extras.map(\.connectionId)
+        Task {
+            var times: [String: Date] = [:]
+            for id in ids {
+                if let date = await AgentChannelTransportHealthCenter.shared.lastMessageAt(connectionId: id) {
+                    times[AgentChannelConnection.normalizedId(id)] = date
+                }
+            }
+            await MainActor.run { lastMessageTimes = times }
+        }
     }
 
     /// Badges for the extra accounts: each one's own receive state and
@@ -829,10 +896,10 @@ struct AgentChannelConnectionCenterView: View {
         return .diagnostics(status: "configured")
     }
 
-    private func reloadN8nPendingCounts() {
+    private func reloadPendingCounts() {
         Task {
-            let counts = await AgentChannelN8nPendingContactCenter.shared.pendingCounts()
-            await MainActor.run { n8nPendingCounts = counts }
+            let counts = await AgentChannelPendingContactCenter.shared.pendingCounts()
+            await MainActor.run { pendingCounts = counts }
         }
     }
 
@@ -869,7 +936,7 @@ struct AgentChannelConnectionCenterView: View {
 
     private func reloadConnections() {
         connections = manager.editableConnections()
-        reloadN8nPendingCounts()
+        reloadPendingCounts()
         reloadPendingOutboxCount()
         publishSidebarBadgeCount()
     }

@@ -492,6 +492,7 @@ final class EmailChannelService: @unchecked Sendable {
                     spaceId: connection.id,
                     roomId: roomId,
                     senderId: message.from.lowercased(),
+                    senderName: message.fromName,
                     isBotMessage: Self.isAutomatedSender(message.from),
                     isSelfMessage: Self.isOwnAddress(message.from, connection: connection)),
                 messageStore: messageStore)

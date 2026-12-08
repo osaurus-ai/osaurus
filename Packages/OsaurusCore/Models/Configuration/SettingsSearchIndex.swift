@@ -2523,6 +2523,71 @@ public enum SettingsSearchIndex {
             declarativeSection: "channels"
         ),
         .init(
+            id: "agentChannels.addRule.createAgent",
+            tab: .agentChannels,
+            section: "Routing",
+            title: "Create Agent",
+            keywords: ["new agent", "no agent", "agent for channel", "create agent for slack", "create agent for telegram"],
+            disambiguation:
+                "Inside Add Rule in a channel's Routing, and in quick setup's Who answers step: makes an agent right there when none can answer yet. Its instructions are edited later under Agents."
+        ),
+        .init(
+            id: "agentChannels.quickSetup.sayHi",
+            tab: .agentChannels,
+            section: "Quick setup",
+            title: "Say hi",
+            keywords: ["quick setup", "message the bot", "first message", "approve myself", "telegram setup", "slack setup"],
+            disambiguation:
+                "Second step of quick setup for a new Telegram or Slack channel: send the bot a message, then Allow it under Waiting for approval. Other channels pick rooms or chats under Receiving instead."
+        ),
+        .init(
+            id: "agentChannels.quickSetup.whoAnswers",
+            tab: .agentChannels,
+            section: "Quick setup",
+            title: "Answer with This Agent",
+            keywords: ["quick setup", "who answers", "pick agent", "check for a reply", "live check"],
+            disambiguation:
+                "Last step of quick setup for a new Telegram or Slack channel: pick or create an agent, add a rule for the allowed chat, and check live that a reply came back. Later changes go to the channel's Routing."
+        ),
+        .init(
+            id: "agentChannels.quickSetup.moreOptions",
+            tab: .agentChannels,
+            section: "Quick setup",
+            title: "More Options",
+            keywords: ["full setup", "advanced setup", "skip quick setup", "all steps"],
+            disambiguation:
+                "Footer button in quick setup for a new Telegram or Slack channel: switches to the full Connect, Receiving, Routing, Sending and Test steps."
+        ),
+        .init(
+            id: "agentChannels.pendingApprovals",
+            tab: .agentChannels,
+            section: "Receiving",
+            title: "Waiting for approval",
+            keywords: [
+                "approve sender", "allow sender", "deny sender", "pending approval", "first message",
+                "unknown sender", "pairing", "who wrote", "allow chat", "refused message",
+            ],
+            disambiguation:
+                "In a Telegram, Slack, Discord, iMessage, WhatsApp or Email sheet → Receiving. People and chats whose first message was refused; Allow adds their ids to that channel's allowlists. n8n workflows use Who may speak in the n8n sheet instead."
+        ),
+        .init(
+            id: "agentChannels.writableRooms",
+            tab: .agentChannels,
+            section: "Sending",
+            title: "Rooms agents may post in",
+            keywords: ["write", "writable", "post in", "reply in", "send to room", "where agents post"],
+            disambiguation:
+                "In a channel's sheet → Sending: a Write tick on each room the channel receives from. The channel's Allow Sending switch and the global Allow Agents to Send Messages switch must also be on."
+        ),
+        .init(
+            id: "agentChannels.awakeNotice",
+            tab: .agentChannels,
+            title: "Channels work while Osaurus is open",
+            keywords: ["channel offline", "sleep", "mac asleep", "closed app", "no reply overnight", "start at login"],
+            disambiguation:
+                "A notice on the Channels page: messages are received only while Osaurus runs and the Mac is awake. Its button opens Settings → General → Start at Login."
+        ),
+        .init(
             id: "agentChannels.routingSummary",
             tab: .agentChannels,
             section: "Routing",

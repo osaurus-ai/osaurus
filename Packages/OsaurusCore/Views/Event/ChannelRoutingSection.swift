@@ -670,11 +670,15 @@ struct ChannelAddRulePopover: View {
     let onAdd: (ChannelAgentRoster.Target, [String]) -> Void
     let onCancel: () -> Void
 
+    @ObservedObject private var agentManager = AgentManager.shared
+
     @State private var targetId = ""
     @State private var anyRoom = true
     @State private var selection: [String] = []
+    @State private var creatingAgent = false
+    @State private var newAgentName = ""
 
-    private var agents: [Agent] { AgentManager.shared.agents.filter { !$0.isBuiltIn } }
+    private var agents: [Agent] { agentManager.agents.filter { !$0.isBuiltIn } }
     private var workflows: [InstalledWorkflow] { InstalledWorkflowStore.shared.workflows }
 
     private var selectedWorkflow: InstalledWorkflow? {
@@ -720,11 +724,17 @@ struct ChannelAddRulePopover: View {
                 }
                 .assignedPickerPopupPresentation()
                 .labelsHidden()
+                .disabled(agents.isEmpty && workflows.isEmpty)
                 if agents.isEmpty && workflows.isEmpty {
-                    Text("Create an agent or install a workflow first.", bundle: .module)
-                        .font(SettingsFont.rowDescription)
-                        .foregroundColor(theme.text.tertiary)
+                    Text(
+                        "No agent can answer yet. Create one here; you can give it instructions later in Agents.",
+                        bundle: .module
+                    )
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+                newAgentControls
                 if let workflow = selectedWorkflow {
                     let unbound = ChannelAgentRoster.unboundRequiredInputs(workflow.definition)
                     if !unbound.isEmpty {
@@ -773,6 +783,40 @@ struct ChannelAddRulePopover: View {
         }
         .padding(theme.space.s16)
         .frame(width: 340)
+        .onAppear {
+            if agents.isEmpty && workflows.isEmpty { creatingAgent = true }
+        }
+    }
+
+    @ViewBuilder
+    private var newAgentControls: some View {
+        if creatingAgent {
+            HStack(spacing: theme.space.s8) {
+                SettingsTextField(placeholder: L("Agent name, such as Assistant"), text: $newAgentName)
+                Button(L("Create Agent"), action: createAgent)
+                    .assignedSettingsButtonStyle(.secondary, size: .compact)
+                    .disabled(newAgentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .settingsLandingAnchor("agentChannels.addRule.createAgent")
+        } else {
+            Button {
+                creatingAgent = true
+            } label: {
+                Label(L("New Agent…"), systemImage: "plus")
+            }
+            .buttonStyle(.plain)
+            .textStyle(.footnote, weight: 500)
+            .foregroundColor(theme.text.link)
+        }
+    }
+
+    private func createAgent() {
+        let name = newAgentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let agent = agentManager.create(name: name)
+        targetId = "agent.\(agent.id.uuidString)"
+        newAgentName = ""
+        creatingAgent = false
     }
 }
 

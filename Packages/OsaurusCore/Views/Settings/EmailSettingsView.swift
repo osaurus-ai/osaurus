@@ -16,6 +16,8 @@ import SwiftUI
 struct EmailSettingsView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.channelSheetIsEditing) private var sheetIsEditing
+    @State private var confirmUnanswered = false
 
     /// Set when this sheet is hosted inside the unified Add Channel picker;
     /// shows a back chevron that returns to the catalog.
@@ -94,6 +96,16 @@ struct EmailSettingsView: View {
         return used
     }
 
+    /// First messages from chats or people nobody allowed yet.
+    @ViewBuilder
+    private var pendingApprovals: some View {
+        if !isPendingAccount {
+            AgentChannelPendingApprovalList(connectionId: connectionId) { contact in
+                senderAllowlistText = AgentChannelPendingContact.appendingLine(contact.senderId, to: senderAllowlistText)
+            }
+        }
+    }
+
     var body: some View {
         AgentChannelSetupScaffold(
             icon: AgentChannelKind.email.icon,
@@ -101,7 +113,7 @@ struct EmailSettingsView: View {
             title: isPendingAccount
                 ? ChannelAccounts.newTitle(.email)
                 : ChannelAccounts.displayName(connectionId: connectionId) ?? AgentChannelKind.email.displayName,
-            subtitle: L("Read mail from allowlisted senders and reply in the thread"),
+            subtitle: L("Answer mail from the senders you allow, in the same thread"),
             sections: AgentChannelProviderSetupSection.sections,
             selection: $selectedSectionId,
             sectionStatus: sectionStatus(for:),
@@ -110,14 +122,20 @@ struct EmailSettingsView: View {
                 ? AgentChannelPendingAccount(
                     actionTitle: L("Add Account"), isWorking: false, canConnect: hasMailAccount,
                     connect: connectNewAccount)
-                : nil
+                : nil,
+            continueRequirement: {
+                AgentChannelProviderSetupSection.continueRequirement(sectionId: $0, isComplete: sectionCompleted($0))
+            }
         ) { sectionId in
             VStack(alignment: .leading, spacing: theme.space.s20) {
                 switch AgentChannelProviderSetupSection(rawValue: sectionId) {
                 case .connect:
                     connectSectionContent
                 case .receiving:
-                    receivingSectionContent
+                    VStack(alignment: .leading, spacing: theme.space.s16) {
+                        pendingApprovals
+                        receivingSectionContent
+                    }
                 case .routing:
                     ChannelRoutingSection(kind: .email, connectionId: connectionId)
                 case .sending:
@@ -149,10 +167,18 @@ struct EmailSettingsView: View {
                 busyTitle: L("Saving..."),
                 isBusy: isSaving,
                 isPrimary: true,
-                action: saveAndDismiss
+                action: done
             )
             .disabled(isSaving)
         }
+        .channelUnansweredConfirmation(
+            isPresented: $confirmUnanswered,
+            channelName: AgentChannelKind.email.displayName,
+            onAddRule: {
+                withAnimation(theme.motion.quick) { selectedSectionId = AgentChannelProviderSetupSection.routing.rawValue }
+            },
+            onCloseAnyway: saveAndDismiss
+        )
         .onAppear {
             guard !isPendingAccount else { return }
             loadConfiguration()
@@ -276,6 +302,7 @@ struct EmailSettingsView: View {
                 name: name.isEmpty ? (mailAccount?.displayName ?? "") : name, mailAccountId: draft.connectionId)
             connectionId = id
             loadConfiguration()
+            draft.receiveEnabled = true
             withAnimation(theme.motion.quick) {
                 selectedSectionId = AgentChannelProviderSetupSection.receiving.rawValue
             }
@@ -283,6 +310,16 @@ struct EmailSettingsView: View {
             refreshDiagnostics()
         } catch {
             showStatus(error.localizedDescription, isError: true)
+        }
+    }
+
+    private func done() {
+        if AgentChannelProviderSetupSection.shouldConfirmUnanswered(
+            isEditing: sheetIsEditing, receives: hasMailAccount && draft.receiveEnabled, hasRule: inboundDispatchEnabled)
+        {
+            confirmUnanswered = true
+        } else {
+            saveAndDismiss()
         }
     }
 
@@ -352,6 +389,7 @@ struct EmailSettingsView: View {
                 } else {
                     draft.connectionId = account.id
                     draft.mailboxes = []
+                    if !sheetIsEditing { draft.receiveEnabled = true }
                     if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         draft.name = account.displayName
                     }
@@ -734,7 +772,7 @@ struct EmailSettingsView: View {
                 } else {
                     showStatus(
                         L("Saved, but Email receive is not ready yet"),
-                        details: report.blockers + report.notes,
+                        details: report.steps,
                         isError: true,
                         section: .verify
                     )

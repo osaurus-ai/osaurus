@@ -92,14 +92,15 @@ struct AgentChannelInboundActivityTests {
         }
     }
 
-    @Test func autoReplyDisabledGuidancePointsAtTheReplyAutomaticallyToggle() {
+    @Test func autoReplyDisabledGuidancePointsAtTheRuleRepliesSetting() {
         // Pin the relay's recorded reason to the presentation mapping: if the
         // literal drifts, a discarded reply becomes a silent failure again.
         let guidance = AgentChannelInboundActivityPresentation.guidance(
             stage: .agentReplied,
             reason: AgentChannelInboundRelay.autoReplyDisabledReason
         )
-        #expect(guidance?.contains("Reply Automatically") == true)
+        #expect(guidance?.contains("Replies") == true)
+        #expect(guidance?.contains("Routing") == true)
     }
 
     @Test func everyStageRendersANonEmptyLabel() {

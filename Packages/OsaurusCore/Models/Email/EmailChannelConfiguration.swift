@@ -158,7 +158,8 @@ struct EmailChannelAccount: Codable, Equatable, Sendable, Identifiable {
     func canWrite(roomId: String) -> Bool { writeEnabled && canRead(roomId: roomId) }
 
     /// Whether this account's mailboxes should be checked.
-    func canStartReceive() -> Bool { receiveEnabled && !senderAllowlist.isEmpty }
+    /// Senders that are not allowed yet are refused and wait for approval.
+    func canStartReceive() -> Bool { receiveEnabled }
 
     /// An exact address, or any address at an allowlisted `@domain`.
     func allowsSender(_ address: String) -> Bool {

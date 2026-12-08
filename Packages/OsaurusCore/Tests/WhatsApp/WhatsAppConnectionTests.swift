@@ -243,8 +243,9 @@ struct WhatsAppConfigurationTests {
             receiveEnabled: true
         )
         #expect(ready.canStartReceive())
+        // People inside picked chats may wait for approval.
         #expect(
-            !WhatsAppConnectionConfiguration(
+            WhatsAppConnectionConfiguration(
                 readableChatIds: ["+15551234567"],
                 senderAllowlist: [],
                 receiveEnabled: true
@@ -1066,8 +1067,8 @@ struct WhatsAppConnectionServiceTests {
             let service = WhatsAppConnectionService(transport: transport, messageStore: store)
             try service.saveConfiguration(
                 WhatsAppConnectionConfiguration(
-                    readableChatIds: [Self.dmChat],
-                    senderAllowlist: [],
+                    readableChatIds: [],
+                    senderAllowlist: ["+15551234567"],
                     receiveEnabled: true
                 )
             )
