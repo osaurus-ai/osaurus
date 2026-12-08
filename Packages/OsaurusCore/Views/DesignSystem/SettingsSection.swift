@@ -257,8 +257,10 @@ struct SettingsSectionHeader<Accessory: View>: View {
         accessory
             .environment(\.settingsCollapsesButtonLabels, collapsed)
             .fixedSize()
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                if collapsed { collapsedAccessoryWidth = width } else { fullAccessoryWidth = width }
+            .onGeometryChange(for: SettingsMeasuredForm.self) {
+                SettingsMeasuredForm(collapsed: collapsed, width: $0.size.width)
+            } action: { form in
+                if form.collapsed { collapsedAccessoryWidth = form.width } else { fullAccessoryWidth = form.width }
             }
     }
 
@@ -428,4 +430,11 @@ extension SettingsSection where Accessory == EmptyView {
             content: content
         )
     }
+}
+
+/// A header's actions measured in one form. The form is part of the value
+/// so switching forms reports even when both are the same width.
+struct SettingsMeasuredForm: Equatable {
+    var collapsed: Bool
+    var width: CGFloat
 }

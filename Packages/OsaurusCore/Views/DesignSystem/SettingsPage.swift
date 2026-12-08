@@ -580,8 +580,12 @@ struct SettingsPageHeader<
         }
         .environment(\.settingsCollapsesButtonLabels, collapsed)
         .fixedSize()
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            if collapsed { collapsedActionsWidth = width } else { fullActionsWidth = width }
+        // Keyed on the form too: with no labels to hide, both forms are the
+        // same width and a width-only key would never report the second.
+        .onGeometryChange(for: SettingsMeasuredForm.self) {
+            SettingsMeasuredForm(collapsed: collapsed, width: $0.size.width)
+        } action: { form in
+            if form.collapsed { collapsedActionsWidth = form.width } else { fullActionsWidth = form.width }
         }
     }
 }
