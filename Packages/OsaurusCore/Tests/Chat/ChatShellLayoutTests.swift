@@ -167,30 +167,18 @@ struct ChatShellLayoutTests {
         #expect(ChatShellLayout.workflowCreationChatRange(contentWidth: 1400, spacing: 24) == 340...996)
     }
 
-    @Test("the New Agent chat leads, with the agent card a narrower column beside it")
+    @Test("the New Agent card keeps one width; the chat takes the rest until it would get too narrow")
     func agentCreationWidths() {
-        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 700, spacing: 24) == nil)
-        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 1000, spacing: 24) == 636)
-        // Settings at its default size: stacked with its sidebar open, side
-        // by side with it collapsed.
-        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 667, spacing: 24, embedded: true) == nil)
-        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 843, spacing: 24, embedded: true) == 519)
-        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 1200, spacing: 24, embedded: true) == 816)
+        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 904, spacing: 24) == 520)
+        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 724, spacing: 24) == 340, "the chat's floor")
+        #expect(ChatShellLayout.agentCreationChatWidth(contentWidth: 723, spacing: 24) == nil, "then they stack")
     }
 
-    @Test("a dragged New Agent chat keeps its width while the card stays between its floor and 640")
-    func agentCreationDraggedChat() {
-        func chat(_ width: CGFloat, preferred: CGFloat, embedded: Bool = false) -> CGFloat? {
-            ChatShellLayout.agentCreationChatWidth(
-                contentWidth: width, spacing: 24, embedded: embedded, preferred: preferred)
-        }
-        #expect(chat(1400, preferred: 900) == 900)
-        #expect(chat(1400, preferred: 1300) == 1056, "the card keeps its 320 floor")
-        #expect(chat(1400, preferred: 400) == 736, "the card stops at 640")
-        #expect(chat(1000, preferred: 100) == 340, "the chat keeps its floor")
-        #expect(chat(843, preferred: 800, embedded: true) == 519, "Settings' card keeps its 300 floor")
-        #expect(chat(700, preferred: 500) == nil, "still stacks when narrow")
-        #expect(ChatShellLayout.agentCreationChatRange(contentWidth: 1400, spacing: 24) == 736...1056)
+    @Test("the New Agent split lives in the settings page column, header and all")
+    func agentCreationContentWidth() {
+        #expect(ChatShellLayout.agentCreationContentWidth(available: 2000, pageInset: 24) == MainPageLayout.contentWidth)
+        #expect(ChatShellLayout.agentCreationContentWidth(available: 800, pageInset: 24) == 752)
+        #expect(ChatShellLayout.agentCreationContentWidth(available: 10, pageInset: 24) == 0)
     }
 
     @Test("the File Changes card keeps its width when it fits and never reaches the composer")

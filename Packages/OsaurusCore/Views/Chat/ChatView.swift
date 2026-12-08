@@ -10726,7 +10726,6 @@ struct ChatView: View {
     /// the divider beside them; 0 follows the window. Clamped on read like
     /// the sidebar's.
     @AppStorage("workflowCreationChatWidth") private var storedWorkflowChatWidth: Double = 0
-    @AppStorage("agentCreationChatWidth") private var storedAgentChatWidth: Double = 0
     /// Transient creation chat width while that divider's drag is in flight.
     @State private var liveCreationChatWidth: Double?
     /// The New Agent intro's "Fill it in yourself" was chosen.
@@ -11555,13 +11554,19 @@ struct ChatView: View {
     private var isEmbedded = false
     /// Embedded only: the draft panel's Create hands the new agent's id here.
     private var onAgentCreated: ((UUID) -> Void)?
+    /// Embedded only: the draft panel's Discard Draft asks here.
+    private var onAgentDiscard: (() -> Void)?
 
     /// Multi-window initializer with window state
-    init(windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil) {
+    init(
+        windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil,
+        onAgentDiscard: (() -> Void)? = nil
+    ) {
         _windowState = ObservedObject(wrappedValue: windowState)
         _observedSession = ObservedObject(wrappedValue: windowState.session)
         isEmbedded = embedded
         self.onAgentCreated = onAgentCreated
+        self.onAgentDiscard = onAgentDiscard
     }
 
     /// Convenience initializer with window ID and optional initial state
@@ -11749,11 +11754,8 @@ struct ChatView: View {
         )
     }
 
-    /// The saved width of this creation chat (workflow or agent); 0 follows
-    /// the window.
-    private var storedCreationChatWidth: Binding<Double> {
-        isAgentCreation ? $storedAgentChatWidth : $storedWorkflowChatWidth
-    }
+    /// The saved width of the workflow creation chat; 0 follows the window.
+    private var storedCreationChatWidth: Binding<Double> { $storedWorkflowChatWidth }
 
     /// The creation chat width the user chose: the live drag value while
     /// resizing, the saved one otherwise, nil to follow the window.
@@ -12048,24 +12050,26 @@ struct ChatView: View {
             let architectBlank = architectStartsBlank
             let agentBlank = agentCreatorStartsBlank
             let workflowSplit = (isWorkflowCreation && !architectBlank) || (isAgentCreation && !agentBlank)
-            let creationContentWidth = layout.contentWidth - 2 * theme.space.s16
+            let creationContentWidth = isAgentCreation
+                ? ChatShellLayout.agentCreationContentWidth(
+                    available: layout.contentWidth, pageInset: theme.settingsPageInset)
+                : layout.contentWidth - 2 * theme.space.s16
             let workflowChatWidth = !workflowSplit ? nil
                 : isAgentCreation
                 ? ChatShellLayout.agentCreationChatWidth(
-                    contentWidth: creationContentWidth, spacing: theme.space.s24, embedded: isEmbedded,
-                    preferred: preferredCreationChatWidth)
+                    contentWidth: creationContentWidth, spacing: theme.space.s24)
                 : ChatShellLayout.workflowCreationChatWidth(
                     contentWidth: creationContentWidth, spacing: theme.space.s24,
                     preferred: preferredCreationChatWidth)
             let workflowStacked = workflowSplit && workflowChatWidth == nil
             let promptPlacement = PromptOverlayPlacement.forLayout(isSplit: workflowSplit, isStacked: workflowStacked)
-            let workflowChatRange = !workflowSplit ? nil
-                : isAgentCreation
-                ? ChatShellLayout.agentCreationChatRange(
-                    contentWidth: creationContentWidth, spacing: theme.space.s24, embedded: isEmbedded)
+            // The agent card keeps one width, so only the workflow split drags.
+            let workflowChatRange = !workflowSplit || isAgentCreation ? nil
                 : ChatShellLayout.workflowCreationChatRange(contentWidth: creationContentWidth, spacing: theme.space.s24)
-            let effectiveContentWidth = isCreationLayout
-                ? (workflowChatWidth ?? layout.contentWidth - 2 * theme.space.s16) - 2 * theme.space.s16
+            let effectiveContentWidth = isAgentCreation
+                ? workflowChatWidth ?? creationContentWidth
+                : isCreationLayout
+                ? (workflowChatWidth ?? creationContentWidth) - 2 * theme.space.s16
                 : layout.threadContentWidth
 
             HStack(alignment: .top, spacing: theme.space.s0) {
@@ -12436,7 +12440,9 @@ struct ChatView: View {
                         theme.motion.springAnimation(responseMultiplier: 0.9),
                         value: session.hasVisibleThreadMessages
                     )
-                    .modifier(WorkflowCreationChatFrame(isActive: isCreationLayout, width: workflowChatWidth))
+                    .modifier(
+                        WorkflowCreationChatFrame(
+                            isActive: isCreationLayout, width: workflowChatWidth, outlined: !isAgentCreation))
                     // Prompt cards belong to the conversation they ask about:
                     // scoped to this column, never over the sidebar. Beside a
                     // draft they cover the whole split instead (below).
@@ -12461,6 +12467,7 @@ struct ChatView: View {
                                 userMessageCount: session.turns.filter { $0.role == .user && $0.origin != .authored }.count,
                                 onStartChat: { windowState.startNewChat(with: $0) },
                                 onCreated: onAgentCreated,
+                                onDiscard: onAgentDiscard,
                                 startsEditing: agentCreatorFillingIn)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -12492,7 +12499,10 @@ struct ChatView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: theme.radius.xlarge, style: .continuous))
                         }
                     }
-                    .padding(.horizontal, isCreationLayout ? theme.space.s16 : 0)
+                    .padding(.horizontal, isCreationLayout && !isAgentCreation ? theme.space.s16 : 0)
+                    .frame(maxWidth: isAgentCreation ? MainPageLayout.contentWidth : .infinity)
+                    .padding(.horizontal, isAgentCreation ? theme.settingsPageInset : 0)
+                    .frame(maxWidth: .infinity)
                     .padding(.top, isCreationLayout ? topInset + theme.space.s16 : 0)
                     .padding(.bottom, isCreationLayout ? theme.space.s16 : 0)
                     .animation(animatesShellLayout ? theme.motion.standard : nil, value: isCreationLayout)
@@ -12680,6 +12690,11 @@ struct ChatView: View {
             .onReceive(WorkflowDraftStore.shared.$shareRequest) { request in
                 guard workflowStacked, let request, request.draftID == architectDraft?.id else { return }
                 workflowCreationPane = .workflow
+            }
+            // At the Create step the stacked New Agent layout shows the
+            // card, where Create Agent is.
+            .onChange(of: workflowStacked && agentDraftReadyToCreate, initial: true) { _, ready in
+                if ready { workflowCreationPane = .workflow }
             }
             .onChange(of: session.sessionId, initial: true) { _, _ in
                 workflowCreationPane = .opening(
@@ -13150,6 +13165,16 @@ struct ChatView: View {
 
     /// A New Agent chat before anything is said or drafted: the intro
     /// stands alone until the person describes the agent or fills it in.
+    /// The New Agent draft is at its Create step: named, the name unused,
+    /// and the Configurator done replying.
+    private var agentDraftReadyToCreate: Bool {
+        guard isAgentCreation, !session.isStreaming,
+            let draft = AgentDraftStore.shared.draft(forSession: session.sessionId?.uuidString), !draft.isEmpty
+        else { return false }
+        let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && !AgentManager.shared.isCustomAgentNameTaken(name)
+    }
+
     private var agentCreatorStartsBlank: Bool {
         isAgentCreation && !agentCreatorFillingIn && !session.isStreaming
             && !session.turns.contains { $0.role == .user }
