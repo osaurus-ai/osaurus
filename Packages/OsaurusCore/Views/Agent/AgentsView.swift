@@ -2136,7 +2136,7 @@ struct AgentDetailView: View {
             verbatimTitle: true,
             subtitle: description.isEmpty ? nil : description,
             verbatimSubtitle: true,
-            subtitleLineLimit: 1,
+            subtitleLineLimit: 2,
             titleAccessory: AnyView(agentSwitcherButton),
             leading: {
                 AgentAvatarEditButton(
@@ -2550,9 +2550,9 @@ struct AgentDetailView: View {
                     tint: agentColor,
                     mascotId: avatar,
                     customImageURL: currentAgent.customAvatarURL,
-                    actions: avatarActions
+                    actions: avatarActions,
+                    wraps: true
                 )
-                Spacer(minLength: 0)
             }
         }
     }

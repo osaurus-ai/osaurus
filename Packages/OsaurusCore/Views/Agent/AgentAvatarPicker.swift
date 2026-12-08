@@ -33,24 +33,18 @@ struct AgentAvatarChoices: View {
     let customImageURL: URL?
     let actions: AgentAvatarActions
     var diameter: CGFloat = 36
+    /// Wrap the tiles onto more lines on a narrow page. Off in a popover,
+    /// which sizes to one row.
+    var wraps = false
 
     private var pickedMascot: AgentMascot? { mascotId.flatMap(AgentMascot.init(storedID:)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
-            HStack(spacing: theme.space.s8) {
-                AgentAvatarTile(
-                    name: name, tint: tint, mascotId: nil,
-                    diameter: diameter, isSelected: customImageURL == nil && pickedMascot == nil,
-                    help: L("First letter of the name")
-                ) { actions.pick(nil) }
-                ForEach(AgentMascot.allCases) { mascot in
-                    AgentAvatarTile(
-                        name: name, tint: tint, mascotId: mascot.id,
-                        diameter: diameter, isSelected: customImageURL == nil && pickedMascot == mascot,
-                        help: L(String.LocalizationValue(mascot.displayName))
-                    ) { actions.pick(mascot.id) }
-                }
+            if wraps {
+                FlowLayout(spacing: theme.space.s8) { tiles }
+            } else {
+                HStack(spacing: theme.space.s8) { tiles }
             }
             HStack(spacing: theme.space.s8) {
                 SettingsButton(
@@ -64,6 +58,22 @@ struct AgentAvatarChoices: View {
                     SettingsButton(.tertiary, "Remove Image", size: .compact, action: actions.removeImage)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var tiles: some View {
+        AgentAvatarTile(
+            name: name, tint: tint, mascotId: nil,
+            diameter: diameter, isSelected: customImageURL == nil && pickedMascot == nil,
+            help: L("First letter of the name")
+        ) { actions.pick(nil) }
+        ForEach(AgentMascot.allCases) { mascot in
+            AgentAvatarTile(
+                name: name, tint: tint, mascotId: mascot.id,
+                diameter: diameter, isSelected: customImageURL == nil && pickedMascot == mascot,
+                help: L(String.LocalizationValue(mascot.displayName))
+            ) { actions.pick(mascot.id) }
         }
     }
 }

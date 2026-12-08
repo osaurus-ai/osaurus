@@ -192,39 +192,103 @@ struct SettingsSectionHeader<Accessory: View>: View {
         self.accessory = accessory()
     }
 
+    @State private var availableWidth: CGFloat = 0
+    @State private var fullAccessoryWidth: CGFloat = 0
+    @State private var collapsedAccessoryWidth: CGFloat = 0
+
+    /// The title column never gets narrower than this beside the accessory
+    /// (narrower, a title like "Action Bar" breaks mid-word).
+    static var minimumTitleWidth: CGFloat { 220 }
+
+    private enum AccessoryFit {
+        /// Beside the title with full labels.
+        case inline
+        /// Beside the title, buttons drawn as icons.
+        case collapsed
+        /// Below the title; icons only when even that line is too short.
+        case stacked(collapsed: Bool)
+
+        var collapsesLabels: Bool {
+            switch self {
+            case .inline: false
+            case .collapsed: true
+            case .stacked(let collapsed): collapsed
+            }
+        }
+    }
+
+    /// Widths are measured while each form is on screen, like
+    /// `SettingsPageHeader` (not `ViewThatFits`, which crashed on macOS 15).
+    private var accessoryFit: AccessoryFit {
+        guard Accessory.self != EmptyView.self, availableWidth > 0, fullAccessoryWidth > 0 else { return .inline }
+        func fitsBeside(_ width: CGFloat) -> Bool { Self.minimumTitleWidth + gap + width <= availableWidth }
+        if fitsBeside(fullAccessoryWidth) { return .inline }
+        if collapsedAccessoryWidth == 0 || fitsBeside(collapsedAccessoryWidth) { return .collapsed }
+        return .stacked(collapsed: fullAccessoryWidth > availableWidth)
+    }
+
+    private var gap: CGFloat {
+        theme.catalogLayoutMetric("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap", inheriting: theme.catalogMetric("gap", fallback: theme.space.s8))
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: theme.catalogLayoutMetric("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap", inheriting: theme.catalogMetric("gap", fallback: theme.space.s8))) {
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                HStack(alignment: .firstTextBaseline, spacing: theme.catalogLayoutMetric("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap2", inheriting: theme.catalogMetric("gap", fallback: theme.space.s8))) {
-                    if let icon {
-                        Image(systemName: icon)
-                            .font(SettingsFont.glyph)
-                            .foregroundColor(theme.text.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    titleText
-                        .assignedTypography("component.library.\(resolvedFamily).heading", fallback: SettingsFont.sectionTitle)
-                        .foregroundColor(theme.text.primary)
-                        .accessibilityAddTraits(.isHeader)
-                    if let caption, !caption.isEmpty {
-                        Text(verbatim: caption)
-                            .assignedTypography("component.library.\(resolvedFamily).caption", fallback: SettingsFont.rowDescription)
-                            .foregroundColor(theme.text.tertiary)
-                            .lineLimit(1)
-                    }
-                }.catalogLayoutTarget("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap2")
-                if let subtitle, !subtitle.isEmpty {
-                    Text(LocalizedStringKey(subtitle), bundle: .module)
-                        .assignedTypography("component.library.\(resolvedFamily).caption", fallback: SettingsFont.rowDescription)
-                        .foregroundColor(theme.text.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+        let fit = accessoryFit
+        Group {
+            if case .stacked = fit {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    titleColumn
+                    measuredAccessory(collapsed: fit.collapsesLabels)
+                }
+            } else {
+                HStack(alignment: .center, spacing: gap) {
+                    titleColumn
+                    Spacer(minLength: 0)
+                    measuredAccessory(collapsed: fit.collapsesLabels)
                 }
             }
-            Spacer(minLength: theme.space.s8)
-            accessory
         }.catalogLayoutTarget("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap")
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .padding(.leading, theme.space.s2)
         .frame(minHeight: theme.catalogMetric("height", fallback: 22))
+    }
+
+    private func measuredAccessory(collapsed: Bool) -> some View {
+        accessory
+            .environment(\.settingsCollapsesButtonLabels, collapsed)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if collapsed { collapsedAccessoryWidth = width } else { fullAccessoryWidth = width }
+            }
+    }
+
+    private var titleColumn: some View {
+        VStack(alignment: .leading, spacing: theme.space.s2) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.catalogLayoutMetric("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap2", inheriting: theme.catalogMetric("gap", fallback: theme.space.s8))) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(SettingsFont.glyph)
+                        .foregroundColor(theme.text.secondary)
+                        .accessibilityHidden(true)
+                }
+                titleText
+                    .assignedTypography("component.library.\(resolvedFamily).heading", fallback: SettingsFont.sectionTitle)
+                    .foregroundColor(theme.text.primary)
+                    .accessibilityAddTraits(.isHeader)
+                if let caption, !caption.isEmpty {
+                    Text(verbatim: caption)
+                        .assignedTypography("component.library.\(resolvedFamily).caption", fallback: SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.tertiary)
+                        .lineLimit(1)
+                }
+            }.catalogLayoutTarget("component.library.57.elements.layout.settingsSectionHeader.body.horizontalGap2")
+            if let subtitle, !subtitle.isEmpty {
+                Text(LocalizedStringKey(subtitle), bundle: .module)
+                    .assignedTypography("component.library.\(resolvedFamily).caption", fallback: SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var titleText: Text {
