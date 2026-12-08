@@ -1939,7 +1939,7 @@ struct RuntimePolicySourceTests {
         #expect(!mainChat.contains("imageDelegationEnabled"))
         #expect(!mainChat.contains("appleScriptDelegationEnabled"))
         #expect(mainChat.contains("mainSpawnReadiness"))
-        #expect(browser.contains("is turned on per custom agent"))
+        #expect(browser.contains("CapabilityAgentToggles(\n                flag: .browserUse"))
     }
 
     @Test("Open Responses endpoint has v1 alias and does not inject agent context")

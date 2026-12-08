@@ -51,21 +51,33 @@ struct ManagementChildLinkRows: View {
     }
 }
 
-/// A child tab's page, whose header draws a back line to its parent category.
+/// A tab's page. Its header draws a back line to the page a link came
+/// from, else, for a child tab, to its parent category.
 struct ManagementChildContainer<Content: View>: View {
     @ObservedObject private var stateManager = ManagementStateManager.shared
+    @Environment(\.settingsBackDestination) private var inherited
 
     let tab: ManagementTab
     @ViewBuilder let content: Content
 
+    /// One modifier rather than a branch per case: the trail changes right
+    /// after a page appears, and a new branch would rebuild the page and
+    /// drop the sub-page a link or search result opened it on.
     var body: some View {
-        if let parent = tab.parent {
-            content
-                .settingsBackDestination(parent.label, verbatim: true) {
-                    stateManager.selectedTab = parent
-                }
-        } else {
-            content
+        content.settingsBackDestination(backDestination)
+    }
+
+    private var backDestination: SettingsBackDestination? {
+        if let origin = stateManager.linkTrail.last {
+            return SettingsBackDestination(title: origin.label, verbatim: true) {
+                stateManager.goBackAlongLinkTrail()
+            }
         }
+        if let parent = tab.parent {
+            return SettingsBackDestination(title: parent.label, verbatim: true) {
+                stateManager.jump(to: parent)
+            }
+        }
+        return inherited
     }
 }

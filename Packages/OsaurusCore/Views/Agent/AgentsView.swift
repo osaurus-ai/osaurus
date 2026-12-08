@@ -4330,7 +4330,7 @@ struct AgentDetailView: View {
             subagentPanelDivider
             computerUseCeilingRow
             subagentFootnote(
-                "Requires Accessibility permission. Grant it and review status in Settings → Computer & Browser Use."
+                "Requires Accessibility permission. Grant it and review status in Settings → Computer Use."
             )
         case .spawn:
             // This shared editor is also used for the built-in main chat's
@@ -4376,7 +4376,7 @@ struct AgentDetailView: View {
             // Autonomy policy (same read/navigate/edit/consequential gate as
             // Computer Use), so there is no per-agent permission row here.
             subagentFootnote(
-                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Computer & Browser Use → Browser Use."
+                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser Use."
             )
         }
     }

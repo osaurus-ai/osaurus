@@ -45,17 +45,23 @@ struct DatabaseSavedViewsView: View {
     }
 
     var body: some View {
-        // Minimums are deliberately conservative: the workspace body is
-        // `maxWidth: .infinity` inside a Settings detail pane (~750pt at
-        // standard width) and HSplitView refuses to compress past the
-        // sum of its children's minWidths.
-        HSplitView {
-            sidebar.frame(minWidth: 180, idealWidth: 230, maxWidth: 340)
-            detail
-                .frame(minWidth: 280, maxWidth: .infinity)
-                .layoutPriority(1)
+        Group {
+            if !isLoading && views.isEmpty && loadError == nil {
+                DatabaseEmptyCard {
+                    SettingsEmptyState(
+                        inline: "eye",
+                        title: "No saved views yet. Ask the agent in chat to create one — it uses the `db_define_view` tool."
+                    )
+                }
+            } else {
+                DatabaseSplitCard {
+                    sidebar
+                } detail: {
+                    detail
+                }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.surface.canvas)
         .task { await reload() }
         .onChange(of: agentId) { _, _ in Task { await reload() } }
@@ -71,31 +77,21 @@ struct DatabaseSavedViewsView: View {
     @ViewBuilder
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            HStack {
-                Text("Saved Views", bundle: .module)
-                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
-                    .foregroundColor(theme.text.tertiary)
-                Spacer()
-                Button {
+            DatabasePaneHeader(title: "Saved Views") {
+                SettingsIconButton("arrow.clockwise", isLoading: isLoading, help: "Refresh", size: .compact) {
                     Task { await reload() }
-                } label: {
-                    Image(systemName: "arrow.clockwise").glyphSize(.footnote)
                 }
-                .buttonStyle(.borderless)
             }
-            .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s8)
-            Divider().foregroundColor(theme.border.subtle)
-            if isLoading {
-                SettingsSpinner(size: .large).padding(.horizontal, theme.settingsPageInset).padding(.vertical, theme.space.s24)
+            if isLoading && views.isEmpty {
+                SettingsSpinner(size: .large)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, theme.space.s24)
                 Spacer(minLength: 0)
-            } else if views.isEmpty {
-                Text(
-                    "No saved views yet. Ask the agent in chat to create one — it uses the `db_define_view` tool.",
-                    bundle: .module
-                )
-                .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
-                .foregroundColor(theme.text.tertiary)
-                .padding(.horizontal, theme.space.s16).padding(.vertical, theme.space.s16)
+            } else if views.isEmpty, let loadError {
+                Text(loadError)
+                    .catalogTypography(.body, theme: theme, fallback: SettingsFont.monoSmall)
+                    .foregroundColor(theme.status.error.foreground)
+                    .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
                 Spacer(minLength: 0)
             } else {
                 ScrollView {
@@ -110,13 +106,12 @@ struct DatabaseSavedViewsView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(theme.surface.subtle)
     }
 
     @ViewBuilder
     private func sidebarRow(_ view: AgentSavedView) -> some View {
         let isSelected = selection?.name == view.name
-        Button {
+        DatabaseListRowButton(isSelected: isSelected) {
             selection = view
         } label: {
             HStack(alignment: .center, spacing: theme.space.s8) {
@@ -139,13 +134,7 @@ struct DatabaseSavedViewsView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, theme.space.s8).padding(.vertical, theme.space.s6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .settingsChrome(isSelected ? .selected : nil)
-            .contentShape(RoundedRectangle(cornerRadius: theme.radius.medium))
         }
-        .buttonStyle(.plain)
-        .pointingHandCursor()
     }
 
     @ViewBuilder
@@ -155,15 +144,12 @@ struct DatabaseSavedViewsView: View {
                 detailHeader(view)
                 Divider().foregroundColor(theme.border.subtle)
                 if isRunning {
-                    SettingsSpinner(size: .large).padding(.horizontal, theme.settingsPageInset).padding(.vertical, theme.space.s24)
-                    Spacer(minLength: 0)
+                    SettingsEmptyState(loading: "Loading…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let preview = previewRows {
                     if preview.rows.isEmpty {
-                        Text("No rows for this view.", bundle: .module)
-                            .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
-                            .foregroundColor(theme.text.tertiary)
-                            .padding(.horizontal, theme.space.s16).padding(.vertical, theme.space.s16)
-                        Spacer(minLength: 0)
+                        SettingsEmptyState(inline: "tray", title: "No rows for this view.")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         previewGrid(preview)
                         if preview.truncated {
@@ -190,11 +176,8 @@ struct DatabaseSavedViewsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
-            Text("Pick a view to preview its rows.", bundle: .module)
-                .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
-                .foregroundColor(theme.text.tertiary)
-                .padding(.horizontal, theme.space.s24).padding(.vertical, theme.space.s24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            SettingsEmptyState(inline: "arrow.left", title: "Pick a view to preview its rows.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -241,15 +224,10 @@ struct DatabaseSavedViewsView: View {
                 .padding(.vertical, theme.space.s8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .settingsChrome(.inset)
-                .overlay(
-                    RoundedRectangle(cornerRadius: theme.radius.medium)
-                        .stroke(theme.border.subtle, lineWidth: theme.stroke.default)
-                )
                 .textSelection(.enabled)
         }
         .padding(.horizontal, theme.space.s16)
-        .padding(.vertical, theme.space.s8)
-        .background(theme.surface.hover)
+        .padding(.vertical, theme.space.s12)
     }
 
     @ViewBuilder

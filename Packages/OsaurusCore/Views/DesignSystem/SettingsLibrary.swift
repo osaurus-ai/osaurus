@@ -110,17 +110,33 @@ struct LibraryCard<Hero: View, Leading: View, Badges: View, Accessory: View, Con
     }
 
     private var card: some View {
-        VStack(spacing: theme.space.s0) {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+        return VStack(spacing: theme.space.s0) {
             if hasHero {
                 hero
                     .frame(maxWidth: .infinity)
                     .clipped()
+                ThemeHairlineDivider(color: heroEdge)
             }
             cardBody
         }
-        .clipShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
+        .clipShape(shape)
         .assignedBaseChrome(assignmentFamily, fallback: isHovered || isSelected ? .cardHover : .card, selected: isSelected)
-        .contentShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
+        .overlay {
+            // The chrome's edge sits behind the content, so an opaque hero
+            // would erase it; a light preview on a light page then has no
+            // top edge at all.
+            if hasHero {
+                shape
+                    .strokeBorder(heroEdge, lineWidth: theme.stroke.default)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(shape)
+    }
+
+    private var heroEdge: Color {
+        isHovered || isSelected ? theme.border.strong : theme.border.default
     }
 
     private var cardBody: some View {
@@ -310,6 +326,7 @@ struct LibraryRow<Leading: View, Badges: View, Trailing: View, MenuItems: View, 
     private var assignmentFamily: Int { baseTheme.inspectionProductFamily(for: "background", fallback: 20) }
     private var theme: any ThemeProtocol { baseTheme.catalogFamily(assignmentFamily, enabled: baseComponentEnabled) }
     @Environment(\.settingsInGroup) private var inGroup
+    @Environment(\.settingsGroupRowPlacement) private var placement
 
     /// Verbatim (user data).
     let title: String
@@ -439,13 +456,9 @@ struct LibraryRow<Leading: View, Badges: View, Trailing: View, MenuItems: View, 
         let fill = isSelected ? theme.surface.selected
             : isHovering ? theme.surface.hover
             : hasFooter ? theme.surface.raised : .clear
-        let bleedsIntoGroup = inGroup && !hasFooter
-        let shape = RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
-        shape
-            .fill(fill)
-            .overlay(shape.strokeBorder(isSelected ? theme.selectionBorder : .clear, lineWidth: theme.selectionStroke))
-            .padding(.horizontal, bleedsIntoGroup ? -theme.space.s8 : 0)
-            .padding(.vertical, bleedsIntoGroup ? -theme.space.s4 : 0)
+        return SettingsRowWash(fill: fill, border: isSelected ? theme.selectionBorder : .clear)
+            .environment(\.settingsInGroup, inGroup && !hasFooter)
+            .environment(\.settingsGroupRowPlacement, hasFooter ? nil : placement)
     }
 }
 

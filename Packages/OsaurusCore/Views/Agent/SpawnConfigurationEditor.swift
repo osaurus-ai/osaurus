@@ -311,33 +311,22 @@ struct SpawnConfigurationEditor: View {
                     || candidate.name.localizedCaseInsensitiveContains(query)
                     || candidate.displayDescription.localizedCaseInsensitiveContains(query))
         }
-        return VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s8, theme)) {
-            SearchField(
-                text: $agentSearch,
-                placeholder: "Search agents",
-                width: 264)
-            ScrollView {
-                VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme)) {
-                    if filtered.isEmpty {
-                        agentPickerEmptyHint("No matching agents.").padding(.vertical, theme.space.s6)
-                    } else {
-                        ForEach(filtered) { candidate in
-                            addRow(
-                                title: candidate.name,
-                                subtitle: candidate.displayDescription.isEmpty
-                                    ? nil : candidate.displayDescription
-                            ) {
-                                setAgent(candidate.id, included: true)
-                            }
-                        }
+        return AgentPickerPanel(search: $agentSearch, searchPlaceholder: "Search agents") {
+            if filtered.isEmpty {
+                AgentPickerHint(text: "No matching agents.")
+            } else {
+                ForEach(filtered) { candidate in
+                    AgentPickerRow(
+                        name: candidate.name,
+                        subtitle: candidate.displayDescription,
+                        art: .agent(mascotId: candidate.avatar, customImageURL: candidate.customAvatarURL),
+                        trailing: .add
+                    ) {
+                        setAgent(candidate.id, included: true)
                     }
                 }
             }
-            .frame(maxHeight: 220)
         }
-        .padding(.horizontal, AgentPickerInspectionStyle.metric("padding", theme.space.s12, theme)).padding(.vertical, AgentPickerInspectionStyle.metric("padding", theme.space.s12, theme))
-        .agentPickerSurface()
-        .frame(width: 292)
     }
 
     // MARK: - Allowed workspace agents
@@ -484,42 +473,34 @@ struct SpawnConfigurationEditor: View {
                     || (candidate.description ?? "").localizedCaseInsensitiveContains(query)
                     || candidate.ref.agentAddress.localizedCaseInsensitiveContains(query))
         }
-        return VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s8, theme)) {
-            SearchField(
-                text: $workspaceAgentSearch,
-                placeholder: "Search shared agents",
-                width: 296)
-            ScrollView {
-                VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme)) {
-                    if roster.isLoading, workspaceAgentCandidates.isEmpty {
-                        HStack(spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s8, theme)) {
-                            SettingsSpinner()
-                            agentPickerEmptyHint("Loading workspace rosters…")
-                        }
-                        .padding(.vertical, theme.space.s6)
-                    } else if filtered.isEmpty {
-                        agentPickerEmptyHint("No matching shared agents.").padding(.vertical, theme.space.s6)
-                    } else {
-                        ForEach(filtered) { candidate in
-                            let presence = roster.presence(
-                                forAddress: candidate.ref.agentAddress,
-                                workspaceId: candidate.ref.workspaceId
-                            )
-                            addRow(
-                                title: "\(candidate.name)@\(candidate.workspaceName)",
-                                subtitle: workspaceAgentSubtitle(candidate, presence: presence)
-                            ) {
-                                setWorkspaceAgent(candidate.ref, included: true)
-                            }
-                        }
+        return AgentPickerPanel(search: $workspaceAgentSearch, searchPlaceholder: "Search shared agents") {
+            if roster.isLoading, workspaceAgentCandidates.isEmpty {
+                HStack(spacing: theme.space.s8) {
+                    SettingsSpinner()
+                    AgentPickerHint(text: "Loading workspace rosters…")
+                }
+                .padding(.leading, theme.space.s8)
+            } else if filtered.isEmpty {
+                AgentPickerHint(text: "No matching shared agents.")
+            } else {
+                ForEach(filtered) { candidate in
+                    let presence = roster.presence(
+                        forAddress: candidate.ref.agentAddress,
+                        workspaceId: candidate.ref.workspaceId
+                    )
+                    AgentPickerRow(
+                        name: "\(candidate.name)@\(candidate.workspaceName)",
+                        subtitle: workspaceAgentSubtitle(candidate, presence: presence),
+                        art: .symbol("person.2.fill"),
+                        presence: presence,
+                        presenceHelp: presenceLabel(presence),
+                        trailing: .add
+                    ) {
+                        setWorkspaceAgent(candidate.ref, included: true)
                     }
                 }
             }
-            .frame(maxHeight: 240)
         }
-        .padding(.horizontal, AgentPickerInspectionStyle.metric("padding", theme.space.s12, theme)).padding(.vertical, AgentPickerInspectionStyle.metric("padding", theme.space.s12, theme))
-        .agentPickerSurface()
-        .frame(width: 324)
     }
 
     private func workspaceAgentSubtitle(
@@ -971,13 +952,6 @@ struct SpawnConfigurationEditor: View {
         FilterTokenChip(label, onRemove: onRemove)
     }
 
-    private func agentPickerEmptyHint(_ text: LocalizedStringKey) -> some View {
-        Text(text, bundle: .module)
-            .agentPickerFont(SettingsFont.rowDescription, property: "text")
-            .agentPickerInk("secondary", fallback: theme.text.tertiary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func addButton<Content: View>(
         title: LocalizedStringKey,
         isPresented: Binding<Bool>,
@@ -998,35 +972,5 @@ struct SpawnConfigurationEditor: View {
         .popover(isPresented: isPresented, arrowEdge: .bottom) {
             content()
         }
-    }
-
-    private func addRow(
-        title: String,
-        subtitle: String?,
-        onAdd: @escaping () -> Void
-    ) -> some View {
-        Button(action: onAdd) {
-            HStack(spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s8, theme)) {
-                VStack(alignment: .leading, spacing: AgentPickerInspectionStyle.metric("gap", theme.space.s2, theme)) {
-                    Text(title)
-                        .agentPickerFont(SettingsFont.compactLabel, property: "label")
-                        .agentPickerInk("foreground", fallback: theme.text.primary)
-                        .lineLimit(1)
-                    if let subtitle {
-                        Text(subtitle)
-                            .agentPickerFont(SettingsFont.footnote, property: "text")
-                            .agentPickerInk("secondary", fallback: theme.text.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "plus.circle.fill")
-                    .glyphSize(.label)
-                    .agentPickerInk("accent", fallback: theme.text.link)
-            }
-            .contentShape(Rectangle())
-            .agentPickerRowLayout(horizontal: 4, vertical: 4)
-        }
-        .agentPickerButtonStyle()
     }
 }

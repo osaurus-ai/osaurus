@@ -28,7 +28,8 @@ struct DataGridColumn: Equatable {
     let title: String
     let width: CGFloat
 
-    /// Default width heuristics shared by the browser and previews.
+    /// Default width heuristics shared by the browser and previews; the
+    /// grid narrows a column to its content but never widens it past this.
     static func preferredWidth(forColumnNamed name: String) -> CGFloat {
         switch name {
         case "id": return 260
@@ -270,7 +271,14 @@ extension AgentDataGridRepresentable {
         private var rows: [DataGridRowData] = []
         private var columnSpecs: [GridColumnSpec] = []
         private var scrollObserver: NSObjectProtocol?
+        private var resizeObserver: NSObjectProtocol?
         private weak var observedScrollView: NSScrollView?
+        private var needsContentFit = false
+        private var fittedWidths: [String: CGFloat] = [:]
+        private var filledWidth: CGFloat = 0
+
+        /// Rows sampled when sizing columns to their content.
+        private static let fitSampleSize = 50
 
         // MARK: Column management
 
@@ -310,7 +318,44 @@ extension AgentDataGridRepresentable {
                 tableView.addTableColumn(column)
             }
             columnSpecs = columns
+            needsContentFit = true
             tableView.reloadData()
+        }
+
+        /// Sizes each data column to its title and the first rows' values,
+        /// no wider than its preferred width, once per set of columns.
+        private func fitColumnsIfNeeded() {
+            guard needsContentFit, !rows.isEmpty, let tableView, let palette = theme else { return }
+            needsContentFit = false
+            let insets = 2 * (palette.padding + DataGridTextCell.labelTextInset)
+            let sample = rows.prefix(Self.fitSampleSize)
+            fittedWidths = [:]
+            for (column, spec) in zip(tableView.tableColumns, columnSpecs) where spec.resizable {
+                guard let dataIndex = dataColumnIndex(for: spec.id) else { continue }
+                var widest = (spec.title as NSString).size(withAttributes: [.font: palette.headerFont]).width
+                for row in sample where dataIndex < row.cells.count {
+                    widest = max(widest, (row.cells[dataIndex] as NSString).size(withAttributes: [.font: palette.codeFont]).width)
+                }
+                let width = min(max(ceil(widest) + insets, column.minWidth), spec.width)
+                column.width = width
+                fittedWidths[spec.id] = width
+            }
+            filledWidth = 0
+            fillTrailingSpace()
+        }
+
+        /// Hands the pane's spare width to the last data column, so a narrow
+        /// table still reaches the pane's edge.
+        private func fillTrailingSpace() {
+            guard let tableView, let available = tableView.enclosingScrollView?.contentView.bounds.width,
+                available > 0, available != filledWidth,
+                let last = Array(zip(tableView.tableColumns, columnSpecs)).last(where: { $0.1.resizable }),
+                let fitted = fittedWidths[last.1.id]
+            else { return }
+            filledWidth = available
+            let others = tableView.tableColumns.reduce(0) { $0 + $1.width } - last.0.width
+            let spacing = tableView.intercellSpacing.width * CGFloat(tableView.numberOfColumns)
+            last.0.width = max(fitted, available - others - spacing)
         }
 
         func styleHeader(_ column: NSTableColumn) {
@@ -329,7 +374,10 @@ extension AgentDataGridRepresentable {
 
         func applyRows(_ newRows: [DataGridRowData]) {
             guard let tableView else { return }
-            defer { refreshVisibleSelectionCheckboxes() }
+            defer {
+                refreshVisibleSelectionCheckboxes()
+                fitColumnsIfNeeded()
+            }
             let old = rows
             rows = newRows
             // Incremental page append: old rows form a prefix of the new
@@ -485,13 +533,24 @@ extension AgentDataGridRepresentable {
                     self?.handleScrollChange()
                 }
             }
+            scrollView.contentView.postsFrameChangedNotifications = true
+            resizeObserver = NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification,
+                object: scrollView.contentView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.fillTrailingSpace()
+                }
+            }
         }
 
         func removeScrollObservation() {
-            if let observer = scrollObserver {
+            for observer in [scrollObserver, resizeObserver].compactMap({ $0 }) {
                 NotificationCenter.default.removeObserver(observer)
             }
             scrollObserver = nil
+            resizeObserver = nil
         }
 
         private func handleScrollChange() {
@@ -567,6 +626,9 @@ private final class DataGridRowView: NSTableRowView {
 // MARK: - Cells
 
 private final class DataGridTextCell: NSView {
+    /// How far inside its frame an `NSTextField` label draws its text; the
+    /// header and the column fitting add it so titles sit over their values.
+    static let labelTextInset: CGFloat = 2
     private var horizontalInset: CGFloat = 8
     func applyInspection(_ palette: DataGridThemeColors?, property: String) {
         guard let palette else { return }
@@ -733,7 +795,15 @@ private final class DataGridInspectionHeaderCell: NSTableHeaderCell {
         guard let palette else { super.draw(withFrame: cellFrame, in: controlView); return }
         let t = palette.resolvedTheme
         NSColor(t.surface.raised).setFill(); cellFrame.fill()
-        attributedStringValue.draw(in: cellFrame.insetBy(dx: palette.padding, dy: palette.padding))
+        let textBounds = cellFrame.insetBy(dx: palette.padding + DataGridTextCell.labelTextInset, dy: 0)
+        let textHeight = ceil(
+            attributedStringValue.boundingRect(
+                with: NSSize(width: max(0, textBounds.width), height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading]
+            ).height)
+        attributedStringValue.draw(
+            with: NSRect(x: textBounds.minX, y: cellFrame.midY - textHeight / 2, width: textBounds.width, height: textHeight),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         let width = t.assignedMetric("component.library.53.borderWidth", fallback: 1)
         if width > 0 {
             NSColor(t.border.default).setFill()

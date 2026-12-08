@@ -111,30 +111,17 @@ struct VaultAccountsView: View {
     }
 
     var body: some View {
-        SettingsSection(
-            title: "Accounts",
-            subtitle: agentId == nil
-                ? "Sign-ins agents, tools, and workflows use. Each service has a default; an agent can use its own."
-                : pickingAgent == nil
-                    ? "\(selectedAgentName) uses each service's default session."
-                    : "Pick which session \(selectedAgentName) uses for each service.",
-            anchorId: "keys.accounts",
-            layout: .plain
-        ) {
-            if services.isEmpty {
-                if query.isEmpty {
-                    SettingsEmptyState(
-                        inline: "person.crop.circle.badge.checkmark",
-                        title: "No accounts yet",
-                        hint: "Sign in to an MCP server, a model provider, or a workflow connection, and it shows up here."
-                    )
-                    .settingsChrome(.card)
-                } else {
-                    SettingsEmptyState(inline: "magnifyingglass", title: "No accounts match.")
-                        .settingsChrome(.card)
-                }
+        Group {
+            if services.isEmpty, query.isEmpty {
+                SettingsEmptyState(
+                    icon: "person.crop.circle.badge.checkmark",
+                    title: "No Accounts Yet",
+                    subtitle: "Sign in to an MCP server, a model provider, or a workflow connection, and it shows up here."
+                )
+                .settingsLandingAnchor("keys.accounts")
+            } else {
+                accountsList
             }
-            ForEach(services) { service in serviceCard(service) }
         }
         .task(id: StatusKey(state: store.state, tick: refreshTick)) {
             statuses = await SignInSessionActions.statuses(of: store.sessions)
@@ -170,6 +157,25 @@ struct VaultAccountsView: View {
                 },
                 .cancel(L("Cancel")) { pendingRemove = nil },
             ])
+    }
+
+    private var accountsList: some View {
+        SettingsSection(
+            title: "Accounts",
+            subtitle: agentId == nil
+                ? "Sign-ins agents, tools, and workflows use. Each service has a default; an agent can use its own."
+                : pickingAgent == nil
+                    ? "\(selectedAgentName) uses each service's default session."
+                    : "Pick which session \(selectedAgentName) uses for each service.",
+            anchorId: "keys.accounts",
+            layout: .plain
+        ) {
+            if services.isEmpty {
+                SettingsEmptyState(inline: "magnifyingglass", title: "No accounts match.")
+                    .settingsChrome(.card)
+            }
+            ForEach(services) { service in serviceCard(service) }
+        }
     }
 
     private struct StatusKey: Equatable {

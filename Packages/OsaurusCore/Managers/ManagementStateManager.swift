@@ -88,6 +88,70 @@ public final class ManagementStateManager: ObservableObject {
         }
     }
 
+    /// Pages left through an in-page link (Images & Video → Model Defaults),
+    /// most recent last. The page on screen shows a back button to the last
+    /// one. The sidebar and search jump instead, and clear it.
+    @Published private(set) var linkTrail: [ManagementTab] = []
+
+    private enum TabNavigation {
+        case jump
+        case back
+    }
+
+    /// How the next `selectedTab` change happened; a change with none is a link.
+    private var pendingNavigation: TabNavigation?
+
+    /// Shows `tab` as a fresh start (sidebar, search): no back button.
+    func jump(to tab: ManagementTab) {
+        jump { selectedTab = tab }
+    }
+
+    /// Runs a navigation that changes `selectedTab` as a fresh start.
+    func jump(_ navigate: () -> Void) {
+        let before = selectedTab
+        pendingNavigation = .jump
+        navigate()
+        if selectedTab == before { resetLinkTrail() }
+    }
+
+    /// Returns to the page the last link left.
+    func goBackAlongLinkTrail() {
+        guard let previous = linkTrail.popLast() else { return }
+        pendingNavigation = .back
+        selectedTab = previous
+    }
+
+    /// Drops the trail, for when Settings opens fresh.
+    func resetLinkTrail() {
+        pendingNavigation = nil
+        linkTrail = []
+    }
+
+    /// Records a tab change that Settings showed. Call once per change.
+    func recordTabChange(from oldTab: ManagementTab, to newTab: ManagementTab) {
+        let navigation = pendingNavigation
+        pendingNavigation = nil
+        switch navigation {
+        case .jump:
+            linkTrail = []
+        case .back:
+            break
+        case nil:
+            // Linking back to a page already on the trail unwinds to it.
+            if let index = linkTrail.lastIndex(of: newTab) {
+                linkTrail.removeSubrange(index...)
+            } else {
+                linkTrail.append(oldTab)
+            }
+        }
+    }
+
+    /// Clears a navigation mark that never produced a recorded change
+    /// (the tab bounced to another surface).
+    func discardPendingNavigation() {
+        pendingNavigation = nil
+    }
+
     /// One-shot request to show a model kind on Local Models (Image, Speech,
     /// …). `LocalModelsView` applies it and resets it to nil.
     @Published var pendingLocalModelsKind: LocalModelKind?

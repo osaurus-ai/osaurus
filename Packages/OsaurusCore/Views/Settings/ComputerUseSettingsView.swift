@@ -2,18 +2,18 @@
 //  ComputerUseSettingsView.swift
 //  OsaurusCore — Computer Use
 //
-//  Capabilities → Computer & Browser Use. The overview reads top-down for a
-//  first-time user: what the feature is, whether it's set up (permissions),
-//  and how to turn it on per agent. Autonomy (the safety model, the stance
-//  picker and, under Advanced, per-app rules / allowlist / cloud vision) and
-//  Screen Context open as drill-ins; Browser is a child tab.
+//  Capabilities → Computer Use, laid out like Browser Use: setup
+//  (permissions), a switch per custom agent, the drill-ins, then how it
+//  works. Autonomy (the stance picker, per-agent ceilings, the safety model
+//  and, under Advanced, per-app rules / allowlist / cloud vision) and Screen
+//  Context (per-agent sharing and a live preview) open as drill-ins.
 //
 
 import SwiftUI
 
 // MARK: - Computer Use Items
 
-/// Drill-in pages of Computer & Browser Use. Raw values are stable deep-link
+/// Drill-in pages of Computer Use. Raw values are stable deep-link
 /// ids (`computerUseSubTabRequest`). `setup` lands on the overview (where
 /// setup now lives); `models` forwards to Local Models → Computer Use.
 enum ComputerUseTab: String, CaseIterable, SettingsDrillInItem {
@@ -79,7 +79,7 @@ struct ComputerUseSettingsView: View {
     @State private var installedModelCount = 0
 
     var body: some View {
-        SettingsDrillInHost(rootTitle: L("Computer & Browser Use"), selection: $selection) {
+        SettingsDrillInHost(rootTitle: L("Computer Use"), selection: $selection) {
             overview
         } detail: { item in
             detail(item)
@@ -119,19 +119,23 @@ struct ComputerUseSettingsView: View {
     private var overview: some View {
         SettingsPage {
             SettingsPageHeader(
-                title: "Computer & Browser Use",
-                subtitle: "Let agents operate macOS apps and the web on your behalf",
+                title: "Computer Use",
+                subtitle: "Let agents operate macOS apps on your behalf",
                 onRefresh: { permissionService.refreshAllPermissions() },
                 refreshHelp: "Refresh permission status"
             )
         } content: {
-            aboutCard
             setupCard
-            enableCard
-                .settingsLandingAnchor("computerUse.enable")
-            SettingsSection(title: "More Settings") {
+            CapabilityAgentToggles(
+                flag: .computerUse,
+                subtitle: L(
+                    "Turn Computer Use on for each custom agent that should operate your apps. The Default agent can't use it."
+                ),
+                emptyHint: L("Create an agent in the Agents tab, then turn Computer Use on for it here.")
+            )
+            .settingsLandingAnchor("computerUse.enable")
+            SettingsSection(title: "Settings") {
                 SettingsDrillInRows(items: ComputerUseTab.drillInItems) { selection = $0 }
-                ManagementChildLinkRows(parent: .computerUse)
                 SettingsNavigationRow(
                     icon: ComputerUseTab.models.icon,
                     title: ComputerUseTab.models.title,
@@ -142,6 +146,7 @@ struct ComputerUseSettingsView: View {
                     managementState.openLocalModels(kind: .computerUse)
                 }
             }
+            howItWorksCard
         }
     }
 
@@ -152,47 +157,42 @@ struct ComputerUseSettingsView: View {
         } content: {
             switch item {
             case .screenContext:
+                ScreenContextAgentToggles()
+                    .settingsLandingAnchor("computerUse.screenContext")
                 screenContextCard
             default:
-                consentCard
                 policyCard
+                ComputerUseAgentCeilings()
+                    .settingsLandingAnchor("computerUse.agentCeilings")
+                consentCard
                 advancedCard
             }
         }
     }
 
-    // MARK: - About card
+    // MARK: - How it works
 
-    private var aboutCard: some View {
-        SettingsSection(title: "What It Is") {
-            VStack(alignment: .leading, spacing: theme.space.s12) {
-                bodyText(
-                    "When you turn it on for an agent, Computer Use lets that agent operate macOS apps for you — working through a goal step by step and showing every action in a live feed."
+    private var howItWorksCard: some View {
+        SettingsSection(title: "How It Works") {
+            CapabilityExplainerRow(
+                icon: "eye",
+                title: "Reads the screen",
+                text: L("Reads what's on screen to understand each app, from on-screen text by default.")
+            )
+            CapabilityExplainerRow(
+                icon: "cursorarrow.click.2",
+                title: "Acts for you",
+                text: L(
+                    "Clicks, types, and scrolls through a goal step by step, showing every action in a live feed in chat."
                 )
-
-                VStack(alignment: .leading, spacing: theme.space.s8) {
-                    aboutRow(icon: "eye", text: "Reads what's on screen to understand each app.")
-                    aboutRow(icon: "cursorarrow.click.2", text: "Clicks, types, and scrolls to carry out your request.")
-                    aboutRow(
-                        icon: "checkmark.circle",
-                        text: "Checks each step as it goes — and you can stop it any time."
-                    )
-                }
-            }
-        }
-    }
-
-    private func aboutRow(icon: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: theme.space.s10) {
-            Image(systemName: icon)
-                .glyphSize(.caption, weight: .medium)
-                .foregroundColor(theme.text.link)
-                .frame(width: 18, alignment: .center)
-                .padding(.top, theme.space.s2)
-            Text(LocalizedStringKey(text), bundle: .module)
-                .font(SettingsFont.caption)
-                .foregroundColor(theme.text.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            )
+            CapabilityExplainerRow(
+                icon: "checkmark.circle",
+                title: "Checks each step",
+                text: L(
+                    "Confirms each step worked before the next. Anything that changes or sends something follows your Autonomy level, and you can stop a run any time."
+                )
+            )
         }
     }
 
@@ -229,119 +229,58 @@ struct ComputerUseSettingsView: View {
         }
     }
 
-    // MARK: - Enable card (per-agent steps)
-
-    private var enableCard: some View {
-        SettingsSection(title: "Turn It On") {
-            VStack(alignment: .leading, spacing: theme.space.s12) {
-                bodyText(
-                    "Computer Use is off by default. You enable it per agent — and only custom agents can use it (the Default agent can't)."
-                )
-
-                VStack(alignment: .leading, spacing: theme.space.s10) {
-                    stepRow(number: 1, text: "Open the Agents tab and select a custom agent.")
-                    stepRow(number: 2, text: "Open Abilities → Subagents and turn on Computer Use.")
-                    stepRow(
-                        number: 3,
-                        text: "Optionally set that agent's Autonomy ceiling to cap how far it can act."
-                    )
-                }
-            }
-        }
-    }
-
-    private func stepRow(number: Int, text: String) -> some View {
-        HStack(alignment: .top, spacing: theme.space.s10) {
-            Text("\(number)")
-                .font(SettingsFont.smallLabel)
-                .foregroundColor(theme.text.link)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(theme.status.info.background))
-            Text(LocalizedStringKey(text), bundle: .module)
-                .font(SettingsFont.caption)
-                .foregroundColor(theme.text.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     // MARK: - Consent card (safety)
 
     private var consentCard: some View {
         SettingsSection(title: "Staying in Control") {
-            VStack(alignment: .leading, spacing: theme.space.s10) {
-                consentRow(
-                    icon: "checkmark.circle.fill",
-                    color: theme.status.success.foreground,
-                    text: L("Reading the screen never changes anything, so it always runs automatically.")
+            CapabilityExplainerRow(
+                icon: "eye",
+                title: "Reading runs on its own",
+                text: L("Reading the screen never changes anything, so it always runs automatically."),
+                tint: theme.status.success.foreground
+            )
+            CapabilityExplainerRow(
+                icon: "hand.raised",
+                title: "Changes ask first",
+                text: L(
+                    "Actions that change or send something pause for your approval, based on the autonomy level above."
+                ),
+                tint: theme.status.warning.foreground
+            )
+            CapabilityExplainerRow(
+                icon: "stop.circle",
+                title: "Stop any time",
+                text: L("Stop a run at any time from the activity feed in chat or the status pill.")
+            )
+            SettingsToggle(
+                title: "Lock App While Working",
+                description:
+                    "Tints the window the agent is using and blocks your clicks and keystrokes to it until the run ends. Press Esc or Stop on the status pill to take back control.",
+                anchorId: "computerUse.lockApp",
+                isOn: Binding(
+                    get: { policy.lockAppWhileWorking },
+                    set: {
+                        policy.lockAppWhileWorking = $0
+                        persist()
+                    }
                 )
-                consentRow(
-                    icon: "questionmark.circle.fill",
-                    color: theme.status.warning.foreground,
-                    text: L(
-                        "Actions that change or send something pause for your approval, based on the autonomy level below."
-                    )
-                )
-                consentRow(
-                    icon: "stop.circle.fill",
-                    color: theme.action.primary.default.background,
-                    text: L("You can stop a run at any time from the activity feed in chat.")
-                )
-                SettingsToggle(
-                    title: "Lock App While Working",
-                    description:
-                        "Tints the window the agent is using and blocks your clicks and keystrokes to it until the run ends. Press Esc or Stop on the status pill to take back control.",
-                    anchorId: "computerUse.lockApp",
-                    isOn: Binding(
-                        get: { policy.lockAppWhileWorking },
-                        set: {
-                            policy.lockAppWhileWorking = $0
-                            persist()
-                        }
-                    )
-                )
-            }
+            )
         }
     }
 
-    private func consentRow(icon: String, color: Color, text: String) -> some View {
-        HStack(alignment: .top, spacing: theme.space.s8) {
-            Image(systemName: icon)
-                .glyphSize(.caption)
-                .foregroundColor(color)
-                .padding(.top, theme.space.s2)
-            Text(text)
-                .font(SettingsFont.caption)
-                .foregroundColor(theme.text.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: - Screen context card
+    // MARK: - Screen context preview
 
     private var screenContextCard: some View {
-        SettingsSection(title: "Screen Context") {
-            VStack(alignment: .leading, spacing: theme.space.s14) {
-                bodyText(
-                    "Give the assistant ambient awareness of what you're working on. When on, Osaurus freezes a quick snapshot of your open windows and the field you're focused on at the start of each chat, and shares it as background context. It's built from on-screen text only — no screenshots — and is scrubbed by the Privacy Filter before it reaches a cloud model."
-                )
-
-                screenContextPerAgentNote
-
-                ScreenContextPreview(
-                    accessibilityHint: "Grant Accessibility above to preview what would be shared."
-                )
-            }
+        SettingsSection(
+            title: "Preview",
+            subtitle: L(
+                "What an agent would see right now. It's built from on-screen text only — no screenshots — and is scrubbed by the Privacy Filter before it reaches a cloud model."
+            )
+        ) {
+            ScreenContextPreview(
+                accessibilityHint: "Grant Accessibility on the Computer Use page to preview what would be shared."
+            )
         }
-    }
-
-    /// Screen context is a per-agent option nested under Computer Use (on by
-    /// default once Computer Use is enabled), not a global switch. This blends
-    /// in as a quiet caption pointing to where it lives; the live preview below
-    /// shows what any enabled agent would freeze and share.
-    private var screenContextPerAgentNote: some View {
-        hintText(
-            "Turn this on per agent: open the agent's Subagents tab, enable Computer Use, and use the Share screen context option (on by default). Requires Accessibility."
-        )
     }
 
     // MARK: - Autonomy card
