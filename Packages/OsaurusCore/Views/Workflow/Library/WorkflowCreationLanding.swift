@@ -352,7 +352,8 @@ enum WorkflowCreationPane: Hashable {
 /// Layout-only frame from Paper; the content remains the shared Chat UI.
 /// `width` is the panel's outer width beside the draft, or nil when the
 /// panel takes the whole content area (stacked layout). Without `outlined`
-/// the chat sits on the page, flush with its column (New Agent).
+/// the chat sits on the page, flush with its column, its composer level
+/// with the foot of the card beside it (New Agent).
 struct WorkflowCreationChatFrame: ViewModifier {
     let isActive: Bool
     var width: CGFloat? = nil
@@ -362,7 +363,6 @@ struct WorkflowCreationChatFrame: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if isActive && !outlined {
             content
-                .padding(.bottom, theme.space.s16)
                 .frame(width: width)
                 .frame(maxWidth: width == nil ? .infinity : nil)
                 .frame(maxHeight: .infinity)

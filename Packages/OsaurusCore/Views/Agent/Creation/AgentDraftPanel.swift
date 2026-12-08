@@ -22,9 +22,6 @@ struct AgentDraftPanel: View {
     /// When set, Create hands the new agent here instead of showing the
     /// done state (Settings opens the agent's page).
     var onCreated: ((UUID) -> Void)?
-    /// When set, the footer offers Discard Draft beside Create Agent; the
-    /// host confirms and discards.
-    var onDiscard: (() -> Void)?
     /// Opened to fill in by hand: starts on the name.
     var startsEditing = false
 
@@ -826,7 +823,7 @@ struct AgentDraftPanel: View {
         // opposed to waiting for a reply or an install.
         let needsFix = nameTaken(draft.agent.name)
         let ink: Color = blocker == nil ? theme.text.secondary : needsFix ? theme.status.error.foreground : theme.text.tertiary
-        return VStack(alignment: .leading, spacing: theme.space.s12) {
+        return HStack(spacing: theme.space.s12) {
             HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
                 Image(systemName: blocker == nil ? "checkmark.circle.fill" : needsFix ? "exclamationmark.circle.fill" : "info.circle")
                     .glyphSize(.footnote, weight: .semibold)
@@ -837,15 +834,9 @@ struct AgentDraftPanel: View {
                     .foregroundColor(ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: theme.space.s8) {
-                if let onDiscard {
-                    SettingsButton(.secondary, L("Discard Draft"), icon: "trash", verbatim: true) { onDiscard() }
-                        .disabled(creating)
-                }
-                Spacer(minLength: 0)
-                SettingsButton(.primary, L("Create Agent"), icon: "checkmark", verbatim: true) { create(draft) }
-                    .disabled(blocker != nil)
-            }
+            Spacer(minLength: theme.space.s8)
+            SettingsButton(.primary, L("Create Agent"), icon: "checkmark", verbatim: true) { create(draft) }
+                .disabled(blocker != nil)
         }
         .animation(theme.motion.quick, value: blocker)
     }

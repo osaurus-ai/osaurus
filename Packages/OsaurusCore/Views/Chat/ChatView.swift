@@ -11554,19 +11554,13 @@ struct ChatView: View {
     private var isEmbedded = false
     /// Embedded only: the draft panel's Create hands the new agent's id here.
     private var onAgentCreated: ((UUID) -> Void)?
-    /// Embedded only: the draft panel's Discard Draft asks here.
-    private var onAgentDiscard: (() -> Void)?
 
     /// Multi-window initializer with window state
-    init(
-        windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil,
-        onAgentDiscard: (() -> Void)? = nil
-    ) {
+    init(windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil) {
         _windowState = ObservedObject(wrappedValue: windowState)
         _observedSession = ObservedObject(wrappedValue: windowState.session)
         isEmbedded = embedded
         self.onAgentCreated = onAgentCreated
-        self.onAgentDiscard = onAgentDiscard
     }
 
     /// Convenience initializer with window ID and optional initial state
@@ -12467,7 +12461,6 @@ struct ChatView: View {
                                 userMessageCount: session.turns.filter { $0.role == .user && $0.origin != .authored }.count,
                                 onStartChat: { windowState.startNewChat(with: $0) },
                                 onCreated: onAgentCreated,
-                                onDiscard: onAgentDiscard,
                                 startsEditing: agentCreatorFillingIn)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))

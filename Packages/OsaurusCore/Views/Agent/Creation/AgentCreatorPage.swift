@@ -60,10 +60,9 @@ struct AgentCreatorPage: View {
     @ObservedObject private var store = AgentDraftStore.shared
     @State private var confirmingDiscard = false
 
-    private var draft: AgentDraft? { store.draft(forSession: chat.session.sessionId?.uuidString) }
-
     private var draftName: String {
-        draft?.agent.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        store.draft(forSession: chat.session.sessionId?.uuidString)?.agent.name
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     var body: some View {
@@ -72,18 +71,13 @@ struct AgentCreatorPage: View {
                 title: draftName.isEmpty ? L("New Agent") : draftName,
                 verbatimTitle: true,
                 secondary: {
-                    // Once there is a draft, Discard sits beside Create Agent on its card.
-                    if draft?.isEmpty ?? true {
-                        SettingsButton(.secondary, L("Discard Draft"), icon: "trash", verbatim: true) {
-                            confirmingDiscard = true
-                        }
+                    SettingsButton(.secondary, L("Discard Draft"), icon: "trash", verbatim: true) {
+                        confirmingDiscard = true
                     }
                 }
             )
 
-            ChatView(
-                windowState: chat, embedded: true, onAgentCreated: onCreated,
-                onAgentDiscard: { confirmingDiscard = true })
+            ChatView(windowState: chat, embedded: true, onAgentCreated: onCreated)
         }
         .themedAlert(
             L("Discard this draft?"),
