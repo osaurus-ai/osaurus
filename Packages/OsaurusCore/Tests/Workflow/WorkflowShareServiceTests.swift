@@ -1877,6 +1877,25 @@ extension WorkflowShareServiceHTTPTests {
     }
 
     @Test
+    func anOlderRegistrysUnknownAgentFieldsSayTheStoreIsBehind() {
+        let unknown = ["avatar", "follow_up_suggestions", "generation_settings", "runtime", "show_response_metrics"]
+        let behind = WorkflowsRegistryAPIError.from(
+            code: "invalid_template", message: nil, status: 422, latestVersion: nil,
+            issues: unknown.map { .init(path: "agent.\($0)", message: "is not a known template field") })
+        #expect(behind == .storeOutdated(.newerFields))
+        let mixed = WorkflowsRegistryAPIError.from(
+            code: "invalid_template", message: nil, status: 422, latestVersion: nil,
+            issues: [
+                .init(path: "agent.avatar", message: "is not a known template field"),
+                .init(path: "name", message: "must be a non-empty string"),
+            ])
+        guard case .templateRejected = mixed else {
+            Issue.record("a real template problem beside an unknown field stays a template problem: \(mixed)")
+            return
+        }
+    }
+
+    @Test
     func aWorkspaceShareAgainstAnOlderRegistryLeavesThePageUnlistedAndSaysWhy() async throws {
         RegistryStub.shared.reset { request, _ in
             switch (request.httpMethod, request.url?.path) {

@@ -331661,6 +331661,47 @@
         }
       }
     },
+    "The store doesn't accept some of these settings yet. Try again after the store updates." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Store akzeptiert einige dieser Einstellungen noch nicht. Versuche es nach dem nächsten Store-Update erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The store doesn't accept some of these settings yet. Try again after the store updates."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스토어가 아직 이 설정 중 일부를 지원하지 않습니다. 스토어가 업데이트된 후 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Магазин пока не принимает некоторые из этих настроек. Повторите попытку после обновления магазина."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "商店暂不支持其中部分设置。请在商店更新后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "商店暫不支援其中部分設定。請在商店更新後重試。"
+          }
+        }
+      }
+    },
     "The store doesn't accept this workflow's newer steps yet. Try again after the store updates." : {
       "extractionState" : "manual",
       "localizations" : {
