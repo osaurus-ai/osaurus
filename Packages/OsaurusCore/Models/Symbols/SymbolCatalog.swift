@@ -65,8 +65,9 @@ public struct SymbolCatalog: Sendable {
         var best: (name: String, score: Int)?
         for entry in entries {
             let score = tokens.reduce(0) { total, token in
-                if entry.nameWords.contains(token) { return total + 3 }
-                if entry.keywords.contains(token) { return total + 2 }
+                let singular = token.count > 3 && token.hasSuffix("s") ? String(token.dropLast()) : token
+                if entry.nameWords.contains(token) || entry.nameWords.contains(singular) { return total + 3 }
+                if entry.keywords.contains(token) || entry.keywords.contains(singular) { return total + 2 }
                 return total
             }
             if score > 0, score > (best?.score ?? 0) { best = (entry.name, score) }

@@ -1411,6 +1411,11 @@ extension OsaurusInspectTool {
                         "max_tokens": agent.maxTokens ?? 0,
                         "is_built_in": agent.isBuiltIn,
                         "capabilities": AgentCapabilitiesPayload.payload(for: agent),
+                        "show_action_bar": !agent.isActionBarHidden,
+                        // Empty while the agent shows the default starters.
+                        "quick_actions": (agent.ownQuickActions ?? []).map {
+                            ["label": $0.text, "prompt": $0.prompt, "icon": $0.icon]
+                        },
                     ]
                 } else {
                     payload = nil

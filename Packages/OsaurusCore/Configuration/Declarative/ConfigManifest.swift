@@ -313,6 +313,33 @@ public enum ConfigManifest {
                         "follow_up_suggestions", .scalar(.boolean, example: "true"),
                         comment: "false hides follow-up suggestions in this agent's chats; chat.follow_up_suggestions still gates all agents"),
                     ConfigKeySpec(
+                        "show_action_bar", .scalar(.boolean, example: "true"),
+                        comment: "false hides the Action Bar in new chats; its starters are kept"),
+                    ConfigKeySpec(
+                        "quick_actions",
+                        .entityList(
+                            [
+                                ConfigKeySpec(
+                                    "label", .scalar(.string, example: "Plan My Meals"),
+                                    comment: "button text, 1-4 words, Title Case"),
+                                ConfigKeySpec(
+                                    "prompt",
+                                    .scalar(
+                                        .string,
+                                        example:
+                                            "Help me plan my meals for the next 7 days. Take into consideration my current training programme."
+                                    ),
+                                    comment: "the full starter prompt; tapping fills the composer with it"),
+                                ConfigKeySpec(
+                                    "icon", .scalar(.string, example: "dumbbell"),
+                                    comment: "SF Symbol name; an unknown one becomes the closest match"),
+                            ], requiredKey: "label"),
+                        comment: "Action Bar starters, at most 8 per apply. APPENDS on a saved agent:",
+                        moreComments: [
+                            "existing starters are never removed or replaced, and one with the same",
+                            "label and prompt is skipped. Remove or reorder on the Agents page.",
+                        ]),
+                    ConfigKeySpec(
                         "generation_settings", .nullableMapping(agentGenerationKeys),
                         comment: "replaces advanced overrides; absent preserves, null clears"),
                     ConfigKeySpec(

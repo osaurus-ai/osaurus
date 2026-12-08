@@ -747,6 +747,26 @@ enum ConfigApplier {
         return nil
     }
 
+    /// `replaces` is for an unsaved draft only, whose starters are the
+    /// designer's own. A saved agent's starters are only ever appended to.
+    private static func patchActionBar(
+        _ agent: inout Agent, from entry: AgentEntry, replaces: Bool, outcome: inout AgentPatchOutcome
+    ) {
+        if let shown = entry.showActionBar { agent.setActionBarShown(shown) }
+        guard let entries = entry.quickActions else { return }
+        if replaces {
+            let (actions, notes) = AgentQuickActionEntry.resolved(entries)
+            outcome.notes.append(contentsOf: notes)
+            let hidden = agent.isActionBarHidden
+            agent.chatQuickActions = actions.isEmpty ? nil : actions
+            if hidden { agent.chatQuickActionsHidden = true }
+            return
+        }
+        let merge = AgentQuickActionEntry.merge(entries, into: agent)
+        outcome.notes.append(contentsOf: merge.notes)
+        agent.appendQuickActions(merge.added)
+    }
+
     struct DraftPatchError: Error {
         let message: String
     }
@@ -767,7 +787,7 @@ enum ConfigApplier {
         let approvalsRequested = entry.toolApprovals != nil || entry.tools?.policies?.isEmpty == false
         entry.toolApprovals = nil
         entry.tools?.policies = nil
-        var outcome = patch(&agent, from: entry)
+        var outcome = patch(&agent, from: entry, replacesQuickActions: true)
         if approvalsRequested {
             outcome.notes.append(
                 "tool_approvals / tools.policies: not set on a draft. After creating the agent, "
@@ -780,9 +800,10 @@ enum ConfigApplier {
     @discardableResult
     private static func patch(
         _ agent: inout Agent, from entry: AgentEntry, options: ConfigApplyOptions = .default,
-        preparedFolder: PreparedWorkingFolder? = nil
+        preparedFolder: PreparedWorkingFolder? = nil, replacesQuickActions: Bool = false
     ) -> AgentPatchOutcome {
         var outcome = AgentPatchOutcome()
+        patchActionBar(&agent, from: entry, replaces: replacesQuickActions, outcome: &outcome)
         if let v = entry.description { agent.description = v }
         if let v = entry.systemPrompt { agent.systemPrompt = v }
         if let raw = entry.avatar {

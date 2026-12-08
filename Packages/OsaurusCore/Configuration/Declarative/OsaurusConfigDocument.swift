@@ -723,6 +723,20 @@ public struct AgentSubagentsEntry: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// One Action Bar starter (`AgentQuickAction`). Tapping it fills the
+/// composer with `prompt`; `icon` is an SF Symbol name.
+public struct AgentQuickActionEntry: Codable, Equatable, Sendable {
+    public var label: String
+    public var prompt: String
+    public var icon: String?
+
+    public init(label: String, prompt: String, icon: String? = nil) {
+        self.label = label
+        self.prompt = prompt
+        self.icon = icon
+    }
+}
+
 /// A custom agent. Matched to existing agents by `name` (case-insensitive);
 /// an unmatched entry is created, a matched one is patched.
 public struct AgentEntry: Equatable, Sendable {
@@ -750,6 +764,15 @@ public struct AgentEntry: Equatable, Sendable {
     /// `false` hides follow-up suggestions in this agent's chats
     /// (`AgentFollowUpConfig.enabled`); absent preserves the current choice.
     public var followUpSuggestions: Bool?
+    /// `false` hides the Action Bar in new chats without touching its
+    /// starters; absent preserves the current choice.
+    public var showActionBar: Bool?
+    /// Action Bar starters. On a saved agent the list is APPENDED: the
+    /// agent's own starters are never removed or replaced, and a starter
+    /// already there (same label and prompt) is skipped. An agent still on
+    /// the default starters takes the list as its own. A New Agent draft
+    /// takes the list as its whole set.
+    public var quickActions: [AgentQuickActionEntry]?
     public var capabilities: AgentCapabilitiesEntry?
     public var tools: AgentToolsEntry?
     public var mcpServers: AgentToolGroupsEntry?
@@ -805,6 +828,8 @@ extension AgentEntry: Codable {
         case generationSettings = "generation_settings"
         case showResponseMetrics = "show_response_metrics"
         case followUpSuggestions = "follow_up_suggestions"
+        case showActionBar = "show_action_bar"
+        case quickActions = "quick_actions"
         case capabilities
         case tools
         case mcpServers = "mcp_servers"
@@ -838,6 +863,8 @@ extension AgentEntry: Codable {
         generationSettings = try c.configField(AgentGenerationSettings.self, forKey: .generationSettings)
         showResponseMetrics = try c.decodeIfPresent(Bool.self, forKey: .showResponseMetrics)
         followUpSuggestions = try c.decodeIfPresent(Bool.self, forKey: .followUpSuggestions)
+        showActionBar = try c.decodeIfPresent(Bool.self, forKey: .showActionBar)
+        quickActions = try c.decodeIfPresent([AgentQuickActionEntry].self, forKey: .quickActions)
         capabilities = try c.decodeIfPresent(AgentCapabilitiesEntry.self, forKey: .capabilities)
         tools = try c.decodeIfPresent(AgentToolsEntry.self, forKey: .tools)
         mcpServers = try c.decodeIfPresent(AgentToolGroupsEntry.self, forKey: .mcpServers)
@@ -871,6 +898,8 @@ extension AgentEntry: Codable {
         try c.encode(configField: generationSettings, forKey: .generationSettings)
         try c.encodeIfPresent(showResponseMetrics, forKey: .showResponseMetrics)
         try c.encodeIfPresent(followUpSuggestions, forKey: .followUpSuggestions)
+        try c.encodeIfPresent(showActionBar, forKey: .showActionBar)
+        try c.encodeIfPresent(quickActions, forKey: .quickActions)
         try c.encodeIfPresent(capabilities, forKey: .capabilities)
         try c.encodeIfPresent(tools, forKey: .tools)
         try c.encodeIfPresent(mcpServers, forKey: .mcpServers)

@@ -553,6 +553,12 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
         return added
     }
 
+    /// Shows or hides the Action Bar; the entries are kept either way.
+    public mutating func setActionBarShown(_ shown: Bool) {
+        chatQuickActionsHidden = shown ? nil : true
+        if shown, chatQuickActions?.isEmpty == true { chatQuickActions = nil }
+    }
+
     // MARK: - Cryptographic identity
 
     /// Where this agent's child key sits under the master, or `nil` when the

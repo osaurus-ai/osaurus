@@ -1860,6 +1860,14 @@ struct AgentDetailView: View {
         .onChange(of: currentAgent.generationSettings) { _, value in
             generationSettings = value
         }
+        // Starters added in chat (Suggest Prompts, the Configurator) must
+        // land here before the next save, or it would write the old list back.
+        .onChange(of: currentAgent.chatQuickActions) { _, value in
+            if chatQuickActions != value { chatQuickActions = value }
+        }
+        .onChange(of: currentAgent.chatQuickActionsHidden) { _, value in
+            if chatQuickActionsHidden != value { chatQuickActionsHidden = value }
+        }
         .onChange(of: loadedPluginsRefreshNonce) { _, _ in
             refreshDetailCaches()
         }

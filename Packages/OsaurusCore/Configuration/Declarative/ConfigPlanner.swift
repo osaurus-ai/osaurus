@@ -1474,6 +1474,13 @@ enum ConfigPlanner {
         if entry.modelLocked == true { changes.append("model_locked: true") }
         if let show = entry.showResponseMetrics { changes.append("show_response_metrics: \(show)") }
         if entry.followUpSuggestions == false { changes.append("follow_up_suggestions: false") }
+        if entry.showActionBar == false { changes.append("show_action_bar: false") }
+        if let entries = entry.quickActions, !entries.isEmpty {
+            let actions = AgentQuickActionEntry.resolved(entries).actions
+            if !actions.isEmpty {
+                changes.append("quick_actions: \(actions.map(\.text).joined(separator: ", "))")
+            }
+        }
         if let avatar = entry.avatar, !avatar.isEmpty { changes.append("avatar: \(avatar)") }
         if let tools = entry.tools {
             if let mode = tools.mode { changes.append("tools.mode: \(mode)") }
@@ -1512,6 +1519,21 @@ enum ConfigPlanner {
             if !on.isEmpty { changes.append("capabilities on: \(on.joined(separator: ", "))") }
             if !off.isEmpty { changes.append("capabilities off: \(off.joined(separator: ", "))") }
         }
+    }
+
+    /// Same merge apply runs, on a copy, so the card lists what apply adds.
+    private static func diffActionBar(
+        _ entry: AgentEntry, agent: Agent, into changes: inout [String], notes: inout [String]
+    ) {
+        var agent = agent
+        if let shown = entry.showActionBar, shown == agent.isActionBarHidden {
+            changes.append("show_action_bar: \(!shown) -> \(shown)")
+            agent.setActionBarShown(shown)
+        }
+        guard let entries = entry.quickActions else { return }
+        let merge = AgentQuickActionEntry.merge(entries, into: agent)
+        if let summary = merge.summary { changes.append(summary) }
+        notes.append(contentsOf: merge.notes.map { "\(entry.name): \($0)" })
     }
 
     private static func planAgents(
@@ -1554,6 +1576,7 @@ enum ConfigPlanner {
                 if let on = entry.followUpSuggestions, on != agent.settings.followUp.enabled {
                     changes.append("follow_up_suggestions: \(agent.settings.followUp.enabled) -> \(on)")
                 }
+                diffActionBar(entry, agent: agent, into: &changes, notes: &notes)
                 if let avatar = entry.avatar?.trimmingCharacters(in: .whitespacesAndNewlines),
                     (avatar.isEmpty ? nil : avatar) != agent.avatar
                 {

@@ -188,7 +188,11 @@ extension Template {
             reqs.knowledge = []
         }
         if sections.contains(.pluginInstructions) { entry.pluginInstructions = nil }
-        if sections.contains(.actions) { p.actions = nil }
+        if sections.contains(.actions) {
+            p.actions = nil
+            entry.quickActions = nil
+            entry.showActionBar = nil
+        }
         if sections.contains(.workflows) {
             p.workflows = []
             copy.bundled = []
@@ -260,6 +264,8 @@ extension Template {
         entry.capabilities?.relayEnabled = nil
         // Installed names are per-Mac; workflows travel as references below.
         entry.workflows = nil
+        // Starters travel once, as the payload's `actions`.
+        entry.quickActions = nil
         strippingApprovals(&entry)
 
         if let path = agent.workingFolderPath, !path.isEmpty {
