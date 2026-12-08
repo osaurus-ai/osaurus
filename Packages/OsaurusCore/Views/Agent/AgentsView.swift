@@ -5535,6 +5535,13 @@ struct AgentDetailView: View {
                             showResetQuickActionsConfirm = true
                         }
                     }
+                    SettingsButton(.secondary, "Suggest Prompts", icon: "sparkles", size: .compact) {
+                        // Save first: the Configurator reads the saved agent.
+                        saveDebounceTask?.cancel()
+                        saveAgent()
+                        ActionBarSuggestions.open(agentName: currentAgent.name)
+                    }
+                    .help(Text("Ask Osaurus to add starters that fit this agent. Your current ones are kept.", bundle: .module))
                     SettingsButton(.secondary, "Add Action", icon: "plus", size: .compact) {
                         if actions.wrappedValue == nil {
                             actions.wrappedValue = defaults

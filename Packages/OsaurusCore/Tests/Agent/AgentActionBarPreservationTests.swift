@@ -11,6 +11,17 @@ import Testing
 
 @testable import OsaurusCore
 
+@MainActor
+struct ActionBarSuggestionsTests {
+    @Test func theRequestNamesTheAgentAndKeepsItsStarters() {
+        let request = ActionBarSuggestions.request(agentName: "MCP Helper")
+        #expect(request.contains("\"MCP Helper\""))
+        #expect(request.contains("Add 4 new starter prompts"))
+        #expect(request.contains("Keep the ones it already has"))
+        #expect(request.contains("don't repeat existing ones"))
+    }
+}
+
 private func actions(_ count: Int, prefix: String = "Action") -> [AgentQuickAction] {
     (1...count).map { AgentQuickAction(icon: "star", text: "\(prefix) \($0)", prompt: "Prompt \(prefix) \($0)") }
 }
