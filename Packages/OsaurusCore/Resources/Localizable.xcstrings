@@ -14635,6 +14635,12 @@
             "value" : "Eingestellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "廃止済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42790,6 +42796,12 @@
             "value" : "1 hour"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1時間"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44496,6 +44508,12 @@
             "value" : "5 minutes"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "5分"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44684,6 +44702,12 @@
             "value" : "15 minutes"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "15分"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44866,6 +44890,12 @@
             "value" : "30 minutes"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30分"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44898,6 +44928,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "30 Sekunden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "30秒"
           }
         },
         "ko" : {
@@ -49436,6 +49472,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Access"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アクセス"
           }
         },
         "ko" : {
@@ -57049,6 +57091,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェント"
           }
         },
         "ko" : {
@@ -65048,6 +65096,12 @@
             "value" : "Anthropic"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Anthropic"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -69989,6 +70043,12 @@
             "value" : "Aspect Ratio"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "縦横比"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -71634,6 +71694,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動"
           }
         },
         "ko" : {
@@ -73736,6 +73802,12 @@
             "value" : "Automatisierungen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自動化"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -74539,6 +74611,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Azure-Bereitstellungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Azure デプロイ"
           }
         },
         "ko" : {
@@ -76596,6 +76674,12 @@
             "value" : "Beste Qualität"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最高品質"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77068,6 +77152,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bing search results. No key needed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bing検索結果。キーは不要です。"
           }
         },
         "ko" : {
@@ -78488,6 +78578,12 @@
             "value" : "Brave Search"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Brave Search"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -78522,6 +78618,12 @@
             "value" : "Brave Search API key"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Brave Search APIキー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -78554,6 +78656,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Brave search results. No key needed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Brave検索結果。キーは不要です。"
           }
         },
         "ko" : {
@@ -79504,6 +79612,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Browser Use"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ブラウザ使用"
           }
         },
         "ko" : {
@@ -82931,6 +83045,12 @@
             "value" : "Funktionen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "機能"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -85574,6 +85694,12 @@
             "value" : "Kanäle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャンネル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -86917,6 +87043,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "ChatGPT/Codex oder Plattform-API"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ChatGPT/Codex または Platform API"
           }
         },
         "ko" : {
@@ -91989,6 +92121,12 @@
             "value" : "Claude-Modelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Claudeモデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93027,6 +93165,12 @@
             "value" : "Klicken Sie auf \"API-Schluessel\" → \"Schluessel erstellen\""
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「API Keys」→「Create Key」をクリック"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93062,6 +93206,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Auf Verbinden klicken – kein API-Schluessel erforderlich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「接続」をクリック — APIキーは不要"
           }
         },
         "ko" : {
@@ -94908,6 +95058,12 @@
             "value" : "Programmierung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コーディング"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95627,6 +95783,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Commands"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コマンド"
           }
         },
         "ko" : {
@@ -96794,6 +96956,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Computer- & Browsersteuerung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンピュータとブラウザの使用"
           }
         },
         "ko" : {
@@ -102384,6 +102552,12 @@
             "value" : "Kontextfenster"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンテキスト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -103957,6 +104131,12 @@
             "value" : "Copy an API key from the API Keys page."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API Keys ページからAPIキーをコピーしてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -103989,6 +104169,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Hier kopieren und einfuegen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ここにコピーして貼り付け"
           }
         },
         "ko" : {
@@ -105178,6 +105364,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Copy your API key from the dashboard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダッシュボードからAPIキーをコピーしてください。"
           }
         },
         "ko" : {
@@ -108487,6 +108679,12 @@
             "value" : "Neuen API-Schluessel erstellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいAPIキーを作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -108519,6 +108717,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Neuen geheimen Schluessel erstellen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいシークレットキーを作成"
           }
         },
         "ko" : {
@@ -109018,6 +109222,12 @@
             "value" : "Create an API key from the settings page."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定ページからAPIキーを作成してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -109052,6 +109262,12 @@
             "value" : "Create an API key under API Keys."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API Keys でAPIキーを作成してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -109084,6 +109300,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Create an API key."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "APIキーを作成してください。"
           }
         },
         "ko" : {
@@ -109546,6 +109768,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "API-Schluessel erstellen oder kopieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "APIキーを作成またはコピー"
           }
         },
         "ko" : {
@@ -111719,6 +111947,12 @@
             "value" : "Benutzerdefinierter Endpunkt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムエンドポイント"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -113166,6 +113400,12 @@
             "value" : "Dunkel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダーク"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -114275,6 +114515,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Standard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デフォルト"
           }
         },
         "ko" : {
@@ -115835,6 +116081,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delegation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "委任"
           }
         },
         "ko" : {
@@ -119684,6 +119936,12 @@
             "value" : "Entwicklerwerkzeuge"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開発者ツール"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -119921,6 +120179,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geräte"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "デバイス"
           }
         },
         "ko" : {
@@ -120851,6 +121115,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Disable Thinking"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "思考を無効化"
           }
         },
         "ko" : {
@@ -130060,6 +130330,12 @@
             "value" : "Effort"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "労力"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -135621,6 +135897,12 @@
             "value" : "Fehler"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エラー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -138303,6 +138585,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Exa API key"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exa APIキー"
           }
         },
         "ko" : {
@@ -141441,6 +141729,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Extra High"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "非常に高い"
           }
         },
         "ko" : {
@@ -148511,6 +148805,12 @@
             "value" : "Free trial, then paid"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無料トライアル後、有料"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -148583,6 +148883,12 @@
             "value" : "Free: 1,000 searches/month"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無料: 月1,000回検索"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -148617,6 +148923,12 @@
             "value" : "Free: 2,500 queries to start"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無料: 開始時2,500クエリ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -148649,6 +148961,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Free: 100 queries/day"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無料: 1日100クエリ"
           }
         },
         "ko" : {
@@ -150036,6 +150354,12 @@
             "value" : "Gemini-Modelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Geminiモデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -150068,6 +150392,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allgemein"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一般"
           }
         },
         "ko" : {
@@ -150424,6 +150754,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Neuen API-Schluessel generieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいAPIキーを生成"
           }
         },
         "ko" : {
@@ -153137,6 +153473,12 @@
             "value" : "Zur AtlasCloud-API-Schluessel seite gehen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "AtlasCloud のAPIキーページへ移動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -153169,6 +153511,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zur DeepSeek-Plattform-API-Schluesselseite gehen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "DeepSeek Platform のAPIキーページへ移動"
           }
         },
         "ko" : {
@@ -153205,6 +153553,12 @@
             "value" : "Zur Fireworks AI-API-Schlüsselseite gehen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fireworks AI のAPIキーページへ移動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -153237,6 +153591,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zur MiniMax-Plattform-API-Schluesselseite gehen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MiniMax プラットフォームのAPIキーページへ移動"
           }
         },
         "ko" : {
@@ -153273,6 +153633,12 @@
             "value" : "Zur Mistral-Konsole-API-Schluesselseite gehen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mistral コンソールのAPIキーページへ移動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -153307,6 +153673,12 @@
             "value" : "Zur OpenAI-Plattform-API-Schluesselseite gehen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OpenAI Platform のAPIキーページへ移動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -153339,6 +153711,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zur Venice AI-Einstellungsseite gehen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Venice AI の設定ページへ移動"
           }
         },
         "ko" : {
@@ -153607,6 +153985,12 @@
             "value" : "Google API key"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Google APIキー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -153638,6 +154022,12 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "Google Gemini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
             "value" : "Google Gemini"
           }
         },
@@ -153673,6 +154063,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Google results via API — fast and cheap."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "API経由のGoogle検索結果 — 高速で低価格。"
           }
         },
         "ko" : {
@@ -154504,6 +154900,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Grok-Modelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Grokモデル"
           }
         },
         "ko" : {
@@ -157812,6 +158214,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "高"
           }
         },
         "ko" : {
@@ -162764,6 +163172,12 @@
             "value" : "Image Only"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像のみ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -163071,6 +163485,12 @@
             "value" : "Bilder & Video"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "画像と動画"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -163374,6 +163794,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Immediately"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すぐに"
           }
         },
         "ko" : {
@@ -165930,6 +166356,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Posteingang"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "受信トレイ"
           }
         },
         "ko" : {
@@ -168913,6 +169345,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ollama von ollama.com installieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ollama.com から Ollama をインストール"
           }
         },
         "ko" : {
@@ -173940,6 +174378,12 @@
             "value" : "Kagi API key"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kagi APIキー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -175364,6 +175808,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wissen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ナレッジ"
           }
         },
         "ko" : {
@@ -178971,6 +179421,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hell"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ライト"
           }
         },
         "ko" : {
@@ -183105,6 +183561,12 @@
             "value" : "Lokale Modelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ローカルモデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -183974,6 +184436,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Niedrig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "低"
           }
         },
         "ko" : {
@@ -187867,6 +188335,12 @@
             "value" : "Max"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最大"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -189553,6 +190027,12 @@
             "value" : "Mittel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -190321,6 +190801,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Gedächtnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリ"
           }
         },
         "ko" : {
@@ -193174,6 +193660,12 @@
             "value" : "Minimal"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最小"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -193242,6 +193734,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "MiniMax M-Serie-Modelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MiniMax Mシリーズモデル"
           }
         },
         "ko" : {
@@ -193770,6 +194268,12 @@
             "value" : "Mistral Small/Medium-Modelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mistral Small/Medium モデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -193836,6 +194340,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mobil"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モバイル"
           }
         },
         "ko" : {
@@ -194324,6 +194834,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modellstandards"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルのデフォルト"
           }
         },
         "ko" : {
@@ -195852,6 +196368,12 @@
             "value" : "Modelle"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -197244,6 +197766,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Multi-Anbieter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "マルチプロバイダー"
           }
         },
         "ko" : {
@@ -200678,6 +201206,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Never"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "しない"
           }
         },
         "ko" : {
@@ -213446,6 +213980,12 @@
             "value" : "Keine"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "なし"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -218693,6 +219233,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オン"
           }
         },
         "ko" : {
@@ -224434,6 +224980,12 @@
             "value" : "Open Responses"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Open Responses"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -225925,6 +226477,12 @@
             "value" : "OpenAI-kompatibel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OpenAI互換"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -227312,6 +227870,12 @@
             "value" : "Orchestrator"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーケストレーター"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -227637,6 +228201,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus-Agent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Agent"
           }
         },
         "ko" : {
@@ -228616,6 +229186,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus-ID"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus ID"
           }
         },
         "ko" : {
@@ -230786,6 +231362,12 @@
             "value" : "Ausgabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "出力"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231837,6 +232419,12 @@
             "value" : "Paid: $5 per 1,000 searches"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有料: 1,000回検索あたり$5"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -232439,6 +233027,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Parallel API key"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Parallel APIキー"
           }
         },
         "ko" : {
@@ -233440,6 +234034,12 @@
             "value" : "Paste both values below."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "両方の値を下に貼り付けてください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -233585,6 +234185,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Paste it below."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "下に貼り付けてください。"
           }
         },
         "ko" : {
@@ -234002,6 +234608,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Schluessel hier einfuegen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ここにキーを貼り付け"
           }
         },
         "ko" : {
@@ -236444,6 +237056,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Berechtigungen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "権限"
           }
         },
         "ko" : {
@@ -243581,6 +244199,12 @@
             "value" : "Datenschutz"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライバシー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -243618,6 +244242,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Privacy & Security"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライバシーとセキュリティ"
           }
         },
         "ko" : {
@@ -243875,6 +244505,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Datenschutz-orientierte KI"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プライバシー優先のAI"
           }
         },
         "ko" : {
@@ -253378,6 +254014,12 @@
             "value" : "Projekte"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロジェクト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -254192,6 +254834,12 @@
             "value" : "Anbieter"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プロバイダー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -254509,6 +255157,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Modell herunterladen – z.B. `ollama pull llama3.2`"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルをプル — 例: `ollama pull llama3.2`"
           }
         },
         "ko" : {
@@ -260313,6 +260967,12 @@
             "value" : "Schlussfolgern"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推論"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -260381,6 +261041,12 @@
             "value" : "Reasoning Effort"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推論の労力"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -260413,6 +261079,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Reasoning Mode"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推論モード"
           }
         },
         "ko" : {
@@ -260516,6 +261188,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Reasoning Mode"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "推論強度"
           }
         },
         "ko" : {
@@ -274318,6 +274996,12 @@
             "value" : "Resolution"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "解像度"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -274904,6 +275588,12 @@
             "value" : "Server wird neugestartet…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーを再起動中..."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -274936,6 +275626,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Startet neu…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "再起動中..."
           }
         },
         "ko" : {
@@ -281891,6 +282587,12 @@
             "value" : "Modelle lokal ueber Ollama ausfuehren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ollama でモデルをローカル実行"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -283760,6 +284462,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Läuft überall"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "どこでも実行可能"
           }
         },
         "ko" : {
@@ -286017,6 +286725,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス"
           }
         },
         "ko" : {
@@ -298965,6 +299679,12 @@
             "value" : "Server"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -299000,6 +299720,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Serverfehler"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーエラー"
           }
         },
         "ko" : {
@@ -299218,6 +299944,12 @@
             "value" : "Server läuft"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバー稼働中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -299401,6 +300133,12 @@
             "value" : "Server gestoppt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバー停止中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -299467,6 +300205,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Serverlose offene Modelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーレスのオープンモデル"
           }
         },
         "ko" : {
@@ -303454,6 +304198,12 @@
             "value" : "Teilen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -306488,6 +307238,12 @@
             "value" : "Anmelden oder Konto erstellen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サインインまたはアカウントを作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -306746,6 +307502,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Bei Ihrem Entwicklerkonto anmelden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開発者アカウントにサインイン"
           }
         },
         "ko" : {
@@ -307670,6 +308432,12 @@
             "value" : "Sign up at api.you.com."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "api.you.com で登録してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -307738,6 +308506,12 @@
             "value" : "Sign up at platform.parallel.ai."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "platform.parallel.ai で登録してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -307770,6 +308544,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sign up at serper.dev."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "serper.dev で登録してください。"
           }
         },
         "ko" : {
@@ -309449,6 +310229,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skills"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スキル"
           }
         },
         "ko" : {
@@ -312833,6 +313619,12 @@
             "value" : "Speculative Decoding"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "投機的デコーディング"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -315459,6 +316251,12 @@
             "value" : "Server wird gestartet…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーを起動中..."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -315494,6 +316292,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Startet…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "起動中..."
           }
         },
         "ko" : {
@@ -315642,6 +316446,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Starts with tvly-"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "tvly- で始まります"
           }
         },
         "ko" : {
@@ -317229,6 +318039,12 @@
             "value" : "Gestoppt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "停止済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -317619,6 +318435,12 @@
             "value" : "Server wird gestoppt…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サーバーを停止中..."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -317651,6 +318473,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stoppt…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "停止中..."
           }
         },
         "ko" : {
@@ -322396,6 +323224,12 @@
             "value" : "Aufgaben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タスク"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -322641,6 +323475,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Tavily API key"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tavily APIキー"
           }
         },
         "ko" : {
@@ -325294,6 +326134,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Text & Image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "テキストと画像"
           }
         },
         "ko" : {
@@ -348281,6 +349127,12 @@
             "value" : "Tools & MCP"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツールとMCP"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -352824,6 +353676,12 @@
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ultra"
+          }
+        },
+        "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Ultra"
@@ -360838,6 +361696,12 @@
             "value" : "Venice System Prompt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Venice システムプロンプト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362700,6 +363564,12 @@
             "value" : "Vision"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ビジョン"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362800,6 +363670,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stimme"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "音声"
           }
         },
         "ko" : {
@@ -365864,6 +366740,12 @@
             "value" : "Wallet & Guthaben"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ウォレットとクレジット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -367021,6 +367903,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Web Search"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web検索"
           }
         },
         "ko" : {
@@ -375142,6 +376030,12 @@
             "value" : "Workspaces"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -378587,6 +379481,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "You.com API key"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "You.com APIキー"
           }
         },
         "ko" : {
