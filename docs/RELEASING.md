@@ -52,12 +52,15 @@ These steps are how 0.25.N releases were made.
 
 ## Nightly builds
 
-`.github/workflows/nightly.yml` builds `main` after every green CI run on a
-`main` commit. Nobody tags anything. A newer merge cancels the build in
-progress, so only the newest commit is published. A build whose commit is no
-longer the tip of `main` stops before compiling, and so does one where
-nothing outside `docs/` changed since the last nightly. The same required CI
-checks as a release must be green.
+`.github/workflows/nightly.yml` runs when CI finishes on a `main` commit and
+builds it when the same required CI checks as a release (`test-core`,
+`test-cli`, `swiftlint`, `shellcheck`) are green, whatever the CI run's
+overall conclusion. A run that reads `cancelled` because an optional lane
+timed out, or because a newer push cancelled it after the required checks
+passed, still publishes. Nobody tags anything. A newer merge cancels the
+build in progress, so only the newest commit is published. A build whose
+commit is no longer the tip of `main` stops before compiling, and so does one
+where nothing outside `docs/` changed since the last nightly.
 
 - **Versions.** The app reads `1.0.18-nightly.4312`: the next patch after the
   newest stable tag reachable from the commit, then the first-parent commit
