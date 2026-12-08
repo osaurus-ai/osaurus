@@ -798,10 +798,10 @@ struct AgentDraftPanel: View {
 
     private func blocker(_ draft: AgentDraft) -> String? {
         let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { return L("Give it a name to create it.") }
-        if nameTaken(name) { return L("Pick a name no other agent uses.") }
-        if isGenerating { return L("Wait for the Configurator to finish.") }
-        if creating { return L("Installing what it needs…") }
+        if name.isEmpty { return L("Add a name to create it.") }
+        if nameTaken(name) { return L("That name is taken.") }
+        if isGenerating { return L("Configurator is working…") }
+        if creating { return L("Installing…") }
         return nil
     }
 
@@ -823,17 +823,22 @@ struct AgentDraftPanel: View {
         // opposed to waiting for a reply or an install.
         let needsFix = nameTaken(draft.agent.name)
         let ink: Color = blocker == nil ? theme.text.secondary : needsFix ? theme.status.error.foreground : theme.text.tertiary
+        let status = blocker ?? L("Ready to create.")
         return HStack(spacing: theme.space.s12) {
+            // One line beside the button; a longer translation truncates
+            // and shows in full on hover.
             HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
                 Image(systemName: blocker == nil ? "checkmark.circle.fill" : needsFix ? "exclamationmark.circle.fill" : "info.circle")
                     .glyphSize(.footnote, weight: .semibold)
                     .foregroundStyle(blocker == nil ? theme.statusInk(.success) : ink)
                     .accessibilityHidden(true)
-                Text(verbatim: blocker ?? L("Ready. Keep refining, or create it now."))
+                Text(verbatim: status)
                     .font(SettingsFont.rowDescription)
                     .foregroundColor(ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
+            .help(status)
             Spacer(minLength: theme.space.s8)
             SettingsButton(.primary, L("Create Agent"), icon: "checkmark", verbatim: true) { create(draft) }
                 .disabled(blocker != nil)
