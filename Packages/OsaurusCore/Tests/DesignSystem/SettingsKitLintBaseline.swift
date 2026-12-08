@@ -94,7 +94,7 @@ enum SettingsKitLintBaseline {
             "PrivacyFilter/Views/PrivacyCustomRuleEditor.swift": 2,
             "PrivacyFilter/Views/PrivacyPresetRulesSection.swift": 3,
             "PrivacyFilter/Views/RedactionReviewSheet.swift": 2,
-            "Views/Agent/AgentsView.swift": 7,
+            "Views/Agent/AgentsView.swift": 6,
             "Views/Agent/BuiltInAgentAvatarPicker.swift": 1,
             "Views/Agent/Database/DatabaseSavedViewsView.swift": 1,
             "Views/Agent/Database/DatabaseSharedUI.swift": 1,

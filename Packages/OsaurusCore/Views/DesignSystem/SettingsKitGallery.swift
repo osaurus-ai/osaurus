@@ -42,6 +42,8 @@
         @State private var searchablePick: String?
         @State private var symbolPick = "star"
         @State private var symbolPickerOpen = false
+        @State private var catalogSymbolPick = "dumbbell"
+        @State private var catalogSymbolPickerOpen = false
         @State private var filter: GalleryFilter? = nil
         @State private var category: String? = nil
         @State private var chipSelected = true
@@ -1025,6 +1027,16 @@ HStack(spacing: theme.space.s8) {
                 ) {
                     SettingsSymbolPicker(
                         symbols: SpaceBoardStore.iconChoices, selection: $symbolPick, isPresented: $symbolPickerOpen)
+                }
+                SettingsRow(
+                    title: "Symbol picker (catalog)",
+                    description: "Categories, keyword search (\"gym\" finds dumbbell), and any SF Symbol name.",
+                    verbatimTitle: true,
+                    verbatimDescription: true
+                ) {
+                    SettingsSymbolPicker(
+                        source: .catalog(.shared, allowsCustom: true), selection: $catalogSymbolPick,
+                        isPresented: $catalogSymbolPickerOpen)
                 }
             }
         }

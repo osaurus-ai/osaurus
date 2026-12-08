@@ -1338,6 +1338,7 @@ struct AgentDetailView: View {
     @State private var chatQuickActions: [AgentQuickAction]?
     @State private var chatQuickActionsHidden: Bool?
     @State private var editingQuickActionId: UUID?
+    @State private var pickingQuickActionIconId: UUID?
     @State private var showResetQuickActionsConfirm = false
     @State private var pluginInstructionsMap: [String: String] = [:]
     /// Positive-polarity local mirrors of `Agent.toolsEnabled` /
@@ -5622,12 +5623,15 @@ struct AgentDetailView: View {
             if isEditing, isCustomized {
                 VStack(spacing: theme.space.s10) {
                     HStack(spacing: theme.space.s10) {
-                        SettingsTextField(
-                            placeholder: L("SF Symbol name"),
-                            text: quickActionBinding(in: actions, for: action.id, keyPath: \.icon),
-                            icon: "star"
+                        SettingsSymbolPicker(
+                            source: .catalog(.shared, allowsCustom: true),
+                            selection: quickActionIconBinding(in: actions, for: action.id),
+                            isPresented: Binding(
+                                get: { pickingQuickActionIconId == action.id },
+                                set: { pickingQuickActionIconId = $0 ? action.id : nil }
+                            ),
+                            help: "Choose Icon"
                         )
-                        .frame(width: 160)
 
                         SettingsTextField(
                             placeholder: L("Display text"),
@@ -5637,9 +5641,12 @@ struct AgentDetailView: View {
                     }
 
                     SettingsTextField(
-                        placeholder: L("Prompt prefix (e.g. 'Explain ')"),
+                        placeholder: L("Starter prompt (e.g. 'Help me plan my meals for the next 7 days.')"),
                         text: quickActionBinding(in: actions, for: action.id, keyPath: \.prompt),
-                        icon: "text.cursor"
+                        icon: "text.cursor",
+                        axis: .vertical,
+                        lineLimit: 6,
+                        minLines: 2
                     )
                 }
                 .padding(.leading, Self.quickActionTileSize + theme.space.s12)
@@ -5647,6 +5654,12 @@ struct AgentDetailView: View {
             }
         }
         .animation(theme.motion.quick, value: isEditing)
+    }
+
+    /// An empty icon shows as `star`, matching the row's tile.
+    private func quickActionIconBinding(in actions: Binding<[AgentQuickAction]?>, for id: UUID) -> Binding<String> {
+        let icon = quickActionBinding(in: actions, for: id, keyPath: \.icon)
+        return Binding(get: { icon.wrappedValue.isEmpty ? "star" : icon.wrappedValue }, set: { icon.wrappedValue = $0 })
     }
 
     private func quickActionBinding(
