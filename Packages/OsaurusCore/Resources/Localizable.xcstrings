@@ -251792,7 +251792,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "この変更を元に戻す"
+            "value" : "この変更を再適用"
           }
         },
         "ko" : {
