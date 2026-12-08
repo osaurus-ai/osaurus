@@ -1338,7 +1338,6 @@ struct AgentDetailView: View {
     @State private var chatQuickActions: [AgentQuickAction]?
     @State private var chatQuickActionsHidden: Bool?
     @State private var editingQuickActionId: UUID?
-    @State private var pickingQuickActionIconId: UUID?
     @State private var showResetQuickActionsConfirm = false
     @State private var pluginInstructionsMap: [String: String] = [:]
     /// Positive-polarity local mirrors of `Agent.toolsEnabled` /
@@ -5629,59 +5628,22 @@ struct AgentDetailView: View {
             }
 
             if isEditing, isCustomized {
-                VStack(spacing: theme.space.s10) {
-                    HStack(spacing: theme.space.s10) {
-                        SettingsSymbolPicker(
-                            source: .catalog(.shared, allowsCustom: true),
-                            selection: quickActionIconBinding(in: actions, for: action.id),
-                            isPresented: Binding(
-                                get: { pickingQuickActionIconId == action.id },
-                                set: { pickingQuickActionIconId = $0 ? action.id : nil }
-                            ),
-                            help: "Choose Icon"
-                        )
-
-                        SettingsTextField(
-                            placeholder: L("Display text"),
-                            text: quickActionBinding(in: actions, for: action.id, keyPath: \.text),
-                            icon: "textformat"
-                        )
-                    }
-
-                    SettingsTextField(
-                        placeholder: L("Starter prompt (e.g. 'Help me plan my meals for the next 7 days.')"),
-                        text: quickActionBinding(in: actions, for: action.id, keyPath: \.prompt),
-                        icon: "text.cursor",
-                        axis: .vertical,
-                        lineLimit: 6,
-                        minLines: 2
-                    )
-                }
-                .padding(.leading, Self.quickActionTileSize + theme.space.s12)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                QuickActionFields(action: quickActionBinding(in: actions, for: action))
+                    .padding(.leading, Self.quickActionTileSize + theme.space.s12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .animation(theme.motion.quick, value: isEditing)
     }
 
-    /// An empty icon shows as `star`, matching the row's tile.
-    private func quickActionIconBinding(in actions: Binding<[AgentQuickAction]?>, for id: UUID) -> Binding<String> {
-        let icon = quickActionBinding(in: actions, for: id, keyPath: \.icon)
-        return Binding(get: { icon.wrappedValue.isEmpty ? "star" : icon.wrappedValue }, set: { icon.wrappedValue = $0 })
-    }
-
     private func quickActionBinding(
-        in actions: Binding<[AgentQuickAction]?>,
-        for id: UUID,
-        keyPath: WritableKeyPath<AgentQuickAction, String>
-    ) -> Binding<String> {
+        in actions: Binding<[AgentQuickAction]?>, for action: AgentQuickAction
+    ) -> Binding<AgentQuickAction> {
         Binding(
-            get: {
-                actions.wrappedValue?.first(where: { $0.id == id })?[keyPath: keyPath] ?? ""
-            },
+            get: { actions.wrappedValue?.first(where: { $0.id == action.id }) ?? action },
             set: { newValue in
-                if let idx = actions.wrappedValue?.firstIndex(where: { $0.id == id }) {
-                    actions.wrappedValue?[idx][keyPath: keyPath] = newValue
+                if let idx = actions.wrappedValue?.firstIndex(where: { $0.id == action.id }) {
+                    actions.wrappedValue?[idx] = newValue
                     debouncedSave()
                 }
             }

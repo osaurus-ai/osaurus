@@ -19,6 +19,7 @@ public struct AgentDraft: Codable, Identifiable, Equatable, Sendable {
         case model
         case tools
         case instructions
+        case quickActions = "quick_actions"
 
         var label: String {
             switch self {
@@ -28,6 +29,7 @@ public struct AgentDraft: Codable, Identifiable, Equatable, Sendable {
             case .model: return L("Model")
             case .tools: return L("Tools")
             case .instructions: return L("Instructions")
+            case .quickActions: return L("Action Bar")
             }
         }
     }

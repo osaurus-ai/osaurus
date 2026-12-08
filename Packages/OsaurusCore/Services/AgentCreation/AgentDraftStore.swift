@@ -223,6 +223,7 @@ public final class AgentDraftStore: ObservableObject {
             fields.append(.tools)
         }
         if entry.systemPrompt != nil || entry.template != nil { fields.append(.instructions) }
+        if entry.quickActions != nil || entry.showActionBar != nil { fields.append(.quickActions) }
         return fields
     }
 
@@ -240,6 +241,9 @@ public final class AgentDraftStore: ObservableObject {
         case .instructions:
             entry.systemPrompt = nil
             entry.template = nil
+        case .quickActions:
+            entry.quickActions = nil
+            entry.showActionBar = nil
         }
     }
 
@@ -275,7 +279,7 @@ public final class AgentDraftStore: ObservableObject {
     }
 
     private static func notePrefix(_ field: AgentDraft.Field) -> String {
-        "The user set the \(field.rawValue)"
+        field == .quickActions ? "The user set the Action Bar starters" : "The user set the \(field.rawValue)"
     }
 
     private static func note(for field: AgentDraft.Field, agent: Agent) -> String {
@@ -293,6 +297,10 @@ public final class AgentDraftStore: ObservableObject {
             if !apps.isEmpty { line += ", Apple apps: \(apps.joined(separator: ", "))" }
             return line + "."
         case .instructions: return "\(prefix) on the card; read them with `get` before changing them."
+        case .quickActions:
+            let labels = (agent.ownQuickActions ?? []).map(\.text)
+            return "\(prefix) on the card"
+                + (labels.isEmpty ? " back to the defaults." : ": \(labels.joined(separator: ", ")).")
         }
     }
 

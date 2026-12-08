@@ -116,7 +116,8 @@ struct ConfiguratorSystemPromptBuilderTests {
             let rendered = ConfiguratorSystemPromptBuilder.renderAgentCreation(compact: compact)
             #expect(rendered.hasPrefix("# New Agent"))
             for required in ["agent_draft", "action: 'patch'", "action: 'tools'", "reasons", "kept_user_edits",
-                "override_user_edits", "click Create", "created: true", "clarify"]
+                "override_user_edits", "click Create", "created: true", "clarify", "quick_actions",
+                "at least 4", "Plan My Meals"]
             {
                 #expect(rendered.contains(required), "compact=\(compact) misses \(required)")
             }

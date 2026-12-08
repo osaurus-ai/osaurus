@@ -27,7 +27,7 @@ struct AgentDraftPanel: View {
 
     /// The card's parts, in the order they join it.
     enum Section: String, CaseIterable, Identifiable {
-        case identity, instructions, tools, model
+        case identity, instructions, tools, model, actions
 
         var id: String { rawValue }
 
@@ -37,6 +37,7 @@ struct AgentDraftPanel: View {
             case .instructions: return L("Instructions")
             case .tools: return L("Tools")
             case .model: return L("Model")
+            case .actions: return L("Action Bar")
             }
         }
 
@@ -46,6 +47,7 @@ struct AgentDraftPanel: View {
             case .instructions: return "text.alignleft"
             case .tools: return "wrench.and.screwdriver"
             case .model: return "cube"
+            case .actions: return "rectangle.grid.1x2"
             }
         }
 
@@ -55,6 +57,7 @@ struct AgentDraftPanel: View {
             case .instructions: return [.instructions]
             case .tools: return [.tools]
             case .model: return [.model]
+            case .actions: return [.quickActions]
             }
         }
     }
@@ -524,7 +527,63 @@ struct AgentDraftPanel: View {
                 }
                 reason(AgentDraft.Field.model.rawValue, in: draft)
             }
+        case .actions:
+            actionsSummary(draft)
         }
+    }
+
+    private func actionsSummary(_ draft: AgentDraft) -> some View {
+        let starters = draft.agent.ownQuickActions ?? []
+        return VStack(alignment: .leading, spacing: theme.space.s8) {
+            if starters.isEmpty {
+                Text(
+                    isGenerating
+                        ? L("Being written…") : L("Starter prompts shown when a new chat with this agent opens."))
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+            } else {
+                FlowLayout(spacing: theme.space.s6) {
+                    ForEach(starters) { action in
+                        StatusChip(action.text, tone: .neutral, icon: action.icon.isEmpty ? "star" : action.icon, help: action.prompt)
+                    }
+                }
+            }
+            reason(AgentDraft.Field.quickActions.rawValue, in: draft)
+        }
+    }
+
+    private func actionsEditor(_ draft: AgentDraft) -> some View {
+        let starters = draft.agent.ownQuickActions ?? []
+        return VStack(alignment: .leading, spacing: theme.space.s12) {
+            ForEach(starters) { action in
+                HStack(alignment: .top, spacing: theme.space.s8) {
+                    QuickActionFields(action: starterBinding(draft, action))
+                    SettingsIconButton("trash", help: "Remove", size: .compact, isDestructive: true) {
+                        store.applyUserEdit(draft.id, .quickActions) { agent in
+                            agent.chatQuickActions?.removeAll { $0.id == action.id }
+                            if agent.chatQuickActions?.isEmpty == true { agent.chatQuickActions = nil }
+                        }
+                    }
+                }
+            }
+            SettingsButton(.secondary, "Add Starter", icon: "plus", size: .compact) {
+                store.applyUserEdit(draft.id, .quickActions) { agent in
+                    agent.chatQuickActions = (agent.ownQuickActions ?? []) + [AgentQuickAction(icon: "star", text: "", prompt: "")]
+                }
+            }
+        }
+    }
+
+    private func starterBinding(_ draft: AgentDraft, _ action: AgentQuickAction) -> Binding<AgentQuickAction> {
+        Binding(
+            get: { store.draft(id: draft.id)?.agent.chatQuickActions?.first { $0.id == action.id } ?? action },
+            set: { value in
+                store.applyUserEdit(draft.id, .quickActions) { agent in
+                    guard let index = agent.chatQuickActions?.firstIndex(where: { $0.id == value.id }) else { return }
+                    agent.chatQuickActions?[index] = value
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -560,6 +619,8 @@ struct AgentDraftPanel: View {
                 }
                 reason(AgentDraft.Field.model.rawValue, in: draft)
             }
+        case .actions:
+            actionsEditor(draft)
         }
     }
 
@@ -716,6 +777,13 @@ struct AgentDraftPanel: View {
                 hasher.combine(AgentDraftTool.enabledCapabilities(agent))
             case .model:
                 hasher.combine(agent.defaultModel)
+            case .actions:
+                for action in agent.chatQuickActions ?? [] {
+                    hasher.combine(action.id)
+                    hasher.combine(action.icon)
+                    hasher.combine(action.text)
+                    hasher.combine(action.prompt)
+                }
             }
             result[section] = hasher.finalize()
         }
@@ -778,6 +846,10 @@ struct AgentDraftPanel: View {
         agent.name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
         agent.description = AgentDescriptionPolicy.normalized(agent.description)
         agent.systemPrompt = agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let starters = agent.chatQuickActions {
+            let filled = starters.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty || !$0.prompt.isEmpty }
+            agent.chatQuickActions = filled.isEmpty ? nil : filled
+        }
         agent.updatedAt = Date()
         return agent
     }

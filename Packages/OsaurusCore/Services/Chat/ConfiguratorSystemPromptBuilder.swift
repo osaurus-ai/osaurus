@@ -67,7 +67,8 @@ public enum ConfiguratorSystemPromptBuilder {
         lines.append(
             "Draft early: as soon as you know roughly what the agent is for, even from a one-line "
                 + "starter, `agent_draft` {action: 'patch'} a whole first draft (name, description, avatar, "
-                + "model, system_prompt, and the capabilities its job needs), then refine it with the user. "
+                + "model, system_prompt, the capabilities its job needs, and quick_actions), then refine it "
+                + "with the user. "
                 + "Do not interview them first. Ask at most two short questions at a time, and only ones "
                 + "whose answers change the agent; `clarify` offers choices."
         )
@@ -90,6 +91,16 @@ public enum ConfiguratorSystemPromptBuilder {
                 + "`tools: {mode: manual, enabled: [...]}`, `mcp_servers`, or `plugins` with exact names "
                 + "from `tools`. Never invent a name. Give each choice a short reason in `reasons`; the "
                 + "card shows it to the user."
+        )
+        lines.append("")
+        lines.append(
+            "Starters: `quick_actions` are the Action Bar buttons a new chat with the agent opens with; a "
+                + "tap fills the composer with the prompt. Give at least 4, about 6, each a different job the "
+                + "agent is for, with a short Title Case `label`, a full specific `prompt` written as the user, "
+                + "and a fitting SF Symbol `icon`. A personal trainer: {label: 'Plan My Meals', prompt: 'Help "
+                + "me plan my meals for the next 7 days. Take into consideration my current training "
+                + "programme.', icon: 'fork.knife'}, {label: 'Build a Workout', ..., icon: 'dumbbell'}. Update "
+                + "them when the agent's job changes."
         )
         lines.append("")
         lines.append(

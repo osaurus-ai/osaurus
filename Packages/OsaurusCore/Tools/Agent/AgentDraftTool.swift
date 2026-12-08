@@ -22,14 +22,18 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
     /// Keys a `patch`'s `agent` object may carry.
     static let agentKeys: [String] = [
         "name", "description", "avatar", "model", "system_prompt", "template",
-        "capabilities", "tools", "mcp_servers", "plugins",
+        "capabilities", "tools", "mcp_servers", "plugins", "quick_actions",
     ]
+
+    /// A designed agent should start with at least this many starters.
+    static let minimumQuickActions = 4
 
     let description =
         "Read or change the New Agent draft shown beside this chat. Nothing is created until the user clicks "
         + "Create Agent on the card. `get` returns the draft, what is still missing, and which fields the user edited "
         + "themselves. `patch` sets fields with an `agent` object (the `osaurus_config` agent keys: name, "
-        + "description, avatar, model, system_prompt, capabilities, tools, mcp_servers, plugins); if any part is "
+        + "description, avatar, model, system_prompt, capabilities, tools, mcp_servers, plugins, quick_actions); "
+        + "if any part is "
         + "invalid nothing changes. Fields the user edited stay as they set them unless `override_user_edits`. "
         + "`tools` searches what the agent can be given on this Mac: built-in capabilities, Apple apps, and "
         + "installed tools, MCP servers, and plugins, with their exact names. `import` reads a link, snippet, "
@@ -96,6 +100,30 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
                     ]),
                     "mcp_servers": AgentDraftTool.groupField("MCP server names"),
                     "plugins": AgentDraftTool.groupField("Plugin ids"),
+                    "quick_actions": .object([
+                        "type": .string("array"),
+                        "maxItems": .number(Double(AgentQuickActionEntry.maxPerEntry)),
+                        "items": .object([
+                            "type": .string("object"),
+                            "additionalProperties": .bool(false),
+                            "required": .array([.string("label"), .string("prompt"), .string("icon")]),
+                            "properties": .object([
+                                "label": AgentDraftTool.stringField("Button text, 1-4 words, Title Case (\"Plan My Meals\")."),
+                                "prompt": AgentDraftTool.stringField(
+                                    "The full starter prompt the user sends, written as the user, specific to this "
+                                        + "agent (\"Help me plan my meals for the next 7 days. Take into consideration "
+                                        + "my current training programme.\")."),
+                                "icon": AgentDraftTool.stringField(
+                                    "SF Symbol name that fits the starter (dumbbell, fork.knife, calendar, "
+                                        + "doc.text.magnifyingglass)."),
+                            ]),
+                        ]),
+                        "description": .string(
+                            "Action Bar starters shown when the user opens a new chat with this agent; a tap fills "
+                                + "the composer with the prompt. The list replaces the draft's starters. Give at least "
+                                + "\(AgentDraftTool.minimumQuickActions), about 6 for a first draft, each a different "
+                                + "job the agent is for."),
+                    ]),
                 ]),
             ]),
             "reasons": .object([
@@ -358,7 +386,14 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
             "user_edited": draft.userEdited.map(\.rawValue).sorted(),
             "created": draft.isCreated,
         ]
+        let starters = agent.ownQuickActions ?? []
+        out["quick_actions"] = starters.map { ["label": $0.text, "prompt": $0.prompt, "icon": $0.icon] }
         if !draft.reasons.isEmpty { out["reasons"] = draft.reasons }
+        if !draft.isCreated, starters.count < minimumQuickActions, !draft.userEdited.contains(.quickActions) {
+            out["quick_actions_hint"] =
+                "The draft has \(starters.count) Action Bar starter\(starters.count == 1 ? "" : "s"). Patch "
+                + "`quick_actions` with at least \(minimumQuickActions) that fit what this agent does."
+        }
         if !draft.isCreated {
             let blocked = createBlocker(draft)
             out["can_create"] = blocked == nil

@@ -167,6 +167,35 @@ struct AgentDraftStoreTests {
         #expect(loaded.agent.avatar == "orange")
         #expect(loaded.touched.contains(.avatar))
     }
+
+    private static let trainerStarters =
+        #"[{"label": "Plan My Meals", "prompt": "Help me plan my meals for the next 7 days. Take into consideration my current training programme.", "icon": "fork.knife"},"#
+        + #" {"label": "Build a Workout", "prompt": "Build me a 45 minute strength workout.", "icon": "dumbbell"}]"#
+
+    @Test
+    func starters_replaceTheDraftsSetAndHandEditsWin() throws {
+        let draft = freshDraft()
+        defer { AgentDraftStore.shared.delete(draft.id) }
+        let store = AgentDraftStore.shared
+        let first = try store.applyConfiguratorPatch(
+            draft.id, entry: try entry(#"{"name": "Trainer", "quick_actions": "# + Self.trainerStarters + "}"))
+        #expect(first.changed.contains(.quickActions))
+        #expect(store.draft(id: draft.id)?.agent.chatQuickActions?.map(\.text) == ["Plan My Meals", "Build a Workout"])
+
+        _ = try store.applyConfiguratorPatch(
+            draft.id,
+            entry: try entry(#"{"name": "", "quick_actions": [{"label": "Log a Run", "prompt": "Log today's run.", "icon": "figure.run"}]}"#))
+        #expect(store.draft(id: draft.id)?.agent.chatQuickActions?.map(\.text) == ["Log a Run"], "a draft's list replaces")
+
+        store.applyUserEdit(draft.id, .quickActions) { $0.chatQuickActions?[0].text = "Log My Run" }
+        let kept = try store.applyConfiguratorPatch(
+            draft.id, entry: try entry(#"{"name": "", "quick_actions": "# + Self.trainerStarters + "}"))
+        #expect(kept.keptUserEdits == [.quickActions])
+        #expect(store.draft(id: draft.id)?.agent.chatQuickActions?.map(\.text) == ["Log My Run"])
+        let context = try #require(store.takeTurnContext(sessionID: draft.sessionID))
+        #expect(context.contains("Action Bar starters") && context.contains("Log My Run"))
+        #expect(AgentManager.shared.agent(for: draft.agent.id) == nil)
+    }
 }
 
 @Suite(.serialized)
@@ -214,6 +243,24 @@ struct AgentDraftToolTests {
         #expect(summary["created"] as? Bool == false)
         #expect(AgentDraftStore.shared.draft(id: draft.id)?.reasons["avatar"] == "Fits a lookout.")
         #expect(AgentManager.shared.agent(for: draft.agent.id) == nil)
+    }
+
+    @Test
+    func get_hintsUntilTheDraftHasFourStarters() async throws {
+        ConfigurationDomainBootstrap.registerBuiltIns()
+        let draft = AgentDraftStore.shared.create(sessionID: UUID().uuidString)
+        defer { AgentDraftStore.shared.delete(draft.id) }
+        let empty = try #require(try await run(#"{"action": "get"}"#, session: draft.sessionID)["result"] as? [String: Any])
+        #expect((empty["quick_actions_hint"] as? String)?.contains("at least 4") == true)
+
+        let starters = (1...4).map { #"{"label": "Job \#($0)", "prompt": "Do job \#($0).", "icon": "star"}"# }
+        let patched = try await run(
+            #"{"action": "patch", "agent": {"name": "Busy", "quick_actions": ["# + starters.joined(separator: ",") + "]}}",
+            session: draft.sessionID)
+        let body = try #require(patched["result"] as? [String: Any])
+        let summary = try #require(body["draft"] as? [String: Any])
+        #expect((summary["quick_actions"] as? [[String: Any]])?.count == 4)
+        #expect(summary["quick_actions_hint"] == nil)
     }
 
     @Test
