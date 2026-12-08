@@ -85,6 +85,18 @@
         }
       }
     },
+    "Opened Osaurus with a request for new starters. Edit it or pick a model, then send." : {
+
+    },
+    "Reset Action Bar?" : {
+
+    },
+    "Starter prompt (e.g. 'Help me plan my meals for the next 7 days.')" : {
+
+    },
+    "Starter prompts shown when a new chat with this agent opens." : {
+
+    },
     "%lld of %lld on" : {
 
     },
