@@ -399,6 +399,7 @@ struct AgentsView: View {
         if pending.hasPrefix("agents.sandbox.") { return "sandbox" }
         if pending == "agents.automation.recentTasks" { return "automation" }
         if pending == "agents.followUpSuggestions" || pending == "agents.model.locked" { return "configure" }
+        if pending == "agents.actionBar" { return "customization" }
         return nil
     }
 
@@ -5557,6 +5558,7 @@ struct AgentDetailView: View {
             SettingsToggle(
                 title: "Show Action Bar",
                 description: isCustomized ? "" : "Showing the default prompts. Add an action to make your own list.",
+                anchorId: "agents.actionBar",
                 isOn: Binding(
                     get: { enabled },
                     set: { newEnabled in

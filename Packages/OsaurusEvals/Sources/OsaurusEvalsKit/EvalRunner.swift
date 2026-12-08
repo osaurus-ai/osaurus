@@ -2148,11 +2148,17 @@ public enum EvalRunner {
         var ids: [UUID] = []
         for seed in seeds {
             guard let id = UUID(uuidString: seed.id) else { continue }
-            let agent = Agent(
+            var agent = Agent(
                 id: id,
                 name: seed.name,
-                description: "Seeded by OsaurusEvals; safe to delete."
+                description: seed.description ?? "Seeded by OsaurusEvals; safe to delete."
             )
+            if let prompt = seed.systemPrompt { agent.systemPrompt = prompt }
+            if let starters = seed.quickActions {
+                agent.chatQuickActions = starters.map {
+                    AgentQuickAction(icon: $0.icon ?? "star", text: $0.label, prompt: $0.prompt)
+                }
+            }
             AgentStore.save(agent)
             ids.append(id)
         }

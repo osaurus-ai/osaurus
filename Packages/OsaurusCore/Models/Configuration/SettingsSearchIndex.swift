@@ -3991,6 +3991,19 @@ public enum SettingsSearchIndex {
             declarativeSection: "agents"
         ),
         .init(
+            id: "agents.actionBar",
+            tab: .agents,
+            section: "Action Bar",
+            title: "Show Action Bar",
+            keywords: [
+                "action bar", "starter prompts", "starters", "quick actions", "quick prompts",
+                "conversation starters", "suggest prompts", "action button", "action icon", "quick_actions",
+                "show_action_bar",
+            ],
+            disambiguation: "Custom agent → Appearance → Action Bar: the starter buttons under a new chat's composer; a tap fills the composer with the starter's prompt. Show Action Bar hides or shows them and keeps the list. Add Action, the icon picker, Reset to Defaults, and Suggest Prompts (opens an Osaurus chat asking for new starters that fit the agent) live there. Declarative keys on agents[]: `quick_actions` (list of {label, prompt, icon}) only APPENDS to a saved agent's starters, at most 8 per apply, skipping ones with the same label and prompt; it never removes, replaces, or reorders them, and `[]` removes nothing. To add starters to an agent, `osaurus_inspect` the agent first to see the ones it has, then plan `quick_actions` with only new ones. Removing, replacing, or reordering is done by the user on the Agents page. `show_action_bar: false` hides the bar.",
+            declarativeSection: "agents"
+        ),
+        .init(
             id: "agents.generation.temperature",
             tab: .agents,
             section: "Generation Overrides",

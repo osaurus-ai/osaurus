@@ -592,10 +592,33 @@ public struct EvalCase: Sendable, Codable, Identifiable {
     public struct SeedAgent: Sendable, Codable {
         public let id: String
         public let name: String
+        /// Optional, for cases that read what the agent does.
+        public let description: String?
+        public let systemPrompt: String?
+        /// The agent's own Action Bar starters.
+        public let quickActions: [SeedQuickAction]?
 
-        public init(id: String, name: String) {
+        public init(
+            id: String, name: String, description: String? = nil, systemPrompt: String? = nil,
+            quickActions: [SeedQuickAction]? = nil
+        ) {
             self.id = id
             self.name = name
+            self.description = description
+            self.systemPrompt = systemPrompt
+            self.quickActions = quickActions
+        }
+    }
+
+    public struct SeedQuickAction: Sendable, Codable {
+        public let label: String
+        public let prompt: String
+        public let icon: String?
+
+        public init(label: String, prompt: String, icon: String? = nil) {
+            self.label = label
+            self.prompt = prompt
+            self.icon = icon
         }
     }
 
