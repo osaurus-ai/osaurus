@@ -166,6 +166,8 @@ public enum AttentionLink: Equatable, Sendable {
     case task(UUID)
     case workflowRun(UUID)
     case agentDetail(agentId: UUID, viewRef: String?)
+    /// A page of the management window, such as Channels.
+    case management(ManagementTab)
 }
 
 public struct AttentionItem: Identifiable, Equatable, Sendable {

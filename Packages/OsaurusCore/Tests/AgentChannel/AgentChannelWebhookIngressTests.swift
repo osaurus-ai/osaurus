@@ -64,7 +64,7 @@ struct AgentChannelWebhookIngressTests {
         let activity: AgentChannelInboundActivityCenter
         let relay: RelayRecorder
         let health: AgentChannelTransportHealthCenter
-        let pending: AgentChannelN8nPendingContactCenter
+        let pending: AgentChannelPendingContactCenter
     }
 
     private static func connection(
@@ -116,7 +116,7 @@ struct AgentChannelWebhookIngressTests {
             let activity = AgentChannelInboundActivityCenter()
             let health = AgentChannelTransportHealthCenter()
             let relay = RelayRecorder()
-            let pending = AgentChannelN8nPendingContactCenter(notify: {})
+            let pending = AgentChannelPendingContactCenter(notify: {})
             let ingress = AgentChannelWebhookIngress(
                 secretResolver: FixedSecretResolver(secret: resolverSecret),
                 messageStore: store,
@@ -549,7 +549,7 @@ struct AgentChannelWebhookIngressTests {
 
     @Test func pendingContactCenterAnnouncesOnlyNewIdentitiesAndClearForgetsDenials() async {
         let announced = AnnounceRecorder()
-        let center = AgentChannelN8nPendingContactCenter(
+        let center = AgentChannelPendingContactCenter(
             notify: {},
             announce: { contact in announced.record(contact.id) }
         )
@@ -609,8 +609,8 @@ struct AgentChannelWebhookIngressTests {
     }
 
     @Test @MainActor func firstContactToastNamesTheChannelAndTheIdsToApprove() {
-        let notifier = AgentChannelN8nFirstContactNotifier(connectionName: { id in id == "n8n-local" ? "Accounting" : nil })
-        let contact = AgentChannelN8nPendingContact(
+        let notifier = AgentChannelFirstContactNotifier(connectionName: { id in id == "n8n-local" ? "Accounting" : nil })
+        let contact = AgentChannelPendingContact(
             connectionId: "n8n-local",
             conversationId: "invoices",
             senderId: "wf-42",
@@ -634,7 +634,7 @@ struct AgentChannelWebhookIngressTests {
     }
 
     @Test func pendingContactCenterCapsAtTwentyPerConnectionAndReconciles() async {
-        let center = AgentChannelN8nPendingContactCenter(notify: {})
+        let center = AgentChannelPendingContactCenter(notify: {})
         for index in 0..<25 {
             await center.record(
                 connectionId: "n8n-a",
@@ -645,7 +645,7 @@ struct AgentChannelWebhookIngressTests {
             )
         }
         var pending = await center.pending(connectionId: "n8n-a")
-        #expect(pending.count == AgentChannelN8nPendingContactCenter.maxPendingPerConnection)
+        #expect(pending.count == AgentChannelPendingContactCenter.maxPendingPerConnection)
         // Oldest evicted first.
         #expect(pending.first?.conversationId == "room-5")
         #expect(pending.last?.conversationId == "room-24")

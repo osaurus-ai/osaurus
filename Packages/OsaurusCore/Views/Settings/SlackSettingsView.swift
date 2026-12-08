@@ -15,6 +15,7 @@ struct SlackSettingsView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.channelSheetIsEditing) private var sheetIsEditing
 
     /// Set when this sheet is hosted inside the unified Add Channel picker;
     /// shows a back chevron that returns to the catalog.
@@ -35,6 +36,10 @@ struct SlackSettingsView: View {
 
     private var service: SlackConnectionService { ChannelAccountServices.slack(connectionId) ?? .shared }
     @State private var isConnectingAccount = false
+    /// False until the Keychain says which tokens are saved, so the sheet
+    /// never flashes the Connect step for a workspace that is already set up.
+    @State private var credentialsResolved = false
+    @State private var confirmUnanswered = false
 
     @State private var botToken: String = ""
     @State private var signingSecret: String = ""
@@ -76,6 +81,10 @@ struct SlackSettingsView: View {
     @State private var selectedSectionId: String = AgentChannelProviderSetupSection.connect.rawValue
     @State private var attentionSectionId: String?
     @State private var verifySucceeded = false
+    /// Quick setup was left for the full sections.
+    @State private var moreOptions = false
+    /// The first person allowed in quick setup's Say hi step.
+    @State private var quickAllowed: AgentChannelPendingContact?
     @State private var lastSavedDraft: DraftSnapshot?
     @State private var autosaveTask: Task<Void, Never>?
 
@@ -109,6 +118,88 @@ struct SlackSettingsView: View {
         )
     }
 
+    /// First messages from chats or people nobody allowed yet.
+    @ViewBuilder
+    private var pendingApprovals: some View {
+        if !isPendingAccount {
+            AgentChannelPendingApprovalList(connectionId: connectionId) { contact in
+                adoptAllowed(contact, allowsSending: false)
+            }
+        }
+    }
+
+    private var isQuickSetup: Bool {
+        AgentChannelQuickSetupStep.offers(.slack, isEditing: sheetIsEditing) && !moreOptions
+    }
+
+    private var setupSections: [AgentChannelSetupSection] {
+        isQuickSetup ? AgentChannelQuickSetupStep.sections : AgentChannelProviderSetupSection.sections
+    }
+
+    /// Where a just-connected bot continues.
+    private var afterConnectSectionId: String {
+        isQuickSetup ? AgentChannelQuickSetupStep.sayHi.rawValue : AgentChannelProviderSetupSection.receiving.rawValue
+    }
+
+    private var routingSectionId: String {
+        isQuickSetup ? AgentChannelQuickSetupStep.whoAnswers.rawValue : AgentChannelProviderSetupSection.routing.rawValue
+    }
+
+    @ViewBuilder
+    private func quickStepContent(_ step: AgentChannelQuickSetupStep) -> some View {
+        switch step {
+        case .connect:
+            connectSectionContent
+        case .sayHi:
+            AgentChannelQuickSayHiStep(
+                kind: .slack, connectionId: connectionId, botHandle: nil, allowed: quickAllowed
+            ) { contact in
+                adoptAllowed(contact, allowsSending: true)
+                quickAllowed = contact
+                withAnimation(theme.motion.quick) {
+                    selectedSectionId = AgentChannelQuickSetupStep.whoAnswers.rawValue
+                }
+            }
+        case .whoAnswers:
+            AgentChannelQuickWhoAnswersStep(
+                kind: .slack, connectionId: connectionId,
+                connectionName: ChannelAccounts.displayName(connectionId: connectionId) ?? AgentChannelKind.slack.displayName,
+                conversationId: quickAllowed?.conversationId
+            )
+        }
+    }
+
+    private func quickStepCompleted(_ step: AgentChannelQuickSetupStep) -> Bool {
+        switch step {
+        case .connect: return sectionCompleted(AgentChannelProviderSetupSection.connect.rawValue)
+        case .sayHi: return quickAllowed != nil || sectionCompleted(AgentChannelProviderSetupSection.receiving.rawValue)
+        case .whoAnswers: return inboundDispatchEnabled
+        }
+    }
+
+    private func openMoreOptions() {
+        let connected = sectionCompleted(AgentChannelProviderSetupSection.connect.rawValue)
+        withAnimation(theme.motion.quick) {
+            moreOptions = true
+            selectedSectionId = connected
+                ? AgentChannelProviderSetupSection.receiving.rawValue
+                : AgentChannelProviderSetupSection.connect.rawValue
+        }
+    }
+
+    /// Keeps the draft in step with ids an approval already saved, so a
+    /// later save does not drop them.
+    private func adoptAllowed(_ contact: AgentChannelPendingContact, allowsSending: Bool) {
+        if !contact.roomAllowed {
+            readableChannelIdsText = AgentChannelPendingContact.appendingLine(contact.conversationId, to: readableChannelIdsText)
+        }
+        senderAllowlistText = AgentChannelPendingContact.appendingLine(contact.senderId, to: senderAllowlistText)
+        if allowsSending {
+            writableChannelIdsText = AgentChannelPendingContact.appendingLine(contact.conversationId, to: writableChannelIdsText)
+            writeEnabled = true
+        }
+    }
+
     var body: some View {
         AgentChannelSetupScaffold(
             icon: AgentChannelKind.slack.icon,
@@ -116,30 +207,44 @@ struct SlackSettingsView: View {
             title: isPendingAccount
                 ? ChannelAccounts.newTitle(.slack)
                 : ChannelAccounts.displayName(connectionId: connectionId) ?? AgentChannelKind.slack.displayName,
-            subtitle: L("Read and reply in allowlisted channels and DMs"),
-            sections: AgentChannelProviderSetupSection.sections,
+            subtitle: L("Answer messages in the channels and DMs you allow"),
+            sections: setupSections,
             selection: $selectedSectionId,
             sectionStatus: sectionStatus(for:),
             onBack: onBack,
-            pendingAccount: isPendingAccount
+            pendingAccount: isPendingAccount || needsPrimaryConnect
                 ? AgentChannelPendingAccount(
                     actionTitle: L("Connect"), isWorking: isConnectingAccount,
-                    canConnect: hasPendingBotToken && !appToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    connect: connectNewAccount)
-                : nil
+                    canConnect: hasPendingBotToken
+                        && (appTokenSaved || !appToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
+                    connect: isPendingAccount ? connectNewAccount : connectPrimaryAccount)
+                : nil,
+            continueRequirement: { id in
+                if isQuickSetup, let step = AgentChannelQuickSetupStep(rawValue: id) {
+                    return AgentChannelQuickSetupStep.continueRequirement(stepId: id, isComplete: quickStepCompleted(step))
+                }
+                return AgentChannelProviderSetupSection.continueRequirement(sectionId: id, isComplete: sectionCompleted(id))
+            }
         ) { sectionId in
             VStack(alignment: .leading, spacing: theme.space.s20) {
-                switch AgentChannelProviderSetupSection(rawValue: sectionId) {
-                case .connect:
-                    connectSectionContent
-                case .receiving:
-                    accessSectionContent
-                case .routing:
-                    routingSectionContent
-                case .sending:
-                    sendingSectionContent
-                case .verify, nil:
-                    stepVerifySection
+                if isQuickSetup, let step = AgentChannelQuickSetupStep(rawValue: sectionId) {
+                    quickStepContent(step)
+                } else {
+                    switch AgentChannelProviderSetupSection(rawValue: sectionId) {
+                    case .connect:
+                        connectSectionContent
+                    case .receiving:
+                        VStack(alignment: .leading, spacing: theme.space.s16) {
+                            pendingApprovals
+                            accessSectionContent
+                        }
+                    case .routing:
+                        routingSectionContent
+                    case .sending:
+                        sendingSectionContent
+                    case .verify, nil:
+                        stepVerifySection
+                    }
                 }
             }
         } statusBar: {
@@ -152,32 +257,57 @@ struct SlackSettingsView: View {
                 )
             }
         } footerLeading: {
-            AgentChannelSheetActionButton(
-                title: L("Test Connection"),
-                busyTitle: L("Testing..."),
-                isBusy: isTesting,
-                action: testConnection
-            )
-            .disabled(isTesting || isSaving || isDiscovering || (!botTokenSaved && !hasPendingBotToken))
+            if isQuickSetup {
+                AgentChannelSheetActionButton(
+                    title: L("More Options"),
+                    busyTitle: L("More Options"),
+                    isBusy: false,
+                    action: openMoreOptions
+                )
+                .settingsLandingAnchor("agentChannels.quickSetup.moreOptions")
+            } else {
+                AgentChannelSheetActionButton(
+                    title: L("Test Connection"),
+                    busyTitle: L("Testing..."),
+                    isBusy: isTesting,
+                    action: testConnection
+                )
+                .disabled(isTesting || isSaving || isDiscovering || (!botTokenSaved && !hasPendingBotToken))
+            }
         } footerTrailing: {
             AgentChannelSheetActionButton(
                 title: L("Done"),
                 busyTitle: L("Saving..."),
                 isBusy: isSaving,
                 isPrimary: true,
-                action: saveAndDismiss
+                action: done
             )
             .disabled(isSaving)
         }
+        .channelUnansweredConfirmation(
+            isPresented: $confirmUnanswered,
+            channelName: AgentChannelKind.slack.displayName,
+            onAddRule: {
+                withAnimation(theme.motion.quick) { selectedSectionId = routingSectionId }
+            },
+            onCloseAnyway: saveAndDismiss
+        )
         .onAppear {
             guard !isPendingAccount else { return }
             loadConfiguration()
-            selectedSectionId = AgentChannelSetupFlow.initialSection(
-                in: AgentChannelProviderSetupSection.sections,
-                required: AgentChannelProviderSetupSection.requiredSectionIds,
-                isComplete: { sectionCompleted($0) },
-                fallback: AgentChannelProviderSetupSection.verify.rawValue
-            )
+            selectedSectionId = isQuickSetup
+                ? AgentChannelSetupFlow.initialSection(
+                    in: AgentChannelQuickSetupStep.sections,
+                    required: AgentChannelQuickSetupStep.requiredSectionIds,
+                    isComplete: { quickStepCompleted(AgentChannelQuickSetupStep(rawValue: $0) ?? .connect) },
+                    fallback: AgentChannelQuickSetupStep.whoAnswers.rawValue
+                )
+                : AgentChannelSetupFlow.initialSection(
+                    in: AgentChannelProviderSetupSection.sections,
+                    required: AgentChannelProviderSetupSection.requiredSectionIds,
+                    isComplete: { sectionCompleted($0) },
+                    fallback: AgentChannelProviderSetupSection.verify.rawValue
+                )
             if botTokenSaved {
                 refreshDiscovery(showStatus: false)
             }
@@ -257,6 +387,9 @@ struct SlackSettingsView: View {
 
     private func sectionStatus(for sectionId: String) -> AgentChannelSetupSectionStatus {
         if attentionSectionId == sectionId { return .attention }
+        if isQuickSetup, let step = AgentChannelQuickSetupStep(rawValue: sectionId) {
+            return quickStepCompleted(step) ? .complete : .pending
+        }
         return sectionCompleted(sectionId) ? .complete : .pending
     }
 
@@ -285,6 +418,51 @@ struct SlackSettingsView: View {
         }
     }
 
+    private var needsPrimaryConnect: Bool { !isPendingAccount && credentialsResolved && !botTokenSaved }
+
+    /// Checks the pasted bot token with Slack before keeping it as this
+    /// channel's workspace, the same way a second workspace is added.
+    private func connectPrimaryAccount() {
+        isConnectingAccount = true
+        clearStatus()
+        let pastedBotToken = botToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            let loaded: SlackConnectionDiscovery
+            do {
+                loaded = try await SlackConnectionService.shared.discoverConfigurationOptions(botToken: pastedBotToken)
+            } catch {
+                isConnectingAccount = false
+                showStatus(
+                    L("Slack did not accept this Bot Token. Copy the Bot User OAuth Token from “Install App” again."),
+                    details: [error.localizedDescription],
+                    isError: true,
+                    section: .connect
+                )
+                return
+            }
+            guard await persistPendingSecrets() else {
+                isConnectingAccount = false
+                return
+            }
+            applyDiscovery(loaded)
+            isConnectingAccount = false
+            withAnimation(theme.motion.quick) {
+                selectedSectionId = afterConnectSectionId
+            }
+            refreshReceiveRuntime()
+        }
+    }
+
+    private func done() {
+        if AgentChannelProviderSetupSection.shouldConfirmUnanswered(
+            isEditing: sheetIsEditing, receives: botTokenSaved && appTokenSaved, hasRule: inboundDispatchEnabled)
+        {
+            confirmUnanswered = true
+        } else {
+            saveAndDismiss()
+        }
+    }
+
     /// Checks the pasted tokens with Slack, then keeps the workspace as its
     /// own connection and opens the rest of its setup.
     private func connectNewAccount() {
@@ -299,7 +477,7 @@ struct SlackSettingsView: View {
                 loadConfiguration()
                 isConnectingAccount = false
                 withAnimation(theme.motion.quick) {
-                    selectedSectionId = AgentChannelProviderSetupSection.receiving.rawValue
+                    selectedSectionId = afterConnectSectionId
                 }
                 refreshDiscovery(showStatus: false)
                 await AgentChannelTransportSupervisor.shared.refreshAccountRuntimes()
@@ -397,7 +575,7 @@ struct SlackSettingsView: View {
             )
 
             Text(
-                "Tokens are saved to the macOS Keychain when you load from Slack, test the connection, or press Done.",
+                "Connect checks the tokens with Slack and saves them to the macOS Keychain.",
                 bundle: .module
             )
             .font(SettingsFont.rowDescription)
@@ -492,11 +670,21 @@ struct SlackSettingsView: View {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 SettingsToggle(
                     title: "Allow Sending on Slack",
-                    description: "Let agents post to write-allowlisted Slack channels. The global Sending switch in Channels must also be on.",
+                    description: "Let agents post in the Slack channels ticked Write. The global Sending switch in Channels must also be on.",
                     isOn: $writeEnabled.animation(theme.motion.quick)
                 )
 
                 if writeEnabled {
+                    AgentChannelWritableRoomsList(
+                        rooms: writableRoomChoices,
+                        writable: Set(parseIds(writableChannelIdsText)),
+                        toggle: { id in
+                            writableChannelIdsText = updatedIdText(
+                                writableChannelIdsText, id: id,
+                                selected: !parseIds(writableChannelIdsText).contains(id))
+                        }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                     SettingsToggle(
                         title: "Allow Broadcast Mentions",
                         description: L(
@@ -507,6 +695,14 @@ struct SlackSettingsView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
+        }
+    }
+
+    /// Readable conversations, named from discovery when it has loaded.
+    private var writableRoomChoices: [AgentChannelWritableRoom] {
+        parseIds(readableChannelIdsText).map { id in
+            let name = discovery?.conversations.first { $0.id == id }?.name.map { "#\($0)" }
+            return AgentChannelWritableRoom(id: id, name: name ?? id)
         }
     }
 
@@ -931,6 +1127,7 @@ struct SlackSettingsView: View {
             botTokenSaved = presence.botToken
             signingSecretSaved = presence.signingSecret
             appTokenSaved = presence.appToken
+            credentialsResolved = true
         }
         // Arm autosave only after the stored configuration has hydrated the
         // draft, so hydration itself is never mistaken for an edit.
@@ -1118,7 +1315,7 @@ struct SlackSettingsView: View {
                 } else {
                     showStatus(
                         L("Saved, but Slack receive is not ready yet"),
-                        details: report.blockers + report.notes,
+                        details: report.steps,
                         isError: true,
                         section: .verify
                     )
@@ -1154,10 +1351,7 @@ struct SlackSettingsView: View {
                 let presentation = AgentChannelStatusPresentation.diagnostics(
                     status: diagnostics.status
                 )
-                // The readiness report is the single checklist source: it
-                // folds diagnostics failures, allowlist gaps, app-token
-                // validation, and environment warnings into ordered blockers.
-                var details = report.blockers + report.notes
+                var details = report.steps + diagnostics.warnings
                 switch discoveryResult {
                 case .success(let loaded):
                     applyDiscovery(loaded)

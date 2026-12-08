@@ -23,6 +23,9 @@ struct AgentChannelTransportHealthView: View {
     var refreshToken: Int = 0
 
     @State private var state: AgentChannelTransportHealthState?
+    /// What the transport reported before this launch, shown until it
+    /// reports again.
+    @State private var lastKnown: AgentChannelTransportHealthState?
     @State private var isRefreshing = false
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
@@ -55,7 +58,7 @@ struct AgentChannelTransportHealthView: View {
             }
 
             if let state {
-                Text(state.summary)
+                Text(AgentChannelStatusPresentation.transportSentence(for: state, now: Date()))
                     .font(SettingsFont.rowDescription)
                     .foregroundColor(theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -75,6 +78,12 @@ struct AgentChannelTransportHealthView: View {
                     .font(SettingsFont.rowDescription)
                     .foregroundColor(theme.text.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let lastKnown {
+                    Text(Self.lastKnownLine(lastKnown, now: Date()))
+                        .font(SettingsFont.footnote)
+                        .foregroundColor(theme.text.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(theme.space.s8)
@@ -86,44 +95,20 @@ struct AgentChannelTransportHealthView: View {
 
     @ViewBuilder
     private func metricsRow(_ state: AgentChannelTransportHealthState) -> some View {
-        let parts = Self.metrics(for: state, now: Date())
-        if !parts.isEmpty {
-            Text(parts.joined(separator: "  ·  "))
-                .font(SettingsFont.monoSmall)
+        let facts = AgentChannelStatusPresentation.transportFacts(for: state, now: Date())
+        if !facts.isEmpty {
+            Text(facts.joined(separator: "  ·  "))
+                .font(SettingsFont.footnote)
                 .foregroundColor(theme.text.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    static func metrics(for state: AgentChannelTransportHealthState, now: Date) -> [String] {
-        var parts: [String] = []
-        if let lastSuccessAt = state.lastSuccessAt {
-            parts.append("last success \(Self.relative(lastSuccessAt, now: now))")
-        }
-        if let lastFailureAt = state.lastFailureAt {
-            parts.append("last failure \(Self.relative(lastFailureAt, now: now))")
-        }
-        if state.consecutiveFailures > 0 {
-            parts.append("failures \(state.consecutiveFailures)")
-        }
-        if let nextRetryAt = state.nextRetryAt, nextRetryAt > now {
-            parts.append("next retry \(Self.relative(nextRetryAt, now: now))")
-        }
-        if state.lastReceivedCount > 0 || state.lastStoredCount > 0 {
-            parts.append("received \(state.lastReceivedCount), stored \(state.lastStoredCount)")
-        }
-        if state.dispatchAttemptedCount > 0 || state.dispatchSuppressedCount > 0 {
-            parts.append(
-                "dispatched \(state.dispatchAttemptedCount), suppressed \(state.dispatchSuppressedCount)"
-            )
-        }
-        return parts
-    }
-
-    private static func relative(_ date: Date, now: Date) -> String {
+    static func lastKnownLine(_ state: AgentChannelTransportHealthState, now: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: now)
+        formatter.unitsStyle = .full
+        let when = formatter.localizedString(for: state.updatedAt, relativeTo: now)
+        return L("Last status, \(when): \(AgentChannelStatusPresentation.transport(status: state.status).label)")
     }
 
     private var statusPresentation: AgentChannelStatusPresentation {
@@ -144,6 +129,10 @@ struct AgentChannelTransportHealthView: View {
             transportId: transportId
         )
         state = refreshed
+        if refreshed == nil {
+            lastKnown = await AgentChannelTransportHealthCenter.shared.lastKnownStates(connectionId: connectionId)
+                .first { $0.transportId == AgentChannelConnection.normalizedId(transportId) }
+        }
         return refreshed
     }
 }

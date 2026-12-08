@@ -784,7 +784,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         // Surface the first run of an n8n workflow as a toast even when
         // Settings is closed (approve-on-first-contact).
-        AgentChannelN8nFirstContactNotifier.shared.install()
+        AgentChannelFirstContactNotifier.shared.install()
+        // Tell the user when a channel stops receiving, even with Settings closed.
+        AgentChannelHealthNotifier.shared.install()
 
         if !keychainDisabledTestMode {
             Task.detached(priority: .utility) {

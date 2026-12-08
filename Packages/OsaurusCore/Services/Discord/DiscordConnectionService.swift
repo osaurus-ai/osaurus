@@ -322,7 +322,8 @@ final class DiscordConnectionService: @unchecked Sendable {
         guard let messageStore else { return DiscordReceiveBatchResult(received: 0, stored: 0, dispatchAttempted: 0, dispatchSuppressed: 0) }
         let token = try requireToken()
         let config = configuration()
-        guard !config.readableChannelIds.isEmpty, !config.senderAllowlist.isEmpty else {
+        // People not allowed yet are refused and wait for approval.
+        guard !config.readableChannelIds.isEmpty else {
             return DiscordReceiveBatchResult(received: 0, stored: 0, dispatchAttempted: 0, dispatchSuppressed: 0)
         }
         try messageStore.openIfNeeded()
@@ -373,6 +374,7 @@ final class DiscordConnectionService: @unchecked Sendable {
                         spaceId: channelGuildIds[channelId],
                         roomId: channelId,
                         senderId: message.author.id,
+                        senderName: message.author.globalName ?? message.author.username,
                         isBotMessage: message.author.bot,
                         isSelfMessage: message.author.id == bot.id
                     ),
@@ -598,7 +600,7 @@ final class DiscordConnectionService: @unchecked Sendable {
             for agentId in listeners.referencedAgentIds where await !inboundAgentAvailability(agentId) {
                 inboundDispatchIssue = "inbound_agent_unavailable"
                 failures.append(
-                    "An automation for incoming Discord messages runs an agent that no longer exists. Pick another agent for it in Automations."
+                    "A routing rule for Discord runs an agent that no longer exists. Edit the rule in Channels → Discord → Routing and choose another agent."
                 )
                 break
             }

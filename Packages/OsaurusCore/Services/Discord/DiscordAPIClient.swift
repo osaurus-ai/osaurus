@@ -145,7 +145,7 @@ enum DiscordAPIError: LocalizedError, Equatable, Sendable {
     case invalidToken
     case missingPermissions(String)
     case notFound(String)
-    case rateLimited(String)
+    case rateLimited(String, retryAfter: TimeInterval? = nil)
     case invalidResponse(String)
     case requestFailed(String)
 
@@ -157,7 +157,7 @@ enum DiscordAPIError: LocalizedError, Equatable, Sendable {
             return message
         case .notFound(let message):
             return message
-        case .rateLimited(let message):
+        case .rateLimited(let message, _):
             return message
         case .invalidResponse(let message):
             return message
@@ -410,7 +410,9 @@ final class DiscordAPIClient: DiscordAPIClientProtocol, @unchecked Sendable {
                 throw DiscordAPIError.invalidResponse("Discord returned a non-HTTP response.")
             }
             guard (200 ..< 300).contains(http.statusCode) else {
-                throw mapHTTPError(status: http.statusCode, data: data, token: token)
+                throw mapHTTPError(
+                    status: http.statusCode, data: data, token: token,
+                    retryAfterHeader: http.value(forHTTPHeaderField: "Retry-After"))
             }
         } catch let error as DiscordAPIError {
             throw error
@@ -456,7 +458,9 @@ final class DiscordAPIClient: DiscordAPIClientProtocol, @unchecked Sendable {
                 throw DiscordAPIError.invalidResponse("Discord returned a non-HTTP response.")
             }
             guard (200 ..< 300).contains(http.statusCode) else {
-                throw mapHTTPError(status: http.statusCode, data: data, token: token)
+                throw mapHTTPError(
+                    status: http.statusCode, data: data, token: token,
+                    retryAfterHeader: http.value(forHTTPHeaderField: "Retry-After"))
             }
             do {
                 return try JSONDecoder().decode(T.self, from: data)
@@ -472,7 +476,7 @@ final class DiscordAPIClient: DiscordAPIClientProtocol, @unchecked Sendable {
         }
     }
 
-    private func mapHTTPError(status: Int, data: Data, token: String) -> DiscordAPIError {
+    private func mapHTTPError(status: Int, data: Data, token: String, retryAfterHeader: String?) -> DiscordAPIError {
         let message = discordErrorMessage(from: data)
             .map { DiscordSecurity.redact($0, token: token) }
         switch status {
@@ -483,10 +487,22 @@ final class DiscordAPIClient: DiscordAPIClientProtocol, @unchecked Sendable {
         case 404:
             return .notFound(message ?? "Discord resource was not found.")
         case 429:
-            return .rateLimited(message ?? "Discord rate limited this request.")
+            return .rateLimited(
+                message ?? "Discord rate limited this request.",
+                retryAfter: Self.retryAfter(from: data, header: retryAfterHeader))
         default:
             return .requestFailed(message ?? "Discord request failed with HTTP \(status).")
         }
+    }
+
+    /// Seconds to wait, from the body's `retry_after` or the Retry-After header.
+    static func retryAfter(from data: Data, header: String?) -> TimeInterval? {
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let seconds = (object["retry_after"] as? NSNumber)?.doubleValue, seconds > 0
+        {
+            return seconds
+        }
+        return header.flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
     private func discordErrorMessage(from data: Data) -> String? {

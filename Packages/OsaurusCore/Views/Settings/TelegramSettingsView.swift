@@ -11,6 +11,7 @@ struct TelegramSettingsView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.channelSheetIsEditing) private var sheetIsEditing
 
     /// Set when this sheet is hosted inside the unified Add Channel picker;
     /// shows a back chevron that returns to the catalog.
@@ -31,6 +32,10 @@ struct TelegramSettingsView: View {
 
     private var service: TelegramConnectionService { ChannelAccountServices.telegram(connectionId) ?? .shared }
     @State private var isConnectingAccount = false
+    /// False until the Keychain says whether a token is saved, so the sheet
+    /// never flashes the Connect step for a bot that is already set up.
+    @State private var credentialsResolved = false
+    @State private var confirmUnanswered = false
 
     @State private var botToken: String = ""
     @State private var readableChatIdsText: String = ""
@@ -73,6 +78,10 @@ struct TelegramSettingsView: View {
     @State private var selectedSectionId: String = AgentChannelProviderSetupSection.connect.rawValue
     @State private var attentionSectionId: String?
     @State private var verifySucceeded = false
+    /// Quick setup was left for the full sections.
+    @State private var moreOptions = false
+    /// The first person allowed in quick setup's Say hi step.
+    @State private var quickAllowed: AgentChannelPendingContact?
     @State private var lastSavedDraft: DraftSnapshot?
     @State private var autosaveTask: Task<Void, Never>?
 
@@ -114,6 +123,88 @@ struct TelegramSettingsView: View {
 
     private var isWebhookBusy: Bool { isCheckingWebhook || isRemovingWebhook }
 
+    /// First messages from chats or people nobody allowed yet.
+    @ViewBuilder
+    private var pendingApprovals: some View {
+        if !isPendingAccount {
+            AgentChannelPendingApprovalList(connectionId: connectionId) { contact in
+                adoptAllowed(contact, allowsSending: false)
+            }
+        }
+    }
+
+    private var isQuickSetup: Bool {
+        AgentChannelQuickSetupStep.offers(.telegram, isEditing: sheetIsEditing) && !moreOptions
+    }
+
+    private var setupSections: [AgentChannelSetupSection] {
+        isQuickSetup ? AgentChannelQuickSetupStep.sections : AgentChannelProviderSetupSection.sections
+    }
+
+    /// Where a just-connected bot continues.
+    private var afterConnectSectionId: String {
+        isQuickSetup ? AgentChannelQuickSetupStep.sayHi.rawValue : AgentChannelProviderSetupSection.receiving.rawValue
+    }
+
+    private var routingSectionId: String {
+        isQuickSetup ? AgentChannelQuickSetupStep.whoAnswers.rawValue : AgentChannelProviderSetupSection.routing.rawValue
+    }
+
+    @ViewBuilder
+    private func quickStepContent(_ step: AgentChannelQuickSetupStep) -> some View {
+        switch step {
+        case .connect:
+            connectSectionContent
+        case .sayHi:
+            AgentChannelQuickSayHiStep(
+                kind: .telegram, connectionId: connectionId, botHandle: discovery?.bot.username.map { "@\($0)" }, allowed: quickAllowed
+            ) { contact in
+                adoptAllowed(contact, allowsSending: true)
+                quickAllowed = contact
+                withAnimation(theme.motion.quick) {
+                    selectedSectionId = AgentChannelQuickSetupStep.whoAnswers.rawValue
+                }
+            }
+        case .whoAnswers:
+            AgentChannelQuickWhoAnswersStep(
+                kind: .telegram, connectionId: connectionId,
+                connectionName: ChannelAccounts.displayName(connectionId: connectionId) ?? AgentChannelKind.telegram.displayName,
+                conversationId: quickAllowed?.conversationId
+            )
+        }
+    }
+
+    private func quickStepCompleted(_ step: AgentChannelQuickSetupStep) -> Bool {
+        switch step {
+        case .connect: return sectionCompleted(AgentChannelProviderSetupSection.connect.rawValue)
+        case .sayHi: return quickAllowed != nil || sectionCompleted(AgentChannelProviderSetupSection.receiving.rawValue)
+        case .whoAnswers: return inboundDispatchEnabled
+        }
+    }
+
+    private func openMoreOptions() {
+        let connected = sectionCompleted(AgentChannelProviderSetupSection.connect.rawValue)
+        withAnimation(theme.motion.quick) {
+            moreOptions = true
+            selectedSectionId = connected
+                ? AgentChannelProviderSetupSection.receiving.rawValue
+                : AgentChannelProviderSetupSection.connect.rawValue
+        }
+    }
+
+    /// Keeps the draft in step with ids an approval already saved, so a
+    /// later save does not drop them.
+    private func adoptAllowed(_ contact: AgentChannelPendingContact, allowsSending: Bool) {
+        if !contact.roomAllowed {
+            readableChatIdsText = AgentChannelPendingContact.appendingLine(contact.conversationId, to: readableChatIdsText)
+        }
+        senderAllowlistText = AgentChannelPendingContact.appendingLine(contact.senderId, to: senderAllowlistText)
+        if allowsSending {
+            writableChatIdsText = AgentChannelPendingContact.appendingLine(contact.conversationId, to: writableChatIdsText)
+            writeEnabled = true
+        }
+    }
+
     var body: some View {
         AgentChannelSetupScaffold(
             icon: AgentChannelKind.telegram.icon,
@@ -121,29 +212,42 @@ struct TelegramSettingsView: View {
             title: isPendingAccount
                 ? ChannelAccounts.newTitle(.telegram)
                 : ChannelAccounts.displayName(connectionId: connectionId) ?? AgentChannelKind.telegram.displayName,
-            subtitle: L("Read and reply in allowlisted chats"),
-            sections: AgentChannelProviderSetupSection.sections,
+            subtitle: L("Answer messages in the chats you allow"),
+            sections: setupSections,
             selection: $selectedSectionId,
             sectionStatus: sectionStatus(for:),
             onBack: onBack,
-            pendingAccount: isPendingAccount
+            pendingAccount: isPendingAccount || needsPrimaryConnect
                 ? AgentChannelPendingAccount(
                     actionTitle: L("Connect"), isWorking: isConnectingAccount, canConnect: hasPendingToken,
-                    connect: connectNewAccount)
-                : nil
+                    connect: isPendingAccount ? connectNewAccount : connectPrimaryAccount)
+                : nil,
+            continueRequirement: { id in
+                if isQuickSetup, let step = AgentChannelQuickSetupStep(rawValue: id) {
+                    return AgentChannelQuickSetupStep.continueRequirement(stepId: id, isComplete: quickStepCompleted(step))
+                }
+                return AgentChannelProviderSetupSection.continueRequirement(sectionId: id, isComplete: sectionCompleted(id))
+            }
         ) { sectionId in
             VStack(alignment: .leading, spacing: theme.space.s20) {
-                switch AgentChannelProviderSetupSection(rawValue: sectionId) {
-                case .connect:
-                    connectSectionContent
-                case .receiving:
-                    accessSectionContent
-                case .routing:
-                    routingSectionContent
-                case .sending:
-                    sendingSectionContent
-                case .verify, nil:
-                    stepVerifySection
+                if isQuickSetup, let step = AgentChannelQuickSetupStep(rawValue: sectionId) {
+                    quickStepContent(step)
+                } else {
+                    switch AgentChannelProviderSetupSection(rawValue: sectionId) {
+                    case .connect:
+                        connectSectionContent
+                    case .receiving:
+                        VStack(alignment: .leading, spacing: theme.space.s16) {
+                            pendingApprovals
+                            accessSectionContent
+                        }
+                    case .routing:
+                        routingSectionContent
+                    case .sending:
+                        sendingSectionContent
+                    case .verify, nil:
+                        stepVerifySection
+                    }
                 }
             }
         } statusBar: {
@@ -156,32 +260,57 @@ struct TelegramSettingsView: View {
                 )
             }
         } footerLeading: {
-            AgentChannelSheetActionButton(
-                title: L("Test Connection"),
-                busyTitle: L("Testing..."),
-                isBusy: isTesting,
-                action: testConnection
-            )
-            .disabled(isTesting || isSaving || (!tokenSaved && !hasPendingToken))
+            if isQuickSetup {
+                AgentChannelSheetActionButton(
+                    title: L("More Options"),
+                    busyTitle: L("More Options"),
+                    isBusy: false,
+                    action: openMoreOptions
+                )
+                .settingsLandingAnchor("agentChannels.quickSetup.moreOptions")
+            } else {
+                AgentChannelSheetActionButton(
+                    title: L("Test Connection"),
+                    busyTitle: L("Testing..."),
+                    isBusy: isTesting,
+                    action: testConnection
+                )
+                .disabled(isTesting || isSaving || (!tokenSaved && !hasPendingToken))
+            }
         } footerTrailing: {
             AgentChannelSheetActionButton(
                 title: L("Done"),
                 busyTitle: L("Saving..."),
                 isBusy: isSaving,
                 isPrimary: true,
-                action: saveAndDismiss
+                action: done
             )
             .disabled(isSaving)
         }
+        .channelUnansweredConfirmation(
+            isPresented: $confirmUnanswered,
+            channelName: AgentChannelKind.telegram.displayName,
+            onAddRule: {
+                withAnimation(theme.motion.quick) { selectedSectionId = routingSectionId }
+            },
+            onCloseAnyway: saveAndDismiss
+        )
         .onAppear {
             guard !isPendingAccount else { return }
             loadConfiguration()
-            selectedSectionId = AgentChannelSetupFlow.initialSection(
-                in: AgentChannelProviderSetupSection.sections,
-                required: AgentChannelProviderSetupSection.requiredSectionIds,
-                isComplete: { sectionCompleted($0) },
-                fallback: AgentChannelProviderSetupSection.verify.rawValue
-            )
+            selectedSectionId = isQuickSetup
+                ? AgentChannelSetupFlow.initialSection(
+                    in: AgentChannelQuickSetupStep.sections,
+                    required: AgentChannelQuickSetupStep.requiredSectionIds,
+                    isComplete: { quickStepCompleted(AgentChannelQuickSetupStep(rawValue: $0) ?? .connect) },
+                    fallback: AgentChannelQuickSetupStep.whoAnswers.rawValue
+                )
+                : AgentChannelSetupFlow.initialSection(
+                    in: AgentChannelProviderSetupSection.sections,
+                    required: AgentChannelProviderSetupSection.requiredSectionIds,
+                    isComplete: { sectionCompleted($0) },
+                    fallback: AgentChannelProviderSetupSection.verify.rawValue
+                )
             if tokenSaved {
                 refreshDiscovery(showStatus: false)
             }
@@ -248,6 +377,9 @@ struct TelegramSettingsView: View {
 
     private func sectionStatus(for sectionId: String) -> AgentChannelSetupSectionStatus {
         if attentionSectionId == sectionId { return .attention }
+        if isQuickSetup, let step = AgentChannelQuickSetupStep(rawValue: sectionId) {
+            return quickStepCompleted(step) ? .complete : .pending
+        }
         return sectionCompleted(sectionId) ? .complete : .pending
     }
 
@@ -287,15 +419,66 @@ struct TelegramSettingsView: View {
                 botToken = ""
                 connectionId = id
                 loadConfiguration()
+                turnOnReceiving()
                 isConnectingAccount = false
                 withAnimation(theme.motion.quick) {
-                    selectedSectionId = AgentChannelProviderSetupSection.receiving.rawValue
+                    selectedSectionId = afterConnectSectionId
                 }
                 refreshDiscovery(showStatus: false)
             } catch {
                 isConnectingAccount = false
                 showStatus(error.localizedDescription, isError: true)
             }
+        }
+    }
+
+    private var needsPrimaryConnect: Bool { !isPendingAccount && credentialsResolved && !tokenSaved }
+
+    /// Checks the pasted token with Telegram before keeping it as this
+    /// channel's bot, the same way a second bot is added.
+    private func connectPrimaryAccount() {
+        isConnectingAccount = true
+        clearStatus()
+        Task {
+            guard await persistPendingSecrets() else {
+                isConnectingAccount = false
+                return
+            }
+            let diagnostics = await service.diagnostics()
+            guard diagnostics.bot != nil else {
+                await service.deleteBotTokenOffMain()
+                tokenSaved = false
+                isConnectingAccount = false
+                showStatus(
+                    L("Telegram did not accept this bot token. Copy it again from @BotFather."),
+                    details: diagnostics.failures,
+                    isError: true,
+                    section: .connect
+                )
+                return
+            }
+            turnOnReceiving()
+            isConnectingAccount = false
+            withAnimation(theme.motion.quick) {
+                selectedSectionId = afterConnectSectionId
+            }
+            refreshDiscovery(showStatus: false)
+        }
+    }
+
+    /// A bot that was just connected is meant to receive.
+    private func turnOnReceiving() {
+        longPollingEnabled = true
+        receiveStorageEnabled = true
+    }
+
+    private func done() {
+        if AgentChannelProviderSetupSection.shouldConfirmUnanswered(
+            isEditing: sheetIsEditing, receives: longPollingEnabled && tokenSaved, hasRule: inboundDispatchEnabled)
+        {
+            confirmUnanswered = true
+        } else {
+            saveAndDismiss()
         }
     }
 
@@ -355,7 +538,7 @@ struct TelegramSettingsView: View {
             )
 
             Text(
-                "Saved to the macOS Keychain when you load from Telegram, test the connection, or press Done.",
+                "Connect checks the token with Telegram and saves it to the macOS Keychain.",
                 bundle: .module
             )
             .font(SettingsFont.rowDescription)
@@ -569,20 +752,35 @@ struct TelegramSettingsView: View {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 SettingsToggle(
                     title: "Allow Sending on Telegram",
-                    description: "Let agents post to write-allowlisted Telegram chats. The global Sending switch in Channels must also be on.",
+                    description: "Let agents post in the Telegram chats ticked Write. The global Sending switch in Channels must also be on.",
                     isOn: $writeEnabled.animation(theme.motion.quick)
                 )
 
                 if writeEnabled {
-                    AgentChannelMultilineSettingsField(
-                        title: L("Writable Chat IDs"),
-                        text: $writableChatIdsText,
-                        placeholder: L("-1001234567890 — one per line"),
-                        help: L("Chats agents may post to.")
-                    )
+                    VStack(alignment: .leading, spacing: theme.space.s12) {
+                        AgentChannelWritableRoomsList(
+                            rooms: writableRoomChoices,
+                            writable: Set(parseIds(writableChatIdsText)),
+                            toggle: { writableChatIdsText = toggledIdText(writableChatIdsText, id: $0) }
+                        )
+                        AgentChannelMultilineSettingsField(
+                            title: L("Writable Chat IDs"),
+                            text: $writableChatIdsText,
+                            placeholder: L("-1001234567890 — one per line"),
+                            help: L("Chats agents may post to.")
+                        )
+                    }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
+        }
+    }
+
+    /// Readable chats, named from discovery when it has loaded.
+    private var writableRoomChoices: [AgentChannelWritableRoom] {
+        parseIds(readableChatIdsText).map { id in
+            AgentChannelWritableRoom(
+                id: id, name: discovery?.chats.first { $0.stableId == id }?.displayName ?? id)
         }
     }
 
@@ -764,7 +962,10 @@ struct TelegramSettingsView: View {
         longPollingLimit = "\(configuration.longPollingLimit)"
         longPollingTimeoutSeconds = "\(configuration.longPollingTimeoutSeconds)"
         trustAllowlistedSenders = configuration.trustAllowlistedSenders
-        Task { tokenSaved = await service.hasBotTokenOffMain() }
+        Task {
+            tokenSaved = await service.hasBotTokenOffMain()
+            credentialsResolved = true
+        }
         // Arm autosave only after the stored configuration has hydrated the
         // draft, so hydration itself is never mistaken for an edit.
         lastSavedDraft = currentDraft
@@ -888,7 +1089,7 @@ struct TelegramSettingsView: View {
                     } else {
                         showStatus(
                             L("Saved, but Telegram receive is not ready yet"),
-                            details: report.blockers + report.notes,
+                            details: report.steps,
                             isError: true,
                             section: .verify
                         )

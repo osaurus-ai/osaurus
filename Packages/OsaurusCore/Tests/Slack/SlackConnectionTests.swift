@@ -1598,6 +1598,51 @@ struct SlackConnectionTests {
         }
     }
 
+    @Test func socketModeKeepaliveReconnectsWhenNoPongArrives() async throws {
+        try await withIsolatedSlackStores { credentials in
+            let store = AgentChannelMessageStore()
+            try store.openInMemory()
+            defer { store.close() }
+
+            let fake = FakeSlackAPIClient()
+            let service = SlackConnectionService(
+                client: fake,
+                credentialStore: credentials,
+                messageStore: store
+            )
+            try service.saveAppToken("xapp-slack-app-token-super-secret")
+            try service.saveConfiguration(
+                SlackConnectionConfiguration(
+                    configuredTeamIds: ["T12345"],
+                    readableChannelIds: ["C23456"],
+                    senderAllowlist: ["U55555"],
+                    botUserId: "UOSABOT",
+                    botId: "BOSABOT",
+                    apiAppId: "A12345"
+                )
+            )
+            let socket = HangingSlackSocketModeWebSocket(answersPings: false)
+            let runtime = SlackSocketModeTransportRuntime(
+                service: service,
+                client: fake,
+                webSocketFactory: AnySlackSocketModeWebSocketFactory(socket: socket),
+                healthCenter: AgentChannelTransportHealthCenter(),
+                sleeper: RecordingTransportSleeper(),
+                keepalive: SlackSocketModeKeepalive(pingInterval: 0.05, pongTimeout: 0.05)
+            )
+
+            // A socket that stops answering pings never errors on its own;
+            // the keepalive must close it so the step ends and reconnects.
+            let result = await runtime.runStep()
+
+            #expect(socket.wasCancelled())
+            #expect(result.disposition == .failed)
+            #expect(result.health.status == .degraded)
+            #expect(result.health.summary.contains("stopped answering pings"))
+            #expect((result.retryDelay ?? 0) > 0)
+        }
+    }
+
     @Test func socketModeStopCancelsInFlightReceiveAndReturnsPromptly() async throws {
         try await withIsolatedSlackStores { credentials in
             let store = AgentChannelMessageStore()
@@ -1673,6 +1718,35 @@ struct SlackConnectionTests {
         #expect(await runtime.startCount() == 1)
         #expect(await runtime.stopCount() == 1)
         #expect(await runtime.lastStopDate() == stopDate)
+    }
+
+    @Test func transportSupervisorRestartsRunningListenersAfterWakeOrNetworkChange() async {
+        let slack = SlackReceiveTransportRuntimeSpy()
+        let telegram = SlackReceiveTransportRuntimeSpy()
+        let supervisor = AgentChannelTransportSupervisor(
+            slackConfiguration: {
+                SlackConnectionConfiguration(
+                    readableChannelIds: ["C12345"],
+                    senderAllowlist: ["U12345"]
+                )
+            },
+            slackHasBotToken: { true },
+            slackHasAppToken: { true },
+            slackRuntime: slack,
+            telegramConfiguration: { TelegramConnectionConfiguration() },
+            telegramHasBotToken: { false },
+            telegramRuntime: telegram,
+            extraAccounts: { _ in [] }
+        )
+
+        await supervisor.refreshSlackRuntime()
+        await supervisor.restartNetworkListeners()
+
+        // Only listeners that were running come back; stopped ones stay off.
+        #expect(await slack.startCount() == 2)
+        #expect(await slack.stopCount() == 1)
+        #expect(await telegram.startCount() == 0)
+        #expect(await telegram.stopCount() == 0)
     }
 
     @Test func transportSupervisorStopsSlackRuntimeWhenAppTokenIsRemoved() async {
@@ -2917,6 +2991,16 @@ private final class HangingSlackSocketModeWebSocket: SlackSocketModeWebSocket, @
     private let lock = NSLock()
     private var continuation: CheckedContinuation<String, any Error>?
     private var cancelled = false
+    private let answersPings: Bool
+
+    init(answersPings: Bool = true) {
+        self.answersPings = answersPings
+    }
+
+    func ping() async throws {
+        guard !answersPings else { return }
+        try await Task.sleep(for: .seconds(3600))
+    }
 
     func receiveText() async throws -> String {
         try await withCheckedThrowingContinuation { cont in

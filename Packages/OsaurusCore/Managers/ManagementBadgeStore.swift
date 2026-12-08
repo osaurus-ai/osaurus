@@ -85,6 +85,16 @@ public final class ManagementBadgeStore: ObservableObject {
     /// never probes the Keychain itself.
     private var missingKeysCount = 0
 
+    /// Whether a channel stopped receiving, pushed by
+    /// `AgentChannelHealthNotifier`. Highlights the Channels tab.
+    private var channelsNeedAttention = false
+
+    func setChannelsNeedAttention(_ needed: Bool) {
+        guard needed != channelsNeedAttention else { return }
+        channelsNeedAttention = needed
+        refreshNow()
+    }
+
     func setMissingKeysCount(_ count: Int) {
         guard count != missingKeysCount else { return }
         missingKeysCount = count
@@ -229,6 +239,9 @@ public final class ManagementBadgeStore: ObservableObject {
         }
         if workspacesActionPending {
             highlights.insert(.workspaces)
+        }
+        if channelsNeedAttention {
+            highlights.insert(.agentChannels)
         }
         // Knowledge highlight ("proposals awaiting review") is resolved
         // off-main below; carry the prior value so it doesn't flicker.

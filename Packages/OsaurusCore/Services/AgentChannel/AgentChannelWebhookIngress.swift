@@ -154,7 +154,7 @@ actor AgentChannelWebhookIngress {
     private let authorizationService: AgentChannelConnectionService
     private let messageStore: AgentChannelMessageStore
     private let activityCenter: AgentChannelInboundActivityCenter
-    private let pendingContacts: AgentChannelN8nPendingContactCenter
+    private let pendingContacts: AgentChannelPendingContactCenter
     private let transportHealth: AgentChannelTransportHealthCenter
     private let connectionLookup: ConnectionLookup
     private let relaySubmit: RelaySubmit
@@ -174,7 +174,7 @@ actor AgentChannelWebhookIngress {
         authorizationService: AgentChannelConnectionService = .shared,
         messageStore: AgentChannelMessageStore = .shared,
         activityCenter: AgentChannelInboundActivityCenter = .shared,
-        pendingContacts: AgentChannelN8nPendingContactCenter = .shared,
+        pendingContacts: AgentChannelPendingContactCenter = .shared,
         transportHealth: AgentChannelTransportHealthCenter = .shared,
         connectionLookup: ConnectionLookup? = nil,
         relaySubmit: RelaySubmit? = nil,

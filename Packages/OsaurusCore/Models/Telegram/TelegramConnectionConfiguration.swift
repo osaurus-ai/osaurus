@@ -136,12 +136,12 @@ struct TelegramConnectionConfiguration: Codable, Equatable, Sendable {
         Self.normalizedIds(readableChatIds + writableChatIds)
     }
 
+    /// Allowlists are not required: a first message from an unknown chat
+    /// or person is refused and waits for approval.
     func canStartLongPolling(hasBotToken: Bool) -> Bool {
         receiveStorageEnabled
             && longPollingEnabled
             && hasBotToken
-            && !readableChatIds.isEmpty
-            && !senderAllowlist.isEmpty
     }
 
     static func normalizedIds(_ ids: [String]) -> [String] {
