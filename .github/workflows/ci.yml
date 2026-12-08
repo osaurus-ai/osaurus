@@ -851,10 +851,13 @@ jobs:
     if: ${{ needs.changes.outputs.evals == 'true' }}
     runs-on: macos-26
     # Cold build compiles the whole OsaurusCore graph (mlx-swift Cmlx C++ +
-    # SQLCipher amalgamation) under SwiftPM — same ~25-30 min floor as
-    # test-core's cold xcodebuild. The .build cache below returns warm runs
-    # to single-digit minutes.
-    timeout-minutes: 45
+    # SQLCipher amalgamation) under SwiftPM. On a cache miss the job took
+    # 45-52 minutes in December 2026 (restore 2-3, harness tests 34-40,
+    # deterministic suites 4-7, saving the ~4 GB .build 2-3), and a 45-minute
+    # limit cut it off in "Save SwiftPM build" after every test passed, so the
+    # cache never landed and the next run was cold again (47884906276,
+    # 47919695118). Warm runs take about 27 minutes.
+    timeout-minutes: 60
     env:
       SPM_BUILD: Packages/OsaurusEvals/.build
     steps:

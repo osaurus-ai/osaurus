@@ -7,9 +7,14 @@ name: Nightly
 #
 # Only the newest commit on main is ever published. A push to main joins the
 # `nightly` concurrency group and cancels any nightly still building an older
-# commit; that commit's own CI run starts a fresh nightly when it passes.
+# commit; that commit's own CI run starts a fresh nightly when it finishes.
 # Cancelling is safe at any step: the Hub upload is one atomic commit, and the
 # `nightly` tag moves only after it.
+#
+# A CI run's overall conclusion does not decide anything. It reads `cancelled`
+# when a non-required lane times out or a newer push cancels the run after the
+# required checks already passed, so the gate checks the required check-runs
+# itself (scripts/release/require_green_ci.sh).
 
 on:
   workflow_run:
@@ -28,17 +33,10 @@ on:
         type: boolean
         default: false
 
-# Only events that can publish (or that supersede a build) share the group.
-# Anything else, such as a fork pull request from a branch named main, runs in
-# a group of its own so it can never cancel a real nightly.
-concurrency:
-  group: >-
-    ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
-         (github.event.workflow_run.event == 'push' &&
-          github.event.workflow_run.conclusion != 'cancelled' &&
-          github.event.workflow_run.head_repository.full_name == github.repository))
-        && 'nightly' || format('nightly-ignored-{0}', github.run_id) }}
-  cancel-in-progress: true
+# Only the jobs that supersede a build (supersede) or are a build (build) join
+# the `nightly` concurrency group. A gate run that decides to skip, or any
+# other event such as a fork pull request from a branch named main, never
+# enters it, so it can never cancel a real nightly.
 
 permissions:
   contents: read
@@ -52,6 +50,9 @@ jobs:
     # A push to main only needs to enter the concurrency group, which cancels
     # an in-progress nightly of an older commit.
     if: github.event_name == 'push'
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'nightly' || format('nightly-ignored-{0}', github.run_id) }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -62,7 +63,6 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.conclusion != 'cancelled' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -124,6 +124,9 @@ jobs:
   build:
     needs: gate
     if: needs.gate.outputs.build == 'true'
+    concurrency:
+      group: ${{ needs.gate.outputs.build == 'true' && 'nightly' || format('nightly-ignored-{0}', github.run_id) }}
+      cancel-in-progress: true
     runs-on: macos-26
     # The light half of a tagged release: a cold Release compile (~70m),
     # signing, notarization, and the Hub upload.
