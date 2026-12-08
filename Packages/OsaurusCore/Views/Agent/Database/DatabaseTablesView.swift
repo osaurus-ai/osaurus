@@ -78,20 +78,18 @@ struct DatabaseTablesView: View {
     var body: some View {
         Group {
             if let error = schemaError {
-                schemaErrorState(error)
+                DatabaseEmptyCard { schemaErrorState(error) }
             } else if userTables.isEmpty && systemTables.isEmpty {
-                noTablesEmptyState
+                DatabaseEmptyCard { noTablesEmptyState }
             } else {
-                HSplitView {
+                DatabaseSplitCard {
                     tableList
-                        .frame(minWidth: 180, idealWidth: 230, maxWidth: 340)
+                } detail: {
                     detailPane
-                        .frame(minWidth: 320, maxWidth: .infinity)
-                        .layoutPriority(1)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.surface.canvas)
         .overlay {
             if isDropTargeted {
@@ -200,23 +198,11 @@ struct DatabaseTablesView: View {
     @ViewBuilder
     private var tableList: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            HStack {
-                Text("Tables", bundle: .module)
-                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.smallLabel)
-                    .tracking(0.5)
-                    .foregroundColor(theme.text.tertiary)
-                Spacer()
-                Button {
+            DatabasePaneHeader(title: "Tables") {
+                SettingsIconButton("arrow.clockwise", help: "Refresh the table list", size: .compact) {
                     Task { await loadTables(applyFocus: false) }
-                } label: {
-                    Image(systemName: "arrow.clockwise").glyphSize(.footnote)
                 }
-                .buttonStyle(.borderless)
-                .localizedHelp("Refresh the table list")
             }
-            .padding(.horizontal, theme.space.s12)
-            .padding(.vertical, theme.space.s8)
-            Divider().foregroundColor(theme.border.subtle)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: theme.space.s2) {
                     ForEach(userTables, id: \.name) { table in
@@ -225,9 +211,8 @@ struct DatabaseTablesView: View {
                     if !systemTables.isEmpty {
                         Text("System (managed by Osaurus)", bundle: .module)
                             .catalogTypography(.caption, theme: theme, fallback: SettingsFont.chip)
-                            .tracking(0.5)
                             .foregroundColor(theme.text.tertiary)
-                            .padding(.horizontal, theme.space.s12)
+                            .padding(.horizontal, theme.space.s8)
                             .padding(.top, theme.space.s16)
                             .padding(.bottom, theme.space.s4)
                         ForEach(systemTables, id: \.name) { table in
@@ -240,7 +225,6 @@ struct DatabaseTablesView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(theme.surface.hover)
     }
 
     @ViewBuilder
@@ -253,7 +237,7 @@ struct DatabaseTablesView: View {
     /// One renderer for the real table list and its read-only inspector display.
     @ViewBuilder
     fileprivate static func renderTableListRow(_ table: AgentTableSchema, isSystem: Bool, isSelected: Bool, theme: any ThemeProtocol, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        DatabaseListRowButton(isSelected: isSelected, action: action) {
             HStack(alignment: .center, spacing: theme.space.s8) {
                 Image(systemName: isSystem ? "gearshape" : "tablecells")
                     .glyphSize(.footnote)
@@ -275,14 +259,7 @@ struct DatabaseTablesView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, theme.space.s8)
-            .padding(.vertical, theme.space.s6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .settingsChrome(isSelected ? .selected : nil)
-            .contentShape(RoundedRectangle(cornerRadius: theme.radius.medium))
         }
-        .buttonStyle(.plain)
-        .pointingHandCursor()
         .opacity(isSystem && !isSelected ? 0.75 : 1)
     }
 
@@ -314,7 +291,7 @@ struct DatabaseTablesView: View {
                 title: "Pick a table to see what's inside.",
                 hint: "Choose one of this agent's tables from the list on the left."
             )
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -351,8 +328,7 @@ struct DatabaseTablesView: View {
             }
         }
         .padding(.horizontal, theme.space.s16)
-        .padding(.vertical, theme.space.s8)
-        .background(theme.surface.hover)
+        .padding(.vertical, theme.space.s10)
     }
 
     // MARK: - Rows pane
@@ -693,7 +669,6 @@ struct DatabaseTablesView: View {
         }
         .padding(.horizontal, theme.space.s16)
         .padding(.vertical, theme.space.s8)
-        .background(theme.surface.hover)
     }
 
     @ViewBuilder
@@ -730,7 +705,6 @@ struct DatabaseTablesView: View {
                 VStack(alignment: .leading, spacing: theme.space.s6) {
                     Text("Columns", bundle: .module)
                         .catalogTypography(.label, theme: theme, fallback: SettingsFont.smallLabel)
-                        .tracking(0.5)
                         .foregroundColor(theme.text.tertiary)
                     ForEach(table.columns, id: \.name) { column in
                         HStack(spacing: theme.space.s8) {
@@ -754,14 +728,13 @@ struct DatabaseTablesView: View {
                 }
                 .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .settingsChrome(.subtle)
+                .settingsChrome(.inset)
 
                 if !table.indexes.isEmpty {
                     VStack(alignment: .leading, spacing: theme.space.s6) {
                         Text("Indexes", bundle: .module)
                             .catalogTypography(.label, theme: theme, fallback: SettingsFont.smallLabel)
-                            .tracking(0.5)
-                            .foregroundColor(theme.text.tertiary)
+                                .foregroundColor(theme.text.tertiary)
                         ForEach(table.indexes, id: \.name) { index in
                             HStack(spacing: theme.space.s8) {
                                 Image(systemName: "list.bullet.indent")
@@ -782,7 +755,7 @@ struct DatabaseTablesView: View {
                     }
                     .padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .settingsChrome(.subtle)
+                    .settingsChrome(.inset)
                 }
 
                 Text(
@@ -807,7 +780,6 @@ struct DatabaseTablesView: View {
             hint: "Ask the agent in chat to remember something — it will create the tables it needs, and you can browse them here. You can also import a CSV or JSON file to start a table yourself.",
             action: SettingsEmptyState.Action(title: L("Import a file…"), icon: "square.and.arrow.down", handler: { presentImportPanel() })
         )
-        .frame(maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -820,8 +792,7 @@ struct DatabaseTablesView: View {
                 .catalogTypography(.body, theme: theme, fallback: SettingsFont.monoSmall)
                 .foregroundColor(theme.text.tertiary)
         }
-        .padding(.horizontal, theme.settingsPageInset).padding(.vertical, theme.space.s24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     // MARK: - Loading

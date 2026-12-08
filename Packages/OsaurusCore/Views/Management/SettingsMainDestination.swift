@@ -18,6 +18,8 @@ struct SettingsMainDestination: View, Equatable {
     @Binding var storedSidebarWidth: Double
     @Binding var liveSidebarWidth: Double?
     var searchFocusRequest: Int = 0
+    /// The back of the page on screen, for the window's title bar.
+    var onPageBack: @MainActor (SettingsTitleBarBack?) -> Void = { _ in }
 
     /// The chat view re-renders on every streamed token; the settings
     /// shell only needs to when its column changes.
@@ -47,6 +49,10 @@ struct SettingsMainDestination: View, Equatable {
             )
             .environmentObject(app.serverController)
             .environmentObject(app.updater)
+            // Collected here, inside the equatable boundary: a page opened in
+            // another tab by a link or search result published its back, but
+            // the change never reached a collector outside this view.
+            .onPreferenceChange(SettingsTitleBarBackKey.self) { onPageBack($0) }
         }
     }
 }

@@ -34,15 +34,46 @@ struct SettingsPage<Header: View, Content: View>: View {
         VStack(spacing: theme.space.s0) {
             header
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    SettingsPageContent { content }
+            // At least the visible height, so an empty state's hero centers
+            // in the space under the header instead of hugging its top.
+            GeometryReader { viewport in
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        SettingsPageFillsViewport(minHeight: viewport.size.height) {
+                            SettingsPageContent { content }
+                        }
+                    }
+                    .settingsLandingScroll(proxy)
                 }
-                .settingsLandingScroll(proxy)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
+    }
+}
+
+/// Lays its content out at its natural height, stretched to `minHeight` only
+/// when shorter. A fixed `idealHeight` would instead propose the viewport
+/// height to every page and squeeze a long one's rows to fit it.
+private struct SettingsPageFillsViewport: Layout {
+    let minHeight: CGFloat
+
+    private func naturalHeight(_ subview: LayoutSubview, width: CGFloat?) -> CGFloat {
+        subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let width = proposal.width ?? subview.sizeThatFits(.unspecified).width
+        return CGSize(width: width, height: max(naturalHeight(subview, width: width), minHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let stretches = naturalHeight(subview, width: bounds.width) < bounds.height
+        subview.place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: stretches ? bounds.height : nil))
     }
 }
 

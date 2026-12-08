@@ -663,61 +663,27 @@ private struct IdentitySetupCard: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        VStack(spacing: theme.settingsSectionGap) {
-            Spacer().frame(height: 40)
-
-            Image(systemName: "person.badge.key.fill")
-                .glyphSize(.jumbo)
-                .foregroundStyle(theme.text.link)
-
-            VStack(spacing: theme.space.s8) {
-                Text("Create Your Osaurus Identity", bundle: .module)
-                    .catalogTypography(.heading, theme: theme, fallback: SettingsFont.pageTitle)
-                    .foregroundColor(theme.text.primary)
-
-                Text(
-                    "Generate a cryptographic identity stored securely\nin your iCloud Keychain and Secure Enclave.",
-                    bundle: .module
-                )
-                .catalogTypography(.body, theme: theme, fallback: SettingsFont.body)
-                .foregroundColor(theme.text.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(2)
-            }
-
-            if let errorMessage {
-                InlineBanner(kind: .error, title: errorMessage)
-            }
-
-            SettingsButton(.primary, "Generate Identity", icon: "key.fill", isLoading: isCreating, action: createIdentity)
-                .disabled(isCreating)
-
-            SettingsButton(.secondary, "Restore From Recovery Phrase", icon: "arrow.counterclockwise.circle", action: onRestore)
-                .disabled(isCreating)
-
-            if let onUsePrevious {
-                SettingsButton(.secondary, "Use a previous identity", icon: "clock.arrow.circlepath", action: onUsePrevious)
-                    .disabled(isCreating)
-            }
-
-            VStack(spacing: theme.space.s4) {
-                Text(
-                    "Already using Osaurus on another device? With iCloud Keychain enabled on both, your identity restores here automatically — it can take a few minutes to sync.",
-                    bundle: .module
-                )
-                .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
-                .foregroundColor(theme.text.tertiary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 420)
-
-                SettingsButton(.tertiary, "Check Again", size: .compact, action: onCheckAgain)
-            }
-
-            Spacer().frame(height: 40)
-        }
-        .frame(maxWidth: .infinity)
-        .settingsChrome(.card)
+        SettingsEmptyState(
+            icon: "person.badge.key.fill",
+            title: "Create Your Osaurus Identity",
+            subtitle: "Generate a cryptographic identity stored securely in your iCloud Keychain and Secure Enclave.",
+            primaryAction: .init(
+                title: L("Generate Identity"), icon: "key.fill", handler: createIdentity, isLoading: isCreating),
+            secondaryAction: .init(
+                title: L("Restore From Recovery Phrase"), icon: "arrow.counterclockwise.circle",
+                handler: { if !isCreating { onRestore() } }),
+            content: errorMessage.map { AnyView(InlineBanner(kind: .error, title: $0)) },
+            footnote: L(
+                "Already using Osaurus on another device? With iCloud Keychain enabled on both, your identity restores here automatically — it can take a few minutes to sync."
+            ),
+            links: [
+                .init(title: L("Check Again"), icon: "arrow.clockwise", handler: onCheckAgain)
+            ] + (onUsePrevious.map { usePrevious in
+                [.init(title: L("Use a Previous Identity"), icon: "clock.arrow.circlepath", handler: {
+                    if !isCreating { usePrevious() }
+                })]
+            } ?? [])
+        )
     }
 
     private func createIdentity() {

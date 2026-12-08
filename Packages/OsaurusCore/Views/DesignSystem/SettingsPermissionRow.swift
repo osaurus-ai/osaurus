@@ -4,7 +4,7 @@
 //
 //  One macOS permission as a settings row: icon tile, name, description,
 //  status chip, and Grant / Settings, with an optional diagnostic Test.
-//  Shared by Permissions and Computer & Browser Use.
+//  Shared by Permissions and Computer Use.
 //
 
 import SwiftUI

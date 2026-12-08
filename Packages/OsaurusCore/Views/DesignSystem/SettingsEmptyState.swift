@@ -29,6 +29,8 @@ extension SettingsEmptyState {
         let handler: () -> Void
         /// A lesson step can point at this button by this id.
         var lessonAnchor: String? = nil
+        /// Shows a spinner and disables the button.
+        var isLoading: Bool = false
     }
 
     enum Style {
@@ -67,6 +69,9 @@ struct SettingsEmptyState: View {
     var compact: Bool = false
     /// Already-localized fine print beneath the buttons (pricing, terms).
     var footnote: String? = nil
+    /// Quiet text buttons beneath the fine print, for the less common ways
+    /// out of the empty state.
+    var links: [Action] = []
     var style: Style = .hero
 
     @State private var glowIntensity: CGFloat = 0.6
@@ -96,16 +101,16 @@ struct SettingsEmptyState: View {
                     }
                 } else {
                     Image(systemName: icon)
-                        .glyphSize(.large, weight: .light)
-                        .foregroundColor(theme.text.tertiary)
+                        .glyphSize(.medium, weight: .medium)
+                        .foregroundColor(theme.text.secondary)
                 }
             }
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(theme.surface.subtle))
+            .frame(width: 40, height: 40)
+            .background(iconDisc)
 
             Text(LocalizedStringKey(title), bundle: .module)
                 .assignedTypography("component.library.19.text", fallback: SettingsFont.rowTitle)
-                .foregroundColor(theme.text.secondary)
+                .foregroundColor(theme.text.primary)
                 .multilineTextAlignment(.center)
 
             if !subtitle.isEmpty {
@@ -185,15 +190,19 @@ struct SettingsEmptyState: View {
                 HStack(spacing: theme.catalogLayoutMetric("component.library.19.elements.layout.settingsEmptyState.hero.horizontalGap", inheriting: theme.space.s12)) {
                     if let secondaryAction {
                         SettingsButton(
-                            .secondary, secondaryAction.title, icon: secondaryAction.icon, verbatim: true,
-                            action: secondaryAction.handler
+                            .secondary, secondaryAction.title, icon: secondaryAction.icon,
+                            isLoading: secondaryAction.isLoading, verbatim: true, action: secondaryAction.handler
                         )
+                        .disabled(secondaryAction.isLoading)
+                        .lessonAnchor(secondaryAction.lessonAnchor)
                     }
                     if let primaryAction {
                         SettingsButton(
-                            .primary, primaryAction.title, icon: primaryAction.icon, verbatim: true,
-                            action: primaryAction.handler
+                            .primary, primaryAction.title, icon: primaryAction.icon,
+                            isLoading: primaryAction.isLoading, verbatim: true, action: primaryAction.handler
                         )
+                        .disabled(primaryAction.isLoading)
+                        .lessonAnchor(primaryAction.lessonAnchor)
                     }
                 }.catalogLayoutTarget("component.library.19.elements.layout.settingsEmptyState.hero.horizontalGap")
 
@@ -205,6 +214,18 @@ struct SettingsEmptyState: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 560)
+                }
+
+                if !links.isEmpty {
+                    HStack(spacing: theme.space.s4) {
+                        ForEach(Array(links.enumerated()), id: \.offset) { _, link in
+                            SettingsButton(
+                                .tertiary, link.title, icon: link.icon.isEmpty ? nil : link.icon,
+                                isLoading: link.isLoading, size: .compact, verbatim: true, action: link.handler
+                            )
+                            .disabled(link.isLoading)
+                        }
+                    }
                 }
             }.catalogLayoutTarget("component.library.19.elements.layout.settingsEmptyState.hero.verticalGap3")
             .entrance(hasAppeared, offset: 10, delay: 0.4, reduceMotion: reduceMotion)
@@ -221,16 +242,21 @@ struct SettingsEmptyState: View {
     /// fades the disc in so Reduce Motion users see a static state.
     private var glowingIcon: some View {
         ZStack {
-            Circle()
-                .fill(theme.surface.selected)
+            iconDisc
                 .frame(width: 88, height: 88)
-                .overlay(Circle().strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
                 .opacity(reduceMotion ? 1 : 0.5 + glowIntensity * 0.5)
 
             Image(systemName: icon)
                 .glyphSize(.hero, weight: .medium)
                 .foregroundColor(theme.text.primary)
         }
+    }
+
+    /// The disc behind the icon, the same in both sizes.
+    private var iconDisc: some View {
+        Circle()
+            .fill(theme.surface.selected)
+            .overlay(Circle().strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
     }
 
     private var exampleCards: some View {

@@ -46,7 +46,6 @@ the rest are under **Use an API Key**:
 | **Google**               | generativelanguage.googleapis.com | /v1beta        | Gemini         | API Key          |
 | **MiniMax**              | api.minimax.io                    | /v1            | OpenAI         | API Key          |
 | **Mistral**              | api.mistral.ai                    | /v1            | OpenAI         | API Key          |
-| **Venice AI**            | api.venice.ai                     | /api/v1        | OpenAI         | API Key          |
 | **Ollama**               | localhost:11434 (HTTP)            | /v1            | OpenAI         | No Auth          |
 | **Custom**               | (you specify)                     | /v1            | OpenAI         | No Auth or API Key |
 

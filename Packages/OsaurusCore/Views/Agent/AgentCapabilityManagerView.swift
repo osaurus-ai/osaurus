@@ -546,7 +546,7 @@ struct AgentCapabilityManagerView: View {
             // and scroll within it.
             .clipShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
             .settingsChrome(.surface)
-            .padding(.horizontal, compact ? theme.space.s20 : theme.space.s24)
+            .capabilityColumn(compact: compact, theme: theme)
             .padding(.bottom, theme.space.s16)
         }
         .onAppear {
@@ -585,7 +585,7 @@ struct AgentCapabilityManagerView: View {
                 toolSettingsGroup
             }
         }
-        .padding(.horizontal, compact ? theme.space.s20 : theme.space.s24)
+        .capabilityColumn(compact: compact, theme: theme)
         .padding(.top, theme.space.s12)
         .padding(.bottom, theme.space.s16)
     }
@@ -1001,5 +1001,18 @@ struct AgentCapabilityManagerView: View {
 
     private func notifySelectionChanged() {
         onSelectionChanged?(toolMode, enabledToolNames, enabledAppleApps)
+    }
+}
+
+private extension View {
+    /// The Tools tab lines up with the agent page's column; a host sheet
+    /// (`compact`) keeps its own tighter inset.
+    @ViewBuilder
+    func capabilityColumn(compact: Bool, theme: any ThemeProtocol) -> some View {
+        if compact {
+            padding(.horizontal, theme.space.s20)
+        } else {
+            settingsPageColumn()
+        }
     }
 }

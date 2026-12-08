@@ -11,7 +11,7 @@ Osaurus can use cloud or peer inference providers alongside local models. Your c
 ## Adding a provider
 
 - Settings… (⌘,) → Providers → **Add Provider** (or a row under **Add More**) → pick a sign-in (OpenAI, xAI, OpenRouter) or **Use an API Key** (presets, Ollama, or a custom endpoint). A sign-in opens your browser; the provider is added once you finish there.
-- Presets: Anthropic, Azure OpenAI Foundry, AtlasCloud, OpenAI, Google (Gemini), xAI, DeepSeek, Fireworks AI, Mistral, MiniMax, Venice AI, OpenRouter, and Ollama. Osaurus Router is also supported. Custom works with any OpenAI-, Anthropic-, or Open Responses-format API.
+- Presets: Anthropic, Azure OpenAI Foundry, AtlasCloud, OpenAI, Google (Gemini), xAI, DeepSeek, Fireworks AI, Mistral, MiniMax, OpenRouter, and Ollama. Osaurus Router is also supported. Custom works with any OpenAI-, Anthropic-, or Open Responses-format API.
 - Or ask the default Osaurus assistant in chat to add a provider — API keys are entered through a secure native sheet that stores them straight to the macOS Keychain (never through chat text).
 
 ## Provider settings

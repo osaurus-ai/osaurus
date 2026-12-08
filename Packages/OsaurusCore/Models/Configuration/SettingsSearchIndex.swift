@@ -2099,8 +2099,11 @@ public enum SettingsSearchIndex {
             title: "Computer Use",
             keywords: [
                 "screen control", "cursor", "automation", "accessibility", "per-app",
-                "autonomy", "app allowlist", "screen context",
-            ]
+                "autonomy", "app allowlist", "screen context", "computer & browser use",
+                "turn on computer use", "enable computer use", "computer use agents", "per agent",
+            ],
+            disambiguation: "Per custom agent: the Agents list on this page is the same switch as the agent's Abilities → Subagents → Computer Use. The Default agent can't use it. Declaratively `agents[].capabilities.computer_use_enabled`.",
+            declarativeSection: "agents"
         ),
         .init(
             id: "computerUse.models",
@@ -2125,12 +2128,38 @@ public enum SettingsSearchIndex {
             disambiguation: "Blocks your clicks and keys to the app Computer Use is driving while a run is active; the status pill's Stop and Esc stay available. It does not change what the agent is allowed to do — that is Autonomy."
         ),
         .init(
+            id: "computerUse.agentCeilings",
+            tab: .computerUse,
+            title: "Agent Ceilings",
+            keywords: [
+                "autonomy ceiling", "agent ceiling", "per-agent autonomy", "cap agent", "at most",
+                "no ceiling", "limit computer use agent",
+            ],
+            subTab: "Autonomy",
+            disambiguation: "Per agent with Computer Use on: holds that agent below the global Autonomy level (it can only make it stricter). The same setting as the agent's Abilities → Subagents → Computer Use → Autonomy ceiling."
+        ),
+        .init(
+            id: "computerUse.screenContext",
+            tab: .computerUse,
+            title: "Screen Context",
+            keywords: [
+                "share screen context", "screen snapshot", "ambient context", "open windows",
+                "focused field", "what am i working on",
+            ],
+            subTab: "Screen Context",
+            disambiguation: "Per agent with Computer Use on (on by default): a text-only snapshot of your open windows at the start of each chat. The same setting as the agent's Abilities → Subagents → Computer Use → Share screen context."
+        ),
+        .init(
             id: "browser.enable",
             tab: .browser,
             title: "Browser Use",
             keywords: [
                 "browser", "web", "browse", "session", "sign in", "login", "cookies", "webkit",
-            ]
+                "computer & browser use", "turn on browser use", "enable browser use",
+                "browser use agents", "per agent",
+            ],
+            disambiguation: "Per custom agent: the Agents list on this page is the same switch as the agent's Abilities → Subagents → Browser Use. The Default agent browses through its built-in Browser worker. Declaratively `agents[].capabilities.browser_use_enabled`.",
+            declarativeSection: "agents"
         ),
         .init(
             id: "browser.sessions",
@@ -2687,7 +2716,7 @@ public enum SettingsSearchIndex {
             section: "Recent Video Jobs",
             title: "Recent Video Jobs",
             keywords: [
-                "video", "text to video", "image to video", "video model", "venice", "video jobs", "wan",
+                "video", "text to video", "image to video", "video model", "video jobs", "wan",
                 "local video",
             ]
         ),
@@ -4680,7 +4709,7 @@ public enum SettingsSearchIndex {
             tab: .modelDefaults,
             section: "Images & Video",
             title: "Text-to-Video Model",
-            keywords: ["video model", "text to video", "venice", "video generation"]
+            keywords: ["video model", "text to video", "video generation"]
         ),
         .init(
             id: "modelDefaults.imageToVideo",

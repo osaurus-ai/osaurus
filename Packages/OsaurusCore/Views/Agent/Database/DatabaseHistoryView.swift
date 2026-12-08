@@ -34,18 +34,24 @@ struct DatabaseHistoryView: View {
     }
 
     var body: some View {
-        // Minimums are deliberately conservative: the workspace body is
-        // dropped into a Settings detail pane (~750pt at standard width)
-        // and HSplitView refuses to compress past the sum of its
-        // children's `minWidth`.
-        HSplitView {
-            runsList
-                .frame(minWidth: 210, idealWidth: 300, maxWidth: 420)
-            tracePane
-                .frame(minWidth: 300, maxWidth: .infinity)
-                .layoutPriority(1)
+        Group {
+            if !isLoadingRuns && runs.isEmpty {
+                DatabaseEmptyCard {
+                    SettingsEmptyState(
+                        inline: "clock.arrow.circlepath",
+                        title: "No runs yet.",
+                        hint: "When the agent works on a schedule or automation, each run shows up here."
+                    )
+                }
+            } else {
+                DatabaseSplitCard {
+                    runsList
+                } detail: {
+                    tracePane
+                }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.surface.canvas)
         .task { await loadRuns() }
         .onChange(of: agentId) { _, _ in Task { await loadRuns() } }
@@ -55,32 +61,15 @@ struct DatabaseHistoryView: View {
     @ViewBuilder
     private var runsList: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            HStack {
-                Text("Runs", bundle: .module)
-                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
-                    .foregroundColor(theme.text.tertiary)
-                Spacer()
-                Button {
+            DatabasePaneHeader(title: "Runs") {
+                SettingsIconButton("arrow.clockwise", isLoading: isLoadingRuns, help: "Refresh", size: .compact) {
                     Task { await loadRuns() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .glyphSize(.footnote)
                 }
-                .buttonStyle(.borderless)
             }
-            .padding(.horizontal, theme.space.s12)
-            .padding(.vertical, theme.space.s8)
-            Divider().foregroundColor(theme.border.subtle)
-            if isLoadingRuns {
-                SettingsSpinner(size: .large).padding(.horizontal, theme.settingsPageInset).padding(.vertical, theme.space.s24)
-            } else if runs.isEmpty {
-                Text(
-                    "No runs yet. When the agent works on a schedule or automation, each run shows up here.",
-                    bundle: .module
-                )
-                .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
-                .foregroundColor(theme.text.tertiary)
-                .padding(.horizontal, theme.space.s24).padding(.vertical, theme.space.s24)
+            if isLoadingRuns && runs.isEmpty {
+                SettingsSpinner(size: .large)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, theme.space.s24)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: theme.space.s2) {
@@ -94,45 +83,33 @@ struct DatabaseHistoryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(theme.surface.hover)
     }
 
     @ViewBuilder
     private func runRow(_ run: OsaurusTask) -> some View {
-        let isSelected = selectedRunId == run.id
-        Button {
+        DatabaseListRowButton(isSelected: selectedRunId == run.id) {
             selectedRunId = run.id
         } label: {
             VStack(alignment: .leading, spacing: theme.space.s4) {
                 HStack(spacing: theme.space.s6) {
                     statusIcon(for: run.state)
+                        .glyphSize(.footnote)
                     Text(run.state.displayName)
                         .catalogTypography(.label, theme: theme, fallback: SettingsFont.smallLabel)
                         .foregroundColor(theme.text.primary)
-                    Spacer()
-                    Text(run.origin.displayName)
-                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.chip)
-                        .foregroundColor(theme.text.tertiary)
-                        .padding(.horizontal, theme.space.s6)
-                        .padding(.vertical, theme.space.s2)
-                        .settingsChrome(.inset)
+                    Spacer(minLength: theme.space.s4)
+                    StatusChip(run.origin.displayName, tone: .neutral)
+                        .fixedSize()
                 }
+                Text(run.title)
+                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.footnote)
+                    .foregroundColor(theme.text.secondary)
+                    .lineLimit(1)
                 Text(run.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .catalogTypography(.caption, theme: theme, fallback: SettingsFont.footnote)
                     .foregroundColor(theme.text.tertiary)
-                Text(run.title)
-                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.footnote)
-                    .foregroundColor(theme.text.tertiary)
-                    .lineLimit(1)
             }
-            .padding(.horizontal, theme.space.s8)
-            .padding(.vertical, theme.space.s8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .settingsChrome(isSelected ? .selected : nil)
-            .contentShape(RoundedRectangle(cornerRadius: theme.radius.medium))
         }
-        .buttonStyle(.plain)
-        .pointingHandCursor()
     }
 
     @ViewBuilder
@@ -163,12 +140,11 @@ struct DatabaseHistoryView: View {
                 traceHeader(for: run)
                 Divider().foregroundColor(theme.border.subtle)
                 if isLoadingTrace {
-                    SettingsSpinner(size: .large).padding(.horizontal, theme.settingsPageInset).padding(.vertical, theme.space.s24)
+                    SettingsEmptyState(loading: "Loading…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if changelogRows.isEmpty {
-                    Text("No database changes were recorded for this run.", bundle: .module)
-                        .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
-                        .foregroundColor(theme.text.tertiary)
-                        .padding(.horizontal, theme.space.s24).padding(.vertical, theme.space.s24)
+                    SettingsEmptyState(inline: "cylinder", title: "No database changes were recorded for this run.")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: theme.space.s0) {
@@ -179,11 +155,8 @@ struct DatabaseHistoryView: View {
                     }
                 }
             } else {
-                Text("Select a run to see its trace.", bundle: .module)
-                    .catalogTypography(.caption, theme: theme, fallback: SettingsFont.caption)
-                    .foregroundColor(theme.text.tertiary)
-                    .padding(.horizontal, theme.space.s24).padding(.vertical, theme.space.s24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                SettingsEmptyState(inline: "arrow.left", title: "Select a run to see its trace.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
