@@ -768,9 +768,13 @@ private struct SearchProviderCard: View {
                 )
                 .settingsSwitch()
             } menu: {
-                Button(L("Update API key"), action: onEditKey)
+                Button(action: onEditKey) {
+                    Label(L("Update API key"), systemImage: "key")
+                }
                 Divider()
-                Button(L("Remove provider and its key"), role: .destructive) { showDeleteConfirm = true }
+                Button(role: .destructive) { showDeleteConfirm = true } label: {
+                    Label(L("Remove provider and its key"), systemImage: "trash")
+                }
             }
 
             // Test-failure detail

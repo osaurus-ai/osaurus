@@ -173,20 +173,26 @@ struct WorkflowInputBindingEditor: View {
                 }
             }
             Divider()
-            Button(L("Custom template…")) {
+            Button {
                 // Keeps what is there: a trigger value becomes editable text.
                 editingKinds[field.key] = .template
+            } label: {
+                Label(L("Custom template…"), systemImage: "curlybraces")
             }
-            Button(L("Fixed value…")) {
+            Button {
                 editingKinds[field.key] = .fixed
                 if WorkflowInputBinding.kind(of: mapping[field.key]) != .fixed { mapping[field.key] = nil }
                 if mapping[field.key] == nil, let first = field.options?.first { mapping[field.key] = first }
+            } label: {
+                Label(L("Fixed value…"), systemImage: "character.cursor.ibeam")
             }
             if !field.required {
                 Divider()
-                Button(L("Leave empty")) {
+                Button {
                     editingKinds[field.key] = nil
                     mapping[field.key] = nil
+                } label: {
+                    Label(L("Leave empty"), systemImage: "minus.circle")
                 }
             }
         } label: {

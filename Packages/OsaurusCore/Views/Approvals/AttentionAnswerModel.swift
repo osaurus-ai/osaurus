@@ -120,17 +120,25 @@ struct AttentionAnswerMenuItems: View {
 
     var body: some View {
         if model.menuAllowsForConversation {
-            Button(L("Allow for This Conversation")) { model.answer(.allowedForConversation) }
+            Button { model.answer(.allowedForConversation) } label: {
+                Label(L("Allow for This Conversation"), systemImage: "checkmark")
+            }
         }
         if model.menuDenies {
-            Button(L("Deny")) { model.answer(.denied) }
+            Button { model.answer(.denied) } label: {
+                Label(L("Deny"), systemImage: "hand.raised")
+            }
         }
         if model.menuDismisses {
-            Button(L("Dismiss")) { model.answer(.dismissed) }
+            Button { model.answer(.dismissed) } label: {
+                Label(L("Dismiss"), systemImage: "xmark.circle")
+            }
         }
         if model.menuOpens {
             Divider()
-            Button(L("Open Conversation")) { (open ?? model.open)() }
+            Button { (open ?? model.open)() } label: {
+                Label(L("Open Conversation"), systemImage: "bubble.left")
+            }
         }
     }
 }

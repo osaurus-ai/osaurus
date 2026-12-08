@@ -951,8 +951,10 @@ struct MacAppSourceEditor: View {
                 Button(app.name) { draft.choose(app) }
             }
             if !installed.isEmpty { Divider() }
-            Button(L("Other App…")) {
+            Button {
                 if let app = Self.chooseApp() { draft.choose(app) }
+            } label: {
+                Label(L("Other App…"), systemImage: "folder")
             }
         } label: {
             Text(draft.bundleID.isEmpty ? L("Choose App") : L("Change App"))

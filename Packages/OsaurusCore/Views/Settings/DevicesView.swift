@@ -575,8 +575,10 @@ struct DevicesView: View {
                 }
                 if !device.isSelf, !device.revoked {
                     SettingsOverflowMenu(help: "Device actions") {
-                        Button(L("Remove Device…")) { confirmRemove(device) }
-                            .disabled(isRemoving)
+                        Button { confirmRemove(device) } label: {
+                            Label(L("Remove Device…"), systemImage: "trash")
+                        }
+                        .disabled(isRemoving)
                     }
                 }
             }

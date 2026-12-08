@@ -110,13 +110,19 @@ struct ConfigHistorySection: View {
             }
             Spacer(minLength: 8)
             SettingsOverflowMenu(help: "More actions", size: .compact) {
-                Button(L("Name…")) {
+                Button {
                     nameDraft = row.label ?? ""
                     naming = row
+                } label: {
+                    Label(L("Name…"), systemImage: "pencil")
                 }
-                Button(L("Export…")) { export(row) }
-                Button(L("Revert to This Version…")) { revert(to: row) }
-                    .disabled(reverting || row.sequence == rows.first?.sequence)
+                Button { export(row) } label: {
+                    Label(L("Export…"), systemImage: "square.and.arrow.up")
+                }
+                Button { revert(to: row) } label: {
+                    Label(L("Revert to This Version…"), systemImage: "arrow.uturn.backward")
+                }
+                .disabled(reverting || row.sequence == rows.first?.sequence)
             }
         }
         .padding(.vertical, theme.space.s6)

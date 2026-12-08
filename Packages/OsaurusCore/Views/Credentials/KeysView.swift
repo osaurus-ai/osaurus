@@ -386,26 +386,39 @@ struct KeysView: View {
             },
             menu: {
                 if overrideFor == nil {
-                    Button(L("Edit…")) { editor = .edit(record) }
+                    Button { editor = .edit(record) } label: {
+                        Label(L("Edit…"), systemImage: "pencil")
+                    }
                 }
                 if overrideFor == nil, record.scope == .global {
-                    Menu(L("Use a Different Value For")) {
+                    Menu {
                         ForEach(agentManager.agents.filter { row.record(for: $0.id) == nil }) { agent in
                             Button(agent.displayName) {
                                 editor = .override(record, key: record.key, agentId: agent.id)
                             }
                         }
+                    } label: {
+                        Label(L("Use a Different Value For"), systemImage: "person.crop.circle.badge.plus")
                     }
                 }
-                Button(record.exposeToSandbox ? L("Stop Agents Using This in Code") : L("Let Agents Use This in Code")) {
+                Button {
                     CredentialStore.current.updateMetadata(
                         record.key, scope: record.scope, exposeToSandbox: !record.exposeToSandbox)
+                } label: {
+                    Label(
+                        record.exposeToSandbox ? L("Stop Agents Using This in Code") : L("Let Agents Use This in Code"),
+                        systemImage: "terminal"
+                    )
                 }
                 if resetsToGlobal {
-                    Button(L("Use the Value for All Agents…")) { pendingReset = record }
+                    Button { pendingReset = record } label: {
+                        Label(L("Use the Value for All Agents…"), systemImage: "person.3")
+                    }
                 } else if overrideFor == nil {
                     Divider()
-                    Button(L("Delete…"), role: .destructive) { pendingDelete = record }
+                    Button(role: .destructive) { pendingDelete = record } label: {
+                        Label(L("Delete…"), systemImage: "trash")
+                    }
                 }
             }
         )
@@ -522,9 +535,16 @@ struct KeysView: View {
                                     }
                                 },
                                 menu: {
-                                    Button(row.isSet ? L("Edit…") : L("Set…")) { appKeyEditor = row }
+                                    Button { appKeyEditor = row } label: {
+                                        Label(
+                                            row.isSet ? L("Edit…") : L("Set…"),
+                                            systemImage: row.isSet ? "pencil" : "plus"
+                                        )
+                                    }
                                     if let destination = row.destination {
-                                        Button(destination.title) { SettingsLanding.open(id: destination.settingId) }
+                                        Button { SettingsLanding.open(id: destination.settingId) } label: {
+                                            Label(destination.title, systemImage: "arrow.right")
+                                        }
                                     }
                                 }
                             )

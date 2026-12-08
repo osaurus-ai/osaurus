@@ -43,12 +43,18 @@ struct ThemesView: View {
                     }
                 },
                 overflow: {
-                    Button(L("Import Theme…")) { importTheme() }
-                    Button(L("Export Active Theme…")) { export(themeManager.activeTheme) }
+                    Button { importTheme() } label: {
+                        Label(L("Import Theme…"), systemImage: "square.and.arrow.down")
+                    }
+                    Button { export(themeManager.activeTheme) } label: {
+                        Label(L("Export Active Theme…"), systemImage: "square.and.arrow.up")
+                    }
                     Divider()
-                    Button(L("Show Themes Folder")) {
+                    Button {
                         try? FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(store.directory)
+                    } label: {
+                        Label(L("Show Themes Folder"), systemImage: "folder")
                     }
                 }
             )
@@ -156,17 +162,29 @@ struct ThemesView: View {
             },
             menu: {
                 if !isPreset {
-                    Button(L("Edit…")) { editing = ThemeEditorRequest(document: document, isNew: false) }
+                    Button { editing = ThemeEditorRequest(document: document, isNew: false) } label: {
+                        Label(L("Edit…"), systemImage: "pencil")
+                    }
                 }
-                Button(L("Duplicate")) { duplicate(document) }
-                if !isPreset {
-                    Button(L("Edit JSON…")) { editingJSON = document }
+                Button { duplicate(document) } label: {
+                    Label(L("Duplicate"), systemImage: "doc.on.doc")
                 }
-                Button(L("Export…")) { export(document) }
                 if !isPreset {
-                    Button(L("Reveal in Finder")) { store.revealInFinder(id: document.id) }
+                    Button { editingJSON = document } label: {
+                        Label(L("Edit JSON…"), systemImage: "curlybraces")
+                    }
+                }
+                Button { export(document) } label: {
+                    Label(L("Export…"), systemImage: "square.and.arrow.up")
+                }
+                if !isPreset {
+                    Button { store.revealInFinder(id: document.id) } label: {
+                        Label(L("Reveal in Finder"), systemImage: "folder")
+                    }
                     Divider()
-                    Button(L("Delete…"), role: .destructive) { pendingDelete = document }
+                    Button(role: .destructive) { pendingDelete = document } label: {
+                        Label(L("Delete…"), systemImage: "trash")
+                    }
                 }
             }
         )

@@ -1562,7 +1562,6 @@ struct AgentDetailView: View {
 
     /// Drives the share-agent sheet (cross-device deeplink invite flow).
     @State private var showingShareSheet: Bool = false
-    @State private var shareMenuPresenter = AssignedMenuPanelPresenter()
     /// Drives the Save as Template sheet from the share menu.
     @State private var showingSaveTemplateSheet: Bool = false
 
@@ -2137,7 +2136,20 @@ struct AgentDetailView: View {
                 }
             },
             utilities: {
-                SettingsIconButton("square.and.arrow.up", help: "Share Agent") { presentShareMenu() }
+                SettingsOverflowMenu(icon: "square.and.arrow.up", help: "Share Agent") {
+                    Button {
+                        showingShareSheet = true
+                    } label: {
+                        Label(L("Share…"), systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(currentAgent.isBuiltIn)
+                    Divider()
+                    Button {
+                        showingSaveTemplateSheet = true
+                    } label: {
+                        Label(L("Save as Template"), systemImage: "square.on.square.dashed")
+                    }
+                }
             },
             overflow: {
                 Button(role: .destructive, action: { requestDelete() }) {
@@ -2584,38 +2596,6 @@ struct AgentDetailView: View {
     }
 
     private var sharedWorkspaceNames: [String] { sharedWorkspaces.map(\.name) }
-
-    /// The header Share button. "Share…" is the one Share Agent sheet
-    /// (Workspace or Guest Link); "Save as Template" exports the setup.
-    /// Popped as an AppKit menu so the button keeps the header's exact
-    /// styling.
-    private func presentShareMenu() {
-        let menu = NSMenu()
-
-        let share = NSMenuItem(
-            title: L("Share…"), action: #selector(HeaderMenuTarget.fire(_:)), keyEquivalent: "")
-        let shareTarget = HeaderMenuTarget { showingShareSheet = true }
-        share.target = shareTarget
-        share.representedObject = shareTarget  // keeps the target alive with the item
-        share.isEnabled = !currentAgent.isBuiltIn
-        menu.addItem(share)
-
-        // Portable copy of the configuration (no data, no secrets): the
-        // same action as the grid card's Save as Template.
-        menu.addItem(.separator())
-        let templateItem = NSMenuItem(
-            title: L("Save as Template"), action: #selector(HeaderMenuTarget.fire(_:)), keyEquivalent: "")
-        let templateTarget = HeaderMenuTarget { showingSaveTemplateSheet = true }
-        templateItem.target = templateTarget
-        templateItem.representedObject = templateTarget
-        menu.addItem(templateItem)
-
-        let origin = NSEvent.mouseLocation
-        if let window = NSApp.keyWindow, let anchor = window.contentView {
-            let point = anchor.convert(window.convertPoint(fromScreen: origin), from: nil)
-            shareMenuPresenter.showContextMenu(menu, from: anchor, theme: theme, at: point)
-        }
-    }
 
     private var deleteAgentMessage: String {
         L(
@@ -6465,10 +6445,3 @@ private struct AgentRelayBaseURLProvider<Content: View>: View {
         AgentsView()
     }
 #endif
-
-/// Closure-backed `NSMenuItem` target for header popup menus.
-private final class HeaderMenuTarget: NSObject {
-    private let handler: () -> Void
-    init(_ handler: @escaping () -> Void) { self.handler = handler }
-    @objc func fire(_ sender: Any?) { handler() }
-}
