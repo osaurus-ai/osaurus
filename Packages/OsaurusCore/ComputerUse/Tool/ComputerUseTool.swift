@@ -35,7 +35,10 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         + "verifies each step on its own, then returns a summary. Reads and navigation happen "
         + "automatically; edits and anything consequential pause for the user to approve. Use this "
         + "for desktop UI automation (filling a form, navigating an app, extracting on-screen text), "
-        + "NOT for shell, files, or web requests — those have dedicated tools."
+        + "NOT for shell, files, or web requests — those have dedicated tools. "
+        + "If a result has `partial: true`, the run ran out of steps or time: call this tool again with a "
+        + "goal covering only the remaining work, starting from where it ended (see `completed` and "
+        + "`current_window`); do not restart the original goal."
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -60,8 +63,9 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
             "max_steps": .object([
                 "type": .string("integer"),
                 "description": .string(
-                    "Optional safety cap on the number of perceive→act cycles (default 24). Raise only for "
-                        + "genuinely long tasks."
+                    "Optional cap on the number of perceive→act cycles for this run. The default and the "
+                        + "maximum is the user's Max Steps per Run setting; a larger value is lowered to it. "
+                        + "Set it only to stop a short task early."
                 ),
             ]),
         ]),
@@ -172,11 +176,13 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
             app = trimmed.isEmpty ? nil : trimmed
         }
 
-        // Limits: honour an explicit `max_steps`, clamped to a sane range.
-        var limits = RunLimits()
+        // Limits: the user's Max Steps per Run, lowered (never raised) by an
+        // explicit `max_steps`.
+        let userLimit = await MainActor.run { ComputerUsePolicyStore.load().maxStepsPerRun }
+        var limits = RunLimits(maxSteps: DelegatedStepLimit.effective(requested: nil, userLimit: userLimit))
         if let raw = args["max_steps"], !(raw is NSNull) {
             if let n = coerceInt(raw) {
-                limits = RunLimits(maxSteps: min(max(n, 1), 100))
+                limits = RunLimits(maxSteps: DelegatedStepLimit.effective(requested: n, userLimit: userLimit))
             } else {
                 return ToolEnvelope.failure(
                     kind: .invalidArgs,

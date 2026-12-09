@@ -2128,6 +2128,18 @@ public enum SettingsSearchIndex {
             disambiguation: "Blocks your clicks and keys to the app Computer Use is driving while a run is active; the status pill's Stop and Esc stay available. It does not change what the agent is allowed to do — that is Autonomy."
         ),
         .init(
+            id: "computerUse.maxSteps",
+            tab: .computerUse,
+            section: "Staying in Control",
+            title: "Max Steps per Run",
+            keywords: [
+                "step limit", "max steps", "max_steps", "step cap", "stops after 50 steps",
+                "computer use steps", "run length", "long task",
+            ],
+            subTab: "Autonomy",
+            disambiguation: "How many actions one Computer Use run may take (10–300, default 50). It is the default and the ceiling: an agent can ask for fewer steps, never more. A run that reaches it stops and returns its progress so the agent can continue. Not Chat's Max Tool Attempts, which limits the chat's own tool calls."
+        ),
+        .init(
             id: "computerUse.agentCeilings",
             tab: .computerUse,
             title: "Agent Ceilings",
@@ -2166,6 +2178,17 @@ public enum SettingsSearchIndex {
             tab: .browser,
             title: "Browser Sessions",
             keywords: ["sessions", "profiles", "signed in", "reset browser", "browsing data"]
+        ),
+        .init(
+            id: "browser.maxSteps",
+            tab: .browser,
+            section: "Runs",
+            title: "Max Steps per Run",
+            keywords: [
+                "step limit", "max steps", "max_steps", "step cap", "browser use steps", "run length",
+                "long task",
+            ],
+            disambiguation: "How many actions one Browser Use run may take (10–300, default 50). It is the default and the ceiling: an agent can ask for fewer steps, never more. A run that reaches it stops and returns its progress so the agent can continue. Not Chat's Max Tool Attempts, which limits the chat's own tool calls."
         ),
 
         // MARK: Channels / Integrations

@@ -265,6 +265,21 @@ struct ComputerUseSettingsView: View {
                     }
                 )
             )
+            SettingsStepperRow(
+                label: "Max Steps per Run",
+                help:
+                    "How many actions one Computer Use run may take before it stops and reports its progress. Agents can ask for fewer, never more.",
+                value: Binding(
+                    get: { policy.maxStepsPerRun },
+                    set: {
+                        policy.maxStepsPerRun = DelegatedStepLimit.clamp($0)
+                        persist()
+                    }
+                ),
+                range: DelegatedStepLimit.range,
+                step: 10,
+                anchorId: "computerUse.maxSteps"
+            )
         }
     }
 

@@ -32,7 +32,15 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
     /// Wall-clock budget. Time spent waiting on the user (approvals,
     /// `browser_ask_user`, Take Over) does not count against it.
     static let defaultWallClockSeconds: TimeInterval = 900
-    static let defaultMaxSteps = 40
+    static let defaultMaxSteps = DelegatedStepLimit.defaultValue
+    /// Wall-clock allowance per step, so a high step cap isn't cut off by the
+    /// clock first.
+    static let wallClockSecondsPerStep: TimeInterval = 20
+
+    /// The wall clock for a run capped at `maxSteps`.
+    static func wallClockSeconds(maxSteps: Int) -> TimeInterval {
+        max(defaultWallClockSeconds, Double(max(1, maxSteps)) * wallClockSecondsPerStep)
+    }
 
     /// Test seam: when set, `run` dispatches child tools through this closure
     /// instead of a live `BrowserToolExecutor` (no WebKit).
@@ -289,7 +297,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         feed.emitPhase("running", detail: resolved.name)
         let specs = BrowserChildTools.all
         let allowed = Set(specs.map { $0.function.name })
-        let stepCounter = BrowserStepCounter()
+        let stepLog = BrowserStepLog()
         let finish = BrowserFinish()
         let toolset = AgentSubagentToolset(
             specs: specs,
@@ -304,7 +312,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                         retryable: false
                     )
                 }
-                let step = stepCounter.increment()
+                let step = stepLog.increment()
                 let label: String
                 if let executor {
                     label = await executor.stepLabel(
@@ -319,6 +327,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                     )
                 }
                 let result = await Self.logStep(step, label: label, in: feed) { await dispatch(invocation) }
+                stepLog.record(step: step, label: label, result: result)
                 if invocation.toolName == BrowserChildTools.doneToolName, result.hasPrefix("[ok]") {
                     finish.record(arguments: invocation.jsonArguments)
                 }
@@ -326,7 +335,7 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
             }
         )
 
-        let deadline = Date().addingTimeInterval(Self.defaultWallClockSeconds)
+        let deadline = Date().addingTimeInterval(Self.wallClockSeconds(maxSteps: maxSteps))
         let sessionId = "browser-use-\(agentId.uuidString)-\(UUID().uuidString)"
         let result = try await AgentSubagentRunner.run(
             modelName: resolved.name,
@@ -393,25 +402,29 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                 summary: digest,
                 success: done?.success ?? true,
                 steps: result.iterations,
+                maxSteps: maxSteps,
                 partial: false,
                 visited: visited,
                 usage: result.usage
             )
         case .iterationCapReached:
             let digest = (result.digest ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !digest.isEmpty else {
+            let steps = stepLog.report()
+            guard let progress = Self.capProgress(digest: digest, steps: steps) else {
                 throw SubagentError.iterationCap(
-                    "Browser Use used all \(maxSteps) steps without finishing. "
-                        + "Retry with a narrower goal or a higher max_steps."
+                    "Browser Use used all \(maxSteps) steps without taking any action. "
+                        + "Retry with a narrower goal."
                 )
             }
             return Self.result(
                 model: resolved.name,
-                summary: "Stopped after all \(maxSteps) steps without finishing. Progress so far: " + digest,
+                summary: "Stopped after all \(maxSteps) steps without finishing. Progress so far: " + progress,
                 success: false,
                 steps: result.iterations,
+                maxSteps: maxSteps,
                 partial: true,
                 visited: visited,
+                completed: steps,
                 usage: result.usage
             )
         case .cancelled:
@@ -431,8 +444,28 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
                     reason: .upstreamCancelled
                 )
             case .deadline, .none:
-                throw SubagentError.timedOut(
-                    "Browser Use hit its \(Int(Self.defaultWallClockSeconds))s time budget."
+                let steps = stepLog.report()
+                guard
+                    let summary = Self.timeLimitSummary(
+                        iterations: result.iterations,
+                        maxSteps: maxSteps,
+                        steps: steps
+                    )
+                else {
+                    throw SubagentError.timedOut(
+                        "Browser Use hit its \(Int(Self.wallClockSeconds(maxSteps: maxSteps)))s time budget."
+                    )
+                }
+                return Self.result(
+                    model: resolved.name,
+                    summary: summary,
+                    success: false,
+                    steps: result.iterations,
+                    maxSteps: maxSteps,
+                    partial: true,
+                    visited: visited,
+                    completed: steps,
+                    usage: result.usage
                 )
             }
         case .toolRejected:
@@ -503,13 +536,36 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         return shaped
     }
 
+    static let continueInstruction =
+        "To finish, call browser_use again with a goal that covers only the remaining work, starting from "
+        + "where this run ended. Do not repeat the original goal from the beginning."
+
+    /// The summary for a run that ran out of time after taking actions;
+    /// `nil` when it took none, which stays a timeout error.
+    static func timeLimitSummary(iterations: Int, maxSteps: Int, steps: [String]) -> String? {
+        guard let progress = capProgress(digest: "", steps: steps) else { return nil }
+        return "Stopped at the time limit after \(iterations) of \(maxSteps) steps without finishing. "
+            + "Progress so far: " + progress
+    }
+
+    /// The progress text for a run that hit its step cap: the model's own
+    /// wrap-up when it wrote one, else the step log. `nil` when there is
+    /// neither.
+    static func capProgress(digest: String, steps: [String]) -> String? {
+        if !digest.isEmpty { return digest }
+        guard !steps.isEmpty else { return nil }
+        return "\n" + steps.map { "- " + $0 }.joined(separator: "\n")
+    }
+
     static func result(
         model: String,
         summary: String,
         success: Bool,
         steps: Int,
+        maxSteps: Int,
         partial: Bool,
         visited: [String],
+        completed: [String] = [],
         usage: AgentSubagentUsage
     ) -> SubagentResult {
         var usageDict: [String: Any] = [
@@ -523,20 +579,23 @@ final class BrowserUseKind: SubagentKind, SubagentPostAdmissionResidencyPlanning
         // `content_origin` tells the parent model the summary is distilled
         // from untrusted web content. The result's own summary is the chat
         // card's text, so it stays plain.
-        return SubagentResult(
-            payload: [
-                "kind": "browser_use",
-                "model": model,
-                "summary": summary,
-                "success": success,
-                "partial": partial,
-                "content_origin": "web_content_untrusted",
-                "steps": steps,
-                "visited": visited,
-                "usage": usageDict,
-            ] as [String: Any],
-            summary: summary
-        )
+        var payload: [String: Any] = [
+            "kind": "browser_use",
+            "model": model,
+            "summary": summary,
+            "success": success,
+            "partial": partial,
+            "content_origin": "web_content_untrusted",
+            "steps": steps,
+            "max_steps": maxSteps,
+            "visited": visited,
+            "usage": usageDict,
+        ]
+        if partial {
+            payload["completed"] = completed
+            payload["next"] = continueInstruction
+        }
+        return SubagentResult(payload: payload, summary: summary)
     }
 
     /// One row in the step log: the step's name while it runs, then what
@@ -641,15 +700,41 @@ private final class BrowserFinish: @unchecked Sendable {
     }
 }
 
-/// Thread-safe per-run step counter for the child toolset closure.
-private final class BrowserStepCounter: @unchecked Sendable {
+/// Thread-safe per-run step counter and log for the child toolset closure.
+final class BrowserStepLog: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
+    private var lines: [String] = []
 
     func increment() -> Int {
         lock.lock()
         defer { lock.unlock() }
         count += 1
         return count
+    }
+
+    func record(step: Int, label: String, result: String) {
+        let outcome = BrowserStepLabel.outcome(result)
+        var line = "Step \(step): \(label)"
+        if let detail = outcome.detail, !detail.isEmpty {
+            line += " -> \(detail)"
+        }
+        if !outcome.success { line += " (failed)" }
+        lock.lock()
+        lines.append(line)
+        lock.unlock()
+    }
+
+    /// The newest `limit` steps, oldest first, with a leading count of the rest.
+    func report(limit: Int = 20) -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        let shown = lines.suffix(limit)
+        var report: [String] = []
+        if lines.count > shown.count {
+            report.append("(\(lines.count - shown.count) earlier steps not listed)")
+        }
+        report.append(contentsOf: shown)
+        return report
     }
 }

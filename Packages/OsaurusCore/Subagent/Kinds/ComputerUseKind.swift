@@ -321,7 +321,7 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
                     ComputerUseLoop.scriptedProvider(rawArguments: $0)
                 }
             )
-            return try Self.mapOutcome(result, model: resolved.name)
+            return try Self.mapOutcome(result, model: resolved.name, maxSteps: limits.maxSteps)
         }
 
         guard let config else {
@@ -399,7 +399,7 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
                 outcome: ComputerUseTool.outcomeToken(result.outcome)
             )
         }
-        return try Self.mapOutcome(result, model: resolved.name)
+        return try Self.mapOutcome(result, model: resolved.name, maxSteps: limits.maxSteps)
     }
 
     /// Map a finished `ComputerUseLoop` run onto the shared subagent result
@@ -408,9 +408,10 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
     /// `execution_error` carrying the loop's own reason so the parent can
     /// pivot without a blind retry. Shared by the production and eval paths so
     /// the envelope mapping the `subagent` eval lane asserts is the real one.
-    private static func mapOutcome(
+    static func mapOutcome(
         _ result: ComputerUseRunResult,
-        model: String
+        model: String,
+        maxSteps: Int
     ) throws -> SubagentResult {
         switch result.outcome {
         case .done(let summary):
@@ -420,6 +421,7 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
                     "model": model,
                     "summary": summary,
                     "steps": result.metrics.steps,
+                    "max_steps": maxSteps,
                 ] as [String: Any],
                 summary: summary
             )
@@ -427,8 +429,49 @@ final class ComputerUseKind: SubagentKind, SubagentPostAdmissionResidencyPlannin
             throw SubagentError.userDenied("Computer Use was stopped by the user.", reason: .userStopped)
         case .declined:
             throw SubagentError.userDenied(result.outcome.summary, reason: .approvalDeclined)
+        case let outcome where outcome.isBudgetExhausted:
+            return partialResult(result, model: model, maxSteps: maxSteps)
         case .gaveUp, .deadEnd, .stepCapReached, .failed:
-            throw SubagentError.executionFailed(message: result.outcome.summary, retryable: false)
+            var message = result.outcome.summary
+            if let report = result.progress.report {
+                message += "\n\nProgress before stopping:\n" + report
+            }
+            throw SubagentError.executionFailed(message: message, retryable: false)
         }
+    }
+
+    static let continueInstruction =
+        "To finish, call computer_use again with a goal that covers only the remaining work, starting from "
+        + "where this run ended. Do not repeat the original goal from the beginning."
+
+    /// A run that ran out of steps or time: what it did and where it ended,
+    /// so the parent continues the work instead of starting over.
+    private static func partialResult(
+        _ result: ComputerUseRunResult,
+        model: String,
+        maxSteps: Int
+    ) -> SubagentResult {
+        let stopped =
+            result.outcome == .stepCapReached
+            ? "Stopped after all \(maxSteps) steps without finishing."
+            : "Stopped at the time limit after \(result.metrics.steps) of \(maxSteps) steps without finishing."
+        var summary = stopped
+        if let report = result.progress.report {
+            summary += "\n" + report
+        }
+        var payload: [String: Any] = [
+            "kind": "computer_use",
+            "model": model,
+            "summary": summary,
+            "success": false,
+            "partial": true,
+            "steps": result.metrics.steps,
+            "max_steps": maxSteps,
+            "completed": result.progress.lines(),
+            "next": continueInstruction,
+        ]
+        if let app = result.progress.app { payload["current_app"] = app }
+        if let window = result.progress.window { payload["current_window"] = window }
+        return SubagentResult(payload: payload, summary: stopped)
     }
 }

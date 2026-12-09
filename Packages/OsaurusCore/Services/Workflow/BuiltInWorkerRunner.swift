@@ -128,11 +128,22 @@ enum BuiltInWorkerRunner {
             throw AgentNodeExecutor.stepError(
                 from: envelope, fallback: L("The \(worker.displayName) worker did not finish."), model: model)
         }
-        let text =
+        var text =
             (payload["text"] as? String) ?? (payload["summary"] as? String) ?? (payload["result"] as? String) ?? ""
+        if payload["partial"] as? Bool == true {
+            text += "\n\n" + continueNote(worker)
+        }
         let usage = payload["usage"] as? [String: Any]
         return AgentNodeExecutor.Delegated(
             sessionID: UUID(), text: text, needsInput: false,
             completionTokens: usage?["completion_tokens"] as? Int, artifacts: [])
+    }
+
+    /// Appended to a browser or computer run that stopped at its step or time
+    /// limit, so the caller continues instead of restarting.
+    static func continueNote(_ worker: BuiltInWorker) -> String {
+        "This run stopped before finishing. To finish, run the \(worker.displayName) helper again with a task "
+            + "that covers only the remaining work, starting from where this run ended. "
+            + "Do not repeat the original task from the beginning."
     }
 }

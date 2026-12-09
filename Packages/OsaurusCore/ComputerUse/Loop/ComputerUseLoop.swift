@@ -108,6 +108,19 @@ public enum RunOutcome: Sendable, Equatable {
 
     public var isSuccess: Bool { if case .done = self { return true } else { return false } }
 
+    /// The `deadEnd` reason for a run that ran out of wall clock.
+    public static let timeLimitReason = "Reached the time limit before finishing."
+
+    /// The run stopped because it ran out of steps or time, not because the
+    /// goal was impossible: the work so far can be continued.
+    public var isBudgetExhausted: Bool {
+        switch self {
+        case .stepCapReached: return true
+        case .deadEnd(let reason): return reason == Self.timeLimitReason
+        default: return false
+        }
+    }
+
     public var summary: String {
         switch self {
         case .done(let s): return s
@@ -129,10 +142,83 @@ public enum RunOutcome: Sendable, Equatable {
 public struct ComputerUseRunResult: Sendable {
     public let outcome: RunOutcome
     public let metrics: ComputerUseRunMetrics
+    public let progress: ComputerUseProgress
 
-    public init(outcome: RunOutcome, metrics: ComputerUseRunMetrics) {
+    public init(outcome: RunOutcome, metrics: ComputerUseRunMetrics, progress: ComputerUseProgress = .init()) {
         self.outcome = outcome
         self.metrics = metrics
+        self.progress = progress
+    }
+}
+
+/// What a run did, in order, and where it ended up, so a parent can continue
+/// from there when the run stops before the goal is met.
+public struct ComputerUseProgress: Sendable, Equatable {
+    /// What the check after an action saw.
+    public enum Check: Sendable, Equatable {
+        case changed
+        /// The input was posted but the app showed no change.
+        case noVisibleChange
+        case failed
+        /// The action has no follow-up check (switching apps, a batch).
+        case notChecked
+    }
+
+    public struct Entry: Sendable, Equatable {
+        public let step: Int
+        public let label: String
+        public let check: Check
+    }
+
+    public private(set) var entries: [Entry] = []
+    /// The app and focused window when the run ended.
+    public var app: String?
+    public var window: String?
+
+    public init() {}
+
+    mutating func record(step: Int, label: String, check: Check) {
+        entries.append(Entry(step: step, label: label, check: check))
+    }
+
+    /// One line per action, oldest first. Only the newest `limit` are listed;
+    /// a leading line counts the rest.
+    public func lines(limit: Int = 20) -> [String] {
+        let shown = entries.suffix(limit)
+        var lines: [String] = []
+        if entries.count > shown.count {
+            lines.append("(\(entries.count - shown.count) earlier actions not listed)")
+        }
+        for entry in shown {
+            let check: String
+            switch entry.check {
+            case .changed, .notChecked: check = ""
+            case .noVisibleChange: check = " (no visible change)"
+            case .failed: check = " (failed)"
+            }
+            lines.append("Step \(entry.step): \(entry.label)\(check)")
+        }
+        return lines
+    }
+
+    /// "App — Window", or whichever of the two is known.
+    public var location: String? {
+        let parts = [app, window].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " — ")
+    }
+
+    /// The progress as plain text for a model, or `nil` when nothing was done.
+    public var report: String? {
+        guard !entries.isEmpty || location != nil else { return nil }
+        var text = ""
+        if !entries.isEmpty {
+            text += "Actions taken:\n" + lines().map { "- " + $0 }.joined(separator: "\n")
+        }
+        if let location {
+            text += (text.isEmpty ? "" : "\n") + "Ended in: \(location)"
+        }
+        return text
     }
 }
 
@@ -306,6 +392,17 @@ public enum ComputerUseLoop {
     /// How often `run` tells the presenter the run is still alive.
     public static let presenceHeartbeatSeconds: TimeInterval = 2
 
+    /// Steps left at which the model starts being told how many remain.
+    static let stepBudgetWarningThreshold = 3
+
+    /// The remaining-steps notice appended to a step's tool result, or `nil`
+    /// while the run is not yet close to its cap.
+    static func stepBudgetNotice(remaining: Int, maxSteps: Int) -> String? {
+        guard remaining > 0, remaining <= stepBudgetWarningThreshold else { return nil }
+        return "[System Notice] Step budget: \(remaining) of \(maxSteps) remaining. If the goal cannot be "
+            + "finished in time, call `give_up` with a `reason` that lists what you completed and what remains."
+    }
+
     private static func runCore(
         goal: String,
         modelId: String,
@@ -424,7 +521,10 @@ public enum ComputerUseLoop {
 
         // Conversation state.
         var messages: [ChatMessage] = [
-            ChatMessage(role: "system", content: systemPrompt(policySummary: policySummary, pointing: pointing))
+            ChatMessage(
+                role: "system",
+                content: systemPrompt(policySummary: policySummary, pointing: pointing, maxSteps: limits.maxSteps)
+            )
         ]
         let agentCap = await MainActor.run {
             AgentLoopBudget.storedAgentContextLengthCap(for: ChatExecutionContext.currentAgentId)
@@ -527,9 +627,13 @@ public enum ComputerUseLoop {
         // (Screen Recording not granted) when a target failed to resolve, so
         // it stops expecting pixels and works the AX list / `find` / gives up.
         var screenRecordingNoticeGiven = false
+        var progress = ComputerUseProgress()
 
         func terminate(_ outcome: RunOutcome) -> ComputerUseRunResult {
             metrics.steps = step
+            progress.app = currentApp ?? lastSnapshot?.app
+            progress.window =
+                lastSnapshot?.focusedWindow ?? lastSnapshot?.windows.first(where: \.focused)?.title
             feed.emit(
                 SubagentActivityEvent(
                     step: step,
@@ -539,7 +643,7 @@ public enum ComputerUseLoop {
                 )
             )
             feed.finish(success: outcome.isSuccess, summary: outcome.summary)
-            return ComputerUseRunResult(outcome: outcome, metrics: metrics)
+            return ComputerUseRunResult(outcome: outcome, metrics: metrics, progress: progress)
         }
 
         while true {
@@ -549,7 +653,7 @@ public enum ComputerUseLoop {
             }
             await presenter.targetChanged(ComputerUsePresenceTarget(snapshot: lastSnapshot))
             if Date() >= deadline {
-                return terminate(.deadEnd(reason: "Reached the time limit before finishing."))
+                return terminate(.deadEnd(reason: RunOutcome.timeLimitReason))
             }
             if step >= limits.maxSteps {
                 return terminate(.stepCapReached)
@@ -888,6 +992,7 @@ public enum ComputerUseLoop {
                         lastView = view
                         lastSnapshot = snapshot
                         toolResult = render
+                        progress.record(step: step + 1, label: "Open \(app)", check: .notChecked)
                     case .failure(let message):
                         toolResult = "Could not open app: \(message)"
                     }
@@ -992,7 +1097,15 @@ public enum ComputerUseLoop {
                 if let abort = batch.abort { return terminate(abort) }
                 toolResult = batch.toolResult
                 advancedStep = batch.performed > 0
-                if batch.performed > 0 { consecutiveDeadEnd = 0 }
+                if batch.performed > 0 {
+                    consecutiveDeadEnd = 0
+                    progress.record(
+                        step: step + 1,
+                        label: action.auditLabel(element: nil, app: currentApp)
+                            + " (\(batch.performed) of \(action.actions.count) performed)",
+                        check: .notChecked
+                    )
+                }
 
             case .click, .doubleClick, .rightClick, .drag, .type, .setValue, .clear, .pressKey, .scroll, .hover,
                 .select:
@@ -1194,6 +1307,7 @@ public enum ComputerUseLoop {
                             movesPointer: movesPointer(action.verb)
                         )
                     )
+                    let metricsBeforeAct = metrics
                     toolResult = await act(
                         action: action,
                         element: resolvedElement,
@@ -1213,6 +1327,19 @@ public enum ComputerUseLoop {
                     )
                     await presenter.didAct()
                     consecutiveDeadEnd = 0
+                    if metrics.actsAttempted > metricsBeforeAct.actsAttempted {
+                        let check: ComputerUseProgress.Check =
+                            metrics.verifyChanged > metricsBeforeAct.verifyChanged
+                            ? .changed
+                            : metrics.unverifiedActs > metricsBeforeAct.unverifiedActs ? .noVisibleChange : .failed
+                        progress.record(
+                            step: step + 1,
+                            label: action.auditLabel(
+                                element: resolvedElement, destination: destinationElement, app: currentApp
+                            ),
+                            check: check
+                        )
+                    }
                 } else if let actAbort {
                     return terminate(actAbort)
                 }
@@ -1221,6 +1348,12 @@ public enum ComputerUseLoop {
                 break  // handled above
             }
 
+            if let notice = stepBudgetNotice(
+                remaining: limits.maxSteps - (step + (advancedStep ? 1 : 0)),
+                maxSteps: limits.maxSteps
+            ) {
+                toolResult += "\n\n" + notice
+            }
             messages.append(
                 ChatMessage(role: "tool", content: toolResult, tool_calls: nil, tool_call_id: callId)
             )
@@ -3276,7 +3409,11 @@ public enum ComputerUseLoop {
 
     // MARK: - System prompt
 
-    static func systemPrompt(policySummary: String = "", pointing: PointingSurface = .frame(.pixels)) -> String {
+    static func systemPrompt(
+        policySummary: String = "",
+        pointing: PointingSurface = .frame(.pixels),
+        maxSteps: Int? = nil
+    ) -> String {
         let looking: String
         let addressing: String
         switch pointing {
@@ -3323,7 +3460,7 @@ public enum ComputerUseLoop {
             repeat it — try another approach or `give_up`.
             - Finish with `done` (include a `reason` summarizing what you accomplished) when the goal is met, \
             or `give_up` (with a `reason`) if it cannot be done.
-            - Be efficient: the run has a step limit.
+            - Be efficient: \(maxSteps.map { "the run stops after \($0) steps." } ?? "the run has a step limit.")
             """
         let trimmed = policySummary.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {

@@ -183,6 +183,7 @@ import Testing
             summary: "Found it.",
             success: true,
             steps: 3,
+            maxSteps: 50,
             partial: false,
             visited: [],
             usage: usage
@@ -200,6 +201,7 @@ import Testing
             summary: "Found it.",
             success: true,
             steps: 3,
+            maxSteps: 50,
             partial: false,
             visited: [],
             usage: AgentSubagentUsage()

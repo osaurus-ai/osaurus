@@ -28,6 +28,8 @@ struct BrowserSettingsView: View {
     @State private var agentPendingReset: BrowserSessionRecord?
     @State private var showResetAllConfirm = false
 
+    @State private var maxStepsPerRun = BrowserConfigurationStore.load().maxStepsPerRun
+
     var body: some View {
         SettingsPage {
             headerView
@@ -42,6 +44,7 @@ struct BrowserSettingsView: View {
             .settingsLandingAnchor("browser.enable")
             sessionsCard
                 .settingsLandingAnchor("browser.sessions")
+            runsCard
             howItWorksCard
         }
         .environment(\.theme, themeManager.currentTheme)
@@ -255,6 +258,30 @@ struct BrowserSettingsView: View {
         case .observedSignedIn: return theme.status.success.foreground
         case .signInRequired: return theme.status.warning.foreground
         case .unknown: return theme.text.tertiary
+        }
+    }
+
+    // MARK: - Runs
+
+    private var runsCard: some View {
+        SettingsSection(title: "Runs") {
+            SettingsStepperRow(
+                label: "Max Steps per Run",
+                help:
+                    "How many actions one Browser Use run may take before it stops and reports its progress. Agents can ask for fewer, never more.",
+                value: Binding(
+                    get: { maxStepsPerRun },
+                    set: {
+                        maxStepsPerRun = DelegatedStepLimit.clamp($0)
+                        var config = BrowserConfigurationStore.load()
+                        config.maxStepsPerRun = maxStepsPerRun
+                        BrowserConfigurationStore.save(config)
+                    }
+                ),
+                range: DelegatedStepLimit.range,
+                step: 10,
+                anchorId: "browser.maxSteps"
+            )
         }
     }
 
