@@ -34,7 +34,7 @@ struct SyncWorkflowPublishTests {
     func decodes() throws {
         let json = #"""
             {"id":"r1","op":"publishWorkflow","workflowId":"w","visibility":"password","name":"Brief",
-             "description":"Morning news","topics":["writing","research"],"version":4,
+             "description":"Morning news","topics":["writing","research"],"version":4,"exampleRunIds":["r9"],
              "sealId":"s","sealed":{"enc":"e","ct":"c"},"requestedMs":1}
             """#
         let request = try JSONDecoder().decode(SyncDeviceFeedContract.ManageRequest.self, from: Data(json.utf8))
@@ -42,6 +42,7 @@ struct SyncWorkflowPublishTests {
         #expect(request.visibility == "password")
         #expect(request.topics == ["writing", "research"])
         #expect(request.version == 4)
+        #expect(request.exampleRunIds == ["r9"])
         #expect(request.sealId == "s")
         #expect(request.description == "Morning news")
     }
