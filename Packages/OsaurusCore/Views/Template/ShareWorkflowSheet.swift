@@ -141,17 +141,12 @@ struct ShareWorkflowSheet: View {
     private var isLive: Bool { record?.isLive == true }
 
     private var outgoing: Template {
-        var t = current
-        if suggestModels { t = TemplateShareOptions.withSuggestedModels(t, models) }
-        if includeServers { t = TemplateShareOptions.withHints(t, hints) }
-        return t
+        WorkflowPublishVersions.outgoing(
+            current, models: suggestModels ? models : nil, hints: includeServers ? hints : nil)
     }
 
     /// Content changes are saved as a new version only from the latest one.
-    private var savesNewVersion: Bool {
-        outgoing.contentHash != current.contentHash
-            && TemplateStore.shared.latest(id: current.id)?.version == current.version
-    }
+    private var savesNewVersion: Bool { WorkflowPublishVersions.savesNewVersion(outgoing, from: current) }
 
     /// The version a publish would make live.
     private var shareVersion: Int {
@@ -320,10 +315,7 @@ struct ShareWorkflowSheet: View {
         )
         .onAppear {
             hasAppeared = true
-            models = TemplateShareOptions.suggestableModels(template, bindings: bindings)
-            hints = TemplateShareOptions.suggestableHints(
-                template, servers: TemplateShareOptions.liveServers(for: template, bindings: bindings),
-                directory: MCPProviderTemplate.allTemplates)
+            (models, hints) = WorkflowPublishVersions.suggestions(for: template, bindings: bindings)
             if let record {
                 visibility = record.visibility
                 workspaceIDs = Set(record.workspaceIDs)
@@ -1225,33 +1217,17 @@ struct ShareWorkflowSheet: View {
 
     /// The first version above both the registry's and the library's.
     private func nextVersion(afterPublished latest: Int) -> Int {
-        let local = TemplateStore.versionNumbers(current.id).last ?? current.version
-        return max(latest, local, (savedForShare ?? current).version) + 1
+        WorkflowPublishVersions.nextVersion(afterPublished: latest, current: current, saved: savedForShare)
     }
 
     private func saveNewVersion(_ template: Template) throws -> Template {
-        let saved = try TemplateStore.shared.save(template, changelog: L("Added setup suggestions for sharing"))
-        try movePinnedInstall(to: saved)
-        return saved
+        try WorkflowPublishVersions.saveNewVersion(template, pinnedAt: pinnedVersions)
     }
 
     private func saveVersion(_ template: Template, as version: Int, changelog: String) throws -> Template {
-        var next = template
-        next.version = version
-        next.changelog = changelog
-        next.createdAt = Date()
-        let saved = try TemplateStore.shared.store(exactVersion: next.sealed())
-        try movePinnedInstall(to: saved)
-        return saved
+        try WorkflowPublishVersions.saveVersion(template, as: version, changelog: changelog, pinnedAt: pinnedVersions)
     }
 
-    /// An install pinned to the version this sheet opened on moves to the
-    /// version just saved.
-    private func movePinnedInstall(to saved: Template) throws {
-        let installs = InstalledWorkflowStore.shared
-        guard saved.kind == .workflow, let pinned = installs.workflow(templateID: saved.id),
-            pinned.templateVersion == current.version || pinned.templateVersion == savedForShare?.version
-        else { return }
-        _ = try installs.install(saved, bindings: pinned.bindings)
-    }
+    /// An install pinned to the version this sheet opened on (or last saved) moves to the version just saved.
+    private var pinnedVersions: [Int] { [current.version] + [savedForShare?.version].compactMap { $0 } }
 }
