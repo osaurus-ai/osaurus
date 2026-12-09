@@ -16,29 +16,9 @@ struct WorkflowNodeEditor: View {
     let node: WorkflowNode
     let onClose: () -> Void
 
-    @State private var name = ""
-    @State private var intent = ""
-    @State private var slot = ""
-    @State private var instructions = ""
-    @State private var options = ""
-    @State private var title = ""
-    @State private var message = ""
-    @State private var source = ""
-    @State private var network = ""
-    @State private var tool: ToolRef?
-    @State private var arguments = ""
-    @State private var stateTable = ""
-    @State private var stateKey = ""
-    @State private var stateValue = ""
-    @State private var stateBy = ""
-    @State private var replyText = ""
-    @State private var replyFile = ""
-    @State private var replyCaption = ""
-    @State private var media = MediaSpec()
-    @State private var agentName = ""
-    @State private var agentRef: WorkspaceAgentRef?
-    @State private var agentTask = ""
-    @State private var bypassed = false
+    /// The form's values (`WorkflowStepEdits`), read from the step and written back on Save, as the iPhone's
+    /// Edit Step does.
+    @State private var edits = WorkflowStepEdits()
     @State private var json = ""
     @State private var editingJSON = false
     @State private var showsAdvanced = false
@@ -92,10 +72,10 @@ struct WorkflowNodeEditor: View {
             if editingJSON {
                 codeEditor($json, minHeight: 320)
             } else {
-                field("Name") { SettingsTextField(placeholder: L("Name"), text: $name) }
+                field("Name") { SettingsTextField(placeholder: L("Name"), text: $edits.name) }
                 if node.kind == nil {
                     field("What it should do") {
-                        SettingsTextField(placeholder: L("What this step does"), text: $intent)
+                        SettingsTextField(placeholder: L("What this step does"), text: $edits.intent)
                     }
                 }
                 switch node.kind {
@@ -103,39 +83,39 @@ struct WorkflowNodeEditor: View {
                     field("Runs on") { WorkflowStepModelMenu(draftID: draftID, node: node, slotID: spec.modelSlot) }
                     field("Instructions") {
                         SettingsTextEditor(
-                            text: $instructions, placeholder: L("Instructions"),
+                            text: $edits.instructions, placeholder: L("Instructions"),
                             minHeight: theme.lineHeight(.bodySmall) * 6, maxHeight: theme.lineHeight(.bodySmall) * 18)
                     }
                     if case .decide = spec.mode {
                         field("Paths to pick from") {
-                            SettingsTextField(placeholder: L("Comma-separated"), text: $options)
+                            SettingsTextField(placeholder: L("Comma-separated"), text: $edits.options)
                         }
                     }
                 case .dialog(let spec):
-                    field("Title") { SettingsTextField(placeholder: L("Title"), text: $title) }
+                    field("Title") { SettingsTextField(placeholder: L("Title"), text: $edits.title) }
                     field("Message") {
-                        longText($message, placeholder: L("Message"), lines: 6)
+                        longText($edits.message, placeholder: L("Message"), lines: 6)
                     }
                     field("What you'll see") {
                         WorkflowDialogPreview(
-                            title: title.isEmpty ? node.name : title, message: message, fields: spec.fields)
+                            title: edits.title.isEmpty ? node.name : edits.title, message: edits.message, fields: spec.fields)
                     }
                     note(L("Edit the form's fields as JSON under Advanced."))
                 case .code(let spec):
                     if spec.language == .javascript {
                         field("Allowed hosts") {
-                            SettingsTextField(placeholder: "api.example.com", text: $network, monospaced: true)
+                            SettingsTextField(placeholder: "api.example.com", text: $edits.network, monospaced: true)
                         }
                     } else {
                         note(L("Python runs in this workflow's sandbox, where its pip dependencies are installed."))
                     }
-                    field("Source") { codeEditor($source, minHeight: 220) }
+                    field("Source") { codeEditor($edits.source, minHeight: 220) }
                 case .tool:
-                    field("Tool") { WorkflowToolMenu(selection: $tool) }
-                    if let entry = tool.flatMap({ WorkflowToolCatalog.entry(named: $0.name) }) {
+                    field("Tool") { WorkflowToolMenu(selection: $edits.tool) }
+                    if let entry = edits.tool.flatMap({ WorkflowToolCatalog.entry(named: $0.name) }) {
                         note(entry.description)
                     }
-                    field("Arguments") { codeEditor($arguments, minHeight: 160) }
+                    field("Arguments") { codeEditor($edits.arguments, minHeight: 160) }
                     note(L("JSON passed to the tool. Use {{input.x}} or {{nodes.<id>.output.y}} for values from earlier steps."))
                 case .http(let spec):
                     field("Request") {
@@ -163,48 +143,48 @@ struct WorkflowNodeEditor: View {
                     field("Workflow") {
                         Text(verbatim: spec.workflow).textSelection(.enabled)
                     }
-                    field("Input") { codeEditor($arguments, minHeight: 160) }
+                    field("Input") { codeEditor($edits.arguments, minHeight: 160) }
                     note(L("JSON passed as that workflow's input. Use {{input.x}} or {{nodes.<id>.output.y}} for values from earlier steps."))
                 case .state(let spec):
                     field("Action") {
                         Text(verbatim: spec.action.rawValue).textStyle(.code)
                     }
-                    field("Table") { SettingsTextField(placeholder: StateSpec.defaultTable, text: $stateTable, monospaced: true) }
+                    field("Table") { SettingsTextField(placeholder: StateSpec.defaultTable, text: $edits.stateTable, monospaced: true) }
                     if spec.action != .list && spec.action != .clear {
-                        field("Key") { SettingsTextField(placeholder: L("Key"), text: $stateKey, monospaced: true) }
+                        field("Key") { SettingsTextField(placeholder: L("Key"), text: $edits.stateKey, monospaced: true) }
                     }
                     if spec.action == .set {
-                        field("Value") { codeEditor($stateValue, minHeight: 80) }
+                        field("Value") { codeEditor($edits.stateValue, minHeight: 80) }
                     }
                     if spec.action == .increment {
-                        field("By") { SettingsTextField(placeholder: "1", text: $stateBy, monospaced: true) }
+                        field("By") { SettingsTextField(placeholder: "1", text: $edits.stateBy, monospaced: true) }
                     }
                     note(L("Stored data stays with this workflow between runs. Table, key, and value may use {{input.x}} or {{nodes.<id>.output.y}}."))
                 case .reply:
                     field("Message") {
-                        longText($replyText, placeholder: L("Message"), lines: 8)
+                        longText($edits.replyText, placeholder: L("Message"), lines: 8)
                     }
                     field("File") {
-                        SettingsTextField(placeholder: "{{nodes.<id>.output.path}}", text: $replyFile, monospaced: true)
+                        SettingsTextField(placeholder: "{{nodes.<id>.output.path}}", text: $edits.replyFile, monospaced: true)
                     }
-                    if !replyFile.trimmingCharacters(in: .whitespaces).isEmpty {
-                        field("Caption") { SettingsTextField(placeholder: L("Caption"), text: $replyCaption) }
+                    if !edits.replyFile.trimmingCharacters(in: .whitespaces).isEmpty {
+                        field("Caption") { SettingsTextField(placeholder: L("Caption"), text: $edits.replyCaption) }
                     }
                     note(L("Posts into the channel conversation that started the run. Run from a tab or an agent, nothing is sent and the step outputs sent: false. Use {{caller.channel.sender_name}} or {{nodes.<id>.output.y}} for values from earlier steps."))
                 case .media:
                     MediaStepEditor(
-                        spec: $media,
+                        spec: $edits.media,
                         inputKeys: WorkflowDraftStore.shared.draft(id: draftID).map {
                             Set($0.definition.inputSchema.objectValue?["properties"]?.objectValue?.keys ?? [:].keys)
                         })
                 case .agent:
-                    field("Agent") { WorkflowAgentMenu(name: $agentName, workspace: $agentRef) }
+                    field("Agent") { WorkflowAgentMenu(name: $edits.agentName, workspace: $edits.agentRef) }
                     if let notAllowed = agentNotAllowedNote { note(notAllowed) }
                     field("Task") {
-                        longText($agentTask, placeholder: L("What to ask the agent"), lines: 8)
+                        longText($edits.agentTask, placeholder: L("What to ask the agent"), lines: 8)
                     }
                     note(
-                        agentRef == nil
+                        edits.agentRef == nil
                             ? L("The agent works on its own model, tools, and permissions, and the step takes its answer as {{nodes.<id>.output.text}}. Only the task is sent.")
                             : L("A teammate's shared agent runs the task on their Mac, which pays for it. Only the task text leaves this Mac; the step takes the answer as {{nodes.<id>.output.text}}."))
                 case nil:
@@ -216,7 +196,7 @@ struct WorkflowNodeEditor: View {
                         description: node.bypassPassesData
                             ? L("Skips the step and hands its input to the next one. Turn it off to run it again.")
                             : L("Skips the step. It has no input to hand on, so later steps get an empty value."),
-                        isOn: $bypassed)
+                        isOn: $edits.bypassed)
                 }
             }
 
@@ -224,7 +204,7 @@ struct WorkflowNodeEditor: View {
                 VStack(alignment: .leading, spacing: theme.space.s8) {
                     if case .inference = node.kind {
                         field("Slot id") {
-                            SettingsTextField(placeholder: "main", text: $slot, monospaced: true)
+                            SettingsTextField(placeholder: "main", text: $edits.slot, monospaced: true)
                         }
                         note(L("Steps with the same slot id share one model."))
                     }
@@ -297,9 +277,9 @@ struct WorkflowNodeEditor: View {
 
     /// Why the chosen agent can't be asked from the Orchestrator yet.
     private var agentNotAllowedNote: String? {
-        guard !agentName.isEmpty,
+        guard !edits.agentName.isEmpty,
             case .target(let target) = AgentNodeExecutor.resolve(
-                AgentNodeSpec(agent: agentName, workspace: agentRef, task: "").requirement, binding: nil, in: .live()),
+                AgentNodeSpec(agent: edits.agentName, workspace: edits.agentRef, task: "").requirement, binding: nil, in: .live()),
             !AgentNodeExecutor.isAllowed(target)
         else { return nil }
         return L("\(AgentNodeExecutor.notAllowedMessage(target.name, isDefault: true)) Until it is, runs stop at this step.")
@@ -327,63 +307,7 @@ struct WorkflowNodeEditor: View {
     // MARK: - State
 
     private func load(_ node: WorkflowNode, keepJSON: Bool = false) {
-        name = node.name
-        intent = node.intent ?? ""
-        slot = ""
-        instructions = ""
-        options = ""
-        title = ""
-        message = ""
-        source = ""
-        network = ""
-        tool = nil
-        arguments = ""
-        stateTable = ""
-        stateKey = ""
-        stateValue = ""
-        stateBy = ""
-        replyText = ""
-        replyFile = ""
-        replyCaption = ""
-        media = MediaSpec()
-        agentName = ""
-        agentRef = nil
-        agentTask = ""
-        bypassed = node.mode == .bypass
-        switch node.kind {
-        case .inference(let spec):
-            slot = spec.modelSlot
-            instructions = spec.instructions
-            if case .decide(let opts) = spec.mode { options = opts.joined(separator: ", ") }
-        case .dialog(let spec):
-            title = spec.title
-            message = spec.message
-        case .code(let spec):
-            source = spec.source
-            network = spec.network.joined(separator: ", ")
-        case .tool(let spec):
-            tool = spec.tool
-            arguments = WorkflowDiff.pretty(node.input)
-        case .workflow:
-            arguments = WorkflowDiff.pretty(node.input)
-        case .state(let spec):
-            stateTable = spec.table ?? ""
-            stateKey = spec.key ?? ""
-            stateValue = spec.value ?? ""
-            stateBy = spec.by ?? ""
-        case .reply(let spec):
-            replyText = spec.text
-            replyFile = spec.file ?? ""
-            replyCaption = spec.caption ?? ""
-        case .media(let spec):
-            media = spec
-        case .agent(let spec):
-            agentName = spec.agent
-            agentRef = spec.workspace
-            agentTask = spec.task
-        case .http, .wait, .map, nil:
-            break
-        }
+        edits = WorkflowStepEdits(node)
         if editingJSON, !keepJSON { json = WorkflowDiff.pretty(node) }
         error = nil
     }
@@ -394,60 +318,7 @@ struct WorkflowNodeEditor: View {
     }
 
     private func fromFields() throws -> WorkflowNode {
-        var edited = node
-        edited.name = name.trimmingCharacters(in: .whitespaces).isEmpty ? node.id : name
-        edited.intent = intent.isEmpty ? node.intent : intent
-        func list(_ text: String) -> [String] {
-            text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
-        switch node.kind {
-        case .inference(var spec):
-            spec.modelSlot = slot.trimmingCharacters(in: .whitespaces)
-            spec.instructions = instructions
-            if case .decide = spec.mode { spec.mode = .decide(options: list(options)) }
-            edited.kind = .inference(spec)
-        case .dialog(var spec):
-            spec.title = title
-            spec.message = message
-            edited.kind = .dialog(spec)
-        case .code(var spec):
-            spec.source = source
-            spec.network = list(network)
-            edited.kind = .code(spec)
-        case .tool(var spec):
-            if let tool { spec.tool = tool }
-            edited.kind = .tool(spec)
-            let text = arguments.trimmingCharacters(in: .whitespacesAndNewlines)
-            edited.input = text.isEmpty ? .object([:]) : try JSONDecoder().decode(WorkflowBinding.self, from: Data(text.utf8))
-        case .workflow:
-            let text = arguments.trimmingCharacters(in: .whitespacesAndNewlines)
-            edited.input = text.isEmpty ? .object([:]) : try JSONDecoder().decode(WorkflowBinding.self, from: Data(text.utf8))
-        case .state(var spec):
-            func blank(_ s: String) -> String? {
-                let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                return t.isEmpty ? nil : t
-            }
-            spec.table = blank(stateTable)
-            spec.key = blank(stateKey)
-            spec.value = blank(stateValue)
-            spec.by = blank(stateBy)
-            edited.kind = .state(spec)
-        case .reply(var spec):
-            let file = replyFile.trimmingCharacters(in: .whitespacesAndNewlines)
-            let caption = replyCaption.trimmingCharacters(in: .whitespacesAndNewlines)
-            spec.text = replyText
-            spec.file = file.isEmpty ? nil : file
-            spec.caption = file.isEmpty || caption.isEmpty ? nil : caption
-            edited.kind = .reply(spec)
-        case .media:
-            edited.kind = .media(media)
-        case .agent:
-            edited.kind = .agent(AgentNodeSpec(agent: agentName, workspace: agentRef, task: agentTask))
-        case .http, .wait, .map, nil:
-            break
-        }
-        if node.kind != nil { edited.mode = bypassed ? .bypass : .always }
-        return edited
+        try edits.apply(to: node)
     }
 
     private static func authLabel(_ auth: HTTPAuth) -> String {

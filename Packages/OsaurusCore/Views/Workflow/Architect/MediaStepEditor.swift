@@ -182,7 +182,7 @@ struct MediaStepEditor: View {
         return ImageModelRequestPolicy.isQwen21Family(model?.family) ? [.png] : ImageOutputFormat.allCases
     }
 
-    private static func formatName(_ format: ImageOutputFormat) -> String {
+    static func formatName(_ format: ImageOutputFormat) -> String {
         switch format {
         case .png: "PNG"
         case .jpeg: "JPEG"
