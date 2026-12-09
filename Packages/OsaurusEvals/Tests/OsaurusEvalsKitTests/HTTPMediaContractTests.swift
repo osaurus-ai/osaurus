@@ -17,16 +17,16 @@ struct HTTPMediaContractTests {
     @Test func onlyKnownUnsupportedLocalMediaMaySkip() {
         for status in [400, 401, 404, 429, 500, 503] {
             #expect(!HTTPMediaContract.maySkipUnsupported(status: status,
-                errorType: "invalid_request_error", installedSupportsMedia: true, required: false))
+                errorType: "invalid_request_error", knownSupportsMedia: true, required: false))
             #expect(!HTTPMediaContract.maySkipUnsupported(status: status,
-                errorType: "invalid_request_error", installedSupportsMedia: false, required: true))
+                errorType: "invalid_request_error", knownSupportsMedia: false, required: true))
         }
         #expect(!HTTPMediaContract.maySkipUnsupported(status: 500,
-            errorType: "invalid_request_error", installedSupportsMedia: false, required: false))
+            errorType: "invalid_request_error", knownSupportsMedia: false, required: false))
         #expect(!HTTPMediaContract.maySkipUnsupported(status: 400,
-            errorType: "invalid_request_error", installedSupportsMedia: nil, required: false))
+            errorType: "invalid_request_error", knownSupportsMedia: nil, required: false))
         #expect(HTTPMediaContract.maySkipUnsupported(status: 400,
-            errorType: "invalid_request_error", installedSupportsMedia: false, required: false))
+            errorType: "invalid_request_error", knownSupportsMedia: false, required: false))
     }
 
     @Test func requiresVisibleTerminalAnswerAndMeasuredThroughput() {

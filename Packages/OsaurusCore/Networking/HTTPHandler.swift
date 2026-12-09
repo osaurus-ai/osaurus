@@ -16309,7 +16309,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                     if let engineError = error as? ChatEngine.EngineError {
                         status = HTTPResponseStatus(statusCode: engineError.httpStatus)
                         errorType =
-                            engineError.httpStatus == 404
+                            engineError.httpStatus < 500
                             ? "invalid_request_error" : "service_unavailable"
                         message = engineError.errorDescription ?? error.localizedDescription
                     } else {

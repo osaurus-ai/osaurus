@@ -890,9 +890,10 @@ extension EvalRunner {
         let (statusA, jsonA, rawA) = try await httpJSON(port: port, path: "/v1/chat/completions", body: bodyA)
         if statusA != 200 {
             let errorType = (jsonA?["error"] as? [String: Any])?["type"] as? String
+            let declared = InstalledVisionEvaluation.providerDeclares("image", modelID: model)
             if HTTPMediaContract.maySkipUnsupported(status: statusA, errorType: errorType,
-                installedSupportsMedia: installed?.supportsImage, required: requireMediaSupport) {
-                return "installed bundle does not support images: \(rawA)"
+                knownSupportsMedia: installed?.supportsImage ?? declared, required: requireMediaSupport) {
+                return "\(installed == nil ? "provider does not declare image input" : "installed bundle does not support images"): \(rawA)"
             }
             validate("image A", statusA, jsonA, rawA, "red")
             return nil
@@ -1010,12 +1011,13 @@ extension EvalRunner {
         if status != 200 {
             let installed = InstalledVisionEvaluation.inspect(modelID: evalRequestModel())
             let errorType = (json?["error"] as? [String: Any])?["type"] as? String
-            let supportsVideo = installed.map {
+            let installedVideo = installed.map {
                 ModelMediaCapabilities.from(directory: URL(fileURLWithPath: $0.directory), modelId: $0.modelID).supportsVideo
             }
+            let declared = InstalledVisionEvaluation.providerDeclares("video", modelID: evalRequestModel())
             if HTTPMediaContract.maySkipUnsupported(status: status, errorType: errorType,
-                installedSupportsMedia: supportsVideo, required: requireMediaSupport) {
-                return "installed bundle does not support video: \(raw)"
+                knownSupportsMedia: installedVideo ?? declared, required: requireMediaSupport) {
+                return "\(installed == nil ? "provider does not declare video input" : "installed bundle does not support video"): \(raw)"
             }
             check(false, "", "video request failed HTTP \(status): \(raw)")
             return nil

@@ -224,6 +224,10 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         try choices.validate(settings: defaults.settings)
     }
 
+    static let jsonSchemaUnsupportedMessage =
+        "JSON schema output is currently supported only by the local MLX runtime. "
+        + "For JSON from this model, use response_format {\"type\": \"json_object\"}."
+
     /// Build the shared dispatch context for `streamChat` / `completeChat`.
     /// Threads the optional `ttftTrace` so non-streaming callers carry the
     /// same trace as streaming ones (parity fix — `completeChat` used to
@@ -418,8 +422,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         if case .service(let service, let effectiveModel) = localRoute {
             try Self.validateSamplingExtensions(params, for: service)
             if jsonSchema != nil && !(service is MLXService) {
-                throw EngineError(kind: .invalidStructuredOutput(
-                    "JSON schema output is currently supported only by the local MLX runtime."))
+                throw EngineError(kind: .invalidStructuredOutput(Self.jsonSchemaUnsupportedMessage))
             }
             try await validateAgentReasoningDefaults(
                 request: request, service: service, effectiveModel: effectiveModel)
@@ -427,8 +430,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         }
 
         if jsonSchema != nil {
-            throw EngineError(kind: .invalidStructuredOutput(
-                "JSON schema output is currently supported only by the local MLX runtime."))
+            throw EngineError(kind: .invalidStructuredOutput(Self.jsonSchemaUnsupportedMessage))
         }
         // Only touch remote provider state after local services decline the
         // model. Provider startup can block on Keychain; local MLX requests

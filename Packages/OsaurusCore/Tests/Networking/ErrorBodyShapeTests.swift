@@ -187,4 +187,23 @@ struct ErrorBodyShapeTests {
         #expect(HTTPHandler.ollamaErrorType(for: error) == "invalid_request_error")
         #expect(error.localizedDescription.contains("Missing verified tuning"))
     }
+
+    @Test func upstreamRequestRejectionKeepsItsClientStatus() {
+        let video = RemoteProviderServiceError.requestFailed(
+            "HTTP 400: Model 'Qwen/Qwen3.8-27B' does not support video input. Supported input modalities: text, image.")
+        #expect(HTTPHandler.localRuntimeHTTPStatus(for: video).code == 400)
+        #expect(HTTPHandler.openAIErrorType(for: video) == "invalid_request_error")
+        #expect(HTTPHandler.openResponsesErrorCode(for: video) == "invalid_request_error")
+        #expect(HTTPHandler.anthropicErrorType(for: video) == "invalid_request_error")
+        #expect(HTTPHandler.ollamaErrorType(for: video) == "invalid_request_error")
+        #expect(HTTPHandler.localRuntimeHTTPStatus(for: RemoteProviderServiceError.requestFailed("HTTP 404: no such model")).code == 404)
+    }
+
+    @Test func upstreamCredentialAndServerFailuresStayServerErrors() {
+        for message in ["HTTP 401: bad key", "HTTP 403: forbidden", "HTTP 502: upstream down", "connection reset"] {
+            let error = RemoteProviderServiceError.requestFailed(message)
+            #expect(HTTPHandler.localRuntimeHTTPStatus(for: error).code == 500, "\(message)")
+            #expect(HTTPHandler.openAIErrorType(for: error) == "internal_error", "\(message)")
+        }
+    }
 }

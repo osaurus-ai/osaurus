@@ -10,8 +10,8 @@ enum HTTPMediaContract {
     }
 
     static func maySkipUnsupported(status: Int, errorType: String?,
-                                   installedSupportsMedia: Bool?, required: Bool) -> Bool {
-        !required && installedSupportsMedia == false
+                                   knownSupportsMedia: Bool?, required: Bool) -> Bool {
+        !required && knownSupportsMedia == false
             && status == 400 && errorType == "invalid_request_error"
     }
 

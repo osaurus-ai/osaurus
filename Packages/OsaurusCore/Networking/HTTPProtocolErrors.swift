@@ -54,8 +54,26 @@ extension HTTPHandler {
         }
     }
 
+    /// The upstream status when a remote provider rejected the request
+    /// itself (bad input, unknown model, unsupported media). Credential,
+    /// rate-limit, and server failures are the provider link's problem,
+    /// not the caller's, so they stay server errors.
+    static func upstreamRequestRejection(_ error: Error) -> Int? {
+        guard let providerError = error as? RemoteProviderServiceError else { return nil }
+        let message: String
+        switch providerError {
+        case .requestFailed(let text), .requestFailedWithDiagnostics(let text, _): message = text
+        default: return nil
+        }
+        guard let status = WorkflowFailure.httpStatus(in: message),
+            [400, 404, 413, 415, 422].contains(status)
+        else { return nil }
+        return status
+    }
+
     private static func isRequestParameterError(_ error: Error) -> Bool {
         if error is ChatTemplateParameters.InvalidParameter { return true }
+        if upstreamRequestRejection(error) != nil { return true }
         if let providerError = error as? RemoteProviderServiceError,
             case .unsupportedParameter = providerError { return true }
         guard let error = error as? ChatEngine.EngineError else { return false }
@@ -72,6 +90,9 @@ extension HTTPHandler {
         }
         if error is ModelRuntime.LoadRefusedError {
             return .serviceUnavailable
+        }
+        if let upstream = upstreamRequestRejection(error) {
+            return HTTPResponseStatus(statusCode: upstream)
         }
         if isRequestParameterError(error)
             || error is MLXService.RuntimePolicyError || error is NativeMTPAdmission.Refusal
