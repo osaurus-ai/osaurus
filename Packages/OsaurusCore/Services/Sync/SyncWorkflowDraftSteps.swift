@@ -144,7 +144,7 @@ extension SyncWorkflowDrafts {
             switch value {
             case .string(let string): text = string
             case .bool(let flag): text = flag ? "true" : "false"
-            case .number(let number): text = number == number.rounded() ? "\(Int(number))" : "\(number)"
+            case .number(let number): text = Int(exactly: number).map { "\($0)" } ?? "\(number)"
             case .null: text = ""
             default: return .failure(.badRequest("Expected text for \(key)"))
             }
