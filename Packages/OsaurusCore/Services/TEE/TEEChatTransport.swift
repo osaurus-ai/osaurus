@@ -21,11 +21,15 @@ enum TEETransportError: Error, Equatable, CustomStringConvertible, LocalizedErro
     case fallback(String)
     /// Output already streamed, so the turn fails rather than being resent.
     case streamFailed(String)
+    /// The request asks for something the model does not offer. Nothing was sent,
+    /// and the turn fails rather than leaving the encrypted route.
+    case unsupportedRequest(String)
 
     var description: String {
         switch self {
         case .fallback(let reason): return "encrypted chat unavailable: \(reason)"
         case .streamFailed(let reason): return "The encrypted response failed: \(reason)"
+        case .unsupportedRequest(let reason): return reason
         }
     }
 
@@ -38,6 +42,9 @@ struct TEEChatSession: Sendable {
     let attestation: TEEVerifiedAttestation
     /// 64 bytes, no `04` prefix: the `model_pub_key` the router forwards.
     let modelPublicKey: Data
+    /// The router's reasoning contract for this model. The router cannot rewrite
+    /// a sealed body, so `reasoning_effort` becomes these upstream fields here.
+    var reasoning: OsaurusRouterReasoningControls? = nil
 }
 
 enum TEEChatTransport {
@@ -101,7 +108,8 @@ enum TEEChatTransport {
                 try await fetchAttestation(provider: provider, model: model, upstreamModel: upstreamModel)
             }
             return TEEChatSession(
-                upstreamModel: upstreamModel, attestation: attestation, modelPublicKey: attestation.model.publicKey
+                upstreamModel: upstreamModel, attestation: attestation, modelPublicKey: attestation.model.publicKey,
+                reasoning: metadata?.reasoning
             )
         } catch {
             teeLogger.error("attestation for \(model, privacy: .public) failed: \(String(describing: error), privacy: .public)")
@@ -201,7 +209,29 @@ enum TEEChatTransport {
         for key in innerKeys {
             if let value = plain[key], !(value is NSNull) { inner[key] = value }
         }
+        try applyReasoning(to: &inner, contract: session.reasoning)
         return (try JSONSerialization.data(withJSONObject: inner, options: .osaurusCanonical), maxTokens)
+    }
+
+    /// Swap `reasoning_effort` for the upstream fields the router's contract names.
+    /// An effort the contract does not offer fails the turn: resending it in
+    /// plaintext would trade the user's privacy for a settings mismatch.
+    static func applyReasoning(to inner: inout [String: Any], contract: OsaurusRouterReasoningControls?) throws {
+        guard let contract, let effort = inner["reasoning_effort"] as? String else { return }
+        guard let fields = contract.upstream[effort] else {
+            let offered = contract.efforts.joined(separator: ", ")
+            let model = inner["model"] as? String ?? "This model"
+            throw TEETransportError.unsupportedRequest(
+                "\(model) does not offer reasoning effort '\(effort)' (offers: \(offered))")
+        }
+        inner.removeValue(forKey: "reasoning_effort")
+        for (key, value) in fields {
+            if case .object(let object) = value, let existing = inner[key] as? [String: Any] {
+                inner[key] = existing.merging(object.mapValues(\.anyValue)) { _, contractValue in contractValue }
+            } else {
+                inner[key] = value.anyValue
+            }
+        }
     }
 
     /// Builds `{model, idempotency_key, workspace_context, e2ee}`. `upstream_body`

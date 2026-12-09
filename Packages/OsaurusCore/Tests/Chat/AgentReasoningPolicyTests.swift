@@ -455,4 +455,31 @@ struct AgentReasoningDispatchTests {
         _ = try await engine.completeChat(request: remoteAgent)
         #expect(await capture.parameters?.modelOptions["disableThinking"] == nil)
     }
+
+    @Test("a request's own effort replaces the saved model reasoning default as a unit")
+    func requestEffortShadowsSavedModelThinkingOff() async throws {
+        let capture = Capture()
+        let capability = toggleableDefaultOn
+        let engine = ChatEngine(
+            services: [CaptureService(capture: capture, id: "ornith-fixture")],
+            installedModelsProvider: { [] },
+            reasoningCapabilityProvider: { _ in capability },
+            agentModelOptionsProvider: { _ in ["disableThinking": .bool(true), "customFlag": .string("kept")] },
+            source: .chatUI
+        )
+
+        var agent = request()
+        agent.isAgentRequest = true
+        agent.reasoning_effort = "high"
+        _ = try await engine.completeChat(request: agent)
+        let options = await capture.parameters?.modelOptions
+        #expect(options?["disableThinking"] == nil)
+        #expect(options?["reasoningEffort"]?.stringValue == "high")
+        #expect(options?["customFlag"]?.stringValue == "kept")
+
+        var inherits = request()
+        inherits.isAgentRequest = true
+        _ = try await engine.completeChat(request: inherits)
+        #expect(await capture.parameters?.modelOptions["disableThinking"]?.boolValue == true)
+    }
 }

@@ -4121,8 +4121,8 @@ public enum SettingsSearchIndex {
             tab: .agents,
             section: "Generation Overrides",
             title: "Thinking",
-            keywords: ["agent thinking", "per-agent generation", "agent defaults"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            keywords: ["agent thinking", "per-agent generation", "agent defaults", "default thinking for all agents", "thinking off by default", "make default", "save as default", "restore built-in", "model's built-in default"],
+            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit uses the model's default; reasoning choices depend on the selected model. For every agent at once, pick Thinking in the chat model picker and choose Make default in the bar at the bottom of the picker (Restore built-in undoes it).",
             declarativeSection: "agents"
         ),
         .init(
@@ -4130,8 +4130,8 @@ public enum SettingsSearchIndex {
             tab: .agents,
             section: "Generation Overrides",
             title: "Reasoning effort",
-            keywords: ["agent reasoning effort", "per-agent generation", "agent defaults"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            keywords: ["agent reasoning effort", "per-agent generation", "agent defaults", "default reasoning effort for all agents", "extra high thinking", "make default", "save as default", "restore built-in", "model's built-in default"],
+            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit uses the model's default; reasoning choices depend on the selected model. For every agent at once, pick an effort in the chat model picker and choose Make default in the bar at the bottom of the picker (Restore built-in undoes it).",
             declarativeSection: "agents"
         ),
         .init(

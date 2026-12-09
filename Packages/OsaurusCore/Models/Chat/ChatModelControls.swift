@@ -38,3 +38,47 @@ public struct ChatModelControls: Codable, Equatable, Sendable {
         return effective
     }
 }
+
+/// The explicit "Save as default" step for a conversation's reasoning choice.
+/// The choice goes to the layer that would otherwise shadow it: the agent when
+/// it saves its own reasoning, else the model's default shared by every agent
+/// and chat that inherits.
+enum ChatReasoningDefault {
+    enum Target: Equatable {
+        case agent(UUID)
+        case model
+    }
+
+    static func target(agentId: UUID, savedAgentSettings: AgentGenerationSettings?) -> Target {
+        savedAgentSettings?.hasReasoningOverride == true ? .agent(agentId) : .model
+    }
+
+    /// Writes the conversation's reasoning choice for `model` as a lasting default.
+    /// The caller clears the conversation's choice afterwards.
+    @MainActor
+    @discardableResult
+    static func save(
+        _ controls: ChatModelControls,
+        model: String,
+        agentId: UUID,
+        agentManager: AgentManager = .shared
+    ) throws -> Target {
+        guard controls.hasReasoningOverride else {
+            throw ChatTurnOverrides.ValidationError.invalid("Choose a Thinking or reasoning effort setting first.")
+        }
+        let target = target(agentId: agentId, savedAgentSettings: agentManager.effectiveGenerationSettings(for: agentId))
+        switch target {
+        case .agent(let id):
+            agentManager.updateReasoning(enableThinking: controls.enableThinking, effort: controls.reasoningEffort, for: id)
+        case .model:
+            try ModelOptionsSnapshot.saveReasoningDefault(
+                model: model, enableThinking: controls.enableThinking, effort: controls.reasoningEffort)
+        }
+        return target
+    }
+
+    /// Whether the stored per-model options carry a saved reasoning default.
+    static func hasModelDefault(_ storedOptions: [String: ModelOptionValue]) -> Bool {
+        storedOptions.keys.contains { ChatTurnGenerationControls.reasoningOptionKeys.contains($0) }
+    }
+}

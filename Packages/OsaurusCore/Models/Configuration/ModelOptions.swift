@@ -184,21 +184,34 @@ struct ModelReasoningCapabilities: Sendable, Equatable, Hashable {
 /// `ModelPickerItemCache` atomically replaces the whole catalog on every
 /// rebuild, which also clears entries for removed/disconnected providers.
 enum RemoteReasoningCapabilityCatalog {
-    private static let box = OSAllocatedUnfairLock<[String: ModelReasoningCapabilities]>(
-        initialState: [:]
-    )
+    private struct State {
+        var capabilities: [String: ModelReasoningCapabilities] = [:]
+        /// Models whose route publishes its own reasoning contract (the Osaurus
+        /// Router). Name-matched static profiles never apply to them: no entry
+        /// in `capabilities` means the route takes no reasoning control.
+        var authoritative: Set<String> = []
+    }
 
-    static func replaceAll(_ capabilities: [String: ModelReasoningCapabilities]) {
-        box.withLock { $0 = capabilities }
+    private static let box = OSAllocatedUnfairLock<State>(initialState: State())
+
+    static func replaceAll(
+        _ capabilities: [String: ModelReasoningCapabilities],
+        authoritative: Set<String> = []
+    ) {
+        box.withLock { $0 = State(capabilities: capabilities, authoritative: authoritative) }
     }
 
     static func capabilities(for modelId: String) -> ModelReasoningCapabilities? {
-        box.withLock { $0[modelId] }
+        box.withLock { $0.capabilities[modelId] }
+    }
+
+    static func isAuthoritative(_ modelId: String) -> Bool {
+        box.withLock { $0.authoritative.contains(modelId) }
     }
 
     /// Current contents, for save/restore around tests.
     static func snapshot() -> [String: ModelReasoningCapabilities] {
-        box.withLock { $0 }
+        box.withLock { $0.capabilities }
     }
 }
 
@@ -260,6 +273,7 @@ enum ModelProfileRegistry {
     private nonisolated(unsafe) static var profileMemo: [String: (any ModelProfile.Type)?] = [:]
 
     static func profile(for modelId: String) -> (any ModelProfile.Type)? {
+        if RemoteReasoningCapabilityCatalog.isAuthoritative(modelId) { return nil }
         profileMemoLock.lock()
         let cached = profileMemo[modelId]
         profileMemoLock.unlock()
@@ -292,6 +306,7 @@ enum ModelProfileRegistry {
         if let remote = RemoteReasoningCapabilityCatalog.capabilities(for: modelId) {
             return remote
         }
+        if RemoteReasoningCapabilityCatalog.isAuthoritative(modelId) { return nil }
         return DeclaredReasoningEffort.capabilities(forModelId: modelId)
     }
 

@@ -76,6 +76,96 @@ struct AgentReasoningModelSwitchPresentationTests {
         #expect(control.defaults["reasoningEffort"] == .string("xhigh"))
     }
 
+    @Test("the inherited effort is tagged and clears the chat's choice; the footer offers Make default")
+    func reasoningDefaultTagsAndFooter() throws {
+        let effort = ModelOptionDefinition(id: "reasoningEffort", label: "Reasoning Effort",
+            kind: .segmented([.init(id: "low", label: "Low"), .init(id: "medium", label: "Medium"),
+                              .init(id: "xhigh", label: "Extra High")]))
+        var saved = 0
+        let save = ModelPickerReasoningDefault.Action(kind: .save, summary: "**Low** in this chat only",
+            label: "Make default for Qwen", help: "Chats on Qwen start with Low.") { saved += 1 }
+        let control = ModelPickerOptionsControl(capabilities: efforts, options: [effort],
+            values: ["reasoningEffort": .string("low")], defaults: ["reasoningEffort": .string("medium")],
+            onChange: { _, _ in },
+            reasoningDefault: .init(inheritedEffort: "medium", builtInEffort: "xhigh", action: save))
+        let snapshot = try #require(ChatPickerOptionsSnapshot.make(modelID: "effort", control: control))
+        let reasoning = try #require(snapshot.sections.first { $0.id == "reasoningEffort" })
+        let rows = Dictionary(uniqueKeysWithValues: reasoning.rows.map { ($0.label, $0) })
+        #expect(rows["Low"]?.selected == true && rows["Low"]?.tag == nil)
+        #expect(rows["Medium"]?.tag == .init(label: "Default", outlined: false))
+        #expect(rows["Medium"]?.action == .reset(optionID: "reasoningEffort"))
+        #expect(rows["Extra High"]?.tag == .init(label: "Built-in", outlined: true))
+        #expect(rows["Extra High"]?.action == .segment(optionID: "reasoningEffort", segmentID: "xhigh"))
+        #expect(reasoning.reset == nil)
+        let footer = try #require(snapshot.footer)
+        #expect(footer.summary == "**Low** in this chat only")
+        #expect(footer.link.action == .reasoningDefault(.save))
+        #expect(footer.link.label == "Make default for Qwen")
+        #expect(footer.link.help == "Chats on Qwen start with Low.")
+        #expect(snapshot.focusKeys.last == footer.link.id)
+        #expect(snapshot.row(forKey: footer.link.id) == footer.link)
+        control.reasoningDefault?.action?.perform()
+        #expect(saved == 1)
+
+        let restore = ModelPickerReasoningDefault.Action(kind: .restore, summary: "Using your default for this model: **Medium**",
+            label: "Restore built-in (Extra High)", help: "") {}
+        let inheriting = ModelPickerOptionsControl(capabilities: efforts, options: [effort],
+            values: [:], defaults: ["reasoningEffort": .string("medium")], onChange: { _, _ in },
+            reasoningDefault: .init(inheritedEffort: "medium", builtInEffort: "xhigh", action: restore))
+        let restoreSnapshot = try #require(ChatPickerOptionsSnapshot.make(modelID: "effort", control: inheriting))
+        let restoreRows = try #require(restoreSnapshot.sections.first { $0.id == "reasoningEffort" }).rows
+        #expect(restoreRows.first { $0.selected }?.tag?.label == "Default")
+        #expect(restoreSnapshot.footer?.link.action == .reasoningDefault(.restore))
+    }
+
+    @Test("an agent's own effort is tagged Agent, and a chat without a lasting-default step has no footer")
+    func agentOwnedReasoningTag() throws {
+        let effort = ModelOptionDefinition(id: "reasoningEffort", label: "Reasoning Effort",
+            kind: .segmented([.init(id: "low", label: "Low"), .init(id: "xhigh", label: "Extra High")]))
+        let control = ModelPickerOptionsControl(capabilities: efforts, options: [effort],
+            values: [:], defaults: ["reasoningEffort": .string("low")], onChange: { _, _ in },
+            reasoningDefault: .init(inheritedEffort: "low", inheritedFromAgent: true))
+        let snapshot = try #require(ChatPickerOptionsSnapshot.make(modelID: "effort", control: control))
+        let rows = try #require(snapshot.sections.first { $0.id == "reasoningEffort" }).rows
+        #expect(rows.first { $0.id == "option:reasoningEffort:low" }?.tag == .init(label: "Agent", outlined: false))
+        #expect(rows.allSatisfy { $0.tag?.outlined != true })
+        #expect(snapshot.footer == nil)
+    }
+
+    @Test("boolean Thinking tags the inherited state; tri-state Thinking keeps its Default row untagged")
+    func thinkingDefaultTags() throws {
+        for triState in [false, true] {
+            let thinking = ModelPickerThinkingControl(isEnabled: false, isExplicit: true,
+                onSetEnabled: { _ in }, supportsUnspecifiedDefault: triState)
+            let control = ModelPickerOptionsControl(capabilities: nil, thinking: thinking,
+                options: [], values: [:], defaults: [:], onChange: { _, _ in },
+                reasoningDefault: .init(inheritedThinking: true, builtInThinking: false))
+            let section = try #require(ChatPickerOptionsSnapshot.make(modelID: "toggle", control: control)?.sections.first)
+            if triState {
+                #expect(section.rows.allSatisfy { $0.tag == nil })
+            } else {
+                let on = try #require(section.rows.first { $0.id == "thinking:on" })
+                #expect(on.tag?.label == "Default" && on.action == .thinking(nil))
+                #expect(section.rows.first { $0.id == "thinking:off" }?.tag == .init(label: "Built-in", outlined: true))
+                #expect(section.reset == nil)
+            }
+        }
+    }
+
+    @Test("a selection that needs a choice keeps its Reset link and no tags")
+    func invalidSelectionKeepsReset() throws {
+        let effort = ModelOptionDefinition(id: "reasoningEffort", label: "Reasoning Effort",
+            kind: .segmented([.init(id: "low", label: "Low"), .init(id: "xhigh", label: "Extra High")]))
+        let control = ModelPickerOptionsControl(capabilities: efforts, options: [effort],
+            values: [:], defaults: ["reasoningEffort": .string("xhigh")], onChange: { _, _ in },
+            reasoningValidationMessage: "Choose a supported reasoning setting.",
+            reasoningDefault: .init(inheritedEffort: "xhigh"))
+        let reasoning = try #require(ChatPickerOptionsSnapshot.make(modelID: "effort", control: control)?
+            .sections.first { $0.id == "reasoningEffort" })
+        #expect(reasoning.rows.allSatisfy { $0.tag == nil })
+        #expect(reasoning.reset?.action == .reset(optionID: "reasoningEffort"))
+    }
+
     @Test("a model without reasoning controls still offers an explicit reset of incompatible saved reasoning")
     func unsupportedModelHasReset() throws {
         let control = ModelPickerOptionsControl(capabilities: nil, options: [], values: [:], defaults: [:],

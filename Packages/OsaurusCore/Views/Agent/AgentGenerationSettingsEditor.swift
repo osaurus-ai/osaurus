@@ -1,7 +1,8 @@
 import SwiftUI
 @preconcurrency import MLXLMCommon
 
-/// Custom-agent settings only. Editing never writes the shared per-model option store.
+/// Custom-agent settings only. Editing never writes the shared per-model option store;
+/// the chat model picker's "Save as default" does.
 struct AgentGenerationSettingsEditor: View {
     @Environment(\.theme) private var theme
     @Environment(\.settingsLandingPending) private var pendingLanding
@@ -202,7 +203,10 @@ struct AgentGenerationSettingsEditor: View {
             var resolved = await AgentGenerationReasoningChoices.resolve(
                 modelID: modelID, isLocal: snapshot.3, includeSpeculation: true)
             guard !Task.isCancelled else { return }
-            if let catalogCapabilities, !catalogCapabilities.isEmpty { resolved.efforts = catalogCapabilities }
+            // Dispatch validates against the registry contract; the catalog only fills a gap.
+            if resolved.efforts == nil, let catalogCapabilities, !catalogCapabilities.isEmpty {
+                resolved.efforts = catalogCapabilities
+            }
             choices = resolved
         }
         .onReceive(NotificationCenter.default.publisher(for: ServerRuntimeSettingsStore.didSaveNotification)) { _ in
@@ -210,6 +214,9 @@ struct AgentGenerationSettingsEditor: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .localModelsChanged)) { _ in
             capabilityRevision += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .modelOptionsChanged)) { _ in
+            modelOptions = modelID.flatMap { ModelOptionsStore.shared.loadOptions(for: $0) } ?? [:]
         }
     }
 
@@ -279,7 +286,9 @@ struct AgentGenerationSettingsEditor: View {
                     HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
                         Text("Reasoning effort", bundle: .module)
                             .font(SettingsFont.rowTitle).foregroundColor(theme.text.primary)
-                        if let defaultLevel = capabilities.defaultLevelId, !defaultLevel.isEmpty {
+                        if let defaultLevel = modelOptions["reasoningEffort"]?.stringValue
+                            ?? capabilities.defaultLevelId, !defaultLevel.isEmpty
+                        {
                             Text(
                                 verbatim: "\(L("Default")): \(ModelReasoningCapabilities.displayLabel(forEffort: defaultLevel))"
                             )
@@ -329,6 +338,13 @@ struct AgentGenerationSettingsEditor: View {
                     unsupportedReasoning
                 }
             }
+            if draft.reasoningEffort.isEmpty, draft.thinking == "inherit",
+                choices.showsThinkingControl || choices.efforts?.isEmpty == false
+            {
+                Text(verbatim: inheritedReasoningCaption)
+                    .font(SettingsFont.rowDescription).foregroundColor(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } else {
             HStack(spacing: theme.space.s8) {
                 SettingsSpinner()
@@ -336,6 +352,19 @@ struct AgentGenerationSettingsEditor: View {
                     .font(SettingsFont.rowDescription).foregroundColor(theme.text.tertiary)
             }
         }
+    }
+
+    /// What Inherit resolves to: the model default saved from the chat model
+    /// picker (shared by every agent that inherits), else the model's own.
+    private var inheritedReasoningCaption: String {
+        if let effort = modelOptions["reasoningEffort"]?.stringValue {
+            return L("Inherit uses this model's saved default: \(ModelReasoningCapabilities.displayLabel(forEffort: effort)). Change it from the chat model picker.")
+        }
+        if let disabled = modelOptions["disableThinking"]?.boolValue {
+            let state = disabled ? L("Thinking Off") : L("Thinking On")
+            return L("Inherit uses this model's saved default: \(state). Change it from the chat model picker.")
+        }
+        return L("Inherit uses the model's built-in default. To change it for every agent, save a chat's choice as the default from the chat model picker.")
     }
 
     private var unsupportedReasoning: some View {

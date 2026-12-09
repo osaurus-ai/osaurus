@@ -800,6 +800,7 @@ public final class AgentManager: ObservableObject {
             print("[Osaurus] Cannot update built-in agent")
             return
         }
+        let previousModel = self.agent(for: agent.id)?.defaultModel
         var updated = agent
         updated.updatedAt = Date()
         // A background summary describes one system prompt. If this save
@@ -828,6 +829,9 @@ public final class AgentManager: ObservableObject {
         )
         NotificationCenter.default.post(name: .agentUpdated, object: agent.id)
         AgentDescriptionBackfill.shared.scheduleIfNeeded(agent.id)
+        if updated.defaultModel != previousModel {
+            reconcileReasoningWithModel(for: agent.id)
+        }
     }
 
     /// Derive and assign a cryptographic address for an agent.
@@ -1754,6 +1758,80 @@ extension AgentManager {
         }
     }
 
+    /// Carry this agent's saved Thinking/effort over to the model it now uses.
+    /// Off is translated into the new model's vocabulary; anything else the
+    /// model does not offer goes back to Inherit, with a toast naming it.
+    func reconcileReasoningWithModel(for agentId: UUID) {
+        guard let agent = agent(for: agentId), !agent.isBuiltIn,
+            let settings = agent.generationSettings,
+            settings.enableThinking != nil || settings.reasoningEffort != nil,
+            let model = effectiveModel(for: agent)
+        else { return }
+        Task { @MainActor [weak self] in
+            let choices = await AgentGenerationReasoningChoices.resolve(modelID: model, isLocal: false)
+            self?.applyReasoningTranslation(using: choices, model: model, agentIds: [agentId])
+        }
+    }
+
+    /// Apply a translation computed for `model` to every listed custom agent that
+    /// still runs on it, so a repair found at send time also fixes the saved agent.
+    @discardableResult
+    func applyReasoningTranslation(
+        using choices: AgentGenerationReasoningChoices,
+        model: String,
+        agentIds: [UUID]? = nil
+    ) -> [UUID] {
+        let defaultAgentModel = DefaultAgentConfigurationStore.load().defaultModel
+        let candidates = agents.filter { agent in
+            !agent.isBuiltIn && (agentIds?.contains(agent.id) ?? true)
+                && effectiveModel(for: agent, defaultAgentModel: defaultAgentModel) == model
+        }
+        var changed: [UUID] = []
+        for agent in candidates {
+            guard let settings = agent.generationSettings else { continue }
+            let translation = choices.translate(settings)
+            guard translation.isChanged else { continue }
+            updateGenerationSettings(for: agent.id) {
+                $0.enableThinking = translation.settings.enableThinking
+                $0.reasoningEffort = translation.settings.reasoningEffort
+            }
+            changed.append(agent.id)
+            if let notice = translation.clearedNotice(
+                agentName: agent.name, modelName: Self.modelDisplayName(model))
+            {
+                ToastManager.shared.warning(notice.title, message: notice.message)
+            }
+        }
+        return changed
+    }
+
+    /// Send-time repair for agents whose saved reasoning came from another model.
+    /// Saves the translation only when every value carries over; returns the
+    /// names of the agents on `model` that hold these stale values.
+    func repairStaleReasoning(
+        model: String,
+        choices: AgentGenerationReasoningChoices,
+        settings: AgentGenerationSettings
+    ) -> [String] {
+        let defaultAgentModel = DefaultAgentConfigurationStore.load().defaultModel
+        let affected = agents.filter { agent in
+            guard !agent.isBuiltIn, let saved = agent.generationSettings,
+                effectiveModel(for: agent, defaultAgentModel: defaultAgentModel) == model
+            else { return false }
+            return (settings.enableThinking == nil || saved.enableThinking == settings.enableThinking)
+                && (settings.reasoningEffort == nil || saved.reasoningEffort == settings.reasoningEffort)
+                && choices.reasoningIssue(settings: saved) != nil
+        }
+        if choices.translate(settings).clearedLabels.isEmpty {
+            applyReasoningTranslation(using: choices, model: model, agentIds: affected.map(\.id))
+        }
+        return affected.map(\.name)
+    }
+
+    private static func modelDisplayName(_ model: String) -> String {
+        ModelPickerItemCache.shared.items.first { $0.id == model }?.displayName ?? model
+    }
+
     private func updateGenerationSettings(
         for agentId: UUID, _ update: (inout AgentGenerationSettings) -> Void
     ) {
@@ -2170,6 +2248,7 @@ extension AgentManager {
         } else {
             refresh()
         }
+        reconcileReasoningWithModel(for: agentId)
     }
 
     /// Turn Lock Model on or off for a custom agent.

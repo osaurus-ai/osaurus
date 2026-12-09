@@ -358,8 +358,9 @@ final class ModelPickerItemCache: ObservableObject {
         // rebuilt items are published, so the option normalizer/UI never see
         // an item advertising capabilities the catalog can't validate.
         // Full replacement also clears entries for removed/disconnected
-        // providers.
-        RemoteReasoningCapabilityCatalog.replaceAll(remote.reasoningCapabilities)
+        // providers. Router models follow only the router's own contract.
+        RemoteReasoningCapabilityCatalog.replaceAll(
+            remote.reasoningCapabilities, authoritative: remote.routerModelIds)
 
         return options
     }
@@ -411,12 +412,18 @@ final class ModelPickerItemCache: ObservableObject {
         anthropicModelInfo: (UUID, String) -> AnthropicModelInfo? = {
             AnthropicModelCatalog.info(providerId: $0, modelId: $1)
         }
-    ) -> (items: [ModelPickerItem], reasoningCapabilities: [String: ModelReasoningCapabilities]) {
+    ) -> (
+        items: [ModelPickerItem],
+        reasoningCapabilities: [String: ModelReasoningCapabilities],
+        routerModelIds: Set<String>
+    ) {
         var items: [ModelPickerItem] = []
         var capabilities: [String: ModelReasoningCapabilities] = [:]
+        var routerModelIds: Set<String> = []
 
         for providerInfo in providers {
             let isOsaurusRouter = providerInfo.providerId == osaurusRouterProviderId
+            if isOsaurusRouter { routerModelIds.formUnion(providerInfo.models) }
             let isCodex = providerInfo.providerType == .openAICodex
             let isOfficialOpenAI =
                 providerInfo.providerType == .openResponses
@@ -488,7 +495,7 @@ final class ModelPickerItemCache: ObservableObject {
             }
         }
 
-        return (items, capabilities)
+        return (items, capabilities, routerModelIds)
     }
 
     /// The official OpenAI API host; the documented GPT-5.6 public reasoning
