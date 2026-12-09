@@ -1097,6 +1097,16 @@ struct MLXBatchAdapter {
         maxBatchSize: Int
     ) async {
         guard !UserDefaults.standard.bool(forKey: mtpLoadWarmupDisabledKey) else { return }
+        let alreadyPrewarmed = await container.perform { context in
+            DFlash2Warmup.isPrewarmed(model: context.model)
+        }
+        if alreadyPrewarmed {
+            batchAdapterLog.info(
+                "DFlash 2 load warmup: already prewarmed during model load for \(modelName, privacy: .public); skipping duplicate warmup"
+            )
+            PrefillDebugLog.shared.log("==DFLASH2 WARMUP-SKIPPED-ALREADY-PREWARMED model=\(modelName)")
+            return
+        }
         let startedAt = CFAbsoluteTimeGetCurrent()
         do {
             let prepared = try await generate(
