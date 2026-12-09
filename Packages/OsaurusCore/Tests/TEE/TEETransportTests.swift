@@ -85,6 +85,25 @@ struct TEETransportTests {
         )
     }
 
+    /// The shape `RemoteProviderManager` gives the managed router: no base
+    /// path, the `/v1` lives in the chat endpoint.
+    static let managedRouterProvider = RemoteProvider(
+        name: "Osaurus", host: "router.osaurus.ai", providerProtocol: .https, port: nil, basePath: "",
+        authType: .none, providerType: .osaurusRouter)
+
+    @Test func teeRoutesSitBesideTheChatRoute() {
+        let provider = Self.managedRouterProvider
+        #expect(
+            provider.url(for: provider.providerType.chatEndpoint)?.absoluteString
+                == "https://router.osaurus.ai/v1/chat/completions")
+        #expect(
+            TEEChatTransport.teeURL(provider: provider, path: "/attestation")?.absoluteString
+                == "https://router.osaurus.ai/v1/tee/attestation")
+        #expect(
+            TEEChatTransport.teeURL(provider: provider, path: "signature/chatcmpl-9")?.absoluteString
+                == "https://router.osaurus.ai/v1/tee/signature/chatcmpl-9")
+    }
+
     @Test func envelopeSealsTheWholeRequest() throws {
         let sealed = try seal(plainBody)
         #expect(sealed.envelope["model"] as? String == "near/glm-5.3-flash")
@@ -161,6 +180,37 @@ struct TEETransportTests {
         #expect(e2ee.privacyLevel == .tee)
         #expect(try model(#","privacy":{"level":"quantum"}"#).privacyLevel == .standard)
         #expect(try model("").privacyLevel == .standard)
+    }
+
+    /// Insights labels a Router turn by the route it takes: `/v1/tee/…` for an
+    /// encrypted model, `/v1/chat/completions` otherwise.
+    @Test func encryptedRouteFollowsTheCatalog() throws {
+        let e2ee = try JSONDecoder().decode(OsaurusRouterModel.self, from: Data("""
+            {"id":"near/glm","provider":"nearai","context_length":1,"input_micro_per_mtok":"1","output_micro_per_mtok":"1",
+             "input_display":"","output_display":"","stale":false,
+             "privacy":{"level":"tee","e2ee":{"version":4,"signing_algo":"ecdsa","upstream_model":"z-ai/glm"}}}
+            """.utf8))
+        let provider = Self.managedRouterProvider
+        TEEChatTransport.noteCatalog(["near/glm": e2ee])
+        defer { TEEChatTransport.noteCatalog([:]) }
+
+        #expect(TEEChatTransport.wouldEncrypt(provider: provider, model: "osaurus/near/glm", encryptedChatEnabled: true))
+        #expect(TEEChatTransport.wouldEncrypt(provider: provider, model: "near/glm", encryptedChatEnabled: true))
+        #expect(!TEEChatTransport.wouldEncrypt(provider: provider, model: "osaurus/near/glm", encryptedChatEnabled: false))
+        #expect(!TEEChatTransport.wouldEncrypt(provider: provider, model: "osaurus/other", encryptedChatEnabled: true))
+        TEEChatTransport.$plaintextOnly.withValue(true) {
+            #expect(!TEEChatTransport.wouldEncrypt(provider: provider, model: "osaurus/near/glm", encryptedChatEnabled: true))
+        }
+
+        let service = RemoteProviderService(provider: provider, models: ["near/glm", "other"], resolvedHeaders: [:])
+        let plain = try #require(ChatEngine.remoteConnectionInfo(for: service, runAsRemoteAgent: false, model: "osaurus/other"))
+        #expect(plain.path == "/v1/chat/completions")
+        #expect(plain.info.remoteEndpoint == "https://router.osaurus.ai/v1/chat/completions")
+        if OsaurusRouter.isEncryptedChatEnabled {
+            let sealed = try #require(ChatEngine.remoteConnectionInfo(for: service, runAsRemoteAgent: false, model: "osaurus/near/glm"))
+            #expect(sealed.path == "/v1/tee/chat/completions")
+            #expect(sealed.info.remoteEndpoint == "https://router.osaurus.ai/v1/tee/chat/completions")
+        }
     }
 
     // MARK: Stream decoder
@@ -481,9 +531,7 @@ struct TEETransportTests {
         let record = try JSONSerialization.data(withJSONObject: [
             "text": text, "signature": "0x" + (try signEIP191Message(text, privateKey: signer.secret)).hexEncodedString,
         ])
-        let provider = RemoteProvider(
-            name: "router", host: "router.osaurus.ai", providerProtocol: .https, port: nil, basePath: "/v1",
-            authType: .none, providerType: .osaurusRouter)
+        let provider = Self.managedRouterProvider
 
         let calls = Counter()
         await TEEVerificationCenter.verifyReceipt(

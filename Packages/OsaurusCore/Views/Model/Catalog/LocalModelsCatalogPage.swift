@@ -67,26 +67,35 @@ struct LocalModelsCatalogPage: View {
     /// Available when this kind has nothing on this Mac yet. Installed
     /// models are discovered asynchronously, so this is evaluated live.
     private var scope: LocalModelCatalogScope {
+        resolveScope(chips: LocalModelCatalogScope.chips(for: source.items))
+    }
+
+    /// `scope` against chips already computed for this render. Each
+    /// `chips(for:)` call scans every row, so per-row callers must use this
+    /// with chips computed once rather than reading `scope` in a loop.
+    private func resolveScope(chips: [LocalModelCatalogScope]) -> LocalModelCatalogScope {
         if let scopeOverride { return scopeOverride }
-        if let savedScope, LocalModelCatalogScope.chips(for: source.items).contains(savedScope) { return savedScope }
+        if let savedScope, chips.contains(savedScope) { return savedScope }
         let hasModelsOnThisMac = source.isLoading || source.items.contains { $0.status.isOnThisMac }
         return hasModelsOnThisMac ? .onThisMac : .available
     }
 
     var body: some View {
         let searched = searchedItems
-        let rows = LocalModelCatalogOrdering.sorted(searched.filter { scope.includes($0) }, by: sort)
+        let chips = LocalModelCatalogScope.chips(for: source.items)
+        let currentScope = resolveScope(chips: chips)
+        let rows = LocalModelCatalogOrdering.sorted(searched.filter { currentScope.includes($0) }, by: sort)
         let selectedItem = selection.flatMap { id in source.items.first { $0.id == id } }
         let inspectorCovers = regionWidth > 0 && regionWidth - CGFloat(Self.minInspectorWidth) < Self.minTableWidth
 
         VStack(spacing: theme.space.s0) {
-            header(searched: searched)
+            header(searched: searched, chips: chips, currentScope: currentScope)
             LiveSystemStatusBar()
                 .opacity(hasAppeared ? 1 : 0)
             HStack(spacing: theme.space.s0) {
                 ScrollView {
                     SettingsPageContent {
-                        if let banner = source.banner(scope: scope) {
+                        if let banner = source.banner(scope: currentScope) {
                             banner
                         }
                         content(rows: rows)
@@ -129,6 +138,7 @@ struct LocalModelsCatalogPage: View {
             .opacity(hasAppeared ? 1 : 0)
             .animation(theme.motion.quick, value: selectedItem?.id)
         }
+        .settingsPageFillsWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
         .onAppear {
@@ -234,7 +244,9 @@ struct LocalModelsCatalogPage: View {
 
     // MARK: - Header
 
-    private func header(searched: [LocalModelCatalogItem]) -> some View {
+    private func header(
+        searched: [LocalModelCatalogItem], chips: [LocalModelCatalogScope], currentScope: LocalModelCatalogScope
+    ) -> some View {
         SettingsPageHeader(
             title: "Local Models",
             subtitle: source.headerSummary ?? source.kind.subtitle,
@@ -254,18 +266,20 @@ struct LocalModelsCatalogPage: View {
             toolbar: {
                 VStack(alignment: .leading, spacing: theme.settingsInlineGap) {
                     kindTabs
-                    toolbar(searched: searched)
+                    toolbar(searched: searched, chips: chips, currentScope: currentScope)
                 }
             }
         )
     }
 
-    private func toolbar(searched: [LocalModelCatalogItem]) -> some View {
+    private func toolbar(
+        searched: [LocalModelCatalogItem], chips: [LocalModelCatalogScope], currentScope: LocalModelCatalogScope
+    ) -> some View {
         SettingsHeaderToolbar(searchText: $searchText, searchPlaceholder: "Search models") {
             FilterChipRow(
-                LocalModelCatalogScope.chips(for: source.items),
+                chips,
                 selection: Binding(
-                    get: { scope },
+                    get: { currentScope },
                     set: {
                         guard let picked = $0 else { return }
                         savedScope = picked

@@ -3,7 +3,13 @@
 What an in-place update (Sparkle, same `com.dinoki.osaurus` app and
 `~/.osaurus` data) changes for someone on Osaurus Classic, and what going back
 costs. Use it for release notes and support answers. The details below were
-verified against Classic 0.25.33.
+verified against Classic 0.25.33 and 0.25.34, the last Classic release.
+`ClassicRootUpgradeTests` runs the
+first-launch migrations on a data root written by 0.25.33's own stores
+(regenerate it with `scripts/classic-fixture/generate.sh`),
+`scripts/live-proof/run-classic-upgrade-proof.sh` launches a built app on it,
+and `scripts/classic-fixture/read-back.sh` reads the result back with
+Classic's own stores.
 
 ## Who gets 1.0
 
@@ -11,12 +17,14 @@ Two products ship from this repository (see [RELEASING.md](RELEASING.md)):
 
 - **Osaurus 1.x** is what new downloads, Homebrew, and the website install.
   It updates from `appcast-next.xml`.
-- **Osaurus Classic** (0.25.N) gets fixes only and updates from
+- **Osaurus Classic** (0.25.N) ended with 0.25.34 and updates from
   `appcast.xml`.
 
-A Classic user is offered 1.0 only after turning on **Beta Updates** in
-Settings → General. Sparkle asks before installing it. Everyone else stays on
-Classic until Classic support ends.
+Every Classic install is offered 1.0 through `appcast.xml`'s release
+channel, with or without **Beta Updates**. The offer is phased: Sparkle
+shows it to a seventh of installs each day after the release, and **Check
+for Updates** shows it at once. Sparkle asks before installing it, even when
+automatic installs are on.
 
 ## Carries over unchanged
 
@@ -29,7 +37,9 @@ Classic until Classic support ends.
 - Databases. Chat history moves from schema 24 to 26 (two added columns);
   Classic opens a newer stamp. Memory and Knowledge schemas are unchanged.
 - Schedules, watchers, and channel inbound routes. `EventMigration` copies
-  them into `events/` once, as automations, and leaves the originals.
+  them into `events/` once, as automations, and leaves the originals. A
+  schedule's run history comes along, but Automations keep runs for 30 days,
+  so older runs are dropped at launch; the Classic files still hold them.
 - Onboarding. Someone who finished it on any earlier build does not see the
   full onboarding again; see [The upgrade screen](#the-upgrade-screen).
   What's New is gone.
@@ -51,7 +61,7 @@ also reaches beta users who updated earlier and still have no team.
 
 - **Add starter team** creates Planner, Courier, Keeper and Scout (Builder
   too on a developer Mac) and the default workflows, with no schedules, then
-  opens Home with its Start card, which offers a first task. The Privacy Filter is left
+  opens Home, where Start here and Lessons offer the first steps. The Privacy Filter is left
   as it was. If the Orchestrator has no model, the Model step runs first.
 - **Keep my setup**, or **Skip setup**, creates nothing and changes no model,
   agent, or credit. **Create starter agents** in Agents → Delegation adds the
@@ -112,6 +122,9 @@ page; Classic is never marked Latest). After that:
   other new sections of a saved config template, the default agent's avatar,
   the Slack workspace name, and the newer chat tab layout fields.
 - Chats created only in the sync store are missing.
+- Classic opens with its default theme. 1.0 removes the `activeThemeId`
+  setting when it converts the active theme; the theme itself is still in
+  Classic's list.
 - The sandbox is rebuilt again, and packages installed after the update are
   gone.
 

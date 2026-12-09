@@ -138,7 +138,8 @@ extension EvalRunner {
             structure: structure, requiredCalls: exp.requiredCalls ?? [], forbiddenCalls: exp.forbiddenCalls ?? [],
             maxClarifications: exp.maxClarifications, maxQuestions: exp.maxQuestions, maxToolCalls: exp.maxToolCalls,
             maxPromptTokens: exp.maxPromptTokens, needsImageModel: exp.needsImageModel ?? false,
-            pickedFolder: filesDir.isEmpty ? nil : filesDir)
+            pickedFolder: filesDir.isEmpty ? nil : filesDir, followUps: (exp.followUps ?? []).map(fill),
+            needsSandbox: exp.needsSandbox ?? false)
         let started = Date()
         let driver: WorkflowEvalHarness.ArchitectDriver
         switch await architectDriver() {

@@ -1188,7 +1188,7 @@ public enum AgentChannelEvalHarness {
         try? store.openInMemory()
         defer { store.close() }
         let activity = AgentChannelInboundActivityCenter()
-        let pendingContacts = AgentChannelN8nPendingContactCenter(notify: {})
+        let pendingContacts = AgentChannelPendingContactCenter(notify: {})
         let relay = RelayRecorder()
         let ingress = AgentChannelWebhookIngress(
             secretResolver: FixedSecretResolver(secret: secret),

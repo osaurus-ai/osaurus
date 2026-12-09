@@ -136,6 +136,14 @@ struct SettingsSearchIndexTests {
             title: "Pause Detection"
         )
         #expect(nested.breadcrumb == ["Voice", "Speech to Text", "Pause Detection"])
+
+        let child = SettingsSearchEntry(
+            id: "test.child",
+            tab: .configurator,
+            section: "Model & Generation",
+            title: "Temperature"
+        )
+        #expect(child.breadcrumb == ["Agents › Configurator", "Model & Generation", "Temperature"])
     }
 
     @Test func searchFindsRelocatedStorageEntries() {

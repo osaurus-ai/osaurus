@@ -75,17 +75,11 @@ private struct EmptyStateContent: View, Equatable {
     let sharedAgent: SharedAgentIdentity?
     let sharedAgentStatus: SharedAgentStatus?
     let hostedAgent: HostedAgentHero?
-    let discoveryCard: DiscoveryCard?
-    let setUpLeft: Int
 
     let onOpenModelManager: () -> Void
     let onUseFoundation: (() -> Void)?
     let onQuickAction: (String) -> Void
     let onUseHostedWhilePending: (() async -> Bool)?
-    let onOpenDiscovery: (DiscoveryItem) -> Void
-    let onDismissDiscovery: (DiscoveryItem) -> Void
-    let onOpenSetUp: () -> Void
-    let onSkipSetUp: () -> Void
 
     // `nonisolated` because Equatable's `==` is a non-isolated requirement but
     // this view type is main-actor-isolated. Every compared field is a Sendable
@@ -105,8 +99,6 @@ private struct EmptyStateContent: View, Equatable {
             && lhs.sharedAgent == rhs.sharedAgent
             && lhs.sharedAgentStatus == rhs.sharedAgentStatus
             && lhs.hostedAgent == rhs.hostedAgent
-            && lhs.discoveryCard == rhs.discoveryCard
-            && lhs.setUpLeft == rhs.setUpLeft
     }
 
     var body: some View {
@@ -130,13 +122,7 @@ private struct EmptyStateContent: View, Equatable {
             isConnecting: isConnecting,
             sharedAgent: sharedAgent,
             sharedAgentStatus: sharedAgentStatus,
-            hostedAgent: hostedAgent,
-            discoveryCard: discoveryCard,
-            onOpenDiscovery: onOpenDiscovery,
-            onDismissDiscovery: onDismissDiscovery,
-            setUpLeft: setUpLeft,
-            onOpenSetUp: onOpenSetUp,
-            onSkipSetUp: onSkipSetUp
+            hostedAgent: hostedAgent
         )
     }
 }
@@ -513,6 +499,10 @@ final class ChatSession: ObservableObject {
     var nextSendAuthor: ParticipantRef?
 
     // MARK: - Persistence Properties
+    /// Goes up each time the session is reset to a new chat, even one that
+    /// was already empty, so per-chat view state can start over.
+    @Published private(set) var freshChatCount = 0
+
     @Published var sessionId: UUID? {
         didSet {
             // One harness process per open chat: the chat this session
@@ -834,6 +824,9 @@ final class ChatSession: ObservableObject {
     var orchestratorTurnEnding: TurnEnding?
     /// The finished turn a running `SessionStateExtraction` belongs to.
     private var stateExtractionToken: UUID?
+    /// Running background `SessionStateExtraction` task, cancelled when a new
+    /// turn starts so it never contends with interactive local inference.
+    private var stateExtractionTask: Task<Void, Never>?
 
     /// Last `complete(summary)` payload from the agent. Populated when
     /// the engine intercepts `complete` and breaks the loop. The chat
@@ -1877,17 +1870,18 @@ final class ChatSession: ObservableObject {
         Self.pendingLocalDefaultModelId(for: agentId, in: pickerItems.map(\.id))
     }
 
-    /// The temporary first-run Cloud model used while a pinned local model is
-    /// downloading. The newest DeepSeek Flash is the product-selected experience;
-    /// Foundation, local, and BYOK models never qualify.
+    /// The default Osaurus Cloud model: the first-run model while a pinned
+    /// local model downloads, the Architect's Cloud offer and the subagent
+    /// stand-in. With encrypted chat on, the default encrypted model
+    /// (`RemoteProviderManager.defaultEncryptedOsaurusModel`); otherwise the
+    /// newest DeepSeek Flash. Foundation, local, and BYOK models never qualify.
     ///
-    /// "Lower-cost but capable" is catalog-driven rather than a hardcoded model
-    /// allowlist: prefer chat models that explicitly support tools, offer at
-    /// least 32K context, and publish pricing; then minimize the sum of input
-    /// and output rates. If the Router's older metadata lacks one of those
-    /// fields, progressively relax the metadata requirements while staying
-    /// Router-only and chat-capable.
-    static func osaurusRouterValueCandidate(in items: [ModelPickerItem]) -> ModelPickerItem? {
+    /// Without either, "lower-cost but capable" is catalog-driven rather than
+    /// a hardcoded model allowlist (`lowestCostCapableOsaurusModel`).
+    static func osaurusRouterValueCandidate(
+        in items: [ModelPickerItem],
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> ModelPickerItem? {
         let routerItems = items.filter { item in
             if case .remote(_, let providerId) = item.source {
                 return providerId == RemoteProviderManager.osaurusRouterProviderId
@@ -1896,40 +1890,17 @@ final class ChatSession: ObservableObject {
             return false
         }
         guard !routerItems.isEmpty else { return nil }
+        if let encrypted = RemoteProviderManager.defaultEncryptedOsaurusModel(
+            in: routerItems, encryptedChatEnabled: encryptedChatEnabled)
+        {
+            return encrypted
+        }
         if let newest = RemoteProviderManager.newestFirstRunOsaurusModelId(in: routerItems.map(\.id)),
             let deepSeek = routerItems.first(where: { $0.id == newest })
         {
             return deepSeek
         }
-
-        func pricedMinimum(in candidates: [ModelPickerItem]) -> ModelPickerItem? {
-            candidates
-                .filter {
-                    $0.inputPriceMicroPerMTok != nil && $0.outputPriceMicroPerMTok != nil
-                }
-                .min { lhs, rhs in
-                    let lhsCost =
-                        Double(lhs.inputPriceMicroPerMTok ?? 0)
-                        + Double(lhs.outputPriceMicroPerMTok ?? 0)
-                    let rhsCost =
-                        Double(rhs.inputPriceMicroPerMTok ?? 0)
-                        + Double(rhs.outputPriceMicroPerMTok ?? 0)
-                    if lhsCost != rhsCost { return lhsCost < rhsCost }
-                    // More context wins an exact price tie.
-                    let lhsContext = lhs.contextLength ?? 0
-                    let rhsContext = rhs.contextLength ?? 0
-                    if lhsContext != rhsContext { return lhsContext > rhsContext }
-                    return lhs.displayName < rhs.displayName
-                }
-        }
-
-        let capable = routerItems.filter {
-            $0.supportsToolCalling == true && ($0.contextLength ?? 0) >= 32_768
-        }
-        return pricedMinimum(in: capable)
-            ?? pricedMinimum(in: routerItems.filter { $0.supportsToolCalling == true })
-            ?? pricedMinimum(in: routerItems)
-            ?? routerItems.first
+        return RemoteProviderManager.lowestCostCapableOsaurusModel(in: routerItems)
     }
 
     /// Session-scoped switch to an Osaurus Router model while the agent's
@@ -2002,13 +1973,14 @@ final class ChatSession: ObservableObject {
         )
     }
 
-    /// The Osaurus Cloud model the Architect guidance offers, by its product
-    /// name, before or after the Router is connected.
-    var architectCloudModelDisplayName: String {
-        let candidate = Self.osaurusRouterValueCandidate(in: pickerItems)
-        return candidate.flatMap { RemoteProviderManager.firstRunOsaurusModelDisplayName($0.id) ?? $0.displayName }
-            ?? RemoteProviderManager.firstRunOsaurusModelDisplayName(RemoteProviderManager.firstRunOsaurusModelSlug)
-            ?? "DeepSeek"
+    /// Whether the Osaurus Cloud model the Architect guidance offers goes
+    /// end-to-end encrypted. Before the Router is connected this follows the
+    /// setting, since the default it will pick is encrypted.
+    var architectCloudModelIsEncrypted: Bool {
+        guard let candidate = Self.osaurusRouterValueCandidate(in: pickerItems) else {
+            return OsaurusRouter.isEncryptedChatEnabled
+        }
+        return candidate.goesEncrypted()
     }
 
     /// Switches the Architect to the Osaurus Cloud model and keeps it as the
@@ -2573,13 +2545,7 @@ final class ChatSession: ObservableObject {
     /// its cards and buttons under the latest authored line. Display-time
     /// only, like the follow-up suggestions.
     private func insertOnboardingBlocksIfNeeded(into blocks: [ContentBlock]) -> [ContentBlock] {
-        guard OnboardingFirstRun.shared.ownsSession(self) else {
-            guard let (turnId, panel) = DiscoveryCenter.shared.panel(for: self) else { return blocks }
-            var result = withoutAuthoredActions(blocks)
-            guard let index = result.lastIndex(where: { $0.turnId == turnId }) else { return blocks }
-            result.insert(.onboardingPanel(turnId: turnId, panel: panel), at: index + 1)
-            return result
-        }
+        guard OnboardingFirstRun.shared.ownsSession(self) else { return blocks }
         let stripped = withoutAuthoredActions(blocks)
         let streamingId = isStreaming ? turns.last?.id : nil
         var labels: [UUID: ContentBlock] = [:]
@@ -2604,8 +2570,7 @@ final class ChatSession: ObservableObject {
                 result.append(label)
             }
         }
-        // After the walkthrough, this chat can hold a discovery's panel too.
-        if let (turnId, panel) = OnboardingFirstRun.shared.panel(for: self) ?? DiscoveryCenter.shared.panel(for: self),
+        if let (turnId, panel) = OnboardingFirstRun.shared.panel(for: self),
             let index = result.lastIndex(where: { $0.turnId == turnId })
         {
             result.insert(.onboardingPanel(turnId: turnId, panel: panel), at: index + 1)
@@ -3714,16 +3679,14 @@ final class ChatSession: ObservableObject {
         PrivacyComposerContext(
             scopeId: sessionId?.uuidString,
             providerId: selectedRemoteProviderId,
-            encryptedChat: selectedPickerItem?.supportsEncryptedChat == true && OsaurusRouter.isEncryptedChatEnabled,
+            encryptedChat: selectedPickerItem?.goesEncrypted() == true,
             ensureScopeId: { [weak self] in self?.ensurePrivacyScopeId() },
             forget: { [weak self] in self?.forgetRedactionsInThisConversation() }
         )
     }
 
     func reset() {
-        discoveryCard = nil
-        setUpLeft = 0
-        discoveryDrawn = false
+        freshChatCount += 1
         nextTurnOverrides = ChatTurnOverrides()
         turnParametersError = nil
         savedTurnOverridesOnCancel = nil
@@ -3917,6 +3880,18 @@ final class ChatSession: ObservableObject {
             // before the restore) stays; the remembered ones join it.
             pendingAttachments.append(contentsOf: draft.attachments.filter { !pendingAttachments.contains($0) })
         }
+    }
+
+    /// Puts `text` in an empty composer without sending it. Returns false,
+    /// changing nothing, when the person has already typed something.
+    @discardableResult
+    func offerComposerText(_ text: String) -> Bool {
+        guard unsentComposerText.isEmpty, !text.isEmpty else { return false }
+        input = text
+        composerDraft = text
+        composerDraftIsAuthoritative = false
+        composerGeneration &+= 1
+        return true
     }
 
     // MARK: - LLM Context Compaction
@@ -4639,10 +4614,7 @@ final class ChatSession: ObservableObject {
             cachedMemoryTokens = 0
             return true
         }
-        let context = await MemoryContextAssembler.assembleContext(
-            agentId: effectiveAgentId.uuidString,
-            config: MemoryConfigurationStore.load()
-        )
+        let context = await MemoryCoordinator.shared.previewContext(agentId: effectiveAgentId.uuidString)
         let newTokens = ContextBudgetManager.estimateTokens(for: context)
         guard newTokens != cachedMemoryTokens else { return false }
         cachedMemoryTokens = newTokens
@@ -5475,7 +5447,6 @@ final class ChatSession: ObservableObject {
         rebuildVisibleBlocks()
         save()
         OnboardingFirstRun.shared.runEnded(in: self)
-        DiscoveryCenter.shared.runEnded(in: self)
         if let sid = sessionId, let sessionState {
             // A new chat gets its id in `save()`; the next turn's
             // extraction and handoffs address that id.
@@ -5518,6 +5489,8 @@ final class ChatSession: ObservableObject {
         let ending = orchestratorTurnEnding
         orchestratorTurnEnding = nil
         stateExtractionToken = nil
+        stateExtractionTask?.cancel()
+        stateExtractionTask = nil
         guard turnRan, (agentId ?? Agent.defaultId) == Agent.defaultId, !isRemoteAgentTarget else { return }
         let key = expectedTodoSessionId
         let interrupted = orchestratorTurnInterrupted
@@ -5545,11 +5518,13 @@ final class ChatSession: ObservableObject {
     ) {
         let token = UUID()
         stateExtractionToken = token
-        Task { @MainActor [weak self] in
+        stateExtractionTask?.cancel()
+        stateExtractionTask = Task { @MainActor [weak self] in
             let extracted = await SessionStateExtraction.extract(
                 previous: previous, turn: turn, model: model, speculativeDecoding: speculativeDecoding)
-            guard let self, self.stateExtractionToken == token else { return }
+            guard !Task.isCancelled, let self, self.stateExtractionToken == token else { return }
             self.stateExtractionToken = nil
+            self.stateExtractionTask = nil
             guard let extracted,
                 let next = SessionStateRegistry.shared.applyExtracted(
                     sessionId: self.expectedTodoSessionId, state: extracted)
@@ -5899,13 +5874,6 @@ final class ChatSession: ObservableObject {
     /// Set for one send the first run already routed.
     private var bypassesOnboardingRouter = false
 
-    /// This new chat's discovery card, drawn once by `DiscoveryCenter`.
-    @Published var discoveryCard: DiscoveryCard?
-    /// What is left in Set Up Osaurus when this new chat was drawn; the
-    /// greeting links to the list while it is above zero.
-    @Published var setUpLeft = 0
-    var discoveryDrawn = false
-
     /// A message the first run handed to the Orchestrator.
     func sendBypassingOnboarding(_ text: String, attachments: [Attachment]) {
         bypassesOnboardingRouter = true
@@ -6193,138 +6161,34 @@ final class ChatSession: ObservableObject {
         // memory-off agent never builds its own personal memory.
         let bufferForMemory = !memoryOff || context.memoryProjectId != nil
 
-        if !memoryOff, context.hasContent, let sid = sessionId {
-            let convId = sid.uuidString
-            let aid = context.memoryAgentId
-            let chunkIdx = turns.count
-            let userChunkIndex = chunkIdx - 1
-            let conversationTitle = title
-            let userContent = context.userContent
-            let userTokenCount = TokenEstimator.estimate(userContent)
-
-            // Move the SQL insert + Vectura indexing off the main
-            // actor. Previously `db.insertTranscriptTurn` was called
-            // synchronously here (against the database's serial
-            // queue), which blocked the chat view's main-thread
-            // post-stream cleanup. The companion Vectura calls were
-            // already detached. A helper report is not indexed as a user
-            // turn; the assistant's reply to it still is.
-            if !context.userContentIsHostAuthored {
-                Task.detached {
-                    let db = MemoryDatabase.shared
-                    do {
-                        try db.insertTranscriptTurn(
-                            agentId: aid,
-                            conversationId: convId,
-                            chunkIndex: userChunkIndex,
-                            role: "user",
-                            content: userContent,
-                            tokenCount: userTokenCount,
-                            title: conversationTitle
-                        )
-                    } catch {
-                        MemoryLogger.database.warning("Failed to insert user transcript turn: \(error)")
-                    }
-                    let userTurn = TranscriptTurn(
-                        conversationId: convId,
-                        chunkIndex: userChunkIndex,
-                        role: "user",
-                        content: userContent,
-                        tokenCount: userTokenCount,
-                        agentId: aid
-                    )
-                    await MemorySearchService.shared.indexTranscriptTurn(userTurn)
-                }
-            }
-
-            if let assistantContent, !assistantContent.isEmpty {
-                let assistantTokenCount = TokenEstimator.estimate(assistantContent)
-                Task.detached {
-                    let db = MemoryDatabase.shared
-                    do {
-                        try db.insertTranscriptTurn(
-                            agentId: aid,
-                            conversationId: convId,
-                            chunkIndex: chunkIdx,
-                            role: "assistant",
-                            content: assistantContent,
-                            tokenCount: assistantTokenCount,
-                            title: conversationTitle
-                        )
-                    } catch {
-                        MemoryLogger.database.warning("Failed to insert assistant transcript turn: \(error)")
-                    }
-                    let assistantTurn = TranscriptTurn(
-                        conversationId: convId,
-                        chunkIndex: chunkIdx,
-                        role: "assistant",
-                        content: assistantContent,
-                        tokenCount: assistantTokenCount,
-                        agentId: aid
-                    )
-                    await MemorySearchService.shared.indexTranscriptTurn(assistantTurn)
-                }
-            }
-        }
-
-        // Immediate project memory (write half): index this turn's raw
-        // transcript into the project namespace right away so a fact stated
-        // here is recallable across the project without waiting on the
-        // background distillation. Runs for any project chat, even when the
-        // agent's own memory is off — projects always share. The MemoryService
-        // method stays under the global memory switch.
-        if let projectId = context.memoryProjectId, context.hasContent, let sid = sessionId {
-            let convId = sid.uuidString
-            let chunkIdx = turns.count
-            let userChunkIndex = chunkIdx - 1
-            let conversationTitle = title
-            let userContent = context.userContent
-            let userTokenCount = TokenEstimator.estimate(userContent)
-            if !context.userContentIsHostAuthored {
-                Task.detached {
-                    await MemoryService.shared.mirrorTranscriptToProject(
-                        projectId: projectId,
-                        conversationId: convId,
-                        chunkIndex: userChunkIndex,
-                        role: "user",
-                        content: userContent,
-                        tokenCount: userTokenCount,
-                        title: conversationTitle
-                    )
-                }
-            }
-            if let assistantContent, !assistantContent.isEmpty {
-                let assistantTokenCount = TokenEstimator.estimate(assistantContent)
-                Task.detached {
-                    await MemoryService.shared.mirrorTranscriptToProject(
-                        projectId: projectId,
-                        conversationId: convId,
-                        chunkIndex: chunkIdx,
-                        role: "assistant",
-                        content: assistantContent,
-                        tokenCount: assistantTokenCount,
-                        title: conversationTitle
-                    )
-                }
-            }
-        }
-
-        // Distillation reads each buffered `userMessage` as the user's words,
-        // so a helper-report turn is never buffered.
-        if bufferForMemory, context.hasContent, !context.userContentIsHostAuthored {
-            let formatter = Self.sessionDateFormatter
-            formatter.timeZone = .current
-            let today = formatter.string(from: Date())
-            Task.detached {
-                await MemoryService.shared.bufferTurn(
-                    userMessage: context.userContent,
-                    assistantMessage: assistantContent,
-                    agentId: context.memoryAgentId,
-                    conversationId: context.memoryConversationId,
-                    sessionDate: today,
-                    projectId: context.memoryProjectId,
-                    provenance: context.memorySource == .delegation ? .delegated : .user
-                )
+        // One record carries every lane: the agent transcript (agent-gated),
+        // the project mirror (any project chat), the distill buffer, and the
+        // external provider. A helper report is never stored as the user's
+        // words; the assistant's reply to it still is.
+        guard context.hasContent else { return }
+        let formatter = Self.sessionDateFormatter
+        formatter.timeZone = .current
+        let record = MemoryTurnRecord(
+            agentId: context.memoryAgentId,
+            conversationId: context.memoryConversationId,
+            transcriptConversationId: sessionId?.uuidString,
+            userMessage: context.userContent,
+            userIsHostAuthored: context.userContentIsHostAuthored,
+            assistantMessage: assistantContent,
+            userChunkIndex: turns.count - 1,
+            title: title,
+            sessionDate: formatter.string(from: Date()),
+            projectId: context.memoryProjectId,
+            writesAgentTranscript: !memoryOff,
+            distill: bufferForMemory
+                ? .session(context.memorySource == .delegation ? .delegated : .user)
+                : .none
+        )
+        Task.detached {
+            do {
+                try await MemoryCoordinator.shared.recordTurn(record)
+            } catch {
+                MemoryLogger.database.warning("Failed to record memory turn: \(error)")
             }
         }
     }
@@ -6650,8 +6514,9 @@ final class ChatSession: ObservableObject {
                     )
                     currentTurn.pendingToolName = nil
                     currentTurn.clearPendingToolArgs()
-                    if currentTurn.toolCalls == nil { currentTurn.toolCalls = [] }
-                    currentTurn.toolCalls!.append(call)
+                    var updatedCalls = currentTurn.toolCalls ?? []
+                    updatedCalls.append(call)
+                    currentTurn.toolCalls = updatedCalls
                     // Duration spans the pending-detect phase here (call + result
                     // arrive together), so the timer started when `pendingToolName` set.
                     currentTurn.markToolCallStarted(done.callId)
@@ -7745,6 +7610,9 @@ final class ChatSession: ObservableObject {
         clearFollowUpSuggestions()
         autoTitleTask?.cancel()
         autoTitleTask = nil
+        stateExtractionToken = nil
+        stateExtractionTask?.cancel()
+        stateExtractionTask = nil
 
         // The LLM compaction summary must line up with the transcript this
         // send will build from; regenerations/edits that rewrote covered
@@ -8560,8 +8428,8 @@ final class ChatSession: ObservableObject {
                     // history on the next turn, re-prefilling the last
                     // exchange every turn.) Skipped in Mode 2: requests stay
                     // bare and the remote agent applies its own context.
-                    // An ask button or Discovery card names its target, so the
-                    // host makes that call in the first step's place.
+                    // An ask button names its target, so the host makes that
+                    // call in the first step's place.
                     var routedDispatch: ServiceToolInvocation? =
                         effectiveAgentId == Agent.defaultId && !isRemoteAgentTarget && hasContent
                         ? takePendingHostDispatch(for: trimmed) : nil
@@ -9945,8 +9813,9 @@ final class ChatSession: ObservableObject {
                             )
                             assistantTurn.pendingToolName = nil
                             assistantTurn.clearPendingToolArgs()
-                            if assistantTurn.toolCalls == nil { assistantTurn.toolCalls = [] }
-                            assistantTurn.toolCalls!.append(call)
+                            var updatedCalls = assistantTurn.toolCalls ?? []
+                            updatedCalls.append(call)
+                            assistantTurn.toolCalls = updatedCalls
                             // Start the duration timer now; the call renders running
                             // until `recordToolTurn` lands the result after execution.
                             assistantTurn.markToolCallStarted(callId)
@@ -10725,6 +10594,9 @@ struct ChatView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var focusTrigger: Int = 0
+    /// Seasonal snow was shaken off (window shake). Stays off until the chat
+    /// leaves the empty greeting, so the next empty chat snows again.
+    @State private var snowShakenOff = false
     @State private var isPinnedToBottom: Bool = true
     /// User-adjustable width of the History sidebar, persisted across launches
     /// so a chosen width sticks. Clamped to `sidebarWidthRange` on read so a
@@ -10758,7 +10630,6 @@ struct ChatView: View {
     /// User-adjustable width of the right-hand inspector, persisted like the
     /// sidebar's and clamped to `inspectorWidthRange` on read.
     @AppStorage("chatInspectorWidth") private var storedInspectorWidth: Double = ChatView.defaultInspectorWidth
-    @AppStorage(DiscoveryStore.enabledKey) private var discoveryEnabled = true
     /// Transient inspector width while its edge drag is in flight.
     @State private var liveInspectorWidth: Double?
     @State private var scrollToBottomTrigger: Int = 0
@@ -11605,6 +11476,7 @@ struct ChatView: View {
     var body: some View {
         let _ = ChatPerfTrace.shared.count("body.ChatView")
         chatModeContent
+            .settingsLandingEnvironment()
             .themedAlert(
                 L("Do you want Osaurus to auto speak every reply in this chat?"),
                 isPresented: $showAutoSpeakPrompt,
@@ -11872,7 +11744,9 @@ struct ChatView: View {
     /// draft lives in the Workflows split, so none of them opens here.
     private var contextPane: ChatInspectorPane? { windowState.contextPane }
 
-    private func contextPanel(pane: ChatInspectorPane, width: CGFloat, maxHeight: CGFloat) -> some View {
+    private func contextPanel(
+        pane: ChatInspectorPane, width: CGFloat, maxHeight: CGFloat, isDocked: Bool
+    ) -> some View {
         ChatInspectorPanel(
             windowState: windowState,
             pane: pane,
@@ -11880,24 +11754,40 @@ struct ChatView: View {
             maxHeight: maxHeight,
             sessionId: session.sessionId,
             focusSetId: $windowState.changesPanelFocusSetId,
-            userPrompt: { userPromptExcerpt(for: $0) }
+            userPrompt: { userPromptExcerpt(for: $0) },
+            isDocked: isDocked
         )
     }
 
-    /// The context panel as a card at the window's top trailing corner,
-    /// below the titlebar strip. In a wide window it sits in the column
-    /// set aside for it (`reservedWidth`); narrower, it floats over the
-    /// content. It grows from that corner (where the toolbar's context
-    /// button sits) and shrinks back into it.
+    /// File Changes docked in a wide window: a full-height pane on the
+    /// window material, the sidebar's mirror. Like the sidebar it stays
+    /// mounted at its own width while the column animates open or shut,
+    /// clipped to the column, so it slides in and out at the trailing edge
+    /// instead of fading over the conversation.
+    private func dockedContextColumn(width: CGFloat, paneWidth: CGFloat, mounted: Bool) -> some View {
+        ZStack(alignment: .topLeading) {
+            if mounted {
+                contextPanel(pane: .fileChanges, width: paneWidth, maxHeight: .infinity, isDocked: true)
+                    .padding(.top, topInset)
+            }
+        }
+        .frame(width: width, alignment: .topLeading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .allowsHitTesting(width > 0)
+        .accessibilityHidden(width == 0)
+    }
+
+    /// The context panel in a window too narrow to dock it: a card
+    /// floating over the content's top trailing corner, below the titlebar
+    /// strip, growing from that corner and shrinking back into it.
     private func floatingContextCard(contentWidth: CGFloat, reservedWidth: CGFloat, height: CGFloat) -> some View {
-        let pane = windowState.mainSurface == .chat ? contextPane : nil
-        var size = ChatShellLayout.floatingContextSize(
-            contentWidth: reservedWidth > 0 ? reservedWidth : contentWidth,
-            height: height, headerHeight: Self.headerHeight(theme))
-        if reservedWidth > 0 { size.width = reservedWidth - 2 * ChatShellLayout.floatingContextInset }
+        let pane = windowState.mainSurface == .chat && reservedWidth == 0 ? contextPane : nil
+        let size = ChatShellLayout.floatingContextSize(
+            contentWidth: contentWidth, height: height, headerHeight: Self.headerHeight(theme))
         return ZStack(alignment: .topTrailing) {
             if let pane {
-                contextPanel(pane: pane, width: size.width, maxHeight: size.height)
+                contextPanel(pane: pane, width: size.width, maxHeight: size.height, isDocked: false)
                     .padding(.top, Self.headerHeight(theme) + ChatShellLayout.floatingContextInset)
                     .padding(.trailing, ChatShellLayout.floatingContextInset)
                     .transition(.scale(scale: 0.94, anchor: .topTrailing).combined(with: .opacity))
@@ -12106,16 +11996,23 @@ struct ChatView: View {
                 // Main chat area
                 ZStack {
                     // Keep the titlebar over the window material, outside the chat canvas.
+                    // A docked File Changes pane gets the same rounded
+                    // corner the canvas shows the sidebar.
                     Group {
                         if windowState.workflowsShowsGrid { WorkflowCanvasGrid() }
-                        else { theme.surface.canvas }
+                        else {
+                            UnevenRoundedRectangle(
+                                topTrailingRadius: min(theme.radius.xlarge, inspectorWidth), style: .continuous
+                            )
+                            .fill(theme.surface.canvas)
+                        }
                     }
                         .padding(.top, topInset)
 
                     // Seasonal snow behind the new-chat greeting; winds down
                     // once the chat has messages.
                     if WrappedWindow.isInSeason {
-                        WrappedChatSnowfall(isActive: showsSeasonalSnow, color: theme.text.primary)
+                        WrappedChatSnowfall(isActive: showsSeasonalSnow, isColorful: !theme.isDark)
                             .padding(.top, topInset)
                     }
 
@@ -12498,6 +12395,7 @@ struct ChatView: View {
                     .animation(isChatContentCovered ? nil : theme.motion.quick, value: isChatContentCovered)
                     .allowsHitTesting(!isChatContentCovered)
                     .accessibilityHidden(isChatContentCovered)
+                    .lessonCoachCovered(isChatContentCovered)
 
                     ZStack {
                         if windowState.mainSurface == .workflows && windowState.showsWorkflowLibrary {
@@ -12539,6 +12437,8 @@ struct ChatView: View {
                                 .pageArrival()
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .settingsTitleBarBack(
+                                SettingsBackDestination(title: "Chat") { windowState.showConversation() })
                             .transition(pageTransition)
                         } else if windowState.mainSurface == .home {
                             let spacesLayout = ChatShellLayout.sidebarDestination(
@@ -12586,13 +12486,15 @@ struct ChatView: View {
                                 sidebarWidthRange: Self.sidebarWidthRange,
                                 storedSidebarWidth: $storedSidebarWidth,
                                 liveSidebarWidth: $liveSidebarWidth,
-                                searchFocusRequest: windowState.settingsSearchFocusRequestID
+                                searchFocusRequest: windowState.settingsSearchFocusRequestID,
+                                onPageBack: { windowState.setPageBack($0) }
                             )
                             .equatable()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(pageTransition)
                         }
                     }
+                    .collectsSettingsBackInTitleBar { windowState.setPageBack($0) }
                     .zIndex(2)
                 }
                 .environment(\.workflowSharedGrid, windowState.workflowsShowsGrid)
@@ -12601,8 +12503,17 @@ struct ChatView: View {
                 .wrappedSnowPile(
                     isActive: showsSeasonalSnow,
                     isShown: isChatSurfaceShown,
-                    color: theme.text.primary
+                    isColorful: !theme.isDark,
+                    onShake: { snowShakenOff = true }
                 )
+                // Shaken-off snow stays off for this chat only: it returns once the
+                // chat gets messages or a different or new chat opens, but not
+                // when another page covers this one for a while.
+                .onChange(of: session.hasVisibleThreadMessages) { _, has in
+                    if has { snowShakenOff = false }
+                }
+                .onChange(of: session.sessionId) { _, _ in snowShakenOff = false }
+                .onChange(of: session.freshChatCount) { _, _ in snowShakenOff = false }
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
@@ -12612,12 +12523,15 @@ struct ChatView: View {
                 // instead of squeezing it.
                 .overlay { compactSidebarOverlay(layout: layout) }
 
-                // The column a wide window sets aside for the File Changes
-                // card: the same canvas as the conversation, so the card
-                // reads as floating beside it.
-                theme.surface.canvas
-                    .padding(.top, topInset)
-                    .frame(width: inspectorWidth)
+                // The column a wide window sets aside for File Changes,
+                // on the window material like the sidebar.
+                dockedContextColumn(
+                    width: inspectorWidth,
+                    paneWidth: ChatShellLayout.dockedContextWidth(
+                        available: max(0, proxy.size.width - (isEmbedded ? 0 : ChatShellLayout.railWidth)),
+                        sidebarWidth: sidebarWidth, preferred: ChatShellLayout.reservedContextWidth),
+                    mounted: !isEmbedded && windowState.mainSurface == .chat && windowState.hasContextPanel
+                        && ChatShellLayout.contextReservesColumn(layout.breakpoint))
                 }
                 // Everything beside the rail meets it with one rounded
                 // corner, whichever surface or sidebar is first. Leave the
@@ -12629,8 +12543,8 @@ struct ChatView: View {
                     }
                 }
             }
-            // The card sits in that column when there is one, otherwise
-            // over the content's trailing edge.
+            // Without a docked column, File Changes floats as a card over
+            // the content's trailing edge.
             .overlay {
                 if !isEmbedded {
                     floatingContextCard(
@@ -13073,6 +12987,10 @@ struct ChatView: View {
     /// waking a saved transcript, and not a workflow, agent-creation or
     /// workflow-run surface.
     private var showsSeasonalSnow: Bool {
+        !snowShakenOff && isSnowyGreeting
+    }
+
+    private var isSnowyGreeting: Bool {
         isChatSurfaceShown && !session.hasVisibleThreadMessages && !session.isHydratingTranscript
             && activeWorkflowTab == nil && !windowState.workflowsShowsGrid
             && !isWorkflowCreation && !isAgentCreation
@@ -13213,8 +13131,6 @@ struct ChatView: View {
         // the whole session object, so its body re-evaluates on every published
         // change; `.equatable()` lets SwiftUI skip this subtree when the inputs
         // below are unchanged.
-        let isLocalAgentChrome =
-            !isRemoteAgentChrome && windowState.selectedRelayAgent == nil && hostedAgentHero == nil
         EmptyStateContent(
             selectedModel: session.selectedModel,
             agents: windowState.agents,
@@ -13230,8 +13146,6 @@ struct ChatView: View {
             sharedAgent: isRemoteAgentChrome ? windowState.sharedAgentIdentity : nil,
             sharedAgentStatus: isRemoteAgentChrome ? windowState.sharedAgentStatus : nil,
             hostedAgent: hostedAgentHero,
-            discoveryCard: isLocalAgentChrome && discoveryEnabled ? session.discoveryCard : nil,
-            setUpLeft: isLocalAgentChrome && discoveryEnabled ? session.setUpLeft : 0,
             onOpenModelManager: {
                 AppDelegate.shared?.showManagementWindow(initialTab: .models)
             },
@@ -13246,14 +13160,9 @@ struct ChatView: View {
             },
             // Automatic while local setup is pending: connects the Router on
             // demand, with recovery UI if it cannot be reached.
-            onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() },
-            onOpenDiscovery: { DiscoveryCenter.shared.open($0, in: session) },
-            onDismissDiscovery: { DiscoveryCenter.shared.dismiss($0, in: session) },
-            onOpenSetUp: { DiscoveryCenter.shared.showSetUp(in: session, source: .greeting) },
-            onSkipSetUp: { DiscoveryCenter.shared.skipSetUp() }
+            onUseHostedWhilePending: { await session.adoptOsaurusRouterModelWhileLocalSetupPending() }
         )
         .equatable()
-        .onAppear { DiscoveryCenter.shared.draw(for: session) }
         .transition(.opacity.combined(with: .scale(scale: 0.98)))
     }
 
@@ -14284,6 +14193,7 @@ private struct MainNavigationRail: View {
             destination(.chat, symbol: "message", label: "Chat")
             destination(.workflows, symbol: "point.forward.to.point.capsulepath", label: "Workflows")
             Spacer(minLength: 8)
+            LessonsRailButton()
             NavigationUsageButton()
             destination(.insights, symbol: "chart.bar.doc.horizontal", label: "Insights")
             destination(.settings, symbol: "gearshape", label: "Settings")

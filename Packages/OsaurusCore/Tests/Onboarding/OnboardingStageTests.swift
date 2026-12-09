@@ -61,10 +61,10 @@ struct OnboardingStageTests {
         }
     }
 
-    @Test func everySceneShipsItsPlate() {
+    @Test func everySceneShipsItsPlate() async {
         for scene in OnboardingScene.allCases {
             #expect(OnboardingBackdropPlates.url(for: scene) != nil, "\(scene)")
-            #expect(OnboardingBackdropPlates.sharp(scene) != nil, "\(scene)")
+            #expect(await OnboardingBackdropPlates.loadSharp(scene) != nil, "\(scene)")
         }
     }
 

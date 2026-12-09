@@ -190,6 +190,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         // Decode agent records off main so `AgentManager.shared`'s first
         // synchronous load finds them memoized.
         AgentStore.prewarmInBackground()
+        // Construct the built-in tools off main so the first
+        // `ToolRegistry.shared` access (plugin load, sandbox registrar, first
+        // chat compose, badge poll) doesn't build them on the main thread
+        // (APPLE-MACOS-3YV).
+        ToolRegistry.prewarmBuiltInToolsInBackground()
         // Before any chat window exists, so the first `restoreDraft` sees them.
         ChatDraftStore.shared.restorePersisted()
 
@@ -716,10 +721,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         // Before any window, so Home seeds from the upgraded workflows: an
         // unedited default workflow takes its new bundled version, so its
-        // widget fits its output; a walkthrough left from an earlier build
-        // gives way to the Start card.
+        // widget fits its output; a Start card or walkthrough left from an
+        // earlier build gives way to Start here.
         TeamSeeder.upgradeUneditedDefaultWorkflows()
-        HomeFirstRunUpgrade.moveWalkthroughToStartCard()
+        HomeStartCardRetirement.run()
 
         Task { @MainActor in
             await embeddingInitTask.value
@@ -779,7 +784,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         // Surface the first run of an n8n workflow as a toast even when
         // Settings is closed (approve-on-first-contact).
-        AgentChannelN8nFirstContactNotifier.shared.install()
+        AgentChannelFirstContactNotifier.shared.install()
+        // Tell the user when a channel stops receiving, even with Settings closed.
+        AgentChannelHealthNotifier.shared.install()
 
         if !keychainDisabledTestMode {
             Task.detached(priority: .utility) {
@@ -884,11 +891,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             // silently deciding for them. New users / re-onboarders made the
             // choice in onboarding, so this is gated to the no-onboarding path.
             if !keychainDisabledTestMode && !presentOnboarding {
-                // Year in review: opens on its own once per season for users
-                // with enough history. Menu-bar-only launches skip it.
-                if userInitiatedLaunch {
-                    WrappedWindow.presentOnceIfEligible()
-                }
                 if silentLaunch {
                     // No window to host the alert yet; ask on the first
                     // foreground activation instead so upgraders whose only
@@ -1170,14 +1172,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     /// `AppReopenPolicy`. Opens a chat only when there is nothing to bring
     /// back.
     @MainActor
-    /// `coldStart`: the launch itself, which opens on Home unless the
-    /// person chose otherwise in Customize Home (never after onboarding,
-    /// which takes another path and lands on Home itself).
+    /// `coldStart`: the launch itself, which opens on Home (never after
+    /// onboarding, which takes another path and lands on Home itself).
     private func presentInitialWindow(coldStart: Bool = false) {
         if NSApp.isHidden { NSApp.unhide(nil) }
         _ = NSRunningApplication.current.activate(options: .activateAllWindows)
-        let opensHome = HomePreferences.opensHomeAtLaunch(
-            setting: HomePreferences.shared.launchSurface, isColdStart: coldStart, onboardingShown: false)
+        let opensHome = HomePreferences.opensHomeAtLaunch(isColdStart: coldStart, onboardingShown: false)
 
         let chats = ChatWindowManager.shared.nsWindowsByID
         let windows = WindowFocusHistory.shared.mostRecentFirst(Array(chats.values))

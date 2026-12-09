@@ -21,6 +21,8 @@ enum PreparedAskCatalog {
     ]
     /// Prepared writes: Save to Notes, under Keeper.
     static let writeResourceNames = ["prepared-keeper-save-note"]
+    /// The Save to Notes template's id.
+    static let saveNoteId = UUID(uuidString: "0f5c1a4e-6b7d-4c1a-9a01-000000000324")!
 
     private static var cache: [Template]?
 

@@ -37,12 +37,15 @@ struct CloudModelBrowserDialog: View {
         providerManager.providerStates[RemoteProviderManager.osaurusRouterProviderId]
     }
 
+    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = OsaurusRouter.encryptedChatDefault
+
     private var catalog: [ModelPickerItem] {
-        options.filter { item in
+        let routerModels = options.filter { item in
             guard case .remote(_, let providerID) = item.source else { return false }
             return providerID == RemoteProviderManager.osaurusRouterProviderId && item.isMLXFormat
         }
         .sorted { $0.displayName < $1.displayName }
+        return ChatModelPickerProvider.encryptedFirst(routerModels, enabled: encryptedChatEnabled)
     }
 
     var body: some View {
@@ -176,6 +179,7 @@ struct CloudModelBrowserDialog: View {
                         model: model,
                         isSelected: selectedModel == model.id,
                         isFavorite: favoritesStore.isFavorite(model.favoriteKey),
+                        isEncrypted: model.goesEncrypted(enabled: encryptedChatEnabled),
                         keyboardNavigation: keyboardNavigation,
                         focusedControl: $focusedControl,
                         onSelect: { selectModel(model) },
@@ -336,6 +340,7 @@ private struct CloudModelBrowserRow: View {
     let model: ModelPickerItem
     let isSelected: Bool
     let isFavorite: Bool
+    let isEncrypted: Bool
     let keyboardNavigation: Bool
     var focusedControl: FocusState<CloudBrowserFocus?>.Binding
     let onSelect: () -> Void
@@ -416,6 +421,10 @@ private struct CloudModelBrowserRow: View {
                     Text(model.displayName)
                         .textStyle(.body, weight: 500)
                         .lineLimit(1)
+                    if isEncrypted {
+                        EncryptedChatBadge()
+                            .pickerHoverCard { EncryptedChatExplainerCard() }
+                    }
                     if let category = CloudModelCategory.displayCategory(for: model) {
                         CloudCategoryTag(category: category)
                             .fixedSize(horizontal: true, vertical: false)

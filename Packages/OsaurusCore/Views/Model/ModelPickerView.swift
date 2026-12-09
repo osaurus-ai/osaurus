@@ -127,9 +127,9 @@ struct ModelPickerOptionsControl {
                     if width + chipWidth > 352 { lines += 1; width = chipWidth }
                     else { width += chipWidth }
                 }
-                return total + label + gap + lines * row + max(0, lines - 1) * gap + (option.help == nil ? 0 : text + gap) + padding * 2
+                return total + label + gap + lines * row + max(0, lines - 1) * gap + ((option.notice ?? option.help) == nil ? 0 : text + gap) + padding * 2
             case .toggle:
-                return total + row + (option.help == nil ? 0 : text + gap)
+                return total + row
             }
         }
     }
@@ -333,7 +333,7 @@ struct ModelPickerView: View {
         _ model: ModelPickerItem,
         encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
     ) -> String? {
-        if model.supportsEncryptedChat, encryptedChatEnabled { return L("Encrypted") }
+        if model.goesEncrypted(enabled: encryptedChatEnabled) { return L("Encrypted") }
         return model.privacyLevel == .tee ? L("TEE") : nil
     }
 
@@ -1058,7 +1058,7 @@ struct ModelPickerView: View {
                     .modelPickerFont(SettingsFont.footnote, property: "caption")
                     .foregroundColor(theme.text.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if let help = option.help, !help.isEmpty {
+            } else if let help = option.notice ?? option.help, !help.isEmpty {
                 Text(help)
                     .modelPickerFont(SettingsFont.footnote, property: "caption")
                     .foregroundColor(theme.text.tertiary)

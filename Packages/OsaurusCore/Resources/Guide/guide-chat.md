@@ -16,7 +16,7 @@ Every **custom-agent** chat is an agent loop: the model thinks, calls tools, tra
 - Completed banner: the agent ends a run with a real summary of what it did.
 - Run notices: when a reply can't finish — not enough free memory, Memory Safety stopped the load, the model ran out of memory or was busy, another loaded model was in the way, the reply reached its output limit or stopped inside its reasoning, an empty reply, a conversation too long for the model's context, or the step limit — the reply ends with a notice that says what happened instead of an error message. **Try Again** reruns the reply (for a helper that failed, the reply that called it); **Continue** picks up an unfinished reply or to-do list; **Free Up Memory** unloads other loaded models this chat doesn't use and releases cached memory, then tries again; **Open Setting** goes to the setting that applies (Agents → Delegation → Local Models & Memory → **Check Memory Before Delegating** or **Swap Local Models for Subagents**, Server → Memory Safety → **Mode**, Server → Server Settings → Cache → **Context Window Cap**, or Chat → Advanced → **Max Tool Attempts**). **Details** lists what was checked, such as free memory, memory pressure and the model. A failed helper's card names the cause, such as **Not enough memory**. If Osaurus quits unexpectedly while a local model is loading or replying, the next launch shows a one-time notice on that chat saying the Mac probably ran out of memory.
 - Clarifying questions: when the agent needs input, a bottom overlay appears (optionally with answer chips); answering resumes the run.
-- Confirm cards: with **Confirm Before Delegating** on (Settings → Orchestrator → Review), the Orchestrator's hand-off waits on a bottom card that names who will run it and the task. **Run** runs it; pick another agent or helper, or edit the task, then **Run**; **Don't Run** ends the turn. Stop or closing the chat takes the card down and nothing runs.
+- Confirm cards: with **Confirm Before Delegating** on (Settings → Agents → Orchestrator → Review), the Orchestrator's hand-off waits on a bottom card that names who will run it and the task. **Run** runs it; pick another agent or helper, or edit the task, then **Run**; **Don't Run** ends the turn. Stop or closing the chat takes the card down and nothing runs.
 - Artifacts: files, charts, and reports the agent shares appear as cards; artifacts are stored under `~/.osaurus/artifacts/<sessionId>/`.
 
 ## Window layout
@@ -115,7 +115,17 @@ Open the model pill to browse Provider and Model columns. Installed Local models
 
 An agent with **Lock Model** on shows a fixed lock chip instead of the pill, and `/model` doesn't open the picker. If the locked model or its provider is missing, a warning above the composer says so and nothing sends until you repair it or change the model in Settings… (⌘,) → Agents → *agent* → General → Model.
 
-The Cloud shortlist contains favorites plus the current Cloud model. Use the star to add or remove a favorite in either the shortlist or the full browser. More models opens the same Local or Cloud destination.
+The Cloud shortlist contains favorites plus the current Cloud model. Use the star to add or remove a favorite in either the shortlist or the full browser. More models opens the same Local or Cloud destination. A new install starts with encrypted models plus Claude Opus, GPT-6 Astra and Gemini as favorites, and uses an encrypted DeepSeek V4.1 Flash as its Cloud model.
+
+### Encrypted models
+
+Some Osaurus Cloud models run inside a sealed computer (a hardware enclave), and your messages to them are encrypted on your Mac so only that sealed computer can open them; Osaurus and the cloud provider can't read them. They're listed first under **Encrypted**, with a lock on each row (in the Cloud browser, an **Encrypted** badge). Hover the info icon next to **Encrypted**, or the badge, for a short explanation.
+
+When one is selected, the model pill shows a green lock and the composer shows an **Encrypted** pill. Hover it to see what that means; click it to keep the card open, which also says how the Privacy Filter treats these messages and links to **Privacy Settings…**. By default the Privacy Filter is off for encrypted chats, so the usual privacy chip is hidden. Each encrypted reply has a lock after its action buttons; hover it to see whether the reply's signed receipt was verified.
+
+Encryption applies wherever the model is used: agents, subagents, workflows, background tasks and the local API. Agents and settings that earlier versions set to the unencrypted DeepSeek V4.1 Flash move to the encrypted model once; a model you lock or pick later stays.
+
+If the sealed computer can't be reached, the message is sent the normal way through the full Privacy Filter, and the pill changes to **Not encrypted** with an open lock until a later message goes encrypted again. To turn encryption off, or to filter encrypted chats, use Settings… (⌘,) → Privacy & Security → Privacy Filter → **End-to-End Encryption**.
 
 In the Cloud browser, search by model name or provider and filter by Category or Context. Category tags identify each model’s task; models with available minimum pricing show From credits beneath their name. Selecting a model closes the browser, while starring a model keeps it open. Manage Credits opens your Cloud account controls.
 

@@ -227,7 +227,7 @@ struct ArchitectBootstrapSpecTests {
         }
         #expect(property(WorkflowDraftTool(), "ops")?.contains("set_info {name?, summary?}") == true)
         let trigger = property(WorkflowProposeSaveTool(), "trigger") ?? ""
-        #expect(trigger.contains("frequency_value: \"0 7 * * 1-5\""))
+        #expect(trigger.contains("\"frequency_value\": \"0 7 * * 1-5\""))
         #expect(trigger.contains("rss {url}"))
     }
 }

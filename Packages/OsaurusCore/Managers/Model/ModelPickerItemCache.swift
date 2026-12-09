@@ -499,7 +499,7 @@ final class ModelPickerItemCache: ObservableObject {
     /// (e.g. "osaurus/<upstream>/model-b" -> "<upstream>/model-b", or
     /// "openai-chatgpt/gpt-5.6-terra" -> "gpt-5.6-terra") so the id matches
     /// the router/Codex catalog key, which is the model's unprefixed id.
-    private static func unprefixedRouterModelId(_ prefixedId: String) -> String {
+    nonisolated static func unprefixedRouterModelId(_ prefixedId: String) -> String {
         guard let slashIndex = prefixedId.firstIndex(of: "/") else { return prefixedId }
         return String(prefixedId[prefixedId.index(after: slashIndex)...])
     }

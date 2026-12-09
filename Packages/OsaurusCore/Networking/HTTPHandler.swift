@@ -117,6 +117,7 @@ private final class OpenResponsesContextStore: @unchecked Sendable {
     private struct Entry {
         let model: String
         let messages: [ChatMessage]
+        let chainId: String
     }
 
     private let lock = NSLock()
@@ -124,24 +125,25 @@ private final class OpenResponsesContextStore: @unchecked Sendable {
     private var insertionOrder: [String] = []
     private let maxEntries = 128
 
-    func transcript(for responseId: String?, model: String) throws -> [ChatMessage] {
-        guard let responseId, !responseId.isEmpty else { return [] }
+    func transcript(for responseId: String?, model: String) throws -> (messages: [ChatMessage], chainId: String?) {
+        guard let responseId, !responseId.isEmpty else { return ([], nil) }
         return try lock.withLock {
             guard let entry = entries[responseId], entry.model == model else {
                 throw NSError(domain: "OsaurusResponsesContext", code: 404,
                     userInfo: [NSLocalizedDescriptionKey: "The previous response is unavailable for this model. Send the complete input history to continue."])
             }
-            return entry.messages
+            return (entry.messages, entry.chainId)
         }
     }
 
-    func store(responseId: String, model: String, messages: [ChatMessage]) {
+    func store(responseId: String, model: String, messages: [ChatMessage], chainId: String? = nil) {
         guard !responseId.isEmpty, !messages.isEmpty else { return }
         lock.withLock {
             if entries[responseId] == nil {
                 insertionOrder.append(responseId)
             }
-            entries[responseId] = Entry(model: model, messages: messages)
+            let resolvedChain = chainId ?? "responses-chain:\(responseId)"
+            entries[responseId] = Entry(model: model, messages: messages, chainId: resolvedChain)
 
             while insertionOrder.count > maxEntries {
                 let evicted = insertionOrder.removeFirst()
@@ -1180,6 +1182,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 handleOpenResponses(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if head.method == .POST, path == "/memory/ingest" {
                 handleMemoryIngest(head: head, context: context, startTime: startTime, userAgent: userAgent)
+            } else if head.method == .POST, path == "/memory/context" {
+                handleMemoryContext(head: head, context: context, startTime: startTime, userAgent: userAgent)
             } else if Self.retiredPhonePairingPaths.contains(path), pairingRetiredProvider() {
                 sendJSONBody(
                     .gone,
@@ -4962,42 +4966,20 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
                 for (i, turn) in req.turns.enumerated() {
                     let turnDate = turn.date ?? req.session_date
-
-                    let pairs: [(role: String, content: String, index: Int)] = [
-                        ("user", turn.user, i * 2),
-                        ("assistant", turn.assistant, i * 2 + 1),
-                    ]
-                    for (role, content, chunkIndex) in pairs {
-                        let tokens = TokenEstimator.estimate(content)
-                        let storedTurn = TranscriptTurn(
-                            conversationId: req.conversation_id,
-                            chunkIndex: chunkIndex,
-                            role: role,
-                            content: content,
-                            tokenCount: tokens,
-                            agentId: canonicalAgentId
-                        )
-                        try db.insertTranscriptTurn(
+                    try await MemoryCoordinator.shared.recordTurn(
+                        MemoryTurnRecord(
                             agentId: canonicalAgentId,
                             conversationId: req.conversation_id,
-                            chunkIndex: chunkIndex,
-                            role: role,
-                            content: content,
-                            tokenCount: tokens,
-                            createdAt: turnDate
-                        )
-                        await MemorySearchService.shared.indexTranscriptTurn(storedTurn)
-                    }
-
-                    if !skipExtraction {
-                        await MemoryService.shared.bufferTurn(
+                            transcriptConversationId: req.conversation_id,
                             userMessage: turn.user,
                             assistantMessage: turn.assistant,
-                            agentId: canonicalAgentId,
-                            conversationId: req.conversation_id,
-                            sessionDate: turnDate
+                            userChunkIndex: i * 2,
+                            sessionDate: turnDate,
+                            transcriptDate: turnDate,
+                            writesAgentTranscript: true,
+                            distill: skipExtraction ? .none : .session(.user)
                         )
-                    }
+                    )
                 }
             } catch {
                 let responseBody = #"{"error":"memory_ingest_failed","message":"Memory transcript write failed"}"#
@@ -5096,6 +5078,112 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 responseStatus: 200,
                 startTime: logStartTime
             )
+        }
+    }
+
+    /// Request body for `/memory/context`.
+    private struct MemoryContextRequest: Codable {
+        let agent_id: String
+        let query: String
+        let project_id: String?
+    }
+
+    /// The memory block the next turn for `agent_id` would carry for
+    /// `query`, through the same coordinator the chat composer uses.
+    /// Read-only; owner-only because it reveals stored memory.
+    private func handleMemoryContext(
+        head: HTTPRequestHead,
+        context: ChannelHandlerContext,
+        startTime: Date,
+        userAgent: String?
+    ) {
+        let path = "/memory/context"
+        guard callerOwnsThisMac(context) else {
+            sendOwnerOnlyForbidden(head: head, context: context, path: path, startTime: startTime, userAgent: userAgent)
+            return
+        }
+        if requiresOwnerChannel(head: head, context: context, path: path, startTime: startTime, userAgent: userAgent) {
+            return
+        }
+        let cors = stateRef.value.corsHeaders
+        func reply(_ status: HTTPResponseStatus, _ body: String) {
+            var headers = [("Content-Type", "application/json; charset=utf-8")]
+            headers.append(contentsOf: cors)
+            sendResponse(context: context, version: head.version, status: status, headers: headers, body: body)
+            logRequest(
+                method: "POST", path: path, userAgent: userAgent, requestBody: nil,
+                responseBody: body, responseStatus: Int(status.code), startTime: startTime)
+        }
+
+        var data = Data()
+        if var body = stateRef.value.requestBodyBuffer {
+            data = Data(body.readBytes(length: body.readableBytes) ?? [])
+        }
+        guard let request = try? JSONDecoder().decode(MemoryContextRequest.self, from: data) else {
+            reply(.badRequest, #"{"error":"bad_request","message":"Expected {agent_id, query, project_id?}"}"#)
+            return
+        }
+        guard MemoryConfigurationStore.load().enabled else {
+            reply(.serviceUnavailable, #"{"error":"memory_disabled","message":"Memory is disabled"}"#)
+            return
+        }
+
+        let loop = context.eventLoop
+        let ctx = NIOLoopBound(context, eventLoop: loop)
+        let hop = Self.makeHop(channel: context.channel, loop: loop)
+        let agentId = UUID(uuidString: request.agent_id)?.uuidString ?? request.agent_id
+        let projectId = request.project_id.flatMap(UUID.init(uuidString:))
+        runRequestTask(priority: .userInitiated) {
+            let agentMemoryOn = await MainActor.run { () -> Bool in
+                guard let uuid = UUID(uuidString: agentId) else { return true }
+                return !AgentManager.shared.effectiveMemoryDisabled(for: uuid)
+            }
+            let started = Date()
+            let recall = await MemoryCoordinator.shared.recall(
+                MemoryRecallRequest(
+                    agentId: agentId,
+                    query: request.query,
+                    projectId: projectId,
+                    includeAgentLane: agentMemoryOn
+                )
+            )
+            let text = recall.text ?? ""
+            var payload: [String: Any] = [
+                "agent_id": agentId,
+                "context": text,
+                "tokens": TokenEstimator.estimate(text),
+                "sections": recall.sectionTitles,
+                "latency_ms": Int(Date().timeIntervalSince(started) * 1000),
+            ]
+            if let provider = recall.externalProvider {
+                var external: [String: Any] = ["provider": provider, "injected": recall.externalText != nil]
+                if let latency = recall.externalLatencyMs { external["latency_ms"] = latency }
+                if let error = recall.externalError { external["error"] = error }
+                payload["external"] = external
+            }
+            if agentMemoryOn {
+                payload["candidates"] = await MemoryContextAssembler.shared.lastRecallCandidates(agentId: agentId)
+                    .map { candidate -> [String: Any] in
+                        var row: [String: Any] = [
+                            "lane": candidate.lane.rawValue, "rank": candidate.rank,
+                            "lexical": candidate.lexicalScore, "fused": candidate.fusedScore,
+                            "outcome": candidate.outcome.rawValue, "line": String(candidate.line.prefix(160)),
+                        ]
+                        if let vector = candidate.vectorScore { row["vector"] = vector }
+                        return row
+                    }
+            }
+            let json =
+                (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? #"{"context":""}"#
+            hop {
+                var headers = [("Content-Type", "application/json; charset=utf-8")]
+                headers.append(contentsOf: cors)
+                self.sendResponse(context: ctx.value, version: head.version, status: .ok, headers: headers, body: json)
+                self.logRequest(
+                    method: "POST", path: path, userAgent: userAgent, requestBody: nil,
+                    responseBody: json, responseStatus: 200, startTime: startTime)
+            }
         }
     }
 
@@ -5467,6 +5555,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         /// when it doesn't run, so a voice call can ask the user first
         /// (MOBILE_PROTOCOL.md §6.5).
         let privacy: String?
+        /// A run on this model goes end-to-end encrypted to an attested
+        /// enclave (MOBILE_PROTOCOL.md §12).
+        let encrypted: Bool
 
         enum CodingKeys: String, CodingKey {
             case id, name, provider, source, vision, thinking, params, quantization, available, description, tab
@@ -5474,6 +5565,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             case image
             case cloud
             case privacy
+            case encrypted
             case tabTitle = "tab_title"
             case favoriteKey = "favorite_key"
             case contextLength = "context_length"
@@ -5629,13 +5721,20 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
     /// The picker rows `/models/picker` and the iPhone's Sync model list
     /// share, in the Mac picker's tab order.
-    static func pickerModels(_ items: [ModelPickerItem], allItems: [ModelPickerItem]) -> [PickerModelDTO] {
-        let privacyConfig = PrivacyFilterStore.snapshot()
+    static func pickerModels(
+        _ items: [ModelPickerItem],
+        allItems: [ModelPickerItem],
+        privacyConfig: PrivacyFilterConfiguration = PrivacyFilterStore.snapshot(),
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> [PickerModelDTO] {
         // Grouped as the Mac picker groups them, so the phone shows the
-        // same tabs in the same order.
-        let tabbed = items.groupedByTab().flatMap { tab in tab.models.map { (tab: tab, item: $0) } }
+        // same tabs in the same order, encrypted models first.
+        let tabbed = items.groupedByTab().flatMap { tab in
+            ChatModelPickerProvider.encryptedFirst(tab.models, enabled: encryptedChatEnabled).map { (tab: tab, item: $0) }
+        }
         return tabbed.map { entry -> PickerModelDTO in
             let (tab, item) = entry
+            let encrypted = item.goesEncrypted(enabled: encryptedChatEnabled)
             let source: String
             switch item.source {
             case .foundation: source = "foundation"
@@ -5645,7 +5744,9 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             }
             let cloud = PickerCloudImageDTO(item)
             var privacy: String?
-            if case .remote(_, let providerId) = item.source, privacyConfig.isEnabled(forProviderId: providerId) {
+            if case .remote(_, let providerId) = item.source, privacyConfig.isEnabled(forProviderId: providerId),
+                !(encrypted && privacyConfig.passesEncryptedTurnsUnfiltered)
+            {
                 privacy = privacyConfig.defaultReviewPolicy == .autoRedact ? "auto" : "review"
             }
             return PickerModelDTO(
@@ -5678,7 +5779,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 edits: cloud == nil && item.isImageEditDelegateCandidate,
                 image: PickerImageDTO(item),
                 cloud: cloud,
-                privacy: privacy
+                privacy: privacy,
+                encrypted: encrypted
             )
         }
     }
@@ -9774,7 +9876,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         "/agents", "/models/picker", "/models/favorites", "/models/options", "/privacy", "/config/approvals",
         "/computer-use", "/secrets", "/approvals", "/pair/unpair",
         "/workspaces", "/workspace-agents", "/projects", "/sessions",
-        "/runs", "/artifacts", "/images/jobs", "/tasks", "/memory/ingest",
+        "/runs", "/artifacts", "/images/jobs", "/tasks", "/memory/ingest", "/memory/context",
         "/credits/balance",
     ]
 
@@ -16262,13 +16364,97 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
     /// prefix fidelity and carry real images through the ordinary media path.
     static func decodeOllamaChatRequest(_ data: Data) throws -> ChatCompletionRequest {
         guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw NSError(domain: "OsaurusOllamaRequest", code: 400)
+            throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid request format"])
         }
+        return try decodeOllamaChatObject(&object)
+    }
+
+    /// Decode an Ollama `/api/generate` request into the canonical `ChatCompletionRequest`,
+    /// preserving `think`, `format`, `images`, and full `options` sampler controls.
+    static func decodeOllamaGenerateRequest(_ data: Data) throws -> ChatCompletionRequest {
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let prompt = object["prompt"] as? String
+        else {
+            throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid request format"])
+        }
+        var messages: [[String: Any]] = []
+        if let system = (object["system"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !system.isEmpty
+        {
+            messages.append(["role": "system", "content": system])
+        }
+        var userMessage: [String: Any] = ["role": "user", "content": prompt]
+        if let images = object["images"] {
+            userMessage["images"] = images
+        }
+        messages.append(userMessage)
+        object["messages"] = messages
+        object.removeValue(forKey: "prompt")
+        object.removeValue(forKey: "system")
+        object.removeValue(forKey: "images")
+        return try decodeOllamaChatObject(&object)
+    }
+
+    private static func ollamaBadRequestMessage(for error: Error) -> String {
+        let nsError = error as NSError
+        if nsError.domain == "OsaurusOllamaRequest", !nsError.localizedDescription.isEmpty {
+            return nsError.localizedDescription
+        }
+        return RequestValidator.chatRequestDecodingMessage(for: error)
+    }
+
+    private static func ollamaErrorJSONBody(_ message: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["error": message]),
+            let text = String(data: data, encoding: .utf8)
+        else {
+            return #"{"error":"Invalid request format"}"#
+        }
+        return text
+    }
+
+    private static func decodeOllamaChatObject(_ object: inout [String: Any]) throws -> ChatCompletionRequest {
         if let options = object["options"] as? [String: Any] {
-            for (source, target) in ["num_predict": "max_tokens", "temperature": "temperature",
-                "top_p": "top_p", "top_k": "top_k", "min_p": "min_p", "seed": "seed", "stop": "stop"]
-            where object[target] == nil {
+            if let numPredict = options["num_predict"] as? Int, numPredict <= 0 {
+                // Ollama `num_predict <= 0` means default/unlimited rather than zero tokens.
+            } else if object["max_tokens"] == nil {
+                object["max_tokens"] = options["num_predict"]
+            }
+            for (source, target) in [
+                "temperature": "temperature",
+                "top_p": "top_p",
+                "top_k": "top_k",
+                "min_p": "min_p",
+                "repeat_penalty": "repetition_penalty",
+                "presence_penalty": "presence_penalty",
+                "frequency_penalty": "frequency_penalty",
+                "seed": "seed",
+                "stop": "stop",
+            ] where object[target] == nil {
                 object[target] = options[source]
+            }
+        }
+        if object["response_format"] == nil, let format = object["format"], !(format is NSNull) {
+            if let formatStr = format as? String {
+                if formatStr.lowercased() == "json" {
+                    object["response_format"] = ["type": "json_object"]
+                } else if !formatStr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                        userInfo: [NSLocalizedDescriptionKey: "Ollama format string must be \"json\" or a JSON Schema object."])
+                }
+            } else if let schemaObj = format as? [String: Any] {
+                object["response_format"] = [
+                    "type": "json_schema",
+                    "json_schema": [
+                        "name": "ollama_format",
+                        "schema": schemaObj,
+                        "strict": true,
+                    ] as [String: Any],
+                ]
+            } else {
+                throw NSError(domain: "OsaurusOllamaRequest", code: 400,
+                    userInfo: [NSLocalizedDescriptionKey: "Ollama format must be \"json\", a JSON Schema object, or null."])
             }
         }
         if object["enable_thinking"] == nil {
@@ -16326,13 +16512,17 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             requestBodyString = nil
         }
 
-        guard var decodedReq = try? Self.decodeOllamaChatRequest(data) else {
+        var decodedReq: ChatCompletionRequest
+        do {
+            decodedReq = try Self.decodeOllamaChatRequest(data)
+        } catch {
+            let message = Self.ollamaBadRequestMessage(for: error)
             sendResponse(
                 context: context,
                 version: head.version,
                 status: .badRequest,
-                headers: [("Content-Type", "text/plain; charset=utf-8")],
-                body: "Invalid request format"
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: Self.ollamaErrorJSONBody(message)
             )
             logRequest(
                 method: "POST",
@@ -16341,7 +16531,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 requestBody: requestBodyString,
                 responseStatus: 400,
                 startTime: startTime,
-                errorMessage: "Invalid request format"
+                errorMessage: message
             )
             return
         }
@@ -16623,13 +16813,17 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             requestBodyString = nil
         }
 
-        guard let ollama = try? JSONDecoder().decode(OllamaGenerateRequest.self, from: data) else {
+        var chatRequestDraft: ChatCompletionRequest
+        do {
+            chatRequestDraft = try Self.decodeOllamaGenerateRequest(data)
+        } catch {
+            let message = Self.ollamaBadRequestMessage(for: error)
             sendResponse(
                 context: context,
                 version: head.version,
                 status: .badRequest,
-                headers: [("Content-Type", "text/plain; charset=utf-8")],
-                body: "Invalid request format"
+                headers: [("Content-Type", "application/json; charset=utf-8")],
+                body: Self.ollamaErrorJSONBody(message)
             )
             logRequest(
                 method: "POST",
@@ -16638,32 +16832,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 requestBody: requestBodyString,
                 responseStatus: 400,
                 startTime: startTime,
-                errorMessage: "Invalid request format"
+                errorMessage: message
             )
             return
         }
-
-        let maxTokens = ollama.options?.num_predict.flatMap { $0 > 0 ? $0 : nil }
-        var messages: [ChatMessage] = []
-        if let system = ollama.system?.trimmingCharacters(in: .whitespacesAndNewlines), !system.isEmpty {
-            messages.append(ChatMessage(role: "system", content: system))
-        }
-        messages.append(ChatMessage(role: "user", content: ollama.prompt))
-        var chatRequestDraft = ChatCompletionRequest(
-            model: ollama.model,
-            messages: messages,
-            temperature: ollama.options?.temperature,
-            max_tokens: maxTokens,
-            stream: ollama.stream,
-            top_p: ollama.options?.top_p,
-            frequency_penalty: nil,
-            presence_penalty: nil,
-            stop: ollama.options?.stop?.values,
-            n: nil,
-            tools: nil,
-            tool_choice: nil,
-            session_id: nil
-        )
         chatRequestDraft.idempotencyKey = Self.httpIdempotencyKey(head: head)
         let chatRequest = chatRequestDraft
 
@@ -16677,11 +16849,11 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
                 userAgent: userAgent,
                 requestBody: requestBodyString,
                 startTime: startTime,
-                model: ollama.model
+                model: chatRequest.model
             )
         else { return }
 
-        let shouldStream = ollama.stream ?? true
+        let shouldStream = chatRequest.stream ?? true
         if !shouldStream {
             handleOllamaGenerateNonStreaming(
                 head: head,
@@ -18949,13 +19121,16 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         to request: ResponsesInferenceRequest,
         previousResponseId: String?
     ) throws -> ResponsesInferenceRequest {
-        let previous = try openResponsesContextStore.transcript(for: previousResponseId, model: request.model)
+        let (previous, chainId) = try openResponsesContextStore.transcript(for: previousResponseId, model: request.model)
         guard !previous.isEmpty else { return request }
         var copy = request
         // Per-request instructions do not carry over via previous_response_id.
         let currentSystem = request.input.filter { $0.role.lowercased() == "system" }
         let currentNonSystem = request.input.filter { $0.role.lowercased() != "system" }
         copy.input = currentSystem + previous + currentNonSystem
+        if copy.sessionID == nil, let chainId {
+            copy.sessionID = chainId
+        }
         return copy
     }
 
@@ -18974,7 +19149,7 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             input.removeFirst()
         }
         openResponsesContextStore.store(responseId: responseId, model: model,
-            messages: input + assistantMessages)
+            messages: input + assistantMessages, chainId: request.sessionID)
     }
 
     private func handleOpenResponses(

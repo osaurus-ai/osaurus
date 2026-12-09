@@ -1120,6 +1120,7 @@ final class TelegramConnectionService: @unchecked Sendable {
                         spaceId: "telegram",
                         roomId: event.roomId,
                         senderId: event.senderId,
+                        senderName: event.authorName,
                         isBotMessage: event.isBotMessage,
                         isSelfMessage: event.isSelfMessage
                     ),
@@ -1678,15 +1679,21 @@ actor TelegramLongPollTransportRuntime {
             )
         } catch {
             consecutiveFailures += 1
-            let delay = backoffPolicy.delay(consecutiveFailures: consecutiveFailures, jitter: jitter)
+            let rejected = (error as? TelegramAPIError) == .invalidToken
+            // A rejected token will not fix itself; retry slowly until the
+            // user replaces it.
+            let delay =
+                rejected
+                ? backoffPolicy.maxDelay
+                : backoffPolicy.delay(consecutiveFailures: consecutiveFailures, jitter: jitter)
             let health = await publish(
                 AgentChannelTransportHealthState(
                     connectionId: service.connectionId,
                     transportId: Self.transportId,
                     provider: .telegram,
                     status: .failed,
-                    severity: .warning,
-                    summary: "Telegram long polling failed.",
+                    severity: rejected ? .error : .warning,
+                    summary: rejected ? "Telegram rejected the bot token." : "Telegram long polling failed.",
                     detail: service.redactSecrets(in: error.localizedDescription),
                     isRunning: worker != nil,
                     receiveEnabled: true,

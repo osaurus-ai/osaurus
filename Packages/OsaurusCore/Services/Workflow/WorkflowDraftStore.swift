@@ -84,8 +84,9 @@ public final class WorkflowDraftStore: ObservableObject {
     /// How long an inline draft nobody kept stays available to keep.
     static let inlineDraftLifetime: TimeInterval = 24 * 60 * 60
 
-    /// A new empty inline draft, first dropping inline drafts nobody kept
-    /// within `inlineDraftLifetime`. Their runs stay in the Tasks view.
+    /// A new inline draft that takes the request as its input and has no
+    /// steps, first dropping inline drafts nobody kept within
+    /// `inlineDraftLifetime`. Their runs stay in the Tasks view.
     func createInline(now: Date = Date()) -> WorkflowDraft {
         for draft in drafts.values
         where Self.isInline(draft) && draft.templateID == nil
@@ -93,7 +94,10 @@ public final class WorkflowDraftStore: ObservableObject {
         {
             delete(draft.id, keepTestRuns: true)
         }
-        return create(sessionID: Self.inlineSessionPrefix + UUID().uuidString, telemetryOrigin: "inline")
+        var draft = create(sessionID: Self.inlineSessionPrefix + UUID().uuidString, telemetryOrigin: "inline")
+        draft.definition.inputSchema = ArchitectInlineHandoff.requestSchema
+        write(draft)
+        return draft
     }
 
     /// Brings a draft up to `template`, a newer saved version of what it

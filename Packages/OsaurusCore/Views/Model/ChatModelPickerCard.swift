@@ -48,6 +48,9 @@ struct ChatPickerOptionsSnapshot: Equatable {
         /// (toggle options) where a heading would only repeat the label.
         let title: String?
         let rows: [Row]
+        /// What the section's feature does; shown behind an info icon.
+        var info: String? = nil
+        /// State the user must see without hovering (validation, blocked).
         let footnote: String?
         /// Quiet "Reset to default" link shown when the user has an explicit
         /// value and the section has no dedicated Default row.
@@ -70,6 +73,19 @@ struct ChatPickerOptionsSnapshot: Equatable {
     }
 
     static let thinkingSectionID = "thinking"
+    private static let effortSectionIDs = ["reasoningEffort", "reasoning-unsupported", thinkingSectionID]
+
+    static var effortInfo: String {
+        L("How much the model thinks before it answers. Higher effort helps with harder questions but takes longer and uses more tokens.")
+    }
+
+    /// The section that says how hard the model thinks: its effort levels,
+    /// else its Thinking on/off row.
+    var effortSectionID: String? { Self.effortSectionID(in: sections) }
+
+    private static func effortSectionID(in sections: [Section]) -> String? {
+        effortSectionIDs.first { id in sections.contains { $0.id == id } }
+    }
 
     static func make(modelID: String?, control: ModelPickerOptionsControl?) -> ChatPickerOptionsSnapshot? {
         guard let control, !control.isEmpty else { return nil }
@@ -159,8 +175,9 @@ struct ChatPickerOptionsSnapshot: Equatable {
                 }
                 sections.append(
                     Section(id: option.id, title: option.label, rows: rows,
+                            info: option.help,
                             footnote: option.id == "reasoningEffort" && control.thinking == nil
-                                ? control.reasoningValidationMessage ?? option.help : option.help,
+                                ? control.reasoningValidationMessage ?? option.notice : option.notice,
                             reset: hasDefaultSegment ? nil : resetRow)
                 )
             case .toggle:
@@ -178,7 +195,8 @@ struct ChatPickerOptionsSnapshot: Equatable {
                                 action: .toggle(optionID: option.id)
                             )
                         ],
-                        footnote: option.help,
+                        info: option.help,
+                        footnote: option.notice,
                         reset: resetRow
                     )
                 )
@@ -196,6 +214,10 @@ struct ChatPickerOptionsSnapshot: Equatable {
         }
 
         guard !sections.isEmpty else { return nil }
+        let effortID = effortSectionID(in: sections)
+        if let index = sections.firstIndex(where: { $0.id == effortID }), sections[index].info == nil {
+            sections[index].info = effortInfo
+        }
         return ChatPickerOptionsSnapshot(modelID: modelID, sections: sections)
     }
 
@@ -386,7 +408,8 @@ struct ChatModelPickerCard: View {
         let searchHeight = (provider?.models.count ?? 0) > 10 ? 38 : 0
         let rowsHeight = CGFloat(count) * ChatPickerLayout.rowHeight
             + CGFloat(max(0, count - 1)) * ChatPickerLayout.rowSpacing
-        let listHeight = rowsHeight + CGFloat(modelFooter + searchHeight)
+        let groupTitles = CGFloat(provider?.groupTitleCount ?? 0) * PickerCardMetrics.sectionTitleHeight
+        let listHeight = rowsHeight + groupTitles + CGFloat(modelFooter + searchHeight)
         let optionsHeight = options?.estimatedHeight ?? 0
         return CGSize(width: twoColumnWidth + (options == nil ? 0 : optionsColumnWidth + ChatPickerLayout.columnSpacing),
                       height: min(480, max(236, 68 + max(listHeight, optionsHeight))))
@@ -396,6 +419,8 @@ struct ChatModelPickerCard: View {
         columns
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .pickerCardSurface(assignmentFamily: 26)
+            // The card is hosted in its own panel, outside the window's environment.
+            .settingsLandingEnvironment()
             .contentShape(Rectangle())
             .onAppear {
                 keyboardNavigation = NSApp.currentEvent?.type == .keyDown
@@ -491,15 +516,16 @@ struct ChatModelPickerCard: View {
         DispatchQueue.main.async { onSizeChange(size) }
     }
 
-    private func heading(_ title: String) -> some View {
-        PickerCardHeading(title: title, assignmentFamily: 26) { EmptyView() }
+    private func heading(_ title: String, info: String? = nil, lessonAnchor anchor: String? = nil) -> some View {
+        PickerCardHeading(title: title, assignmentFamily: 26, info: info) { EmptyView() }
+            .lessonAnchor(anchor, radius: theme.radius.small)
             .padding(.bottom, ModelPickerInspectionStyle.metric("elements.layout.headingGap", theme.space.s8, theme))
             .nativeCatalogTarget(["component.library.26.elements.heading.heading", "component.library.26.elements.body.foreground", "component.library.26.elements.layout.headingGap"], "\(title) heading → content")
     }
 
     private var providerColumn: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(L("Provider"))
+            heading(L("Provider"), lessonAnchor: "lessons.modelPicker.provider")
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: ChatPickerLayout.rowSpacing) {
@@ -537,7 +563,7 @@ struct ChatModelPickerCard: View {
 
     private var modelColumn: some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(L("Model"))
+            heading(L("Model"), lessonAnchor: "lessons.modelPicker.model")
             if (provider?.models.count ?? 0) > 10 {
                 SearchField(text: $search, placeholder: "Find a model", fillsAvailableWidth: true,
                     onFocusChange: { focused in
@@ -573,55 +599,17 @@ struct ChatModelPickerCard: View {
                             .id(option.id)
                             .help(locked ? L("Wait for the current reply to finish before switching runtimes.") : option.title)
                         }
-                        ForEach(models) { model in
-                            let key = "model:\(model.id)"
-                            let locked = runtimeSwitchLocked && selectedHarnessID != nil
-                            HStack(spacing: theme.space.s0) {
-                                ChatPickerRow(title: model.displayName, selected: model.id == builtInSelectedModel,
-                                              muted: locked,
-                                              focused: keyboardNavigation && focus == key, icon: { EmptyView() }) {
-                                    guard !locked else { return }
-                                    if selectedHarnessID != nil { onSelectHarness(nil) }
-                                    selectedModel = model.id
-                                }
-                                .disabled(locked)
-                                .focused($focus, equals: key)
-                                if provider?.isOsaurusCloud == true {
-                                    let saved = favorites.isFavorite(model.favoriteKey)
-                                    Button {
-                                        favorites.toggle(model.favoriteKey)
-                                    } label: {
-                                        Image(systemName: saved ? "star.fill" : "star")
-                                            .glyphSize(.label)
-                                            .frame(width: 28, height: ChatPickerLayout.rowHeight)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(ModelFavoriteButtonStyle())
-                                    .focusable()
-                                    .focusEffectDisabled()
-                                    .focused($focus, equals: "favorite:\(model.id)")
-                                    .overlay {
-                                        if keyboardNavigation && focus == "favorite:\(model.id)" {
-                                            VStack {
-                                                Spacer()
-                                                Rectangle().fill(theme.text.secondary).frame(height: 1).padding(
-                                                    .horizontal,
-                                                    6
-                                                )
-                                            }
-                                        }
-                                    }
-                                    .onKeyPress(.return) {
-                                        guard inspectorEnabled else { return .ignored }
-                                        favorites.toggle(model.favoriteKey); return .handled
-                                    }
-                                    .accessibilityLabel("\(saved ? L("Remove from favorites") : L("Add to favorites")): \(model.displayName)")
-                                    .help(saved ? L("Remove from favorites") : L("Add to favorites"))
-                                }
+                        let encryptedIDs = provider?.encryptedModelIDs ?? []
+                        let encrypted = models.filter { encryptedIDs.contains($0.id) }
+                        let others = models.filter { !encryptedIDs.contains($0.id) }
+                        if !encrypted.isEmpty {
+                            encryptedGroupTitle
+                            ForEach(encrypted) { modelRow($0, encrypted: true) }
+                            if !others.isEmpty {
+                                PickerCardSectionTitle(title: L("Other models"), assignmentFamily: 26) { EmptyView() }
                             }
-                            .id(key)
-                            .help(model.displayName)
                         }
+                        ForEach(others) { modelRow($0, encrypted: false) }
                         if models.isEmpty && harnessOptions.isEmpty {
                             Text(
                                 search.isEmpty
@@ -664,12 +652,89 @@ struct ChatModelPickerCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    /// "Encrypted" heading over the encrypted models, with the explainer on hover.
+    private var encryptedGroupTitle: some View {
+        PickerCardSectionTitle(
+            title: EncryptedChatCopy.badge, assignmentFamily: 26,
+            titleAccessory: AnyView(
+                Image(systemName: "info.circle")
+                    .glyphSize(.footnote)
+                    .foregroundStyle(theme.text.tertiary)
+                    .contentShape(Rectangle())
+                    .pickerHoverCard { EncryptedChatExplainerCard() }
+                    .accessibilityLabel(EncryptedChatCopy.title)
+                    .accessibilityHint(EncryptedChatCopy.body))
+        ) { EmptyView() }
+        .accessibilityIdentifier("chat-model-picker-encrypted-group")
+    }
+
+    private func modelRow(_ model: ModelPickerItem, encrypted: Bool) -> some View {
+        let key = "model:\(model.id)"
+        let locked = runtimeSwitchLocked && selectedHarnessID != nil
+        return HStack(spacing: theme.space.s0) {
+            ChatPickerRow(title: model.displayName, selected: model.id == builtInSelectedModel,
+                          muted: locked,
+                          focused: keyboardNavigation && focus == key, icon: {
+                              if encrypted {
+                                  Image(systemName: "lock.fill")
+                                      .glyphSize(.footnote, weight: .semibold)
+                                      .foregroundStyle(theme.status.success.foreground)
+                              }
+                          }) {
+                guard !locked else { return }
+                if selectedHarnessID != nil { onSelectHarness(nil) }
+                selectedModel = model.id
+            }
+            .disabled(locked)
+            .focused($focus, equals: key)
+            if provider?.isOsaurusCloud == true {
+                let saved = favorites.isFavorite(model.favoriteKey)
+                Button {
+                    favorites.toggle(model.favoriteKey)
+                } label: {
+                    Image(systemName: saved ? "star.fill" : "star")
+                        .glyphSize(.label)
+                        .frame(width: 28, height: ChatPickerLayout.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(ModelFavoriteButtonStyle())
+                .focusable()
+                .focusEffectDisabled()
+                .focused($focus, equals: "favorite:\(model.id)")
+                .overlay {
+                    if keyboardNavigation && focus == "favorite:\(model.id)" {
+                        VStack {
+                            Spacer()
+                            Rectangle().fill(theme.text.secondary).frame(height: 1).padding(
+                                .horizontal,
+                                6
+                            )
+                        }
+                    }
+                }
+                .onKeyPress(.return) {
+                    guard inspectorEnabled else { return .ignored }
+                    favorites.toggle(model.favoriteKey); return .handled
+                }
+                .accessibilityLabel("\(saved ? L("Remove from favorites") : L("Add to favorites")): \(model.displayName)")
+                .help(saved ? L("Remove from favorites") : L("Add to favorites"))
+            }
+        }
+        .id(key)
+        .help(encrypted ? "\(model.displayName) · \(EncryptedChatCopy.badge)" : model.displayName)
+        .accessibilityValue(encrypted ? EncryptedChatCopy.badge : "")
+    }
+
     private func optionsColumn(_ snapshot: ChatPickerOptionsSnapshot) -> some View {
         // A lone titled section names the column itself instead of nesting
         // under a generic heading.
         let promotedTitle = snapshot.sections.count == 1 ? snapshot.sections.first?.title : nil
+        let effortIsPromoted = promotedTitle != nil && snapshot.sections.first?.id == snapshot.effortSectionID
         return VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(promotedTitle ?? L("Model options"))
+            heading(
+                promotedTitle ?? L("Model options"),
+                info: promotedTitle != nil ? snapshot.sections.first?.info : nil,
+                lessonAnchor: effortIsPromoted ? "lessons.modelPicker.effort" : nil)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: ChatPickerLayout.sectionSpacing) {
@@ -694,7 +759,10 @@ struct ChatModelPickerCard: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
             if showsTitle, let title = section.title {
-                PickerCardSectionTitle(title: title, assignmentFamily: 26) { EmptyView() }
+                PickerCardSectionTitle(title: title, assignmentFamily: 26, info: section.info) { EmptyView() }
+                    .lessonAnchor(
+                        section.id == snapshot.effortSectionID ? "lessons.modelPicker.effort" : nil,
+                        radius: theme.radius.small)
             }
             VStack(spacing: ChatPickerLayout.rowSpacing) {
                 ForEach(section.rows) { row in

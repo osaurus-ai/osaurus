@@ -86,10 +86,13 @@ enum WorkflowExecutionContext {
     /// chat never reach a step: they name the bridge call that started the
     /// run, not the agent the step runs as.
     private static func bindPromptScope<T>(_ caller: WorkflowCaller, _ body: () async throws -> T) async throws -> T {
-        try await ChatExecutionContext.$denyUnapprovedToolPrompts.withValue(caller.deniesUnapprovedPrompts) {
-            try await ChatExecutionContext.$harnessTokenAgentId.withValue(nil) {
-                try await ChatExecutionContext.$harnessChatId.withValue(nil) {
-                    try await body()
+        let skipped = Set(caller.skippedPermissions.compactMap(SystemPermission.init(rawValue:)))
+        return try await ChatExecutionContext.$denyUnapprovedToolPrompts.withValue(caller.deniesUnapprovedPrompts) {
+            try await ChatExecutionContext.$skippedSystemPermissions.withValue(skipped) {
+                try await ChatExecutionContext.$harnessTokenAgentId.withValue(nil) {
+                    try await ChatExecutionContext.$harnessChatId.withValue(nil) {
+                        try await body()
+                    }
                 }
             }
         }

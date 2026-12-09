@@ -1,0 +1,196 @@
+{
+  "id": "workflow.nested-structured-output",
+  "domain": "workflow",
+  "label": "workflow • inference node fills a nested schema: rows of objects inside the result",
+  "query": "inference node fills a nested schema: rows of objects inside the result",
+  "notes": "One generate node whose schema nests arrays of objects, with a nullable field. Pins that structured output holds past one level and stays grounded: the owners and the one stated due date come from the transcript.",
+  "fixtures": {},
+  "expect": {
+    "workflow": {
+      "definition": {
+        "edges": [],
+        "examples": [],
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "transcript": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "transcript"
+          ]
+        },
+        "model_slots": [],
+        "nodes": [
+          {
+            "id": "extract",
+            "kind": "inference",
+            "name": "Extract Meeting",
+            "inference": {
+              "instructions": "From the meeting transcript, list the attendees with their roles, the decisions made, and the action items with their owner, the task, and the due date when one was said (null when none was).",
+              "mode": "generate",
+              "model_slot": "extractor"
+            },
+            "input": {
+              "transcript": "{{input.transcript}}"
+            },
+            "output_schema": {
+              "type": "object",
+              "properties": {
+                "attendees": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "role"
+                    ]
+                  }
+                },
+                "decisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "action_items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "owner": {
+                        "type": "string"
+                      },
+                      "task": {
+                        "type": "string"
+                      },
+                      "due": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "owner",
+                      "task",
+                      "due"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "attendees",
+                "decisions",
+                "action_items"
+              ]
+            },
+            "retry": {
+              "backoff_seconds": 1,
+              "max_attempts": 1
+            },
+            "timeout": 180
+          }
+        ],
+        "output": "{{nodes.extract.output}}",
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "attendees": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "role"
+                ]
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "action_items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "owner": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "due": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "owner",
+                  "task",
+                  "due"
+                ]
+              }
+            }
+          },
+          "required": [
+            "attendees",
+            "decisions",
+            "action_items"
+          ]
+        },
+        "requirement_notes": {},
+        "secrets": []
+      },
+      "input": {
+        "transcript": "Priya (product lead): Let's ship the export feature on the 14th. Marcus (engineer): Agreed, I'll finish the CSV writer by Friday. Lena (designer): I'll redo the empty state, no date yet. Priya: Decision made then, we ship on the 14th and skip the PDF option for now."
+      },
+      "nodeStatuses": {
+        "extract": "done"
+      },
+      "outputKeys": [
+        "attendees",
+        "decisions",
+        "action_items"
+      ],
+      "outputContains": {
+        "attendees": [
+          "priya",
+          "marcus",
+          "lena"
+        ],
+        "action_items": [
+          "marcus",
+          "lena",
+          "csv",
+          "friday"
+        ],
+        "decisions": [
+          "14"
+        ]
+      }
+    }
+  }
+}

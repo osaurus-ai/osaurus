@@ -7,6 +7,7 @@
 //  conversation whenever a chat is opened.
 //
 
+import Combine
 import Foundation
 import Testing
 
@@ -64,6 +65,35 @@ struct ChatContentPageRoutingTests {
 
             state.showAllChats()
             state.startNewChat()
+            #expect(state.chatPage == .conversation)
+        }
+    }
+
+    @Test("the back a pushed page hands up goes first, and a redraw of it publishes nothing")
+    func pageBackGoesFirst() async throws {
+        try await ChatHistoryTestStorage.run {
+            let state = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            state.showAllChats()
+            var pagePopped = 0
+            let owner = UUID()
+            let back = SettingsTitleBarBack(
+                destination: SettingsBackDestination(title: "Insights") { pagePopped += 1 }, owner: owner)
+            state.setPageBack(back)
+
+            var published = 0
+            let watching = state.$pageBack.dropFirst().sink { _ in published += 1 }
+            defer { watching.cancel() }
+            state.setPageBack(
+                SettingsTitleBarBack(
+                    destination: SettingsBackDestination(title: "Insights") { pagePopped += 1 }, owner: owner))
+            #expect(published == 0)
+
+            state.goBackFromMenu()
+            #expect(pagePopped == 1)
+            #expect(state.chatPage.isAllChats, "the page's back, not the surface's")
+
+            state.setPageBack(nil)
+            state.goBackFromMenu()
             #expect(state.chatPage == .conversation)
         }
     }

@@ -337,6 +337,10 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
     /// button or an automation bound to it. Not carried into a step's
     /// sub-run, which is another workflow's.
     public var widgetInstanceID: UUID?
+    /// `SystemPermission` raw names the person chose to go without before
+    /// the run started (steps that may fail). A step that needs one fails
+    /// at once instead of asking again.
+    public var skippedPermissions: [String] = []
 
     public init(
         kind: Kind, agentID: UUID? = nil, agentName: String? = nil, sessionID: String? = nil,
@@ -410,6 +414,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         case workspaceId = "workspace_id"
         case fromPhone = "from_phone"
         case widgetInstanceID = "widget_instance_id"
+        case skippedPermissions = "skipped_permissions"
     }
 
     public init(from decoder: Decoder) throws {
@@ -436,6 +441,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         workspaceId = try c.decodeIfPresent(String.self, forKey: .workspaceId)
         fromPhone = try c.decodeIfPresent(Bool.self, forKey: .fromPhone) ?? false
         widgetInstanceID = try c.decodeIfPresent(UUID.self, forKey: .widgetInstanceID)
+        skippedPermissions = try c.decodeIfPresent([String].self, forKey: .skippedPermissions) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -462,6 +468,7 @@ public struct WorkflowCaller: Codable, Sendable, Equatable {
         try c.encodeIfPresent(workspaceId, forKey: .workspaceId)
         if fromPhone { try c.encode(fromPhone, forKey: .fromPhone) }
         try c.encodeIfPresent(widgetInstanceID, forKey: .widgetInstanceID)
+        if !skippedPermissions.isEmpty { try c.encode(skippedPermissions, forKey: .skippedPermissions) }
     }
 }
 

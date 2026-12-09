@@ -191,12 +191,20 @@ enum SpaceBoard: Hashable, Sendable {
     case space(UUID)
 }
 
-/// A board the person made: a name, shown in the sidebar and as the page
-/// title, and its widgets.
+/// A board the person made: a name and icon, shown in the sidebar and as
+/// the page title, and its widgets.
 struct Space: Codable, Equatable, Identifiable, Sendable {
+    /// Drawn while a Space has no icon of its own.
+    static let defaultIcon = "square.grid.2x2"
+
     let id: UUID
     var name: String
     var entries: [HomeBoardEntry]
+    /// An SF Symbol from `SpaceBoardStore.iconChoices`; nil draws `defaultIcon`.
+    /// Optional so Spaces saved before icons existed still decode.
+    var icon: String? = nil
+
+    var displayIcon: String { icon ?? Self.defaultIcon }
 }
 
 enum SpaceNameProblem: Equatable {
@@ -325,6 +333,23 @@ final class SpaceBoardStore: ObservableObject {
         let name = cleanedName(raw)
         guard spaces[index].name != name else { return true }
         spaces[index].name = name
+        saveSpaces()
+        return true
+    }
+
+    /// The symbols a Space can wear: its default, then the widget icon set.
+    static let iconChoices: [String] = [Space.defaultIcon] + WidgetCatalog.iconsInOrder
+
+    /// Sets the Space's icon; nil (or the default) goes back to the
+    /// default. False, leaving it as it was, for a symbol outside
+    /// `iconChoices`.
+    @discardableResult
+    func setIcon(_ id: UUID, to symbol: String?) -> Bool {
+        guard let index = spaces.firstIndex(where: { $0.id == id }) else { return false }
+        let icon = symbol == Space.defaultIcon ? nil : symbol
+        if let icon, !WidgetCatalog.icons.contains(icon) { return false }
+        guard spaces[index].icon != icon else { return true }
+        spaces[index].icon = icon
         saveSpaces()
         return true
     }
@@ -484,25 +509,6 @@ final class SpaceBoardStore: ObservableObject {
 
     // MARK: - Installed workflows
 
-    /// The starter widgets wait while Home's Start card is up, so a
-    /// newcomer is not greeted by results that have not run yet.
-    private var holdsStarters: Bool { defaults.bool(forKey: HomeFirstRunStore.pendingKey) }
-
-    /// The Start card ended. `seed`: the starters join as they would have;
-    /// otherwise the person's first task put its own widget on Home and the
-    /// starters never join.
-    func releaseStarters(seed: Bool) {
-        if seed {
-            // Before the first snapshot, that snapshot seeds them.
-            if known != nil { workflowsChanged(latestWorkflows) }
-            return
-        }
-        let all = seeded.union(HomeBoardStarters.templateIDs)
-        guard all != seeded else { return }
-        seeded = all
-        defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)
-    }
-
     func workflowsChanged(_ workflows: [InstalledWorkflow]) {
         let byID = Dictionary(workflows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let gone = known.map { $0.subtracting(byID.keys) } ?? []
@@ -517,8 +523,7 @@ final class SpaceBoardStore: ObservableObject {
                 next.append(entry)
             }
         }
-        let seeding =
-            holdsStarters ? (entries: next, seeded: seeded) : HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
+        let seeding = HomeBoardStarters.seed(next, seeded: seeded, workflows: workflows)
         if seeding.seeded != seeded {
             seeded = seeding.seeded
             defaults.set(seeded.map(\.uuidString).sorted(), forKey: Self.seededKey)

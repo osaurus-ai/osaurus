@@ -235,16 +235,6 @@ public enum ProviderCredentialInstructionsCatalog {
                 storageAuthType: .xaiOAuth,
                 presetId: preset.rawValue
             )
-        case .venice:
-            return ProviderCredentialInstructions(
-                providerType: providerType,
-                displayName: L("Venice AI"),
-                authMethod: .apiKey,
-                getKeyURL: getKeyURL,
-                keyFormatHint: L("Generate a key from venice.ai/settings/api."),
-                storageAuthType: .apiKey,
-                presetId: preset.rawValue
-            )
         case .ollama:
             return ProviderCredentialInstructions(
                 providerType: providerType,

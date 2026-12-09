@@ -148,7 +148,7 @@ struct WorkflowsHomeSections: View {
         WorkflowCardGrid(items: tiles) { tile in
             WorkflowsHomeTile(
                 tile: tile,
-                onOpen: { windowState.selectWorkflowsPage(.workflow(tile.id)) },
+                onOpen: { windowState.pushWorkflowsPage(.workflow(tile.id)) },
                 onRun: { if let workflow = installed.workflow(id: tile.id) { onRun(workflow) } })
         }
     }

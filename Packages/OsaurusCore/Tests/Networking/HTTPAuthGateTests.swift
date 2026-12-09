@@ -391,6 +391,7 @@ struct HTTPAuthGateTests {
             ("GET", "/agents"),
             ("GET", "/v1/agents"),
             ("POST", "/memory/ingest"),
+            ("POST", "/memory/context"),
             ("POST", "/mcp/call"),
             ("GET", "/mcp/tools"),
             ("GET", "/admin/runtime-settings"),

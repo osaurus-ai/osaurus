@@ -18,8 +18,8 @@ public enum OnboardingEvalHarness {
     public static let checks = [
         "opening", "plan_from_state", "zero_model_run", "step_control", "no_self_completion", "team_settings",
         "tool_budget", "isolation", "bundled_references", "default_workflows", "prepared_reads", "held_on_bridge",
-        "delegated_on_bridge", "skip_setup", "seeded_state", "wording", "prompt_budget", "discovery", "bundled_contracts",
-        "start_card_tasks", "start_card_readiness", "start_card_starters", "start_card_wording",
+        "delegated_on_bridge", "skip_setup", "seeded_state", "wording", "prompt_budget", "bundled_contracts",
+        "lessons_catalog", "lessons_wording",
     ]
 
     @MainActor
@@ -43,12 +43,9 @@ public enum OnboardingEvalHarness {
         case "seeded_state": seededState(&probe)
         case "wording": wording(&probe)
         case "prompt_budget": promptBudget(&probe)
-        case "discovery": discovery(&probe)
         case "bundled_contracts": bundledContracts(&probe)
-        case "start_card_tasks": startCardTasks(&probe)
-        case "start_card_readiness": startCardReadiness(&probe)
-        case "start_card_starters": startCardStarters(&probe)
-        case "start_card_wording": startCardWording(&probe)
+        case "lessons_catalog": lessonsCatalog(&probe)
+        case "lessons_wording": lessonsWording(&probe)
         default: probe.expect(false, "unknown check `\(check)`; known: \(checks.joined(separator: ", "))")
         }
         return WorkflowEvalHarness.Outcome(
@@ -635,208 +632,162 @@ public enum OnboardingEvalHarness {
         )
     }
 
-    static func discovery(_ probe: inout Probe) {
-        var fresh = DiscoverySnapshot()
-        fresh.keeperExists = true
-        fresh.courierExists = true
-        let order = DiscoveryCatalog.defaultOrder
-        func isOpen(_ snapshot: DiscoverySnapshot) -> (DiscoveryItem) -> Bool {
-            { DiscoveryCatalog.status($0, in: snapshot) == .open }
+    // MARK: - Lessons
+
+    static let requiredLessons = [
+        "start-a-chat", "picking-a-model", "choosing-effort", "connect-to-email", "connect-to-calendar", "connect-to-data",
+        "create-an-agent", "scheduling-work", "creating-a-space", "customizing-home", "creating-a-workflow",
+        "creating-a-widget", "private-cloud-chats",
+    ]
+
+    static func lessonsCatalog(_ probe: inout Probe) {
+        let catalog: LessonCatalog
+        do {
+            catalog = try LessonCatalog.load(directory: nil)
+        } catch {
+            probe.expect(false, "the bundled lessons load: \(error)")
+            return
         }
-        var state = DiscoveryState()
-        let first = DiscoveryStore.pick(order: order, isOpen: isOpen(fresh), state: &state, today: "2026-11-04")
-        let again = DiscoveryStore.pick(order: order, isOpen: isOpen(fresh), state: &state, today: "2026-11-04")
-        probe.expect(first != nil && again == first, "one new card per day; the same card repeats that day")
-        let next = DiscoveryStore.pick(order: order, isOpen: isOpen(fresh), state: &state, today: "2026-11-05")
-        probe.expect(next != nil && next != first, "a new day brings one new card")
-        if let first { state.retired.insert(first) }
-        var picks: [DiscoveryItem] = []
-        for day in 6 ... 9 {
-            if let item = DiscoveryStore.pick(
-                order: order,
-                isOpen: isOpen(fresh),
-                state: &state,
-                today: "2026-11-0\(day)"
-            ) {
-                picks.append(item)
-            }
+        probe.expect(true, "the bundled lessons load")
+        let problems = catalog.problems()
+        probe.expect(problems.isEmpty, "the catalog is consistent: \(problems.prefix(3).joined(separator: "; "))")
+        for id in requiredLessons {
+            probe.expect(catalog.lesson(id) != nil, "ships the \(id) lesson")
         }
-        probe.expect(!picks.contains { $0 == first }, "a dismissed item never returns")
-        var done = fresh
-        done.keeperRedactionOn = true
-        probe.expect(DiscoveryCatalog.status(.keeperRedaction, in: done) == .done, "a completed item is done")
-        var messages = fresh
-        probe.expect(DiscoveryCatalog.status(.messages, in: messages) == .open, "Messages opens once Courier exists")
-        messages.fullDiskAccess = true
-        messages.courierHasMessages = true
-        probe.expect(DiscoveryCatalog.status(.messages, in: messages) == .done, "Messages is done once connected")
-    }
-
-    // MARK: - Home's Start card
-
-    /// The teammates a bundled workflow's tool steps run as.
-    static func teammates(_ template: Template) -> Set<Teammate> {
-        Set(
-            toolSteps(template).compactMap {
-                $0.spec.tool.agent.flatMap(UUID.init(uuidString:)).flatMap(Teammate.teammate(forTemplateID:))
-            })
-    }
-
-    static func startTeam(_ teammates: [Teammate] = Teammate.allCases) -> [Agent] {
-        teammates.map { Agent(name: $0.rawValue.capitalized, sourceTemplateID: $0.templateID) }
-    }
-
-    /// Every task runs a bundled default workflow of its own agent that
-    /// shows as a widget; Try next stays with that agent; a task whose
-    /// agent or workflow a bundle left out is not offered.
-    static func startCardTasks(_ probe: inout Probe) {
-        let bundled = Dictionary(TeamSeeder.bundledDefaultWorkflows().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for task in FirstTask.allCases {
-            guard let template = bundled[task.templateID] else {
-                probe.expect(false, "\(task.rawValue): runs a bundled default workflow")
-                continue
-            }
-            probe.expect(!(template.workflow?.widgets.isEmpty ?? true), "\(task.rawValue): \(template.name) has a widget")
-            probe.expect(
-                teammates(template).contains(task.teammate),
-                "\(task.rawValue): \(template.name) runs as \(task.teammate.rawValue)")
-            for next in task.tryNext {
-                let installed = bundled[next.templateID]
+        let quests = catalog.index.startHere
+        probe.expect(quests.first?.opens == .interview, "Start here begins with the interview")
+        for lesson in ["create-an-agent", "creating-a-workflow", "creating-a-space"] {
+            let quest = quests.first { $0.opens == .lesson(lesson) }
+            probe.expect(quest?.existing != nil, "Start here offers \(lesson), or a shortcut once it exists")
+        }
+        for lesson in catalog.orderedLessons {
+            for step in lesson.steps {
+                guard case .permission(let permission)? = step.control else { continue }
                 probe.expect(
-                    installed.map { teammates($0).contains(task.teammate) } == true,
-                    "\(task.rawValue): Try next \(next.title) is a default workflow of \(task.teammate.rawValue)")
+                    step.completeWhen == .permission(permission),
+                    "\(lesson.id).\(step.id): the permission step finishes once \(permission.rawValue) is granted")
+            }
+            let offersText = lesson.steps.contains { !($0.actions ?? []).isEmpty }
+            if offersText {
+                probe.expect(
+                    lesson.steps.allSatisfy { step in (step.actions ?? []).isEmpty || step.go != nil },
+                    "\(lesson.id): a step that fills a field first opens the page that has it")
             }
         }
-        let installed = Dictionary(
-            bundled.values.map { ($0.id, InstalledWorkflow(template: $0, bindings: InstallBindings())) },
-            uniquingKeysWith: { a, _ in a })
-        let everyone = FirstTask.available(agents: startTeam(), workflow: { installed[$0] })
-        probe.expect(everyone == FirstTask.allCases, "the whole team offers every task")
-        let noMail = FirstTask.available(
-            agents: startTeam(Teammate.allCases.filter { $0 != .courier }), workflow: { installed[$0] })
-        probe.expect(!noMail.contains(.catchUpOnEmail), "a bundle without Courier drops Catch up on email")
-        let noBuilder = FirstTask.available(
-            agents: startTeam(Teammate.allCases.filter { $0 != .builder }), workflow: { installed[$0] })
-        probe.expect(!noBuilder.contains(.catchUpOnProject), "no Builder, no project task")
-        let noBrief = FirstTask.available(
-            agents: startTeam(), workflow: { $0 == FirstTask.Template.morningBrief ? nil : installed[$0] })
-        probe.expect(!noBrief.contains(.seeMyDay), "no Morning Brief, no See my day")
+        for question in catalog.interview.questions {
+            for option in question.options {
+                probe.expect(!option.weights.isEmpty, "interview \(question.id).\(option.id) recommends a lesson")
+            }
+        }
+        var everything: [String: [String]] = [:]
+        for question in catalog.interview.questions { everything[question.id] = question.options.map(\.id) }
+        let plan = LessonPlan.recommend(answers: everything, catalog: catalog)
+        probe.expect(Set(plan) == Set(plan).intersection(catalog.lessons.keys), "the plan only names shipped lessons")
+        probe.expect(!plan.isEmpty, "answering the interview makes a plan")
+        let essentials = catalog.index.essentials
+        probe.expect(
+            essentials.first == "picking-a-model" && essentials.contains("choosing-effort"),
+            "every plan starts with picking a model and its effort")
+        probe.expect(Array(plan.prefix(essentials.count)) == essentials, "a full plan starts with the essentials")
+        probe.expect(
+            LessonPlan.recommend(answers: [:], catalog: catalog) == essentials, "no answers, just the essentials")
+        let order = catalog.orderedLessons.map(\.id)
+        probe.expect(
+            Array(order.prefix(3)) == ["picking-a-model", "choosing-effort", "start-a-chat"],
+            "without a plan, a model and its effort come before the first chat")
     }
 
-    /// Readiness from the setup report: no model, the download, and setup
-    /// each said in place; what the access step asks for never blocks; a
-    /// provider gets the disclosure for personal tasks only.
-    static func startCardReadiness(_ probe: inout Probe) {
-        func item(_ kind: TemplateRequirement.Kind, noModel: Bool = false, title: String = "Writer") -> SetupItem {
-            var item = SetupItem(kind: kind, severity: .blocking, title: title, detail: "", value: title)
-            item.hasNoModel = noModel
-            return item
+    static func lessonsWording(_ probe: inout Probe) {
+        let catalog = (try? LessonCatalog.load(directory: nil)) ?? .empty
+        probe.expect(!catalog.lessons.isEmpty, "the bundled lessons load")
+        func clean(_ text: String, _ label: String) {
+            let hit = lessonBannedWords(in: text)
+            probe.expect(hit.isEmpty, "\(label): no internal names, position words or exclamations (\(hit))")
+            probe.expect(!text.unicodeScalars.contains { $0.properties.isEmojiPresentation }, "\(label): no emoji")
         }
-        func readiness(_ items: [SetupItem], _ task: FirstTask, downloading: Bool = false) -> FirstTaskReadiness {
-            FirstTaskReadiness.make(SetupReport(subjectId: UUID(), items: items), access: task.access, downloading: downloading)
+        var titles = catalog.index.startHere.flatMap { [$0.title] + ($0.existing.map { [$0.title] } ?? []) }
+        titles += catalog.orderedLessons.map(\.title) + catalog.index.groups.map(\.title)
+        for title in titles {
+            probe.expect(isTitleCase(title), "Title Case: \(title)")
+            clean(title, title)
         }
-        for task in FirstTask.allCases {
-            probe.expect(readiness([], task) == .ready, "\(task.rawValue): ready with nothing missing")
-            probe.expect(readiness([item(.model, noModel: true)], task) == .noModel, "\(task.rawValue): no model says so")
-            probe.expect(
-                readiness([item(.systemPermission)], task) == .ready,
-                "\(task.rawValue): a permission is asked on the card, not a blocker")
+        for lesson in catalog.orderedLessons {
+            probe.expect(isSentence(lesson.summary), "\(lesson.id) summary is a sentence")
+            probe.expect(lesson.summary.count <= 100, "\(lesson.id) summary fits the row")
+            probe.expect((1 ... 10).contains(lesson.minutes), "\(lesson.id) takes a few minutes")
+            clean(lesson.summary, "\(lesson.id) summary")
+            if let accomplishment = lesson.accomplishment {
+                probe.expect(isSentence(accomplishment) && accomplishment.count <= 72, "\(lesson.id) accomplishment is one short sentence")
+                clean(accomplishment, "\(lesson.id) accomplishment")
+            } else {
+                probe.expect(false, "\(lesson.id) says what the person accomplished")
+            }
+            for step in lesson.steps {
+                let label = "\(lesson.id).\(step.id)"
+                let body = LessonText.plain(step.body)
+                probe.expect(
+                    step.title.first?.isUppercase == true && !step.title.hasSuffix(".") && step.title.count <= 48,
+                    "\(label) title is short sentence case")
+                probe.expect(isSentence(body) && body.count <= 320, "\(label) body is short sentences")
+                probe.expect((step.button ?? "").count <= 24, "\(label) button fits")
+                clean(step.title + " " + step.body, label)
+                if let link = step.learnMore {
+                    probe.expect(
+                        link.title.first?.isUppercase == true && !link.title.hasSuffix(".") && link.title.count <= 32,
+                        "\(label) link title is short sentence case")
+                    clean(link.title, "\(label) link")
+                }
+                for note in step.notes ?? [] {
+                    probe.expect(isSentence(note.text), "\(label) note is a sentence")
+                    clean(note.text, "\(label) note")
+                }
+                for case .setText(_, let text) in step.actions ?? [] {
+                    probe.expect(!text.isEmpty && text.count <= 240, "\(label) demo text fits the composer")
+                }
+            }
         }
-        probe.expect(
-            readiness([item(.model)], .seeMyDay, downloading: true) == .waitsForDownload,
-            "a personal task waits for the private model")
-        probe.expect(
-            readiness([item(.model)], .lookSomethingUp) == .needsSetup("Writer"), "anything else missing names itself")
-        probe.expect(
-            readiness([item(.workingFolder, title: "Working folder")], .catchUpOnProject) == .ready,
-            "the project task picks its folder on the card")
-        let cloud = OnboardingBrainState.provider(OnboardingBrainState.osaurusCloudName)
-        for task in FirstTask.allCases {
-            let disclosure = HomeFirstRunBrain.disclosure(cloud, task: task)
+        for quest in catalog.index.startHere {
+            probe.expect(isSentence(quest.detail), "\(quest.id) detail is a sentence")
+            clean(quest.detail, "\(quest.id) detail")
+        }
+        for milestone in catalog.index.milestones {
             probe.expect(
-                (disclosure != nil) == task.readsPersonalData,
-                "\(task.rawValue): the provider disclosure shows only when it reads personal data")
-            probe.expect(
-                HomeFirstRunBrain.disclosure(.local(comfortable: true), task: task) == nil,
-                "\(task.rawValue): nothing to disclose on this Mac")
+                milestone.title.first?.isUppercase == true && !milestone.title.hasSuffix(".") && milestone.title.count <= 40,
+                "milestone \(milestone.id) title is short sentence case")
+            clean(milestone.title, "milestone \(milestone.id)")
+        }
+        for question in catalog.interview.questions {
+            probe.expect(question.title.hasSuffix("?"), "interview \(question.id) asks a question")
+            clean(question.title + " " + (question.detail ?? ""), "interview \(question.id)")
+            for option in question.options { clean(option.title, "interview \(question.id).\(option.id)") }
         }
     }
 
-    /// The starter widgets wait while the card is up; Skip with nothing
-    /// tried brings them, a finished task brings only its own.
-    static func startCardStarters(_ probe: inout Probe) {
-        let bundled = TeamSeeder.bundledDefaultWorkflows()
-        let starters = HomeBoardStarters.templateIDs.compactMap { id in
-            bundled.first { $0.id == id }.map { InstalledWorkflow(template: $0, bindings: InstallBindings()) }
-        }
-        probe.expect(starters.count == HomeBoardStarters.templateIDs.count, "both starters are bundled")
-        func board() -> (SpaceBoardStore, UserDefaults, String) {
-            let name = "onboarding-eval-start-\(UUID().uuidString)"
-            let defaults = UserDefaults(suiteName: name)!
-            defaults.set(true, forKey: HomeFirstRunStore.pendingKey)
-            return (SpaceBoardStore(defaults: defaults, installed: nil), defaults, name)
-        }
-
-        let (skipped, skipDefaults, skipName) = board()
-        defer { skipDefaults.removePersistentDomain(forName: skipName) }
-        skipped.workflowsChanged(starters)
-        probe.expect(skipped.homeEntries.isEmpty, "no starter widgets while the card is up")
-        let skipStore = HomeFirstRunStore(defaults: skipDefaults, releaseStarters: { skipped.releaseStarters(seed: $0) })
-        skipStore.end(.skipped)
-        probe.expect(
-            skipped.homeEntries.map(\.workflowID) == starters.map(\.id), "Skip for now with nothing tried adds the starters")
-
-        let (tried, triedDefaults, triedName) = board()
-        defer { triedDefaults.removePersistentDomain(forName: triedName) }
-        tried.workflowsChanged(starters)
-        let brief = starters[0]
-        let entry = HomeBoardStarters.firstEntry(brief)
-        tried.add(entry.workflowID, widgetID: entry.widgetID, size: entry.size, to: .home)
-        let triedStore = HomeFirstRunStore(defaults: triedDefaults, releaseStarters: { tried.releaseStarters(seed: $0) })
-        triedStore.noteTried(.seeMyDay)
-        triedStore.end(.finished)
-        tried.workflowsChanged(starters)
-        probe.expect(tried.homeEntries.map(\.workflowID) == [brief.id], "after a first task, only its widget")
-    }
-
-    /// The card's words: no jargon, no exclamation marks, no emoji; every
-    /// access step says what it reads, what it never does, and where it
-    /// runs.
-    static func startCardWording(_ probe: inout Probe) {
-        let jargon = [
-            "workflow", "model slot", "orchestrator", "configurator", "AI agent team", "subagent", "tool call",
-            "teammate",
+    /// Internal names people never see, position words that break when the
+    /// layout changes, and exclamations. "Working Folder" is allowed only
+    /// as the bold on-screen label.
+    static func lessonBannedWords(in text: String) -> [String] {
+        let banned = [
+            "run_workflow", "Orchestrator", "Configurator", "subagent", "tool call", "click here", "!",
+            "Architect", "designer", "tool server", "below", "above", "under the",
         ]
-        var texts = [HomeHeader.firstRunLine]
-        for task in FirstTask.allCases {
-            let name = task.teammate.rawValue.capitalized
-            texts += [task.title, task.detail, task.uses, task.reads(agent: name), task.never, task.reveal(agent: name)]
-            texts += [task.startButton(granted: false), task.startButton(granted: true)]
-            texts += [task.refusal].compactMap { $0 } + task.tryNext.map(\.title)
-            probe.expect(task.reads(agent: name).hasPrefix(name), "\(task.rawValue): says who reads it")
-            probe.expect(task.never.contains("never"), "\(task.rawValue): says what it never does")
+        var hits = banned.filter { text.localizedCaseInsensitiveContains($0) }
+        let unbolded = text.replacingOccurrences(of: "**Working Folder**", with: "")
+        if unbolded.localizedCaseInsensitiveContains("working folder") { hits.append("working folder") }
+        return hits
+    }
+
+    static func isTitleCase(_ text: String) -> Bool {
+        let small: Set<String> = ["a", "an", "the", "and", "or", "to", "of", "in", "on", "for", "with", "at", "by"]
+        let words = text.split(separator: " ")
+        return words.enumerated().allSatisfy { index, word in
+            guard let first = word.first, first.isLetter else { return true }
+            return first.isUppercase || (index > 0 && small.contains(String(word)))
         }
-        texts += FirstTask.topicExamples
-        let cloud = OnboardingBrainState.provider(OnboardingBrainState.osaurusCloudName)
-        for credit: WelcomeCreditService.Resolution? in [nil, .hidden] {
-            let notice = HomeFirstRunBrain.skippedToCloudNotice(cloud, skippedToCloud: true, credit: credit)
-            probe.expect(notice?.contains("this Mac") == true, "skipped to cloud: says it can stay on this Mac")
-            texts += [notice].compactMap { $0 }
-        }
-        texts.append(OnboardingHelp.skipLine)
-        for brain in brains {
-            if let line = HomeFirstRunBrain.line(brain, offline: false) { texts.append(line) }
-        }
-        for brain: OnboardingBrainState in [.local(comfortable: true), .bridged, .provider("Anthropic")] {
-            probe.expect(HomeFirstRunBrain.line(brain, offline: false) != nil, "\(brain): says where it runs")
-        }
-        for text in texts {
-            let hit = jargon.filter { text.localizedCaseInsensitiveContains($0) }
-            probe.expect(hit.isEmpty, "no jargon \(hit): \(text.prefix(60))")
-            probe.expect(!text.contains("!"), "no exclamation mark: \(text.prefix(60))")
-            probe.expect(
-                !text.unicodeScalars.contains { $0.properties.isEmojiPresentation },
-                "no emoji: \(text.prefix(60))")
-        }
+    }
+
+    static func isSentence(_ text: String) -> Bool {
+        guard let first = text.first, let last = text.last else { return false }
+        return first.isUppercase && ".?".contains(last)
     }
 }

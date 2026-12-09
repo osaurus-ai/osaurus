@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "essentials": ["picking-a-model", "choosing-effort"],
+  "startHere": [
+    {
+      "id": "interview",
+      "title": "Get a Learning Plan",
+      "detail": "Answer four quick questions and we'll pick lessons for you.",
+      "icon": "list.bullet.clipboard",
+      "interview": true
+    },
+    {
+      "id": "agent",
+      "title": "Set Up an Agent",
+      "detail": "Make a helper with its own job, like planning your week.",
+      "icon": "person.crop.circle.badge.plus",
+      "lesson": "create-an-agent",
+      "existing": {
+        "when": { "has": "customAgents" },
+        "title": "Go to Your Agents",
+        "detail": "See the agents you've made and change what they can do.",
+        "go": "agents"
+      }
+    },
+    {
+      "id": "workflow",
+      "title": "Set Up a Workflow",
+      "detail": "Turn a task you repeat into steps Osaurus runs for you.",
+      "icon": "point.3.connected.trianglepath.dotted",
+      "lesson": "creating-a-workflow",
+      "existing": {
+        "when": { "has": "workflows" },
+        "title": "Go to Your Workflows",
+        "detail": "Run, change or schedule the workflows you've made.",
+        "go": "workflows"
+      }
+    },
+    {
+      "id": "space",
+      "title": "Set Up a Space",
+      "detail": "Make a board for one project, with the results you care about.",
+      "icon": "square.grid.2x2",
+      "lesson": "creating-a-space",
+      "existing": {
+        "when": { "has": "spaces" },
+        "title": "Go to Your Spaces",
+        "detail": "Open the boards you've made for each part of your work.",
+        "go": "spaces"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "basics",
+      "title": "The Basics",
+      "lessons": ["picking-a-model", "choosing-effort", "start-a-chat", "private-cloud-chats"]
+    },
+    {
+      "id": "connect",
+      "title": "Connect Your Mac",
+      "lessons": ["connect-to-calendar", "connect-to-email", "connect-to-data"]
+    },
+    {
+      "id": "build",
+      "title": "Build Your Own",
+      "lessons": ["create-an-agent", "creating-a-workflow", "scheduling-work"]
+    },
+    {
+      "id": "home",
+      "title": "Make It Yours",
+      "lessons": ["creating-a-space", "customizing-home", "creating-a-widget"]
+    }
+  ],
+  "milestones": [
+    { "id": "first-chat", "title": "Sent your first message", "icon": "bubble.left", "when": { "has": "chats" } },
+    { "id": "local-model", "title": "Downloaded a model to this Mac", "icon": "arrow.down.circle", "when": { "has": "localModels" } },
+    { "id": "first-agent", "title": "Made your own agent", "icon": "person.crop.circle", "when": { "has": "customAgents" } },
+    { "id": "calendar", "title": "Gave an agent your calendar", "icon": "calendar", "when": { "has": "calendarAgents" } },
+    { "id": "mail", "title": "Gave an agent your email", "icon": "envelope", "when": { "has": "mailAgents" } },
+    { "id": "folder", "title": "Gave an agent a folder to work in", "icon": "folder", "when": { "has": "workingFolders" } },
+    { "id": "first-workflow", "title": "Saved your first workflow", "icon": "point.3.connected.trianglepath.dotted", "when": { "has": "installedWorkflows" } },
+    { "id": "automation", "title": "Set work to run on its own", "icon": "clock.arrow.circlepath", "when": { "has": "automations" } },
+    { "id": "first-space", "title": "Made a space", "icon": "square.grid.2x2", "when": { "has": "spaces" } },
+    { "id": "home-widget", "title": "Added a widget to Home", "icon": "rectangle.on.rectangle", "when": { "has": "homeWidgets" } }
+  ]
+}

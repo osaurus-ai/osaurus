@@ -174,8 +174,8 @@ cp "updates/${APPCAST_FILE}" public-repo/docs/
 FEEDS=("docs/${APPCAST_FILE}")
 COMMIT_MESSAGE="Update ${APPCAST_FILE} for ${VERSION} (${SPARKLE_CHANNEL})"
 
-# A stable 1.x release is also offered in Classic's appcast.xml on the beta
-# channel, so only Classic users with Beta Updates on see it.
+# A stable 1.x release is also offered in Classic's appcast.xml on the release
+# channel, phased, so every Classic user is moved to it.
 if [ "$(python3 "$RELEASE_LANE_PY" field --version "$VERSION" offers_classic_upgrade)" = "true" ]; then
   printf '%s\n' "$NEW_ITEMS" > updates/release-items.xml
   python3 "$RELEASE_LANE_PY" offer-upgrade --version "$VERSION" --items updates/release-items.xml \
@@ -187,7 +187,7 @@ if [ "$(python3 "$RELEASE_LANE_PY" field --version "$VERSION" offers_classic_upg
     --appcast updates/appcast.xml
   cp updates/appcast.xml public-repo/docs/
   FEEDS+=("docs/appcast.xml")
-  COMMIT_MESSAGE="${COMMIT_MESSAGE}; offer it to Classic beta users in appcast.xml"
+  COMMIT_MESSAGE="${COMMIT_MESSAGE}; offer it to Classic users in appcast.xml"
 fi
 
 cd public-repo

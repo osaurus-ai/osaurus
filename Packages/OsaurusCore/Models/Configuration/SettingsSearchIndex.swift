@@ -61,13 +61,15 @@ public struct SettingsSearchEntry: Identifiable, Sendable, Hashable {
     /// Breadcrumb shown in results, e.g. ["Voice", "Speech to Text", "Transcription Model"].
     /// A section that just repeats the tab label (e.g. the "General" card inside
     /// the General tab) is collapsed so results don't read "General › General".
+    /// A page nested under a sidebar row leads with that row ("Agents ›
+    /// Configurator"), the way the sidebar shows it.
     public var breadcrumb: [String] {
         let destination =
             switch tab {
             case .workflows: "Main window › Workflows"
             case .insights: "Main window › Insights"
             case .home: "Main window › Spaces"
-            default: tab.label
+            default: tab.parent.map { "\($0.label) › \(tab.label)" } ?? tab.label
             }
         return section.isEmpty || section == tab.label
             ? [destination, title]
@@ -1109,25 +1111,6 @@ public enum SettingsSearchIndex {
             declarativeSection: "chat"
         ),
         .init(
-            id: "settings.chat.discoveryCards",
-            tab: .chat,
-            section: "Behavior",
-            title: "Show Discovery Cards",
-            keywords: [
-                "discovery", "tips", "suggestions card", "what to try", "new chat card", "skip setup",
-                "setup suggestions", "hide set up osaurus",
-            ],
-            disambiguation: "Not Suggest Follow-Up Questions, which offers next questions after a reply."
-        ),
-        .init(
-            id: "settings.chat.setUpOsaurus",
-            tab: .chat,
-            section: "Behavior",
-            title: "Set Up Osaurus",
-            keywords: ["setup", "onboarding", "getting started", "what is left", "first run"],
-            disambiguation: "Lists what is left to discover in a new chat; it does not restart the first run."
-        ),
-        .init(
             id: "settings.chat.collapseLongPastes",
             tab: .chat,
             section: "Composer",
@@ -2116,8 +2099,11 @@ public enum SettingsSearchIndex {
             title: "Computer Use",
             keywords: [
                 "screen control", "cursor", "automation", "accessibility", "per-app",
-                "autonomy", "app allowlist", "screen context",
-            ]
+                "autonomy", "app allowlist", "screen context", "computer & browser use",
+                "turn on computer use", "enable computer use", "computer use agents", "per agent",
+            ],
+            disambiguation: "Per custom agent: the Agents list on this page is the same switch as the agent's Abilities → Subagents → Computer Use. The Default agent can't use it. Declaratively `agents[].capabilities.computer_use_enabled`.",
+            declarativeSection: "agents"
         ),
         .init(
             id: "computerUse.models",
@@ -2142,12 +2128,38 @@ public enum SettingsSearchIndex {
             disambiguation: "Blocks your clicks and keys to the app Computer Use is driving while a run is active; the status pill's Stop and Esc stay available. It does not change what the agent is allowed to do — that is Autonomy."
         ),
         .init(
+            id: "computerUse.agentCeilings",
+            tab: .computerUse,
+            title: "Agent Ceilings",
+            keywords: [
+                "autonomy ceiling", "agent ceiling", "per-agent autonomy", "cap agent", "at most",
+                "no ceiling", "limit computer use agent",
+            ],
+            subTab: "Autonomy",
+            disambiguation: "Per agent with Computer Use on: holds that agent below the global Autonomy level (it can only make it stricter). The same setting as the agent's Abilities → Subagents → Computer Use → Autonomy ceiling."
+        ),
+        .init(
+            id: "computerUse.screenContext",
+            tab: .computerUse,
+            title: "Screen Context",
+            keywords: [
+                "share screen context", "screen snapshot", "ambient context", "open windows",
+                "focused field", "what am i working on",
+            ],
+            subTab: "Screen Context",
+            disambiguation: "Per agent with Computer Use on (on by default): a text-only snapshot of your open windows at the start of each chat. The same setting as the agent's Abilities → Subagents → Computer Use → Share screen context."
+        ),
+        .init(
             id: "browser.enable",
             tab: .browser,
             title: "Browser Use",
             keywords: [
                 "browser", "web", "browse", "session", "sign in", "login", "cookies", "webkit",
-            ]
+                "computer & browser use", "turn on browser use", "enable browser use",
+                "browser use agents", "per agent",
+            ],
+            disambiguation: "Per custom agent: the Agents list on this page is the same switch as the agent's Abilities → Subagents → Browser Use. The Default agent browses through its built-in Browser worker. Declaratively `agents[].capabilities.browser_use_enabled`.",
+            declarativeSection: "agents"
         ),
         .init(
             id: "browser.sessions",
@@ -2175,7 +2187,10 @@ public enum SettingsSearchIndex {
             keywords: [
                 "kill switch", "disable writes", "remote writes", "channel writes",
                 "sending", "read-only", "pause sending",
-            ]
+            ],
+            disambiguation:
+                "Global kill switch over every channel send (channels.write_enabled). Off stops all agent sends on every platform; per-room and per-account sending stay as set. Turning it back on is high risk.",
+            declarativeSection: "channels"
         ),
         .init(
             id: "agentChannels.focusOnInbound",
@@ -2537,6 +2552,71 @@ public enum SettingsSearchIndex {
             declarativeSection: "channels"
         ),
         .init(
+            id: "agentChannels.addRule.createAgent",
+            tab: .agentChannels,
+            section: "Routing",
+            title: "Create Agent",
+            keywords: ["new agent", "no agent", "agent for channel", "create agent for slack", "create agent for telegram"],
+            disambiguation:
+                "Inside Add Rule in a channel's Routing, and in quick setup's Who answers step: makes an agent right there when none can answer yet. Its instructions are edited later under Agents."
+        ),
+        .init(
+            id: "agentChannels.quickSetup.sayHi",
+            tab: .agentChannels,
+            section: "Quick setup",
+            title: "Say hi",
+            keywords: ["quick setup", "message the bot", "first message", "approve myself", "telegram setup", "slack setup"],
+            disambiguation:
+                "Second step of quick setup for a new Telegram or Slack channel: send the bot a message, then Allow it under Waiting for approval. Other channels pick rooms or chats under Receiving instead."
+        ),
+        .init(
+            id: "agentChannels.quickSetup.whoAnswers",
+            tab: .agentChannels,
+            section: "Quick setup",
+            title: "Answer with This Agent",
+            keywords: ["quick setup", "who answers", "pick agent", "check for a reply", "live check"],
+            disambiguation:
+                "Last step of quick setup for a new Telegram or Slack channel: pick or create an agent, add a rule for the allowed chat, and check live that a reply came back. Later changes go to the channel's Routing."
+        ),
+        .init(
+            id: "agentChannels.quickSetup.moreOptions",
+            tab: .agentChannels,
+            section: "Quick setup",
+            title: "More Options",
+            keywords: ["full setup", "advanced setup", "skip quick setup", "all steps"],
+            disambiguation:
+                "Footer button in quick setup for a new Telegram or Slack channel: switches to the full Connect, Receiving, Routing, Sending and Test steps."
+        ),
+        .init(
+            id: "agentChannels.pendingApprovals",
+            tab: .agentChannels,
+            section: "Receiving",
+            title: "Waiting for approval",
+            keywords: [
+                "approve sender", "allow sender", "deny sender", "pending approval", "first message",
+                "unknown sender", "pairing", "who wrote", "allow chat", "refused message",
+            ],
+            disambiguation:
+                "In a Telegram, Slack, Discord, iMessage, WhatsApp or Email sheet → Receiving. People and chats whose first message was refused; Allow adds their ids to that channel's allowlists. n8n workflows use Who may speak in the n8n sheet instead."
+        ),
+        .init(
+            id: "agentChannels.writableRooms",
+            tab: .agentChannels,
+            section: "Sending",
+            title: "Rooms agents may post in",
+            keywords: ["write", "writable", "post in", "reply in", "send to room", "where agents post"],
+            disambiguation:
+                "In a channel's sheet → Sending: a Write tick on each room the channel receives from. The channel's Allow Sending switch and the global Allow Agents to Send Messages switch must also be on."
+        ),
+        .init(
+            id: "agentChannels.awakeNotice",
+            tab: .agentChannels,
+            title: "Channels work while Osaurus is open",
+            keywords: ["channel offline", "sleep", "mac asleep", "closed app", "no reply overnight", "start at login"],
+            disambiguation:
+                "A notice on the Channels page: messages are received only while Osaurus runs and the Mac is awake. Its button opens Settings → General → Start at Login."
+        ),
+        .init(
             id: "agentChannels.routingSummary",
             tab: .agentChannels,
             section: "Routing",
@@ -2636,7 +2716,7 @@ public enum SettingsSearchIndex {
             section: "Recent Video Jobs",
             title: "Recent Video Jobs",
             keywords: [
-                "video", "text to video", "image to video", "video model", "venice", "video jobs", "wan",
+                "video", "text to video", "image to video", "video model", "video jobs", "wan",
                 "local video",
             ]
         ),
@@ -3143,7 +3223,7 @@ public enum SettingsSearchIndex {
             title: "Encrypt Chats With Attested Models",
             keywords: [
                 "encrypt chats", "attested models", "encrypted models", "verified enclave", "signed receipt",
-                "near ai", "router encryption",
+                "near ai", "router encryption", "private chat", "lock", "encrypted first",
             ],
             subTab: "overview"
         ),
@@ -3154,7 +3234,8 @@ public enum SettingsSearchIndex {
             title: "Filtering for Encrypted Turns",
             keywords: [
                 "filtering for encrypted turns", "relaxed filtering", "encrypted turn redaction",
-                "confidential model policy", "skip review encrypted",
+                "confidential model policy", "skip review encrypted", "privacy filter off for encrypted models",
+                "filter encrypted chats",
             ],
             subTab: "overview"
         ),
@@ -3586,6 +3667,19 @@ public enum SettingsSearchIndex {
             title: "Episode Retention",
             keywords: ["retention", "prune", "days", "history cleanup"],
             subTab: "settings"
+        ),
+        .init(
+            id: "memory.settings.externalProvider",
+            tab: .memory,
+            section: "External Memory Provider",
+            title: "Use External Memory Provider",
+            keywords: [
+                "external memory provider", "pluggable memory", "memory mcp", "mcp memory server", "basic memory",
+                "knowledge graph memory", "cognee", "memory plugin", "third party memory",
+            ],
+            subTab: "settings",
+            disambiguation:
+                "Adds recall from one local MCP memory server (stdio or localhost only) next to built-in memory, inside the same Memory Budget; one store shared by every agent with memory on. The server itself is added under Tools. Not Search & Memory (the embedding model) and not a project's Shared Memory."
         ),
 
         // MARK: Projects
@@ -4628,7 +4722,7 @@ public enum SettingsSearchIndex {
             tab: .modelDefaults,
             section: "Images & Video",
             title: "Text-to-Video Model",
-            keywords: ["video model", "text to video", "venice", "video generation"]
+            keywords: ["video model", "text to video", "video generation"]
         ),
         .init(
             id: "modelDefaults.imageToVideo",
@@ -5349,7 +5443,7 @@ public enum SettingsSearchIndex {
                 "onboarding", "first time",
             ],
             subTab: "workflows",
-            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it, together with Home's Getting started section (Customize Home ▸ Getting started ▸ Show Again brings both back), and it says You're all set once all four are done, then leaves after the next relaunch. It waits while Home's Start card is up, so a new setup has one guide at a time. Done steps and the hide stay on this Mac."
+            disambiguation: "The card at the top of Workflows Home on a new setup: four steps, each with one button, that check themselves off when they happen anywhere in Osaurus. Try a workflow (Run Morning Brief, or Set Up when it needs setup first), Let one run on its own (Turn it on makes the suggested schedule, with Undo), Describe your own (New Workflow), and Find more in the Store (Browse the Store). It shows how many are done; × hides it for good, and it says You're all set once all four are done, then leaves after the next relaunch. For a guided walk through building one, use the Creating a Workflow lesson (Home ▸ Start here ▸ Set Up a Workflow, or the Lessons window). Done steps and the hide stay on this Mac."
         ),
         .init(
             id: "workflows.yourWorkflows",
@@ -5992,7 +6086,18 @@ public enum SettingsSearchIndex {
                 "sandbox network", "vm network", "network access", "filtered per agent", "sandbox egress",
                 "sandbox internet",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings. Read-only: the running sandbox's network (Open, Filtered per agent, Off), composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). There is no sandbox-wide network switch."
+            disambiguation: "Developer Tools → Sandbox → Settings. Read-only: the running sandbox's network (Open, Filtered per agent, Off) and its IPv4 range, composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). There is no sandbox-wide network switch."
+        ),
+        .init(
+            id: "sandbox.subnet",
+            tab: .sandbox,
+            section: "Settings",
+            title: "Subnet",
+            keywords: [
+                "subnet", "cidr", "vmnet", "bridge100", "ip range", "sandbox ip", "vm subnet", "vpn conflict",
+                "lan conflict", "network overlap", "shared_net_address",
+            ],
+            disambiguation: "Developer Tools → Sandbox → Settings, VM sandbox only. The private IPv4 range (for example 10.77.0.0/24, /16 to /29) the sandbox VM's network uses, for open and filtered boots alike; applies when the sandbox restarts. Empty (Automatic) lets macOS pick a free range each start. Warns when it overlaps a network or VPN route on this Mac. Osaurus does not read com.apple.vmnet.plist. Not the per-agent Sandbox Network setting."
         ),
         .init(
             id: "sandbox.agentsKeptWarm",
@@ -6120,11 +6225,11 @@ public enum SettingsSearchIndex {
             title: "Home",
             keywords: [
                 "home page", "start page", "dashboard", "overview", "needs you", "what needs me",
-                "from the osaurus team", "announcements", "learn", "tutorials",
-                "welcome", "osaurus://home", "spaces", "default space",
+                "from the osaurus team", "announcements",
+                "welcome", "osaurus://home", "spaces", "default space", "start here", "lessons",
             ],
             disambiguation:
-                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Getting started (the first steps with workflows on a new setup, with Hide), Widgets (the workflow widgets you pick, each with its latest result), From the Osaurus team and Learn. Customize in its header picks the sections and whether Osaurus opens to Home. Right after setup, Home shows only the Start card (What would you like to try first?: See my day, Catch up on email, Look something up, Ask a question, More ideas, Skip for now) and Needs you when something waits; the rest of Home and the Spaces sidebar come back when the card ends."
+                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Start here (Get a Learning Plan and Set Up an Agent, a Workflow and a Space, or Go to Your Agents, Workflows and Spaces once you have them), Lessons (how many you've finished and the next lessons to take), Widgets (the workflow widgets you pick, each with its latest result) and From the Osaurus team. Customize in its header picks the sections. Osaurus always opens to Home at launch. Setup ends on Home with a welcome in place of the status line; while you work through the lessons, a line under the status says how many you've finished; a notice above Needs you says when no model is ready or setup moved you to Osaurus Cloud."
         ),
         .init(
             id: "home.customize",
@@ -6135,7 +6240,7 @@ public enum SettingsSearchIndex {
                 "home layout", "reset home",
             ],
             disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Widgets, From the Osaurus team and Learn (Needs you is always on), and When Osaurus opens. Changes apply at once; Reset to default turns every section on and picks Show Home."
+                "Main window ▸ Spaces ▸ Home ▸ Customize opens Customize Home: a switch for each of Start here, Lessons, Widgets and From the Osaurus team (Needs you is always on). Changes apply at once; Reset to default turns every section on. Osaurus always opens to Home at launch; that is not a choice."
         ),
         .init(
             id: "home.section.board",
@@ -6173,38 +6278,44 @@ public enum SettingsSearchIndex {
                 "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides From the Osaurus team on Home. It does not affect the announcement dialog."
         ),
         .init(
-            id: "home.section.learn",
+            id: "home.section.startHere",
             tab: .home,
             section: "Customize Home",
-            title: "Learn",
-            keywords: ["tutorials", "videos", "guides", "hide learn", "how to videos"],
-            disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Learn (short videos and guides from the Osaurus team) on Home. Off, the list is never fetched."
-        ),
-        .init(
-            id: "home.gettingStarted",
-            tab: .home,
-            section: "Customize Home",
-            title: "Getting started",
+            title: "Start here",
             keywords: [
-                "start card", "first run", "first task", "what would you like to try first", "try first",
-                "show again", "skip for now", "bring back getting started", "welcome card", "first steps",
-                "see my day", "catch up on email", "look something up", "onboarding on home",
+                "start here", "getting started", "first steps", "start interview", "get a learning plan", "set up an agent",
+                "set up a workflow", "set up a space", "go to your agents", "go to your workflows",
+                "go to your spaces", "welcome", "onboarding on home", "first run", "hide start here",
             ],
             disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize ▸ Getting started ▸ Show Again puts Home's Start card back (What would you like to try first?, shown after setup until Done or Skip for now) and the Getting started steps that Hide put away. While the card is up the row says On Home. Each task on the card says what it reads, what it never does and where the answer is written before macOS asks for access; its widget is added to Home when it finishes."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides Start here on Home. Start here lists Get a Learning Plan (four questions that make a learning plan), Set Up an Agent, Set Up a Workflow and Set Up a Space; each Set Up row opens its lesson in the Lessons window, and turns into Go to Your Agents, Go to Your Workflows or Go to Your Spaces once you have one. Not the Lessons section below it, and not the Workflows page's Get Started card."
         ),
         .init(
-            id: "home.launch",
+            id: "home.section.lessons",
             tab: .home,
             section: "Customize Home",
-            title: "When Osaurus opens",
+            title: "Lessons",
             keywords: [
-                "open to home", "launch screen", "start screen", "show home at launch", "open last chat",
-                "go back to where i was", "startup page",
+                "lessons", "tutorial", "learn osaurus", "how do i", "walkthrough", "guided tour", "training",
+                "quest", "learning plan", "next lesson", "all lessons", "hide lessons", "lessons progress",
             ],
             disambiguation:
-                "Main window ▸ Spaces ▸ Home ▸ Customize: Show Home (default) opens the first window at launch on Home; Go back to where I was opens it as before, on a chat. A window opened by hand always starts on a chat, and the end of onboarding always lands on Home."
+                "Main window ▸ Spaces ▸ Home ▸ Customize: shows or hides the Lessons section on Home: a ring and count of the lessons you've finished, the next few lessons (your plan's first, once the interview made one) with how far along each is, and All Lessons. A row opens the lesson in the Lessons window; All Lessons opens the window's list. Hiding the section leaves the window and the rail's Lessons button alone."
+        ),
+        .init(
+            id: "lessons.rail",
+            tab: .home,
+            title: "Lessons",
+            keywords: [
+                "lessons window", "learning window", "lessons button", "graduation cap", "show lessons",
+                "close lessons", "lesson guide", "lesson progress", "start over lessons", "reset lessons",
+                "interview", "help me choose", "learning plan", "what you've done", "show me", "quest log",
+                "continue lesson", "start lesson", "back to lessons", "lesson complete", "restart this lesson",
+                "redo learning plan", "reset all lessons", "report an issue", "report a lesson problem",
+                "previous step", "go back a step",
+            ],
+            disambiguation:
+                "Main window ▸ the Lessons button (graduation cap) in the window's left rail, above Insights, is not in Settings. It opens and closes the Lessons window, a separate window beside the main one that can sit behind other windows; it is selected while the window is open and shows a dot while a lesson is in progress. The window lists every lesson with how many you've finished, what to do next (Continue Lesson or Start Lesson), Help Me Choose (four questions that make a learning plan), Your Plan and What You've Done. A lesson walks you through a step at a time: it takes you to the right page, outlines what to press (Show Me takes you back to it), puts a demo prompt in an empty box, warns when the selected model is a poor fit, and shows permission buttons before macOS asks; a finished lesson says what you can do now, with Next Lesson and Back to Lessons. Back returns to the step before. The window's ⋯ menu has Restart This Lesson, Redo Learning Plan… (the interview again, with Use My Answers or Start Fresh), Reset All Lessons… (asks first, then forgets every lesson, answer and plan) and Report an Issue…, which opens Help with the lesson and step filled in. Every plan starts with Picking a Model and Choosing Effort. The window reopens at launch if it was open. Progress stays on this Mac."
         ),
         .init(
             id: "spaces.new",
@@ -6217,7 +6328,7 @@ public enum SettingsSearchIndex {
                 "osaurus://spaces",
             ],
             disambiguation:
-                "Main window ▸ Spaces sidebar ▸ the + beside Spaces (or New Space while there are none) is not in Settings. A Space is a board of widgets from your workflows with a name of its own: New Space makes an Untitled Space and opens it with the cursor in its name; an empty Space offers Add widget. Each Space's row shows how many widgets it holds; its ⋯ (on hover, or right-click) has Rename Space and Delete Space (Undo in the toast brings it back), and dragging a row reorders the Spaces. The same widget can be on Home and on several Spaces. Home is the default Space and keeps its other sections. Spaces are saved on this Mac. Not to be confused with Instances, the separate Osaurus environments in the Dock menu, which used to be called Spaces."
+                "Main window ▸ Spaces sidebar ▸ the + beside Spaces (or New Space while there are none) is not in Settings. A Space is a board of widgets from your workflows with a name of its own: New Space makes an Untitled Space and opens it with the cursor in its name; an empty Space offers Add widget. Each Space's row shows how many widgets it holds; its ⋯ (on hover, or right-click) has Rename Space, Change Icon… and Delete Space (Undo in the toast brings it back), and dragging a row reorders the Spaces. The same widget can be on Home and on several Spaces. Home is the default Space and keeps its other sections. Spaces are saved on this Mac. Not to be confused with Instances, the separate Osaurus environments in the Dock menu, which used to be called Spaces."
         ),
         .init(
             id: "spaces.rename",
@@ -6227,6 +6338,18 @@ public enum SettingsSearchIndex {
             keywords: ["space name", "rename board", "board title", "nav title", "space title", "change space name"],
             disambiguation:
                 "Main window ▸ Spaces: a Space's name is the title at the top of its board and its row in the sidebar. Click the title to edit it in place (or use Rename Space in the row's menu), then type and press Return or click away. Names are up to 60 characters, unique, and can't be Home; a name it can't take keeps the old one and says why under the title."
+        ),
+        .init(
+            id: "spaces.icon",
+            tab: .home,
+            section: "Spaces",
+            title: "Change Icon",
+            keywords: [
+                "space icon", "board icon", "space symbol", "icon picker", "pick an icon", "choose icon",
+                "space glyph", "identify space", "search icons",
+            ],
+            disambiguation:
+                "Main window ▸ Spaces: the icon left of a Space's title (or Change Icon… in its sidebar row's ⋯ menu or right-click) opens a grid of icons with Search icons. Pick one and it shows beside the title and on the Space's sidebar row; the first icon is the default grid. Home's icon can't be changed. Icons are saved with the Space on this Mac."
         ),
     ] + appleAppEntries
 

@@ -35,6 +35,7 @@ xcodebuild -workspace osaurus.xcworkspace \
   ARCHS=arm64 \
   VALID_ARCHS=arm64 \
   ONLY_ACTIVE_ARCH=NO \
+  -xcconfig scripts/build/release_archive.xcconfig \
   CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY_VALUE}" \
   DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}" \
   CODE_SIGN_STYLE=Manual \
@@ -53,6 +54,7 @@ xcodebuild -workspace osaurus.xcworkspace \
   ARCHS=arm64 \
   VALID_ARCHS=arm64 \
   ONLY_ACTIVE_ARCH=NO \
+  -xcconfig scripts/build/release_archive.xcconfig \
   CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY_VALUE}" \
   DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}" \
   CODE_SIGN_STYLE=Manual \
@@ -65,14 +67,9 @@ xcodebuild -workspace osaurus.xcworkspace \
 # profile and made AMFI kill the app at launch). Manual Developer ID signing
 # therefore archives directly against the entitlements file with no profile.
 #
-# Per-file -O instead of whole-module optimization: the whole-module job for
-# OsaurusCore (~700k lines) runs its optimizer on a single core, 67 of the
-# ~90 archive minutes on CI runners; per-file compiles run in parallel
-# batches. Swift packages default to -Owholemodule in Release, which
-# outranks SWIFT_COMPILATION_MODE, so all three settings are needed. They
-# must be build settings, not -no-whole-module-optimization in Package.swift:
-# Xcode plans whole-module outputs from the settings and fails the archive
-# when the compiler does not produce them.
+# scripts/build/release_archive.xcconfig disables code coverage instrumentation,
+# compiles C/C++ (Cmlx) at -O3, and scopes singlefile compilation to OsaurusCore
+# only so MLX / vmlx-swift inference packages retain whole-module optimization.
 echo "Archiving App (osaurus)..."
 xcodebuild -workspace osaurus.xcworkspace \
   -scheme osaurus \
@@ -82,12 +79,10 @@ xcodebuild -workspace osaurus.xcworkspace \
   -disableAutomaticPackageResolution \
   -skipPackagePluginValidation \
   -skipMacroValidation \
+  -xcconfig scripts/build/release_archive.xcconfig \
   ARCHS=arm64 \
   VALID_ARCHS=arm64 \
   ONLY_ACTIVE_ARCH=NO \
-  SWIFT_OPTIMIZATION_LEVEL=-O \
-  SWIFT_WHOLE_MODULE_OPTIMIZATION=NO \
-  SWIFT_COMPILATION_MODE=singlefile \
   MARKETING_VERSION="${VERSION}" \
   CURRENT_PROJECT_VERSION="${BUILD_VERSION:-$VERSION}" \
   APTABASE_APP_KEY="${APTABASE_APP_KEY:-}" \

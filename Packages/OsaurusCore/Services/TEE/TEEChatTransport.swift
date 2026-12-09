@@ -69,6 +69,25 @@ enum TEEChatTransport {
         model?.privacy?.supportsEncryptedChat == true
     }
 
+    /// Unprefixed ids of the Router models that speak this protocol, for
+    /// callers that cannot hop to the main actor for the catalog.
+    private static let eligibleModels = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+
+    static func noteCatalog(_ catalog: [String: OsaurusRouterModel]) {
+        let ids = Set(catalog.filter { isEligible(model: $0.value) }.keys)
+        eligibleModels.withLock { $0 = ids }
+    }
+
+    /// Whether a turn on `model` (prefixed or not) takes the encrypted route,
+    /// attestation permitting.
+    static func wouldEncrypt(
+        provider: RemoteProvider, model: String, encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> Bool {
+        guard provider.providerType == .osaurusRouter, encryptedChatEnabled, !plaintextOnly else { return false }
+        let ids = eligibleModels.withLock { $0 }
+        return ids.contains(model) || ids.contains(ModelPickerItemCache.unprefixedRouterModelId(model))
+    }
+
     /// A verified session when this turn can go end-to-end encrypted, nil to use
     /// the plaintext route. Attestation failures are logged and fall back.
     static func session(provider: RemoteProvider, model: String) async -> TEEChatSession? {
@@ -86,8 +105,20 @@ enum TEEChatTransport {
             )
         } catch {
             teeLogger.error("attestation for \(model, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            await TEEVerificationCenter.shared.setFellBack(true, upstreamModel: upstreamModel)
             return nil
         }
+    }
+
+    /// `/tee/<path>` beside the provider's chat route (`…/v1/chat/completions`
+    /// gives `…/v1/tee/<path>`). The managed router has an empty base path and
+    /// a `/v1`-prefixed chat endpoint, so `provider.url(for:)` alone drops `/v1`.
+    static func teeURL(provider: RemoteProvider, path: String) -> URL? {
+        let suffix = "/chat/completions"
+        guard let chat = provider.url(for: provider.providerType.chatEndpoint)?.absoluteString,
+            chat.hasSuffix(suffix)
+        else { return nil }
+        return URL(string: String(chat.dropLast(suffix.count)) + "/tee" + (path.hasPrefix("/") ? path : "/" + path))
     }
 
     static func fetchAttestation(
@@ -97,7 +128,7 @@ enum TEEChatTransport {
         verifier: TEEAttestationVerifier = TEEAttestationVerifier()
     ) async throws -> TEEVerifiedAttestation {
         let nonce = try TEECipher.randomBytes(32)
-        guard let base = provider.url(for: "/tee/attestation"),
+        guard let base = teeURL(provider: provider, path: "/attestation"),
             var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
         else { throw URLError(.badURL) }
         components.queryItems = [
@@ -243,7 +274,10 @@ enum TEEChatTransport {
         _ plaintext: @Sendable () async throws -> AsyncThrowingStream<Element, Error>
     ) async throws -> AsyncThrowingStream<Element, Error> {
         teeLogger.notice("encrypted chat fell back to plaintext: \(reason, privacy: .public)")
-        if let session { await TEEAttestationCache.shared.invalidate(session.upstreamModel) }
+        if let session {
+            await TEEAttestationCache.shared.invalidate(session.upstreamModel)
+            await TEEVerificationCenter.shared.setFellBack(true, upstreamModel: session.upstreamModel)
+        }
         return try await TEEChatTransport.$plaintextOnly.withValue(true) { try await plaintext() }
     }
 

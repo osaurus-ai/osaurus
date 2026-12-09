@@ -33,8 +33,6 @@ struct WorkflowDetailPage<Actions: View>: View {
     let onOpenRun: (UUID) -> Void
     /// Share: the chooser before publishing, the dashboard after.
     let onShare: (InstalledWorkflow) -> Void
-    /// Back to the library.
-    let onDone: () -> Void
     /// Every run of it (Activity, filtered to this workflow).
     let onSeeAllRuns: (InstalledWorkflow) -> Void
     /// What the page was opened to do (the automate popover, Home), once.
@@ -60,7 +58,6 @@ struct WorkflowDetailPage<Actions: View>: View {
         onRun: @escaping (InstalledWorkflow) -> Void,
         onOpenRun: @escaping (UUID) -> Void,
         onShare: @escaping (InstalledWorkflow) -> Void,
-        onDone: @escaping () -> Void,
         onSeeAllRuns: @escaping (InstalledWorkflow) -> Void,
         takeIntent: @escaping () -> WorkflowAutomationIntent? = { nil },
         actionMenu: @escaping (InstalledWorkflow) -> Actions
@@ -71,7 +68,6 @@ struct WorkflowDetailPage<Actions: View>: View {
         self.onRun = onRun
         self.onOpenRun = onOpenRun
         self.onShare = onShare
-        self.onDone = onDone
         self.onSeeAllRuns = onSeeAllRuns
         self.takeIntent = takeIntent
         self.actionMenu = actionMenu
@@ -117,12 +113,12 @@ struct WorkflowDetailPage<Actions: View>: View {
                     .onChange(of: highlight.pending) { _, id in scrollToLanding(id, proxy: proxy) }
                 }
                 .environment(\.settingsLandingPending, highlight.pending)
+                .environment(\.lessonHeldAnchor, highlight.held)
             } else {
                 Spacer()
                 SettingsEmptyState(
                     inline: "trash", title: "This workflow was uninstalled.",
-                    hint: "Its template is still under New Workflow, ready to add again.",
-                    action: .init(title: L("Back"), icon: "chevron.left", handler: onDone))
+                    hint: "Its template is still under New Workflow, ready to add again.")
                 Spacer()
             }
         }

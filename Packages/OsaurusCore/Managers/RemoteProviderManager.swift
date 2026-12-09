@@ -46,12 +46,17 @@ public enum RemoteProviderError: LocalizedError {
 @MainActor
 public final class RemoteProviderManager: ObservableObject {
     public static let shared = RemoteProviderManager()
-    public static let osaurusRouterProviderId = UUID(uuidString: "2CFBD528-62FD-4EF0-A143-3FE532F03840")!
+    public nonisolated static let osaurusRouterProviderId = UUID(uuidString: "2CFBD528-62FD-4EF0-A143-3FE532F03840")!
     /// Product-selected first-run model on Osaurus Cloud: the newest DeepSeek
     /// Flash, never older than this one. Match by final path component
     /// because Router ids are provider-prefixed (for example
     /// `osaurus/deepseek-v4-1-flash`).
     nonisolated static let firstRunOsaurusModelSlug = "deepseek-v4-1-flash"
+
+    /// Product-selected default when end-to-end encrypted chat is on: the
+    /// Router id slug, or the enclave-side model name of the encrypted route.
+    nonisolated static let defaultEncryptedOsaurusModelSlug = "deepseek-v4-1-flash-1017"
+    nonisolated static let defaultEncryptedOsaurusUpstreamModel = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 
     /// Current configuration
     @Published public private(set) var configuration: RemoteProviderConfiguration {
@@ -130,7 +135,9 @@ public final class RemoteProviderManager: ObservableObject {
     /// model id (e.g. "<upstream>/model-b"). Captured from `/models` on
     /// connect/refetch so the picker can show provider, pricing, and context
     /// without a second request. Empty until the router connects.
-    private var osaurusRouterModelCatalog: [String: OsaurusRouterModel] = [:]
+    private var osaurusRouterModelCatalog: [String: OsaurusRouterModel] = [:] {
+        didSet { TEEChatTransport.noteCatalog(osaurusRouterModelCatalog) }
+    }
 
     /// Billable image/video catalogs are intentionally separate from
     /// `RemoteProviderState.discoveredModels`, which is chat/spawn-only.
@@ -573,6 +580,7 @@ public final class RemoteProviderManager: ObservableObject {
         mediaModelCatalogs.removeValue(forKey: providerId)
         customProviderContextLengths.removeValue(forKey: providerId)
         AnthropicModelCatalog.remove(providerId: providerId)
+        OllamaModelCatalog.remove(providerId: providerId)
 
         if let provider = configuration.provider(id: providerId) {
             if provider.providerType == .osaurusRouter {
@@ -1204,16 +1212,24 @@ public final class RemoteProviderManager: ObservableObject {
     }
 
     /// Seed the Osaurus Cloud starter favourites from the Router's current
-    /// picker-prefixed catalog. Cheap and idempotent; see
-    /// `FavoriteModelsStore.seedStarterFavoritesIfNeeded`.
+    /// picker-prefixed catalog, and move stored models off the retired
+    /// unencrypted default. Cheap and idempotent; see
+    /// `FavoriteModelsStore.seedStarterFavoritesIfNeeded` and
+    /// `OsaurusCloudEncryptedUpgrade`.
     private func seedStarterFavoritesFromOsaurusRouterCatalog() {
         guard
             let entry = cachedAvailableModels().first(where: {
                 $0.providerId == Self.osaurusRouterProviderId
             })
         else { return }
+        let items = osaurusRouterPickerItems(entry)
+        OsaurusCloudEncryptedUpgrade.apply(routerItems: items)
+        let encrypted = items
+            .filter { $0.goesEncrypted() }
+            .sorted { Self.blendedPrice($0) < Self.blendedPrice($1) }
         FavoriteModelsStore.shared.seedStarterFavoritesIfNeeded(
             routerModelIds: entry.models,
+            encryptedModelIds: encrypted.map(\.id),
             routerSourceKey: ModelPickerItem.Source.remote(
                 providerName: entry.providerName,
                 providerId: Self.osaurusRouterProviderId
@@ -1616,17 +1632,87 @@ public final class RemoteProviderManager: ObservableObject {
             ?? entry.models.first
     }
 
-    /// The newest DeepSeek Flash for first-run Cloud, with the normal
-    /// chat-capable provider fallback if the Router temporarily offers none.
+    /// The first-run Cloud model: the default encrypted model when encrypted
+    /// chat is on and the Router offers one, else the newest DeepSeek Flash,
+    /// with the normal chat-capable provider fallback if the Router
+    /// temporarily offers neither.
     public func firstRunOsaurusRouterModelId() -> String? {
         guard
             let entry = cachedAvailableModels().first(where: {
                 $0.providerId == Self.osaurusRouterProviderId
             })
         else { return nil }
+        if let encrypted = Self.defaultEncryptedOsaurusModel(in: osaurusRouterPickerItems(entry)) {
+            return encrypted.id
+        }
         return Self.newestFirstRunOsaurusModelId(in: entry.models)
             ?? entry.models.first { !ModelPickerItem.isLikelyEmbeddingOrRerankerID($0) }
             ?? entry.models.first
+    }
+
+    /// The Router's models as the picker lists them, for those with metadata.
+    private func osaurusRouterPickerItems(_ entry: CachedProviderModels) -> [ModelPickerItem] {
+        entry.models.compactMap { id in
+            osaurusRouterMetadata(for: ModelPickerItemCache.unprefixedRouterModelId(id)).map {
+                ModelPickerItem.fromOsaurusRouterModel(
+                    prefixedId: id, providerName: entry.providerName,
+                    providerId: Self.osaurusRouterProviderId, metadata: $0)
+            }
+        }
+    }
+
+    /// The default Cloud model among encrypted models: the product-selected
+    /// one when offered, else the cheapest capable encrypted model. Nil when
+    /// encrypted chat is off or no Router model goes encrypted.
+    nonisolated static func defaultEncryptedOsaurusModel(
+        in items: [ModelPickerItem],
+        encryptedChatEnabled: Bool = OsaurusRouter.isEncryptedChatEnabled
+    ) -> ModelPickerItem? {
+        let encrypted = items.filter { item in
+            guard case .remote(_, let providerId) = item.source, providerId == osaurusRouterProviderId
+            else { return false }
+            return item.isLikelyChatCapable && item.goesEncrypted(enabled: encryptedChatEnabled)
+        }
+        guard !encrypted.isEmpty else { return nil }
+        let chosen = encrypted.first { item in
+            FavoriteModelsStore.slug(of: item.id) == defaultEncryptedOsaurusModelSlug
+                || item.encryptedUpstreamModel?.caseInsensitiveCompare(defaultEncryptedOsaurusUpstreamModel)
+                    == .orderedSame
+        }
+        return chosen ?? lowestCostCapableOsaurusModel(in: encrypted)
+    }
+
+    /// Lowest-cost Router model, preferring chat models that support tools
+    /// with at least 32K context and publish pricing, and relaxing those
+    /// requirements when older metadata lacks a field.
+    nonisolated static func lowestCostCapableOsaurusModel(in items: [ModelPickerItem]) -> ModelPickerItem? {
+        func pricedMinimum(in candidates: [ModelPickerItem]) -> ModelPickerItem? {
+            candidates
+                .filter { $0.inputPriceMicroPerMTok != nil && $0.outputPriceMicroPerMTok != nil }
+                .min { lhs, rhs in
+                    let lhsCost = blendedPrice(lhs)
+                    let rhsCost = blendedPrice(rhs)
+                    if lhsCost != rhsCost { return lhsCost < rhsCost }
+                    // More context wins an exact price tie.
+                    let lhsContext = lhs.contextLength ?? 0
+                    let rhsContext = rhs.contextLength ?? 0
+                    if lhsContext != rhsContext { return lhsContext > rhsContext }
+                    return lhs.displayName < rhs.displayName
+                }
+        }
+        let capable = items.filter { $0.supportsToolCalling == true && ($0.contextLength ?? 0) >= 32_768 }
+        return pricedMinimum(in: capable)
+            ?? pricedMinimum(in: items.filter { $0.supportsToolCalling == true })
+            ?? pricedMinimum(in: items)
+            ?? items.first
+    }
+
+    /// Input plus output rate; unpriced models sort last.
+    nonisolated static func blendedPrice(_ item: ModelPickerItem) -> Double {
+        guard let input = item.inputPriceMicroPerMTok, let output = item.outputPriceMicroPerMTok else {
+            return .infinity
+        }
+        return Double(input) + Double(output)
     }
 
     /// The highest-version `deepseek-v<major>[-<minor>]-flash` id at or above
@@ -1640,10 +1726,20 @@ public final class RemoteProviderManager: ObservableObject {
         firstRunOsaurusModelVersion(id) != nil
     }
 
-    /// "DeepSeek V4.2 Flash" for `…/deepseek-v4-2-flash`.
+    /// "DeepSeek V4.2 Flash" for `…/deepseek-v4-2-flash`, and for a build of
+    /// it such as `…/deepseek-v4-2-flash-1017`.
     nonisolated static func firstRunOsaurusModelDisplayName(_ id: String) -> String? {
-        guard let parts = deepSeekFlashVersionParts(id) else { return nil }
+        guard let parts = deepSeekFlashVersionParts(id) ?? deepSeekFlashVersionParts(withoutBuildSuffix(id))
+        else { return nil }
         return "DeepSeek V\(parts.map(String.init).joined(separator: ".")) Flash"
+    }
+
+    /// `id` without a trailing `-<build>` of three or more digits.
+    private nonisolated static func withoutBuildSuffix(_ id: String) -> String {
+        guard let dash = id.lastIndex(of: "-") else { return id }
+        let build = id[id.index(after: dash)...]
+        return build.count >= 3 && build.allSatisfy(\.isASCII) && build.allSatisfy(\.isNumber)
+            ? String(id[..<dash]) : id
     }
 
     /// `[major, minor]` of a DeepSeek Flash id at or above the first-run floor.
@@ -2092,6 +2188,7 @@ public final class RemoteProviderManager: ObservableObject {
         osaurusRouterModelCatalog = [:]
         customProviderContextLengths = [:]
         AnthropicModelCatalog.removeAll()
+        OllamaModelCatalog.removeAll()
         testFetchModelsOverride = nil
         testConnectionTransportOverride = nil
         testIdentityExistsOverride = nil

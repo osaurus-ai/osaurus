@@ -1184,6 +1184,7 @@ final class AgentChannelConnectionService: @unchecked Sendable {
             return deny("space_allowlist_required")
         }
         guard !policy.roomAllowlist.isEmpty, policy.roomAllowlist.contains(roomId) else {
+            Self.recordPendingContact(request, connection: connection, roomAllowed: false)
             return deny("room_not_allowlisted")
         }
         if request.isSelfMessage, !policy.allowSelfMessages {
@@ -1198,6 +1199,7 @@ final class AgentChannelConnectionService: @unchecked Sendable {
                 ? EmailChannelConfiguration.allowlist(policy.senderAllowlist, contains: senderId)
                 : policy.senderAllowlist.contains(senderId)
         else {
+            Self.recordPendingContact(request, connection: connection, roomAllowed: true)
             return deny("sender_not_allowlisted")
         }
         if policy.requireProviderEventId {
@@ -1231,6 +1233,56 @@ final class AgentChannelConnectionService: @unchecked Sendable {
             senderTrusted: policy.trustAllowlistedSenders
                 && AgentChannelInboundAuthorizationPolicy.senderTrustKinds.contains(connection.kind)
         )
+    }
+
+    /// Channels whose first message from an unknown chat waits for
+    /// approval. The others need their rooms picked in setup, so only
+    /// unknown people inside picked rooms wait.
+    static let pairsFromFirstMessage: Set<AgentChannelKind> = [.telegram, .slack]
+    static let approvesSendersFromFirstMessage: Set<AgentChannelKind> = [
+        .telegram, .slack, .discord, .imessage, .whatsapp, .email,
+    ]
+
+    /// Turns a refused first message into an Allow / Deny request. n8n
+    /// records its own from the verified ingress.
+    /// Unknown rooms wait for approval only where the user does not pick
+    /// rooms up front; unknown people in allowed rooms wait everywhere.
+    static func shouldRecordPendingContact(
+        _ request: AgentChannelInboundMessageAuthorizationRequest,
+        kind: AgentChannelKind,
+        roomAllowed: Bool
+    ) -> Bool {
+        let kinds = roomAllowed ? approvesSendersFromFirstMessage : pairsFromFirstMessage
+        guard kinds.contains(kind), !request.isBotMessage, !request.isSelfMessage,
+            let senderId = request.senderId, !senderId.isEmpty
+        else { return false }
+        return true
+    }
+
+    private static func recordPendingContact(
+        _ request: AgentChannelInboundMessageAuthorizationRequest,
+        connection: AgentChannelConnection,
+        roomAllowed: Bool
+    ) {
+        guard shouldRecordPendingContact(request, kind: connection.kind, roomAllowed: roomAllowed),
+            let senderId = request.senderId
+        else { return }
+        let kind = connection.kind
+        let connectionId = connection.id
+        let roomId = request.roomId
+        let senderName = request.senderName
+        let eventId = request.providerEventId ?? request.providerMessageId ?? ""
+        Task {
+            await AgentChannelPendingContactCenter.shared.record(
+                connectionId: connectionId,
+                conversationId: roomId,
+                senderId: senderId,
+                senderDisplay: senderName,
+                eventId: eventId,
+                kind: kind,
+                roomAllowed: roomAllowed
+            )
+        }
     }
 
     /// Resolved read-only view of a connection id (native projection or

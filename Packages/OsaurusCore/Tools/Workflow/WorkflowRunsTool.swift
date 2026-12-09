@@ -20,8 +20,8 @@ final class WorkflowRunsTool: OsaurusTool, @unchecked Sendable {
         + "`get` returns one run in full: input, every step's input, output, error, logs, tool calls, and "
         + "timings; pass `node` for one step with nothing trimmed. `failures` groups a workflow's failed "
         + "runs by step and reason, with counts, first and last seen, and the weekdays they fall on. "
-        + "Without `workflow`, the workflow this draft edits; without `run_id`, the run this chat was "
-        + "asked to fix."
+        + "Without `workflow`, the workflow this draft edits. `get` needs a `run_id` from `list`, except in "
+        + "a chat opened to fix a run, where it reads that run."
 
     static let defaultListLimit = 20
     static let maxListLimit = 50
@@ -65,7 +65,7 @@ final class WorkflowRunsTool: OsaurusTool, @unchecked Sendable {
             ]),
             "run_id": .object([
                 "type": .string("string"),
-                "description": .string("For `get`: the run's id. Default: the run this chat was asked to fix."),
+                "description": .string("For `get`: the run's id, from `list`. Left out only in a chat opened to fix a run, which reads that run."),
             ]),
             "node": .object([
                 "type": .string("string"),

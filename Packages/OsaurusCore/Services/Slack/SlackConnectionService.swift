@@ -644,7 +644,7 @@ final class SlackConnectionService: @unchecked Sendable {
             for agentId in listeners.referencedAgentIds where await !inboundAgentAvailability(agentId) {
                 inboundDispatchIssue = "inbound_agent_unavailable"
                 failures.append(
-                    "An automation for incoming Slack messages runs an agent that no longer exists. Pick another agent for it in Automations."
+                    "A routing rule for Slack runs an agent that no longer exists. Edit the rule in Channels → Slack → Routing and choose another agent."
                 )
                 break
             }
@@ -1436,6 +1436,22 @@ final class SlackConnectionService: @unchecked Sendable {
     /// Classifies an inbound envelope with a machine rejection reason so
     /// transports can report the exact boundary that dropped an event
     /// instead of silently returning nil.
+    /// A message in a conversation the bot is in but nobody picked yet waits
+    /// for approval instead of being dropped silently.
+    private func recordPendingConversation(roomId: String, senderId: String, eventId: String) {
+        let connectionId = connectionId
+        Task {
+            await AgentChannelPendingContactCenter.shared.record(
+                connectionId: connectionId,
+                conversationId: roomId,
+                senderId: senderId,
+                senderDisplay: nil,
+                eventId: eventId,
+                kind: .slack
+            )
+        }
+    }
+
     func classifyInboundEvent(
         _ envelope: SlackEventEnvelope,
         config: SlackConnectionConfiguration,
@@ -1462,6 +1478,11 @@ final class SlackConnectionService: @unchecked Sendable {
             return .rejected(reason: "team_not_allowlisted")
         }
         guard channelAllowed else {
+            if let user = event.user, event.botId == nil,
+                !Self.isOwnMessage(event: event, botUserId: botUserId, botId: botId)
+            {
+                recordPendingConversation(roomId: channelId, senderId: user, eventId: providerEventId)
+            }
             return .rejected(reason: "channel_not_readable")
         }
         guard botUserId != nil || botId != nil else {

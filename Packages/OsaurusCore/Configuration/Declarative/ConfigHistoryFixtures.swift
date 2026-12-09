@@ -90,6 +90,42 @@ public enum ConfigHistoryFixtures {
         await ConfigHistoryRecorder.refreshLatestSequence()
     }
 
+    /// Sections a case's changes are undone in by applying them again as they
+    /// were. Entity lists (agents, providers, MCP servers, automations,
+    /// commands, collections) are swept by id instead; models, plugins and
+    /// harness runtimes install or delete things outside the document.
+    public static let restorableSections: Set<ConfigSectionID> = [
+        .memory, .defaultAgent, .configurator, .activeAgent, .modelDefaults, .chat, .app, .tools,
+        .delegation, .channels, .searchProviders,
+    ]
+
+    /// The restorable sections as they are now, taken before a case.
+    public static func snapshot() async -> OsaurusConfigDocument {
+        await ConfigExporter.exportOffMain(sections: restorableSections)
+    }
+
+    /// Applies each restorable section that differs from `snapshot` as it was,
+    /// so one trial's change is not the next trial's starting state. No
+    /// history row is written. Returns the sections put back and the items
+    /// that did not apply.
+    @discardableResult
+    public static func restore(_ snapshot: OsaurusConfigDocument) async -> (
+        restored: [ConfigSectionID], failed: [String]
+    ) {
+        let live = await ConfigExporter.exportOffMain(sections: restorableSections)
+        let changed = restorableSections.filter { section in
+            (try? ConfigYAML.canonical(snapshot.filtered(to: [section])))
+                != (try? ConfigYAML.canonical(live.filtered(to: [section])))
+        }
+        guard !changed.isEmpty else { return ([], []) }
+        let document = snapshot.filtered(to: changed)
+        let results = await ConfigApplier.apply(document: document, prune: false, caller: nil)
+        let failed = results.filter { $0.status != .done }.map {
+            "\($0.section) \($0.target) \($0.status.rawValue): \($0.message ?? "")"
+        }
+        return (changed.sorted { $0.rawValue < $1.rawValue }, failed)
+    }
+
     private static func canonicalLiveDocument() async throws -> String {
         try ConfigYAML.canonical(await ConfigExporter.exportOffMain())
     }

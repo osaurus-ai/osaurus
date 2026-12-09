@@ -382,6 +382,11 @@ public enum ChatExecutionContext {
     /// unaffected. Module-internal so out-of-module callers cannot bind it.
     @TaskLocal static var denyUnapprovedToolPrompts: Bool = false
 
+    /// macOS permissions the person chose to go without before this
+    /// workflow run started. The permission gate refuses a step that needs
+    /// one at once instead of asking again mid-run.
+    @TaskLocal static var skippedSystemPermissions: Set<SystemPermission> = []
+
     /// Per-session override that relaxes the combined-mode secret-file
     /// refusal in `file_read`. Defaults to `false` (refuse secret files
     /// inside the read-only host workspace). A future per-session

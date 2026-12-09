@@ -94,6 +94,70 @@ struct WorkflowToolOutputChecksTests {
                 .contains { $0.message.contains("the workflow output reads") })
     }
 
+    // MARK: - Step output warnings
+
+    @Test func readingAnHTTPResponseFieldWithoutBodyIsWarned() {
+        func def(_ ref: String, onError: NodeErrorPolicy = .fail, paginate: HTTPPagination? = nil) -> WorkflowDefinition {
+            var fetch = WorkflowNode(
+                id: "fetch", name: "Fetch", kind: .http(HTTPSpec(url: "https://api.example.com/rates", paginate: paginate)))
+            fetch.onError = onError
+            return Self.definition([fetch, Self.parse(reading: ref)])
+        }
+        let warnings = WorkflowValidator.warnings(def("{{nodes.fetch.output.rates.usd}}"))
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.nodeID == "fetch")
+        #expect(
+            warnings.first?.message
+                == "fetch: `parse` reads `{{nodes.fetch.output.rates.usd}}`, but an `http` step returns {status, ok, "
+                + "headers, body} and the response's own fields are under `body`: read "
+                + "`{{nodes.fetch.output.body.rates.usd}}`")
+        for fine in ["{{nodes.fetch.output.body.rates}}", "{{nodes.fetch.output.status}}", "{{nodes.fetch.output}}"] {
+            #expect(WorkflowValidator.warnings(def(fine)).isEmpty, "\(fine)")
+        }
+        // What a failed step that goes on binds, and what a paged one adds.
+        #expect(!WorkflowValidator.warnings(def("{{nodes.fetch.output.error.message}}")).isEmpty)
+        #expect(WorkflowValidator.warnings(def("{{nodes.fetch.output.error.message}}", onError: .continue)).isEmpty)
+        #expect(!WorkflowValidator.warnings(def("{{nodes.fetch.output.pages}}")).isEmpty)
+        #expect(
+            WorkflowValidator.warnings(def("{{nodes.fetch.output.pages}}", paginate: HTTPPagination(mode: .link))).isEmpty)
+    }
+
+    @Test func readingPastAMapsOwnFieldsIsWarned() {
+        func def(_ ref: String) -> WorkflowDefinition {
+            Self.definition([
+                WorkflowNode(
+                    id: "each", name: "Each",
+                    kind: .map(MapSpec(items: "{{input.rows}}", step: .object(["kind": .string("wait")])))),
+                Self.parse(reading: ref),
+            ])
+        }
+        let warning = WorkflowValidator.warnings(def("{{nodes.each.output.results}}")).first
+        #expect(warning?.message.contains("a `map` step returns {items, count, failed}") == true)
+        #expect(WorkflowValidator.warnings(def("{{nodes.each.output.items}}")).isEmpty)
+    }
+
+    @Test func readingAFieldAStepsOwnSchemaDoesNotListIsWarned() {
+        func def(_ ref: String, schema: JSONValue) -> WorkflowDefinition {
+            Self.definition([
+                WorkflowNode(
+                    id: "sum", name: "Sum", kind: .code(CodeSpec(source: "return {total: 1}")), outputSchema: schema),
+                Self.parse(reading: ref),
+            ])
+        }
+        let schema: JSONValue = .object([
+            "type": .string("object"),
+            "properties": .object(["total": .object(["type": .string("number")])]),
+        ])
+        let warning = WorkflowValidator.warnings(def("{{nodes.sum.output.sum}}", schema: schema)).first
+        #expect(
+            warning?.message
+                == "sum: `parse` reads `{{nodes.sum.output.sum}}`, but `sum`'s `output_schema` lists no `sum` field there "
+                + "(it has: total), so the binding is empty")
+        #expect(WorkflowValidator.warnings(def("{{nodes.sum.output.total}}", schema: schema)).isEmpty)
+        // A step that declares nothing is not second-guessed.
+        #expect(WorkflowValidator.warnings(def("{{nodes.sum.output.sum}}", schema: .object([:]))).isEmpty)
+    }
+
     // MARK: - Test-run observations
 
     private static func run(_ def: WorkflowDefinition, _ records: [String: (input: JSONValue?, output: JSONValue)])

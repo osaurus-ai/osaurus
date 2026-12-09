@@ -47,12 +47,12 @@ struct CacheSection: View {
             .settingsLandingAnchor("settings.server.prefixCache")
 
 
-            SettingsFieldRow(label: "GPU Cache (Paged KV)") {
+            SettingsFieldRow(label: "In-RAM Cache (Paged / Resident KV)") {
                 VStack(alignment: .leading, spacing: theme.space.s12) {
                     SettingsToggle(
-                        title: "Enable GPU Cache",
+                        title: "Enable In-RAM Cache",
                         description:
-                            "Optional hot tier held in GPU memory. SSD cache can still restore prefixes across requests when this is off.",
+                            "Optional hot tier held in RAM (off by default, allocates lazily per turn with zero upfront preallocation). Required to enable FP8 or TurboQuant KV compression. SSD cache can still restore prefixes across requests when this is off.",
                         isOn: $draft.cache.pagedKV.enabled
                     )
                     .settingsLandingAnchor("settings.server.gpuCache")
@@ -374,23 +374,63 @@ struct CacheSection: View {
         }
     }
 
+    private var inRAMCacheEnabled: Bool {
+        draft.cache.prefix.enabled && draft.cache.pagedKV.enabled
+    }
+
+    private func liveKVCodecLabel(_ codec: VMLXKVCacheCodec) -> String {
+        switch codec {
+        case .engineSelected:
+            return "Engine Selected (Native FP16)"
+        case .native:
+            return "Native FP16"
+        case .fp8:
+            return "FP8 (~2× smaller)"
+        case .turboQuant:
+            return "TurboQuant (Custom bits)"
+        case .none:
+            return "None (Native FP16)"
+        }
+    }
+
     @ViewBuilder
     private var liveKVCodecControls: some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
             SettingsRow(
                 title: "Codec",
-                description:
-                    "Compress KV cache entries in memory. TurboQuant trades quality for footprint and needs explicit bit widths."
+                description: inRAMCacheEnabled
+                    ? "Shrink per-turn In-RAM prefix cache growth with FP8 (~2× smaller) or TurboQuant (custom bits). Native FP16 stays default; zero upfront preallocation."
+                    : "Enable In-RAM Cache above to use FP8 or TurboQuant KV compression. Native FP16 stays active by default."
             ) {
                 SettingsMenuPicker(selection: $draft.cache.liveKVCodec) {
                     ForEach(VMLXKVCacheCodec.allCases, id: \.self) { codec in
-                        Text(codec.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
+                        Text(liveKVCodecLabel(codec))
                             .tag(codec)
                     }
                 }
+                .disabled(!inRAMCacheEnabled)
+            }
+            .onChange(of: draft.cache.pagedKV.enabled) { _, enabled in
+                if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {
+                    draft.cache.liveKVCodec = .engineSelected
+                }
+            }
+            .onChange(of: draft.cache.prefix.enabled) { _, enabled in
+                if !enabled, draft.cache.liveKVCodec == .fp8 || draft.cache.liveKVCodec == .turboQuant {
+                    draft.cache.liveKVCodec = .engineSelected
+                }
+            }
+            .onChange(of: draft.cache.liveKVCodec) { _, codec in
+                if codec == .turboQuant,
+                    draft.cache.turboQuantKeyBits == nil,
+                    draft.cache.turboQuantValueBits == nil
+                {
+                    draft.cache.turboQuantKeyBits = 3
+                    draft.cache.turboQuantValueBits = 3
+                }
             }
 
-            if draft.cache.liveKVCodec == .turboQuant {
+            if inRAMCacheEnabled && draft.cache.liveKVCodec == .turboQuant {
                 OptionalIntField(
                     label: "TurboQuant Key Bits (2–8)",
                     placeholder: "Required",

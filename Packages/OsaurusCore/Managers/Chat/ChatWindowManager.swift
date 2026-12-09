@@ -452,6 +452,21 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         return nil
     }
 
+    /// The window the person is in, if one is on screen.
+    var focusedWindowState: ChatWindowState? { shortcutTargetState }
+
+    /// The AppKit window of `focusedWindowState`.
+    var focusedNSWindow: NSWindow? { shortcutTargetState.flatMap { nsWindows[$0.windowId] } }
+
+    /// Whether `window` is one of the main windows.
+    func isChatWindow(_ window: NSWindow) -> Bool { nsWindows.values.contains { $0 === window } }
+
+    /// The window the person is in, else a new one.
+    func lessonWindowState() -> ChatWindowState? {
+        if let current = shortcutTargetState { return current }
+        return windowStates[createWindow()]
+    }
+
     /// Route every legacy Settings/Workflows entry into the main app surface.
     /// `tab` opens the Workflows home on that tab with nothing pushed.
     func showWorkflowsSurface(tab: ChatWindowState.WorkflowsTab? = nil) {
@@ -2182,14 +2197,17 @@ private final class ChatToolbarDelegate: NSObject, NSToolbarDelegate {
 
 // MARK: - Toolbar Item Views
 
-/// Sidebar toggle button, then the way back when a link opened this surface.
+/// Sidebar toggle button, then the window's one back button: out of the
+/// page pushed on screen, else to the surface a link came from.
 private struct ChatToolbarSidebarView: View {
     @ObservedObject var windowState: ChatWindowState
 
     var body: some View {
         HStack(spacing: windowState.theme.space.s8) {
             sidebarControl
-            if windowState.mainSurface != .workflows, let back = windowState.surfaceBack {
+            if let page = windowState.pageBack {
+                PageBackButton(windowState: windowState, back: page)
+            } else if windowState.mainSurface != .workflows, let back = windowState.surfaceBack {
                 SurfaceBackButton(windowState: windowState, back: back)
             }
         }
@@ -2234,32 +2252,35 @@ private struct SurfaceBackButton: View {
     let back: ChatWindowState.SurfaceReturn
 
     var body: some View {
-        // Settings' child pages and Insights' detail page keep ⌘[ for
-        // their own back buttons.
-        SettingsBackButton(
-            title: back.title,
-            verbatim: true,
-            shortcut: windowState.showsPageSurface ? nil : KeyboardShortcut("[", modifiers: .command)
-        ) {
+        SettingsBackButton(title: back.title, verbatim: true) {
             _ = windowState.returnToPreviousSurface()
         }
     }
 }
 
-/// The Spaces sidebar's toggle, except while Home's Start card is up and
-/// there is no sidebar.
-private struct SpacesTitleBarSidebarControl: View {
+/// Out of a page pushed inside its surface (a Settings child or drill-in,
+/// an Insights record, a Help thread), named for the page under it.
+private struct PageBackButton: View {
     @ObservedObject var windowState: ChatWindowState
-    @ObservedObject private var firstRun = HomeFirstRunStore.shared
+    let back: SettingsTitleBarBack
 
     var body: some View {
-        if !firstRun.isPending {
-            HeaderActionButton(
-                icon: "sidebar.left",
-                help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
-            ) {
-                withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
-            }
+        SettingsBackButton(title: back.destination.title, verbatim: back.destination.verbatim) {
+            withAnimation(windowState.theme.motion.quick) { back.destination.action() }
+        }
+    }
+}
+
+/// The Spaces sidebar's toggle.
+private struct SpacesTitleBarSidebarControl: View {
+    @ObservedObject var windowState: ChatWindowState
+
+    var body: some View {
+        HeaderActionButton(
+            icon: "sidebar.left",
+            help: windowState.isSpacesSidebarVisible ? "Hide sidebar" : "Show sidebar"
+        ) {
+            withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
         }
     }
 }
@@ -2286,9 +2307,11 @@ private struct WorkflowsTitleBarControls: View {
                     withAnimation(windowState.theme.motion.quick) { windowState.toggleSidebar() }
                 }
             }
-            WorkflowsTitleBarBackButton(
-                windowState: windowState,
-                sidebarShown: hasSidebar && windowState.isWorkflowsSidebarVisible)
+            if windowState.pageBack == nil {
+                WorkflowsTitleBarBackButton(
+                    windowState: windowState,
+                    sidebarShown: hasSidebar && windowState.isWorkflowsSidebarVisible)
+            }
         }
     }
 }
@@ -2297,8 +2320,8 @@ private struct WorkflowsTitleBarControls: View {
 /// editor to the page under it, or from a pushed page to the one before.
 /// While the page a link opened is on screen, back returns to the link.
 /// With the sidebar showing, a page picked there has nothing to go back
-/// to: the sidebar is the way home. New Workflow is never picked there,
-/// so it always has a way back.
+/// to: the sidebar is the way home. A page opened any other way (New
+/// Workflow, a Home tile, an Activity row) always has a way back.
 private struct WorkflowsTitleBarBackButton: View {
     @ObservedObject var windowState: ChatWindowState
     var sidebarShown = false
@@ -2311,7 +2334,7 @@ private struct WorkflowsTitleBarBackButton: View {
             SettingsBackButton(title: WorkflowsView.backTitle(to: path.last), verbatim: true) {
                 windowState.goBack()
             }
-        } else if path.count > (sidebarShown && path.first != .create ? 1 : 0) {
+        } else if path.count > (sidebarShown && windowState.workflowsRootPickedInSidebar ? 1 : 0) {
             let target = path.dropLast().last
             SettingsBackButton(title: target == nil && sidebarShown ? L("Home") : WorkflowsView.backTitle(to: target), verbatim: true) {
                 withAnimation(windowState.theme.motion.quick) { _ = windowState.goBack() }
@@ -2336,8 +2359,10 @@ extension Notification.Name {
 /// The single trailing toolbar item: the context panel toggle, then Help
 /// in the corner, the same `HeaderActionButton` the sidebar toggle uses at
 /// the other end. Requests waiting on the owner are in the menu bar, not
-/// here. The context toggle (a change-list glyph) opens the File Changes
-/// card or closes it, rendering active while open. It only exists once the
+/// here. The context toggle (`sidebar.right`, mirroring the sidebar toggle
+/// at the other end) opens the File Changes pane or closes it, rendering
+/// active while open. Its glyph is a step under Help's because Help's
+/// symbol carries its own ring; at those sizes the two match optically. It only exists once the
 /// chat has changed a file; while closed it carries the count of files this
 /// chat changed.
 ///
@@ -2349,13 +2374,15 @@ private struct ChatToolbarTrailingView: View {
     @ObservedObject var windowState: ChatWindowState
 
     var body: some View {
-        HStack(spacing: theme.space.s8) {
+        HStack(spacing: theme.space.s0) {
             if windowState.mainSurface == .chat, windowState.hasContextPanel {
                 HeaderActionButton(
-                    icon: "list.bullet.rectangle",
+                    icon: "sidebar.right",
                     help: contextToggleHelp,
                     isActive: windowState.isContextPanelOpen,
-                    badge: windowState.inspectorBadgeCount
+                    badge: windowState.inspectorBadgeCount,
+                    glyph: .medium,
+                    flushTrailing: true
                 ) {
                     withAnimation(windowState.theme.motion.quick) {
                         windowState.toggleContextPanel()

@@ -442,6 +442,19 @@ public struct AgentLoopTranscript: Sendable, Codable {
     /// context the loop sent, so it reconciles with `promptTokensTotal` /
     /// `peakContextTokens` above. nil on aborted runs that never composed.
     public let contextAttribution: ContextAttribution?
+    /// Input tokens the provider billed, summed across model steps; unlike
+    /// `promptTokensTotal` this is reported, not estimated. nil when any
+    /// step's response carried no usage.
+    public let providerInputTokens: Int?
+    /// The part of `providerInputTokens` the provider read from its prompt
+    /// cache. nil when no step reported one.
+    public let providerCachedInputTokens: Int?
+    /// The final text of each turn before the last, in order, when the run
+    /// had scripted follow-up messages. nil for a one-turn run.
+    public let earlierReplies: [String]?
+    /// Model requests sent again because the provider throttled or dropped
+    /// them (`OSAURUS_EVAL_PROVIDER_RETRIES`). nil when there were none.
+    public let providerRetries: Int?
 
     public init(
         toolCalls: [ToolInvocation],
@@ -465,8 +478,16 @@ public struct AgentLoopTranscript: Sendable, Codable {
         promptTokensTotal: Int? = nil,
         peakContextTokens: Int? = nil,
         modelSteps: Int? = nil,
-        contextAttribution: ContextAttribution? = nil
+        contextAttribution: ContextAttribution? = nil,
+        providerInputTokens: Int? = nil,
+        providerCachedInputTokens: Int? = nil,
+        earlierReplies: [String]? = nil,
+        providerRetries: Int? = nil
     ) {
+        self.earlierReplies = earlierReplies
+        self.providerRetries = providerRetries
+        self.providerInputTokens = providerInputTokens
+        self.providerCachedInputTokens = providerCachedInputTokens
         self.toolCalls = toolCalls
         self.finalText = finalText
         self.iterations = iterations
@@ -489,6 +510,48 @@ public struct AgentLoopTranscript: Sendable, Codable {
         self.peakContextTokens = peakContextTokens
         self.modelSteps = modelSteps
         self.contextAttribution = contextAttribution
+    }
+}
+
+extension AgentLoopEvaluator {
+    /// Seconds to wait before sending a model request again, for an error
+    /// that is the provider's (a throttle, an outage, a dropped connection)
+    /// and nil for any other. The wait doubles with each attempt already
+    /// made, up to a minute: a provider that says "retry in 2 s" while it is
+    /// still busy says it again.
+    static func providerRetryDelay(_ error: Error, attempt: Int = 0) -> TimeInterval? {
+        guard let base = providerRetryBaseDelay(error) else { return nil }
+        return min(base * pow(2, Double(max(0, min(attempt, 6)))), 60)
+    }
+
+    private static func providerRetryBaseDelay(_ error: Error) -> TimeInterval? {
+        switch error as? RemoteProviderServiceError {
+        case .rateLimited(let retryAfter, _)?:
+            return min(max(retryAfter ?? 5, 2), 60)
+        case .requestFailed(let message)?, .requestFailedWithDiagnostics(let message, _)?, .streamingError(let message)?:
+            // A gateway that has no model to hand the request to, or lost it
+            // part way: `HTTP 502: The model is currently unavailable`.
+            if ["HTTP 500", "HTTP 502", "HTTP 504"].contains(where: message.hasPrefix) { return 30 }
+            if message.contains("error decoding response body") { return 5 }
+            return nil
+        default:
+            break
+        }
+        let code: URLError.Code?
+        if let urlError = error as? URLError {
+            code = urlError.code
+        } else {
+            let ns = error as NSError
+            code = ns.domain == NSURLErrorDomain ? URLError.Code(rawValue: ns.code) : nil
+        }
+        guard let code else { return nil }
+        switch code {
+        case .timedOut, .networkConnectionLost, .cannotConnectToHost, .notConnectedToInternet, .dnsLookupFailed,
+            .secureConnectionFailed:
+            return 5
+        default:
+            return nil
+        }
     }
 }
 
@@ -674,6 +737,9 @@ public enum AgentLoopEvaluator {
     ///   - clarifyReplies: scripted user replies. Each successful `clarify`
     ///     takes the next one as the user's following message instead of
     ///     ending the run; once they run out, `clarify` ends it as usual.
+    ///   - followUps: the person's next messages. Each joins the same chat
+    ///     after the turn before it ends with a final response, and starts a
+    ///     new turn; a turn that ends any other way ends the run.
     public static func run(
         task: String,
         workspace: URL,
@@ -689,7 +755,9 @@ public enum AgentLoopEvaluator {
         useHostFolder: Bool = true,
         cancelAfterToolCalls: Int? = nil,
         sessionId: String? = nil,
-        clarifyReplies: [String] = []
+        clarifyReplies: [String] = [],
+        followUps: [String] = [],
+        heard: String? = nil
     ) async -> AgentLoopTranscript {
         await ChatExecutionContext.$inferenceSourceOverride.withValue(inferenceSource) {
             await runConversation(
@@ -708,6 +776,8 @@ public enum AgentLoopEvaluator {
                 cancelAfterToolCalls: cancelAfterToolCalls,
                 sessionId: sessionId,
                 clarifyReplies: clarifyReplies,
+                followUps: followUps,
+                heard: heard,
                 engine: ChatEngine(source: inferenceSource)
             )
         }
@@ -729,6 +799,8 @@ public enum AgentLoopEvaluator {
         cancelAfterToolCalls: Int? = nil,
         sessionId: String? = nil,
         clarifyReplies: [String] = [],
+        followUps: [String] = [],
+        heard: String? = nil,
         engine: any ResponsesEngineProtocol
     ) async -> AgentLoopTranscript {
         // The Default agent's schema is hard-restricted to the 8-tool
@@ -864,9 +936,11 @@ public enum AgentLoopEvaluator {
         var pendingReplies = clarifyReplies
         var queuedReply: String?
         // The person's words for the turn the tools run in, as chat binds
-        // them: the task, then each scripted reply once it joins.
-        let turnText = EvalTurnText(task)
-        let state = AgentTaskState()
+        // them: what they typed (`heard`, without the attachments the task
+        // carries; else the task), then each scripted reply once it joins.
+        let turnText = EvalTurnText(heard ?? task)
+        var pendingFollowUps = followUps
+        var turnFinalTexts: [String] = []
         var transcriptCalls: [AgentLoopTranscript.ToolInvocation] = []
         var pendingBatch = ResponsesToolBatchHistory()
         var pendingTranscript: [String: AgentLoopTranscript.ToolInvocation] = [:]
@@ -885,6 +959,10 @@ public enum AgentLoopEvaluator {
         var decodeTpsTokenWeight = 0
         var completionTokensTotal = 0
         var completionUsageComplete = true
+        // Provider-reported input usage, for what the run was billed.
+        var providerInputTokensTotal = 0
+        var providerInputUsageComplete = true
+        var providerCachedInputTokensTotal: Int?
         var firstStepTtftMs: Double?
         var firstStepPrefillTps: Double?
         let loopStarted = Date()
@@ -899,6 +977,7 @@ public enum AgentLoopEvaluator {
         var promptTokensTotal = 0
         var peakContextTokens = 0
         var modelStepCount = 0
+        var providerRetries = 0
         // First model step's input estimate — the cold-prefill cost the
         // attribution block reports separately from the cumulative total.
         var firstStepInputTokens: Int?
@@ -955,7 +1034,12 @@ public enum AgentLoopEvaluator {
                     cumulativeInputTokens: modelStepCount > 0 ? promptTokensTotal : nil,
                     modelSteps: modelStepCount > 0 ? modelStepCount : nil,
                     history: history
-                )
+                ),
+                providerInputTokens: sawAnyModelStep && providerInputUsageComplete
+                    ? providerInputTokensTotal : nil,
+                providerCachedInputTokens: providerCachedInputTokensTotal,
+                earlierReplies: turnFinalTexts.isEmpty ? nil : turnFinalTexts,
+                providerRetries: providerRetries > 0 ? providerRetries : nil
             )
         }
 
@@ -975,10 +1059,22 @@ public enum AgentLoopEvaluator {
             return request
         }
 
+        // `OSAURUS_EVAL_PROVIDER_RETRIES` (0 unless set, at most 8) sends a
+        // step again when the provider throttled or dropped it. Eight waits
+        // add up to four minutes, which outlasts a per-minute rate limit.
+        let providerRetryLimit =
+            ProcessInfo.processInfo.environment["OSAURUS_EVAL_PROVIDER_RETRIES"].flatMap(Int.init).map { min(max($0, 0), 8) }
+            ?? 0
+
+        // `OSAURUS_EVAL_PREVIEW_CHARS` keeps more of each step's text in the
+        // transcript, for reading what a model deliberated over.
+        let previewLimit =
+            ProcessInfo.processInfo.environment["OSAURUS_EVAL_PREVIEW_CHARS"].flatMap(Int.init).map { max($0, 0) }
+            ?? 2_000
         func diagnosticPreview(_ value: String) -> String? {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
-            return String(trimmed.prefix(2_000))
+            return String(trimmed.prefix(previewLimit))
         }
 
         func recordStepDiagnostic(
@@ -1199,40 +1295,66 @@ public enum AgentLoopEvaluator {
                 var pendingToolName: String?
                 var argumentCharacters = 0
                 var sawToolProgress = false
-                let response: ResponsesGenerationResult
-                do {
-                    response = try await ResponsesEvaluationStep.collect(
-                        engine: engine, request: makeRequest(effective)
-                    ) { event in
-                        if isFirstStep, firstStepTtftMs == nil, event.isGeneratedOutput {
-                            firstStepTtftMs = Date().timeIntervalSince(stepStarted) * 1000
+                var collected: ResponsesGenerationResult?
+                var attempt = 0
+                while collected == nil {
+                    do {
+                        collected = try await ResponsesEvaluationStep.collect(
+                            engine: engine, request: makeRequest(effective)
+                        ) { event in
+                            if isFirstStep, firstStepTtftMs == nil, event.isGeneratedOutput {
+                                firstStepTtftMs = Date().timeIntervalSince(stepStarted) * 1000
+                            }
+                            guard streaming else { return }
+                            let channel: AgentLoopStepProgressTracker.Channel
+                            let count: Int
+                            switch event {
+                            case .outputTextDelta(let text): channel = .content; count = text.count
+                            case .reasoningDelta(let text): channel = .reasoning; count = text.count
+                            case .functionNamePreview(let name):
+                                pendingToolName = name; sawToolProgress = true
+                                channel = .toolEnvelope; count = name.count
+                            case .functionArgumentsPreview(let fragment):
+                                sawToolProgress = true; argumentCharacters += fragment.utf8.count
+                                channel = .toolEnvelope; count = fragment.count
+                            case .toolEnvelopeDelta(let fragment):
+                                sawToolProgress = true
+                                channel = .toolEnvelope; count = fragment.count
+                            default: return
+                            }
+                            if let message = progress.observe(channel: channel, characterCount: count, at: Date()) {
+                                Self.emitStepProgress(message)
+                            }
                         }
-                        guard streaming else { return }
-                        let channel: AgentLoopStepProgressTracker.Channel
-                        let count: Int
-                        switch event {
-                        case .outputTextDelta(let text): channel = .content; count = text.count
-                        case .reasoningDelta(let text): channel = .reasoning; count = text.count
-                        case .functionNamePreview(let name):
-                            pendingToolName = name; sawToolProgress = true
-                            channel = .toolEnvelope; count = name.count
-                        case .functionArgumentsPreview(let fragment):
-                            sawToolProgress = true; argumentCharacters += fragment.utf8.count
-                            channel = .toolEnvelope; count = fragment.count
-                        case .toolEnvelopeDelta(let fragment):
-                            sawToolProgress = true
-                            channel = .toolEnvelope; count = fragment.count
-                        default: return
+                    } catch {
+                        // A throttled or dropped request says nothing about the
+                        // model: with `OSAURUS_EVAL_PROVIDER_RETRIES` the step is
+                        // sent again, and the transcript counts the retries.
+                        if attempt < providerRetryLimit, !Task.isCancelled, let wait = Self.providerRetryDelay(error, attempt: attempt)
+                        {
+                            attempt += 1
+                            providerRetries += 1
+                            pendingToolName = nil
+                            argumentCharacters = 0
+                            sawToolProgress = false
+                            Self.emitStepProgress(
+                                "step \(modelStepCount): provider error (\(error.localizedDescription)); retry \(attempt) in \(Int(wait)) s")
+                            try await Task.sleep(for: .seconds(wait))
+                            continue
                         }
-                        if let message = progress.observe(channel: channel, characterCount: count, at: Date()) {
-                            Self.emitStepProgress(message)
-                        }
+                        completionUsageComplete = false
+                        providerInputUsageComplete = false
+                        throw error
                     }
-                } catch {
-                    completionUsageComplete = false
-                    throw error
                 }
+                guard let response = collected else { throw CancellationError() }
                 let terminal = response.completion
+                if let count = response.inputTokenCount {
+                    providerInputTokensTotal += count
+                } else { providerInputUsageComplete = false }
+                if let cached = terminal.cachedInputTokenCount {
+                    providerCachedInputTokensTotal = (providerCachedInputTokensTotal ?? 0) + cached
+                }
                 if let count = terminal.tokenCount {
                     completionTokensTotal += count
                 } else { completionUsageComplete = false }
@@ -1399,25 +1521,41 @@ public enum AgentLoopEvaluator {
         }
 
         do {
-            let runResult = try await ChatExecutionContext.$currentSessionSource.withValue(
-                sessionSource
-            ) {
-                try await ChatExecutionContext.$currentAgentId.withValue(resolvedAgentId) {
-                    try await ChatExecutionContext.$currentModelName.withValue(resolvedModel) {
-                        try await ChatExecutionContext.$currentEnableThinking.withValue(enableThinking) {
-                            try await AgentToolLoop.run(
-                                policy: AgentLoopPolicy(
-                                    maxIterations: maxIterations,
-                                    stopOnToolRejection: stopOnToolRejection,
-                                    dedupeNoticeEnabled: true,
-                                    maxDataMovementSteps: min(16, maxIterations)
-                                ),
-                                state: state,
-                                hooks: hooks
-                            )
+            // One loop run per turn, as chat runs one per message the person
+            // sends: fresh task state, the same history.
+            let hooks = hooks
+            func runTurn() async throws -> AgentToolLoop.RunResult {
+                try await ChatExecutionContext.$currentSessionSource.withValue(sessionSource) {
+                    try await ChatExecutionContext.$currentAgentId.withValue(resolvedAgentId) {
+                        try await ChatExecutionContext.$currentModelName.withValue(resolvedModel) {
+                            try await ChatExecutionContext.$currentEnableThinking.withValue(enableThinking) {
+                                try await AgentToolLoop.run(
+                                    policy: AgentLoopPolicy(
+                                        maxIterations: maxIterations,
+                                        stopOnToolRejection: stopOnToolRejection,
+                                        dedupeNoticeEnabled: true,
+                                        maxDataMovementSteps: min(16, maxIterations)
+                                    ),
+                                    state: AgentTaskState(),
+                                    hooks: hooks
+                                )
+                            }
                         }
                     }
                 }
+            }
+            var runResult = try await runTurn()
+            var earlierIterations = 0
+            while case .finalResponse = runResult.exit, !pendingFollowUps.isEmpty {
+                commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
+                earlierIterations += runResult.iterations
+                turnFinalTexts.append(finalText)
+                let next = pendingFollowUps.removeFirst()
+                history.append(ChatMessage(role: "assistant", content: finalText))
+                history.append(ChatMessage(role: "user", content: next))
+                turnText.set(next)
+                finalText = ""
+                runResult = try await runTurn()
             }
             commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
             // Production parity (ChatView): when the iteration budget is
@@ -1449,6 +1587,12 @@ public enum AgentLoopEvaluator {
                     let response = try await ResponsesEvaluationStep.collect(
                         engine: engine, request: makeRequest(trimmed, includeTools: false)
                     )
+                    if let count = response.inputTokenCount {
+                        providerInputTokensTotal += count
+                    } else { providerInputUsageComplete = false }
+                    if let cached = response.completion.cachedInputTokenCount {
+                        providerCachedInputTokensTotal = (providerCachedInputTokensTotal ?? 0) + cached
+                    }
                     if let count = response.completion.tokenCount {
                         completionTokensTotal += count
                         if count > 0, let rate = response.completion.tokensPerSecond, rate > 0 {
@@ -1460,6 +1604,7 @@ public enum AgentLoopEvaluator {
                     try ResponsesEvaluationStep.requireNaturalFinal(response)
                 } catch {
                     completionUsageComplete = false
+                    providerInputUsageComplete = false
                     noticesSeen.append("[post-cap wrap-up failed: \(error)]")
                 }
             }
@@ -1482,7 +1627,7 @@ public enum AgentLoopEvaluator {
             // can never leak buffered specs process-wide.
             _ = await CapabilityLoadBuffer.shared.drain()
             return makeTranscript(
-                iterations: runResult.iterations,
+                iterations: earlierIterations + runResult.iterations,
                 exit: exitLabel,
                 loopMs: Date().timeIntervalSince(loopStarted) * 1000,
                 error: nil,

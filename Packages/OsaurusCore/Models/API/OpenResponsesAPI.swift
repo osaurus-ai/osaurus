@@ -124,6 +124,8 @@ public struct OpenResponsesRequest: Codable, Sendable {
     /// Optional extensions for local and compatible Responses endpoints.
     public var seed: Int? = nil
     public var repetition_penalty: Float? = nil
+    public var frequency_penalty: Float? = nil
+    public var presence_penalty: Float? = nil
     public var enable_thinking: Bool? = nil
     public var chat_template_kwargs: [String: JSONValue]? = nil
 }
@@ -1031,16 +1033,27 @@ public struct OpenResponsesUsage: Codable, Sendable {
     /// Optional measured runtime decode rate; absent when upstream did not report one.
     public let tokens_per_second: Double?
     public let input_tokens_details: InputTokenDetails?
+    public let output_tokens_details: OutputTokenDetails?
     public struct InputTokenDetails: Codable, Sendable {
         public let cached_tokens: Int
     }
+    public struct OutputTokenDetails: Codable, Sendable {
+        public let reasoning_tokens: Int
+    }
 
-    public init(inputTokens: Int, outputTokens: Int, tokensPerSecond: Double? = nil, cachedInputTokens: Int? = nil) {
+    public init(
+        inputTokens: Int,
+        outputTokens: Int,
+        tokensPerSecond: Double? = nil,
+        cachedInputTokens: Int? = nil,
+        reasoningTokens: Int? = nil
+    ) {
         self.input_tokens = inputTokens
         self.output_tokens = outputTokens
         self.total_tokens = inputTokens + outputTokens
         self.tokens_per_second = tokensPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.input_tokens_details = cachedInputTokens.map { .init(cached_tokens: $0) }
+        self.output_tokens_details = reasoningTokens.map { .init(reasoning_tokens: $0) }
     }
 }
 
@@ -1346,9 +1359,9 @@ extension OpenResponsesRequest {
             for item in items {
                 switch item {
                 case .message(let value):
+                    let raw = try value.originalJSON ?? nativeJSON(value)
                     if value.role.lowercased() == "assistant" {
                         assistant.text += value.content.chatPlainText ?? ""
-                        let raw = try nativeJSON(value)
                         assistant.items.append(raw)
                         if case .object(let fields) = raw,
                             case .string(let text) = fields["reasoning_content"]
@@ -1357,23 +1370,23 @@ extension OpenResponsesRequest {
                         flushAssistant()
                         var message = ChatMessage(role: value.role, content: value.content.chatPlainText,
                             contentParts: value.content.chatContentParts)
-                        message.responses_output_items = [try nativeJSON(value)]
+                        message.responses_output_items = [raw]
                         messages.append(message)
                     }
                 case .reasoning(let value):
                     assistant.reasoning += value.summary.map(\.text).joined()
                     assistant.reasoningID = value.id
                     assistant.encryptedReasoning = value.encrypted_content
-                    assistant.items.append(try nativeJSON(value))
+                    assistant.items.append(try value.originalJSON ?? nativeJSON(value))
                 case .functionCall(let value):
                     assistant.calls.append(ToolCall(id: value.call_id, type: "function",
                         function: ToolCallFunction(name: value.name, arguments: value.arguments)))
-                    assistant.items.append(try nativeJSON(value))
+                    assistant.items.append(try value.originalJSON ?? nativeJSON(value))
                 case .functionCallOutput(let value):
                     flushAssistant()
                     messages.append(ChatMessage(role: "tool", content: value.output,
                         tool_calls: nil, tool_call_id: value.call_id,
-                        responses_output_items: [try nativeJSON(value)]))
+                        responses_output_items: [try value.originalJSON ?? nativeJSON(value)]))
                 case .raw(let value):
                     // Provider-native state has no invented template text.
                     // It remains on the assistant carrier for the provider
@@ -1411,6 +1424,8 @@ extension OpenResponsesRequest {
         request.generation.minP = min_p
         request.generation.seed = seed
         request.generation.repetitionPenalty = repetition_penalty
+        request.generation.frequencyPenalty = frequency_penalty
+        request.generation.presencePenalty = presence_penalty
         request.generation.enableThinking = enable_thinking
         request.generation.templateKwargs = chat_template_kwargs
         if let format = text?.format {
@@ -1704,8 +1719,8 @@ extension OpenResponsesRequest {
             stream: stream,
             top_p: top_p,
             top_k: top_k,
-            frequency_penalty: nil,
-            presence_penalty: nil,
+            frequency_penalty: frequency_penalty,
+            presence_penalty: presence_penalty,
             stop: nil,
             n: nil,
             tools: openAITools,

@@ -987,7 +987,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             warmupPrefill: request.context.warmupPrefill)
         let attribution = InsightsService.ActivityAttribution.current()
         let connection = shouldLog
-            ? Self.remoteConnectionInfo(for: service, runAsRemoteAgent: dispatch.params.runAsRemoteAgent) : nil
+            ? Self.remoteConnectionInfo(
+                for: service, runAsRemoteAgent: dispatch.params.runAsRemoteAgent, model: effectiveModel) : nil
         let probe: WireTransportProbe? = connection != nil ? WireTransportProbe() : nil
         let inner: AsyncThrowingStream<ResponsesGenerationEvent, Error>
         if let probe {
@@ -1007,6 +1008,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         }()
         let loggedModel = connection?.info.mode == .remoteAgentRun
             ? request.context.remoteAgentLogModel?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let requestBodyJSONProvider: (@Sendable () -> String?)? =
+            shouldLog ? { @Sendable in Self.serializeResponseRequestForLog(request) } : nil
         // Record caller overrides, not the dispatch placeholder. An omitted
         // limit is resolved later from runtime/bundle defaults; logging 16K
         // here would misrepresent that inherited request as an explicit cap.
@@ -1017,7 +1020,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             inputTokens: estimateInputTokens(request.input),
             temperature: request.generation.temperature,
             maxTokens: request.generation.maxOutputTokens,
-            requestBodyJSON: shouldLog ? Self.serializeResponseRequestForLog(request) : nil,
+            requestBodyJSONProvider: requestBodyJSONProvider,
             connection: connection?.info, logPath: connection?.path ?? "/responses",
             wireProbe: probe,
             secretToolWasExposed: request.tools?.contains {
@@ -1130,7 +1133,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             // with their own attribution by HTTPHandler.
             let remoteConn =
                 shouldLogToInsights
-                ? Self.remoteConnectionInfo(for: service, runAsRemoteAgent: params.runAsRemoteAgent)
+                ? Self.remoteConnectionInfo(
+                    for: service, runAsRemoteAgent: params.runAsRemoteAgent, model: effectiveModel)
                 : nil
             // Wire-verification probe: capture the real post-scrub request +
             // raw response bytes for the Insights "Server" toggle. Set the
@@ -1277,7 +1281,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
     /// `RemoteProvider`, so it's safe to call synchronously off the actor.
     static func remoteConnectionInfo(
         for service: ModelService,
-        runAsRemoteAgent: Bool
+        runAsRemoteAgent: Bool,
+        model: String? = nil
     ) -> (info: RequestConnectionInfo, path: String)? {
         guard let remote = service as? RemoteProviderService else { return nil }
         let provider = remote.provider
@@ -1288,10 +1293,16 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // Native Osaurus peers always ride the Secure Channel; third-party
         // providers go direct (TLS) — see `_streamRemote`'s `secureProvider`.
         let transport: RequestTransport = isOsaurus ? .secureChannel : .direct
-        let endpointURL: URL? =
-            isOsaurus
-            ? remote.osaurusEndpointURL(runAsRemoteAgent: runAsRemoteAgent)
-            : provider.url(for: "/chat/completions")
+        let endpointURL: URL?
+        if isOsaurus {
+            endpointURL = remote.osaurusEndpointURL(runAsRemoteAgent: runAsRemoteAgent)
+        } else if let model, TEEChatTransport.wouldEncrypt(provider: provider, model: model) {
+            endpointURL = TEEChatTransport.teeURL(provider: provider, path: "/chat/completions")
+        } else if provider.providerType == .osaurusRouter {
+            endpointURL = provider.url(for: provider.providerType.chatEndpoint)
+        } else {
+            endpointURL = provider.url(for: "/chat/completions")
+        }
         let info = RequestConnectionInfo(
             providerId: provider.id,
             remoteEndpoint: endpointURL?.absoluteString ?? provider.displayEndpoint,
@@ -1421,6 +1432,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         temperature: Float?,
         maxTokens: Int?,
         requestBodyJSON: String? = nil,
+        requestBodyJSONProvider: (@Sendable () -> String?)? = nil,
         connection: RequestConnectionInfo? = nil,
         logPath: String? = nil,
         wireProbe: WireTransportProbe? = nil,
@@ -1804,7 +1816,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                     toolCalls: toolCallsLog,
                     finishReason: finishReason,
                     errorMessage: errorMsg,
-                    requestBody: requestBodyJSON,
+                    requestBody: requestBodyJSON ?? requestBodyJSONProvider?(),
                     responseBody: Self.streamResponseBody(
                         accumulated: responseAccumulator,
                         toolInvocation: toolInvocation
@@ -1909,7 +1921,8 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             // path, which is what the chat surface actually drives.)
             let remoteConn =
                 shouldLogToInsights
-                ? Self.remoteConnectionInfo(for: service, runAsRemoteAgent: params.runAsRemoteAgent)
+                ? Self.remoteConnectionInfo(
+                    for: service, runAsRemoteAgent: params.runAsRemoteAgent, model: effectiveModel)
                 : nil
             let loggedModel = Self.loggedModel(
                 for: request,

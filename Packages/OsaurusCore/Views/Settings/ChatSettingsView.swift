@@ -64,8 +64,6 @@ struct ChatSettingsView: View {
     /// Turn large pastes into an attachment chip instead of composer text.
     @AppStorage(ComposerPasteCollapseSetting.defaultsKey)
     private var collapseLongPastes: Bool = ComposerPasteCollapseSetting.defaultValue
-    /// One card under the greeting of a new chat (`DiscoveryCenter`).
-    @AppStorage(DiscoveryStore.enabledKey) private var discoveryCardsEnabled: Bool = true
 
     /// Baseline of the save-relevant fields as last loaded or saved. The
     /// debounced auto-save is gated on the live form differing from this so a
@@ -212,26 +210,6 @@ struct ChatSettingsView: View {
                 anchorId: "settings.chat.clipboard",
                 isOn: $tempEnableClipboardMonitoring
             )
-
-            SettingsToggle(
-                title: "Show Discovery Cards",
-                description:
-                    "Offer one thing you have not tried yet, and what is left to set up, under the greeting of a new chat. At most one new card a day.",
-                anchorId: "settings.chat.discoveryCards",
-                isOn: $discoveryCardsEnabled
-            )
-            .onChange(of: discoveryCardsEnabled) { _, enabled in
-                FeatureTelemetry.discoveryToggled(enabled: enabled)
-            }
-
-            SettingsLinkRow(
-                title: "Set Up Osaurus",
-                description: "Open a chat that lists what is left to set up.",
-                icon: "arrow.right",
-                anchorId: "settings.chat.setUpOsaurus"
-            ) {
-                DiscoveryCenter.shared.openSetUp(from: .settings)
-            }
         }
     }
 

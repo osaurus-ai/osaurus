@@ -3,9 +3,10 @@
 //  osaurusTests
 //
 //  Pins the one-time Osaurus Cloud starter favourites: new users start with
-//  DeepSeek V4.1 Flash, Claude Opus 5.5, and GPT-6 Astra; users who already
-//  curated favourites are never touched; models the Router adds later still
-//  land; a removed starter is not re-seeded.
+//  the encrypted models (the default one first, up to three) or, without
+//  any, DeepSeek V4.1 Flash, then Claude Opus 5.5, GPT-6 Astra and Gemini 4
+//  Neon; users who already curated favourites are never touched; models the
+//  Router adds later still land; a removed starter is not re-seeded.
 //
 
 import Foundation
@@ -24,6 +25,15 @@ struct FavoriteModelsStoreStarterSeedTests {
         "osaurus/claude-opus-5-5",
         "osaurus/deepseek-v4-1-flash",
         "osaurus/claude-sonnet-5",
+        "osaurus/gemini-4-neon",
+    ]
+
+    /// Encrypted models, cheapest first, as `RemoteProviderManager` passes them.
+    private static let encrypted = [
+        "osaurus/qwen3-5-122b-a10b",
+        "osaurus/glm-5-2",
+        "osaurus/deepseek-v4-1-flash-1017",
+        "osaurus/gpt-oss-120b",
     ]
 
     private func makeStore() -> (FavoriteModelsStore, UserDefaults) {
@@ -40,7 +50,7 @@ struct FavoriteModelsStoreStarterSeedTests {
     @Test func starterSlugsLeadWithFirstRunModel() {
         #expect(
             FavoriteModelsStore.starterOsaurusCloudSlugs == [
-                "deepseek-v4-1-flash", "claude-opus-5-5", "gpt-6-astra",
+                "deepseek-v4-1-flash", "claude-opus-5-5", "gpt-6-astra", "gemini-4-neon",
             ]
         )
         #expect(
@@ -49,7 +59,7 @@ struct FavoriteModelsStoreStarterSeedTests {
         )
     }
 
-    /// Empty store + full catalog: all three seeded in starter order (not
+    /// Empty store + full catalog: every starter seeded in starter order (not
     /// catalog order), keyed to the Router source.
     @Test func emptyStoreSeedsAllStartersInOrder() {
         let (store, _) = makeStore()
@@ -63,6 +73,7 @@ struct FavoriteModelsStoreStarterSeedTests {
                 key("osaurus/deepseek-v4-1-flash"),
                 key("osaurus/claude-opus-5-5"),
                 key("osaurus/gpt-6-astra"),
+                key("osaurus/gemini-4-neon"),
             ]
         )
         #expect(store.seededStarterSlugs == FavoriteModelsStore.starterOsaurusCloudSlugs)
@@ -72,7 +83,63 @@ struct FavoriteModelsStoreStarterSeedTests {
             routerModelIds: Self.fullCatalog,
             routerSourceKey: Self.routerSourceKey
         )
-        #expect(store.favoriteKeys.count == 3)
+        #expect(store.favoriteKeys.count == 4)
+    }
+
+    /// With encrypted models offered they take the first-run slot: the
+    /// default encrypted model first, then the cheapest others, three at
+    /// most, and no DeepSeek Flash.
+    @Test func encryptedModelsLeadTheStarters_defaultFirst_capped() {
+        let (store, _) = makeStore()
+        store.seedStarterFavoritesIfNeeded(
+            routerModelIds: Self.fullCatalog + Self.encrypted,
+            encryptedModelIds: Self.encrypted,
+            routerSourceKey: Self.routerSourceKey
+        )
+        #expect(
+            store.favoriteKeys == [
+                key("osaurus/deepseek-v4-1-flash-1017"),
+                key("osaurus/qwen3-5-122b-a10b"),
+                key("osaurus/glm-5-2"),
+                key("osaurus/claude-opus-5-5"),
+                key("osaurus/gpt-6-astra"),
+                key("osaurus/gemini-4-neon"),
+            ]
+        )
+        #expect(!store.isFavorite(key("osaurus/deepseek-v4-1-flash")))
+        #expect(!store.isFavorite(key("osaurus/gpt-oss-120b")))
+    }
+
+    /// The cap holds across catalog refreshes: a cheaper encrypted model that
+    /// arrives later is not added as a fourth encrypted starter.
+    @Test func laterCheaperEncryptedModelDoesNotExceedTheCap() {
+        let (store, _) = makeStore()
+        store.seedStarterFavoritesIfNeeded(
+            routerModelIds: Self.fullCatalog + Self.encrypted,
+            encryptedModelIds: Self.encrypted,
+            routerSourceKey: Self.routerSourceKey
+        )
+        let cheaper = ["osaurus/llama-5-8b"] + Self.encrypted
+        store.seedStarterFavoritesIfNeeded(
+            routerModelIds: Self.fullCatalog + cheaper,
+            encryptedModelIds: cheaper,
+            routerSourceKey: Self.routerSourceKey
+        )
+        #expect(!store.isFavorite(key("osaurus/llama-5-8b")))
+        #expect(store.favoriteKeys.count == 6)
+    }
+
+    @Test func encryptedStarterSlugs_moveDefaultFirst_dedupe_cap() {
+        #expect(
+            FavoriteModelsStore.encryptedStarterSlugs(Self.encrypted) == [
+                "deepseek-v4-1-flash-1017", "qwen3-5-122b-a10b", "glm-5-2",
+            ]
+        )
+        #expect(
+            FavoriteModelsStore.encryptedStarterSlugs(["osaurus/glm-5-2", "GLM-5-2", "osaurus/gpt-oss-120b"])
+                == ["glm-5-2", "gpt-oss-120b"]
+        )
+        #expect(FavoriteModelsStore.encryptedStarterSlugs([]).isEmpty)
     }
 
     /// An existing user with their own favourites is left alone, and the
@@ -110,9 +177,10 @@ struct FavoriteModelsStoreStarterSeedTests {
             store.favoriteKeys == [
                 key("osaurus/deepseek-v4-1-flash"),
                 key("osaurus/gpt-6-astra"),
+                key("osaurus/gemini-4-neon"),
             ]
         )
-        #expect(store.seededStarterSlugs == ["deepseek-v4-1-flash", "gpt-6-astra"])
+        #expect(store.seededStarterSlugs == ["deepseek-v4-1-flash", "gpt-6-astra", "gemini-4-neon"])
 
         store.seedStarterFavoritesIfNeeded(
             routerModelIds: Self.fullCatalog,
@@ -122,16 +190,18 @@ struct FavoriteModelsStoreStarterSeedTests {
             store.favoriteKeys == [
                 key("osaurus/deepseek-v4-1-flash"),
                 key("osaurus/gpt-6-astra"),
+                key("osaurus/gemini-4-neon"),
                 key("osaurus/claude-opus-5-5"),
             ]
         )
-        #expect(store.seededStarterSlugs == ["deepseek-v4-1-flash", "gpt-6-astra", "claude-opus-5-5"])
+        #expect(
+            store.seededStarterSlugs == ["deepseek-v4-1-flash", "gpt-6-astra", "gemini-4-neon", "claude-opus-5-5"])
 
         store.seedStarterFavoritesIfNeeded(
             routerModelIds: Self.fullCatalog,
             routerSourceKey: Self.routerSourceKey
         )
-        #expect(store.favoriteKeys.count == 3)
+        #expect(store.favoriteKeys.count == 4)
     }
 
     /// Once seeded, a starter the user removed is not re-added by the next
@@ -143,14 +213,14 @@ struct FavoriteModelsStoreStarterSeedTests {
             routerSourceKey: Self.routerSourceKey
         )
         store.remove(key("osaurus/gpt-6-astra"))
-        #expect(store.favoriteKeys.count == 2)
+        #expect(store.favoriteKeys.count == 3)
 
         store.seedStarterFavoritesIfNeeded(
             routerModelIds: Self.fullCatalog,
             routerSourceKey: Self.routerSourceKey
         )
         #expect(!store.isFavorite(key("osaurus/gpt-6-astra")))
-        #expect(store.favoriteKeys.count == 2)
+        #expect(store.favoriteKeys.count == 3)
     }
 
     /// Matching is by final path component, case-insensitively, so both the
@@ -185,7 +255,7 @@ struct FavoriteModelsStoreStarterSeedTests {
         seeded.seedStarterFavoritesIfNeeded(routerModelIds: Self.fullCatalog, routerSourceKey: Self.routerSourceKey)
         seeded.seedStarterFavoritesIfNeeded(
             routerModelIds: Self.fullCatalog + ["osaurus/deepseek-v5-flash"], routerSourceKey: Self.routerSourceKey)
-        #expect(seeded.favoriteKeys.count == 3)
+        #expect(seeded.favoriteKeys.count == 4)
         #expect(!seeded.isFavorite(key("osaurus/deepseek-v5-flash")))
     }
 
@@ -204,7 +274,7 @@ struct FavoriteModelsStoreStarterSeedTests {
             routerModelIds: Self.fullCatalog,
             routerSourceKey: Self.routerSourceKey
         )
-        #expect(relaunched.favoriteKeys.count == 2)
+        #expect(relaunched.favoriteKeys.count == 3)
         #expect(!relaunched.isFavorite(key("osaurus/claude-opus-5-5")))
     }
 }

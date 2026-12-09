@@ -8,6 +8,13 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
     var speculation: ModelRuntime.LoadingModelMTPStatus? = nil
     /// Presentation can use a single effort picker while the native template still accepts a boolean.
     var thinkingControlIsCanonical: Bool? = nil
+    /// Open-world remote `/v1` & Ollama models whose `/v1/models` endpoint does not
+    /// enumerate supported effort levels accept standard/model-defined effort strings.
+    var allowsUnadvertisedEffort: Bool = false
+
+    private static let standardOpenWorldEffortIds: Set<String> = [
+        "none", "off", "minimal", "low", "medium", "high", "xhigh", "max",
+    ]
 
     var showsThinkingControl: Bool { supportsThinking && thinkingControlIsCanonical != false }
 
@@ -24,11 +31,24 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
         let local = resolvedLocal
             ? await LocalReasoningCapability.resolveForDispatch(modelId: modelID)
             : .none
+        let remoteMeta: (ollamaCaps: Set<String>?, isOpenWorld: Bool)
+        if resolvedLocal {
+            remoteMeta = (nil, false)
+        } else {
+            let providers = await MainActor.run { RemoteProviderManager.shared.configuration.providers }
+            remoteMeta = (
+                OllamaModelCatalog.capabilities(forPrefixedModelId: modelID, providers: providers),
+                RemoteReasoningPolicy.isOpenWorldRemoteModel(modelID: modelID, providers: providers)
+            )
+        }
         var choices = resolved(
             modelID: modelID,
             localCapability: local,
             efforts: ModelProfileRegistry.reasoningCapabilities(for: modelID),
-            options: ModelProfileRegistry.options(for: modelID)
+            options: ModelProfileRegistry.options(for: modelID),
+            isLocal: resolvedLocal,
+            ollamaCapabilities: remoteMeta.ollamaCaps,
+            isOpenWorldRemote: remoteMeta.isOpenWorld
         )
         if resolvedLocal && includeSpeculation {
             choices.speculation = await Task.detached(priority: .utility) {
@@ -42,12 +62,54 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
         return choices
     }
 
-    static func resolved(modelID: String, localCapability: LocalReasoningCapability.Capability,
-        efforts: ModelReasoningCapabilities?, options: [ModelOptionDefinition]) -> Self
-    {
-        Self(modelID: modelID, efforts: efforts,
-            supportsThinking: localCapability.isToggleableThinking,
-            thinkingControlIsCanonical: options.contains { $0.id == "disableThinking" })
+    static func resolved(
+        modelID: String,
+        localCapability: LocalReasoningCapability.Capability,
+        efforts: ModelReasoningCapabilities?,
+        options: [ModelOptionDefinition],
+        isLocal: Bool = true,
+        ollamaCapabilities: Set<String>? = nil,
+        isOpenWorldRemote: Bool = false
+    ) -> Self {
+        let hasCatalogToggle = options.contains { $0.id == "disableThinking" }
+        if isLocal {
+            return Self(
+                modelID: modelID,
+                efforts: efforts,
+                supportsThinking: localCapability.isToggleableThinking,
+                thinkingControlIsCanonical: hasCatalogToggle,
+                allowsUnadvertisedEffort: false
+            )
+        }
+        let staticEfforts: ModelReasoningCapabilities? = {
+            guard let opt = options.first(where: { $0.id == "reasoningEffort" }),
+                case .segmented(let segments) = opt.kind, !segments.isEmpty
+            else { return nil }
+            let defaultId = ModelProfileRegistry.defaults(for: modelID)["reasoningEffort"]?.stringValue
+            return ModelReasoningCapabilities(
+                levels: segments.map { ModelReasoningCapabilities.Level(id: $0.id) },
+                defaultLevelId: defaultId
+            )
+        }()
+        let resolvedEfforts = efforts ?? staticEfforts
+        let remoteSupportsThinking: Bool
+        if let ollamaCapabilities {
+            remoteSupportsThinking =
+                ollamaCapabilities.contains("thinking") && (resolvedEfforts == nil || hasCatalogToggle)
+        } else {
+            remoteSupportsThinking = hasCatalogToggle || (isOpenWorldRemote && resolvedEfforts == nil)
+        }
+        let canonicalToggle = (resolvedEfforts == nil) ? remoteSupportsThinking : hasCatalogToggle
+        let openWorldEffortAllowed =
+            isOpenWorldRemote && resolvedEfforts == nil
+            && (ollamaCapabilities == nil || ollamaCapabilities?.contains("thinking") == true)
+        return Self(
+            modelID: modelID,
+            efforts: resolvedEfforts,
+            supportsThinking: remoteSupportsThinking,
+            thinkingControlIsCanonical: canonicalToggle,
+            allowsUnadvertisedEffort: openWorldEffortAllowed
+        )
     }
 
     func validate(settings: AgentGenerationSettings) throws {
@@ -85,6 +147,7 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
             let accepted =
                 efforts?.levels.contains(where: { $0.id == effort || $0.id == normalized }) == true
                 || (normalized == "off" && efforts?.levels.contains(where: { $0.id == "none" }) == true)
+                || (allowsUnadvertisedEffort && Self.standardOpenWorldEffortIds.contains(normalized))
             if !accepted {
                 return .effort(effort)
             }

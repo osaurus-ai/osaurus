@@ -1117,7 +1117,7 @@ private struct LoneTabTitleBarDoubleClick: ViewModifier {
 /// Empty strip space behaves like the title bar under it: dragging moves
 /// the window, and a double-click does what System Settings says a title
 /// bar double-click does.
-private struct WindowDragArea: NSViewRepresentable {
+struct WindowDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { DragView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
 

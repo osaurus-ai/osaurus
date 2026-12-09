@@ -208,9 +208,9 @@ final class WorkflowRunGlances: ObservableObject {
 // MARK: - Layout
 
 enum WorkflowLibraryLayout {
-    /// A centered intro's column (the Architect's empty chat, New Agent),
-    /// and Home's left lane beside its right one. Pages read in
-    /// `MainPageLayout`.
+    /// Home's left lane beside its right one. Pages, including the
+    /// centered intros (New Workflow, the Architect's empty chat, New
+    /// Agent), read in `MainPageLayout`.
     static let columnWidth: CGFloat = 640
 }
 

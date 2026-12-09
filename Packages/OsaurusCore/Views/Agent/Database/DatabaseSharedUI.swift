@@ -94,6 +94,111 @@ struct StorageQuotaBadge: View {
     }
 }
 
+// MARK: - Split Card
+
+/// Tables, Saved Views and History share one layout: a list beside the
+/// selected item, drawn as a single card in the agent page's column so
+/// the sections line up with Overview and the page header.
+struct DatabaseSplitCard<List: View, Detail: View>: View {
+    @Environment(\.theme) private var theme
+
+    private let list: List
+    private let detail: Detail
+
+    private static var listWidth: CGFloat { 248 }
+
+    init(@ViewBuilder list: () -> List, @ViewBuilder detail: () -> Detail) {
+        self.list = list()
+        self.detail = detail()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+        HStack(spacing: theme.space.s0) {
+            list
+                .frame(width: Self.listWidth)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(theme.surface.subtle)
+            ThemeHairlineDivider(axis: .vertical, color: theme.border.default)
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(theme.surface.raised)
+        .clipShape(shape)
+        // Stroked on top: the list's wash would hide a background edge.
+        .overlay(shape.strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
+        .settingsPageColumn()
+        .padding(.top, theme.space.s8)
+        .padding(.bottom, theme.space.s20)
+    }
+}
+
+/// A section with nothing to list yet: the empty state on its own card,
+/// in the page column, instead of a split with two blank panes.
+struct DatabaseEmptyCard<Content: View>: View {
+    @Environment(\.theme) private var theme
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .padding(.horizontal, theme.space.s24)
+            .padding(.vertical, theme.space.s32)
+            .frame(maxWidth: .infinity)
+            .settingsChrome(.surface)
+            .settingsPageColumn()
+            .padding(.top, theme.space.s8)
+            .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Title strip at the top of a split card's list: a label and the pane's
+/// actions (refresh), with a hairline below.
+struct DatabasePaneHeader<Trailing: View>: View {
+    @Environment(\.theme) private var theme
+    let title: LocalizedStringKey
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        VStack(spacing: theme.space.s0) {
+            HStack(spacing: theme.space.s8) {
+                Text(title, bundle: .module)
+                    .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
+                    .foregroundColor(theme.text.secondary)
+                Spacer(minLength: 0)
+                trailing
+            }
+            .padding(.leading, theme.space.s12)
+            .padding(.trailing, theme.space.s6)
+            .padding(.vertical, theme.space.s6)
+            ThemeHairlineDivider()
+        }
+    }
+}
+
+/// One selectable entry in a split card's list. Selected rows take the
+/// kit's selected chrome; others get the shared hover wash.
+struct DatabaseListRowButton<Label: View>: View {
+    @Environment(\.theme) private var theme
+    let isSelected: Bool
+    let action: () -> Void
+    @ViewBuilder let label: Label
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            label
+                .padding(.horizontal, theme.space.s8)
+                .padding(.vertical, theme.space.s6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsChrome(isSelected ? .selected : (isHovered ? .hover : nil), radius: theme.radius.medium)
+                .contentShape(RoundedRectangle(cornerRadius: theme.radius.medium))
+        }
+        .buttonStyle(.plain)
+        .pointingHandCursor()
+        .onHover { isHovered = $0 }
+    }
+}
+
 // MARK: - Editing Row
 
 struct EditingDatabaseRow: Identifiable {

@@ -64,14 +64,14 @@ struct N8nSettingsView: View {
     /// Master write toggle from Connection Center; push fails while this is off.
     @State private var globalWritesEnabled = true
     /// Workflows that called in with an identity not approved yet.
-    @State private var pendingContacts: [AgentChannelN8nPendingContact] = []
+    @State private var pendingContacts: [AgentChannelPendingContact] = []
     /// Bumped whenever the pending set may have changed; `pendingLoadKey`
     /// folds it with the saved id so one `.task(id:)` owns every reload.
     @State private var pendingRefreshToken = 0
 
     private let manager = AgentChannelConnectionManager.shared
     private let service = AgentChannelConnectionService.shared
-    private let pendingCenter = AgentChannelN8nPendingContactCenter.shared
+    private let pendingCenter = AgentChannelPendingContactCenter.shared
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
@@ -162,7 +162,7 @@ struct N8nSettingsView: View {
         }
         .onReceive(
             NotificationCenter.default
-                .publisher(for: .agentChannelN8nPendingContactsChanged)
+                .publisher(for: .agentChannelPendingContactsChanged)
                 .receive(on: DispatchQueue.main)
         ) { _ in
             reloadPendingContacts()
@@ -1199,7 +1199,7 @@ struct N8nSettingsView: View {
         }
     }
 
-    private func pendingContactRow(_ contact: AgentChannelN8nPendingContact) -> some View {
+    private func pendingContactRow(_ contact: AgentChannelPendingContact) -> some View {
         HStack(alignment: .top, spacing: theme.space.s12) {
             Image(systemName: "bell.badge.fill")
                 .glyphSize(.label, weight: .semibold)
@@ -1469,7 +1469,7 @@ struct N8nSettingsView: View {
 
     // MARK: Approvals
 
-    private func approve(_ contact: AgentChannelN8nPendingContact) {
+    private func approve(_ contact: AgentChannelPendingContact) {
         do {
             let updated = try manager.approveN8nContact(
                 connectionId: contact.connectionId,
@@ -1492,7 +1492,7 @@ struct N8nSettingsView: View {
         }
     }
 
-    private func deny(_ contact: AgentChannelN8nPendingContact) {
+    private func deny(_ contact: AgentChannelPendingContact) {
         Task {
             await pendingCenter.deny(contact)
             reloadPendingContacts()

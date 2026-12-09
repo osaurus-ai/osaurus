@@ -39,7 +39,6 @@ enum ConfigProviderPresets {
         "gemini": .preset(.google),
         "xai": .preset(.xai),
         "deepseek": .preset(.deepseek),
-        "venice": .preset(.venice),
         "openrouter": .preset(.openrouter),
         "ollama": .preset(.ollama),
         "custom": .preset(.custom),
@@ -51,7 +50,7 @@ enum ConfigProviderPresets {
     /// Canonical list surfaced in schema docs and error messages.
     static let canonicalIds: [String] = [
         "anthropic", "openai", "codex_oauth", "azure_openai", "google",
-        "xai", "deepseek", "venice", "openrouter", "ollama",
+        "xai", "deepseek", "openrouter", "ollama",
         "custom", "osaurus_agent",
     ]
 

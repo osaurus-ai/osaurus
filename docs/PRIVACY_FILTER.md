@@ -231,7 +231,7 @@ Reviews are routed to the window that owns the conversation and queued there, so
 
 ### The composer chip
 
-When the filter applies to the selected cloud provider, the composer shows a privacy chip: **Review**, **Auto** or **Off**, plus the number of values redacted so far. Its menu switches the conversation policy (also before the first send), resets it to the default, lists the conversation's redactions with **Stop redacting** per value (`RedactionMap.stopRedacting`: later sends carry the value as written while its placeholder keeps resolving in replies), forgets the conversation's redactions, and opens Privacy Filter settings. When the selected model's turns will go end-to-end encrypted (see [Encrypted Models](#encrypted-models)), the chip shows a lock and its menu adds an **Encrypted Model** line naming the policy that applies instead.
+When the filter applies to the selected cloud provider, the composer shows a privacy chip: **Review**, **Auto** or **Off**, plus the number of values redacted so far. Its menu switches the conversation policy (also before the first send), resets it to the default, lists the conversation's redactions with **Stop redacting** per value (`RedactionMap.stopRedacting`: later sends carry the value as written while its placeholder keeps resolving in replies), forgets the conversation's redactions, and opens Privacy Filter settings. When the selected model's turns will go end-to-end encrypted (see [Encrypted Models](#encrypted-models)), the chip shows a lock and its menu adds an **Encrypted Model** line naming the policy that applies instead. With that policy **Off** (the default) the chip is hidden on encrypted turns, since there is nothing for it to set; the composer's **Encrypted** pill takes its place.
 
 Cancel is a *typed* cancel: `PrivacyReviewService.review` returns `.canceled`, the pipeline throws `PrivacyFilterPipelineError.reviewCanceled`, and the request layer aborts. Earlier versions returned a sentinel `([], map)` empty-message tuple, which silently produced malformed cloud requests when callers forgot to check.
 
@@ -279,8 +279,8 @@ Settings → Privacy & Security  ← drill-in pages always render; no model requ
 │   │   ├── Detection Model (link → Local Models → Privacy Detection)
 │   │   └── Skip Code Blocks (fenced + inline)
 │   ├── End-to-End Encryption
-│   │   ├── Encrypt Chats With Attested Models (app flag `ai.osaurus.router.encryptedChat`, off by default)
-│   │   └── Filtering for Encrypted Turns (Relaxed / Same as cloud models / Off; shown when the filter and the flag are on)
+│   │   ├── Encrypt Chats With Attested Models (app flag `ai.osaurus.router.encryptedChat`, on unless switched off)
+│   │   └── Filtering for Encrypted Turns (Off by default / Relaxed / Same as cloud models; shown when the filter and the flag are on)
 │   ├── Review  (hidden while the master toggle is off)
 │   │   ├── When New Items Are Found (Ask me / Redact automatically)
 │   │   ├── Tool Results (Ask me / Redact automatically)
@@ -323,7 +323,7 @@ The pages render immediately — the deterministic regex layer needs no model, s
 | `presetRules`            | `{}`    | Opt-in preset toggles by preset id. Missing keys → disabled.                                       |
 | `customRules`            | `[]`    | User-defined `PrivacyRule` array (name, category, `kind` + raw `pattern` or `builder` spec, `caseSensitive`, optional `placeholderLabel`, enabled). |
 | `providerOverrides`      | `{}`    | Per-provider enable map keyed by `RemoteProvider.id.uuidString`. Missing keys → true.             |
-| `confidentialModelPolicy` | `relaxed` | Filtering for turns sent end-to-end encrypted to an attested enclave: `relaxed`, `sameAsCloud` or `off`. See [Encrypted Models](#encrypted-models). Missing or unknown values decode as `relaxed`. |
+| `confidentialModelPolicy` | `off` | Filtering for turns sent end-to-end encrypted to an attested enclave: `off`, `relaxed` or `sameAsCloud`. See [Encrypted Models](#encrypted-models). Missing or unknown values decode as `off`. Schema 4 moved the default from `relaxed` to `off`: a file written before schema 4 that stored `relaxed` (the old default) decodes as `off` once; `sameAsCloud`, and any choice saved at schema 4 or later, is kept. |
 
 Stored at `~/.osaurus/config/privacy-filter.json`. The `Codable` decoder is hand-rolled (not synthesized) so new fields land with safe defaults instead of failing the whole decode when an older on-disk config file is missing them — turning on the master toggle in a future Osaurus that grows a new setting will never reset the user's other choices.
 
@@ -373,11 +373,13 @@ With **Encrypt Chats With Attested Models** on, a turn to an `e2ee` model goes t
 
 | Value | Behaviour on an encrypted turn |
 | ----- | ------------------------------ |
-| `relaxed` (default) | No review sheet (`.autoScrub`). People, emails, phones, addresses, dates and URLs go as written. Secrets, account numbers, and anything an enabled preset or custom rule matches are still redacted, even when the category is otherwise relaxed. |
+| `off` (default) | Not filtered: only the enclave can read the turn. Existing redaction maps still resolve placeholders in replies. |
+| `relaxed` | No review sheet (`.autoScrub`). People, emails, phones, addresses, dates and URLs go as written. Secrets, account numbers, and anything an enabled preset or custom rule matches are still redacted, even when the category is otherwise relaxed. |
 | `sameAsCloud` | Same filtering as any cloud provider. |
-| `off` | Not filtered. Existing redaction maps still resolve placeholders in replies. |
 
-**Fallback.** If encryption can't be set up (flag off, attestation fails, or the router or enclave refuses the request before any output), the turn is resent once on the normal route under `TEEChatTransport.plaintextOnly`, which re-runs the **full** filter with cloud rules and shows the turn as not encrypted. A failure after output has started is reported as an error and never resent in plaintext.
+**Fallback.** If encryption can't be set up (flag off, attestation fails, or the router or enclave refuses the request before any output), the turn is resent once on the normal route under `TEEChatTransport.plaintextOnly`, which re-runs the **full** filter with cloud rules and shows the turn as not encrypted. A failure after output has started is reported as an error and never resent in plaintext. A fallback marks the model in `TEEVerificationCenter.plaintextFallbacks`, so the composer pill reads **Not encrypted** with an open lock until a later turn to that model completes encrypted.
+
+**In the app.** `ModelPickerItem.goesEncrypted(enabled:)` is the one check for "this model's turns go encrypted" (an `e2ee` model with the flag on). The chat picker lists those models first under an **Encrypted** heading with a lock on each row, and the Cloud browser sorts them first with an **Encrypted** badge; hovering either shows a plain-language card (`EncryptedChatExplainer.swift`). When one is selected, the model chip shows a green lock and the composer shows an **Encrypted** pill whose card (click to keep it open) adds how the Privacy Filter treats these turns and a **Privacy Settings…** link. Each encrypted reply shows a lock after its action buttons; its tooltip reads the receipt state live.
 
 ---
 

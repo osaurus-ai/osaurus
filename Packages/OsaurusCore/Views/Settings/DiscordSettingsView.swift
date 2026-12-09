@@ -11,6 +11,7 @@ struct DiscordSettingsView: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var agentManager = AgentManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.channelSheetIsEditing) private var sheetIsEditing
 
     /// Set when this sheet is hosted inside the unified Add Channel picker;
     /// shows a back chevron that returns to the catalog.
@@ -31,6 +32,10 @@ struct DiscordSettingsView: View {
 
     private var service: DiscordConnectionService { ChannelAccountServices.discord(connectionId) ?? .shared }
     @State private var isConnectingAccount = false
+    /// False until the Keychain says whether a token is saved, so the sheet
+    /// never flashes the Connect step for a bot that is already set up.
+    @State private var credentialsResolved = false
+    @State private var confirmUnanswered = false
 
     @State private var botToken: String = ""
     @State private var guildIdsText: String = ""
@@ -96,6 +101,19 @@ struct DiscordSettingsView: View {
     }
 
 
+    /// First messages from chats or people nobody allowed yet.
+    @ViewBuilder
+    private var pendingApprovals: some View {
+        if !isPendingAccount {
+            AgentChannelPendingApprovalList(connectionId: connectionId) { contact in
+                if !contact.roomAllowed {
+                    readableChannelIdsText = AgentChannelPendingContact.appendingLine(contact.conversationId, to: readableChannelIdsText)
+                }
+                senderAllowlistText = AgentChannelPendingContact.appendingLine(contact.senderId, to: senderAllowlistText)
+            }
+        }
+    }
+
     var body: some View {
         AgentChannelSetupScaffold(
             icon: AgentChannelKind.discord.icon,
@@ -103,23 +121,29 @@ struct DiscordSettingsView: View {
             title: isPendingAccount
                 ? ChannelAccounts.newTitle(.discord)
                 : ChannelAccounts.displayName(connectionId: connectionId) ?? AgentChannelKind.discord.displayName,
-            subtitle: L("Read and reply in allowlisted servers"),
+            subtitle: L("Answer messages in the server channels you allow"),
             sections: AgentChannelProviderSetupSection.sections,
             selection: $selectedSectionId,
             sectionStatus: sectionStatus(for:),
             onBack: onBack,
-            pendingAccount: isPendingAccount
+            pendingAccount: isPendingAccount || needsPrimaryConnect
                 ? AgentChannelPendingAccount(
                     actionTitle: L("Connect"), isWorking: isConnectingAccount, canConnect: hasPendingToken,
-                    connect: connectNewAccount)
-                : nil
+                    connect: isPendingAccount ? connectNewAccount : connectPrimaryAccount)
+                : nil,
+            continueRequirement: {
+                AgentChannelProviderSetupSection.continueRequirement(sectionId: $0, isComplete: sectionCompleted($0))
+            }
         ) { sectionId in
             VStack(alignment: .leading, spacing: theme.space.s20) {
                 switch AgentChannelProviderSetupSection(rawValue: sectionId) {
                 case .connect:
                     connectSectionContent
                 case .receiving:
-                    accessSectionContent
+                    VStack(alignment: .leading, spacing: theme.space.s16) {
+                        pendingApprovals
+                        accessSectionContent
+                    }
                 case .routing:
                     routingSectionContent
                 case .sending:
@@ -151,10 +175,18 @@ struct DiscordSettingsView: View {
                 busyTitle: L("Saving..."),
                 isBusy: isSaving,
                 isPrimary: true,
-                action: saveAndDismiss
+                action: done
             )
             .disabled(isSaving)
         }
+        .channelUnansweredConfirmation(
+            isPresented: $confirmUnanswered,
+            channelName: AgentChannelKind.discord.displayName,
+            onAddRule: {
+                withAnimation(theme.motion.quick) { selectedSectionId = AgentChannelProviderSetupSection.routing.rawValue }
+            },
+            onCloseAnyway: saveAndDismiss
+        )
         .onAppear {
             guard !isPendingAccount else { return }
             loadConfiguration()
@@ -281,6 +313,50 @@ struct DiscordSettingsView: View {
         }
     }
 
+    private var needsPrimaryConnect: Bool { !isPendingAccount && credentialsResolved && !tokenSaved }
+
+    /// Checks the pasted token with Discord before keeping it as this
+    /// channel's bot, the same way a second bot is added.
+    private func connectPrimaryAccount() {
+        isConnectingAccount = true
+        clearStatus()
+        Task {
+            guard await persistPendingSecrets() else {
+                isConnectingAccount = false
+                return
+            }
+            let diagnostics = await service.diagnostics()
+            guard diagnostics.bot != nil else {
+                _ = await service.deleteBotTokenOffMain()
+                tokenSaved = false
+                isConnectingAccount = false
+                showStatus(
+                    L("Discord did not accept this bot token. Press Reset Token on the Bot page and copy it again."),
+                    details: diagnostics.failures,
+                    isError: true,
+                    section: .connect
+                )
+                return
+            }
+            isConnectingAccount = false
+            withAnimation(theme.motion.quick) {
+                selectedSectionId = AgentChannelProviderSetupSection.receiving.rawValue
+            }
+            refreshDiscovery(showStatus: false)
+        }
+    }
+
+    private func done() {
+        if AgentChannelProviderSetupSection.shouldConfirmUnanswered(
+            isEditing: sheetIsEditing, receives: tokenSaved && !parseIds(readableChannelIdsText).isEmpty,
+            hasRule: inboundDispatchEnabled)
+        {
+            confirmUnanswered = true
+        } else {
+            saveAndDismiss()
+        }
+    }
+
     private var accessSectionContent: some View {
         VStack(alignment: .leading, spacing: theme.space.s20) {
             stepAccessSection
@@ -346,7 +422,7 @@ struct DiscordSettingsView: View {
             )
 
             Text(
-                "Saved to the macOS Keychain when you press “Load from Discord”, Test Connection, or Done.",
+                "Connect checks the token with Discord and saves it to the macOS Keychain.",
                 bundle: .module
             )
             .font(SettingsFont.rowDescription)
@@ -436,24 +512,30 @@ struct DiscordSettingsView: View {
             VStack(alignment: .leading, spacing: theme.space.s12) {
                 SettingsToggle(
                     title: "Allow Sending on Discord",
-                    description: "Let agents post to write-allowlisted Discord destinations. The global Sending switch in Channels must also be on.",
+                    description: "Let agents post in the Discord channels ticked Write. The global Sending switch in Channels must also be on.",
                     isOn: $writeEnabled.animation(theme.motion.quick)
                 )
 
-                if writeEnabled, parseIds(writableChannelIdsText).isEmpty {
-                    Text(
-                        "No channels are marked Write yet. Mark them in the Receiving step or add IDs under its Advanced options.",
-                        bundle: .module
+                if writeEnabled {
+                    AgentChannelWritableRoomsList(
+                        rooms: writableRoomChoices,
+                        writable: Set(parseIds(writableChannelIdsText)),
+                        toggle: { writableChannelIdsText = toggledIdText(writableChannelIdsText, id: $0) }
                     )
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(theme.status.warning.foreground)
-                    .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
         }
     }
 
+
+    /// Readable channels, named from discovery when it has loaded.
+    private var writableRoomChoices: [AgentChannelWritableRoom] {
+        let known = discovery?.channelsByGuildId.values.flatMap { $0 } ?? []
+        return parseIds(readableChannelIdsText).map { id in
+            AgentChannelWritableRoom(id: id, name: known.first { $0.id == id }.map { "#\($0.displayName)" } ?? id)
+        }
+    }
 
     private var stepVerifySection: some View {
         VStack(alignment: .leading, spacing: theme.space.s12) {
@@ -714,7 +796,10 @@ struct DiscordSettingsView: View {
         writeEnabled = configuration.writeEnabled
         defaultReadLimit = "\(configuration.defaultReadLimit)"
         trustAllowlistedSenders = configuration.trustAllowlistedSenders
-        Task { tokenSaved = await service.hasBotTokenOffMain() }
+        Task {
+            tokenSaved = await service.hasBotTokenOffMain()
+            credentialsResolved = true
+        }
         // Arm autosave only after the stored configuration has hydrated the
         // draft, so hydration itself is never mistaken for an edit.
         lastSavedDraft = currentDraft
@@ -827,7 +912,7 @@ struct DiscordSettingsView: View {
                 } else {
                     showStatus(
                         L("Saved, but Discord receive is not ready yet"),
-                        details: report.blockers + report.notes,
+                        details: report.steps,
                         isError: true,
                         section: .verify
                     )

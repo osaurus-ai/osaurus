@@ -1,0 +1,57 @@
+{
+  "id": "private-cloud-chats",
+  "title": "Private Cloud Chats",
+  "summary": "Use encrypted Osaurus Cloud models so only you can read your chats.",
+  "icon": "lock.shield",
+  "minutes": 3,
+  "accomplishment": "You know how to keep your cloud chats private.",
+  "steps": [
+    {
+      "id": "pick",
+      "title": "Pick an encrypted model",
+      "body": "Online models are often the smartest, but your messages leave this Mac to be answered. Osaurus Cloud models marked **Encrypted** keep them private anyway. Open the model picker in the message box and choose one with a lock.",
+      "go": "chat",
+      "highlight": "lessons.modelPicker",
+      "completeWhen": { "model": "encrypted" },
+      "notes": [
+        {
+          "when": { "not": { "model": "encrypted" } },
+          "tone": "info",
+          "text": "Encrypted models come with Osaurus Cloud. If none show up, check that encryption is turned on in **Privacy**.",
+          "offer": "encryptedCloud"
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "title": "Look for the lock",
+      "body": "With an encrypted model picked, the message box shows **Encrypted** with a lock. Rest your pointer on it to read what that means. If it ever says **Not encrypted**, that one message went the normal way, through the Privacy Filter, and the next one tries again.",
+      "go": "chat",
+      "highlight": "lessons.encryptedChip",
+      "notes": [
+        {
+          "when": { "not": { "model": "encrypted" } },
+          "tone": "warning",
+          "text": "This chat's model isn't encrypted, so the lock isn't showing yet. Pick a model marked **Encrypted** first.",
+          "offer": "encryptedCloud"
+        }
+      ]
+    },
+    {
+      "id": "why",
+      "title": "Why no one else can read it",
+      "body": "Your message is locked on this Mac before it leaves. Only a sealed computer running the model can unlock it, so neither Osaurus nor the company hosting it can read your chat. After each reply, Osaurus checks proof that the answer came from that sealed computer.",
+      "learnMore": {
+        "title": "How the sealed computers work",
+        "url": "https://docs.near.ai/cloud/private-inference"
+      }
+    },
+    {
+      "id": "privacy",
+      "title": "Turn encryption on or off",
+      "body": "Encryption is on from the start. Because encrypted chats are already private, the Privacy Filter lets them through as written instead of hiding your details. You can change both in **Privacy**, under **End-to-End Encryption**.",
+      "go": "privacy",
+      "highlight": "privacy.filter.encrypted"
+    }
+  ]
+}

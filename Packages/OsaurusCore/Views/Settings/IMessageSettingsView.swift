@@ -20,6 +20,8 @@ struct IMessageSettingsView: View {
     @ObservedObject private var agentManager = AgentManager.shared
     @ObservedObject private var helperInstallState = IMessageHelperInstallState.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.channelSheetIsEditing) private var sheetIsEditing
+    @State private var confirmUnanswered = false
 
     /// Set when this sheet is hosted inside the unified Add Channel picker;
     /// shows a back chevron that returns to the catalog.
@@ -112,23 +114,39 @@ struct IMessageSettingsView: View {
         )
     }
 
+    /// First messages from chats or people nobody allowed yet.
+    private var pendingApprovals: some View {
+        AgentChannelPendingApprovalList(connectionId: AgentChannelConnection.nativeIMessageConnectionId) { contact in
+            if !contact.roomAllowed {
+                readableChatIdsText = AgentChannelPendingContact.appendingLine(contact.conversationId, to: readableChatIdsText)
+            }
+            senderAllowlistText = AgentChannelPendingContact.appendingLine(contact.senderId, to: senderAllowlistText)
+        }
+    }
+
     var body: some View {
         AgentChannelSetupScaffold(
             icon: AgentChannelKind.imessage.icon,
             gradient: AgentChannelKind.imessage.brandGradient,
             title: AgentChannelKind.imessage.displayName,
-            subtitle: L("Read and reply in allowlisted Messages chats on this Mac"),
+            subtitle: L("Answer messages in the Messages chats you allow on this Mac"),
             sections: AgentChannelProviderSetupSection.sections,
             selection: $selectedSectionId,
             sectionStatus: sectionStatus(for:),
-            onBack: onBack
+            onBack: onBack,
+            continueRequirement: {
+                AgentChannelProviderSetupSection.continueRequirement(sectionId: $0, isComplete: sectionCompleted($0))
+            }
         ) { sectionId in
             VStack(alignment: .leading, spacing: theme.space.s20) {
                 switch AgentChannelProviderSetupSection(rawValue: sectionId) {
                 case .connect:
                     connectSectionContent
                 case .receiving:
-                    accessSectionContent
+                    VStack(alignment: .leading, spacing: theme.space.s16) {
+                        pendingApprovals
+                        accessSectionContent
+                    }
                 case .routing:
                     routingSectionContent
                 case .sending:
@@ -160,9 +178,23 @@ struct IMessageSettingsView: View {
                 busyTitle: L("Saving..."),
                 isBusy: isSaving,
                 isPrimary: true,
-                action: saveAndDismiss
+                action: done
             )
             .disabled(isSaving)
+        }
+        .channelUnansweredConfirmation(
+            isPresented: $confirmUnanswered,
+            channelName: AgentChannelKind.imessage.displayName,
+            onAddRule: {
+                withAnimation(theme.motion.quick) { selectedSectionId = AgentChannelProviderSetupSection.routing.rawValue }
+            },
+            onCloseAnyway: saveAndDismiss
+        )
+        .onChange(of: diagnostics?.helperVerified == true && diagnostics?.fullDiskAccess == true) { _, ready in
+            // A Mac that can read Messages for the first time is meant to receive.
+            guard ready, !sheetIsEditing, !receivePollingEnabled else { return }
+            receivePollingEnabled = true
+            receiveStorageEnabled = true
         }
         .onAppear {
             loadConfiguration()
@@ -852,6 +884,24 @@ struct IMessageSettingsView: View {
         }
     }
 
+    private func done() {
+        if AgentChannelProviderSetupSection.shouldConfirmUnanswered(
+            isEditing: sheetIsEditing, receives: receivePollingEnabled && !isSendOnlySetup,
+            hasRule: inboundDispatchEnabled)
+        {
+            confirmUnanswered = true
+        } else {
+            saveAndDismiss()
+        }
+    }
+
+    /// Readable chats, named from discovery when it has loaded.
+    private var writableRoomChoices: [AgentChannelWritableRoom] {
+        parseIds(readableChatIdsText).map { id in
+            AgentChannelWritableRoom(id: id, name: discoveredChats.first { $0.id == id }?.name ?? id)
+        }
+    }
+
     private var sendingSection: some View {
         SettingsFieldRow(label: "Sending") {
             VStack(alignment: .leading, spacing: theme.space.s12) {
@@ -864,12 +914,19 @@ struct IMessageSettingsView: View {
                 )
 
                 if writeEnabled {
-                    AgentChannelMultilineSettingsField(
-                        title: L("Writable Chat IDs"),
-                        text: $writableChatIdsText,
-                        placeholder: L("iMessage;-;+15551234567 — one per line"),
-                        help: L("Chats agents may post to.")
-                    )
+                    VStack(alignment: .leading, spacing: theme.space.s12) {
+                        AgentChannelWritableRoomsList(
+                            rooms: writableRoomChoices,
+                            writable: Set(parseIds(writableChatIdsText)),
+                            toggle: { writableChatIdsText = toggledIdText(writableChatIdsText, id: $0) }
+                        )
+                        AgentChannelMultilineSettingsField(
+                            title: L("Writable Chat IDs"),
+                            text: $writableChatIdsText,
+                            placeholder: L("iMessage;-;+15551234567 — one per line"),
+                            help: L("Chats agents may post to.")
+                        )
+                    }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
@@ -1156,7 +1213,7 @@ struct IMessageSettingsView: View {
                     } else {
                         showStatus(
                             L("Saved, but iMessage receive is not ready yet"),
-                            details: report.blockers + report.notes,
+                            details: report.steps,
                             isError: true,
                             section: .verify
                         )

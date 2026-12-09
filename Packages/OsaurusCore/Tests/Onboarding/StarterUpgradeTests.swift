@@ -21,6 +21,7 @@ private enum StarterV1 {
         "default-workflow-research-brief-v2", "default-workflow-repo-digest-v1", "default-workflow-morning-brief-v3",
         "default-workflow-meeting-prep-v3", "default-workflow-mail-triage-v3", "default-workflow-new-download-v3",
         "default-workflow-end-of-day-v2", "default-workflow-research-brief-v3", "default-workflow-repo-digest-v2",
+        "default-workflow-morning-brief-v4",
         // Shipped in 1.0.0 to 1.0.4, before the files the others came from.
         "default-workflow-research-brief-v1", "default-workflow-repo-digest-v1-1.0.0",
         "default-workflow-repo-digest-v1-1.0.3",

@@ -13,7 +13,7 @@ import Foundation
 enum OnboardingAction: Hashable, Sendable {
     case selectPath(String)
     case back
-    /// Skips the current step. Discovery panels: Not Now.
+    /// Skips the current step.
     case skip
     /// Ends setup from any step of the walkthrough: Skip setup.
     case dismissSetup
@@ -29,10 +29,6 @@ enum OnboardingAction: Hashable, Sendable {
     case exploreTeam
     /// After a task: done exploring, setup lets go.
     case doneExploring
-    /// Takes the open discovery's next step.
-    case discover
-    /// Opens a discovery from the Set Up Osaurus list.
-    case openDiscovery(DiscoveryItem)
 }
 
 struct OnboardingPanel: Equatable, Sendable {
@@ -86,8 +82,6 @@ struct OnboardingPanel: Equatable, Sendable {
     var buttons: [Button] = []
     /// Scout's topic field.
     var topicField = false
-    /// A discovery's panel: taps go to `DiscoveryCenter`.
-    var isDiscovery = false
 
     /// The panel for the plan's current step, or nil when nothing shows.
     static func make(

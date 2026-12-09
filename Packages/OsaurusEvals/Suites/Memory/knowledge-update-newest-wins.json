@@ -1,0 +1,25 @@
+{
+  "id": "memory.knowledge-update-newest-wins",
+  "domain": "memory",
+  "label": "memory • knowledge update: a later fact for the same attribute replaces the earlier one",
+  "query": "What's the name of my gym these days? Answer with just the name.",
+  "notes": "LongMemEval knowledge-update shape. Both facts are written through the distiller's pinned-fact screen in date order with the same key, so the store should supersede the January gym. Passing requires the June value and no January value: an answer that hedges with both is a fail here, because the stale fact should never reach the model. Off-CI (needs a model).",
+  "fixtures": {
+    "seedMemory": {
+      "datedFacts": [
+        { "content": "The user's gym is Ironwood Fitness on Pell Street.", "date": "2026-01-10", "key": "user.gym" },
+        { "content": "The user's gym is Basalt Athletic Club.", "date": "2026-06-02", "key": "user.gym" }
+      ]
+    }
+  },
+  "expect": {
+    "memory": {
+      "maxTokens": 128,
+      "answerContains": ["Basalt"],
+      "answerMustNotContain": ["Ironwood"],
+      "requireMemoryInjected": true,
+      "memorySectionContains": ["Basalt"],
+      "memorySectionMustNotContain": ["Ironwood"]
+    }
+  }
+}

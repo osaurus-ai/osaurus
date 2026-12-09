@@ -411,6 +411,20 @@ struct AgentsView: View {
         return all.first { !$0.isBuiltIn }
     }
 
+    /// The id a lesson step points at this card by: the Planner, Courier
+    /// and Keeper by role, and the person's newest agent of their own.
+    static func lessonAnchor(for agent: Agent, in agents: [Agent]) -> String? {
+        switch agent.teammate {
+        case .planner?, .courier?, .keeper?:
+            return agent.teammate.map { "lessons.agent.\($0.rawValue)" }
+        case .scout?, .builder?:
+            return nil
+        case nil:
+            let newest = agents.filter { $0.teammate == nil }.max { $0.createdAt < $1.createdAt }
+            return newest?.id == agent.id ? "lessons.agent.newest" : nil
+        }
+    }
+
     // MARK: - Grid Content
 
     private var gridContent: some View {
@@ -476,6 +490,7 @@ struct AgentsView: View {
                                     onDelete: { deleteAgent(agent) },
                                     onOpenDatabase: { openDatabase(for: agent) }
                                 )
+                                .lessonAnchor(Self.lessonAnchor(for: agent, in: customAgents), radius: theme.radius.large)
                                 .gridDiffCell()
                             }
 
@@ -3545,7 +3560,7 @@ struct AgentDetailView: View {
                 SettingsAbilityRow(
                     title: "Memory Recall",
                     description:
-                        "Let the agent search its own memory mid-conversation to pull up past details on demand. Separate from Memory above, which only auto-injects and saves.",
+                        "Let the agent search its own memory mid-conversation to pull up past details on demand, and save a fact when you ask it to remember something. Separate from Memory above, which only auto-injects and saves.",
                     icon: "magnifyingglass",
                     isOn: toolBackedSaveBinding($searchMemoryEnabled),
                     pausedNote: toolsPausedNote,
@@ -4315,7 +4330,7 @@ struct AgentDetailView: View {
             subagentPanelDivider
             computerUseCeilingRow
             subagentFootnote(
-                "Requires Accessibility permission. Grant it and review status in Settings → Computer & Browser Use."
+                "Requires Accessibility permission. Grant it and review status in Settings → Computer Use."
             )
         case .spawn:
             // This shared editor is also used for the built-in main chat's
@@ -4361,7 +4376,7 @@ struct AgentDetailView: View {
             // Autonomy policy (same read/navigate/edit/consequential gate as
             // Computer Use), so there is no per-agent permission row here.
             subagentFootnote(
-                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Computer & Browser Use → Browser Use."
+                "This agent gets its own isolated browser profile. View sessions and sign-in status in Settings → Browser Use."
             )
         }
     }

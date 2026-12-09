@@ -197,12 +197,6 @@ private extension osaurusApp {
             } label: {
                 Text(verbatim: LCached("Workflows…"))
             }
-
-            Button {
-                Task { @MainActor in SetUpOsaurusCommand.run() }
-            } label: {
-                Text(verbatim: LCached("Set Up Osaurus…"))
-            }
         }
     }
 

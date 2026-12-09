@@ -337,13 +337,16 @@ final class ChatWindowState: ObservableObject {
     @Published var isWorkflowsDrawerPresented = false
 
     /// The Spaces destination's sidebar, docked in regular and wide windows.
-    @Published var showSpacesSidebar = true
+    /// Starts closed while the person has no Spaces: it would list only Home.
+    @Published var showSpacesSidebar = !SpaceBoardStore.shared.spaces.isEmpty
     /// The Spaces sidebar drawer over a compact window's content.
     @Published var isSpacesDrawerPresented = false
     /// The board Spaces shows: Home, or one of the person's Spaces.
     @Published var spacesSelection: SpaceBoard = .home
     /// A Space whose title takes the cursor (New Space, Rename).
     @Published var spaceRenameRequest: UUID?
+    /// A Space whose icon picker opens (Change Icon in its menu).
+    @Published var spaceIconRequest: UUID?
 
     /// Whether the docked context panel was wanted when the window
     /// narrowed into compact, so widening brings it back.
@@ -525,7 +528,12 @@ final class ChatWindowState: ObservableObject {
     lazy var workflowsOverview = WorkflowsOverviewModel()
 
     /// Pages pushed over the home, oldest first; empty shows the home.
-    @Published var workflowsPath: [WorkflowsPage] = []
+    @Published var workflowsPath: [WorkflowsPage] = [] {
+        didSet { if workflowsPath.isEmpty { workflowsRootPickedInSidebar = false } }
+    }
+    /// Whether the sidebar picked the first page on `workflowsPath`. The
+    /// sidebar is then that page's way home, so the title bar draws no back.
+    @Published private(set) var workflowsRootPickedInSidebar = false
     /// The sidebar section an old link asked to scroll to, once.
     @Published var workflowsSidebarScrollTarget: String?
     /// The run the Workflows home last started, so its row opens to show it.
@@ -662,10 +670,13 @@ final class ChatWindowState: ObservableObject {
         selectWorkflowsPage(nil)
     }
 
-    /// What the sidebar picked: replaces the pages on screen instead of
-    /// pushing onto them, and gets a compact window's drawer out of the way.
-    func selectWorkflowsPage(_ page: WorkflowsPage?) {
+    /// Replaces the pages on screen instead of pushing onto them, and gets
+    /// a compact window's drawer out of the way. `fromSidebar` when the
+    /// sidebar picked `page`; anything else opening it leaves a way back
+    /// to the home.
+    func selectWorkflowsPage(_ page: WorkflowsPage?, fromSidebar: Bool = false) {
         workflowsPath = page.map { [$0] } ?? []
+        workflowsRootPickedInSidebar = fromSidebar && page != nil
         isWorkflowsDrawerPresented = false
         showMainSurface(.workflows)
     }
@@ -698,6 +709,12 @@ final class ChatWindowState: ObservableObject {
     /// Rename: shows the Space with the cursor in its title.
     func renameSpace(_ id: UUID) {
         spaceRenameRequest = id
+        selectSpace(.space(id))
+    }
+
+    /// Change Icon: shows the Space with its icon picker open.
+    func changeSpaceIcon(_ id: UUID) {
+        spaceIconRequest = id
         selectSpace(.space(id))
     }
 
@@ -911,6 +928,17 @@ final class ChatWindowState: ObservableObject {
     @Published private(set) var surfaceReturns: [SurfaceReturn] = []
     private var isReturningToSurface = false
     private static let surfaceReturnLimit = 20
+
+    /// The back of the page on screen when it was pushed inside its surface
+    /// (a Settings child or drill-in, an Insights record, a Help thread).
+    /// The page hands it up; the title bar draws it ahead of `surfaceBack`.
+    @Published var pageBack: SettingsTitleBarBack?
+
+    /// Takes the back the page on screen hands up, ignoring a redraw of
+    /// the same one.
+    func setPageBack(_ back: SettingsTitleBarBack?) {
+        if pageBack != back { pageBack = back }
+    }
 
     /// The way back, while the page the jump landed on is on screen.
     var surfaceBack: SurfaceReturn? {
@@ -1126,8 +1154,14 @@ final class ChatWindowState: ObservableObject {
         return true
     }
 
-    /// Back from the menu: one level back, else out of a page a link opened.
+    /// Back from the menu, as the title bar's back button: out of a page
+    /// pushed inside its surface, else one level back, else out of a page a
+    /// link opened.
     func goBackFromMenu() {
+        if let pageBack {
+            pageBack.destination.action()
+            return
+        }
         if !goBack() { returnToPreviousSurface() }
     }
 
@@ -3352,7 +3386,7 @@ final class ChatWindowState: ObservableObject {
         let agentStr = (session.agentId ?? Agent.defaultId).uuidString
         let convStr = sid.uuidString
         Task {
-            await MemoryService.shared.flushSession(agentId: agentStr, conversationId: convStr)
+            await MemoryCoordinator.shared.sessionEnded(agentId: agentStr, conversationId: convStr)
         }
     }
 

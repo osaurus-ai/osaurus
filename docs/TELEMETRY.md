@@ -365,7 +365,7 @@ excluded. No name, prompt, or configuration is attached.
 | Property | Type | Values / meaning |
 |----------|------|------------------|
 | `number_of_agents` | int | Total agents on the install after this one was added (built-in included). Lets the dashboard derive the typical number of agents per user. |
-| `origin` | string | `user` (New Agent or the setup wizard), `team_seed` (the day-one team, Create Starter Agents, or a discovery card adding a teammate), `template_install`, `import` (`osaurus import` bundles), `config` (the Configurator, the admin API, or a phone-approved apply), or `plugin`. Filter on `user` for agents people made themselves; before 1.0 the property was absent and every row meant a user-made agent. |
+| `origin` | string | `user` (New Agent or the setup wizard), `team_seed` (the day-one team or Create Starter Agents; older versions also counted a discovery card adding a teammate), `template_install`, `import` (`osaurus import` bundles), `config` (the Configurator, the admin API, or a phone-approved apply), or `plugin`. Filter on `user` for agents people made themselves; before 1.0 the property was absent and every row meant a user-made agent. |
 
 ### Agent creation chat
 
@@ -373,7 +373,7 @@ The New Agent chat funnel. Counts and field ids only.
 
 | Event | Properties |
 |-------|------------|
-| `agent_creation_started` | `source`: `agents_page`, `discovery`, or `deeplink` |
+| `agent_creation_started` | `source`: `agents_page`, `lesson`, or `deeplink` (older versions also sent `discovery`) |
 | `agent_creation_drafted` | none — the Configurator's first change to the draft |
 | `agent_creation_edited` | `field`: `name`, `description`, `avatar`, `model`, `tools`, or `instructions` — the first hand edit of that field, never its value |
 | `agent_creation_finished` | `user_messages`, `edited_fields`: counts; `needed_setup`: bool, whether the setup wizard ran first |
@@ -435,7 +435,7 @@ Never the goal, the app, or anything on screen.
 | `announcement_clicked` | `slug`; `action`: `dismiss` or `cta`; for `cta`, `cta_kind` (`external_url` or `deeplink`) and `cta_index` (0-based) |
 | `import_history_prompt_shown` | none — the one-time post-onboarding import prompt appeared |
 | `import_history_prompt_clicked` | `action`: `import` or `skip` |
-| `chat_history_imported` | `source`: `sidebar`, `onboarding_prompt`, or `discovery`; `imported`, `duplicates`, `unreadable`, `failed_files`: counts. Never file names, formats, or content |
+| `chat_history_imported` | `source`: `sidebar` or `onboarding_prompt` (older versions also sent `discovery`); `imported`, `duplicates`, `unreadable`, `failed_files`: counts. Never file names, formats, or content |
 
 ### Phone and Sync
 
@@ -492,7 +492,7 @@ name/index and a completion reason. They are defined in
 
 **Note on `step_index` (1.0).** The 1.0 onboarding window has two steps,
 `welcome` (index 0) and `configure_ai` (index 1); the rest of setup happens
-on Home's Start card below (earlier 1.0 builds used the first-run chat). An install updated from Classic opens on
+on Home, with Start here, Lessons and the Lessons window (earlier 1.0 builds used the first-run chat, then a Start card). An install updated from Classic opens on
 `classic_upgrade` (index 2) instead of `welcome`. Earlier versions had more steps, so the same index
 named a different step. Key funnels on `step`, which is stable across
 versions, not on `step_index`.
@@ -522,23 +522,21 @@ boolean `raptor_download` — whether its Download Raptor 0.7 switch started
 a download. `raptor_upgrade_applied` fires once that download has landed,
 with `agents`: how many agents on a retired Raptor moved to Raptor 0.7.
 
-#### Start card on Home
+#### Lessons
 
-After setup, Home's Start card offers a first task. Every property is a
-closed token, a boolean or a count: no topic, file or folder name, workflow
-output, or model id is attached. These events carry `distribution` too.
-`task` is one of `see_my_day`, `catch_up_on_email`, `look_something_up`,
-`tidy_downloads`, or `catch_up_on_project`.
+After setup, Home's Start here and Lessons sections open lessons in the
+Lessons window. Every property is a closed token
+or a count: `lesson` is the id of a lesson the app bundles (for example
+`start-a-chat` or `creating-a-workflow`), never anything the person typed.
+These events carry `distribution` too.
 
 | Event | Properties |
 |-------|------------|
-| `home_start_card_shown` | `brain`: where answers are written, as for `onboarding_agent_opening_shown` — once per launch while the card is up |
-| `home_first_task_picked` | `task` |
-| `home_first_task_access` | `task`; `outcome`: `granted` or `denied` (macOS refused, or the project folder panel was cancelled) |
-| `home_first_task_finished` | `task`; `next`: whether it was a Try next run; `outcome`: `completed` or `failed` |
-| `home_start_card_ended` | `via`: `finished` (Done, or Skip for now after a task finished), `skipped`, `asked` (Ask a question), or `unavailable` (setup made no agent a task needs); `tried`: how many first tasks finished |
+| `lesson_opened` | `lesson`; `source`: `start_here` (a Start here card), `home_lessons` (Home's Lessons list), `index` (the Lessons window's list of every lesson), `notice` (Home's model notice), or `plan` (the next lesson after one finished or the interview) |
+| `lesson_completed` | `lesson`; `steps`: how many steps it has |
+| `lesson_interview_completed` | `answered`: questions answered; `recommended`: lessons the answers put first |
 
-#### First run in chat and discovery
+#### First run in chat
 
 Every property is a closed token or a count: no message text, file or folder
 name, workflow input or output, or model id is attached. The first-run
@@ -550,22 +548,13 @@ events carry `distribution` like the rest of the funnel.
 | `onboarding_brain_chooser_opened` | none — the Choose a Brain sheet opened over the first-run chat; the denominator for its `brain_source_selected` with `surface=chat_sheet` |
 | `onboarding_agent_path_selected` | `path`: `planner`, `courier`, `keeper`, `scout`, `builder`, or `skip` |
 | `onboarding_agent_finished` | `reason`: `first_task` or `dismissed`; `step`: the step it ended on (`brain`, `choice`, `first_task`, `keep`); `ask`: whether an authored ask ran |
-| `onboarding_keep_resolved` | `offer`: `turn_on` (a discovery card's offer to run a default workflow on its own); `outcome`: `taken`, `declined` (the approval card was refused), or `failed` |
-| `discovery_card_shown` | `item`: the discovery id (below); `new`: false when the card was shown before |
-| `discovery_opened` | `item`; `source`: `card` or `set_up` |
-| `discovery_taken` | `item` — the walkthrough's primary step was taken |
-| `discovery_declined` | `item`; `via`: `dismiss` (retired for good) or `not_now` |
-| `discovery_completed` | `item` — an item that had shown as a card became done in app state |
-| `discovery_toggled` | `enabled`: bool — Show Discovery Cards changed; `source`: `settings`, `greeting` (Skip setup under a new chat's greeting), or `undo` (that notice's Undo) |
-| `set_up_osaurus_opened` | `source`: `menu` or `settings`; `remaining`: how many items it listed |
-
-Discovery ids: `try_workflow`, `turn_on_workflow`, `keeper_folders`,
-`keeper_redaction`, `history`, `people`, `navigator`, `builder`, `own_agent`,
-`privacy_ai`, `search`, `shortcuts`, `store`, `messages`, `phone`,
-`encryption`, `music`, `voice`, `memory`, `tool_server`, `channels`,
-`skills`, `orchestrator_folder`, `computer_use`. Older versions also sent
-`working_folder`, which is no longer an item. `chat_history_imported` gains the `source`
-value `discovery` for an import started from a card.
+Retired with the discovery cards under a new chat's greeting, and no longer
+sent: `onboarding_keep_resolved` (`offer`, `outcome`), `discovery_card_shown`
+(`item`, `new`), `discovery_opened` (`item`, `source`), `discovery_taken`
+(`item`), `discovery_declined` (`item`, `via`), `discovery_completed`
+(`item`), and `discovery_toggled` (`enabled`, `source`). Their `item` was a
+discovery id such as `try_workflow`, `keeper_redaction`, `history`, or
+`own_agent`.
 
 ## Remote identifiers
 

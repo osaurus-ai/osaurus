@@ -625,7 +625,7 @@ Template variables preserve nested objects, arrays, `null`, `false`, and zero. E
 
 ## Memory API
 
-Osaurus provides a persistent memory system that can be used by the app chat and agent APIs. The v2 system distills sessions in the background, then composed agent context can include at most one compact memory section (~800 tokens by default) when the user's query actually needs it. See [docs/MEMORY.md](MEMORY.md) for the full architecture.
+Osaurus provides a persistent memory system that can be used by the app chat and agent APIs. The v2 system distills sessions in the background, then composed agent context includes one compact memory block (~800 tokens by default) holding only the facts, episodes and transcript excerpts relevant to the user's message, or nothing when none are. See [docs/MEMORY.md](MEMORY.md) for the full architecture.
 
 ### Agent Context and `/chat/completions`
 
@@ -701,6 +701,39 @@ Response:
 ```
 
 `distillation` is the outcome token (omitted when `skip_extraction` is set): `distilled`, `no_signals`, `skipped:<reason>`, `empty:<reason>`, `dead_letter:<attempts>`, or `error:<message>`. `episode_id` is present only when an episode was written. Re-ingesting the same `conversation_id` is idempotent (prior pending signals + episodes for that conversation are cleared first), so re-runs yield exactly one active episode instead of duplicates. See [docs/MEMORY.md](MEMORY.md#memory-ingestion--post-memoryingest) for the full outcome table.
+
+### Memory Context — `POST /memory/context`
+
+Returns the memory block a composed agent turn would inject for a message, without running inference. Use it to debug recall or to score retrieval in a benchmark. Owner-only: callable over loopback from this Mac or with the master key.
+
+```bash
+curl http://127.0.0.1:1337/memory/context \
+  -H "Content-Type: application/json" \
+  -d '{"agent_id": "my-agent", "query": "Where does my sister live?"}'
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `agent_id` | string | Agent whose memory is read (required). A UUID is canonicalized like `/memory/ingest`. |
+| `query` | string | The user message to recall for (required) |
+| `project_id` | string | Optional project UUID, to include that project's memory |
+
+Response:
+
+```json
+{
+  "agent_id": "my-agent",
+  "context": "Current date: …\n\n## Things I remember\n- [2026-12-08] The user's sister lives in Tromsø.",
+  "tokens": 24,
+  "sections": ["Things I remember"],
+  "latency_ms": 12,
+  "candidates": [
+    {"lane": "pinned", "rank": 0, "lexical": 0.5, "vector": 0.18, "fused": 0.09, "outcome": "injected", "line": "- [2026-12-08] The user's sister lives in Tromsø."}
+  ]
+}
+```
+
+`candidates` lists every hit the planner considered: `lane` is `pinned`, `episode` or `transcript`; `outcome` is `injected`, `belowThreshold` or `overBudget`; `vector` is absent when the hit came from text search (vector search is skipped while a local MLX model is loaded). It is omitted when memory is off for the agent. `external` (`provider`, `injected`, `latency_ms`, `error`) is present when an External Memory Provider is on. Returns `503 memory_disabled` when memory is off globally.
 
 ### List Agents — `GET /agents`
 

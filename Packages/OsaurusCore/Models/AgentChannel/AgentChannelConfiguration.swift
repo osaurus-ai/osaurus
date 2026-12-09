@@ -263,6 +263,9 @@ struct AgentChannelInboundMessageAuthorizationRequest: Equatable, Sendable {
     var spaceId: String?
     var roomId: String
     var senderId: String?
+    /// The sender's display name, kept only so a refused first message can
+    /// be shown as "Mike wants to talk". Not used for authorization.
+    var senderName: String?
     var isBotMessage: Bool
     var isSelfMessage: Bool
 
@@ -273,6 +276,7 @@ struct AgentChannelInboundMessageAuthorizationRequest: Equatable, Sendable {
         spaceId: String? = nil,
         roomId: String,
         senderId: String? = nil,
+        senderName: String? = nil,
         isBotMessage: Bool = false,
         isSelfMessage: Bool = false
     ) {
@@ -282,6 +286,7 @@ struct AgentChannelInboundMessageAuthorizationRequest: Equatable, Sendable {
         self.spaceId = spaceId.map(AgentChannelConnection.normalizedId)
         self.roomId = AgentChannelConnection.normalizedId(roomId)
         self.senderId = senderId.map(AgentChannelConnection.normalizedId)
+        self.senderName = senderName
         self.isBotMessage = isBotMessage
         self.isSelfMessage = isSelfMessage
     }

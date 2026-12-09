@@ -3,8 +3,7 @@
 //  osaurus
 //
 //  Opens a settings catalog row from anywhere: routes the destination's
-//  inner navigation, arms the landing glow, and shows the tab. Search
-//  results and discovery cards land the same way.
+//  inner navigation, arms the landing glow, and shows the tab.
 //
 
 import Foundation
@@ -67,16 +66,16 @@ enum SettingsLanding {
         return false
     }
 
-    /// The board a Spaces row lands on: Rename Space needs a Space on
-    /// screen, so it opens the first one unless one is already picked; New
-    /// Space keeps whichever board was picked last.
+    /// The board a Spaces row lands on: Rename Space and Change Icon need a
+    /// Space on screen, so they open the first one unless one is already
+    /// picked; New Space keeps whichever board was picked last.
     @MainActor
     static func spacesLandingBoard(
         _ id: String, spaces: [Space] = SpaceBoardStore.shared.spaces,
         current: SpaceBoard? = ChatWindowManager.shared.lastFocusedWindowId
             .flatMap { ChatWindowManager.shared.windowState(id: $0) }?.spacesSelection
     ) -> SpaceBoard? {
-        guard id == "spaces.rename" else { return nil }
+        guard id == "spaces.rename" || id == "spaces.icon" else { return nil }
         if let current, case .space = SpacesNavigation.resolve(current, spaces: spaces) { return nil }
         return spaces.first.map { .space($0.id) }
     }

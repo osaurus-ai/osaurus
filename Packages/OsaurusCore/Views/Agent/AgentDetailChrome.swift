@@ -178,8 +178,6 @@ struct AgentDetailIdentityLabel: View {
 /// grid. The host header owns the `isPresented` binding and performs the
 /// actual navigation; this view only renders rows and reports taps.
 struct AgentSwitcherPopover: View {
-    @Environment(\.theme) private var theme
-
     let localAgents: [Agent]
     let remoteAgents: [RemoteAgent]
     /// Marked with a checkmark when the popover is shown from that agent's own
@@ -193,143 +191,37 @@ struct AgentSwitcherPopover: View {
     private var totalCount: Int { localAgents.count + remoteAgents.count }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s0) {
-            header
-
-            ThemeHairlineDivider()
-
-            ScrollView {
-                VStack(spacing: theme.space.s2) {
-                    ForEach(localAgents, id: \.id) { agent in
-                        row(
-                            mascotId: agent.avatar,
-                            name: agent.name,
-                            subtitle: agent.displayDescription,
-                            customImageURL: agent.customAvatarURL,
-                            isRemote: false,
-                            isCurrent: agent.id == currentLocalAgentId,
-                            select: { onSelectLocal(agent) }
-                        )
-                    }
-
-                    if !remoteAgents.isEmpty {
-                        // Only label the remote group when local agents are
-                        // also present — otherwise the single list speaks for
-                        // itself and the header already says "Switch Agent".
-                        if !localAgents.isEmpty {
-                            sectionLabel("Remote")
-                        }
-                        ForEach(remoteAgents, id: \.id) { agent in
-                            row(
-                                mascotId: agent.avatar,
-                                name: agent.name,
-                                subtitle: agent.description,
-                                customImageURL: nil,
-                                isRemote: true,
-                                isCurrent: agent.id == currentRemoteAgentId,
-                                select: { onSelectRemote(agent) }
-                            )
-                        }
-                    }
-                }
-                .padding(.vertical, theme.space.s6)
-                .padding(.horizontal, theme.space.s6)
+        AgentPickerPanel(title: "Switch Agent", count: totalCount) {
+            ForEach(localAgents, id: \.id) { agent in
+                AgentPickerRow(
+                    name: agent.name,
+                    subtitle: agent.displayDescription,
+                    art: .agent(mascotId: agent.avatar, customImageURL: agent.customAvatarURL),
+                    isSelected: agent.id == currentLocalAgentId
+                ) { pick(isCurrent: agent.id == currentLocalAgentId) { onSelectLocal(agent) } }
             }
-            .frame(maxHeight: 360)
-        }
-        .frame(width: 280)
-        .background(theme.surface.raised)
-    }
 
-    private var header: some View {
-        HStack(spacing: theme.space.s6) {
-            Image(systemName: "person.2.fill")
-                .glyphSize(.micro, weight: .semibold)
-                .foregroundColor(theme.text.tertiary)
-            Text("Switch Agent", bundle: .module)
-                .font(SettingsFont.compactLabel)
-                .foregroundColor(theme.text.tertiary)
-            Spacer()
-            CountBadge(totalCount)
-        }
-        .padding(.horizontal, theme.space.s12)
-        .padding(.top, theme.space.s12)
-        .padding(.bottom, theme.space.s8)
-    }
-
-    private func sectionLabel(_ key: LocalizedStringKey) -> some View {
-        HStack(spacing: theme.space.s4) {
-            Image(systemName: "antenna.radiowaves.left.and.right")
-                .glyphSize(.tiny, weight: .bold)
-            Text(key, bundle: .module)
-                .font(SettingsFont.compactLabel)
-        }
-        .foregroundColor(theme.text.tertiary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, theme.space.s8)
-        .padding(.top, theme.space.s8)
-        .padding(.bottom, theme.space.s2)
-    }
-
-    /// A single switcher row — avatar (with the antenna badge for remote
-    /// agents) + name + optional subtitle, highlighted with a checkmark when
-    /// it's the agent the popover was opened from. Tapping the current row just
-    /// dismisses; any other row fires `select`.
-    private func row(
-        mascotId: String?,
-        name: String,
-        subtitle: String,
-        customImageURL: URL?,
-        isRemote: Bool,
-        isCurrent: Bool,
-        select: @escaping () -> Void
-    ) -> some View {
-        Button {
-            if isCurrent { onDismiss() } else { select() }
-        } label: {
-            HStack(spacing: theme.space.s10) {
-                AgentAvatarView(
-                    mascotId: mascotId,
-                    name: name,
-                    tint: theme.dataInk(seed: name),
-                    diameter: 26,
-                    customImageURL: customImageURL,
-                    monogramFontSize: 11,
-                    borderWidth: 1.5
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    if isRemote {
-                        RemoteAvatarBadge(glyphSize: 6, padding: 2)
-                            .offset(x: 2, y: 2)
-                    }
+            if !remoteAgents.isEmpty {
+                // Only label the remote group when local agents are also
+                // present; otherwise the title already says it all.
+                if !localAgents.isEmpty {
+                    AgentPickerSectionLabel(title: "Remote", icon: "antenna.radiowaves.left.and.right")
                 }
-
-                VStack(alignment: .leading, spacing: theme.space.s2) {
-                    Text(name.isEmpty ? L("Untitled Agent") : name)
-                        .font(SettingsFont.compactLabel)
-                        .foregroundColor(theme.text.primary)
-                        .lineLimit(1)
-                    if !subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(subtitle)
-                            .font(SettingsFont.footnote)
-                            .foregroundColor(theme.text.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                if isCurrent {
-                    Image(systemName: "checkmark")
-                        .glyphSize(.micro, weight: .bold)
-                        .foregroundColor(theme.text.link)
+                ForEach(remoteAgents, id: \.id) { agent in
+                    AgentPickerRow(
+                        name: agent.name,
+                        subtitle: agent.description,
+                        art: .agent(mascotId: agent.avatar, customImageURL: nil),
+                        isRemote: true,
+                        isSelected: agent.id == currentRemoteAgentId
+                    ) { pick(isCurrent: agent.id == currentRemoteAgentId) { onSelectRemote(agent) } }
                 }
             }
-            .padding(.horizontal, theme.space.s8)
-            .padding(.vertical, theme.space.s6)
-            .settingsChrome(isCurrent ? .selected : nil)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+    }
+
+    /// Tapping the agent the popover was opened from just dismisses.
+    private func pick(isCurrent: Bool, select: () -> Void) {
+        if isCurrent { onDismiss() } else { select() }
     }
 }

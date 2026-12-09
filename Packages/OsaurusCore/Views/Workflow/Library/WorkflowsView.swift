@@ -67,6 +67,7 @@ struct WorkflowsView: View {
     @State var isDropTargeted = false
     @State var sharing: ShareRequest?
     @State var runSheet: RunSheetRequest?
+    @State var accessRequest: WorkflowAccessRequest?
     @State var showingConnections = false
     @State var deletingDraft: WorkflowDraft?
 
@@ -204,6 +205,7 @@ struct WorkflowsView: View {
                 onClose: { runSheet = nil })
             .environment(\.theme, theme)
         }
+        .workflowAccessSheet($accessRequest)
         .sheet(
             isPresented: Binding(get: { importText != nil }, set: { if !$0 { importText = nil } })
         ) {
@@ -294,7 +296,6 @@ struct WorkflowsView: View {
                     windowState.showWorkflowRun(workflowID: id, runID: runID, agentId: windowState.agentId)
                 },
                 onShare: { share($0.template, entry: shareEntry(for: $0.templateID)) },
-                onDone: { windowState.popWorkflowsPage() },
                 onSeeAllRuns: { windowState.showWorkflowsActivity(.init(workflowID: $0.id)) },
                 takeIntent: { windowState.takeWorkflowsAutomationIntent() },
                 actionMenu: { detailMenu($0) }
@@ -304,13 +305,12 @@ struct WorkflowsView: View {
         case .run(let workflowID, let runID, let agentId)?:
             WorkflowRunPage(
                 windowState: windowState, workflowID: workflowID, runID: runID, agentId: agentId,
-                onBack: { windowState.popWorkflowsPage() },
                 onShowRun: { windowState.showWorkflowRun(workflowID: workflowID, runID: $0, agentId: agentId) },
                 onSetUp: { setupSubject = .setup($0) })
             .id("run-\(workflowID)")
             .transition(pushTransition)
         case .create?:
-            newWorkflowPage(onBack: { windowState.popWorkflowsPage() })
+            newWorkflowPage()
                 .id("create")
                 .transition(pushTransition)
         case .workspace(let id)?:
@@ -408,7 +408,7 @@ struct WorkflowsView: View {
         card.leadingMenuItems = AnyView(
             Group {
                 pinButton(workflow)
-                Button { windowState.selectWorkflowsPage(.workflow(workflow.id)) } label: {
+                Button { windowState.selectWorkflowsPage(.workflow(workflow.id), fromSidebar: true) } label: {
                     Label(L("Automate…"), systemImage: "bolt")
                 }
                 Button { share(workflow.template, entry: shareEntry(for: workflow.templateID)) } label: {
@@ -442,7 +442,7 @@ struct WorkflowsView: View {
         if Self.isFirstRun(
                 installed: installed, drafts: drafts, hostedLinks: hostedLinks, workspaces: workspaces,
                 installing: hasInstalls) {
-            newWorkflowPage(onBack: nil)
+            newWorkflowPage()
                 .transition(.opacity)
         } else {
             ScrollViewReader { proxy in
@@ -467,14 +467,14 @@ struct WorkflowsView: View {
         }
     }
 
-    /// New Workflow: pushed over the home, or the whole screen (`onBack`
-    /// nil) while there are no workflows and no drafts.
-    private func newWorkflowPage(onBack: (() -> Void)?) -> some View {
+    /// New Workflow: pushed over the home (the title bar's back returns), or
+    /// the whole screen while there are no workflows and no drafts.
+    private func newWorkflowPage() -> some View {
         WorkflowCreationLanding(
             windowState: windowState, draft: windowState.workflowCreationSession,
             title: L("What would you like to automate?"),
             starters: notSetUp, starterCard: { templateCard($0) },
-            onBack: onBack, onImport: chooseFile)
+            onImport: chooseFile)
             .settingsLandingAnchor("workflows.new")
     }
 
@@ -497,16 +497,28 @@ struct WorkflowsView: View {
     func runOrSetUp(_ workflow: InstalledWorkflow) {
         switch WorkflowRunStarter.runOrSetUp(workflow, windowAgent: windowState.agentId) {
         case .setUp: setupSubject = .setup(workflow)
-        case .played(.started(let runID)): reveal(runID, of: workflow.id)
-        case .played(.needsInput), .played(.blocked): runSheet = RunSheetRequest(workflow: workflow)
+        case .played(let outcome): handle(outcome, of: workflow)
         }
     }
 
     /// Play: runs at once when nothing has to be filled in, else asks.
-    func play(_ workflow: InstalledWorkflow) {
-        switch WorkflowRunStarter.play(workflow, windowAgent: windowState.agentId) {
+    func play(_ workflow: InstalledWorkflow, checkAccess: Bool = true) {
+        handle(WorkflowRunStarter.play(workflow, windowAgent: windowState.agentId, checkAccess: checkAccess), of: workflow)
+    }
+
+    private func handle(_ outcome: WorkflowRunStarter.Outcome, of workflow: InstalledWorkflow) {
+        switch outcome {
         case .started(let runID): reveal(runID, of: workflow.id)
         case .needsInput, .blocked: runSheet = RunSheetRequest(workflow: workflow)
+        case .needsAccess:
+            let request = WorkflowAccessRequest.make(workflow) { start in
+                accessRequest = nil
+                guard start else { return }
+                // After the access sheet is down: the run sheet may follow.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { play(workflow, checkAccess: false) }
+            }
+            accessRequest = request
+            if request == nil { play(workflow, checkAccess: false) }
         }
     }
 
@@ -654,6 +666,7 @@ struct WorkflowsView: View {
     private var isSheetOpen: Bool {
         importText != nil || setupSubject != nil || preview != nil || renaming != nil || history != nil
             || sharing != nil || runSheet != nil || renamingInstalled != nil || showingConnections
+            || accessRequest != nil
     }
 
     private func closeSheets() {
@@ -667,6 +680,8 @@ struct WorkflowsView: View {
         history = nil
         sharing = nil
         runSheet = nil
+        accessRequest?.notNow()
+        accessRequest = nil
         showingConnections = false
     }
 

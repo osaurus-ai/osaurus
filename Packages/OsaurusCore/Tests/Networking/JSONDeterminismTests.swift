@@ -18,6 +18,44 @@ import Testing
 @Suite("JSON determinism contract")
 struct JSONDeterminismTests {
 
+    // MARK: - Fractions in tool results
+
+    /// A step that returns 44.98 must reach the model as `44.98`. Written
+    /// with 17 digits (`44.979999999999997`) it reads as a rounding bug in
+    /// the step's code, and the model rewrites code that is correct.
+    @Test
+    func toolResult_writesAFractionAsItsShortestExactText() throws {
+        let result: [String: Any] = [
+            "total": 44.98,
+            "lines": [["price": 19.99, "qty": 2], ["price": 5.0, "qty": 1]],
+            "ratio": JSONValue.number(0.1).anyValue,
+            "sum": 0.1 + 0.2,
+            "tiny": 1.5e-7,
+            "count": 3,
+            "whole": 12.0,
+            "on": true,
+        ]
+        let text = ToolEnvelope.success(tool: "workflow_test", result: result)
+
+        #expect(text.contains("\"total\":44.98,"))
+        #expect(text.contains("\"price\":19.99,"))
+        #expect(text.contains("\"price\":5,"))
+        #expect(text.contains("\"ratio\":0.1,"))
+        #expect(text.contains("\"sum\":0.30000000000000004,"))
+        #expect(text.contains("\"count\":3,"))
+        #expect(text.contains("\"whole\":12}"))
+        #expect(text.contains("\"on\":true,"))
+
+        // The same numbers come back: nothing was rounded.
+        let parsed = try #require(
+            JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        let back = try #require(parsed["result"] as? [String: Any])
+        #expect(back["total"] as? Double == 44.98)
+        #expect(back["sum"] as? Double == 0.1 + 0.2)
+        #expect(back["tiny"] as? Double == 1.5e-7)
+        #expect(back["on"] as? Bool == true)
+    }
+
     // MARK: - Phase 0: canonical encoder helpers
 
     @Test

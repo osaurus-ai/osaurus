@@ -29,10 +29,42 @@ rather than guaranteed.
 Each catalog model carries an optional `privacy` object (`level`: `standard`,
 `tee` or `e2ee`), and `RouterBillingSummary.privacyLevel` records what a turn
 actually got. Models with an `e2ee` block can be sent end-to-end encrypted to an
-attested enclave when the app flag `ai.osaurus.router.encryptedChat` is on (off
-by default; every model behaves as before when it is off). Encrypted turns use
-`/v1/tee/chat/completions` through `TEEChatTransport`, and the router then sees
-only metadata. See [Privacy Filter → Encrypted Models](PRIVACY_FILTER.md#encrypted-models).
+attested enclave when the app flag `ai.osaurus.router.encryptedChat` is on (on
+by default; an explicit off is kept, and every model behaves as before when it
+is off). Encrypted turns use `/v1/tee/chat/completions` through
+`TEEChatTransport`, and the router then sees only metadata. See
+[Privacy Filter → Encrypted Models](PRIVACY_FILTER.md#encrypted-models).
+
+While the flag is on, the app lists encrypted models first (the chat picker's
+**Encrypted** group, then **Other models**; the Cloud browser sorts the same
+way) and picks the default Cloud model among them:
+`deepseek-v4-1-flash-1017` (`deepseek-ai/DeepSeek-V4.1-Flash-1017` inside the
+enclave) when the catalog offers it, otherwise the lowest-cost encrypted model
+with tools and at least 32K context
+(`RemoteProviderManager.defaultEncryptedOsaurusModel`). With the flag off, or no
+encrypted model in the catalog, the default is the newest DeepSeek Flash as
+before. Starter favourites are the default encrypted model plus up to two more
+(cheapest first), then Claude Opus 5.5, GPT-6 Astra and Gemini 4 Neon; each
+starter is seeded once and an existing favourites list is left alone.
+
+Encryption follows the model, not the entry point: every Router request goes
+through `streamDeltas`, `streamWithTools` or `streamResponses` (one-shots are
+forced onto streaming by `oneShotRequiresStreaming`), and each tries
+`TEEChatTransport.session`. Chat, subagents, workflow steps, compaction, the
+core model and the local HTTP API (`/v1/chat/completions`, `/v1/responses`,
+`/v1/messages`, streaming or not) are all encrypted on an encrypted model. An
+API request that names a model without encryption is sent as named.
+
+Earlier builds pinned stored model settings to the plain DeepSeek Flash, which
+has no encryption. `OsaurusCloudEncryptedUpgrade` moves them once, on a Router
+catalog refresh, to the default encrypted model: the Orchestrator, the
+Architect, the Configurator, custom agents whose model is not locked, the seed
+model for new agents, and the core and compaction models. Build-suffixed ids
+(`…-flash-1017`) and other Cloud models are left alone. It waits while
+encrypted chat is off or no encrypted model is offered, and a later pick of
+the old model stays. Insights rows for encrypted models show the
+`/v1/tee/chat/completions` endpoint, and `/models/picker` marks them
+`encrypted` (see [MOBILE_PROTOCOL.md §12.1](MOBILE_PROTOCOL.md)).
 
 Help reports are the one exception, and only by the user's own action. A report
 sent from Help stores what the user wrote (the description and any
@@ -367,28 +399,6 @@ pulled — without a release. `AnnouncementsService` owns the client side:
   a relaunch without a connection; the dialog waits for this launch's own
   fetch.
 
-## Learn
-
-Home lists up to three short tutorials under Learn, each a video or a guide
-that opens an `https` page in the browser. `LearnService` owns the client
-side:
-
-- Endpoint: `GET /learn`, unauthenticated, IP rate-limited, five-minute
-  cacheable. Returns `{ items: [{ id, slug, title, kind, url, minutes }] }`
-  in the operator's order. `kind` is `video` (shown as "Video, N min") or
-  `guide` ("Guide, N min read"); an unknown kind or a non-`https` link is
-  skipped. Like the announcements feed, the call carries no wallet headers
-  and is not logged to Insights.
-- Triggers: Home appearing. At most one fetch per 30 minutes, a 60 s floor
-  between attempts, a `429` honored via `retry-after`, and nothing while
-  **Use Osaurus Router** is off.
-- Failure handling: the last list is kept, in memory and in
-  `~/.osaurus/cache/learn.json`; nothing is shown to the user. A `404` (a
-  router that does not serve Learn) means an empty list, which hides the
-  section.
-- Operators manage the list in the router's admin console (Community →
-  Learn); see `docs/learn.md` in osaurus-router.
-
 ## Help and Bug Reports
 
 Help, a page of the main window opened by the question mark on its rail, lets
@@ -601,8 +611,7 @@ Keep tests close to the contract:
   `OSAURUS_SUPPORT_LIVE_ROUTER_URL` and `OSAURUS_SUPPORT_LIVE_ADMIN_KEY` are
   set; point it at a local or staging router, never production.
 - `AnnouncementsServiceTests` covers the feed contract, throttles and disk
-  cache; `HomeTeamTests` the Home-only `New` flag and post order;
-  `HomeLearnTests` the `/learn` decoding, throttle, `404`, and cache.
+  cache; `HomeTeamTests` the Home-only `New` flag and post order.
 - `OsaurusWorkspacesTests` covers the Workspaces wire types, API client,
   service (create / Checkout / reactivate / return polling), and workspace-billed
   inference; see [Osaurus Workspaces](OSAURUS_WORKSPACES.md#regression-coverage).

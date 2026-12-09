@@ -168,7 +168,7 @@ public enum ConfigManifest {
             value: .mapping([
                 ConfigKeySpec(
                     "name", .scalar(.string, example: "null", nullable: true),
-                    comment: "custom display name; null = \"Osaurus\""),
+                    comment: "renames the Default agent; null = \"Osaurus\" (switching agents is new_chat_agent)"),
                 ConfigKeySpec(
                     "model", .scalar(.string, example: "null", nullable: true),
                     comment: "\"foundation\", local id, or \"<provider>/<model>\"",
@@ -761,12 +761,12 @@ public enum ConfigManifest {
                             .string, example: "anthropic",
                             allowed: [
                                 "anthropic", "openai", "codex_oauth", "azure_openai",
-                                "google", "xai", "deepseek", "venice", "openrouter",
+                                "google", "xai", "deepseek", "openrouter",
                                 "ollama", "custom", "osaurus_agent",
                             ]),
                         comment: "anthropic | openai | codex_oauth | azure_openai |",
                         moreComments: [
-                            "google | xai | deepseek | venice | openrouter |",
+                            "google | xai | deepseek | openrouter |",
                             "ollama | custom | osaurus_agent",
                             "required to create; immutable after",
                         ]),
@@ -793,7 +793,7 @@ public enum ConfigManifest {
                         comment: "create-only: changing an existing provider's",
                         moreComments: [
                             "endpoint under a stored credential is refused —",
-                            "recreate the provider instead",
+                            "the user edits it in Settings → Providers",
                         ]),
                     ConfigKeySpec(
                         "protocol",

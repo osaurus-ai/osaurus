@@ -1179,6 +1179,7 @@ struct TelegramConnectionTests {
         let cases: [(configuration: TelegramConnectionConfiguration, hasToken: Bool, shouldStart: Bool)] = [
             (ready, true, true),
             (ready, false, false),
+            // Empty allowlists still start: first messages wait for approval.
             (
                 TelegramConnectionConfiguration(
                     senderAllowlist: ["7"],
@@ -1186,7 +1187,7 @@ struct TelegramConnectionTests {
                     longPollingEnabled: true
                 ),
                 true,
-                false
+                true
             ),
             (
                 TelegramConnectionConfiguration(
@@ -1195,7 +1196,7 @@ struct TelegramConnectionTests {
                     longPollingEnabled: true
                 ),
                 true,
-                false
+                true
             ),
             (
                 TelegramConnectionConfiguration(
@@ -1260,7 +1261,7 @@ struct TelegramConnectionTests {
         #expect(await runtime.stopCount() == 0)
     }
 
-    @Test func transportSupervisorDoesNotStartTelegramRuntimeWithoutSenderAllowlist() async {
+    @Test func transportSupervisorStartsTelegramRuntimeWithEmptyAllowlistsSoFirstMessagesWaitForApproval() async {
         let runtime = SpyReceiveTransportRuntime()
         let supervisor = AgentChannelTransportSupervisor(
             telegramConfiguration: {
@@ -1275,27 +1276,7 @@ struct TelegramConnectionTests {
 
         await supervisor.startFromLaunch()
 
-        #expect(await runtime.startCount() == 0)
-        #expect(await runtime.stopCount() == 0)
-    }
-
-    @Test func transportSupervisorDoesNotStartTelegramRuntimeWithoutReadableChats() async {
-        let runtime = SpyReceiveTransportRuntime()
-        let supervisor = AgentChannelTransportSupervisor(
-            telegramConfiguration: {
-                TelegramConnectionConfiguration(
-                    senderAllowlist: ["7"],
-                    receiveStorageEnabled: true,
-                    longPollingEnabled: true
-                )
-            },
-            telegramHasBotToken: { true },
-            telegramRuntime: runtime
-        )
-
-        await supervisor.startFromLaunch()
-
-        #expect(await runtime.startCount() == 0)
+        #expect(await runtime.startCount() == 1)
         #expect(await runtime.stopCount() == 0)
     }
 

@@ -679,9 +679,10 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
     /// Built-in agents that only run behind a handoff, a wrapper workflow,
     /// or the first-run walkthrough. They have no chat of their own and
     /// never appear in agent lists.
-    public static var hiddenBuiltInAgentIds: Set<UUID> {
+    /// Stored once: the sidebar checks every chat against this set on each
+    /// render, so rebuilding it per call stalled the main thread.
+    public static let hiddenBuiltInAgentIds: Set<UUID> =
         Set([configuratorId, onboardingId]).union(BuiltInWorker.allCases.map(\.agentId))
-    }
 
     public static func isHiddenBuiltIn(_ id: UUID?) -> Bool {
         guard let id else { return false }

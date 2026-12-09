@@ -97,6 +97,8 @@ final class SSEResponseWriter: ResponseWriter {
     /// kept for the phone to replay when it comes back (docs/MOBILE_PROTOCOL.md
     /// §6.4), and the end of the stream ends the run.
     var recorder: DetachedPhoneRun?
+    /// Reused per-stream encoder (channel writes are serialized on the NIO EventLoop).
+    private let sseEncoder = IkigaJSONEncoder()
 
     private struct AgentToolTraceChunk: Encodable {
         struct Trace: Encodable {
@@ -484,11 +486,10 @@ final class SSEResponseWriter: ResponseWriter {
 
     @inline(__always)
     private func writeSSEChunk(_ chunk: some Encodable, context: ChannelHandlerContext) {
-        let encoder = IkigaJSONEncoder()  // Create encoder per write for thread safety
         var buffer = context.channel.allocator.buffer(capacity: 256)
         buffer.writeString("data: ")
         do {
-            try encoder.encodeAndWrite(chunk, into: &buffer)
+            try sseEncoder.encodeAndWrite(chunk, into: &buffer)
             buffer.writeString("\n\n")
             recorder?.record(String(buffer: buffer))
             Self.writeBackpressureAware(
@@ -1369,6 +1370,8 @@ final class OpenResponsesSSEWriter {
     private var reasoningSummaryIndex: Int = 0
     private var accumulatedReasoning: String = ""
     private var hasOpenReasoningItem: Bool = false
+    /// Reused per-stream encoder (channel writes are serialized on the NIO EventLoop).
+    private let sseEncoder = IkigaJSONEncoder()
 
     func writeHeaders(_ context: ChannelHandlerContext, extraHeaders: [(String, String)]? = nil) {
         var head = HTTPResponseHead(version: .http1_1, status: .ok)
@@ -1842,16 +1845,17 @@ final class OpenResponsesSSEWriter {
 
     @inline(__always)
     private func writeSSEEvent<T: Encodable>(_ eventType: String, payload: T, context: ChannelHandlerContext) {
-        let encoder = IkigaJSONEncoder()
         var buffer = context.channel.allocator.buffer(capacity: 512)
         buffer.writeString("event: ")
         buffer.writeString(eventType)
         buffer.writeString("\ndata: ")
         do {
-            try encoder.encodeAndWrite(payload, into: &buffer)
+            try sseEncoder.encodeAndWrite(payload, into: &buffer)
             buffer.writeString("\n\n")
             context.write(NIOAny(HTTPServerResponsePart.body(.byteBuffer(buffer))), promise: nil)
-            context.flush()
+            if context.channel.isWritable {
+                context.flush()
+            }
         } catch {
             print("Error encoding Open Responses SSE event: \(error)")
             context.close(promise: nil)

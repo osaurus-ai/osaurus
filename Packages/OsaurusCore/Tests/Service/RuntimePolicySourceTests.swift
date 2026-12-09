@@ -859,7 +859,7 @@ struct RuntimePolicySourceTests {
         // and both xcworkspace Package.resolved files. Miss one and a release
         // surface resolves a revision nobody proved. OsaurusEvals resolves
         // this manifest transitively and its local Package.resolved is ignored.
-        let expectedRuntimeHardenedRevision = "744545f791de064986b8e61549cbfe0005fccef7"
+        let expectedRuntimeHardenedRevision = "35e89b314dd252f4330c8f8477fa1758ce740038"
         let manifestRevision = try Self.vmlxPinRevision(in: manifest)
         let coreResolvedRevision = try Self.vmlxPinRevision(in: coreResolved)
         let workspaceRevision = try Self.vmlxPinRevision(in: workspaceResolved)
@@ -1939,7 +1939,7 @@ struct RuntimePolicySourceTests {
         #expect(!mainChat.contains("imageDelegationEnabled"))
         #expect(!mainChat.contains("appleScriptDelegationEnabled"))
         #expect(mainChat.contains("mainSpawnReadiness"))
-        #expect(browser.contains("is turned on per custom agent"))
+        #expect(browser.contains("CapabilityAgentToggles(\n                flag: .browserUse"))
     }
 
     @Test("Open Responses endpoint has v1 alias and does not inject agent context")

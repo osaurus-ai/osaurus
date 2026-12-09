@@ -88,7 +88,7 @@ struct BundledTeamTests {
             #expect(caps.relayEnabled == false)
             #expect(caps.selfSchedulingEnabled == false)
             #expect(caps.searchMemoryEnabled == false)
-            #expect(caps.redactionToolsEnabled == false, "Keeper's redaction is a discovery")
+            #expect(caps.redactionToolsEnabled == false, "Keeper's redaction starts off")
             #expect(caps.computerUseEnabled == false && caps.browserUseEnabled == false)
             #expect(caps.applescriptEnabled == nil && caps.calculatorEnabled == false)
             #expect(try entry(teammate).subagents?.enabled == false)
@@ -498,7 +498,7 @@ struct TeamSeedingTests {
             }
             #expect(try schema(.planner).count == 15, "Planner's real schema")
             #expect(!(try schema(.keeper)).contains { ToolRegistry.redactionToolNames.contains($0) })
-            #expect(!(try schema(.courier)).contains { $0.hasPrefix("messages_") }, "Messages is a discovery")
+            #expect(!(try schema(.courier)).contains { $0.hasPrefix("messages_") }, "Messages starts off")
 
             var courier = try #require(created.first { $0.teammate == .courier })
             courier.settings.enabledAppleApps = [.mail, .messages]

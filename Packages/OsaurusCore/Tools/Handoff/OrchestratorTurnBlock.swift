@@ -4,7 +4,7 @@
 //
 //  The block injected beside the Orchestrator's latest user message: the
 //  session state, and a line when the host already made this turn's call
-//  (an ask button or a Discovery card names its target).
+//  (an ask button names its target).
 //
 
 import Foundation

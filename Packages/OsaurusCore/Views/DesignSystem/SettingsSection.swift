@@ -27,6 +27,65 @@ extension EnvironmentValues {
         get { self[SettingsInGroupKey.self] }
         set { self[SettingsInGroupKey.self] = newValue }
     }
+
+    /// Where the row being rendered sits in its `SettingsGroup`; nil outside
+    /// one.
+    var settingsGroupRowPlacement: SettingsGroupRowPlacement? {
+        get { self[SettingsGroupRowPlacementKey.self] }
+        set { self[SettingsGroupRowPlacementKey.self] = newValue }
+    }
+}
+
+/// A group row's inset and whether it opens or closes the group, so its
+/// hover or selection wash can fill the whole row out to the group's edge.
+struct SettingsGroupRowPlacement: Equatable {
+    var insets: EdgeInsets
+    var isFirst: Bool
+    var isLast: Bool
+}
+
+private struct SettingsGroupRowPlacementKey: EnvironmentKey {
+    static let defaultValue: SettingsGroupRowPlacement? = nil
+}
+
+/// The hover, pressed, or selected wash behind a row. In a group it fills
+/// the row edge to edge, rounding only the group's outer corners and
+/// stopping inside its border; elsewhere it is the row's own rounded wash.
+struct SettingsRowWash: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.settingsInGroup) private var inGroup
+    @Environment(\.settingsGroupRowPlacement) private var placement
+    let fill: Color
+    var border: Color = .clear
+    var radius: CGFloat?
+
+    var body: some View {
+        if let placement {
+            let edge = theme.stroke.default
+            let outer = max(0, theme.radius.large - edge)
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: placement.isFirst ? outer : 0,
+                bottomLeadingRadius: placement.isLast ? outer : 0,
+                bottomTrailingRadius: placement.isLast ? outer : 0,
+                topTrailingRadius: placement.isFirst ? outer : 0,
+                style: .continuous)
+            shape.fill(fill)
+                .overlay(shape.strokeBorder(border, lineWidth: theme.selectionStroke))
+                .padding(EdgeInsets(
+                    top: edge - placement.insets.top,
+                    leading: edge - placement.insets.leading,
+                    bottom: edge - placement.insets.bottom,
+                    trailing: edge - placement.insets.trailing))
+                .padding(.top, placement.isFirst ? 0 : -edge)
+                .padding(.bottom, placement.isLast ? 0 : -edge)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: radius ?? theme.radius.medium, style: .continuous)
+            shape.fill(fill)
+                .overlay(shape.strokeBorder(border, lineWidth: theme.selectionStroke))
+                .padding(.horizontal, inGroup ? -theme.space.s8 : 0)
+                .padding(.vertical, inGroup ? -theme.space.s4 : 0)
+        }
+    }
 }
 
 // MARK: - Group
@@ -50,13 +109,19 @@ struct SettingsGroup<Content: View>: View {
     }
 
     var body: some View {
+        let paddingX = theme.catalogLayoutMetric("component.library.57.elements.layout.settingsGroup.body.paddingX", inheriting: theme.catalogMetric("padding", fallback: theme.space.s16))
+        let paddingY = theme.catalogLayoutMetric("component.library.57.elements.layout.settingsGroup.body.paddingY", inheriting: theme.catalogMetric("padding", fallback: theme.space.s12))
         Group(subviews: content) { subviews in
             VStack(alignment: .leading, spacing: theme.catalogLayoutMetric("component.library.57.elements.layout.settingsGroup.body.verticalGap", inheriting: theme.catalogMetric("gap", fallback: theme.space.s0))) {
                 ForEach(Array(subviews.enumerated()), id: \.element.id) { index, subview in
                     subview
+                        .environment(\.settingsGroupRowPlacement, SettingsGroupRowPlacement(
+                            insets: EdgeInsets(top: paddingY, leading: paddingX, bottom: paddingY, trailing: paddingX),
+                            isFirst: index == 0,
+                            isLast: index == subviews.count - 1))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, theme.catalogLayoutMetric("component.library.57.elements.layout.settingsGroup.body.paddingX", inheriting: theme.catalogMetric("padding", fallback: theme.space.s16))).catalogLayoutTarget("component.library.57.elements.layout.settingsGroup.body.paddingX")
-                        .padding(.vertical, theme.catalogLayoutMetric("component.library.57.elements.layout.settingsGroup.body.paddingY", inheriting: theme.catalogMetric("padding", fallback: theme.space.s12))).catalogLayoutTarget("component.library.57.elements.layout.settingsGroup.body.paddingY")
+                        .padding(.horizontal, paddingX).catalogLayoutTarget("component.library.57.elements.layout.settingsGroup.body.paddingX")
+                        .padding(.vertical, paddingY).catalogLayoutTarget("component.library.57.elements.layout.settingsGroup.body.paddingY")
                     if index < subviews.count - 1 {
                         SettingsGroupDivider()
                     }

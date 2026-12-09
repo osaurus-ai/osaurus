@@ -1,0 +1,30 @@
+{
+  "id": "creating-a-space",
+  "title": "Creating a Space",
+  "summary": "Make a board for one project and pin the results you care about.",
+  "icon": "square.grid.2x2",
+  "minutes": 3,
+  "accomplishment": "You made a space for your work.",
+  "steps": [
+    {
+      "id": "new",
+      "title": "Make a space",
+      "body": "A space is a board for one part of your life, like a project or a client. Click **New Space** (the + button in the Spaces list) and give it a name.",
+      "go": "spaces",
+      "highlight": "spaces.new",
+      "completeWhen": { "increased": "spaces" }
+    },
+    {
+      "id": "widget",
+      "title": "Add a widget",
+      "body": "A widget shows the latest result from one of your workflows. Click **Add widget** and pick one to pin it here.",
+      "highlight": "lessons.addWidget",
+      "completeWhen": { "increased": "spaceWidgets" }
+    },
+    {
+      "id": "switch",
+      "title": "Move between spaces",
+      "body": "Home and all your spaces are listed in the sidebar. Click one to open its board. Your widgets stay where you put them."
+    }
+  ]
+}

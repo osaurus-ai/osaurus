@@ -9,8 +9,13 @@ PROJECT := App/osaurus.xcodeproj
 WORKSPACE := osaurus.xcworkspace
 DERIVED := build/DerivedData
 XCODEBUILD_FLAGS ?=
+ifeq ($(CONFIG),Release)
+XCODEBUILD_RELEASE_FLAGS := ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO GCC_OPTIMIZATION_LEVEL=3
+else
+XCODEBUILD_RELEASE_FLAGS :=
+endif
 
-.PHONY: help cli app install-cli serve status test ci-test computer-use-evidence clean wa-helper wa-helper-release bench-setup bench-ingest bench-ingest-chunks bench-run bench evals-prep evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic evals-capture-screen evals-loop evals-matrix evals-diff evals-contribute evals-compat evals-pr-report evals-pr-report-baseline evals-watcher-report evals-scoreboard
+.PHONY: help cli app install-cli serve status test ci-test computer-use-evidence clean wa-helper wa-helper-release bench-setup bench-ingest bench-ingest-chunks bench-run bench bench-lme-setup bench-lme-dev bench-lme-full bench-lme-report evals-prep evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic evals-capture-screen evals-loop evals-matrix evals-diff evals-contribute evals-compat evals-pr-report evals-pr-report-baseline evals-watcher-report evals-scoreboard
 
 help:
 	@echo "Targets:"
@@ -24,6 +29,10 @@ help:
 	@echo "  bench-ingest-chunks Fast chunk-only backfill (no LLM, ~minutes)"
 	@echo "  bench-run           Run LOCOMO benchmark only (skip ingestion)"
 	@echo "  bench               Full ingest + run LOCOMO benchmark"
+	@echo "  bench-lme-setup     Create the LongMemEval venv and download the dataset (LME_VARIANT=s|oracle)"
+	@echo "  bench-lme-dev       LongMemEval stratified dev subset (LME_PER_TYPE per type) + judge"
+	@echo "  bench-lme-full      LongMemEval all 500 questions + judge (milestone run)"
+	@echo "  bench-lme-report    Re-report a run without judging (LME_OUT=)"
 	@echo "  evals               Run one OsaurusEvals suite (MODEL=, FILTER=, EVALS_SUITE=)"
 	@echo "  evals-verbose       Same as 'evals' plus per-case raw LLM response (debugging prompt iter)"
 	@echo "  evals-report        Same as 'evals' but also writes JSON to EVALS_OUT (build/evals.json)"
@@ -51,24 +60,24 @@ help:
 
 cli:
 	@echo "Building CLI ($(SCHEME_CLI))…"
-	xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME_CLI) -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_FLAGS)
+	xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME_CLI) -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_RELEASE_FLAGS) $(XCODEBUILD_FLAGS)
 
 app: cli
 	@echo "Building app ($(SCHEME_APP))…"
-	xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME_APP) -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_FLAGS)
+	xcodebuild -workspace $(WORKSPACE) -scheme $(SCHEME_APP) -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_RELEASE_FLAGS) $(XCODEBUILD_FLAGS)
 	@echo "Embedding CLI into App Bundle (Helpers)…"
 	# Copy osaurus-cli to osaurus.app/Contents/Helpers/osaurus
 	mkdir -p "$(DERIVED)/Build/Products/$(CONFIG)/osaurus.app/Contents/Helpers"
 	cp "$(DERIVED)/Build/Products/$(CONFIG)/osaurus-cli" "$(DERIVED)/Build/Products/$(CONFIG)/osaurus.app/Contents/Helpers/osaurus"
 	chmod +x "$(DERIVED)/Build/Products/$(CONFIG)/osaurus.app/Contents/Helpers/osaurus"
 	@echo "Building plugin host helper (osaurus-plugin-host)…"
-	xcodebuild -workspace $(WORKSPACE) -scheme osaurus-plugin-host -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_FLAGS)
+	xcodebuild -workspace $(WORKSPACE) -scheme osaurus-plugin-host -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_RELEASE_FLAGS) $(XCODEBUILD_FLAGS)
 	@echo "Embedding plugin host helper into App Bundle (Helpers)…"
 	# Killable out-of-process native plugin host (see PluginProcessHost.swift).
 	cp "$(DERIVED)/Build/Products/$(CONFIG)/osaurus-plugin-host" "$(DERIVED)/Build/Products/$(CONFIG)/osaurus.app/Contents/Helpers/osaurus-plugin-host"
 	chmod +x "$(DERIVED)/Build/Products/$(CONFIG)/osaurus.app/Contents/Helpers/osaurus-plugin-host"
 	@echo "Building workflow code-node helper (osaurus-js-host)…"
-	xcodebuild -workspace $(WORKSPACE) -scheme osaurus-js-host -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_FLAGS)
+	xcodebuild -workspace $(WORKSPACE) -scheme osaurus-js-host -configuration $(CONFIG) -derivedDataPath $(DERIVED) build -quiet $(XCODEBUILD_RELEASE_FLAGS) $(XCODEBUILD_FLAGS)
 	@echo "Embedding code-node helper into App Bundle (Helpers)…"
 	# JavaScriptCore runner for workflow code nodes (see CodeNodeExecutor.swift).
 	cp "$(DERIVED)/Build/Products/$(CONFIG)/osaurus-js-host" "$(DERIVED)/Build/Products/$(CONFIG)/osaurus.app/Contents/Helpers/osaurus-js-host"
@@ -220,6 +229,44 @@ bench-run:
 
 bench: bench-ingest bench-run
 
+## ── LongMemEval Benchmark ────────────────────────────────────────
+# One throwaway agent per question: create, ingest its haystack through
+# /memory/ingest, ask through /agents/{id}/run, delete. Run against an
+# isolated Osaurus with episodeRetentionDays: 0 (sessions are dated 2023).
+# The judge is any OpenAI-compatible endpoint (JUDGE_BASE_URL, JUDGE_API_KEY,
+# JUDGE_MODEL); `make bench-lme-report` grades nothing and reports metrics only.
+
+LME_VENV := benchmarks/LongMemEval/.venv
+LME_PYTHON := $(LME_VENV)/bin/python
+LME_VARIANT ?= s
+LME_PER_TYPE ?= 10
+LME_MODEL ?=
+LME_ARGS ?=
+LME_OUT_DIR ?= results/longmemeval
+LME_STAMP := $(shell date -u +%Y%m%dT%H%M%SZ)
+LME_OUT ?= $(LME_OUT_DIR)/$(LME_VARIANT)-$(LME_STAMP).jsonl
+LME_MODEL_FLAG := $(if $(LME_MODEL),--model $(LME_MODEL),)
+
+bench-lme-setup:
+	@mkdir -p benchmarks/LongMemEval
+	@if [ ! -x "$(LME_PYTHON)" ]; then python3 -m venv $(LME_VENV); fi
+	$(LME_VENV)/bin/pip install -q -r scripts/benchmark/requirements-bench.txt
+	cd scripts/benchmark && ../../$(LME_PYTHON) -c "import longmemeval_utils as u; u.download('$(LME_VARIANT)')"
+
+bench-lme-dev:
+	cd scripts/benchmark && ../../$(LME_PYTHON) ingest_longmemeval.py --base-url $(BENCH_BASE_URL) \
+		--variant $(LME_VARIANT) --subset dev --per-type $(LME_PER_TYPE) $(LME_MODEL_FLAG) \
+		--out ../../$(LME_OUT) $(LME_ARGS)
+	cd scripts/benchmark && ../../$(LME_PYTHON) judge_longmemeval.py ../../$(LME_OUT) --variant $(LME_VARIANT)
+
+bench-lme-full:
+	cd scripts/benchmark && ../../$(LME_PYTHON) ingest_longmemeval.py --base-url $(BENCH_BASE_URL) \
+		--variant $(LME_VARIANT) --subset full $(LME_MODEL_FLAG) --out ../../$(LME_OUT) $(LME_ARGS)
+	cd scripts/benchmark && ../../$(LME_PYTHON) judge_longmemeval.py ../../$(LME_OUT) --variant $(LME_VARIANT)
+
+bench-lme-report:
+	cd scripts/benchmark && ../../$(LME_PYTHON) judge_longmemeval.py ../../$(LME_OUT) --variant $(LME_VARIANT) --no-judge
+
 ## ── OsaurusEvals (off-CI behaviour evals) ────────────────────────
 # Override on the command line, e.g.
 #   make evals MODEL=foundation
@@ -250,7 +297,7 @@ EVALS_PR_REPORT_OUT := $(EVALS_PR_REPORT_OUT)
 EVALS_HOST_VERSION ?= $(shell sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' docs/appcast.xml | head -1)
 evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic \
 evals-capture-screen evals-loop evals-matrix evals-diff evals-compat evals-pr-report \
-evals-pr-report-baseline evals-scoreboard evals-architect evals-architect-claude-code: export OSAURUS_HOST_VERSION = $(EVALS_HOST_VERSION)
+evals-pr-report-baseline evals-scoreboard evals-architect evals-architect-claude-code evals-configurator: export OSAURUS_HOST_VERSION = $(EVALS_HOST_VERSION)
 EVALS_WATCHER_CHANNEL ?= main
 EVALS_WATCHER_OUT ?= build/evals/watcher
 EVALS_REPORT_PRESET ?= local-frontier
@@ -306,6 +353,31 @@ evals-architect:
 		--transcripts \
 		$(if $(FILTER),--filter $(FILTER),) \
 		--out build/evals/architect/$(ARCHITECT_LABEL).json
+
+# The Configurator lane (Osaurus settings handoff), hermetic like the
+# Architect's: an isolated config root, no Keychain, an empty models dir, and
+# every case EVALS_REPEAT times with transcripts. CONFIGURATOR_SUITE=AgentCreation
+# runs the New Agent chat cases instead. Rubrics are graded by a frontier model
+# on the same NEAR key, never by the model under test. Export the provider key
+# in the shell.
+#   make evals-configurator LABEL=baseline
+CONFIGURATOR_MODEL ?= nearai/Qwen/Qwen3.8-27B
+CONFIGURATOR_JUDGE ?= nearai/anthropic/claude-sonnet-5-5
+CONFIGURATOR_SUITE ?= Configurator
+CONFIGURATOR_ROOT ?= /tmp/osaurus-test
+CONFIGURATOR_LABEL ?= $(if $(LABEL),$(LABEL),$(shell date -u +%Y%m%dT%H%M%SZ))
+.PHONY: evals-configurator
+evals-configurator:
+	@mkdir -p build/evals/configurator
+	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=$(CONFIGURATOR_ROOT) OSU_MODELS_DIR=/tmp/osaurus-test-models \
+	JUDGE_MODEL=$(CONFIGURATOR_JUDGE) \
+	swift run --package-path Packages/OsaurusEvals osaurus-evals run \
+		--suite $(EVALS_ROOT)/$(CONFIGURATOR_SUITE) \
+		--model $(CONFIGURATOR_MODEL) \
+		--repeat $(if $(EVALS_REPEAT),$(EVALS_REPEAT),3) \
+		--transcripts-all \
+		$(if $(FILTER),--filter $(FILTER),) \
+		--out build/evals/configurator/$(CONFIGURATOR_LABEL).json
 
 # The same Architect cases with Claude Code designing: the real harness path
 # (agent token, `osaurus mcp` proxy, an in-process server on an ephemeral

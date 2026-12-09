@@ -39,6 +39,68 @@ extension EnvironmentValues {
     }
 }
 
+/// The chip's menu, taking plain values so its item structure can be tested.
+struct PrivacyComposerMenuContent: View {
+    let policy: ConversationPrivacyPolicy
+    /// Set when the conversation overrides its default; offers "Use Default".
+    let defaultPolicy: ConversationPrivacyPolicy?
+    /// Set for encrypted models: how Privacy Filter treats their turns.
+    let encryptedSummary: String?
+    let redactionCount: Int
+    let canForget: Bool
+    let setPolicy: (ConversationPrivacyPolicy?) -> Void
+    let showRedactions: () -> Void
+    let forget: () -> Void
+    let openSettings: () -> Void
+
+    // The Encrypted Model `Section` brings its own separators, so a `Divider()`
+    // beside it would draw a double rule.
+    var body: some View {
+        ForEach(ConversationPrivacyPolicy.allCases, id: \.self) { option in
+            Toggle(
+                isOn: Binding(
+                    get: { policy == option },
+                    set: { if $0 { setPolicy(option) } }
+                )
+            ) {
+                Label(option.menuTitle, systemImage: option.chipIcon)
+            }
+            .settingsCheckbox()
+        }
+        if let defaultPolicy {
+            Button { setPolicy(nil) } label: {
+                Label(L("Use Default (\(defaultPolicy.menuTitle))"), systemImage: "arrow.uturn.backward")
+            }
+        }
+
+        Divider()
+
+        Button(action: showRedactions) {
+            Label(L("Redactions in This Conversation (\(redactionCount))…"), systemImage: "list.bullet.rectangle")
+        }
+        .disabled(redactionCount == 0)
+
+        Button(action: forget) {
+            Label(L("Forget Redactions in This Conversation"), systemImage: "arrow.counterclockwise")
+        }
+        .disabled(!canForget)
+
+        if let encryptedSummary {
+            Section {
+                Text(verbatim: encryptedSummary)
+            } header: {
+                Text(localized: "Encrypted Model")
+            }
+        } else {
+            Divider()
+        }
+
+        Button(action: openSettings) {
+            Label(L("Privacy Filter Settings…"), systemImage: "gearshape")
+        }
+    }
+}
+
 struct PrivacyComposerChip: View {
     @Environment(\.theme) private var theme
     @Environment(\.privacyComposerContext) private var context
@@ -52,6 +114,8 @@ struct PrivacyComposerChip: View {
 
     private var isVisible: Bool {
         guard let context, let providerId = context.providerId else { return false }
+        // Encrypted turns with no filtering have nothing for the chip to set.
+        if context.encryptedChat, configuration.passesEncryptedTurnsUnfiltered { return false }
         return configuration.isEnabled(forProviderId: providerId)
     }
 
@@ -91,52 +155,20 @@ struct PrivacyComposerChip: View {
 
     private var chip: some View {
         SettingsActionMenu(accessibilityLabel: helpText) {
-            Section {
-                ForEach(ConversationPrivacyPolicy.allCases, id: \.self) { option in
-                    Toggle(
-                        isOn: Binding(
-                            get: { policy == option },
-                            set: { if $0 { setPolicy(option) } }
-                        )
-                    ) {
-                        Text(verbatim: option.menuTitle)
-                    }
-                    .settingsCheckbox()
+            PrivacyComposerMenuContent(
+                policy: policy,
+                defaultPolicy: isExplicit && policy != defaultPolicy ? defaultPolicy : nil,
+                encryptedSummary: isEncrypted ? configuration.confidentialModelPolicy.summary : nil,
+                redactionCount: redactionCount,
+                canForget: redactionCount > 0 || hasCategoryAnswers,
+                setPolicy: setPolicy,
+                showRedactions: { showsRedactions = true },
+                forget: { context?.forget() },
+                openSettings: {
+                    ManagementStateManager.shared.privacySubTabRequest = PrivacyTab.overview.rawValue
+                    AppDelegate.shared?.showManagementWindow(initialTab: .privacy)
                 }
-            } header: {
-                Text(localized: "This Conversation")
-            }
-
-            if isExplicit, policy != defaultPolicy {
-                Button(L("Use Default (\(defaultPolicy.menuTitle))")) { setPolicy(nil) }
-            }
-
-            if isEncrypted {
-                Section {
-                    Text(verbatim: configuration.confidentialModelPolicy.summary)
-                } header: {
-                    Text(localized: "Encrypted Model")
-                }
-            }
-
-            Divider()
-
-            Button(L("Redactions in This Conversation (\(redactionCount))…")) {
-                showsRedactions = true
-            }
-            .disabled(redactionCount == 0)
-
-            Button(localized: "Forget Redactions in This Conversation") {
-                context?.forget()
-            }
-            .disabled(redactionCount == 0 && !hasCategoryAnswers)
-
-            Divider()
-
-            Button(localized: "Privacy Filter Settings…") {
-                ManagementStateManager.shared.privacySubTabRequest = PrivacyTab.overview.rawValue
-                AppDelegate.shared?.showManagementWindow(initialTab: .privacy)
-            }
+            )
         } label: {
             SharedChipContent(spacing: theme.space.s4) {
                 Image(systemName: isEncrypted ? "lock.shield" : policy.chipIcon)
@@ -155,6 +187,7 @@ struct PrivacyComposerChip: View {
             .composerChipSurface()
         }
         .composerChipButtonStyle()
+        .environment(\.assignedMenuTrimsEdgeSeparators, true)
         .fixedSize()
         .help(Text(verbatim: helpText))
         .popover(isPresented: $showsRedactions, arrowEdge: .top) {

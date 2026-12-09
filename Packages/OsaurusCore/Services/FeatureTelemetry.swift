@@ -893,21 +893,6 @@ enum FeatureTelemetry {
         )
     }
 
-    // MARK: - Discovery
-
-    /// The discovery setting changed. Boolean only.
-    /// `source` is `settings`, `greeting` (Skip setup under a new chat's
-    /// greeting), or `undo` (its toast's Undo).
-    static func discoveryToggled(enabled: Bool, source: String = "settings", service: TelemetryService = .shared) {
-        service.track("discovery_toggled", ["enabled": enabled, "source": source])
-    }
-
-    /// Set Up Osaurus was opened. `source` is `menu` or `settings`;
-    /// `remaining` is how many items it listed.
-    static func setUpOsaurusOpened(source: String, remaining: Int, service: TelemetryService = .shared) {
-        service.track("set_up_osaurus_opened", ["source": source, "remaining": remaining])
-    }
-
     /// The day-one team was created. `source` is `fresh_install` (end of
     /// onboarding), `classic_upgrade` (the upgrade screen after updating
     /// from Classic), or `starter_agents` (Settings' Create Starter Agents).

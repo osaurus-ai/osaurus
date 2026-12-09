@@ -85,6 +85,16 @@ public final class ManagementBadgeStore: ObservableObject {
     /// never probes the Keychain itself.
     private var missingKeysCount = 0
 
+    /// Whether a channel stopped receiving, pushed by
+    /// `AgentChannelHealthNotifier`. Highlights the Channels tab.
+    private var channelsNeedAttention = false
+
+    func setChannelsNeedAttention(_ needed: Bool) {
+        guard needed != channelsNeedAttention else { return }
+        channelsNeedAttention = needed
+        refreshNow()
+    }
+
     func setMissingKeysCount(_ count: Int) {
         guard count != missingKeysCount else { return }
         missingKeysCount = count
@@ -123,6 +133,8 @@ public final class ManagementBadgeStore: ObservableObject {
         // affects the Tools badge.
         for name in [
             Notification.Name.toolsListChanged,
+            // The Tools badge reads the registry only once it exists.
+            Notification.Name.toolRegistryDidLoad,
             Notification.Name.eventsChanged,
             Notification.Name.knowledgeCollectionsChanged,
             Notification.Name.knowledgeCurationChanged,
@@ -181,9 +193,13 @@ public final class ManagementBadgeStore: ObservableObject {
     /// MainActor; SQLite + Keychain probes are spawned in a detached
     /// task so the recompute itself never blocks the main thread.
     private func recompute() {
+        // Never touch `ToolRegistry.shared` here: the first access builds
+        // every built-in tool on the main thread and hung the app for >3s
+        // when this poll was the first caller (APPLE-MACOS-3YV). Until the
+        // registry exists, keep the last known Tools count.
         var counts = Self.mainActorCounts(
             providers: RemoteProviderManager.shared.userFacingProviders.count,
-            tools: ToolRegistry.shared.toolCount,
+            tools: ToolRegistry.ifLoaded?.toolCount ?? snapshot.counts[.tools],
             skills: SkillManager.shared.skills.count,
             customCommands: SlashCommandRegistry.shared.customCommands.count,
             customAgents: AgentManager.shared.agents.filter { !$0.isBuiltIn }.count,
@@ -223,6 +239,9 @@ public final class ManagementBadgeStore: ObservableObject {
         }
         if workspacesActionPending {
             highlights.insert(.workspaces)
+        }
+        if channelsNeedAttention {
+            highlights.insert(.agentChannels)
         }
         // Knowledge highlight ("proposals awaiting review") is resolved
         // off-main below; carry the prior value so it doesn't flicker.
@@ -291,7 +310,7 @@ public final class ManagementBadgeStore: ObservableObject {
     /// Sandbox) do not.
     nonisolated static func mainActorCounts(
         providers: Int,
-        tools: Int,
+        tools: Int?,
         skills: Int,
         customCommands: Int,
         customAgents: Int,
@@ -303,7 +322,9 @@ public final class ManagementBadgeStore: ObservableObject {
     ) -> [ManagementTab: Int] {
         var counts: [ManagementTab: Int] = [:]
         counts[.providers] = providers
-        counts[.tools] = tools
+        if let tools {
+            counts[.tools] = tools
+        }
         counts[.skills] = skills
         counts[.commands] = customCommands
         counts[.agents] = customAgents + remoteAgents

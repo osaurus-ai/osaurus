@@ -422,7 +422,7 @@ public enum WidgetValidator {
                         Set(f.keys).isSubset(of: ["name", "label", "kind", "options", "placeholder"])
                     else { return "a field is an input's name or {\"name\": …, \"label\"?, \"kind\"?, \"options\"?, \"placeholder\"?}" }
                     if let kind = f["kind"], !WidgetCatalog.fieldKinds.contains(kind.stringValue ?? "") {
-                        return "a field's `kind` must be one of \(WidgetCatalog.fieldKinds.joined(separator: ", "))"
+                        return "a field's `kind` must be one of \(WidgetCatalog.fieldKinds.joined(separator: ", ")); leave `kind` out and the field follows its input's own type"
                     }
                     if let options = f["options"] {
                         guard case .array(let list) = options, (2...8).contains(list.count) else {

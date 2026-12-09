@@ -262,7 +262,10 @@ struct CodeContentView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> CodeNSTextView {
-        let textView = CodeNSTextView()
+        // TextKit 1 from birth: this view reads `.layoutManager`, and a default-init
+        // (TextKit 2) view lazily downgrades on that access, leaving arrow-key
+        // navigation with a stale container (Sentry APPLE-MACOS-465 / APPLE-MACOS-YG).
+        let textView = CodeNSTextView(usingTextLayoutManager: false)
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = true

@@ -11,6 +11,7 @@
 
 import AppKit
 import CoreImage
+import ImageIO
 import SwiftUI
 
 /// How much attention the landscape takes.
@@ -29,6 +30,7 @@ struct OnboardingBackdrop: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sharp: NSImage?
     @State private var blurred: NSImage?
 
     /// The furthest the landscape drifts toward the pointer, in points.
@@ -38,7 +40,7 @@ struct OnboardingBackdrop: View {
         GeometryReader { proxy in
             let size = proxy.size
             ZStack {
-                if let sharp = OnboardingBackdropPlates.sharp(scene) {
+                if let sharp {
                     plate(Image(nsImage: sharp), size: size)
                 }
                 if let blurred {
@@ -70,6 +72,8 @@ struct OnboardingBackdrop: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: scene) {
+            sharp = OnboardingBackdropPlates.cachedSharp(scene)
+            sharp = await OnboardingBackdropPlates.loadSharp(scene)
             blurred = await OnboardingBackdropPlates.blurred(scene)
         }
         .onAppear { OnboardingBackdropPlates.viewerAppeared() }
@@ -116,6 +120,7 @@ struct OnboardingBackdrop: View {
 enum OnboardingBackdropPlates {
     private static var sharpCache: [OnboardingScene: NSImage] = [:]
     private static var blurredCache: [OnboardingScene: NSImage] = [:]
+    private static var sharpLoads: [OnboardingScene: Task<CGImage?, Never>] = [:]
     private static var viewers = 0
     private static var releaseTask: Task<Void, Never>?
 
@@ -145,20 +150,48 @@ enum OnboardingBackdropPlates {
 
     static var hasCachedPlates: Bool { !sharpCache.isEmpty || !blurredCache.isEmpty }
 
-    static func url(for scene: OnboardingScene) -> URL? {
+    nonisolated static func url(for scene: OnboardingScene) -> URL? {
         Bundle.module.url(forResource: scene.imageName, withExtension: "heic")
     }
 
-    static func sharp(_ scene: OnboardingScene) -> NSImage? {
+    /// The sharp plate if it is already decoded. Never touches the disk, so
+    /// it is safe to call from a view body.
+    static func cachedSharp(_ scene: OnboardingScene) -> NSImage? {
+        sharpCache[scene]
+    }
+
+    /// The sharp plate, read and decoded off the main thread the first time.
+    /// Reading the HEIC on the main thread hung launch on cold disks.
+    static func loadSharp(_ scene: OnboardingScene) async -> NSImage? {
         if let cached = sharpCache[scene] { return cached }
-        guard let url = url(for: scene), let image = NSImage(contentsOf: url) else { return nil }
+        // Views appearing together share one decode per scene.
+        let task: Task<CGImage?, Never>
+        if let pending = sharpLoads[scene] {
+            task = pending
+        } else {
+            task = Task.detached(priority: .userInitiated) { Self.decode(scene) }
+            sharpLoads[scene] = task
+        }
+        let decoded = await task.value
+        sharpLoads[scene] = nil
+        if let cached = sharpCache[scene] { return cached }
+        guard let decoded else { return nil }
+        let image = NSImage(cgImage: decoded, size: NSSize(width: decoded.width, height: decoded.height))
         sharpCache[scene] = image
         return image
     }
 
+    nonisolated static func decode(_ scene: OnboardingScene) -> CGImage? {
+        guard let url = url(for: scene),
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil)
+        else { return nil }
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        return CGImageSourceCreateImageAtIndex(source, 0, options)
+    }
+
     static func blurred(_ scene: OnboardingScene) async -> NSImage? {
         if let cached = blurredCache[scene] { return cached }
-        guard let source = sharp(scene),
+        guard let source = await loadSharp(scene),
             let cgImage = source.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
         let rendered = await Task.detached(priority: .userInitiated) { () -> CGImage? in

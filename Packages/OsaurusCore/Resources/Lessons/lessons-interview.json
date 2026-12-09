@@ -1,0 +1,100 @@
+{
+  "questions": [
+    {
+      "id": "goal",
+      "title": "What would you like Osaurus to help with?",
+      "detail": "Choose as many as you like.",
+      "multiple": true,
+      "options": [
+        {
+          "id": "answers",
+          "title": "Answering questions and thinking through ideas",
+          "weights": { "start-a-chat": 3 }
+        },
+        {
+          "id": "day",
+          "title": "Keeping track of my calendar and email",
+          "weights": { "connect-to-calendar": 3, "connect-to-email": 3, "scheduling-work": 1 }
+        },
+        {
+          "id": "files",
+          "title": "Working with documents and folders on this Mac",
+          "weights": { "connect-to-data": 3, "create-an-agent": 1 }
+        },
+        {
+          "id": "automate",
+          "title": "Taking care of tasks I repeat",
+          "weights": { "creating-a-workflow": 3, "scheduling-work": 2 }
+        },
+        {
+          "id": "glance",
+          "title": "Seeing what matters on one screen",
+          "weights": { "customizing-home": 3, "creating-a-widget": 2, "creating-a-space": 1 }
+        }
+      ]
+    },
+    {
+      "id": "experience",
+      "title": "How often do you use AI assistants?",
+      "multiple": false,
+      "options": [
+        {
+          "id": "new",
+          "title": "Rarely or never",
+          "weights": { "start-a-chat": 2 }
+        },
+        {
+          "id": "some",
+          "title": "Sometimes",
+          "weights": { "start-a-chat": 1, "create-an-agent": 1 }
+        },
+        {
+          "id": "daily",
+          "title": "Most days",
+          "weights": { "create-an-agent": 2, "creating-a-workflow": 1, "connect-to-data": 1 }
+        }
+      ]
+    },
+    {
+      "id": "where",
+      "title": "Where should your AI run?",
+      "detail": "You can change this at any time.",
+      "multiple": false,
+      "options": [
+        {
+          "id": "mac",
+          "title": "On this Mac, so nothing leaves it",
+          "weights": { "picking-a-model": 2 }
+        },
+        {
+          "id": "cloud",
+          "title": "Online, for larger and faster models",
+          "weights": { "private-cloud-chats": 3 }
+        },
+        {
+          "id": "unsure",
+          "title": "I'm not sure yet",
+          "weights": { "private-cloud-chats": 1 }
+        }
+      ]
+    },
+    {
+      "id": "team",
+      "title": "Would separate helpers for different jobs be useful?",
+      "detail": "Osaurus calls these agents. For example, one plans your week and another sorts your email.",
+      "multiple": false,
+      "options": [
+        {
+          "id": "solo",
+          "title": "No, one assistant is enough",
+          "weights": { "start-a-chat": 1 }
+        },
+        {
+          "id": "agents",
+          "title": "Yes, I'd like a few",
+          "weights": { "create-an-agent": 3, "creating-a-space": 1 }
+        }
+      ]
+    }
+  ]
+}

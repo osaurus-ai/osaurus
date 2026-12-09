@@ -1765,6 +1765,26 @@ enum AgentToolLoop {
         return path
     }
 
+    /// The Architect tools that act on a chat's one workflow draft. A reply
+    /// that lays the draft out and then writes its steps, or writes and
+    /// then tests, means them in that order: a step written before the
+    /// patch that plans it, or a test started before the write, fails.
+    static let draftToolNames: Set<String> = [
+        WorkflowDraftTool.toolName, WorkflowTestTool.toolName, WorkflowProposeSaveTool.toolName,
+    ]
+
+    /// Serialization key for a call: non-nil when it shares one target
+    /// with other calls (a file path, the chat's workflow draft, the
+    /// agent's database). Calls sharing a key execute serially in model
+    /// order. A batch runs for one agent, so every `db_*` call in it hits
+    /// the same database: a `db_query` beside the `db_define_view` or
+    /// `db_insert` it depends on must not run first.
+    static func serializationKey(for invocation: ServiceToolInvocation) -> String? {
+        if draftToolNames.contains(invocation.toolName) { return "workflow-draft" }
+        if SystemPromptComposer.agentDBToolNames.contains(invocation.toolName) { return "agent-db" }
+        return pathSerializationKey(for: invocation)
+    }
+
     static func runBatchInParallel(
         _ calls: [(invocation: ServiceToolInvocation, callId: String)],
         execute: @escaping @Sendable (_ invocation: ServiceToolInvocation, _ callId: String) async throws -> String
@@ -1810,13 +1830,14 @@ enum AgentToolLoop {
             return [await executeOne(only)]
         }
 
-        // Group same-path mutating calls so they run serially in model
-        // order (lost-update / TOCTOU guard); every other call gets its
-        // own group and still runs fully parallel.
+        // Group calls on one target (the same path, the workflow draft)
+        // so they run serially in model order (lost-update / TOCTOU
+        // guard); every other call gets its own group and still runs
+        // fully parallel.
         var groups: [[Int]] = []
         var groupIndexByKey: [String: Int] = [:]
         for (index, call) in calls.enumerated() {
-            if let key = pathSerializationKey(for: call.invocation) {
+            if let key = serializationKey(for: call.invocation) {
                 if let existing = groupIndexByKey[key] {
                     groups[existing].append(index)
                     continue

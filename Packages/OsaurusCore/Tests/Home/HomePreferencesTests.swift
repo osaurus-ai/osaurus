@@ -2,9 +2,8 @@
 //  HomePreferencesTests.swift
 //  osaurusTests
 //
-//  Customize Home: every section on and Home at launch by default, choices
-//  that survive a relaunch, Reset to default, and when the first window
-//  opens on Home.
+//  Customize Home: every section on by default, choices that survive a
+//  relaunch, Reset to default, and when the first window opens on Home.
 //
 
 import Foundation
@@ -19,58 +18,62 @@ struct HomePreferencesTests {
     }
 
     @Test
-    func everySectionIsOn_andHomeOpensAtLaunch_byDefault() {
+    func everySectionIsOn_byDefault() {
         let preferences = HomePreferences(defaults: defaults())
         for section in HomePreferences.Section.allCases { #expect(preferences.isShown(section)) }
-        #expect(preferences.launchSurface == .home)
     }
 
     @Test
     func choices_surviveARelaunch() {
         let store = defaults()
         let preferences = HomePreferences(defaults: store)
-        preferences.setShown(.learn, false)
+        preferences.setShown(.lessons, false)
         preferences.setShown(.board, false)
-        preferences.launchSurface = .restore
 
         let relaunched = HomePreferences(defaults: store)
-        #expect(!relaunched.isShown(.learn))
+        #expect(!relaunched.isShown(.lessons))
         #expect(!relaunched.isShown(.board))
         #expect(relaunched.isShown(.fromTeam))
-        #expect(relaunched.launchSurface == .restore)
-        #expect(store.object(forKey: "home.section.learn") as? Bool == false)
-        #expect(store.string(forKey: "home.launchSurface") == "restore")
+        #expect(store.object(forKey: "home.section.lessons") as? Bool == false)
     }
 
     @Test
-    func resetToDefault_turnsEverySectionOn_andPicksShowHome() {
+    func resetToDefault_turnsEverySectionOn() {
         let store = defaults()
         let preferences = HomePreferences(defaults: store)
         for section in HomePreferences.Section.allCases { preferences.setShown(section, false) }
-        preferences.launchSurface = .restore
 
         preferences.reset()
 
         for section in HomePreferences.Section.allCases { #expect(preferences.isShown(section)) }
-        #expect(preferences.launchSurface == .home)
         let relaunched = HomePreferences(defaults: store)
         #expect(relaunched.hidden.isEmpty)
-        #expect(relaunched.launchSurface == .home)
     }
 
     @Test
-    func theFirstWindowOpensOnHome_onlyOnAColdStart_withoutOnboarding_whenSetToHome() {
-        #expect(HomePreferences.opensHomeAtLaunch(setting: .home, isColdStart: true, onboardingShown: false))
-        #expect(!HomePreferences.opensHomeAtLaunch(setting: .restore, isColdStart: true, onboardingShown: false))
-        #expect(!HomePreferences.opensHomeAtLaunch(setting: .home, isColdStart: false, onboardingShown: false))
-        #expect(!HomePreferences.opensHomeAtLaunch(setting: .home, isColdStart: true, onboardingShown: true))
+    func theRetiredLaunchChoice_isClearedAndNeverRead() {
+        let store = defaults()
+        store.set("restore", forKey: "home.launchSurface")
+
+        _ = HomePreferences(defaults: store)
+
+        #expect(store.object(forKey: "home.launchSurface") == nil)
+        #expect(HomePreferences.opensHomeAtLaunch(isColdStart: true, onboardingShown: false))
+    }
+
+    @Test
+    func theFirstWindowOpensOnHome_onlyOnAColdStart_withoutOnboarding() {
+        #expect(HomePreferences.opensHomeAtLaunch(isColdStart: true, onboardingShown: false))
+        #expect(!HomePreferences.opensHomeAtLaunch(isColdStart: false, onboardingShown: false))
+        #expect(!HomePreferences.opensHomeAtLaunch(isColdStart: true, onboardingShown: true))
     }
 
     @Test
     func eachSwitch_isItsSettingsSearchRow() {
         let ids = Set(SettingsSearchIndex.entries.map(\.id))
         for section in HomePreferences.Section.allCases { #expect(ids.contains(section.key)) }
-        #expect(ids.isSuperset(of: ["home.overview", "home.customize", "home.launch"]))
+        #expect(ids.isSuperset(of: ["home.overview", "home.customize"]))
+        #expect(!ids.contains("home.launch"))
     }
 
     @Test

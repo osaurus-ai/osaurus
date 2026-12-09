@@ -81,14 +81,7 @@ struct ArchitectModelGuidanceNotice: View {
                 SettingsLanding.open(id: "settings.architect.model")
             }
         } else {
-            SettingsButton(
-                .primary,
-                String(format: L("Use %@"), session.architectCloudModelDisplayName),
-                isLoading: isConnecting,
-                size: .compact,
-                verbatim: true,
-                action: useCloud
-            )
+            SettingsButton(.primary, "Use Frontier", isLoading: isConnecting, size: .compact, action: useCloud)
         }
         SettingsButton(.tertiary, "Keep local model, I understand the trade-offs", size: .compact) {
             ArchitectConfigurationStore.update { $0.localModelAcknowledged = true }
@@ -100,12 +93,13 @@ struct ArchitectModelGuidanceNotice: View {
         if connectFailed {
             return L("Osaurus Cloud didn't connect. Pick another model for the Architect in Settings.")
         }
-        return String(
-            format: L(
-                "Building a workflow takes many tool calls in a row, and local models often lose the thread. %@ runs on Osaurus Cloud and uses your credits."
-            ),
-            session.architectCloudModelDisplayName
-        )
+        return session.architectCloudModelIsEncrypted
+            ? L(
+                "Building a workflow takes many tool calls in a row, and local models often lose the thread. Frontier runs on Osaurus Cloud, encrypted end to end, and uses your credits."
+            )
+            : L(
+                "Building a workflow takes many tool calls in a row, and local models often lose the thread. Frontier runs on Osaurus Cloud and uses your credits."
+            )
     }
 
     private func useCloud() {

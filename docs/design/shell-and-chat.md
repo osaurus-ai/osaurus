@@ -23,12 +23,15 @@ The window has one job per column, left to right, plus one floating card:
 
 Rules that follow from this:
 
-- The first window at launch opens on Home unless Customize Home's
-  `When Osaurus opens` says `Go back to where I was`
+- The first window at launch opens on Home
   (`HomePreferences.opensHomeAtLaunch`). The end of onboarding always
-  lands on Home, where the Start card (`HomeStartCard`,
-  `HomeFirstRunStore`) offers a first task and the rest of Home waits
-  until it ends. A window opened by hand starts on Chat.
+  lands on Home, with Start here (`HomeStartHereSection`) and Lessons
+  (`HomeLessonsSection`). A lesson runs in the Lessons window
+  (`LessonsWindow`, driven by `LessonRunner`), a standalone window beside
+  the main one that the rail's Lessons button toggles; it is not part of
+  any sidebar. The highlight on what to press is drawn by `LessonCoach` in
+  a click-through window over the main one, so no scroll view or window
+  edge clips it. A window opened by hand starts on Chat.
 - A destination owns the sidebar column and the content area. Chat's
   sidebar lists chats; Workflows has its own sidebar
   (`WorkflowsSidebar`) in the same column, at the same width and with the
@@ -335,4 +338,15 @@ screens) lives in [design-library-integration.md](design-library-integration.md)
   the workflow guide topics that still describe the old inspector lenses.
 - Project pages are not reachable from the shell since the handoff removed
   their mount; they need an IA decision before they return.
-- Settings and the management window are not yet on this column model.
+
+## Page column
+
+Home, Spaces, Workflows, Settings and Help read in one centered column,
+`MainPageLayout.contentWidth` (952) wide, insets excluded. The column is
+applied inside each page's scroll view, never around it, so the scroller
+and the canvas run to the window's edge. Settings pages get it from the kit:
+`SettingsPageHeader`, `SettingsPageContent` and `.settingsPageInsets()` all
+place themselves through `.settingsPageColumn()`. Workspace pages with a side
+inspector (Insights, Local Models) opt out with `.settingsPageFillsWidth()`.
+Server › Settings keeps its section minimap and sections in the column by
+insetting the minimap, so its scroller stays at the window's edge too.

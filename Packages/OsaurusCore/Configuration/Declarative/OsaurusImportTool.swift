@@ -122,18 +122,32 @@ final class OsaurusImportTool: OsaurusTool, PermissionedTool, @unchecked Sendabl
                 connections = await ChatImportConnectionTest.run(serverNames: servers, agentId: targetAgentId)
             }
         }
-        let summary = ChatImportSummary.text(
+        var summary = ChatImportSummary.text(
             results: results, connections: connections, refusals: review.refusals, openedTemplates: templates.count)
+        let unchanged = Self.unchangedNames(review, results)
+        if !unchanged.isEmpty {
+            summary += " " + L("Already installed from this source, unchanged: \(unchanged.joined(separator: ", ")).")
+        }
         var payload: [String: Any] = [
             "status": Self.status(results), "summary": summary,
             "items": results.filter { $0.status != .skipped }.map(\.payload),
         ]
+        if !unchanged.isEmpty { payload["already_installed"] = unchanged }
         let steps = review.items.filter { $0.kind == .manualStep }.map(\.name)
         if !steps.isEmpty { payload["manual_steps"] = steps }
         guard applied.succeeded else {
             return ToolEnvelope.failure(kind: .executionError, message: summary, tool: name, retryable: false)
         }
         return ToolEnvelope.success(tool: name, result: payload)
+    }
+
+    /// Rows already installed from this same content: the card leaves them
+    /// unticked, so they come back skipped and would otherwise go unsaid.
+    static func unchangedNames(_ review: ChatImportReview, _ results: [ChatImportItemResult]) -> [String] {
+        let landed = Set(results.filter { $0.status != .skipped }.map(\.name))
+        return review.items
+            .filter { $0.isActionable && $0.state == .alreadyInstalled && !landed.contains($0.name) }
+            .map(\.name)
     }
 
     /// Every row is already installed from this same content, so a card

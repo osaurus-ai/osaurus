@@ -128,6 +128,9 @@ struct FloatingInputCard: View {
     /// any size go straight into the composer as text.
     @AppStorage(ComposerPasteCollapseSetting.defaultsKey)
     private var collapseLongPastes: Bool = ComposerPasteCollapseSetting.defaultValue
+    /// Settings ▸ Privacy ▸ Encrypted Chat, so the lock follows the switch.
+    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey)
+    private var encryptedChatEnabled: Bool = OsaurusRouter.encryptedChatDefault
     /// Set after a manual model change in a non-empty conversation. The
     /// warning is advisory: the user may keep the selected model or start a
     /// clean chat whose first prefix is built for it.
@@ -930,6 +933,7 @@ struct FloatingInputCard: View {
         inputCard
         // Seasonal snow settles on this card's top edge (see `WrappedSnowPile`).
         .wrappedSnowPileSurface(cornerRadius: composerRadius)
+        .lessonAnchor("lessons.composer", radius: composerRadius)
         .anchoredCard(isPresented: $showWorkflowPicker, size: CGSize(width: 640, height: workflowPickerHeight),
                       alignment: .leading, constrainToWindow: true, takesFocus: true,
                       shadowPadding: 18, gap: 4,
@@ -1141,6 +1145,10 @@ struct FloatingInputCard: View {
                     lastVoiceActivityTime = Date()
                     startVoiceInput()
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .lessonOpenModelPicker)) { notification in
+                guard let target = notification.object as? UUID, target == windowId else { return }
+                requestModelPicker()
             }
             .onReceive(NotificationCenter.default.publisher(for: LocalVisionEvidence.evidenceReady)) { _ in
                 mediaEvidenceGeneration &+= 1
@@ -2269,22 +2277,7 @@ extension FloatingInputCard {
                 ToastManager.shared.infoLocalized("Clear Chat", message: "Pass an onClearChat handler to enable /clear")
             }
         case "model":
-            // Ignored while pinned: a remote agent's model is its owner's,
-            // and a locked agent's model changes only in its settings.
-            switch modelPin {
-            case .remoteAgent:
-                ToastManager.shared.infoLocalized(
-                    "Model Pinned",
-                    message: "This chat runs on the remote agent's own model, set by its owner."
-                )
-            case .agentLocked:
-                ToastManager.shared.infoLocalized(
-                    "Model Locked",
-                    message: "This agent is locked to its model. Change it in the agent's settings."
-                )
-            case nil:
-                openModelPicker()
-            }
+            requestModelPicker()
         case "agent":
             NotificationCenter.default.post(
                 name: .chatToolbarOpenAgentPicker,
@@ -2618,14 +2611,14 @@ extension FloatingInputCard {
                         ModelOptionSegment(id: "auto", label: L("On (Adaptive)")),
                     ]
             ),
-            // Depth controls speculation, not the user's sampling settings.
-            help: manuallyBlocked
+            help: L(
+                "Off: the model writes one token at a time, as usual.\nOn: the model drafts a few tokens ahead and checks them in one pass, so replies can arrive faster. It uses a compatible drafter or the model's built-in predictor, and falls back to Off when neither can run. Your sampling settings stay the same. Server → Server Settings → Speculative Decoding shows why a request fell back."
+            ),
+            notice: manuallyBlocked
                 ? L(
                     "Speculative decoding is disabled for this bundle because its MTP head is not safe for production use."
                 )
-                : L(
-                    "Off uses ordinary autoregressive decoding. On uses a compatible bundled drafter (DSpark, Uno or DFlash 2), a selected DFlash 2 drafter, or adaptive native MTP when supported. Ineligible requests continue with ordinary decoding; see Speculative Decoding settings for the resolved reason. Sampling stays unchanged."
-                )
+                : nil
         )
     }
 
@@ -3086,6 +3079,14 @@ extension FloatingInputCard {
         return pickerItems.first { $0.id == id }
     }
 
+    /// The selected model when its turns go end-to-end encrypted.
+    private var selectedEncryptedItem: ModelPickerItem? {
+        guard !isRemoteAgentRun, !isHarnessAgent,
+            let item = selectedPickerItem, item.goesEncrypted(enabled: encryptedChatEnabled)
+        else { return nil }
+        return item
+    }
+
     private var selectedImagePickerItem: ModelPickerItem? {
         guard
             selectedPickerItem?.source.isImageGeneration == true
@@ -3320,6 +3321,11 @@ extension FloatingInputCard {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .glyphSize(.micro)
                     .foregroundStyle(theme.status.warning.foreground)
+            } else if selectedEncryptedItem != nil {
+                Image(systemName: "lock.fill")
+                    .glyphSize(.micro)
+                    .foregroundStyle(theme.status.success.foreground)
+                    .accessibilityLabel(EncryptedChatCopy.badge)
             } else {
                 Image(systemName: "lock.fill")
                     .glyphSize(.micro)
@@ -3343,6 +3349,26 @@ extension FloatingInputCard {
             return L("This agent is locked to its model. Change it in the agent's settings.")
         case .remoteAgent, nil:
             return L("This chat runs on the remote agent's own model — chosen by the agent's owner and not changeable here.")
+        }
+    }
+
+    /// `/model` and a lesson's Show Me. Ignored while pinned: a remote
+    /// agent's model is its owner's, and a locked agent's model changes
+    /// only in its settings.
+    private func requestModelPicker() {
+        switch modelPin {
+        case .remoteAgent:
+            ToastManager.shared.infoLocalized(
+                "Model Pinned",
+                message: "This chat runs on the remote agent's own model, set by its owner."
+            )
+        case .agentLocked:
+            ToastManager.shared.infoLocalized(
+                "Model Locked",
+                message: "This agent is locked to its model. Change it in the agent's settings."
+            )
+        case nil:
+            openModelPicker()
         }
     }
 
@@ -3401,6 +3427,7 @@ extension FloatingInputCard {
             await refreshReasoningSelectionCapability()
         }
         .accessibilityValue(Text(verbatim: details))
+        .lessonAnchor("lessons.modelPicker", radius: .infinity)
         // Chip-wide hover target: the 6px dot alone is too small to hover.
         .modifier(
             ModelWarmupHelp(
@@ -3445,7 +3472,8 @@ extension FloatingInputCard {
                 },
                 completionTitle: "Use Claude Code",
                 requiresUsableCLI: true,
-                runtime: pending.runtime
+                runtime: pending.runtime,
+                presentation: .sheet
             )
             .frame(width: SettingsSheetWidth.regular, height: 560)
             .environment(\.theme, theme)
@@ -3495,6 +3523,12 @@ extension FloatingInputCard {
             if showsTypingLoadSpinner {
                 SettingsSpinner(size: .mini)
                     .accessibilityLabel(Text("Loading model…", bundle: .module))
+            }
+            if selectedEncryptedItem != nil {
+                Image(systemName: "lock.fill")
+                    .glyphSize(.micro)
+                    .foregroundStyle(theme.status.success.foreground)
+                    .accessibilityLabel(EncryptedChatCopy.badge)
             }
             Text(selectedPickerItem?.displayName ?? L("Select Model"))
                 .composerChipTextStyle(.caption)
@@ -6239,6 +6273,10 @@ extension FloatingInputCard {
                 mediaButton
                 if !pickerItems.isEmpty || isModelPinned || isHarnessAgent || !pickerHarnessProviders.isEmpty {
                     modelSelectorChip
+                }
+                if let encrypted = selectedEncryptedItem {
+                    EncryptedComposerChip(upstreamModel: encrypted.encryptedUpstreamModel)
+                        .lessonAnchor("lessons.encryptedChip", radius: .infinity)
                 }
                 PrivacyComposerChip()
             }.catalogLayoutTarget("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap2")

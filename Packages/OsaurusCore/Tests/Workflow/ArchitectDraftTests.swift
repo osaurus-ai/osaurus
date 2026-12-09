@@ -720,6 +720,31 @@ struct ArchitectToolGateTests {
         #expect(store.draft(id: draft.id)?.testRunIDs.isEmpty == true, "nothing ran")
     }
 
+    /// A key saved before the unified store is looked up in the background
+    /// for views; `get` has one answer to give, so it reads the key itself.
+    @Test
+    func getReportsAKeyThatIsThereOnItsFirstRead() throws {
+        let node = WorkflowNode(
+            id: "send", name: "Send",
+            kind: .code(CodeSpec(source: "async function run(input, ctx) { return {} }", secrets: ["WF_FIRST_READ_KEY"])),
+            input: .object([:]), outputSchema: WF.object([:]))
+        let store = WorkflowDraftStore.shared
+        let draft = store.create(
+            sessionID: "architect-\(UUID().uuidString)", from: WF.template(WorkflowDefinition(nodes: [node])))
+        let account = WorkflowSecretsKeychain.secretAccount(scope: draft.id, key: "WF_FIRST_READ_KEY")
+        defer {
+            _ = WorkflowSecretsKeychain.delete(account: account)
+            store.delete(draft.id)
+        }
+        func blockers() -> [String] {
+            (WorkflowDraftTool.describe(draft)["setup"] as? [[String: Any]] ?? [])
+                .filter { $0["blocking"] as? Bool == true }.compactMap { $0["value"] as? String }
+        }
+        #expect(blockers().contains("WF_FIRST_READ_KEY"))
+        #expect(WorkflowSecretsKeychain.save("tok_1", account: account))
+        #expect(!blockers().contains("WF_FIRST_READ_KEY"), "the first read after the key is there")
+    }
+
     @Test
     func freshState_givesATestTheFirstRunsView() async throws {
         let session = "architect-\(UUID().uuidString)"
@@ -895,6 +920,185 @@ struct ArchitectToolGateTests {
         #expect(draft.definition.nodes.isEmpty)
     }
 
+    @Test
+    func testExamples_areNamesOrNewExamplesToSave() throws {
+        let listed = try WorkflowTestTool.examples(
+            try #require(
+                json(
+                    #"["Saved one", {"name": "Typical", "input": {"q": 1}}, {"name": "Typical", "input": {"q": 2}}, "*"]"#
+                ).arrayValue)
+        ).get()
+        #expect(listed.names == ["Saved one", "Typical", "*"])
+        #expect(listed.new == [WorkflowExample(name: "Typical", input: .object(["q": .number(2)]))])
+
+        for bad in [#"[{"input": {"q": 1}}]"#, #"[{"name": "A", "input": "hi"}]"#, #"[{"name": "A"}]"#, "[3]"] {
+            guard case .failure(let refusal) = WorkflowTestTool.examples(try #require(json(bad).arrayValue)) else {
+                Issue.record("expected a refusal for \(bad)")
+                continue
+            }
+            #expect(refusal.message.hasPrefix("examples[0] must be a saved example's name, or"), "\(refusal.message)")
+        }
+    }
+
+    /// New examples are saved with the draft before they run, so a draft
+    /// that cannot run yet still keeps them.
+    @Test
+    func testWithNewExamples_savesThemWithTheDraft() async throws {
+        let session = "architect-\(UUID().uuidString)"
+        let draft = WorkflowDraftStore.shared.create(sessionID: session)
+        defer { WorkflowDraftStore.shared.delete(draft.id) }
+        _ = try WorkflowDraftStore.shared.applyArchitectPatch(
+            draft.id, ops: [.planPlaceholder(id: "a", name: "A", intent: "A")], why: nil)
+        let result = try await ChatExecutionContext.$currentAgentId.withValue(Agent.architectId) {
+            try await ChatExecutionContext.$currentSessionId.withValue(session) {
+                try await WorkflowTestTool().execute(
+                    argumentsJSON: #"{"examples": [{"name": "Typical", "input": {"q": 1}}]}"#)
+            }
+        }
+        #expect(ToolEnvelope.isError(result), "a placeholder cannot run: \(result)")
+        #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.definition.examples.map(\.name) == ["Typical"])
+    }
+
+    private func nodeArgs(_ text: String) throws -> [String: JSONValue] {
+        try #require(json(text).objectValue)
+    }
+
+    @Test
+    func node_fillsAPlaceholderFromFlatArguments() throws {
+        let laid = try WorkflowDraftPatcher.apply(
+            [.planPlaceholder(id: "sum", name: "Summarize", intent: "Summarize")], to: WorkflowDefinition())
+        let ops = try WorkflowDraftTool.nodeOps(
+            nodeArgs(
+                #"""
+                {"action": "node", "id": "sum", "kind": "inference", "input": "{{input.notes}}",
+                 "output_schema": {"type": "object", "properties": {"recap": {"type": "string"}}, "required": ["recap"]},
+                 "spec": {"mode": "generate", "instructions": "Summarize the notes."}}
+                """#), definition: laid.definition
+        ).get()
+        let node = try #require(try WorkflowDraftPatcher.apply(ops, to: laid.definition).definition.node("sum"))
+        #expect(node.kindName == "inference")
+        #expect(node.name == "Summarize", "the placeholder's name is kept")
+        guard case .inference(let spec)? = node.kind else {
+            Issue.record("expected an inference step")
+            return
+        }
+        #expect(spec.instructions == "Summarize the notes.")
+        #expect(node.input == .template("{{input.notes}}"))
+    }
+
+    @Test
+    func node_addsAStepThatIsNotThereYet_andChangesOnlyWhatIsSent() throws {
+        let added = try WorkflowDraftPatcher.apply(
+            try WorkflowDraftTool.nodeOps(
+                nodeArgs(
+                    #"{"id": "total", "name": "Add it up", "kind": "code", "spec": {"source": "async function run(input) { return {n: 1} }"}}"#
+                ), definition: WorkflowDefinition()
+            ).get(), to: WorkflowDefinition())
+        #expect(added.definition.node("total")?.name == "Add it up")
+        func source(_ definition: WorkflowDefinition) -> String? {
+            guard case .code(let spec)? = definition.node("total")?.kind else { return nil }
+            return spec.source
+        }
+        #expect(source(added.definition)?.contains("n: 1") == true)
+
+        let retried = try WorkflowDraftPatcher.apply(
+            try WorkflowDraftTool.nodeOps(
+                nodeArgs(#"{"id": "total", "retry": {"max_attempts": 3, "backoff_seconds": 1}}"#),
+                definition: added.definition
+            ).get(), to: added.definition)
+        let node = try #require(retried.definition.node("total"))
+        #expect(node.retry.maxAttempts == 3)
+        #expect(source(retried.definition)?.contains("n: 1") == true, "the settings were not sent, so they stay")
+    }
+
+    /// A provider that converts parameters by their declared type hands an
+    /// object `input` over as its JSON text.
+    @Test
+    func node_inputSentAsAnObjectsText_isTheObject() throws {
+        let ops = try WorkflowDraftTool.nodeOps(
+            nodeArgs(
+                #"""
+                {"id": "save", "kind": "tool", "spec": {"name": "file_write"},
+                 "input": "{\"path\": \"{{input.title}}.md\", \"overwrite\": true}"}
+                """#), definition: WorkflowDefinition()
+        ).get()
+        let node = try #require(try WorkflowDraftPatcher.apply(ops, to: WorkflowDefinition()).definition.node("save"))
+        #expect(node.input == .values(["path": .string("{{input.title}}.md"), "overwrite": .bool(true)]))
+
+        let template = try WorkflowDraftTool.nodeOps(
+            nodeArgs(#"{"id": "save", "input": "{{input.notes}}"}"#),
+            definition: try WorkflowDraftPatcher.apply(ops, to: WorkflowDefinition()).definition
+        ).get()
+        #expect(template == [.updateNode(id: "save", fields: ["input": .string("{{input.notes}}")])])
+
+        guard
+            case .failure(let refusal) = WorkflowDraftTool.nodeOps(
+                try nodeArgs(#"{"id": "save", "kind": "tool", "input": "{\"path\": \"a.md\""}"#),
+                definition: WorkflowDefinition())
+        else {
+            Issue.record("expected a refusal")
+            return
+        }
+        #expect(refusal.field == "input")
+        #expect(refusal.message.contains("not valid JSON"), "\(refusal.message)")
+    }
+
+    @Test
+    func node_refusalsSayWhereAValueBelongs() throws {
+        let laid = try WorkflowDraftPatcher.apply(
+            [.planPlaceholder(id: "sum", name: "Summarize", intent: "Summarize")], to: WorkflowDefinition())
+        func refusal(_ text: String) throws -> WorkflowDraftTool.NodeRefusal {
+            guard case .failure(let refusal) = WorkflowDraftTool.nodeOps(try nodeArgs(text), definition: laid.definition)
+            else {
+                Issue.record("expected a refusal for \(text)")
+                return .init(message: "", field: "")
+            }
+            return refusal
+        }
+        #expect(try refusal(#"{"kind": "code"}"#).field == "id")
+        let noSettings = try refusal(#"{"id": "sum", "kind": "tool", "input": {"goal": "Read the tabs."}}"#)
+        #expect(noSettings.field == "spec")
+        #expect(noSettings.message.contains(#"needs `spec` too: the settings of a `tool` step, such as `{"name": "#))
+        #expect(try refusal(#"{"id": "sum", "spec": {"mode": "generate"}}"#).message.contains("no kind yet"))
+        #expect(
+            try refusal(#"{"id": "sum", "kind": "inference", "spec": {"inference": {"mode": "generate"}}}"#)
+                .message.contains("directly in `spec`"))
+        #expect(
+            try refusal(#"{"id": "sum", "kind": "inference", "spec": {"mode": "generate", "input": "{{input.a}}"}}"#)
+                .message.contains("`input` belong beside `spec`"))
+        #expect(try refusal(#"{"id": "nope", "name": "Later"}"#).message.contains("no step `nope` yet (steps: sum)"))
+        #expect(try refusal(#"{"id": "sum", "kind": "magic"}"#).field == "kind")
+        #expect(try refusal(#"{"id": "sum"}"#).message.contains("needs something to write"))
+    }
+
+    @Test
+    func nodeThroughTheTool_reportsWhatAPatchReports() async throws {
+        let session = "architect-\(UUID().uuidString)"
+        func call(_ arguments: String) async throws -> String {
+            try await ChatExecutionContext.$currentAgentId.withValue(Agent.architectId) {
+                try await ChatExecutionContext.$currentSessionId.withValue(session) {
+                    try await WorkflowDraftTool().execute(argumentsJSON: arguments)
+                }
+            }
+        }
+        let added = try await call(
+            #"""
+            {"action": "node", "why": "Adds the recap step.", "id": "sum", "kind": "inference",
+             "input": "{{input.notes}}", "spec": {"mode": "generate", "instructions": "Summarize."}}
+            """#)
+        let draft = try #require(WorkflowDraftStore.shared.draft(forSession: session))
+        defer { WorkflowDraftStore.shared.delete(draft.id) }
+        #expect(ToolEnvelope.isSuccess(added), "\(added)")
+        #expect(added.contains(#""touched_nodes":["sum"]"#), "\(added)")
+        #expect(WorkflowDraftStore.shared.draft(id: draft.id)?.definition.node("sum")?.kindName == "inference")
+
+        let refused = try await call(#"{"action": "node", "id": "sum", "input": {"rows": ["a"]}}"#)
+        #expect(refused.contains("Step `sum`:"), "\(refused)")
+        #expect(refused.contains("The step was not changed."), "\(refused)")
+        #expect(WorkflowDraftTool.changesDraft(argumentsJSON: #"{"action": "node", "id": "sum"}"#))
+        #expect(!WorkflowDraftTool.changesDraft(argumentsJSON: #"{"action": "get"}"#))
+    }
+
     /// A harness turn only streams the call's name, so the proposal waits on
     /// the store for the chat to raise the Save card once.
     @Test
@@ -999,6 +1203,40 @@ struct ArchitectToolExposureTests {
         let prompt = ArchitectSystemPromptBuilder.render()
         for tool in ToolRegistry.architectToolNames { #expect(prompt.contains(tool)) }
         #expect(prompt.contains("x-order"))
+    }
+
+    /// The persona names every topic it leaves to the manual, and each one
+    /// reads back through `workflow_draft`.
+    @Test
+    func theManualsTopics_areListedInThePersonaAndReadThroughTheDraftTool() async throws {
+        let prompt = ArchitectSystemPromptBuilder.render()
+        #expect(Set(ArchitectReference.topicIDs).count == ArchitectReference.topics.count)
+        for topic in ArchitectReference.topics {
+            #expect(prompt.contains("- `\(topic.id)`: \(topic.summary)"), "\(topic.id) is not in the persona")
+            #expect(topic.text.count > 200, "\(topic.id) is empty")
+            #expect(!prompt.contains(String(topic.text.prefix(120))), "\(topic.id) is still in the persona too")
+        }
+        // Every step kind is either described in the persona or has a topic.
+        for kind in WorkflowNode.kindNames {
+            #expect(prompt.contains("- `\(kind)`:") || ArchitectReference.topic(kind) != nil, "\(kind)")
+        }
+        func read(_ arguments: String) async throws -> String {
+            try await ChatExecutionContext.$currentAgentId.withValue(Agent.architectId) {
+                try await ChatExecutionContext.$currentSessionId.withValue("architect-\(UUID().uuidString)") {
+                    try await WorkflowDraftTool().execute(argumentsJSON: arguments)
+                }
+            }
+        }
+        let widgets = try await read(#"{"action": "reference", "topic": "widgets"}"#)
+        #expect(ToolEnvelope.isSuccess(widgets))
+        #expect(widgets.contains("grouped_list"))
+        let listed = try await read(#"{"action": "reference"}"#)
+        for id in ArchitectReference.topicIDs { #expect(listed.contains("\"\(id)\"")) }
+        let unknown = try await read(#"{"action": "reference", "topic": "magic"}"#)
+        #expect(unknown.contains("There is no topic `magic`"), "\(unknown)")
+        let schema = try #require(WorkflowDraftTool().parameters)
+        #expect(
+            SchemaValidator.validate(arguments: ["action": "reference", "topic": "state"], against: schema).isValid)
     }
 
     /// On Claude Code or Pi the Architect gets its persona, not the stock

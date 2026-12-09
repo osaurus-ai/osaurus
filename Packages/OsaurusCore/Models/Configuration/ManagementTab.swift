@@ -51,7 +51,7 @@ public enum ManagementSection: String, CaseIterable, Identifiable, Sendable {
         case .sharing: [.workspaces, .access, .devices]
         case .models: [.models, .providers, .modelDefaults]
         case .capabilities:
-            [.tools, .agentChannels, .agentRuntimes, .search, .voice, .imageGeneration, .computerUse]
+            [.browser, .computerUse, .tools, .agentChannels, .agentRuntimes, .search, .voice, .imageGeneration]
         case .context: [.memory, .projects, .knowledge, .skills]
         case .developers: [.server, .sandbox, .tasks]
         }
@@ -135,7 +135,6 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .commands: .chat
         case .credits: .identity
         case .permissions: .privacy
-        case .browser: .computerUse
         case .connect: .devices
         default: nil
         }
@@ -148,7 +147,6 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .chat: [.commands]
         case .identity: [.credits]
         case .privacy: [.permissions]
-        case .computerUse: [.browser]
         case .devices: [.connect]
         default: []
         }
@@ -275,7 +273,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .insights: LCached("Insights")
         case .server: LCached("Server")
         case .permissions: LCached("Permissions")
-        case .computerUse: LCached("Computer & Browser Use")
+        case .computerUse: LCached("Computer Use")
         case .browser: LCached("Browser Use")
         case .imageGeneration: LCached("Images & Video")
         case .privacy: LCached("Privacy & Security")
@@ -301,7 +299,6 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .commands: LCached("Your / commands: reusable prompts you type in the composer.")
         case .credits: LCached("Osaurus Router, balance, top-ups and search credits.")
         case .permissions: LCached("macOS access Osaurus has been granted: Accessibility, Microphone, Calendar and more.")
-        case .browser: LCached("Browser sessions agents drive on your behalf.")
         case .connect: LCached("The iPhone paired with a 6-digit code, and keeping this Mac reachable for it.")
         default: ""
         }

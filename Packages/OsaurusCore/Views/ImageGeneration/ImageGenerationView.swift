@@ -329,7 +329,7 @@ struct ImageVideoDefaultModelsGroup: View {
 
     private var videoHint: String {
         pickerItems.videoGenerationDelegateCandidates.isEmpty
-            ? "Put a Wan video model in your models folder, connect Venice as a provider, or turn on Osaurus Cloud once it offers video."
+            ? "Put a Wan video model in your models folder, or turn on Osaurus Cloud once it offers video."
             : "Video runs on this Mac for free, or on a connected cloud provider that shows its price before the job starts."
     }
 

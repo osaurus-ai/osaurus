@@ -132,7 +132,7 @@ struct WorkflowsSidebar: View {
         let issues = Self.issueCount(workflows: installed.workflows, automations: overview.automationFacts)
         return NavigatorLinkRow(
             icon: "waveform.path.ecg", title: L("Activity"), isSelected: selection == .activity,
-            action: { windowState.selectWorkflowsPage(.activity) }
+            action: { windowState.selectWorkflowsPage(.activity, fromSidebar: true) }
         ) {
             if issues > 0 { StatusChip(L("\(issues) issues"), tone: .error) }
         }
@@ -196,7 +196,7 @@ struct WorkflowsSidebar: View {
             if !workspacesCollapsed || searching {
                 ForEach(model.workspaces) { workspace in
                     destinationRow(workspace.name, icon: "person.3", isSelected: selection == .workspace(workspace.id)) {
-                        windowState.selectWorkflowsPage(.workspace(workspace.id))
+                        windowState.selectWorkflowsPage(.workspace(workspace.id), fromSidebar: true)
                     }
                 }
             }
@@ -230,7 +230,7 @@ struct WorkflowsSidebar: View {
                         onSeeAllWays: {
                             close()
                             windowState.isWorkflowsDrawerPresented = false
-                            windowState.selectWorkflowsPage(.workflow(id))
+                            windowState.selectWorkflowsPage(.workflow(id), fromSidebar: true)
                         },
                         onClose: close))
             })
@@ -262,7 +262,7 @@ struct WorkflowsSidebar: View {
 
     private func open(_ row: WorkflowsSidebarModel.Row) {
         switch row.kind {
-        case .installed(let id): windowState.selectWorkflowsPage(.workflow(id))
+        case .installed(let id): windowState.selectWorkflowsPage(.workflow(id), fromSidebar: true)
         case .hosted: onRun(row)
         }
     }

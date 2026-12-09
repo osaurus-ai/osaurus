@@ -323,6 +323,13 @@ struct ModelRuntimeRAMFeasibilityTests {
                 usesNativeMTP: true
             )
         )
+        #expect(
+            ModelRuntime.requiresAdmittedMLXAllocatorCeiling(
+                isPlainDeepseekV4AffineJANG: false,
+                usesNativeMTP: false,
+                usesDFlash2: true
+            )
+        )
     }
 
     @Test("Memory safety bounds live hybrid companion snapshots")

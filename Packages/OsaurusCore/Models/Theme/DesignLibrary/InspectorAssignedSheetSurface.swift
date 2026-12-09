@@ -43,6 +43,13 @@ struct InspectorAssignedSheetSurface: NSViewRepresentable {
             scheduleUpdate()
         }
 
+        /// Borderless, but still a sheet: `isSheet` is the `.docModalWindow`
+        /// bit, and over a full-screen window AppKit asserts on it whenever
+        /// it positions the sheet (opening, menu bar reveal).
+        static func restyledMask(from original: NSWindow.StyleMask) -> NSWindow.StyleMask {
+            NSWindow.StyleMask([.borderless, .resizable]).union(original.intersection(.docModalWindow))
+        }
+
         func scheduleUpdate() {
             DispatchQueue.main.async { [weak self] in self?.applySurface() }
         }
@@ -61,7 +68,7 @@ struct InspectorAssignedSheetSurface: NSViewRepresentable {
                 originalCorner = window.contentView?.layer?.cornerRadius ?? 0
                 originalMasks = window.contentView?.layer?.masksToBounds ?? false
                 // SwiftUI continues to own the existing content size constraints.
-                window.styleMask = [.borderless, .resizable]
+                window.styleMask = Self.restyledMask(from: window.styleMask)
                 SheetKeyEligibility.keep(window, true)
                 window.isOpaque = false
                 window.backgroundColor = .clear

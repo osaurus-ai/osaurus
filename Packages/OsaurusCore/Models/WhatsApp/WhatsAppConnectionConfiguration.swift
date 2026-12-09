@@ -163,10 +163,10 @@ struct WhatsAppConnectionConfiguration: Codable, Equatable, Sendable {
     }
 
     /// Whether the watch receive loop should run (given a linked helper).
+    /// Chats must be picked; people inside them may wait for approval.
     func canStartReceive() -> Bool {
         receiveEnabled
             && !readableChatIds.isEmpty
-            && !senderAllowlist.isEmpty
     }
 
     /// True when a candidate attachment path is inside an allowlisted root

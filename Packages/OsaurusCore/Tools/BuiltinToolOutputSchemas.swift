@@ -240,7 +240,8 @@ enum BuiltinToolOutputSchemas {
                 "`workflows`: installed workflows."),
             "usage": S.string("`templates`, `workflows`: how to use them."),
             "versions": S.array(
-                S.anyObject("version, time, changed_by, sections_changed."), "`history`: recorded versions, newest first."),
+                S.anyObject("version, previous_version, time, age, changed_by, sections_changed."),
+                "`history`: recorded versions, newest first."),
             "configuration_version": S.integer("`history`: the latest version."),
             "from": S.string("`diff`: the older version."),
             "to": S.string("`diff`: the newer version."),
@@ -256,6 +257,7 @@ enum BuiltinToolOutputSchemas {
             "summary": S.string("What was installed, in a sentence or two."),
             "items": S.array(S.anyObject("kind, name, status, message."), "Each installed item."),
             "manual_steps": S.array(S.string("A step."), "Steps the user finishes by hand."),
+            "already_installed": S.array(S.string("An item's name."), "Items left as they were: already installed, unchanged."),
         ], required: ["status", "summary"])
 
     // MARK: Agent calls
@@ -297,6 +299,7 @@ extension ArrangeCallbackTool { var outputSchema: JSONValue? { BuiltinToolOutput
 
 // Tools that answer in prose publish `{text}`.
 extension SearchMemoryTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The matching memories.") } }
+extension RememberTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("Whether the fact was saved.") } }
 extension SearchKnowledgeTool {
     public var outputSchema: JSONValue? { ToolOutputSchema.text("The matching passages, with their documents.") }
 }

@@ -47,16 +47,24 @@ struct SystemPermissionGateTests {
         }
     }
 
+    /// `confirms` false: macOS reports a grant the status the tools read
+    /// does not show.
     private func environment(
         macOSCanAsk: Bool,
         request: PermissionProbeResult.Status,
         addOnly: Bool = false,
+        confirms: Bool = true,
         recorder: Recorder
     ) -> SystemPermissionGate.Environment {
-        SystemPermissionGate.Environment(
+        let answered = Recorder()
+        return SystemPermissionGate.Environment(
             macOSCanAsk: { _ in macOSCanAsk },
-            request: { _ in recorder.granted ? .granted : request },
-            isGranted: { _ in recorder.granted },
+            request: { _ in
+                let status: PermissionProbeResult.Status = recorder.granted ? .granted : request
+                if status == .granted { answered.granted = true }
+                return status
+            },
+            isGranted: { _ in recorder.granted || (confirms && answered.granted) },
             calendarIsAddOnly: { addOnly }
         )
     }
@@ -166,18 +174,154 @@ struct SystemPermissionGateTests {
         #expect(recorder.requests.first.map(SystemPermissionPanelView.explanation(for:))?.contains("Full Access") == true)
     }
 
-    @Test("calls that need the same permission share one panel")
+    @Test("calls that need the same permission share one panel and take its answer")
     func onePanelPerPermission() async {
         let recorder = Recorder()
         await withGate(environment(macOSCanAsk: false, request: .denied, recorder: recorder), recorder: recorder) {
             let first = Task { await SystemPermissionGate.ensure(.contacts, toolName: "contacts_search") }
+            await waitUntil { SystemPermissionPanelService.openPanelsForTesting.contains(.contacts) }
             let second = Task { await SystemPermissionGate.ensure(.contacts, toolName: "contacts_get") }
-            await waitUntil { SystemPermissionPanelService.waiterCountForTesting(.contacts) == 2 }
+            await waitUntil { SystemPermissionGate.waitingForTesting == 1 }
             #expect(recorder.requests.count == 1)
             recorder.granted = true
             await SystemPermissionPanelService.tryAgainForTesting(.contacts)
             #expect(await first.value == .granted)
             #expect(await second.value == .granted)
+            #expect(recorder.requests.count == 1, "the second call does not ask again")
+        }
+    }
+
+    // MARK: - Turns
+
+    /// Counts the macOS dialogs up at once.
+    final class DialogCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var open = 0
+        private var _most = 0
+        private var _asked: [SystemPermission] = []
+
+        var most: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return _most
+        }
+        var asked: [SystemPermission] {
+            lock.lock()
+            defer { lock.unlock() }
+            return _asked
+        }
+        func show(_ permission: SystemPermission) {
+            lock.lock()
+            open += 1
+            _most = max(_most, open)
+            _asked.append(permission)
+            lock.unlock()
+        }
+        func close() {
+            lock.lock()
+            open -= 1
+            lock.unlock()
+        }
+    }
+
+    @Test("parallel steps that need different permissions see one macOS dialog at a time")
+    func differentPermissions_askOneAtATime() async {
+        let counter = DialogCounter()
+        let env = SystemPermissionGate.Environment(
+            macOSCanAsk: { _ in true },
+            request: { permission in
+                counter.show(permission)
+                try? await Task.sleep(nanoseconds: 30_000_000)
+                counter.close()
+                return .granted
+            },
+            isGranted: { permission in counter.asked.contains(permission) },
+            calendarIsAddOnly: { false })
+        let recorder = Recorder()
+        let outcomes = await withGate(env, recorder: recorder) {
+            async let calendar = SystemPermissionGate.ensure(.calendar, toolName: "calendar_events")
+            async let reminders = SystemPermissionGate.ensure(.reminders, toolName: "reminders_fetch")
+            async let contacts = SystemPermissionGate.ensure(.contacts, toolName: "contacts_search")
+            return await [calendar, reminders, contacts]
+        }
+        #expect(outcomes == [.granted, .granted, .granted])
+        #expect(counter.most == 1)
+        #expect(Set(counter.asked) == [.calendar, .reminders, .contacts])
+        #expect(SystemPermissionGate.waitingForTesting == 0)
+    }
+
+    @Test("a grant macOS reports that the tools' status does not show is not let through")
+    func unconfirmedGrant_isDeclined() async {
+        let recorder = Recorder()
+        let outcome = await withGate(
+            environment(macOSCanAsk: true, request: .granted, confirms: false, recorder: recorder), recorder: recorder
+        ) {
+            await SystemPermissionGate.ensure(.reminders, toolName: "reminders_fetch")
+        }
+        #expect(outcome == .declined)
+    }
+
+    @Test("a permission the person went without for this run is refused without asking")
+    func skippedForTheRun_isNotAsked() async {
+        let recorder = Recorder()
+        let counter = DialogCounter()
+        var env = environment(macOSCanAsk: true, request: .granted, recorder: recorder)
+        let request = env.request
+        env.request = { permission in
+            counter.show(permission)
+            counter.close()
+            return await request(permission)
+        }
+        let outcome = await withGate(env, recorder: recorder) {
+            await ChatExecutionContext.$skippedSystemPermissions.withValue([.reminders]) {
+                await SystemPermissionGate.ensure(.reminders, toolName: "reminders_fetch")
+            }
+        }
+        #expect(outcome == .notNow)
+        #expect(counter.asked.isEmpty)
+        #expect(recorder.requests.isEmpty)
+    }
+
+    @Test("the macOS dialog counts as waiting on the person")
+    func macOSDialog_reportsTheWait() async {
+        let recorder = Recorder()
+        let waits = WaitLog()
+        let outcome = await withGate(environment(macOSCanAsk: true, request: .granted, recorder: recorder), recorder: recorder) {
+            await ChatExecutionContext.$approvalWait.withValue(.init(notify: { waits.add($0) })) {
+                await SystemPermissionGate.ensure(.calendar, toolName: "calendar_events")
+            }
+        }
+        #expect(outcome == .granted)
+        #expect(waits.values == [true, false])
+    }
+
+    @Test("asking ahead of a run takes its turn and reports whether the tools can use it")
+    func requestFromMacOS_takesTurns() async {
+        let recorder = Recorder()
+        let allowed = await withGate(environment(macOSCanAsk: true, request: .granted, recorder: recorder), recorder: recorder) {
+            await SystemPermissionGate.requestFromMacOS(.calendar)
+        }
+        #expect(allowed)
+        let declined = await withGate(environment(macOSCanAsk: true, request: .denied, recorder: recorder), recorder: recorder) {
+            await SystemPermissionGate.requestFromMacOS(.calendar)
+        }
+        #expect(!declined)
+        #expect(SystemPermissionGate.waitingForTesting == 0)
+        #expect(recorder.requests.isEmpty, "asking ahead never shows the Osaurus panel")
+    }
+
+    final class WaitLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _values: [Bool] = []
+        var values: [Bool] {
+            lock.lock()
+            defer { lock.unlock() }
+            return _values
+        }
+        func add(_ value: Bool) {
+            lock.lock()
+            _values.append(value)
+            lock.unlock()
         }
     }
 

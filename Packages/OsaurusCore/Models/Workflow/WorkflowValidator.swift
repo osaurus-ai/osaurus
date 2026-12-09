@@ -65,7 +65,8 @@ public enum WorkflowValidator {
                 "is bypassed and has nothing to hand on, so steps that bind its output get empty values; "
                     + "remove `mode: \"bypass\"` or bypass the steps after it too")
         }
-        return mapReplies + bypassed + toolOutputs + undeclaredAppWarnings(def) + widgetWarnings(def)
+        return mapReplies + bypassed + toolOutputs + stepOutputWarnings(def) + undeclaredAppWarnings(def)
+            + widgetWarnings(def)
     }
 
     /// The widgets' problems that stop a save: a widget whose paths the
@@ -183,6 +184,59 @@ public enum WorkflowValidator {
                         nodeID: node.id,
                         "\(read.reader) reads `{{\(read.ref)}}`, but `\(tool)` returns no `\(miss.field)` field "
                             + "there (it has: \(known)), so the binding is empty"))
+            }
+        }
+        return out
+    }
+
+    /// Reads of a field a step's output does not have: an `http` or `map`
+    /// step read past the fields its kind always returns, or a model, code
+    /// or form step read by a field its own `output_schema` does not list.
+    /// Tool steps are `toolOutputWarnings`'.
+    private static func stepOutputWarnings(_ def: WorkflowDefinition) -> [WorkflowIssue] {
+        let readers = outputReaders(def)
+        var out: [WorkflowIssue] = []
+        for node in def.nodes {
+            guard let reads = readers[node.id] else { continue }
+            // A failed step that goes on binds `{error: {...}}` instead.
+            let failure = node.onError == .continue ? ["error"] : []
+            var reported = Set<String>()
+            func warn(_ read: OutputRead, _ why: String) {
+                guard reported.insert(read.ref).inserted else { return }
+                out.append(WorkflowIssue(nodeID: node.id, "\(read.reader) reads `{{\(read.ref)}}`, but \(why)"))
+            }
+            switch node.kind {
+            case .http(let spec):
+                let fields = ["status", "ok", "headers", "body"] + (spec.paginate == nil ? [] : ["pages", "complete"])
+                for read in reads {
+                    guard let first = read.path.first, !(fields + failure).contains(first) else { continue }
+                    warn(
+                        read,
+                        "an `http` step returns {\(fields.joined(separator: ", "))} and the response's own fields "
+                            + "are under `body`: read `{{nodes.\(node.id).output.body.\(read.path.joined(separator: "."))}}`")
+                }
+            case .map:
+                let fields = ["items", "count", "failed"]
+                for read in reads {
+                    guard let first = read.path.first, !(fields + failure).contains(first) else { continue }
+                    warn(
+                        read,
+                        "a `map` step returns {\(fields.joined(separator: ", "))}: each item's result is in "
+                            + "`{{nodes.\(node.id).output.items}}`")
+                }
+            case .inference, .code, .dialog:
+                for read in reads {
+                    guard let first = read.path.first, !failure.contains(first),
+                        let miss = missingField(read.path, in: node.outputSchema)
+                    else { continue }
+                    let known = miss.known.prefix(8).joined(separator: ", ") + (miss.known.count > 8 ? ", …" : "")
+                    warn(
+                        read,
+                        "`\(node.id)`'s `output_schema` lists no `\(miss.field)` field there (it has: \(known)), "
+                            + "so the binding is empty")
+                }
+            default:
+                continue
             }
         }
         return out
@@ -656,9 +710,12 @@ public enum WorkflowValidator {
                 add("http uses plain http:// to `\(host)`; use https:// (plain http is for localhost only)")
             }
             for host in spec.allowedHosts where !isPlainHost(host) {
-                add("`allowed_hosts` entry `\(host)` must be a bare host name, like api.example.com")
+                add("`allowed_hosts` entry `\(host)` must be a bare host name, \(bareHostHint(host))")
             }
-            let literalHosts = [spec.literalHost].compactMap { $0 } + spec.allowedHosts
+            // An entry already refused above is not also checked as an
+            // address: `127.0.0.1:8080` would read as a blocked host when
+            // the port is all that is wrong with it.
+            let literalHosts = [spec.literalHost].compactMap { $0 } + spec.allowedHosts.filter(isPlainHost)
             for host in literalHosts where !HTTPNodeExecutor.localHosts.contains(host.lowercased()) {
                 if let probe = URL(string: "https://\(host)/"), PluginHostContext.checkSSRF(url: probe) != nil {
                     add("http may not reach `\(host)`: private, link-local, and metadata addresses are blocked (localhost is allowed)")
@@ -768,7 +825,7 @@ public enum WorkflowValidator {
             }
             if let mb = spec.memoryLimitMB, mb < 16 { add("code memory_limit_mb must be at least 16") }
             for host in spec.network where !isPlainHost(host) {
-                add("network allowlist entry `\(host)` must be a bare host name, like api.example.com")
+                add("network allowlist entry `\(host)` must be a bare host name, \(bareHostHint(host))")
             }
             issues += JSONSchemaValidator.schemaIssues(node.outputSchema).map { WorkflowIssue(nodeID: node.id, "output_schema \($0)") }
         case .tool(let spec):
@@ -975,6 +1032,18 @@ public enum WorkflowValidator {
         let h = host.trimmingCharacters(in: .whitespaces)
         guard !h.isEmpty, !h.contains("/"), !h.contains(":"), !h.contains(" ") else { return false }
         return h.split(separator: ".").count >= 2 || h == "localhost"
+    }
+
+    /// How to write a refused host entry: the host inside it when it is a
+    /// URL or carries a port (`127.0.0.1:8080` → `127.0.0.1`), else an
+    /// example.
+    static func bareHostHint(_ entry: String) -> String {
+        let text = entry.trimmingCharacters(in: .whitespaces)
+        let url = text.contains("://") ? text : "https://" + text
+        if let host = URLComponents(string: url)?.host, host != text, isPlainHost(host) {
+            return "with no scheme, port or path: `\(host)`"
+        }
+        return "like api.example.com"
     }
 
     /// Kahn's algorithm. nil when the graph has a cycle. Ties keep the

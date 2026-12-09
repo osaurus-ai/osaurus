@@ -135,6 +135,30 @@ struct OsaurusGuideTests {
         }
     }
 
+    /// The Configurator's seed: the section about the request, not the
+    /// section with the most words.
+    @Test
+    func relevantSectionsFindTheSectionAboutTheRequest() throws {
+        func headings(_ message: String) -> [String] {
+            OsaurusGuide.relevantSections(toMessage: message).map { "\($0.topicId) › \($0.heading)" }
+        }
+        #expect(
+            headings("Where can I change which model the Configurator uses, and its temperature?").first
+                == "settings › Configurator page")
+        #expect(
+            headings("Put my chat settings back the way they were before spell check got switched off.").first
+                == "config › History, compare, and revert")
+        let channels = headings(
+            "Stop agents from sending any messages on chat platforms (Discord, Slack, Telegram, everything).")
+        #expect(!channels.isEmpty && channels.allSatisfy { $0.hasPrefix("channels › ") }, "\(channels)")
+
+        let longest = try #require(OsaurusGuide.sectionIndex.entries.max { $0.length < $1.length })
+        let provider = OsaurusGuide.relevantSections(toMessage: "Add Anthropic as a cloud provider and call it Claude.")
+        #expect(provider.first?.topicId == "cloud-providers")
+        #expect(!provider.contains { $0.heading == longest.section.heading && $0.topicId == longest.section.topicId })
+        #expect(headings("hello there").isEmpty, "one shared word never pulls a section in")
+    }
+
     @Test
     func parseTopic_handlesFrontMatterAndMalformedInput() {
         let valid = """

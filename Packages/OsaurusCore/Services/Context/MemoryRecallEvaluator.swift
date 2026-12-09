@@ -6,7 +6,7 @@
 //  store through the same `MemoryDatabase` writes the production
 //  distiller lands, then runs a multi-turn chat where every turn goes
 //  through the REAL read path: relevance gate → planner →
-//  `assembleMemorySection` → `injectMemoryPrefix` onto the user message
+//  `MemoryCoordinator.recall` → `injectMemoryPrefix` onto the user message
 //  — the exact bytes the chat surface injects. The transcript records
 //  whether memory was actually injected per turn, so cases can score
 //  both the plumbing (injection happened) and the behavior (the model
@@ -27,6 +27,9 @@ public struct MemoryRecallTurn: Sendable, Codable {
     public let memoryInjected: Bool
     /// The injected memory section (for forensics on failing cases).
     public let memorySection: String?
+    /// Every hit the planner retrieved for the turn and what it decided.
+    /// Nil in reports written before fused recall.
+    public let recallCandidates: [MemoryRecallCandidate]?
 
     /// Authoritative runtime metrics; nil means the runtime did not report them.
     public let tokenCount: Int?
@@ -34,11 +37,13 @@ public struct MemoryRecallTurn: Sendable, Codable {
 
     public init(
         visibleText: String, memoryInjected: Bool, memorySection: String?,
+        recallCandidates: [MemoryRecallCandidate]? = nil,
         tokenCount: Int? = nil, decodeTokensPerSecond: Double? = nil
     ) {
         self.visibleText = visibleText
         self.memoryInjected = memoryInjected
         self.memorySection = memorySection
+        self.recallCandidates = recallCandidates
         self.tokenCount = tokenCount
         self.decodeTokensPerSecond = decodeTokensPerSecond
     }
@@ -67,11 +72,29 @@ public enum MemoryRecallEvaluator {
         public let summary: String
         public let topicsCSV: String
         public let entitiesCSV: String
+        /// `yyyy-MM-dd` the session happened; nil means now.
+        public let date: String?
 
-        public init(summary: String, topicsCSV: String = "", entitiesCSV: String = "") {
+        public init(summary: String, topicsCSV: String = "", entitiesCSV: String = "", date: String? = nil) {
             self.summary = summary
             self.topicsCSV = topicsCSV
             self.entitiesCSV = entitiesCSV
+            self.date = date
+        }
+    }
+
+    /// A pinned fact stated on a given day. Written through
+    /// `MemoryService.storePinnedFact`, the distiller's own screen, in the
+    /// order given.
+    public struct DatedFactSeedInput: Sendable {
+        public let content: String
+        public let date: String
+        public let key: String?
+
+        public init(content: String, date: String, key: String? = nil) {
+            self.content = content
+            self.date = date
+            self.key = key
         }
     }
 
@@ -83,35 +106,50 @@ public enum MemoryRecallEvaluator {
     public static func seed(
         agentId: String,
         pinnedFacts: [String] = [],
+        datedFacts: [DatedFactSeedInput] = [],
         episodes: [EpisodeSeedInput] = [],
         identityOverrides: [String] = []
-    ) throws {
+    ) async throws {
         let db = MemoryDatabase.shared
         try db.open()
         let now = ISO8601DateFormatter().string(from: Date())
+        // Indexed like the distiller's writes so the vector lane is real
+        // whenever the search service is up (a no-op otherwise).
         for fact in pinnedFacts {
-            try db.insertPinnedFact(
-                PinnedFact(
-                    agentId: agentId,
-                    content: fact,
-                    salience: 0.9,
-                    lastUsed: now,
-                    createdAt: now
-                )
+            let pinned = PinnedFact(
+                agentId: agentId,
+                content: fact,
+                salience: 0.9,
+                lastUsed: now,
+                createdAt: now
             )
+            try db.insertPinnedFact(pinned)
+            await MemorySearchService.shared.indexPinnedFact(pinned)
         }
         for episode in episodes {
-            _ = try db.insertEpisode(
-                Episode(
-                    agentId: agentId,
-                    conversationId: UUID().uuidString,
-                    summary: episode.summary,
-                    topicsCSV: episode.topicsCSV,
-                    entitiesCSV: episode.entitiesCSV,
-                    salience: 0.9,
-                    conversationAt: now
-                )
+            var row = Episode(
+                agentId: agentId,
+                conversationId: UUID().uuidString,
+                summary: episode.summary,
+                topicsCSV: episode.topicsCSV,
+                entitiesCSV: episode.entitiesCSV,
+                salience: 0.9,
+                conversationAt: episode.date ?? now
             )
+            row.id = try db.insertEpisode(row)
+            await MemorySearchService.shared.indexEpisode(row)
+        }
+        for fact in datedFacts {
+            let outcome = await MemoryService.shared.storePinnedFact(
+                content: fact.content,
+                agentId: agentId,
+                salience: 0.9,
+                statedAt: fact.date,
+                key: fact.key
+            )
+            if case .rejected(let reason) = outcome {
+                throw MemoryDatabaseError.failedToExecute("dated fact rejected: \(reason)")
+            }
         }
         for override in identityOverrides {
             try db.appendIdentityOverride(override)
@@ -132,8 +170,8 @@ public enum MemoryRecallEvaluator {
     }
 
     /// Run `queries` as consecutive user turns of ONE conversation with
-    /// per-turn memory injection — assemble via the production
-    /// `assembleMemorySection` (gate + planner + budget) and prepend via
+    /// per-turn memory injection — recall via the production
+    /// `MemoryCoordinator` (gate + planner + budget) and prepend via
     /// `injectMemoryPrefix`, exactly like the chat surface.
     public static func run(
         queries: [String], agentId: String, model: String? = nil,
@@ -150,7 +188,7 @@ public enum MemoryRecallEvaluator {
         queries: [String], agentId: String, model: String, maxTokens: Int,
         temperature: Float? = nil, engine: any ResponsesEngineProtocol,
         memorySectionProvider: @MainActor (String, String) async -> String? = { agentId, query in
-            await SystemPromptComposer.assembleMemorySection(agentId: agentId, query: query)
+            await MemoryCoordinator.shared.recall(MemoryRecallRequest(agentId: agentId, query: query)).text
         }
     ) async -> MemoryRecallTranscript {
         let sessionId = UUID().uuidString
@@ -159,6 +197,7 @@ public enum MemoryRecallEvaluator {
         for (index, query) in queries.enumerated() {
             history.append(ChatMessage(role: "user", content: query))
             let memorySection = await memorySectionProvider(agentId, query)
+            let candidates = await MemoryContextAssembler.shared.lastRecallCandidates(agentId: agentId)
             var messages = history
             SystemPromptComposer.injectMemoryPrefix(memorySection, into: &messages)
             let request = ResponsesInferenceRequest(
@@ -172,6 +211,7 @@ public enum MemoryRecallEvaluator {
                     visibleText: result.text,
                     memoryInjected: !(memorySection ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     memorySection: memorySection,
+                    recallCandidates: candidates,
                     tokenCount: result.completion.tokenCount,
                     decodeTokensPerSecond: result.completion.tokensPerSecond
                 ))

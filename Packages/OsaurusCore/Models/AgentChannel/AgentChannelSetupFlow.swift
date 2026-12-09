@@ -140,6 +140,103 @@ enum AgentChannelProviderSetupSection: String, CaseIterable, Sendable {
     static var requiredSectionIds: [String] {
         [Self.connect.rawValue, Self.receiving.rawValue]
     }
+
+    /// What a required step still needs before Continue moves on, or nil
+    /// when the step is done or optional.
+    static func continueRequirement(sectionId: String, isComplete: Bool) -> String? {
+        guard !isComplete, requiredSectionIds.contains(sectionId) else { return nil }
+        switch Self(rawValue: sectionId) {
+        case .connect: return L("Connect the account to continue.")
+        case .receiving: return L("Choose who can reach the bot to continue.")
+        default: return nil
+        }
+    }
+
+    /// First-time setup closing with receiving on but no rule leaves every
+    /// message unanswered, so Done asks first.
+    static func shouldConfirmUnanswered(isEditing: Bool, receives: Bool, hasRule: Bool) -> Bool {
+        !isEditing && receives && !hasRule
+    }
+}
+
+// MARK: - Quick Setup
+
+/// First-time setup for channels where nothing has to be picked up front:
+/// connect, approve the first message, choose who answers. Discord, iMessage,
+/// WhatsApp and Email pick rooms, chats or mailboxes first, so they keep the
+/// full sections.
+enum AgentChannelQuickSetupStep: String, CaseIterable, Sendable {
+    case connect
+    case sayHi = "say_hi"
+    case whoAnswers = "who_answers"
+
+    static let kinds: Set<AgentChannelKind> = [.telegram, .slack]
+
+    static func offers(_ kind: AgentChannelKind, isEditing: Bool) -> Bool {
+        !isEditing && kinds.contains(kind)
+    }
+
+    var title: String {
+        switch self {
+        case .connect: return L("Connect")
+        case .sayHi: return L("Say hi")
+        case .whoAnswers: return L("Who answers")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .connect: return "link"
+        case .sayHi: return "hand.wave"
+        case .whoAnswers: return "person.crop.circle.badge.checkmark"
+        }
+    }
+
+    var caption: String? {
+        switch self {
+        case .connect: return L("Add the bot")
+        case .sayHi: return L("Send it a message")
+        case .whoAnswers: return L("Pick an agent")
+        }
+    }
+
+    static var sections: [AgentChannelSetupSection] {
+        allCases.map {
+            AgentChannelSetupSection(id: $0.rawValue, title: $0.title, icon: $0.icon, caption: $0.caption)
+        }
+    }
+
+    static var requiredSectionIds: [String] { [Self.connect.rawValue, Self.sayHi.rawValue] }
+
+    static func continueRequirement(stepId: String, isComplete: Bool) -> String? {
+        guard !isComplete else { return nil }
+        switch Self(rawValue: stepId) {
+        case .connect: return L("Connect the bot to continue.")
+        case .sayHi: return L("Send the bot a message and allow it to continue.")
+        default: return nil
+        }
+    }
+}
+
+// MARK: - Setup Effort
+
+/// How much work each channel takes to set up, so the first-run page can
+/// list the easiest first and say what each one needs.
+enum AgentChannelSetupEffort {
+    static let order: [AgentChannelKind] = [.telegram, .imessage, .email, .discord, .slack, .whatsapp]
+
+    static func hint(for kind: AgentChannelKind) -> String {
+        switch kind {
+        case .telegram: return L("Paste a bot token from @BotFather, then message your bot.")
+        case .imessage: return L("Uses this Mac's Messages app. Needs Full Disk Access.")
+        case .email: return L("Sign in to a mail account, or use the Mail app.")
+        case .discord: return L("Create a bot in the Discord Developer Portal and invite it to your server.")
+        case .slack: return L("Create a Slack app from a ready-made manifest and paste two tokens.")
+        case .whatsapp: return L("Install a small helper and scan a QR code with your phone.")
+        case .n8n: return L("Connect an n8n workflow with an HTTP Request node.")
+        case .customHTTP: return L("Describe an HTTP channel in JSON.")
+        }
+    }
 }
 
 // MARK: - Add Channel Catalog
@@ -159,12 +256,8 @@ enum AgentChannelAddCatalog {
 
     static func tagline(for kind: AgentChannelKind) -> String {
         switch kind {
-        case .discord: return L("Guided setup — bot access to allowlisted servers and channels")
-        case .slack: return L("Guided setup — bot access to allowlisted channels and DMs")
-        case .telegram: return L("Guided setup — bot access to allowlisted chats and groups")
-        case .imessage: return L("Guided setup — this Mac's Messages app, allowlisted chats only")
-        case .whatsapp: return L("Guided setup — QR-linked WhatsApp Web bridge, allowlisted chats only")
-        case .email: return L("Guided setup — Mail app or IMAP/SMTP accounts, allowlisted senders only")
+        case .discord, .slack, .telegram, .imessage, .whatsapp, .email:
+            return AgentChannelSetupEffort.hint(for: kind)
         case .n8n: return L("Guided setup — n8n HTTP Request in, poll or webhook out")
         case .customHTTP: return L("Advanced — define your own HTTP JSON channel")
         }

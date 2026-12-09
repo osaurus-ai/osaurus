@@ -57,9 +57,8 @@ struct ServerSettingsActionBar: View {
             .disabled(saving || !hasUnsavedChanges || hasBlockingIssues)
             .keyboardShortcut("s", modifiers: .command)
         }
-        .padding(.horizontal, theme.space.s24)
         .padding(.vertical, theme.space.s12)
-        .frame(maxWidth: .infinity)
+        .settingsPageColumn()
         .background(
             theme.surface.subtle
                 .overlay(alignment: .top) {

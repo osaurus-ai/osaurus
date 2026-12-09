@@ -92,10 +92,8 @@ struct AgentCreatorIntro: View {
                     if canDraft { starters } else { noModelNotice }
                     WorkflowTextLink(title: L("Fill it in yourself instead"), icon: "square.and.pencil", action: onFillIn)
                 }
-                .frame(maxWidth: WorkflowLibraryLayout.columnWidth)
-                .padding(.horizontal, theme.space.s24)
-                .padding(.vertical, theme.space.s32)
                 .frame(maxWidth: .infinity)
+                .mainPageColumn(theme)
                 .frame(minHeight: geometry.size.height, alignment: .center)
             }
             .scrollBounceBehavior(.basedOnSize)

@@ -2,7 +2,7 @@
 
 Every lane-dependent release step reads this module, so a tag can only
 publish to its own feed and only a 1.x stable release becomes Latest. A 1.x
-stable release also replaces the opt-in upgrade offer in Classic's feed.
+stable release also replaces the upgrade offer in Classic's feed.
 """
 import argparse
 from dataclasses import dataclass
@@ -16,12 +16,15 @@ import xml.etree.ElementTree as ElementTree
 
 SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 FEEDS = {"classic": "appcast.xml", "main": "appcast-next.xml"}
-# Classic offers beta-channel items only to users who turned on Beta Updates,
-# so the newest stable 1.x sits there as their opt-in upgrade. Sparkle asks
-# before installing anything below minimumAutoupdateVersion, even for users
-# who chose automatic installs.
-UPGRADE_CHANNEL = "beta"
+# Every Classic install reads the release channel, so the newest stable 1.x
+# sits there as the upgrade for all Classic users. Sparkle asks before
+# installing anything below minimumAutoupdateVersion, even for users who
+# chose automatic installs. The phased rollout splits installs into seven
+# groups that see the offer one interval apart after its pubDate; Check for
+# Updates skips the wait.
+UPGRADE_CHANNEL = "release"
 UPGRADE_MINIMUM_AUTOUPDATE_VERSION = "1.0.0"
+UPGRADE_PHASED_ROLLOUT_INTERVAL = 86400
 # Nightly builds have their own feed on the Hugging Face releases dataset
 # (nightly.py). Neither GitHub Pages feed may carry one.
 NIGHTLY_CHANNEL = "nightly"
@@ -35,6 +38,21 @@ CLASSIC_NOTICE = (
     "This is a maintenance release for Osaurus Classic. "
     "New users should download Osaurus 1.0 from https://osaurus.ai."
 )
+# Leads the offer's notes in appcast.xml: a Classic user deciding whether to
+# install 1.x sees this before the release's own changes.
+UPGRADE_NOTICE = (
+    "**This update moves you from Osaurus Classic to Osaurus 1.0.** "
+    "Your chats, agents, models, providers, MCP servers, plugins, themes, schedules and settings carry over.\n\n"
+    "- The first start rebuilds the sandbox, which needs a connection. Packages installed inside the old "
+    "sandbox have to be reinstalled; files in its workspace are kept.\n"
+    "- Older iPhone and Mac builds can no longer pair with this Mac over the local network. "
+    "Access keys you already gave out keep working.\n"
+    "- Updates can't be undone. Going back means reinstalling Osaurus Classic from "
+    "https://github.com/osaurus-ai/osaurus/releases.\n\n"
+    "What changes, and what going back costs: "
+    "https://github.com/osaurus-ai/osaurus/blob/main/docs/UPGRADE_CLASSIC_TO_1.0.md"
+)
+_DESCRIPTION_OPEN = re.compile(r"<description\b[^>]*><!\[CDATA\[")
 
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+)|(-dev))?$")
 
@@ -168,7 +186,7 @@ def check_feed(lane, feed_file, appcast_text):
     """Refuse to publish when the feed is not this lane's or holds the other lane's items.
 
     The one exception is the Classic upgrade offer: appcast.xml may hold a
-    single 1.x item on the beta channel, which a stable 1.x release writes.
+    single 1.x item on the release channel, which a stable 1.x release writes.
     """
     offering_upgrade = feed_file == FEEDS["classic"] and lane.offers_classic_upgrade
     if feed_file != lane.appcast_file and not offering_upgrade:
@@ -192,13 +210,24 @@ def check_feed(lane, feed_file, appcast_text):
 
 
 def upgrade_item(item_text):
-    """The 1.x feed item, moved to the beta channel and marked as a major upgrade."""
-    item = re.sub(r"\s*<sparkle:(channel|minimumAutoupdateVersion)>[^<]*</sparkle:\1>", "", item_text)
+    """The 1.x feed item on the release channel, marked as a major upgrade, phased, with the upgrade notice."""
+    item = re.sub(r"\s*<sparkle:(channel|minimumAutoupdateVersion|phasedRolloutInterval)>[^<]*</sparkle:\1>", "",
+                  item_text)
     indent = re.search(r"\n([ \t]+)<", item)
     indent = indent.group(1) if indent else "      "
-    extra = (f"{indent}<sparkle:channel>{UPGRADE_CHANNEL}</sparkle:channel>\n"
-             f"{indent}<sparkle:minimumAutoupdateVersion>{UPGRADE_MINIMUM_AUTOUPDATE_VERSION}"
-             f"</sparkle:minimumAutoupdateVersion>\n")
+    extra = ""
+    description = _DESCRIPTION_OPEN.search(item)
+    if description:
+        item = item[:description.end()] + f"\n{UPGRADE_NOTICE}\n\n---\n" + item[description.end():]
+    elif "<description" in item:
+        raise ValueError("the release's feed item has a description without CDATA; cannot add the upgrade notice")
+    else:
+        extra += f'{indent}<description sparkle:format="markdown"><![CDATA[\n{UPGRADE_NOTICE}\n]]></description>\n'
+    extra += (f"{indent}<sparkle:channel>{UPGRADE_CHANNEL}</sparkle:channel>\n"
+              f"{indent}<sparkle:minimumAutoupdateVersion>{UPGRADE_MINIMUM_AUTOUPDATE_VERSION}"
+              f"</sparkle:minimumAutoupdateVersion>\n"
+              f"{indent}<sparkle:phasedRolloutInterval>{UPGRADE_PHASED_ROLLOUT_INTERVAL}"
+              f"</sparkle:phasedRolloutInterval>\n")
     closing = item.rindex("</item>")
     line_start = item.rfind("\n", 0, closing) + 1
     return item[:line_start] + extra + item[line_start:]
@@ -273,7 +302,7 @@ def main(argv=None):
     source = commands.add_parser("check-source", help="fail unless the commit is this lane's product")
     source.add_argument("--version", required=True)
     source.add_argument("--commit", required=True)
-    offer = commands.add_parser("offer-upgrade", help="write appcast.xml with this release as the Classic beta upgrade")
+    offer = commands.add_parser("offer-upgrade", help="write appcast.xml with this release as the Classic upgrade")
     offer.add_argument("--version", required=True)
     offer.add_argument("--items", required=True, type=Path, help="this release's generated feed items")
     offer.add_argument("--appcast", required=True, type=Path, help="the current appcast.xml")
@@ -302,7 +331,7 @@ def main(argv=None):
             updated = with_classic_upgrade(lane, arguments.appcast.read_text(encoding="utf-8"),
                                            arguments.items.read_text(encoding="utf-8"))
             arguments.output.write_text(updated, encoding="utf-8")
-            print(f"{FEEDS['classic']} offers {lane.version} to Classic users with Beta Updates on")
+            print(f"{FEEDS['classic']} offers {lane.version} to every Classic user, phased over a week")
         else:
             check_feed(lane, arguments.feed_file, arguments.appcast.read_text(encoding="utf-8"))
             print(f"{arguments.feed_file} is safe to publish for {lane.version}")

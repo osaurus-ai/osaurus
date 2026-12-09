@@ -77,7 +77,91 @@ struct RemoteReasoningPolicy {
     /// proxied to another port and host is indistinguishable from any
     /// other self-hosted server and keeps the generic controls.
     var isOllama: Bool {
-        port == Self.ollamaDefaultPort || host.range(of: "ollama", options: .caseInsensitive) != nil
+        port == Self.ollamaDefaultPort
+            || Self.parsedPort(fromHost: host) == Self.ollamaDefaultPort
+            || host.range(of: "ollama", options: .caseInsensitive) != nil
+    }
+
+    static func parsedPort(fromHost rawHost: String) -> Int? {
+        var trimmed = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let slash = trimmed.firstIndex(of: "/") {
+            trimmed = String(trimmed[..<slash])
+        }
+        guard let colon = trimmed.lastIndex(of: ":"),
+            let p = Int(trimmed[trimmed.index(after: colon)...])
+        else { return nil }
+        return p
+    }
+
+    static func isOllamaProvider(_ provider: RemoteProvider) -> Bool {
+        let resolvedPort = provider.baseURL?.port ?? provider.port ?? parsedPort(fromHost: provider.host)
+        if resolvedPort == ollamaDefaultPort { return true }
+        if provider.host.range(of: "ollama", options: .caseInsensitive) != nil { return true }
+        if provider.name.range(of: "ollama", options: .caseInsensitive) != nil { return true }
+        return false
+    }
+
+    /// Whether a prefixed or spawn-UUID remote model ID targets an open-world
+    /// OpenAI-compatible or Ollama backend whose `/v1/models` list does not publish
+    /// closed-set reasoning capabilities (e.g. Ollama, vLLM, llama.cpp, LM Studio,
+    /// SGLang, OpenRouter, custom self-hosted proxies).
+    static func isOpenWorldRemoteModel(modelID: String, providers: [RemoteProvider]) -> Bool {
+        let matchedProvider: RemoteProvider?
+        let fallbackPrefix: String?
+        if let spawn = SpawnRemoteModelIdentity.parse(modelID) {
+            matchedProvider = providers.first(where: { $0.id == spawn.providerId })
+            fallbackPrefix = nil
+        } else if let slash = modelID.firstIndex(of: "/") {
+            let prefix = String(modelID[..<slash]).lowercased()
+            matchedProvider = providers.first(where: {
+                RemoteProviderManager.pickerPrefix(for: $0.name) == prefix
+                    || OllamaModelCatalog.providerSlug($0.name) == prefix
+                    || $0.name.lowercased() == prefix
+            })
+            fallbackPrefix = prefix
+        } else {
+            return false
+        }
+        guard let provider = matchedProvider else {
+            guard let prefix = fallbackPrefix else { return true }
+            // Unmatched prefix (e.g. synthetic `"ollama/..."` in tests or ad-hoc route):
+            // treat non-closed prefixes such as `"ollama"` as open-world.
+            return !["openai", "anthropic", "gemini", "google", "xai", "grok", "codex"].contains(prefix)
+        }
+        switch provider.providerType {
+        case .anthropic, .gemini, .openAICodex:
+            return false
+        case .openaiLegacy, .openResponses, .azureOpenAI, .osaurus, .osaurusRouter:
+            if isOllamaProvider(provider) { return true }
+            let lowered = provider.host.lowercased()
+            let closedHosts = [
+                "api.openai.com", "chatgpt.com", "api.anthropic.com",
+                "generativelanguage.googleapis.com", "api.x.ai", "api.mistral.ai",
+            ]
+            return !closedHosts.contains(where: { lowered.contains($0) })
+        }
+    }
+
+    /// Hosted OpenAI-compatible schemas that reject non-OpenAI extension sampler
+    /// keys (`top_k`, `min_p`, `repetition_penalty`, `chat_template_kwargs`) with
+    /// HTTP 400/422.
+    static func supportsExtendedOpenAISamplers(
+        providerType: RemoteProviderType,
+        host: String
+    ) -> Bool {
+        switch providerType {
+        case .azureOpenAI, .openAICodex, .anthropic, .gemini:
+            return false
+        case .osaurus, .osaurusRouter:
+            return true
+        case .openaiLegacy, .openResponses:
+            let lowered = host.lowercased()
+            let strictSamplerHosts = [
+                "openai.com", "chatgpt.com", "mistral.ai", "groq.com",
+                "x.ai", "deepseek.com", "perplexity.ai", "cerebras.ai", "cohere",
+            ]
+            return !strictSamplerHosts.contains(where: { lowered.contains($0) })
+        }
     }
 
     private static func behavior(
@@ -207,6 +291,23 @@ struct RemoteReasoningPolicy {
             .contains(effort)
     }
 
+    /// Tri-state thinking toggle intent: `true` = disable thinking (`enable_thinking: false`),
+    /// `false` = enable thinking (`enable_thinking: true`), `nil` = inherit model default.
+    static func requestsThinkingDisableState(_ options: [String: ModelOptionValue]) -> Bool? {
+        if let disabled = options["disableThinking"]?.boolValue {
+            return disabled
+        }
+        guard let effort = options["reasoningEffort"]?.stringValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        else { return nil }
+        if ["instruct", "chat", "none", "no_think", "nothink", "off", "disabled", "false"]
+            .contains(effort)
+        {
+            return true
+        }
+        return nil
+    }
+
     /// Wire form of "reasoning off" for this provider. DeepSeek V4 reads a
     /// `thinking` object; self-hosted servers (vLLM, SGLang, llama.cpp,
     /// LM Studio) read `chat_template_kwargs.enable_thinking`, and silently
@@ -218,19 +319,48 @@ struct RemoteReasoningPolicy {
         disableThinking: Bool
     ) -> (thinking: ThinkingConfig?, templateKwargs: [String: Bool]?, effort: String?) {
         guard disableThinking else { return (nil, nil, nil) }
+        return reasoningToggleControls(disableThinking: true, hasExplicitEffort: false)
+    }
+
+    /// Bidirectional wire controls for an explicit Thinking switch (`On` or `Off`).
+    /// `disableThinking == nil` (`Inherit`) always emits `(nil, nil, nil)` so the
+    /// upstream model's native default is preserved.
+    func reasoningToggleControls(
+        disableThinking: Bool?,
+        hasExplicitEffort: Bool = false
+    ) -> (thinking: ThinkingConfig?, templateKwargs: [String: Bool]?, effort: String?) {
+        guard let disableThinking else { return (nil, nil, nil) }
         switch providerType {
         case .openaiLegacy:
             let lowered = host.lowercased()
             if lowered.contains("deepseek") {
-                return (
-                    DSV4ReasoningProfile.matches(modelId: model) ? ThinkingConfig(type: "disabled") : nil,
-                    nil,
-                    nil
-                )
+                if disableThinking {
+                    return (
+                        DSV4ReasoningProfile.matches(modelId: model) ? ThinkingConfig(type: "disabled") : nil,
+                        nil,
+                        nil
+                    )
+                } else {
+                    return (
+                        DSV4ReasoningProfile.matches(modelId: model) ? ThinkingConfig(type: "enabled") : nil,
+                        nil,
+                        nil
+                    )
+                }
             }
             if Self.strictSchemaHosts.contains(where: { lowered.contains($0) }) { return (nil, nil, nil) }
-            if isOllama { return (nil, nil, "none") }
-            return (nil, ["enable_thinking": false], nil)
+            if isOllama {
+                if disableThinking {
+                    return (nil, nil, "none")
+                } else {
+                    // Ollama `/v1/chat/completions` maps non-"none" `reasoning_effort`
+                    // into `ThinkValue{Value: true}` on boolean-thinking models
+                    // (`qwen3.5`, `qwen4`, `deepseek-r1`, `gemma4`) and `"high"` on
+                    // effort models when no explicit effort was supplied (#3657).
+                    return (nil, nil, hasExplicitEffort ? nil : "high")
+                }
+            }
+            return disableThinking ? (nil, ["enable_thinking": false], nil) : (nil, nil, nil)
         case .azureOpenAI, .anthropic, .openResponses, .openAICodex, .gemini, .osaurus, .osaurusRouter:
             return (nil, nil, nil)
         }

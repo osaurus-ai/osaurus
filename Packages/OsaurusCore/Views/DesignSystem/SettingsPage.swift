@@ -34,15 +34,46 @@ struct SettingsPage<Header: View, Content: View>: View {
         VStack(spacing: theme.space.s0) {
             header
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    SettingsPageContent { content }
+            // At least the visible height, so an empty state's hero centers
+            // in the space under the header instead of hugging its top.
+            GeometryReader { viewport in
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        SettingsPageFillsViewport(minHeight: viewport.size.height) {
+                            SettingsPageContent { content }
+                        }
+                    }
+                    .settingsLandingScroll(proxy)
                 }
-                .settingsLandingScroll(proxy)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
+    }
+}
+
+/// Lays its content out at its natural height, stretched to `minHeight` only
+/// when shorter. A fixed `idealHeight` would instead propose the viewport
+/// height to every page and squeeze a long one's rows to fit it.
+private struct SettingsPageFillsViewport: Layout {
+    let minHeight: CGFloat
+
+    private func naturalHeight(_ subview: LayoutSubview, width: CGFloat?) -> CGFloat {
+        subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let width = proposal.width ?? subview.sizeThatFits(.unspecified).width
+        return CGSize(width: width, height: max(naturalHeight(subview, width: width), minHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        let stretches = naturalHeight(subview, width: bounds.width) < bounds.height
+        subview.place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: stretches ? bounds.height : nil))
     }
 }
 
@@ -71,6 +102,43 @@ extension View {
     func settingsPageInsets() -> some View {
         modifier(SettingsPageInsetsModifier())
     }
+
+    /// The page column without its vertical insets: the side insets, capped
+    /// at the main window's page width and centered. Apply inside the scroll
+    /// view, so the scroller stays at the window's edge.
+    func settingsPageColumn() -> some View {
+        modifier(SettingsPageColumnModifier())
+    }
+
+    /// Lets this page's header and body run the full width instead of the
+    /// page column, for a workspace page with a side inspector (Insights).
+    func settingsPageFillsWidth() -> some View {
+        environment(\.settingsPageFillsWidth, true)
+    }
+}
+
+private struct SettingsPageFillsWidthKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
+extension EnvironmentValues {
+    var settingsPageFillsWidth: Bool {
+        get { self[SettingsPageFillsWidthKey.self] }
+        set { self[SettingsPageFillsWidthKey.self] = newValue }
+    }
+}
+
+private struct SettingsPageColumnModifier: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.settingsPageFillsWidth) private var fillsWidth
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: fillsWidth ? .infinity : MainPageLayout.contentWidth)
+            .padding(.horizontal, theme.settingsPageInset)
+            .frame(maxWidth: .infinity)
+    }
 }
 
 private struct SettingsPageInsetsModifier: ViewModifier {
@@ -78,10 +146,9 @@ private struct SettingsPageInsetsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, theme.settingsPageInset)
             .padding(.top, theme.settingsPageTop)
             .padding(.bottom, theme.settingsPageBottom)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsPageColumn()
     }
 }
 
@@ -166,6 +233,77 @@ extension View {
     }
 }
 
+// MARK: - Back in the Title Bar
+
+/// Where a pushed page's back button goes. In the main window every back
+/// button sits in the title bar, beside the sidebar button; elsewhere (a
+/// sheet, a separate window) the page header draws it.
+enum SettingsBackPlacement {
+    case inline
+    case titleBar
+}
+
+private struct SettingsBackPlacementKey: EnvironmentKey {
+    static var defaultValue: SettingsBackPlacement { .inline }
+}
+
+extension EnvironmentValues {
+    var settingsBackPlacement: SettingsBackPlacement {
+        get { self[SettingsBackPlacementKey.self] }
+        set { self[SettingsBackPlacementKey.self] = newValue }
+    }
+}
+
+/// The back a page on screen hands to the title bar. Two are the same while
+/// they come from the same page and read the same, so redrawing a page
+/// never churns the title bar.
+struct SettingsTitleBarBack: Equatable {
+    let destination: SettingsBackDestination
+    let owner: UUID
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.owner == rhs.owner && lhs.destination.title == rhs.destination.title
+            && lhs.destination.verbatim == rhs.destination.verbatim
+    }
+}
+
+/// The innermost page's back wins: a page nested in another page comes
+/// later in the tree.
+struct SettingsTitleBarBackKey: PreferenceKey {
+    static var defaultValue: SettingsTitleBarBack? { nil }
+    static func reduce(value: inout SettingsTitleBarBack?, nextValue: () -> SettingsTitleBarBack?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension View {
+    /// Hands `destination` to the title bar while this view is on screen
+    /// in the main window. Inline placement publishes nothing; the caller
+    /// draws its own back.
+    func settingsTitleBarBack(_ destination: SettingsBackDestination?) -> some View {
+        modifier(SettingsTitleBarBackPublisher(destination: destination))
+    }
+
+    /// The main window's page area: pages inside put their back in the
+    /// title bar, which `onChange` receives.
+    func collectsSettingsBackInTitleBar(_ onChange: @escaping (SettingsTitleBarBack?) -> Void) -> some View {
+        environment(\.settingsBackPlacement, .titleBar)
+            .onPreferenceChange(SettingsTitleBarBackKey.self) { onChange($0) }
+    }
+}
+
+private struct SettingsTitleBarBackPublisher: ViewModifier {
+    @Environment(\.settingsBackPlacement) private var placement
+    let destination: SettingsBackDestination?
+    @State private var owner = UUID()
+
+    func body(content: Content) -> some View {
+        content.preference(
+            key: SettingsTitleBarBackKey.self,
+            value: placement == .titleBar ? destination.map { SettingsTitleBarBack(destination: $0, owner: owner) } : nil)
+    }
+}
+
 // MARK: - Page Header
 
 /// The only Management page header. Callers fill named slots and the header
@@ -176,7 +314,8 @@ extension View {
 ///     Subtitle
 ///     [toolbar: tabs or chips ………………………………… search, filter, sort]
 ///
-/// - `back line`: drawn when a `settingsBackDestination` is in the environment.
+/// - `back line`: drawn when a `settingsBackDestination` is in the environment,
+///   by the window's title bar in the main window (`settingsBackPlacement`).
 /// - `leading`: icon or avatar, detail pages only.
 /// - `count`: size of a library page's collection; hidden at zero.
 /// - `status`: a passive indicator (save state, download progress).
@@ -197,6 +336,7 @@ struct SettingsPageHeader<
 >: View {
     @Environment(\.theme) private var theme
     @Environment(\.settingsBackDestination) private var back
+    @Environment(\.settingsBackPlacement) private var backPlacement
 
     let title: String
     let verbatimTitle: Bool
@@ -302,10 +442,16 @@ struct SettingsPageHeader<
         return .stacked
     }
 
+    /// The back line this header draws itself; in the main window the
+    /// title bar draws it instead.
+    private var inlineBack: SettingsBackDestination? {
+        backPlacement == .inline ? back : nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: theme.space.s16) {
             VStack(alignment: .leading, spacing: theme.space.s8) {
-                if let back {
+                if let back = inlineBack {
                     SettingsBackButton(title: back.title, verbatim: back.verbatim) {
                         withAnimation(theme.motion.quick) { back.action() }
                     }
@@ -346,10 +492,11 @@ struct SettingsPageHeader<
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .padding(.horizontal, theme.settingsPageInset)
-        .padding(.top, back == nil ? theme.space.s24 : theme.space.s16)
+        .settingsPageColumn()
+        .padding(.top, inlineBack == nil ? theme.space.s24 : theme.space.s16)
         .padding(.bottom, theme.space.s16)
         .background(theme.surface.canvas)
+        .settingsTitleBarBack(back)
     }
 
     @ViewBuilder

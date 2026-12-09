@@ -34,13 +34,18 @@ final class FavoriteModelsStore: ObservableObject {
     /// shortlist, in display order. Matched against Router model ids by final
     /// path component (Router ids are provider-prefixed, e.g.
     /// `osaurus/deepseek-v4-1-flash`). The first slot is the first-run model:
-    /// `starterSlugs(routerModelIds:)` swaps in the newest DeepSeek Flash the
-    /// Router offers.
+    /// `starterSlugs(routerModelIds:encryptedModelIds:)` fills it with the
+    /// encrypted starters when the Router offers any, else the newest
+    /// DeepSeek Flash.
     nonisolated static let starterOsaurusCloudSlugs: [String] = [
         RemoteProviderManager.firstRunOsaurusModelSlug,
         "claude-opus-5-5",
         "gpt-6-astra",
+        "gemini-4-neon",
     ]
+
+    /// At most this many end-to-end encrypted models are starters.
+    nonisolated static let maxEncryptedStarters = 3
 
     private struct Stored: Codable {
         var version: Int
@@ -73,14 +78,27 @@ final class FavoriteModelsStore: ObservableObject {
     ///   arrival, so a model added to the Router after install still lands.
     ///
     /// `routerModelIds` are the picker-prefixed ids the Router exposes;
-    /// `routerSourceKey` is the Router's `ModelSource.uniqueKey`.
-    func seedStarterFavoritesIfNeeded(routerModelIds: [String], routerSourceKey: String) {
+    /// `encryptedModelIds` the subset whose turns go end-to-end encrypted,
+    /// cheapest first; `routerSourceKey` is the Router's `ModelSource.uniqueKey`.
+    func seedStarterFavoritesIfNeeded(
+        routerModelIds: [String],
+        encryptedModelIds: [String] = [],
+        routerSourceKey: String
+    ) {
         var ledger = seededStarterSlugs
         let ledgerSet = Set(ledger)
         let flashHandled = ledger.contains(where: RemoteProviderManager.isFirstRunOsaurusModelId)
-        let pending = Self.starterSlugs(routerModelIds: routerModelIds).filter { slug in
+        let starters = Self.starterSlugs(routerModelIds: routerModelIds, encryptedModelIds: encryptedModelIds)
+        // Encrypted starters already handled count against the cap, so a
+        // cheaper encrypted model arriving later doesn't add another.
+        let encryptedSlugs = Set(encryptedModelIds.map(Self.slug(of:)))
+        var encryptedRoom = Self.maxEncryptedStarters - ledger.filter(encryptedSlugs.contains).count
+        let pending = starters.filter { slug in
             if RemoteProviderManager.isFirstRunOsaurusModelId(slug) { return !flashHandled }
-            return !ledgerSet.contains(slug)
+            guard !ledgerSet.contains(slug) else { return false }
+            guard encryptedSlugs.contains(slug) else { return true }
+            encryptedRoom -= 1
+            return encryptedRoom >= 0
         }
         guard !pending.isEmpty else { return }
 
@@ -102,15 +120,28 @@ final class FavoriteModelsStore: ObservableObject {
         }
     }
 
-    /// The starter slugs for this Router catalog: the first-run slot names
+    /// The starter slugs for this Router catalog. The first-run slot holds the
+    /// encrypted starters (the default encrypted model, then the cheapest
+    /// others, up to `maxEncryptedStarters`) when there are any; otherwise
     /// the newest DeepSeek Flash offered, and the fixed slug before the
     /// catalog has one. A Flash slug already in the ledger fills the slot,
     /// so a newer version never seeds a second Flash favourite.
-    nonisolated static func starterSlugs(routerModelIds: [String]) -> [String] {
+    nonisolated static func starterSlugs(routerModelIds: [String], encryptedModelIds: [String] = []) -> [String] {
+        let encrypted = encryptedStarterSlugs(encryptedModelIds)
         let flash = RemoteProviderManager.newestFirstRunOsaurusModelId(in: routerModelIds).map(slug(of:))
-        return starterOsaurusCloudSlugs.map { starter in
-            starter == RemoteProviderManager.firstRunOsaurusModelSlug ? (flash ?? starter) : starter
+        return starterOsaurusCloudSlugs.flatMap { starter -> [String] in
+            guard starter == RemoteProviderManager.firstRunOsaurusModelSlug else { return [starter] }
+            return encrypted.isEmpty ? [flash ?? starter] : encrypted
         }
+    }
+
+    nonisolated static func encryptedStarterSlugs(_ encryptedModelIds: [String]) -> [String] {
+        var slugs = encryptedModelIds.map(slug(of:))
+        if let index = slugs.firstIndex(of: RemoteProviderManager.defaultEncryptedOsaurusModelSlug) {
+            slugs.insert(slugs.remove(at: index), at: 0)
+        }
+        var seen = Set<String>()
+        return Array(slugs.filter { seen.insert($0).inserted }.prefix(maxEncryptedStarters))
     }
 
     /// Final path component of a (possibly provider-prefixed) model id,

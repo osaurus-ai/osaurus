@@ -76,8 +76,7 @@ public enum TeamSeeder {
     ///
     /// The install counts as seeded only when the roster was empty by
     /// choice (a bundle left every teammate out) or a teammate it asked for
-    /// now exists. A seed that made nobody stays unseeded, so the Create
-    /// Your Team discovery card can still offer the team.
+    /// now exists. A seed that made nobody stays unseeded.
     @discardableResult
     public static func seedFreshInstall(_ options: Options, defaults: UserDefaults = .standard) async -> [Agent] {
         guard !hasSeeded(defaults) else { return [] }
@@ -113,12 +112,6 @@ public enum TeamSeeder {
 
     nonisolated static func seedCounts(wanted: [Teammate], present: Set<Teammate>) -> Bool {
         wanted.isEmpty || wanted.contains(where: present.contains)
-    }
-
-    /// Records the install as seeded, for a team made on purpose after
-    /// onboarding (the Create Your Team card).
-    public static func markSeeded(_ defaults: UserDefaults = .standard) {
-        defaults.set(true, forKey: seededDefaultsKey)
     }
 
     /// The teammates for this Mac, in roster order.
@@ -321,6 +314,8 @@ public enum TeamSeeder {
             (206, "fb19639f5d365f9cce5f9b00540fa7ac0ab87223c8644082fe6bedbb0708ec93"),
             (207, "5012a20d7c1f83bc0531025f379d17607b8e5720303cebf5bef83a87a5430267"),
             (207, "efe7bfe7ab09f5de76c6243a68b9b6682a6b3ac42e559233a64859720325930c"),
+            // Morning Brief before "Read what is due" could fail.
+            (201, "8da68311d612938f5c3390620a7fea9b39bfd053bcc438c0a627644020abaac4"),
         ]
         var prints: [UUID: Set<String>] = [:]
         for (number, print) in earlier {

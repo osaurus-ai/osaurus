@@ -1270,6 +1270,15 @@ struct ProviderEditSheet: View {
         let info = headerInfo
         let theme = themeManager.currentTheme
         return HStack(spacing: theme.space.s12) {
+            if phase != .chooseProvider, !isEditing {
+                let help = L("Back to \(L("Add Service"))")
+                SettingsIconButton("chevron.left", help: help, size: .compact, role: .tertiary) {
+                    withAnimation(theme.motion.quick) { backToCatalog() }
+                }
+                .keyboardShortcut("[", modifiers: .command)
+                .accessibilityLabel(Text(verbatim: help))
+                .padding(.trailing, -theme.space.s4)
+            }
 SettingsIconTile(icon: info.icon, size: 32)
 
             VStack(alignment: .leading, spacing: theme.space.s2) {
@@ -1321,19 +1330,6 @@ SettingsIconTile(icon: info.icon, size: 32)
 
     @ViewBuilder
     private var footerLeading: some View {
-        if phase != .chooseProvider, !isEditing {
-            Button(action: backToCatalog) {
-                HStack(spacing: theme.space.s4) {
-                    Image(systemName: "chevron.left")
-                        .glyphSize(.footnote, weight: .semibold)
-                    Text("Use a different service", bundle: .module)
-                        .catalogTypography(.label, theme: theme, fallback: SettingsFont.compactLabel)
-                }
-                .foregroundColor(themeManager.currentTheme.text.secondary)
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
-
         if case .configureCustom = phase {
             testConnectionButton
         }

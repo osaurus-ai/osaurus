@@ -156,6 +156,29 @@ struct LanguageModelCatalogTests {
         #expect(!lists.isDecision(chat))
     }
 
+    @Test func makeLists_resolvesFamilyDisplayNamesOffMainActor() {
+        let mxfp8 = model(id: "OsaurusAI/gemma-4-12B-it-MXFP8", sizeGB: 13)
+        let qat = model(id: "OsaurusAI/gemma-4-12B-it-qat-MXFP4", sizeGB: 8)
+
+        let input = LanguageModelCatalog.Input(
+            availableModels: [],
+            suggestedModels: [mxfp8, qat],
+            deduplicatedModels: [],
+            downloadStates: [:],
+            searchText: "",
+            filterState: ModelManager.ModelFilterState(),
+            totalMemoryGB: 48
+        )
+        let lists = LanguageModelCatalog.makeLists(input)
+
+        // Every catalog row carries a precomputed family title, so `apply`
+        // never runs the regex-heavy parser on the main actor.
+        for row in lists.catalog {
+            #expect(lists.displayName(for: row) == ModelMetadataParser.familyDisplayName(from: row.id))
+        }
+        #expect(!lists.catalog.isEmpty)
+    }
+
     @Test func defaultVariant_prefersCuratedOverAutoFetched() {
         // Same fit and size class: the curated build beats the auto-fetched
         // one so editorial descriptions/Top Pick flags surface on the card.

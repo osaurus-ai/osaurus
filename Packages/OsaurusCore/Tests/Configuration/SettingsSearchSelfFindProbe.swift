@@ -15,8 +15,8 @@ struct SettingsSearchSelfFindProbe {
     func homeBelongsToMainNavigation() throws {
         let entry = try #require(SettingsSearchIndex.entries.first { $0.id == "home.overview" })
         #expect(entry.breadcrumb.first == "Main window › Spaces")
-        let launch = try #require(SettingsSearchIndex.entries.first { $0.id == "home.launch" })
-        #expect(launch.breadcrumb == ["Main window › Spaces", "Customize Home", "When Osaurus opens"])
+        let lessons = try #require(SettingsSearchIndex.entries.first { $0.id == "home.section.lessons" })
+        #expect(lessons.breadcrumb == ["Main window › Spaces", "Customize Home", "Lessons"])
     }
 
     @Test("Workflows search points to the main window")
@@ -167,6 +167,13 @@ struct SettingsSearchSelfFindProbe {
             ("Add Account", "agentChannels.email.addAccount"),
             ("Remove this bot", "agentChannels.removeAccount"),
             ("Trust Allowlisted Senders", "agentChannels.trustAllowlistedSenders"),
+            ("Create Agent", "agentChannels.addRule.createAgent"),
+            ("Waiting for approval", "agentChannels.pendingApprovals"),
+            ("Say hi", "agentChannels.quickSetup.sayHi"),
+            ("Answer with This Agent", "agentChannels.quickSetup.whoAnswers"),
+            ("More Options", "agentChannels.quickSetup.moreOptions"),
+            ("Rooms agents may post in", "agentChannels.writableRooms"),
+            ("Channels work while Osaurus is open", "agentChannels.awakeNotice"),
             ("Manage in Channels", "keys.accounts.manageInChannels"),
             ("Default Read Limit", "agentChannels.imessage"),
             ("Fail Closed When Estimate Is Unknown", "settings.server.failClosedUnknownEstimate"),
@@ -193,6 +200,9 @@ struct SettingsSearchSelfFindProbe {
             ("Hugging Face Downloads and Model Folders", "storage.externalModels"),
             ("Computer Use Models", "computerUse.models"),
             ("Lock App While Working", "computerUse.lockApp"),
+            ("Agent Ceilings", "computerUse.agentCeilings"),
+            ("Share screen context", "computerUse.screenContext"),
+            ("Browser Sessions", "browser.sessions"),
             ("Default Image and Video Models", "imageGeneration.models"),
             ("Allow local API access without a key", "server.localRouterSpend"),
             ("Built-in", "agents.builtIn"),
@@ -361,6 +371,8 @@ struct SettingsSearchSelfFindProbe {
             ("Per-Provider", "privacy.filter.providers"),
             ("Forget Redactions in Every Conversation", "privacy.filter.forget"),
             ("Require Review for Background Requests", "privacy.filter.nonInteractive"),
+            ("Encrypt Chats With Attested Models", "privacy.filter.encryptedChat"),
+            ("Filtering for Encrypted Turns", "privacy.filter.confidentialPolicy"),
             ("Detection Patterns", "privacy.rules.detectionPatterns"),
             ("My Regions", "privacy.rules.regions"),
             ("Preset Rules", "privacy.rules.presets"),
@@ -381,6 +393,8 @@ struct SettingsSearchSelfFindProbe {
             ("Delete Space", "spaces.new"),
             ("Rename Space", "spaces.rename"),
             ("Space name", "spaces.rename"),
+            ("Change Icon", "spaces.icon"),
+            ("Search icons", "spaces.icon"),
             ("Customize", "home.customize"),
             ("Customize Home", "home.customize"),
             ("Widgets", "home.section.board"),
@@ -394,12 +408,20 @@ struct SettingsSearchSelfFindProbe {
             ("Design a widget", "home.board.edit"),
             ("Remove Widget", "home.board.edit"),
             ("From the Osaurus team", "home.section.fromTeam"),
-            ("Learn", "home.section.learn"),
-            ("When Osaurus opens", "home.launch"),
-            ("Show Home", "home.launch"),
-            ("Go back to where I was", "home.launch"),
-            ("Getting started", "home.gettingStarted"),
-            ("Show Again", "home.gettingStarted"),
+            ("Start here", "home.section.startHere"),
+            ("Get a Learning Plan", "home.section.startHere"),
+            ("Set Up an Agent", "home.section.startHere"),
+            ("Go to Your Workflows", "home.section.startHere"),
+            ("Lessons", "home.section.lessons"),
+            ("All Lessons", "home.section.lessons"),
+            ("Restart This Lesson", "lessons.rail"),
+            ("Redo Learning Plan…", "lessons.rail"),
+            ("Reset All Lessons…", "lessons.rail"),
+            ("Report an Issue…", "lessons.rail"),
+            ("Help Me Choose", "lessons.rail"),
+            ("Continue Lesson", "lessons.rail"),
+            ("What You've Done", "lessons.rail"),
+            ("Back to Lessons", "lessons.rail"),
             // Images: Defaults / Image Models.
             ("Live previews", "imageGeneration.previews"),
             ("Sampler", "imageGeneration.sampler"),
@@ -413,6 +435,8 @@ struct SettingsSearchSelfFindProbe {
             ("Load policy", "imageGeneration.loadPolicy"),
             ("Image Model Load Policy", "imageGeneration.loadPolicy"),
             ("enable memory", "memory.settings.enabled"),
+            ("External Memory Provider", "memory.settings.externalProvider"),
+            ("Use External Memory Provider", "memory.settings.externalProvider"),
             // Settings → Architect controls.
             ("Architect Model", "settings.architect.model"),
             ("Name", "settings.architect.name"),
@@ -671,6 +695,7 @@ struct SettingsSearchSelfFindProbe {
             ("Stop When Idle", "sandbox.stopWhenIdle"),
             ("sandbox network", "sandbox.network"),
             ("Filtered per agent", "sandbox.network"),
+            ("Subnet", "sandbox.subnet"),
             ("Overview", "sandbox.status"),
             ("CPUs", "sandbox.cpus"),
             ("Auto-Start", "sandbox.autoStart"),
@@ -890,8 +915,6 @@ struct SettingsSearchSelfFindProbe {
             ("Shared Memory", "projects.sharedMemory"),
             ("Open in Memory", "projects.sharedMemory"),
             ("Delete Project", "projects.delete"),
-            ("Show Discovery Cards", "settings.chat.discoveryCards"),
-            ("Set Up Osaurus", "settings.chat.setUpOsaurus"),
         ]
 
         let missed = labels.filter { label in

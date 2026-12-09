@@ -77,24 +77,22 @@ final class StreamingDeltaProcessor {
     /// destroyed mid-stream leaves no live run-loop timer behind.
     var pacingTimer: Timer?
 
-    /// User-facing reveal rate floor. ~12 chars per 16ms ≈ 750 chars/s ≈
-    /// ~180 tok/s display rate. Fast enough not to drag, slow enough that
-    /// the fade-in is perceptible. Per-tick chunk size scales up
-    /// adaptively when the pending buffer is large (see `pacingTick`).
+    /// User-facing reveal rate floor. ~28 chars per 16ms ≈ 1,750 chars/s ≈
+    /// ~440 tok/s display rate so high-throughput speculative / MoE models
+    /// do not build artificial lag while preserving smooth reveal.
     private static let pacingTickInterval: TimeInterval = 0.016
-    private static let pacingCharsPerTick: Int = 12
+    private static let pacingCharsPerTick: Int = 28
 
-    /// Number of pacing ticks (~16ms each) we aim to drain a fully-arrived
-    /// burst over. 60 ticks ≈ 1 second. Smaller bursts paced at the
-    /// natural floor rate finish sooner; larger ones accelerate to stay
-    /// within this window. Tuned so that even a 4000-char response after
-    /// finalize() drains in roughly 1s without feeling rushed.
-    private static let pacingDrainTicks: Int = 60
+    /// Number of pacing ticks (~16ms each) we aim to drain a burst over.
+    /// 15 ticks ≈ 240ms so `finalize()` never stalls turn completion or tool
+    /// execution for seconds after generation finishes.
+    private static let pacingDrainTicks: Int = 15
 
-    /// Reads `chatSmoothStreamingEnabled` from `UserDefaults` (default
-    /// true). Cheap to re-read per delta — `UserDefaults.bool(forKey:)`
-    /// is an in-memory dictionary lookup.
-    private var smoothStreamingEnabled: Bool {
+    /// Cached per-turn snapshot of `chatSmoothStreamingEnabled` (default true),
+    /// refreshed in `init` and `reset(turn:)` instead of querying UserDefaults on every delta.
+    private var smoothStreamingEnabled: Bool
+
+    private static func readSmoothStreamingEnabled() -> Bool {
         UserDefaults.standard.object(forKey: "chatSmoothStreamingEnabled") as? Bool ?? true
     }
 
@@ -106,6 +104,7 @@ final class StreamingDeltaProcessor {
     ) {
         self.turn = turn
         self.onSync = onSync
+        self.smoothStreamingEnabled = Self.readSmoothStreamingEnabled()
     }
 
     isolated deinit {
@@ -242,6 +241,7 @@ final class StreamingDeltaProcessor {
         stopPacingTimer()
         resumePacingDoneIfNeeded()
         self.turn = turn
+        self.smoothStreamingEnabled = Self.readSmoothStreamingEnabled()
         clearBuffer()
         contentLength = 0
         thinkingLength = 0

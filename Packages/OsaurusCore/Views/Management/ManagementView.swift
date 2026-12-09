@@ -117,7 +117,7 @@ private extension ManagementView {
                         onSelect: { handleResultSelected($0) },
                         onOpenEntity: { entity in
                             searchText = ""
-                            SettingsEntitySearch.open(entity)
+                            stateManager.jump { SettingsEntitySearch.open(entity) }
                         }
                     )
                 } else {
@@ -132,6 +132,7 @@ private extension ManagementView {
             // Propagate the pending landing anchor to every tab so the matched
             // control glows wherever it lives.
             .environment(\.settingsLandingPending, highlightCoordinator.pending)
+            .environment(\.lessonHeldAnchor, highlightCoordinator.held)
         } footer: {
             updateButton
         }
@@ -154,7 +155,7 @@ private extension ManagementView {
                 if let tab = ManagementTab.resolved(from: newValue),
                     ManagementTab.visibleCases.contains(tab)
                 {
-                    stateManager.selectedTab = tab
+                    stateManager.jump(to: tab)
                 }
             }
         )
@@ -291,13 +292,15 @@ private extension ManagementView {
 private extension ManagementView {
 
     func handleAppear() {
+        stateManager.resetLinkTrail()
         if !ManagementTab.visibleCases.contains(stateManager.selectedTab) {
-            stateManager.selectedTab = ManagementTab.defaultTab
+            stateManager.jump(to: ManagementTab.defaultTab)
         }
     }
 
     func handleTabChange(from oldTab: ManagementTab, to newTab: ManagementTab) {
         if ManagementTab.mainWindowCases.contains(newTab) {
+            stateManager.discardPendingNavigation()
             // Settings stays on the page the link was on, so the title
             // bar's back button returns there.
             stateManager.selectedTab =
@@ -310,11 +313,14 @@ private extension ManagementView {
             return
         }
         guard ManagementTab.visibleCases.contains(newTab) else {
+            stateManager.discardPendingNavigation()
             stateManager.selectedTab = ManagementTab.defaultTab
             return
         }
         // Restored after a main-window redirect: nothing new was opened.
         guard !ManagementTab.mainWindowCases.contains(oldTab) else { return }
+
+        stateManager.recordTabChange(from: oldTab, to: newTab)
 
         // Leave a trail of which screen was on-screen so a layout-engine app
         // hang (no first-party frame in the stack) can be localized to a tab.
@@ -343,7 +349,7 @@ private extension ManagementView {
         // opens directly on the right section.
         guard !SettingsLanding.prepare(entry, stateManager: stateManager) else { return }
         withAnimation(theme.motion.quick) {
-            stateManager.selectedTab = entry.tab
+            stateManager.jump(to: entry.tab)
         }
     }
 }

@@ -39,10 +39,8 @@ struct ArchitectChatEmptyState: View {
                         }
                     }
                 }
-                .frame(maxWidth: WorkflowLibraryLayout.columnWidth)
-                .padding(.horizontal, theme.space.s24)
-                .padding(.vertical, theme.space.s32)
                 .frame(maxWidth: .infinity)
+                .mainPageColumn(theme)
                 .frame(minHeight: geometry.size.height, alignment: .center)
             }
             .scrollBounceBehavior(.basedOnSize)

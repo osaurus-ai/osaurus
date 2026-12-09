@@ -649,6 +649,11 @@ struct OpenAICompatibleStreamParser {
         state: inout RemoteProviderService.StreamingState,
         yield: (String) -> Void
     ) -> RemoteProviderService.StreamEventOutcome {
+        if let reasoning = delta?.reasoning_content, !reasoning.isEmpty {
+            state.yieldedReasoningCount += 1
+            yield(StreamingReasoningHint.encode(reasoning))
+        }
+
         if let toolCalls = delta?.tool_calls {
             for toolCall in toolCalls {
                 let idx = OpenAICompatibleToolCallAccumulator.resolveToolCallSlot(
@@ -678,14 +683,6 @@ struct OpenAICompatibleStreamParser {
                 state.accumulatedToolCalls[idx] = current
                 state.lastTouchedToolSlot = idx
             }
-        }
-
-        if state.accumulatedToolCalls.isEmpty,
-            let reasoning = delta?.reasoning_content,
-            !reasoning.isEmpty
-        {
-            state.yieldedReasoningCount += 1
-            yield(StreamingReasoningHint.encode(reasoning))
         }
 
         if state.accumulatedToolCalls.isEmpty,

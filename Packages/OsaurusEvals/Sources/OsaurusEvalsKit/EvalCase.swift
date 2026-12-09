@@ -322,6 +322,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Pinned facts (highest-salience layer; the most reliable seed for
         /// deterministic recall cases).
         public let pinnedFacts: [String]?
+        /// Pinned facts stated on a given day, written in order through the
+        /// distiller's pinned-fact screen so a later fact with the same
+        /// `key` supersedes an earlier one (knowledge-update cases).
+        public let datedFacts: [DatedFactSeed]?
         /// Episode summaries (the layer the heuristic gate picks for
         /// "what did we discuss" queries).
         public let episodes: [EpisodeSeed]?
@@ -330,12 +334,28 @@ public struct EvalCase: Sendable, Codable, Identifiable {
 
         public init(
             pinnedFacts: [String]? = nil,
+            datedFacts: [DatedFactSeed]? = nil,
             episodes: [EpisodeSeed]? = nil,
             identityOverrides: [String]? = nil
         ) {
             self.pinnedFacts = pinnedFacts
+            self.datedFacts = datedFacts
             self.episodes = episodes
             self.identityOverrides = identityOverrides
+        }
+
+        public struct DatedFactSeed: Sendable, Codable {
+            public let content: String
+            /// `yyyy-MM-dd`, the day the fact was stated.
+            public let date: String
+            /// Subject and attribute, e.g. `user.gym`, as the distiller emits.
+            public let key: String?
+
+            public init(content: String, date: String, key: String? = nil) {
+                self.content = content
+                self.date = date
+                self.key = key
+            }
         }
 
         public struct EpisodeSeed: Sendable, Codable {
@@ -343,11 +363,14 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             /// Comma-separated topic list (matches the store's CSV column).
             public let topics: String?
             public let entities: String?
+            /// `yyyy-MM-dd` the session happened; defaults to now.
+            public let date: String?
 
-            public init(summary: String, topics: String? = nil, entities: String? = nil) {
+            public init(summary: String, topics: String? = nil, entities: String? = nil, date: String? = nil) {
                 self.summary = summary
                 self.topics = topics
                 self.entities = entities
+                self.date = date
             }
         }
     }
@@ -1092,6 +1115,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let requireProposeSave: Bool?
         /// The person's replies to `clarify`, in order.
         public let replies: [String]?
+        /// The person's next messages in the same chat, each sent once the
+        /// Architect has finished answering the one before (built-in driver).
+        public let followUps: [String]?
         /// Values the person holds for declared secrets, by key (`"*"` for any).
         public let secrets: [String: String]?
         /// A saved workflow the chat starts editing; with `failingInput` it
@@ -1116,6 +1142,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let maxPromptTokens: Int?
         /// Skipped as blocked when no image model is available.
         public let needsImageModel: Bool?
+        /// Skipped as blocked when the Linux sandbox is not provisioned.
+        public let needsSandbox: Bool?
         /// A loopback HTTP API the case's workflow talks to. Its base URL
         /// replaces `{{fixture.base_url}}` in the brief, replies, and seed.
         public let fixtureAPI: EvalFixtureAPI?
@@ -1648,19 +1676,29 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// memory section on the first turn (proves injection happened,
         /// independent of whether the model used it).
         public let requireMemoryInjected: Bool?
+        /// Substrings the turn-1 injected memory section must contain
+        /// (case-insensitive). Scores retrieval independent of the model.
+        public let memorySectionContains: [String]?
+        /// Substrings the turn-1 injected memory section must not contain,
+        /// e.g. a superseded value that should never reach the model.
+        public let memorySectionMustNotContain: [String]?
 
         public init(
             followUpTurns: [String]? = nil,
             maxTokens: Int? = nil,
             answerContains: [String]? = nil,
             answerMustNotContain: [String]? = nil,
-            requireMemoryInjected: Bool? = nil
+            requireMemoryInjected: Bool? = nil,
+            memorySectionContains: [String]? = nil,
+            memorySectionMustNotContain: [String]? = nil
         ) {
             self.followUpTurns = followUpTurns
             self.maxTokens = maxTokens
             self.answerContains = answerContains
             self.answerMustNotContain = answerMustNotContain
             self.requireMemoryInjected = requireMemoryInjected
+            self.memorySectionContains = memorySectionContains
+            self.memorySectionMustNotContain = memorySectionMustNotContain
         }
     }
 
@@ -3558,6 +3596,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// any host instead of skipping. Leave false/nil for negative guards
         /// (e.g. "not spawnable → rejected") that must NOT be seeded.
         public let seedSpawnableAgent: Bool?
+        /// `spawn` lane with `seedSpawnableAgent`: seed the agent with Database
+        /// on and run these statements in its database before the spawn. The
+        /// child must reach the tables through its own `db_*` tools.
+        public let seedAgentDatabase: [String]?
+        /// `spawn` lane: post-run SQL checks against the seeded agent's
+        /// database (requires `seedAgentDatabase`).
+        public let dbState: [AgentLoopExpectations.DbStateAssertion]?
 
         // --- live spawn_residency lane inputs ---
         /// The chat/core ORCHESTRATOR model the residency decision is made
@@ -3750,6 +3795,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             agent: String? = nil,
             input: String? = nil,
             seedSpawnableAgent: Bool? = nil,
+            seedAgentDatabase: [String]? = nil,
+            dbState: [AgentLoopExpectations.DbStateAssertion]? = nil,
             orchestrator: String? = nil,
             handoffEnabled: Bool? = nil,
             ensureResident: Bool? = nil,
@@ -3822,6 +3869,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.agent = agent
             self.input = input
             self.seedSpawnableAgent = seedSpawnableAgent
+            self.seedAgentDatabase = seedAgentDatabase
+            self.dbState = dbState
             self.orchestrator = orchestrator
             self.handoffEnabled = handoffEnabled
             self.ensureResident = ensureResident

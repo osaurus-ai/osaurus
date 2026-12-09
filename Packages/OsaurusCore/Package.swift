@@ -410,9 +410,16 @@ let package = Package(
         // vmlx-swift#838 (Wave 8E) fixes Qwen3.5-MoE/JANGH2 Split-K routing, eliminates per-layer Metal staging allocations, and optimizes QSA/GDN long-context decode.
         // vmlx-swift#839 (Wave 8F) unifies LaneQMM EDGE PSO (eliminating cold/turn-boundary compile stalls), unlocks Qwen4Exp B>1 continuous batching, and adds 4K-token Merkle-chained delta-only SSD block dedup.
         // vmlx-swift#840 (Wave 8G) adds pure Metal 3 multi-row JANGHDenseFastQMV (M=2..4), fused Gate+Up+SiLU MLP, shared H32 rotation, and cached Split-K meta arrays.
+        // vmlx-swift#841-#847 (Waves 9A-9E) add Direct TurboQuant Split-KV Flash-Decoding, fused QSA indexer scorer, Qwen4 PLE/MTP/DFlash2 speedups, and compiled-decode batch/mask fixes.
+        // vmlx-swift#850 (Wave 10A) adds pure Metal 3 fused TQEncoder (24-25x faster) and Direct TurboQuant for BatchKVCache (B>1) and DFlash2 tree verify.
+        // vmlx-swift#851 (Wave 10B) adds fast batch resident model loading, Bonsai 2.5 1.75-bit v2 expansion, and 4K-block SSD eviction/quota/GC safety fixes.
+        // vmlx-swift#852 (Wave 10C) adds Adaptive Native MTP .kvCacheOnly/.lastRowOnly & lazy verify submit, Bonsai 2.5 FP16 MultiRow/GDN, and unified Metal 3 DSpark kernels.
+        // vmlx-swift#853 (Wave 10D) adds 1M O(budget) chunked sparse QSA prefill, M1-M4 Metal 3 vectorized staging, and persistent BatchKVCache reuse.
+        // vmlx-swift#854 (Wave 10E) adds In-RAM-cache-gated FP8 (.mxfp8) & TurboQuant KV for all models with compact exact-boundary RAM storage and zero upfront preallocation (native FP16 remains strict default).
+        // vmlx-swift#863 (Wave 15) caches GPU.deviceInfo()/hardwareBackend to eliminate ~200x/step WindowServer IPC across all models, upgrades Qwen4Exp mHC/QSA/Metal 3 kernels, adds grid.y row-tiled Q8 SwiGLU (M=2..16), disables narrowLinear split on M5 NAX, and aligns DFlash2Prewarm tracksClock default.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "744545f791de064986b8e61549cbfe0005fccef7"
+            revision: "35e89b314dd252f4330c8f8477fa1758ce740038"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
@@ -665,7 +672,7 @@ let package = Package(
             resources: [
                 .process("ComputerUse/Fixtures"), .copy("Identity/Fixtures"), .copy("Workflow/RegistryFixtures"),
                 .copy("Sync/SyncFixtures"), .copy("TEE/TEEFixtures"), .copy("Home/Widgets/WidgetFixtures"),
-                .copy("Onboarding/StarterV1Fixtures"),
+                .copy("Onboarding/StarterV1Fixtures"), .copy("Upgrade/ClassicRootFixture"),
             ]
         ),
     ]

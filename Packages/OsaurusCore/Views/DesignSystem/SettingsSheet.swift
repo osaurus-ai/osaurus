@@ -41,6 +41,12 @@ struct SettingsSheetHeader: View {
     var accessory: AnyView?
     /// Replaces the icon tile with a 28pt mark, such as a provider logo.
     var leading: AnyView?
+    /// A step pushed inside the sheet: draws a back button before the
+    /// title, which returns to the step under it (⌘[).
+    var onBack: (() -> Void)?
+    /// The step `onBack` returns to, for its tooltip and VoiceOver.
+    /// Already localized.
+    var backTitle: String?
     let onClose: () -> Void
 
     init(
@@ -72,6 +78,15 @@ struct SettingsSheetHeader: View {
     var body: some View {
         VStack(spacing: theme.space.s0) {
             HStack(spacing: theme.catalogLayoutMetric("component.library.17.elements.layout.settingsSheetHeader.body.horizontalGap", inheriting: theme.catalogMetric("gap", fallback: theme.space.s12))) {
+                if let onBack {
+                    let help = backTitle.map { L("Back to \($0)") } ?? L("Back")
+                    SettingsIconButton("chevron.left", help: help, size: .compact, role: .tertiary) {
+                        withAnimation(theme.motion.quick) { onBack() }
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .accessibilityLabel(Text(verbatim: help))
+                    .padding(.trailing, -theme.space.s4)
+                }
                 if let leading {
                     leading.frame(width: 28, height: 28)
                 } else if let icon {

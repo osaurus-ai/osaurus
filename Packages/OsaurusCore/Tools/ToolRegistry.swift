@@ -27,6 +27,12 @@ enum ToolRegistryLogger {
     static let registry = Logger(subsystem: "ai.osaurus", category: "tool.registry")
 }
 
+extension Notification.Name {
+    /// Posted once, on the main queue, after `ToolRegistry.shared` finishes
+    /// its initial built-in tool registration.
+    static let toolRegistryDidLoad = Notification.Name("toolRegistryDidLoad")
+}
+
 private let toolBodyTimeoutQueue = DispatchQueue(label: "ai.osaurus.tool-registry.timeout")
 
 private final class ToolBodyRaceState: @unchecked Sendable {
@@ -181,6 +187,15 @@ enum ToolSpecTokenEstimator {
 public final class ToolRegistry: ObservableObject {
     static let shared = ToolRegistry()
 
+    /// The shared registry if something has already created it, else nil.
+    /// Creating the registry is main-actor bound and not free even with the
+    /// launch prewarm (config load, registration), so passive readers such
+    /// as sidebar badge polls must use this instead of `shared` to avoid
+    /// paying the first-access initialization cost on the main thread
+    /// (APPLE-MACOS-3YV).
+    /// `.toolRegistryDidLoad` is posted once it becomes non-nil.
+    private(set) static weak var ifLoaded: ToolRegistry?
+
     @Published private var toolsByName: [String: OsaurusTool] = [:]
     @Published private var configuration: ToolConfiguration = ToolConfigurationStore.load()
 
@@ -246,19 +261,70 @@ public final class ToolRegistry: ObservableObject {
         }
     }
 
+    /// Built-in tool instances, constructed off the main actor by
+    /// `makeBuiltInToolSet()`. `OsaurusTool` is `Sendable`, so the set can be
+    /// built on a background executor and handed to the main actor.
+    struct BuiltInToolSet: Sendable {
+        /// Always-loaded built-ins (`builtInToolNames`).
+        let builtIns: [OsaurusTool]
+        /// First-party tools registered as native dynamic tools.
+        let nativeDynamic: [OsaurusTool]
+    }
+
+    /// Result of the launch prewarm, consumed (once) by `init`.
+    private static var prewarmedBuiltInTools: BuiltInToolSet?
+    /// The launch prewarm, for callers that want it finished before their
+    /// first `shared` access.
+    private(set) static var builtInToolsPrewarmTask: Task<Void, Never>?
+
+    /// Construct every built-in tool off the main thread so the first
+    /// `ToolRegistry.shared` access only inserts ready-made instances.
+    /// Constructing ~150 tools (and their JSON schemas) inline in `init` held
+    /// the main actor for >3s on loaded machines, wherever that first access
+    /// happened (APPLE-MACOS-3YV). Call once at launch, before anything
+    /// touches `shared`; later calls are no-ops.
+    public static func prewarmBuiltInToolsInBackground() {
+        guard ToolRegistry.builtInToolsPrewarmTask == nil, ToolRegistry.ifLoaded == nil else { return }
+        builtInToolsPrewarmTask = Task { @MainActor in
+            let set = await Task.detached(priority: .userInitiated) {
+                ToolRegistry.makeBuiltInToolSet()
+            }.value
+            // `shared` already initialized (built synchronously): drop it.
+            guard ToolRegistry.ifLoaded == nil else { return }
+            ToolRegistry.prewarmedBuiltInTools = set
+        }
+    }
+
+    /// Wait for the launch prewarm, if one was started. Async launch paths
+    /// that are about to touch `shared` (plugin loading) call this first so
+    /// their access is cheap instead of building every tool on main.
+    static func awaitBuiltInToolsPrewarm() async {
+        await builtInToolsPrewarmTask?.value
+    }
+
     private init() {
-        registerBuiltInTools()
+        // Prefer the instances built off main at launch; fall back to building
+        // them here (tests, or a `shared` access that beat the prewarm).
+        let builtInSet = Self.prewarmedBuiltInTools ?? Self.makeBuiltInToolSet()
+        Self.prewarmedBuiltInTools = nil
+        registerBuiltInTools(builtInSet)
         // Any mutation to a `@Published` store fires `objectWillChange`; drop
         // the memoized tool list so the next read rebuilds it from fresh state.
         objectWillChange
             .sink { [weak self] in self?.cachedListTools = nil }
             .store(in: &cacheInvalidations)
+        Self.ifLoaded = self
+        // Deferred: `shared` is still mid-initialization here, and observers
+        // may read it in response.
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .toolRegistryDidLoad, object: nil)
+        }
     }
 
-    /// Register built-in tools that are always available.
-    /// Auto-enables tools on first registration so the UI reflects their actual state
-    /// (built-in tools are always loaded regardless, but this keeps config consistent).
-    private func registerBuiltInTools() {
+    /// Build every built-in tool instance. Pure construction with no registry
+    /// state, so it is `nonisolated` and runs off the main actor during the
+    /// launch prewarm (see `prewarmBuiltInToolsInBackground()`).
+    nonisolated static func makeBuiltInToolSet() -> BuiltInToolSet {
         let builtIns: [OsaurusTool] = [
             // Agent loop — `ChatView` intercepts execute results to drive
             // the inline UI; the registry runs them like any other tool.
@@ -282,6 +348,9 @@ public final class ToolRegistry: ObservableObject {
             CapabilitiesLoadTool(),
             // Persistent memory recall — one tool, dispatched by `scope`.
             SearchMemoryTool(),
+            // Its write side: one fact into the agent's own memory. Gated
+            // with `search_memory` (Memory Recall).
+            RememberTool(),
             // Knowledge collection retrieval (read-only). Registered as
             // built-ins so the runtime can execute them; the system prompt
             // composer strips them unless the agent opts in via
@@ -435,8 +504,20 @@ public final class ToolRegistry: ObservableObject {
         // Each conforms to `PermissionedTool` with the app's macOS
         // permission(s) as requirements so the first call prompts via TCC.
         + AppleAppToolCatalog.makeTools()
+
+        // Agent Channel tools, plus the web-search companion (search +
+        // Readability extraction), which is dynamic so its large
+        // schema/results stay out of the always-loaded baseline.
+        let nativeDynamic: [OsaurusTool] = agentChannelTools + [SearchAndExtractTool()]
+        return BuiltInToolSet(builtIns: builtIns, nativeDynamic: nativeDynamic)
+    }
+
+    /// Register built-in tools that are always available.
+    /// Auto-enables tools on first registration so the UI reflects their actual state
+    /// (built-in tools are always loaded regardless, but this keeps config consistent).
+    private func registerBuiltInTools(_ builtInSet: BuiltInToolSet) {
         var configChanged = false
-        for tool in builtIns {
+        for tool in builtInSet.builtIns {
             register(tool)
             builtInToolNames.insert(tool.name)
             // Auto-enable on first registration (same as registerPluginTool).
@@ -450,16 +531,12 @@ public final class ToolRegistry: ObservableObject {
             ToolConfigurationStore.save(configuration)
         }
 
-        for tool in Self.agentChannelTools {
+        for tool in builtInSet.nativeDynamic {
             registerNativeDynamicTool(tool)
         }
-
-        // Web-search companion: search + Readability extraction. Dynamic so
-        // its large schema/results stay out of the always-loaded baseline.
-        registerNativeDynamicTool(SearchAndExtractTool())
     }
 
-    private static let agentChannelTools: [OsaurusTool] = [
+    nonisolated private static let agentChannelTools: [OsaurusTool] = [
         // First-party Agent Channel tools. Discord is the first executable
         // channel driver, but the model-facing action vocabulary is shared
         // by future Slack, Telegram, and custom JSON channel connections.
@@ -654,6 +731,9 @@ public final class ToolRegistry: ObservableObject {
         // Same class: mutates the user's skills on disk, and its only gate is
         // the interactive approval modal.
         "update_skill",
+        // Writes long-term memory that every later chat is primed with; an
+        // unauthenticated loopback caller must not be able to plant facts.
+        "remember",
     ]
 
     /// Tool classes that must never be invocable from EXTERNAL surfaces

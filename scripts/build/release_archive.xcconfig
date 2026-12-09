@@ -1,0 +1,14 @@
+// Release build settings for Osaurus archives:
+// - Explicitly disable code coverage instrumentation (-profile-generate), which
+//   Xcode 27+ otherwise enables by default even in Release builds.
+// - Compile C/C++ inference libraries (Cmlx / MLX) at -O3 instead of Xcode's -Os default.
+// - Keep MLX / vmlx-swift inference packages on whole-module optimization (-O -whole-module-optimization),
+//   while scoping per-file compilation to OsaurusCore only so CI archive times stay fast.
+ENABLE_CODE_COVERAGE = NO
+CLANG_COVERAGE_MAPPING = NO
+GCC_OPTIMIZATION_LEVEL = 3
+SWIFT_OPTIMIZATION_LEVEL = -O
+OSAURUS_WMO_MODE_OsaurusCore = singlefile
+OSAURUS_WMO_FLAG_OsaurusCore = NO
+SWIFT_COMPILATION_MODE = $(OSAURUS_WMO_MODE_$(TARGET_NAME):default=wholemodule)
+SWIFT_WHOLE_MODULE_OPTIMIZATION = $(OSAURUS_WMO_FLAG_$(TARGET_NAME):default=YES)

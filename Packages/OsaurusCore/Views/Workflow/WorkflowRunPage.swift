@@ -23,6 +23,9 @@ enum WorkflowRunStarter {
         case blocked
         /// Something has to be filled in first.
         case needsInput
+        /// macOS access the run needs is not on yet: the access card asks
+        /// for it before the run starts.
+        case needsAccess
     }
 
     /// The person, running as `windowAgent` when that agent has the
@@ -39,10 +42,36 @@ enum WorkflowRunStarter {
             attended: true)
     }
 
+    /// Whether setup stands in the way of a run started here. macOS access
+    /// does not: the access card asks for it before the run starts.
+    static func setupBlocks(_ workflow: InstalledWorkflow, windowAgent: UUID) -> Bool {
+        !blockers(setupReport(workflow, windowAgent: windowAgent)).isEmpty
+    }
+
+    /// What stands in the way of a run the person starts, apart from macOS
+    /// access.
+    static func blockers(_ report: SetupReport) -> [SetupItem] {
+        report.blocking.filter { $0.kind != .systemPermission }
+    }
+
+    /// Clears a `needsSetup` a refused run left (an automation that could
+    /// not ask for access) when nothing but access stands in the way now.
+    /// False when setup still does.
+    @discardableResult
+    static func clearStaleSetup(_ workflow: InstalledWorkflow, windowAgent: UUID) -> Bool {
+        guard workflow.needsSetup else { return true }
+        guard !setupBlocks(workflow, windowAgent: windowAgent) else { return false }
+        InstalledWorkflowStore.shared.setNeedsSetup(false, id: workflow.id)
+        return true
+    }
+
     /// Play: starts at once with each field's default when nothing is
-    /// required.
-    static func play(_ workflow: InstalledWorkflow, windowAgent: UUID, widgetInstanceID: UUID? = nil) -> Outcome {
-        guard !setupReport(workflow, windowAgent: windowAgent).hasBlockers else { return .blocked }
+    /// required. `checkAccess` false: the access card already ran.
+    static func play(
+        _ workflow: InstalledWorkflow, windowAgent: UUID, widgetInstanceID: UUID? = nil, checkAccess: Bool = true
+    ) -> Outcome {
+        guard !setupBlocks(workflow, windowAgent: windowAgent) else { return .blocked }
+        if checkAccess, !WorkflowRunAccess.missing(workflow).isEmpty { return .needsAccess }
         guard !WorkflowRunPresentation.needsInput(workflow.definition) else { return .needsInput }
         let form = WorkflowRunForm(workflow: workflow, prefill: [:])
         form.widgetInstanceID = widgetInstanceID
@@ -56,8 +85,9 @@ enum WorkflowRunStarter {
 
     /// A workflow's run button outside its page (Get Started, the sidebar,
     /// Home): setup first when it is not set up, else Play.
-    static func runOrSetUp(_ workflow: InstalledWorkflow, windowAgent: UUID) -> RunOrSetUp {
-        workflow.needsSetup ? .setUp : .played(play(workflow, windowAgent: windowAgent))
+    static func runOrSetUp(_ workflow: InstalledWorkflow, windowAgent: UUID, checkAccess: Bool = true) -> RunOrSetUp {
+        guard clearStaleSetup(workflow, windowAgent: windowAgent) else { return .setUp }
+        return .played(play(workflow, windowAgent: windowAgent, checkAccess: checkAccess))
     }
 }
 
@@ -155,14 +185,15 @@ struct WorkflowRunInputBody: View {
 
     var body: some View {
         let report = WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent)
-        if SetupChecker.onlyKeysMissing(report) {
+        let blocking = WorkflowRunStarter.blockers(report)
+        if !blocking.isEmpty, SetupChecker.onlyKeysMissing(report) {
             blocked(
-                title: L("Add the missing keys to run this workflow"), blocking: report.blocking,
+                title: L("Add the missing keys to run this workflow"), blocking: blocking,
                 action: L("Open Vault"), icon: "key.fill"
             ) { WorkflowRunLauncher.openKeys(agentId: runAgentId) }
-        } else if !report.blocking.isEmpty {
+        } else if !blocking.isEmpty {
             blocked(
-                title: L("Finish setup to run this workflow"), blocking: report.blocking,
+                title: L("Finish setup to run this workflow"), blocking: blocking,
                 action: L("Set Up"), icon: "wrench.and.screwdriver"
             ) { onSetUp(workflow) }
         } else {
@@ -318,7 +349,7 @@ struct WorkflowRunFormCard: View {
     let onSetUp: (InstalledWorkflow) -> Void
 
     var body: some View {
-        let blocked = WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent).hasBlockers
+        let blocked = WorkflowRunStarter.setupBlocks(workflow, windowAgent: windowAgent)
         VStack(alignment: .leading, spacing: chrome == .plain ? theme.space.s12 : theme.space.s16) {
             if !blocked, form.shownKeys == nil, !form.fields.isEmpty, !workflow.definition.examples.isEmpty {
                 WorkflowRunExampleRow(examples: workflow.definition.examples) {
@@ -357,8 +388,10 @@ struct WorkflowRunFormCard: View {
     }
 
     func run() {
-        guard let runID = form.start(workflow, windowAgent: windowAgent) else { return }
-        onStarted(runID)
+        WorkflowAccessPrompt.runWhenReady(workflow) { [form, workflow, windowAgent, onStarted] in
+            guard let runID = form.start(workflow, windowAgent: windowAgent) else { return }
+            onStarted(runID)
+        }
     }
 }
 
@@ -387,7 +420,7 @@ struct WorkflowRunInputSheet: View {
         _form = StateObject(wrappedValue: WorkflowRunForm(workflow: workflow, prefill: prefill))
     }
 
-    private var isBlocked: Bool { WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent).hasBlockers }
+    private var isBlocked: Bool { WorkflowRunStarter.setupBlocks(workflow, windowAgent: windowAgent) }
 
     var body: some View {
         let blocked = isBlocked
@@ -411,8 +444,10 @@ struct WorkflowRunInputSheet: View {
     }
 
     private func run() {
-        guard let runID = form.start(workflow, windowAgent: windowAgent) else { return }
-        onStarted(runID)
+        WorkflowAccessPrompt.runWhenReady(workflow) { [form, workflow, windowAgent, onStarted] in
+            guard let runID = form.start(workflow, windowAgent: windowAgent) else { return }
+            onStarted(runID)
+        }
     }
 }
 
@@ -430,8 +465,6 @@ struct WorkflowRunPage: View {
     /// The agent whose window a new run starts from (see
     /// `WorkflowRunLauncher.runAgent`).
     let agentId: UUID
-    /// Esc, and the way out once the workflow is uninstalled.
-    var onBack: (() -> Void)? = nil
     /// Shows another run of this workflow here, or the form for nil.
     let onShowRun: (UUID?) -> Void
     var onSetUp: (InstalledWorkflow) -> Void = { WorkflowRunLauncher.openSetup($0) }
@@ -443,6 +476,7 @@ struct WorkflowRunPage: View {
 
     @State private var form: WorkflowRunForm?
     @State private var formWorkflowID: UUID?
+    @State private var accessRequest: WorkflowAccessRequest?
 
     private var workflow: InstalledWorkflow? { workflows.workflow(id: workflowID) }
     private var run: WorkflowRun? { runID.flatMap { runs.run(id: $0) } }
@@ -466,8 +500,7 @@ struct WorkflowRunPage: View {
                 Spacer()
                 SettingsEmptyState(
                     inline: "trash", title: "This workflow was uninstalled.",
-                    hint: "Its runs are gone with it.",
-                    action: onBack.map { back in .init(title: L("Back to Workflows"), icon: "chevron.left", handler: back) })
+                    hint: "Its runs are gone with it.")
                 Spacer()
             }
         }
@@ -475,6 +508,7 @@ struct WorkflowRunPage: View {
         .background(theme.surface.canvas)
         .onAppear(perform: prepareForm)
         .onChange(of: runID) { _, _ in prepareForm() }
+        .workflowAccessSheet($accessRequest)
     }
 
     // MARK: Hero
@@ -730,22 +764,39 @@ struct WorkflowRunPage: View {
     /// The same run again: retried from where it stopped when it can be,
     /// else started over with the same input.
     private func tryAgain(_ run: WorkflowRun, workflow: InstalledWorkflow) {
-        if run.workflowID == workflow.id, WorkflowRunService.reasonNotToRetry(run) == nil,
-            let newID = WorkflowRunService.shared.retry(runID: run.id)
-        {
-            onShowRun(newID)
-            return
+        whenAccessReady(workflow) {
+            if run.workflowID == workflow.id, WorkflowRunService.reasonNotToRetry(run) == nil,
+                let newID = WorkflowRunService.shared.retry(runID: run.id)
+            {
+                onShowRun(newID)
+                return
+            }
+            runAgainNow(run, workflow: workflow)
         }
-        runAgain(run, workflow: workflow)
     }
 
     /// Same input again: at once when the workflow takes none, else the
     /// form, filled in with it.
     private func runAgain(_ run: WorkflowRun, workflow: InstalledWorkflow) {
+        whenAccessReady(workflow) { runAgainNow(run, workflow: workflow) }
+    }
+
+    /// `body` at once, or after the access card when the run needs macOS
+    /// access it does not have.
+    private func whenAccessReady(_ workflow: InstalledWorkflow, _ body: @escaping @MainActor () -> Void) {
+        let request = WorkflowAccessRequest.make(workflow) { start in
+            accessRequest = nil
+            if start { DispatchQueue.main.async(execute: body) }
+        }
+        accessRequest = request
+        if request == nil { body() }
+    }
+
+    private func runAgainNow(_ run: WorkflowRun, workflow: InstalledWorkflow) {
         let input = run.input.objectValue ?? [:]
         let fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
         if fields.isEmpty,
-            case .started(let newID) = WorkflowRunStarter.play(workflow, windowAgent: windowAgent)
+            case .started(let newID) = WorkflowRunStarter.play(workflow, windowAgent: windowAgent, checkAccess: false)
         {
             onShowRun(newID)
             return

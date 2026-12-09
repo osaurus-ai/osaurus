@@ -160,7 +160,10 @@ public enum WidgetCatalog {
 
     /// The SF Symbols a widget may draw: its icon, `Icon`, and an item's
     /// leading icon.
-    public static let icons: Set<String> = [
+    public static let icons = Set(iconsInOrder)
+
+    /// `icons` with related symbols side by side, for pickers.
+    public static let iconsInOrder: [String] = [
         "envelope", "envelope.open", "tray", "tray.full", "calendar", "calendar.badge.clock", "clock", "alarm",
         "checklist", "checkmark.circle", "checkmark.circle.fill", "circle", "xmark.circle", "exclamationmark.triangle",
         "exclamationmark.circle", "info.circle", "questionmark.circle", "bell", "star", "star.fill", "flag", "flag.fill",

@@ -137,6 +137,51 @@ struct DiscordConnectionTests {
         }
     }
 
+    @Test func pollingRuntimeBacksOffOnRejectedTokenAndRateLimit() async throws {
+        try await withIsolatedDiscordStores { credentials in
+            let store = AgentChannelMessageStore()
+            try store.openInMemory()
+            defer { store.close() }
+            let fake = FakeDiscordAPIClient()
+            let service = DiscordConnectionService(
+                client: fake,
+                credentialStore: credentials,
+                messageStore: store,
+                recordMessageSnapshotsInline: true
+            )
+            try service.saveBotToken("discord-bot-token-super-secret")
+            try service.saveConfiguration(
+                DiscordConnectionConfiguration(
+                    configuredGuildIds: ["111111111111111111"],
+                    readableChannelIds: ["222222222222222222"],
+                    senderAllowlist: ["555555555555555555"]
+                )
+            )
+            let policy = AgentChannelTransportBackoffPolicy(initialDelay: 5, maxDelay: 60, jitterFraction: 0)
+            let runtime = DiscordPollingTransportRuntime(
+                service: service,
+                healthCenter: AgentChannelTransportHealthCenter(),
+                backoffPolicy: policy
+            )
+
+            await fake.setCurrentUserError(.invalidToken)
+            let rejected = await runtime.runStep()
+            #expect(rejected.health.status == .failed)
+            #expect(rejected.health.severity == .error)
+            #expect(rejected.retryDelay == 60)
+
+            await fake.setCurrentUserError(.rateLimited("slow down", retryAfter: 30))
+            let limited = await runtime.runStep()
+            #expect(limited.health.status == .degraded)
+            #expect(limited.retryDelay == 30)
+
+            await fake.setCurrentUserError(nil)
+            let recovered = await runtime.runStep()
+            #expect(recovered.health.status == .healthy)
+            #expect(recovered.retryDelay == nil)
+        }
+    }
+
     @Test func pollingRecordsPerEventInboundActivityStages() async throws {
         try await withIsolatedDiscordStores { credentials in
             let store = AgentChannelMessageStore()
@@ -2384,6 +2429,7 @@ private final class FakeDiscordCredentialStore: DiscordCredentialStorage, @unche
 
 private actor FakeDiscordAPIClient: DiscordAPIClientProtocol {
     private var shouldEchoTokenFailure = false
+    private var currentUserError: DiscordAPIError?
     private var messagesByChannel: [String: [DiscordMessage]] = [:]
     private var sentMessages: [(channelId: String, content: String)] = []
 
@@ -2407,7 +2453,12 @@ private actor FakeDiscordAPIClient: DiscordAPIClientProtocol {
         sentMessages.map(\.content)
     }
 
+    func setCurrentUserError(_ error: DiscordAPIError?) {
+        currentUserError = error
+    }
+
     func currentUser(token: String) async throws -> DiscordBotIdentity {
+        if let currentUserError { throw currentUserError }
         if shouldEchoTokenFailure {
             throw DiscordAPIError.requestFailed("transport included token \(token)")
         }

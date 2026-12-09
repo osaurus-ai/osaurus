@@ -53,6 +53,14 @@ struct AgentSubagentUsage: Sendable {
     var maxStepCompletionTokens: Int = 0
     /// Decode speed of the last step that reported one (tok/s).
     var tokensPerSecond: Double?
+    /// Input tokens the runtime reported, summed across steps: what the run
+    /// was billed. Nil when any step reported none.
+    var reportedInputTokens: Int? = 0
+    /// The part of `reportedInputTokens` read from the provider's prompt
+    /// cache. Nil when no step reported one.
+    var cachedInputTokens: Int?
+    /// Completion tokens of each step, in order.
+    var stepCompletionTokens: [Int] = []
 }
 
 struct AgentSubagentRunResult: Sendable {
@@ -173,6 +181,7 @@ enum AgentSubagentRunner {
         /// Tokens the runtime actually prefilled for this step (rendered template, tool schemas, history), from the
         /// input-token or completion event. `nil` when the provider reported neither.
         var promptTokens: Int?
+        var cachedInputTokens: Int?
         var providerOutputItems: [JSONValue] = []
         var anthropicThinkingBlocks: [JSONValue] = []
         var reasoningItemID: String?
@@ -352,6 +361,15 @@ enum AgentSubagentRunner {
                 }
                 usage.completionTokens += stepCompletion
                 usage.maxStepCompletionTokens = max(usage.maxStepCompletionTokens, stepCompletion)
+                usage.stepCompletionTokens.append(stepCompletion)
+                if let reported = outcome.promptTokens, let total = usage.reportedInputTokens {
+                    usage.reportedInputTokens = total + reported
+                } else {
+                    usage.reportedInputTokens = nil
+                }
+                if let cached = outcome.cachedInputTokens {
+                    usage.cachedInputTokens = (usage.cachedInputTokens ?? 0) + cached
+                }
                 usage.tokensPerSecond =
                     resolvedTokensPerSecond(
                         reported: outcome.tokensPerSecond,
@@ -637,6 +655,7 @@ enum AgentSubagentRunner {
                         }
                         outcome.tokensPerSecond = completion.tokensPerSecond
                         outcome.promptTokens = completion.inputTokenCount ?? outcome.promptTokens
+                        outcome.cachedInputTokens = completion.cachedInputTokenCount
                         outcome.stopReason = completion.stopReason
                         outcome.unclosedReasoning = completion.unclosedReasoning
                         outcome.toolCalls = completion.dispatchableFunctionCalls.map {

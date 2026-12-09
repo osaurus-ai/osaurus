@@ -84,7 +84,12 @@ enum WidgetActionPerformer {
         let windowState = target.windowState
         switch action {
         case .run(let input, _):
-            HomeWidgetRunner.run(workflow, inputs: input, windowAgent: windowState.agentId)
+            let agent = windowState.agentId
+            if HomeWidgetRunner.run(workflow, inputs: input, windowAgent: agent) == .needsAccess {
+                WorkflowAccessPrompt.runWhenReady(workflow) {
+                    HomeWidgetRunner.run(workflow, inputs: input, windowAgent: agent, checkAccess: false)
+                }
+            }
         case .openRun:
             windowState.showWorkflowRun(workflowID: workflow.id, runID: target.run?.id, agentId: windowState.agentId)
         case .openRoute(let url):
@@ -123,16 +128,19 @@ enum HomeWidgetRunner {
     /// `widget`: the placed widget it runs for, whose id its run carries,
     /// and whose own last input (`base`) fills what `inputs` leaves out, never
     /// another copy's.
+    /// `checkAccess` false: the access card already ran.
     @discardableResult
     static func run(
         _ workflow: InstalledWorkflow, inputs: [String: JSONValue] = [:], windowAgent: UUID,
-        widget: UUID? = nil, base: [String: JSONValue]? = nil
+        widget: UUID? = nil, base: [String: JSONValue]? = nil, checkAccess: Bool = true
     ) -> WorkflowRunStarter.Outcome {
-        if workflow.needsSetup { return .blocked }
+        guard WorkflowRunStarter.clearStaleSetup(workflow, windowAgent: windowAgent) else { return .blocked }
         if inputs.isEmpty, base == nil {
-            return WorkflowRunStarter.play(workflow, windowAgent: windowAgent, widgetInstanceID: widget)
+            return WorkflowRunStarter.play(
+                workflow, windowAgent: windowAgent, widgetInstanceID: widget, checkAccess: checkAccess)
         }
-        return start(workflow, inputs: inputs, windowAgent: windowAgent, widget: widget, base: base)
+        return start(
+            workflow, inputs: inputs, windowAgent: windowAgent, widget: widget, base: base, checkAccess: checkAccess)
     }
 
     /// Set Up: the keys in Vault when only keys are missing, else the
@@ -152,9 +160,10 @@ enum HomeWidgetRunner {
     /// they still do not fit.
     static func start(
         _ workflow: InstalledWorkflow, inputs: [String: JSONValue], windowAgent: UUID, widget: UUID? = nil,
-        base: [String: JSONValue]? = nil
+        base: [String: JSONValue]? = nil, checkAccess: Bool = true
     ) -> WorkflowRunStarter.Outcome {
-        guard !WorkflowRunStarter.setupReport(workflow, windowAgent: windowAgent).hasBlockers else { return .blocked }
+        guard !WorkflowRunStarter.setupBlocks(workflow, windowAgent: windowAgent) else { return .blocked }
+        if checkAccess, !WorkflowRunAccess.missing(workflow).isEmpty { return .needsAccess }
         let form = WorkflowRunForm(workflow: workflow, prefill: base)
         form.widgetInstanceID = widget
         form.fill(form.values.merging(inputs) { _, new in new })

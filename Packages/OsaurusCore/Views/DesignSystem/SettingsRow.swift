@@ -855,10 +855,9 @@ struct SettingsNavigationRow: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(inGroup ? theme.space.s6 : 0)
             .contentShape(Rectangle())
         }
-        .buttonStyle(SettingsNavigationRowButtonStyle(isHovering: isHovering))
+        .buttonStyle(SettingsNavigationRowButtonStyle(isHovering: isHovering, bleedsIntoGroup: inGroup))
         .assignedBaseKeyboardButton(14, action: action)
         .pointingHandCursor()
         .onHover { isHovering = $0 }
@@ -867,16 +866,19 @@ struct SettingsNavigationRow: View {
     }
 }
 
-/// Draw both interaction states around the complete padded button label.
+/// Draws the hover and pressed wash behind the row. In a group the label
+/// keeps the group's inset (so it lines up with its sibling rows) and the
+/// wash fills the whole row, the same wash `LibraryRow` draws.
 private struct SettingsNavigationRowButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     let isHovering: Bool
+    let bleedsIntoGroup: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         let fill: Color =
             configuration.isPressed ? theme.surface.pressed : (isHovering ? theme.surface.hover : .clear)
         configuration.label
-            .background(fill, in: RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
+            .background(SettingsRowWash(fill: fill, radius: bleedsIntoGroup ? nil : theme.radius.small))
             .animation(theme.motion.quick, value: configuration.isPressed)
     }
 }

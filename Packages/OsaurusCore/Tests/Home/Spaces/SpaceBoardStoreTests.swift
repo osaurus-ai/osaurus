@@ -78,6 +78,41 @@ struct SpaceBoardStoreTests {
         #expect(spaces.name(of: .home) == "Home")
     }
 
+    // MARK: Icons
+
+    @Test func iconsComeFromTheWidgetSetAndPersist() throws {
+        let defaults = defaults()
+        let spaces = store(defaults)
+        let work = try #require(spaces.createSpace(named: "Work"))
+        #expect(work.icon == nil)
+        #expect(work.displayIcon == Space.defaultIcon)
+
+        #expect(spaces.setIcon(work.id, to: "briefcase"))
+        #expect(spaces.space(work.id)?.displayIcon == "briefcase")
+        #expect(!spaces.setIcon(work.id, to: "not.a.symbol"), "only the widget icon set")
+        #expect(!spaces.setIcon(UUID(), to: "briefcase"))
+        #expect(spaces.space(work.id)?.icon == "briefcase")
+        #expect(store(defaults).space(work.id)?.icon == "briefcase", "the icon survives a relaunch")
+
+        #expect(spaces.setIcon(work.id, to: Space.defaultIcon))
+        #expect(spaces.space(work.id)?.icon == nil, "picking the default clears it")
+        #expect(spaces.setIcon(work.id, to: "leaf"))
+        #expect(spaces.setIcon(work.id, to: nil))
+        #expect(spaces.space(work.id)?.icon == nil)
+        #expect(SpaceBoardStore.iconChoices.first == Space.defaultIcon)
+        #expect(Set(SpaceBoardStore.iconChoices.dropFirst()) == WidgetCatalog.icons)
+    }
+
+    @Test func spacesSavedBeforeIconsStillLoad() throws {
+        let defaults = defaults()
+        let id = UUID()
+        let old = #"[{"id":"\#(id.uuidString)","name":"Work","entries":[]}]"#
+        defaults.set(Data(old.utf8), forKey: SpaceBoardStore.spacesKey)
+        let spaces = store(defaults)
+        #expect(spaces.space(id)?.name == "Work")
+        #expect(spaces.space(id)?.icon == nil)
+    }
+
     // MARK: Order, delete, persistence
 
     @Test func spacesReorderDeleteWithUndoAndPersist() throws {

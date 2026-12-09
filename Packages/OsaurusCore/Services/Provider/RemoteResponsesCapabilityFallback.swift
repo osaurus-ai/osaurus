@@ -24,7 +24,6 @@ enum RemoteResponsesCapabilityFallback {
         var unsupported = options.unsupportedPortableTools.map { "tool:\($0)" }
         if options.store == true { unsupported.append("store:true") }
         if options.include?.isEmpty == false { unsupported.append("include") }
-        if options.reasoning?.summary != nil { unsupported.append("reasoning.summary") }
         if options.reasoning?.context != nil { unsupported.append("reasoning.context") }
         if providerType != .openaiLegacy && providerType != .azureOpenAI {
             if options.parallelToolCalls != nil { unsupported.append("parallel_tool_calls") }
