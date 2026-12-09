@@ -280,6 +280,9 @@ public struct ImageComposerSettings: Sendable, Codable, Equatable {
     public var aspectRatio: String?
     public var resolution: String?
     public var quality: String?
+    public var background: String?
+    public var task: String?
+    public var thinkingLevel: String?
     public var duration: String?
     public var audio: Bool?
     public var outputFormat: ImageOutputFormat?
@@ -296,6 +299,9 @@ public struct ImageComposerSettings: Sendable, Codable, Equatable {
         aspectRatio: String? = nil,
         resolution: String? = nil,
         quality: String? = nil,
+        background: String? = nil,
+        task: String? = nil,
+        thinkingLevel: String? = nil,
         duration: String? = nil,
         audio: Bool? = nil,
         outputFormat: ImageOutputFormat? = .png,
@@ -315,6 +321,9 @@ public struct ImageComposerSettings: Sendable, Codable, Equatable {
         self.aspectRatio = aspectRatio
         self.resolution = resolution
         self.quality = quality
+        self.background = background
+        self.task = task
+        self.thinkingLevel = thinkingLevel
         self.duration = duration
         self.audio = audio
         self.outputFormat = outputFormat
@@ -380,6 +389,9 @@ public struct ImageComposerSettings: Sendable, Codable, Equatable {
         aspectRatio = constraints.defaultAspectRatio ?? constraints.aspectRatios.first
         resolution = constraints.defaultResolution ?? constraints.resolutions.first
         quality = constraints.defaultQuality ?? constraints.qualities.first
+        background = constraints.defaultBackground ?? constraints.backgrounds.first
+        task = constraints.tasks.first
+        thinkingLevel = constraints.defaultThinkingLevel ?? constraints.thinkingLevels.first
         duration = constraints.durations.first
         audio = constraints.audioConfigurable ? constraints.supportsAudio : nil
     }

@@ -484,6 +484,14 @@ public final class RemoteProviderManager: ObservableObject {
                 }
             }
             let models = provider.mergedModelIds(discovered: discoveredModels)
+            if provider.providerType == .gemini {
+                let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: models)
+                if geminiMedia.isEmpty {
+                    mediaModelCatalogs.removeValue(forKey: provider.id)
+                } else {
+                    mediaModelCatalogs[provider.id] = geminiMedia
+                }
+            }
             let resolvedHeaders = await provider.resolvedHeadersOffMainActor()
             let cachedOAuthTokens =
                 (provider.authType == .openAICodexOAuth || provider.authType == .xaiOAuth)
@@ -1193,6 +1201,15 @@ public final class RemoteProviderManager: ObservableObject {
         }
 
         let merged = provider.mergedModelIds(discovered: discovered)
+        if provider.providerType == .gemini {
+            let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: merged)
+            mediaCatalogChanged = (mediaModelCatalogs[providerId] ?? []) != geminiMedia
+            if geminiMedia.isEmpty {
+                mediaModelCatalogs.removeValue(forKey: providerId)
+            } else {
+                mediaModelCatalogs[providerId] = geminiMedia
+            }
+        }
         lastModelRefetchAt[providerId] = Date()
         guard mediaCatalogChanged || contextLengthsChanged || merged != state.discoveredModels
         else { return true }

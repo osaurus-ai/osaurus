@@ -36,6 +36,7 @@ struct GeminiReasoningContractTests {
             "gemini-3-pro-image-preview",
             "gemini-3.1-flash-image-preview",
             "gemini-3.1-flash-lite-image",
+            "gemini-nano-banana-3",
             "gemini-nano-banana-2.1",
             "gemini-2.5-flash-preview-tts",
             "gemini-embedding-001",

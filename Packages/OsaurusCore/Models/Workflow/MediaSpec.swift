@@ -234,6 +234,10 @@ public struct MediaSpec: Codable, Equatable, Sendable {
     public var resolution: String?
     public var aspectRatio: String?
     public var audio: MediaValue<Bool>?
+    /// Optional remote image parameters (e.g. Gemini Nano Banana 3). Templates.
+    public var background: String?
+    public var task: String?
+    public var thinkingLevel: String?
     /// Local video only: frames (4n+1) and frames per second. Together they
     /// set the length, so `duration` may be left out.
     public var frameCount: MediaValue<Int>?
@@ -241,6 +245,7 @@ public struct MediaSpec: Codable, Equatable, Sendable {
 
     public static let maximumCount = 8
     public static let maximumSources = 4
+    public static let maximumRemoteSources = 14
     public static let upscaleScales = [2, 4]
     public static let sizePresets = [512, 768, 1024, 1536, 2048]
 
@@ -251,6 +256,7 @@ public struct MediaSpec: Codable, Equatable, Sendable {
         strength: MediaValue<Double>? = nil, seed: MediaValue<Int>? = nil, seedMode: MediaSeedMode? = nil,
         count: MediaValue<Int>? = nil, format: ImageOutputFormat? = nil, scale: MediaValue<Int>? = nil,
         duration: String? = nil, resolution: String? = nil, aspectRatio: String? = nil, audio: MediaValue<Bool>? = nil,
+        background: String? = nil, task: String? = nil, thinkingLevel: String? = nil,
         batchSize: MediaValue<Int>? = nil, sampler: String? = nil, scheduler: String? = nil,
         shift: MediaValue<Double>? = nil, previewInterval: MediaValue<Int>? = nil, frameCount: MediaValue<Int>? = nil,
         fps: MediaValue<Int>? = nil
@@ -274,6 +280,9 @@ public struct MediaSpec: Codable, Equatable, Sendable {
         self.resolution = resolution
         self.aspectRatio = aspectRatio
         self.audio = audio
+        self.background = background?.nonEmptyOrNil
+        self.task = task?.nonEmptyOrNil
+        self.thinkingLevel = thinkingLevel?.nonEmptyOrNil
         self.batchSize = batchSize
         self.sampler = sampler?.nonEmptyOrNil
         self.scheduler = scheduler?.nonEmptyOrNil
@@ -285,13 +294,14 @@ public struct MediaSpec: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case action, model, prompt, sources, width, height, steps, guidance, strength, seed, count, format, scale
-        case duration, resolution, audio, sampler, scheduler, shift, fps
+        case duration, resolution, audio, background, task, sampler, scheduler, shift, fps
         case negativePrompt = "negative_prompt"
         case batchSize = "batch_size"
         case previewInterval = "preview_interval"
         case frameCount = "frame_count"
         case seedMode = "seed_mode"
         case aspectRatio = "aspect_ratio"
+        case thinkingLevel = "thinking_level"
         case source
     }
 
@@ -324,6 +334,9 @@ public struct MediaSpec: Codable, Equatable, Sendable {
         resolution = try c.decodeIfPresent(String.self, forKey: .resolution)?.nonEmptyOrNil
         aspectRatio = try c.decodeIfPresent(String.self, forKey: .aspectRatio)?.nonEmptyOrNil
         audio = try c.decodeIfPresent(MediaValue<Bool>.self, forKey: .audio)
+        background = try c.decodeIfPresent(String.self, forKey: .background)?.nonEmptyOrNil
+        task = try c.decodeIfPresent(String.self, forKey: .task)?.nonEmptyOrNil
+        thinkingLevel = try c.decodeIfPresent(String.self, forKey: .thinkingLevel)?.nonEmptyOrNil
         batchSize = try c.decodeIfPresent(MediaValue<Int>.self, forKey: .batchSize)
         sampler = try c.decodeIfPresent(String.self, forKey: .sampler)?.nonEmptyOrNil
         scheduler = try c.decodeIfPresent(String.self, forKey: .scheduler)?.nonEmptyOrNil
@@ -360,6 +373,9 @@ public struct MediaSpec: Codable, Equatable, Sendable {
         try c.encodeIfPresent(resolution, forKey: .resolution)
         try c.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
         try c.encodeIfPresent(audio, forKey: .audio)
+        try c.encodeIfPresent(background, forKey: .background)
+        try c.encodeIfPresent(task, forKey: .task)
+        try c.encodeIfPresent(thinkingLevel, forKey: .thinkingLevel)
         try c.encodeIfPresent(batchSize, forKey: .batchSize)
         try c.encodeIfPresent(sampler, forKey: .sampler)
         try c.encodeIfPresent(scheduler, forKey: .scheduler)
@@ -375,7 +391,9 @@ public struct MediaSpec: Codable, Equatable, Sendable {
     var templates: [String] {
         var out = [prompt] + sources
         if let negativePrompt { out.append(negativePrompt) }
-        for value in [duration, resolution, aspectRatio, sampler, scheduler] { if let value { out.append(value) } }
+        for value in [duration, resolution, aspectRatio, background, task, thinkingLevel, sampler, scheduler] {
+            if let value { out.append(value) }
+        }
         let bound: [String?] = [
             width?.binding, height?.binding, steps?.binding, guidance?.binding, strength?.binding, seed?.binding,
             count?.binding, scale?.binding, audio?.binding, batchSize?.binding, shift?.binding,
@@ -389,7 +407,8 @@ public struct MediaSpec: Codable, Equatable, Sendable {
     /// the spelling the JSON uses.
     public static let overridableKeys: Set<String> = [
         "prompt", "negative_prompt", "sources", "width", "height", "steps", "guidance", "strength", "seed",
-        "seed_mode", "count", "format", "scale", "duration", "resolution", "aspect_ratio", "audio", "batch_size",
+        "seed_mode", "count", "format", "scale", "duration", "resolution", "aspect_ratio", "audio",
+        "background", "task", "thinking_level", "batch_size",
         "sampler", "scheduler", "shift", "preview_interval", "frame_count", "fps",
     ]
 

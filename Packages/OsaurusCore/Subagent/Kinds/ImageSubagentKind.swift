@@ -42,6 +42,11 @@ struct ImageJobParams: Sendable {
     var negativePrompt: String?
     var width: Int?
     var height: Int?
+    var aspectRatio: String? = nil
+    var resolution: String? = nil
+    var background: String? = nil
+    var task: String? = nil
+    var thinkingLevel: String? = nil
     var steps: Int?
     var guidance: Float?
     var strength: Float?
@@ -159,25 +164,133 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
                 isLocal: target.backend == .local
             )
         }
-        do {
-            let models = try await ImageGenerationService.shared.availableModels()
-            let model = try NativeImageJobModelResolver.resolve(
-                requested: params.model,
-                configured: configured,
-                available: models,
-                kind: modelKind
-            )
-            if let info = models.first(where: { $0.id == model }) {
-                try prepareLocalParameters(canonical: info.canonicalName,
-                    defaultGuidance: info.defaultGuidance)
+        if params.isEdit {
+            let editCandidates = await MainActor.run {
+                ModelPickerItemCache.shared.items.imageEditDelegateCandidates
             }
-            resolvedTarget = MediaModelTarget(backend: .local, modelID: model)
-            return ResolvedModel(name: model, id: model, isLocal: true)
-        } catch ImageGenerationError.invalidRequest(let message) {
-            throw SubagentError.invalidArgs(message: message)
-        } catch {
-            throw SubagentError.unavailable(String(describing: error))
+            let selectedRemoteEdit: ModelPickerItem? = {
+                if let requested = params.model {
+                    let matches = editCandidates.filter {
+                        $0.id == requested || $0.mediaModel?.target.modelID == requested
+                    }
+                    if matches.count == 1, matches[0].mediaModel?.target.backend != .local {
+                        return matches[0]
+                    }
+                    return nil
+                }
+                if let configured {
+                    if let hit = editCandidates.first(where: {
+                        ($0.id == configured || $0.mediaModel?.target.modelID == configured)
+                            && $0.mediaModel?.target.backend != .local
+                    }) {
+                        return hit
+                    }
+                }
+                return nil
+            }()
+            if let selected = selectedRemoteEdit, let media = selected.mediaModel {
+                try validateRemoteParameters(constraints: media.constraints)
+                resolvedTarget = media.target
+                selectedMediaModel = media
+                return ResolvedModel(
+                    name: selected.displayName,
+                    id: selected.id,
+                    isLocal: false
+                )
+            }
+            do {
+                let models = try await ImageGenerationService.shared.availableModels()
+                let model = try NativeImageJobModelResolver.resolve(
+                    requested: params.model,
+                    configured: configured,
+                    available: models,
+                    kind: modelKind
+                )
+                if let info = models.first(where: { $0.id == model }) {
+                    try prepareLocalParameters(canonical: info.canonicalName,
+                        defaultGuidance: info.defaultGuidance)
+                }
+                resolvedTarget = MediaModelTarget(backend: .local, modelID: model)
+                return ResolvedModel(name: model, id: model, isLocal: true)
+            } catch ImageGenerationError.invalidRequest(let message) {
+                throw SubagentError.invalidArgs(message: message)
+            } catch {
+                // Fall back to a connected remote image edit model when no local edit model is installed.
+                if params.model == nil,
+                    let fallback = editCandidates.first(where: { $0.mediaModel?.target.backend != .local }),
+                    let media = fallback.mediaModel
+                {
+                    try validateRemoteParameters(constraints: media.constraints)
+                    resolvedTarget = media.target
+                    selectedMediaModel = media
+                    return ResolvedModel(
+                        name: fallback.displayName,
+                        id: fallback.id,
+                        isLocal: false
+                    )
+                }
+                throw SubagentError.unavailable(String(describing: error))
+            }
         }
+        // Unreachable: `!params.isEdit` returned above.
+        throw SubagentError.unavailable("No configured image model is available.")
+    }
+
+    private func validateRemoteParameters(constraints: MediaModelConstraints) throws {
+        if params.seeds != nil || params.batchSize != nil || (params.numImages ?? 1) != 1
+            || params.sampler != nil || params.scheduler != nil || params.shift != nil
+            || params.previewInterval != nil || params.previewMaxPixel != nil || !params.adapters.isEmpty
+        {
+            throw SubagentError.unavailable("Explicit batches and sampling controls require a local image model.")
+        }
+        let normalizedTask = params.task?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if params.isEdit {
+            let allowsSources =
+                constraints.supportsImageEdit || (normalizedTask == "upscale" && constraints.supportsUpscale)
+            if !allowsSources {
+                throw SubagentError.unavailable("The selected remote image model does not support editing.")
+            }
+            if let maxSources = constraints.maxSourceImages, params.sourcePaths.count > maxSources {
+                throw SubagentError.invalidArgs(
+                    message: "source_paths exceeds the selected model's limit of \(maxSources) images",
+                    field: "source_paths"
+                )
+            }
+        }
+    }
+
+    static func buildRemoteImageRequest(
+        params: ImageJobParams,
+        target: MediaModelTarget,
+        constraints: MediaModelConstraints,
+        sourceImages: [MediaSourceImage] = []
+    ) -> MediaImageGenerationRequest {
+        let usesPixelDimensions =
+            constraints.aspectRatios.isEmpty && constraints.resolutions.isEmpty
+        let usesSamplerControls =
+            constraints.defaultSteps != nil || constraints.maxSteps != nil
+            || (constraints.backgrounds.isEmpty && constraints.tasks.isEmpty)
+        return MediaImageGenerationRequest(
+            target: target,
+            prompt: params.prompt,
+            negativePrompt: params.negativePrompt,
+            width: usesPixelDimensions ? params.width : nil,
+            height: usesPixelDimensions ? params.height : nil,
+            aspectRatio: params.aspectRatio ?? constraints.defaultAspectRatio ?? constraints.aspectRatios.first,
+            resolution: params.resolution ?? constraints.defaultResolution ?? constraints.resolutions.first,
+            quality: constraints.defaultQuality ?? constraints.qualities.first,
+            background: params.background ?? constraints.defaultBackground,
+            task: params.task,
+            thinkingLevel: params.thinkingLevel ?? constraints.defaultThinkingLevel,
+            sourceImages: sourceImages,
+            steps: constraints.defaultSteps == nil && constraints.maxSteps == nil ? nil : params.steps,
+            guidance: usesSamplerControls ? params.guidance.map(Double.init) : nil,
+            seed: usesSamplerControls ? params.seed.flatMap { Int(exactly: $0) } : nil,
+            // Tool artifact enrichment currently displays one media
+            // artifact per call; never bill for hidden variants.
+            count: 1,
+            format: .png
+        )
     }
 
     // Used after exact local model selection and before permission/admission.
@@ -388,36 +501,36 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
 
         feed.emitPhase(params.isEdit ? "editing" : "generating", detail: resolved.name)
 
-        if !params.isEdit, let target = resolvedTarget, target.backend != .local {
+        if let target = resolvedTarget, target.backend != .local {
             do {
                 let constraints = selectedMediaModel?.constraints ?? MediaModelConstraints()
-                let usesPixelDimensions =
-                    constraints.aspectRatios.isEmpty && constraints.resolutions.isEmpty
-                let request = MediaImageGenerationRequest(
+                let sourceImages: [MediaSourceImage]
+                if params.isEdit {
+                    let maxSources = constraints.maxSourceImages ?? 4
+                    let rawSources = try Self.loadSourceImages(paths: params.sourcePaths, maxCount: maxSources)
+                    sourceImages = rawSources.map { data in
+                        let format = (try? MediaFileValidation.detectImageFormat(data)) ?? .png
+                        return MediaSourceImage(data: data, mimeType: "image/\(format.rawValue)")
+                    }
+                } else {
+                    sourceImages = []
+                }
+                let request = Self.buildRemoteImageRequest(
+                    params: params,
                     target: target,
-                    prompt: params.prompt,
-                    negativePrompt: params.negativePrompt,
-                    width: usesPixelDimensions ? params.width : nil,
-                    height: usesPixelDimensions ? params.height : nil,
-                    aspectRatio: constraints.defaultAspectRatio ?? constraints.aspectRatios.first,
-                    resolution: constraints.defaultResolution ?? constraints.resolutions.first,
-                    quality: constraints.defaultQuality ?? constraints.qualities.first,
-                    steps: params.steps,
-                    guidance: params.guidance.map(Double.init),
-                    seed: params.seed.flatMap { Int(exactly: $0) },
-                    // Tool artifact enrichment currently displays one media
-                    // artifact per call; never bill for hidden variants.
-                    count: 1,
-                    format: .png
+                    constraints: constraints,
+                    sourceImages: sourceImages
                 )
                 let generated = try await MediaGenerationCoordinator.shared.generateImage(request)
                 guard let first = generated.first else {
                     throw MediaGenerationError.invalidResponse
                 }
+                let isUpscale = params.task?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "upscale"
+                let mode = isUpscale ? "upscale" : (params.isEdit ? "edit" : "generate")
                 var payload: [String: Any] = [
                     "kind": "generated_media_job",
                     "media_type": "image",
-                    "mode": "generate",
+                    "mode": mode,
                     "job_id": first.url.deletingPathExtension().lastPathComponent,
                     "model": first.modelID,
                     "status": "completed",
@@ -428,17 +541,25 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
                         [
                             "path": $0.url.path,
                             "url": $0.url.absoluteString,
+                            "mime_type": $0.mimeType,
                         ]
                     },
                 ]
                 if let settledCostUSD = first.settledCostUSD {
                     payload["settled_cost_usd"] = settledCostUSD
                 }
+                let verb = isUpscale ? "Upscaled" : (params.isEdit ? "Edited" : "Generated")
                 return SubagentResult(
                     payload: payload,
                     summary:
-                        "Generated \(generated.count) image\(generated.count == 1 ? "" : "s") "
+                        "\(verb) \(generated.count) image\(generated.count == 1 ? "" : "s") "
                         + "with \(resolved.name)."
+                )
+            } catch let inputError as NativeImageToolInputError {
+                throw SubagentError.invalidArgs(
+                    message: String(describing: inputError),
+                    field: "source_paths",
+                    expected: "existing local image files under 80 MB each"
                 )
             } catch {
                 throw SubagentError.executionFailed(
@@ -614,10 +735,10 @@ final class ImageSubagentKind: SubagentKind, @unchecked Sendable {
 
     // MARK: - Source image loading (edit)
 
-    static func loadSourceImages(paths: [String]) throws -> [Data] {
+    static func loadSourceImages(paths: [String], maxCount: Int = 4) throws -> [Data] {
         let trimmed = paths.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !trimmed.isEmpty, trimmed.count <= 4 else {
+        guard !trimmed.isEmpty, trimmed.count <= max(1, maxCount) else {
             throw NativeImageToolInputError.invalidSourceCount
         }
         return try trimmed.map { path in

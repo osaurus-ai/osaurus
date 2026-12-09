@@ -7185,10 +7185,25 @@ final class ChatSession: ObservableObject {
         into turn: ChatTurn,
         runId: UUID
     ) async {
-        guard attachments.loadImages().isEmpty else {
-            turn.content = L("Remote image editing is not supported yet. Remove the source image.")
-            rebuildVisibleBlocks()
-            return
+        let attachedImages = attachments.loadImages()
+        let normalizedTask = settings.task?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isUpscaleTask = normalizedTask == "upscale"
+        if !attachedImages.isEmpty {
+            let allowsSources =
+                model.constraints.supportsImageEdit || (isUpscaleTask && model.constraints.supportsUpscale)
+            guard allowsSources else {
+                turn.content = L("Remote image editing is not supported by the selected model. Remove the source image.")
+                rebuildVisibleBlocks()
+                return
+            }
+            if let maxSources = model.constraints.maxSourceImages, attachedImages.count > maxSources {
+                turn.content = String(
+                    format: L("The selected model supports at most %d source images."),
+                    maxSources
+                )
+                rebuildVisibleBlocks()
+                return
+            }
         }
         if let limit = model.constraints.promptCharacterLimit, prompt.count > limit {
             turn.content = String(format: L("The image prompt exceeds this model's %d character limit."), limit)
@@ -7196,10 +7211,17 @@ final class ChatSession: ObservableObject {
             return
         }
 
-        turn.content = L("Generating image…")
+        turn.content = isUpscaleTask ? L("Upscaling image…") : L("Generating image…")
         rebuildVisibleBlocks()
+        let sourceImages: [MediaSourceImage] = attachedImages.map { data in
+            let format = (try? MediaFileValidation.detectImageFormat(data)) ?? .png
+            return MediaSourceImage(data: data, mimeType: "image/\(format.rawValue)")
+        }
         let usesCatalogSize =
             !model.constraints.aspectRatios.isEmpty || !model.constraints.resolutions.isEmpty
+        let usesSamplerControls =
+            model.constraints.defaultSteps != nil || model.constraints.maxSteps != nil
+            || (model.constraints.backgrounds.isEmpty && model.constraints.tasks.isEmpty)
         let request = MediaImageGenerationRequest(
             target: model.target,
             prompt: prompt,
@@ -7209,9 +7231,13 @@ final class ChatSession: ObservableObject {
             aspectRatio: settings.aspectRatio,
             resolution: settings.resolution,
             quality: settings.quality,
+            background: settings.background,
+            task: settings.task,
+            thinkingLevel: settings.thinkingLevel,
+            sourceImages: sourceImages,
             steps: model.constraints.defaultSteps == nil ? nil : settings.clampedSteps,
-            guidance: Double(settings.clampedGuidance),
-            seed: settings.normalizedSeed.flatMap(Int.init(exactly:)),
+            guidance: usesSamplerControls ? Double(settings.clampedGuidance) : nil,
+            seed: usesSamplerControls ? settings.normalizedSeed.flatMap(Int.init(exactly:)) : nil,
             count: settings.clampedImageCount,
             format: settings.effectiveOutputFormat
         )
@@ -7231,6 +7257,10 @@ final class ChatSession: ObservableObject {
             approvalValues["aspect_ratio"] = settings.aspectRatio
             approvalValues["resolution"] = settings.resolution
             approvalValues["quality"] = settings.quality
+            if let background = settings.background { approvalValues["background"] = background }
+            if let task = settings.task { approvalValues["task"] = task }
+            if let thinkingLevel = settings.thinkingLevel { approvalValues["thinking_level"] = thinkingLevel }
+            if !sourceImages.isEmpty { approvalValues["source_count"] = sourceImages.count }
             let approved = await ToolPermissionPromptService.requestApproval(
                 toolName: "image",
                 description:

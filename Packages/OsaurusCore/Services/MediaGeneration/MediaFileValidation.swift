@@ -1,7 +1,8 @@
 import Foundation
 
 enum MediaFileValidation {
-    static let maximumImageBytes = 50 * 1_024 * 1_024
+    /// 150 MB ceiling accommodates 8K lossless RGBA PNG outputs (e.g. Gemini Nano Banana 3).
+    static let maximumImageBytes = 150 * 1_024 * 1_024
     static let maximumVideoBytes = 1_024 * 1_024 * 1_024
 
     static func validateImage(_ data: Data, expectedFormat: ImageOutputFormat) throws {
@@ -9,6 +10,15 @@ enum MediaFileValidation {
             throw MediaGenerationError.invalidResponse
         }
         guard try detectImageFormat(data) == expectedFormat else {
+            throw MediaGenerationError.invalidResponse
+        }
+    }
+
+    static func validateSVG(_ data: Data) throws {
+        guard !data.isEmpty, data.count <= maximumImageBytes,
+            let text = String(data: data, encoding: .utf8),
+            text.localizedCaseInsensitiveContains("<svg")
+        else {
             throw MediaGenerationError.invalidResponse
         }
     }
