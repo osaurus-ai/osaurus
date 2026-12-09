@@ -483,6 +483,9 @@ public enum WorkflowsRegistryAPIError: LocalizedError, Sendable, Equatable {
     public enum StoreFeature: Sendable, Equatable {
         /// A template format newer than the registry reads (today: agent steps).
         case newerFormat
+        /// Template fields the registry's allowlist predates (agent settings
+        /// added after it was deployed).
+        case newerFields
         case workspaces
     }
     case transport(String)
@@ -520,6 +523,8 @@ public enum WorkflowsRegistryAPIError: LocalizedError, Sendable, Equatable {
             return L("Osaurus stopped hearing about reviews. Open a published workflow to resume.")
         case .storeOutdated(.newerFormat):
             return L("The store doesn't accept this workflow's newer steps yet. Try again after the store updates.")
+        case .storeOutdated(.newerFields):
+            return L("The store doesn't accept some of these settings yet. Try again after the store updates.")
         case .storeOutdated(.workspaces):
             return L("The store doesn't support workspace sharing yet. Try again after the store updates.")
         case .addressBanned:
@@ -608,6 +613,9 @@ public enum WorkflowsRegistryAPIError: LocalizedError, Sendable, Equatable {
         case "invalid_template"
         where issues.contains { $0.path.hasSuffix("format_version") && $0.message.contains("newer") }:
             return .storeOutdated(.newerFormat)
+        case "invalid_template"
+        where !issues.isEmpty && issues.allSatisfy { $0.message == "is not a known template field" }:
+            return .storeOutdated(.newerFields)
         case "empty_body", "invalid_utf8", "invalid_json", "template_must_be_object", "invalid_template",
             "content_hash_mismatch", "author_signature_invalid":
             return .templateRejected(code: code, issues: issues)

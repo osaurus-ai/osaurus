@@ -28,6 +28,10 @@ struct InspectorAssignedSheetSurface: NSViewRepresentable {
         private var originalRole: NSAccessibility.Role?
         private var originalCorner: CGFloat = 0
         private var originalMasks = false
+        private var originalCurve: CALayerCornerCurve = .circular
+        private var originalFrameCorner: CGFloat = 0
+        private var originalFrameMasks = false
+        private var originalFrameCurve: CALayerCornerCurve = .circular
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -67,6 +71,11 @@ struct InspectorAssignedSheetSurface: NSViewRepresentable {
                 originalRole = window.accessibilityRole()
                 originalCorner = window.contentView?.layer?.cornerRadius ?? 0
                 originalMasks = window.contentView?.layer?.masksToBounds ?? false
+                originalCurve = window.contentView?.layer?.cornerCurve ?? .circular
+                let frameLayer = window.contentView?.superview?.layer
+                originalFrameCorner = frameLayer?.cornerRadius ?? 0
+                originalFrameMasks = frameLayer?.masksToBounds ?? false
+                originalFrameCurve = frameLayer?.cornerCurve ?? .circular
                 // SwiftUI continues to own the existing content size constraints.
                 window.styleMask = Self.restyledMask(from: window.styleMask)
                 SheetKeyEligibility.keep(window, true)
@@ -80,9 +89,15 @@ struct InspectorAssignedSheetSurface: NSViewRepresentable {
                     window.makeKey()
                 }
             }
-            window.contentView?.wantsLayer = true
-            window.contentView?.layer?.cornerRadius = radius
-            window.contentView?.layer?.masksToBounds = true
+            // The frame view is rounded too: AppKit's square sheet material and
+            // the dimming view it adds while a child sheet is attached are
+            // siblings of the content view, not inside it.
+            for view in [window.contentView, window.contentView?.superview].compactMap({ $0 }) {
+                view.wantsLayer = true
+                view.layer?.cornerRadius = radius
+                view.layer?.cornerCurve = .continuous
+                view.layer?.masksToBounds = true
+            }
             window.invalidateShadow()
         }
 
@@ -96,6 +111,12 @@ struct InspectorAssignedSheetSurface: NSViewRepresentable {
             window.setAccessibilityRole(originalRole)
             window.contentView?.layer?.cornerRadius = originalCorner
             window.contentView?.layer?.masksToBounds = originalMasks
+            window.contentView?.layer?.cornerCurve = originalCurve
+            if let frameLayer = window.contentView?.superview?.layer {
+                frameLayer.cornerRadius = originalFrameCorner
+                frameLayer.masksToBounds = originalFrameMasks
+                frameLayer.cornerCurve = originalFrameCurve
+            }
             window.invalidateShadow()
             styledWindow = nil
             self.originalStyle = nil
