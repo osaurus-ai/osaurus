@@ -117,6 +117,8 @@ public final class WorkflowDraftStore: ObservableObject {
                 "The draft now holds saved version \(template.version) of \"\(template.name)\", "
                     + "which is newer than what this chat last edited.")
         }
+        // A save proposed for what the draft held no longer describes it.
+        clearOpenSave(id)
     }
 
     // MARK: - Creating
@@ -328,14 +330,18 @@ public final class WorkflowDraftStore: ObservableObject {
             }
             d.pendingUserEdits += compact
         }
+        clearOpenSave(id)
     }
 
     public func undo(_ id: UUID) {
+        var undid = false
         mutate(id) { draft in
             guard let undone = draft.undo() else { return }
             draft.pendingUserEdits.append("Undid: \(undone.summary)")
             draft.lastPatchedNodeIDs = []
+            undid = true
         }
+        if undid { clearOpenSave(id) }
     }
 
     public func setBindings(_ id: UUID, _ bindings: InstallBindings) {
