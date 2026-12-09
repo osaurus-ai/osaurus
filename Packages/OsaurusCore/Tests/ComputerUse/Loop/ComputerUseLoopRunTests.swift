@@ -32,6 +32,12 @@ private struct InterruptingPresenter: ComputerUsePresenting {
     func end(_ outcome: RunOutcome) async {}
 }
 
+/// The latest tool result each model step was shown, by step index.
+private actor ToolResultRecorder {
+    var results: [Int: String] = [:]
+    func record(step: Int, result: String?) { results[step] = result }
+}
+
 final class ComputerUseLoopRunTests: XCTestCase {
 
     // MARK: - Fixtures
@@ -528,6 +534,58 @@ final class ComputerUseLoopRunTests: XCTestCase {
             return XCTFail("Expected stepCapReached; got \(result.outcome)")
         }
         XCTAssertEqual(result.metrics.steps, 3)
+    }
+
+    func testStepBudgetNoticeStartsThreeStepsBeforeTheCap() async {
+        let d = driver([el("go", "button", "Go")])
+        let seen = ToolResultRecorder()
+        let observe = ComputerUseLoop.scriptedProvider([AgentAction(verb: .observe)])
+        let result = await run(
+            d,
+            provider: { input in
+                await seen.record(step: input.step, result: input.lastToolResult)
+                return try await observe(input)
+            },
+            limits: RunLimits(maxSteps: 5, wallClockSeconds: 30)
+        )
+        guard case .stepCapReached = result.outcome else {
+            return XCTFail("Expected stepCapReached; got \(result.outcome)")
+        }
+        let results = await seen.results
+        XCTAssertFalse(results[1]?.contains("Step budget") ?? true, "4 steps left is not yet near the cap")
+        XCTAssertTrue(results[2]?.contains("Step budget: 3 of 5 remaining") ?? false)
+        XCTAssertTrue(results[4]?.contains("Step budget: 1 of 5 remaining") ?? false)
+        XCTAssertTrue(results[4]?.contains("give_up") ?? false)
+    }
+
+    func testCappedRunCarriesItsProgress() async {
+        let d = driver(sequence: [
+            [el("go", "button", "Go")],
+            [el("go", "button", "Go"), el("ok", "button", "OK")],
+        ])
+        let result = await run(
+            d,
+            provider: ComputerUseLoop.scriptedProvider([
+                AgentAction(verb: .click, target: AgentTarget(mark: 1), note: "click go"),
+                AgentAction(verb: .observe),
+            ]),
+            limits: RunLimits(maxSteps: 3, wallClockSeconds: 30)
+        )
+        XCTAssertEqual(result.outcome, .stepCapReached)
+        XCTAssertTrue(result.outcome.isBudgetExhausted)
+        XCTAssertEqual(result.progress.entries.count, 1, "Only the click acts; observes are not progress")
+        XCTAssertEqual(result.progress.entries.first?.check, .changed)
+        XCTAssertEqual(result.progress.lines(), ["Step 1: Click button \"Go\" in Demo"])
+        XCTAssertEqual(result.progress.location, "Demo — Main")
+        XCTAssertEqual(
+            result.progress.report,
+            "Actions taken:\n- Step 1: Click button \"Go\" in Demo\nEnded in: Demo — Main"
+        )
+    }
+
+    func testSystemPromptStatesTheStepLimit() {
+        XCTAssertTrue(ComputerUseLoop.systemPrompt(maxSteps: 120).contains("the run stops after 120 steps."))
+        XCTAssertTrue(ComputerUseLoop.systemPrompt().contains("the run has a step limit."))
     }
 
     // MARK: - Re-ask budget

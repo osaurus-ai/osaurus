@@ -34,7 +34,10 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
         + "anything consequential pause for the user to approve, and sign-ins are handed to "
         + "the user in the browser window (never ask for credentials in chat). Use this for "
         + "interacting with websites (dashboards, forms, content behind a login), NOT for simple "
-        + "lookups — web_search is faster for those."
+        + "lookups — web_search is faster for those. "
+        + "If a result has `partial: true`, the run ran out of steps: call this tool again with a goal "
+        + "covering only the remaining work, starting from where it ended (see `completed` and `visited`); "
+        + "do not restart the original goal."
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -53,9 +56,9 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
             "max_steps": .object([
                 "type": .string("integer"),
                 "description": .string(
-                    "Optional safety cap on the number of model turns (default "
-                        + "\(BrowserUseKind.defaultMaxSteps)). Each turn is usually one page action. "
-                        + "Raise only for genuinely long tasks."
+                    "Optional cap on the number of model turns for this run; each turn is usually one "
+                        + "page action. The default and the maximum is the user's Max Steps per Run "
+                        + "setting; a larger value is lowered to it. Set it only to stop a short task early."
                 ),
             ]),
         ]),
@@ -119,10 +122,11 @@ final class BrowserUseTool: OsaurusTool, @unchecked Sendable {
             )
         }
 
-        var maxSteps = BrowserUseKind.defaultMaxSteps
+        let userLimit = await MainActor.run { BrowserConfigurationStore.load().maxStepsPerRun }
+        var maxSteps = DelegatedStepLimit.effective(requested: nil, userLimit: userLimit)
         if let raw = args["max_steps"], !(raw is NSNull) {
             if let n = coerceInt(raw) {
-                maxSteps = min(max(n, 1), 100)
+                maxSteps = DelegatedStepLimit.effective(requested: n, userLimit: userLimit)
             } else {
                 return ToolEnvelope.failure(
                     kind: .invalidArgs,

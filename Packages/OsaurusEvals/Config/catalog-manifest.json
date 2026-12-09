@@ -766,6 +766,7 @@
       "subagent.cu-scripted-multi-toggle",
       "subagent.cu-scripted-precision-submit",
       "subagent.cu-scripted-reveal-confirm",
+      "subagent.cu-scripted-step-cap-partial",
       "subagent.cu-scripted-toggle",
       "subagent.image-edit-routing",
       "subagent.image-generate-live",

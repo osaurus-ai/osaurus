@@ -577,6 +577,11 @@ struct AgentWrapperCatalogTests {
         #expect((try? BuiltInWorkerRunner.delegated(from: ok, worker: .research))?.text == "Done.")
         let browser = ToolEnvelope.success(tool: "browser_use", result: ["summary": "Signed in."])
         #expect((try? BuiltInWorkerRunner.delegated(from: browser, worker: .browser))?.text == "Signed in.")
+        let capped = ToolEnvelope.success(
+            tool: "browser_use", result: ["summary": "Stopped after all 10 steps.", "partial": true])
+        #expect(
+            (try? BuiltInWorkerRunner.delegated(from: capped, worker: .browser))?.text
+                == "Stopped after all 10 steps.\n\n" + BuiltInWorkerRunner.continueNote(.browser))
     }
 
     @MainActor
