@@ -113,9 +113,12 @@ enum SyncMacFolders {
 
     private static func remember(_ paths: [String], now: Date) {
         let until = now.addingTimeInterval(listedFor)
+        // Kept by the path `wasListed` looks up: after symlinks, so a linked folder or file can be picked.
+        let home = home
+        let resolved = paths.map { allowed($0, home: home)?.path ?? $0 }
         lock.withLock {
             listed = listed.filter { $0.value > now }
-            for path in paths { listed[path] = until }
+            for path in resolved { listed[path] = until }
         }
     }
 
