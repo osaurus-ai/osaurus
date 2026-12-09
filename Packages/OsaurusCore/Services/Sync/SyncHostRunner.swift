@@ -571,7 +571,7 @@ final class SyncHostRunner: ObservableObject {
         }
         let agentId = session.agentId ?? Agent.defaultId
         let agent = AgentManager.shared.agent(for: agentId)
-        guard workspaceTarget != nil || agent.map(Self.canHost) == true else { return .refused }
+        guard workspaceTarget != nil || agent.map(Self.canHostChat) == true else { return .refused }
 
         let turnId = "host-" + UUID().uuidString.lowercased()
         active[scope] = ActiveRun(sessionId: sessionId, turnId: turnId, requester: nil, agentId: agentId)
