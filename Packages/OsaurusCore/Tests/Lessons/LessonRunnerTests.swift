@@ -86,6 +86,31 @@ struct LessonRunnerTests {
         #expect(runner.progress.record("start-a-chat").doneSteps == ["open"])
     }
 
+    /// Describing finishes once the card has something on it; the next
+    /// step rings Create Agent and finishes on the click, which may come
+    /// while the reply is still being written. The first task waits for
+    /// Next: finishing on the send would take the person to Agents before
+    /// the answer arrives.
+    @Test func createAnAgent_describeFinishesOnTheDraft_andCreateOnTheAgent() {
+        let host = FakeLessonHost()
+        let runner = runner(host)
+        runner.open(lesson: "create-an-agent", source: .index)
+        #expect(runner.currentStep?.id == "describe")
+        #expect(host.visited == [.newAgent])
+        host.current.counts[.agents] = 1
+        runner.refresh()
+        #expect(runner.currentStep?.id == "create")
+        #expect(host.heldAnchor == "lessons.agentCreate")
+        host.current.counts[.customAgents] = 1
+        runner.refresh()
+        #expect(runner.currentStep?.id == "chat")
+        host.visited = []
+        host.current.counts[.chats] = 1
+        runner.refresh()
+        #expect(runner.currentStep?.id == "chat")
+        #expect(host.visited.isEmpty)
+    }
+
     @Test func theBaselineSurvivesARelaunch() {
         let host = FakeLessonHost()
         host.current.counts[.chats] = 4

@@ -69,6 +69,17 @@ struct LessonCatalogTests {
         }
     }
 
+    /// A step that finishes when a chat starts finishes while the answer is
+    /// still coming, so the step after it must not take the person away.
+    @Test func noStepLeavesAChatBeforeItsAnswer() {
+        for lesson in LessonCatalog.bundled.orderedLessons {
+            for (step, next) in zip(lesson.steps, lesson.steps.dropFirst()) {
+                guard step.completeWhen?.countsToBaseline.contains(.chats) == true else { continue }
+                #expect(next.go == nil, "\(lesson.id).\(next.id) leaves the chat \(step.id) just started")
+            }
+        }
+    }
+
     @Test func theAgentCardsCarryTheirRoles_andTheNewestOwnAgentIsMarked() {
         let planner = Agent(name: "Planner", sourceTemplateID: Teammate.planner.templateID)
         let scout = Agent(name: "Scout", sourceTemplateID: Teammate.scout.templateID)

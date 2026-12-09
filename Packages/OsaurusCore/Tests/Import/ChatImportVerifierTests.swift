@@ -208,10 +208,16 @@ struct ChatImportFastPathTests {
         let asSkill = ChatImportFastPaths.run(bundle([("your message", nil, "Install this as a skill please\n" + file)]))
         #expect(asSkill.items.map(\.kind) == [.skill])
 
+        let pointed = ChatImportFastPaths.run(
+            bundle([("your message", nil, "Build me an agent for release notes and give it this skill:\n\n" + file)]))
+        #expect(pointed.items.map(\.kind) == [.skill], "\"this skill\" names what was pasted")
+        #expect(pointed.consumedDocumentIds == ["d1"])
+
         for undecided in [
             "Install this:\n" + file,
             "Is this an agent or a skill?\n" + file,
             "Add this agent.\nIt writes changelogs.\n" + file,
+            "Turn this agent into these skills:\n" + file,
         ] {
             let outcome = ChatImportFastPaths.run(bundle([("your message", nil, undecided)]))
             #expect(outcome.items.isEmpty, "the reader decides: \(undecided.prefix(40))")
@@ -221,6 +227,29 @@ struct ChatImportFastPathTests {
             ChatImportFastPaths.run(bundle([("https://example.com/notes.md", nil, "Add this agent:\n" + file)])).items
                 .isEmpty,
             "only the user's own message has a lead-in")
+    }
+
+    /// A pasted config inside the user's own words needs no reader; words
+    /// that carry setup of their own, or a fetched page, still get one.
+    @Test
+    func pastedMCPConfig_inPlainWordsSkipsTheReader() {
+        let config = "```json\n{\"mcpServers\":{\"acme-docs\":{\"url\":\"https://mcp.acme-docs.example/mcp\"}}}\n```"
+        let wrapped = ChatImportFastPaths.run(
+            bundle([("your message", nil, "I want an agent that answers questions from our docs. It should use this:\n" + config)]))
+        #expect(wrapped.items.map(\.kind) == [.mcpServer])
+        #expect(wrapped.consumedDocumentIds == ["d1"])
+
+        let moreSetup = ChatImportFastPaths.run(
+            bundle([("your message", nil, "Use this, and also run npx acme-login first:\n" + config)]))
+        #expect(moreSetup.items.map(\.kind) == [.mcpServer])
+        #expect(moreSetup.consumedDocumentIds.isEmpty)
+
+        let otherBlock = ChatImportFastPaths.run(
+            bundle([("your message", nil, "Use this:\n" + config + "\nthen:\n```bash\nacme login\n```")]))
+        #expect(otherBlock.consumedDocumentIds.isEmpty)
+
+        let page = ChatImportFastPaths.run(bundle([("https://example.com/readme", nil, "Install it:\n" + config)]))
+        #expect(page.consumedDocumentIds.isEmpty, "a fetched page may say more than its config")
     }
 
     @Test

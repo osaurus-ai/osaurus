@@ -818,7 +818,7 @@ public enum CapabilityClaimsEvaluator {
     static func harnessTimeout(for tool: String, default bound: TimeInterval?) -> TimeInterval? {
         guard let bound else { return nil }
         switch tool {
-        case ConfiguratorHandoffTool.toolName: return max(bound, ConfiguratorHandoffTool.wallClockSeconds)
+        case ConfiguratorHandoffTool.toolName: return max(bound, ConfiguratorHandoffTool.timeBudget.ceilingSeconds)
         case RunWorkflowTool.toolName: return max(bound, delegatedRunSeconds)
         default: return bound
         }

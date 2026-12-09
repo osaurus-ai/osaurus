@@ -72,6 +72,30 @@ struct HiddenAgentTarget: Sendable {
     var endsRun: (@Sendable (HandoffToolCall) -> Bool)? = nil
     /// The feed's step while the model works.
     var workingPhase: String = "working"
+    /// Sizes the run's time to its model; nil keeps `wallClockSeconds`.
+    var timeBudget: HandoffTimeBudget? = nil
+}
+
+/// A hidden run's time, sized to the model that runs it: `tokens` of output
+/// at its slowest recent decode rate, between `floorSeconds` and
+/// `ceilingSeconds`. A run that runs out of time records a miss, so the
+/// next one on that model gets longer.
+struct HandoffTimeBudget: Sendable {
+    let tokens: Int
+    let floorSeconds: TimeInterval
+    let ceilingSeconds: TimeInterval
+
+    func seconds(model: String) -> TimeInterval {
+        guard let rate = ModelThroughputLedger.cautiousTokensPerSecond(for: model), rate > 0 else {
+            return floorSeconds
+        }
+        return min(ceilingSeconds, max(floorSeconds, Double(tokens) / rate))
+    }
+
+    func missed(model: String, seconds: TimeInterval) {
+        guard seconds > 0 else { return }
+        ModelThroughputLedger.recordMiss(model: model, assumedTokensPerSecond: Double(tokens) / seconds, floor: 0)
+    }
 }
 
 final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidencyPlanning, SubagentContextAdmission,
@@ -329,13 +353,14 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
         }
 
         feed.emitPhase(target.workingPhase, detail: nil)
+        let wallClockSeconds = target.timeBudget?.seconds(model: resolved.name) ?? target.wallClockSeconds
         let result = try await AgentSubagentRunner.run(
             modelName: resolved.name,
             seedMessages: seedMessages,
             maxTokens: runContract?.responseTokens,
             admissionPositionLimit: runContract?.contextPositions,
             maxIterations: target.maxSteps,
-            deadline: Date().addingTimeInterval(target.wallClockSeconds),
+            deadline: Date().addingTimeInterval(wallClockSeconds),
             sessionId: "handoff-\(target.capability.id)-\(UUID().uuidString)",
             temperature: resolvedTemperature,
             generationSettings: await MainActor.run {
@@ -395,13 +420,17 @@ final class HiddenAgentHandoffKind: SubagentKind, SubagentPostAdmissionResidency
                 throw SubagentError.executionFailed(
                     message: "Cancelled with the turn.", retryable: false, reason: .upstreamCancelled)
             case .deadline, .none:
+                if case .deadline? = result.cancelCause {
+                    target.timeBudget?.missed(model: resolved.name, seconds: wallClockSeconds)
+                }
                 if let landed = Self.landedOutcome(log.all, target: target, exposed: Set(resolvedSpecs.map { $0.function.name })) {
                     var payload = landed.payload
                     payload["steps"] = result.iterations
                     payload["usage"] = usage
                     return SubagentResult(payload: payload, summary: landed.text)
                 }
-                throw SubagentError.timedOut("Took longer than \(Int(target.wallClockSeconds)) seconds.")
+                throw SubagentError.timedOut(
+                    "Took longer than \(Int(wallClockSeconds)) seconds.", retryable: false)
             }
         case .iterationCapReached:
             let outcome = target.classify(

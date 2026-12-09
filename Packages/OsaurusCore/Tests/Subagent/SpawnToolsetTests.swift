@@ -255,7 +255,7 @@ struct SpawnToolsetTests {
                 label: "worker",
                 maxElapsedSeconds: 120
             )
-            guard case .timedOut(let deadlineMessage, _) = deadline else {
+            guard case .timedOut(let deadlineMessage, _, _) = deadline else {
                 Issue.record("\(String(describing: cause)) mapped to \(deadline), expected .timedOut")
                 return
             }

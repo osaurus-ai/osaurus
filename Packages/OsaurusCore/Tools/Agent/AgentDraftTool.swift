@@ -19,7 +19,8 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
     /// Matches `tools` returns for a query.
     static let toolMatchLimit = 20
 
-    /// Keys a `patch`'s `agent` object may carry.
+    /// The agent fields a `patch` may set, top level beside `action`, in
+    /// the same shape `get` returns them.
     static let agentKeys: [String] = [
         "name", "description", "avatar", "model", "system_prompt", "template",
         "capabilities", "tools", "mcp_servers", "plugins",
@@ -28,13 +29,22 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
     let description =
         "Read or change the New Agent draft shown beside this chat. Nothing is created until the user clicks "
         + "Create Agent on the card. `get` returns the draft, what is still missing, and which fields the user edited "
-        + "themselves. `patch` sets fields with an `agent` object (the `osaurus_config` agent keys: name, "
-        + "description, avatar, model, system_prompt, capabilities, tools, mcp_servers, plugins); if any part is "
-        + "invalid nothing changes. Fields the user edited stay as they set them unless `override_user_edits`. "
+        + "themselves. `patch` sets the fields you pass beside `action` (name, description, avatar, model, "
+        + "system_prompt, capabilities, tools, mcp_servers, plugins), e.g. {\"action\": \"patch\", \"name\": "
+        + "\"Trip Planner\", \"system_prompt\": \"You plan trips...\"}; if any part is invalid nothing changes. "
+        + "Fields the user edited stay as they set them unless `override_user_edits`. "
         + "`tools` searches what the agent can be given on this Mac: built-in capabilities, Apple apps, and "
         + "installed tools, MCP servers, and plugins, with their exact names. `import` reads a link, snippet, "
         + "command, or file the user shared (`source`): an agent file fills the draft, and skills and MCP servers "
         + "are listed on the card to install when the user clicks Create."
+
+    /// `avatar: ""` asks for the name's initial instead of a mascot.
+    var preservedEmptyStringArguments: Set<String> { ["avatar"] }
+
+    /// `import` runs the same pipeline as `osaurus_import`, whose reader has
+    /// its own deadline (`ChatImportReader.wallClockSeconds`); a slow local
+    /// model needs all of it.
+    var bypassRegistryTimeout: Bool { true }
 
     let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -46,58 +56,51 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
             ]),
             "source": AgentDraftTool.stringField(
                 "For `import`: the link, snippet, command, or file text exactly as the user shared it."),
-            "agent": .object([
+            "name": AgentDraftTool.stringField("For `patch`: short, friendly name."),
+            "description": AgentDraftTool.stringField(
+                "For `patch`: one sentence on what the agent does, as other agents see it when routing work."),
+            "avatar": .object([
+                "type": .string("string"),
+                "enum": .array(([""] + AgentMascot.allCases.map(\.rawValue)).map { .string($0) }),
+                "description": .string("For `patch`: mascot id; \"\" shows the name's initial."),
+            ]),
+            "model": .object([
+                "type": .array([.string("string"), .string("null")]),
+                "description": .string(
+                    "For `patch`: model id from `osaurus_inspect` (models); null uses the default model."),
+            ]),
+            "system_prompt": AgentDraftTool.stringField(
+                "For `patch`: the agent's instructions, written to the agent in second person."),
+            "template": AgentDraftTool.stringField(
+                "For `patch`: starter template id that seeds description and instructions: "
+                    + AgentStarterTemplate.configTemplateIds.joined(separator: ", ") + "."),
+            "capabilities": .object([
+                "type": .string("object"),
+                "additionalProperties": .bool(true),
+                "description": .string(
+                    "For `patch`: built-in abilities, each a boolean (e.g. {\"web_search_enabled\": true}), plus "
+                        + "`apple_apps`: a list that replaces the set ("
+                        + AppleApp.allCases.map(\.rawValue).joined(separator: ", ")
+                        + "). Keys: " + AgentDraftTool.capabilityKeys.joined(separator: ", ") + "."),
+            ]),
+            "tools": .object([
                 "type": .string("object"),
                 "additionalProperties": .bool(false),
-                "description": .string("For `patch`: only the fields to change."),
                 "properties": .object([
-                    "name": AgentDraftTool.stringField("Short, friendly name."),
-                    "description": AgentDraftTool.stringField(
-                        "One sentence on what the agent does, as other agents see it when routing work."),
-                    "avatar": .object([
-                        "type": .string("string"),
-                        "enum": .array(([""] + AgentMascot.allCases.map(\.rawValue)).map { .string($0) }),
-                        "description": .string("Mascot id; \"\" shows the name's initial."),
+                    "mode": .object([
+                        "type": .string("string"), "enum": .array([.string("auto"), .string("manual")]),
                     ]),
-                    "model": .object([
-                        "type": .array([.string("string"), .string("null")]),
-                        "description": .string(
-                            "Model id from `osaurus_inspect` (models); null uses the default model."),
+                    "enabled": .object([
+                        "type": .string("array"), "items": .object(["type": .string("string")]),
+                        "description": .string("Manual mode: exact tool names from the `tools` action."),
                     ]),
-                    "system_prompt": AgentDraftTool.stringField(
-                        "The agent's instructions, written to the agent in second person."),
-                    "template": AgentDraftTool.stringField(
-                        "Starter template id that seeds description and instructions: "
-                            + AgentStarterTemplate.configTemplateIds.joined(separator: ", ") + "."),
-                    "capabilities": .object([
-                        "type": .string("object"),
-                        "additionalProperties": .bool(true),
-                        "description": .string(
-                            "Built-in abilities, each a boolean (e.g. {\"web_search_enabled\": true}), plus "
-                                + "`apple_apps`: a list that replaces the set ("
-                                + AppleApp.allCases.map(\.rawValue).joined(separator: ", ")
-                                + "). Keys: " + AgentDraftTool.capabilityKeys.joined(separator: ", ") + "."),
-                    ]),
-                    "tools": .object([
-                        "type": .string("object"),
-                        "additionalProperties": .bool(false),
-                        "properties": .object([
-                            "mode": .object([
-                                "type": .string("string"), "enum": .array([.string("auto"), .string("manual")]),
-                            ]),
-                            "enabled": .object([
-                                "type": .string("array"), "items": .object(["type": .string("string")]),
-                                "description": .string("Manual mode: exact tool names from `tools`."),
-                            ]),
-                        ]),
-                        "description": .string(
-                            "auto (default): every installed tool is available and picked per message. manual: "
-                                + "only `enabled` plus the listed `mcp_servers` / `plugins`."),
-                    ]),
-                    "mcp_servers": AgentDraftTool.groupField("MCP server names"),
-                    "plugins": AgentDraftTool.groupField("Plugin ids"),
                 ]),
+                "description": .string(
+                    "For `patch`: auto (default): every installed tool is available and picked per message. "
+                        + "manual: only `enabled` plus the listed `mcp_servers` / `plugins`."),
             ]),
+            "mcp_servers": AgentDraftTool.groupField("MCP server names"),
+            "plugins": AgentDraftTool.groupField("Plugin ids"),
             "reasons": .object([
                 "type": .string("object"),
                 "additionalProperties": .object(["type": .string("string")]),
@@ -178,18 +181,13 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
 
     @MainActor
     static func patch(_ draft: AgentDraft, args: [String: JSONValue], tool: String) -> String {
-        guard var object = args["agent"]?.objectValue, !object.isEmpty else {
-            return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "`patch` needs an `agent` object with the fields to change.",
-                field: "agent", tool: tool)
-        }
-        let unknown = object.keys.filter { !agentKeys.contains($0) }.sorted()
-        guard unknown.isEmpty else {
+        var object = args.filter { agentKeys.contains($0.key) }
+        guard !object.isEmpty else {
             return ToolEnvelope.failure(
                 kind: .invalidArgs,
-                message: "Unknown agent keys: \(unknown.joined(separator: ", ")). Allowed: "
+                message: "`patch` needs the fields to change beside `action`: "
                     + agentKeys.joined(separator: ", ") + ".",
-                field: "agent", tool: tool)
+                field: "action", tool: tool)
         }
         if object["name"] == nil { object["name"] = .string("") }
         let entry: AgentEntry
@@ -197,8 +195,7 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
             entry = try JSONDecoder().decode(AgentEntry.self, from: JSONEncoder().encode(JSONValue.object(object)))
         } catch {
             return ToolEnvelope.failure(
-                kind: .invalidArgs, message: "The `agent` object does not match the agent keys: \(error).",
-                field: "agent", tool: tool)
+                kind: .invalidArgs, message: "The patch fields do not match the agent keys: \(error).", tool: tool)
         }
         var reasons: [String: String] = [:]
         for (key, value) in args["reasons"]?.objectValue ?? [:] {
@@ -217,7 +214,7 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
                 draft.id, entry: entry, reasons: reasons,
                 overrideUserEdits: args["override_user_edits"]?.boolValue == true)
         } catch let error as AgentDraftStore.PatchError {
-            return ToolEnvelope.failure(kind: .invalidArgs, message: error.message, field: "agent", tool: tool)
+            return ToolEnvelope.failure(kind: .invalidArgs, message: error.message, tool: tool)
         } catch {
             return ToolEnvelope.failure(kind: .executionError, message: "\(error)", tool: tool)
         }
@@ -420,11 +417,15 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
         .init(key: "memory_enabled", summary: "Remember facts and preferences about the user across chats."),
         .init(key: "search_memory_enabled", summary: "Search past conversations and memory."),
         .init(key: "knowledge_enabled", summary: "Search the user's knowledge collections: documents, notes, files."),
-        .init(key: "db_enabled", summary: "Keep a private database: track, log, and query structured data with SQL tables."),
+        .init(
+            key: "db_enabled",
+            summary: "Keep a private database: track, log, and query records such as expenses, habits, or inventory with SQL tables."),
         .init(key: "self_scheduling_enabled", summary: "Schedule its own later or recurring runs: reminders, daily checks."),
         .init(key: "image_enabled", summary: "Generate and edit images."),
-        .init(key: "render_chart_enabled", summary: "Draw charts and graphs from data."),
-        .init(key: "calculator_enabled", summary: "Exact arithmetic and math."),
+        .init(key: "render_chart_enabled", summary: "Draw charts and graphs from data: trends, breakdowns, comparisons."),
+        .init(
+            key: "calculator_enabled",
+            summary: "Exact arithmetic and math: totals, sums, budgets, spending, costs, percentages, conversions."),
         .init(key: "speak_enabled", summary: "Speak replies aloud with text to speech."),
         .init(key: "task_checklist_enabled", summary: "Keep a todo checklist while working through multi-step tasks."),
         .init(key: "clarify_enabled", summary: "Ask the user a clarifying question when a request is ambiguous."),
@@ -434,12 +435,24 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
 
     static var capabilityKeys: [String] { capabilities.map(\.key) + ["apple_apps"] }
 
+    /// "budgeting", "tracked" and "expenses" find "budgets", "track" and
+    /// "expense": a lookup word without its ending.
+    static func stem(_ term: String) -> String {
+        for suffix in ["ing", "ed", "es", "s"] where term.hasSuffix(suffix) && term.count - suffix.count >= 4 {
+            return String(term.dropLast(suffix.count))
+        }
+        return term
+    }
+
     @MainActor
     static func lookup(query: String?, agent: Agent) -> [String: Any] {
         let terms = Set(
             (query ?? "").lowercased().split { $0.isWhitespace || $0 == "," }.map(String.init).filter { !$0.isEmpty })
         let on = Set(enabledCapabilities(agent))
-        func hits(_ text: String) -> Int { terms.filter(text.lowercased().contains).count }
+        func hits(_ text: String) -> Int {
+            let text = text.lowercased()
+            return terms.filter { text.contains(stem($0)) }.count
+        }
 
         var capabilityRows: [(row: [String: Any], hits: Int)] = capabilities.map { cap in
             (["key": cap.key, "summary": cap.summary, "on": on.contains(cap.key)], hits("\(cap.key) \(cap.summary)"))
@@ -489,7 +502,12 @@ final class AgentDraftTool: OsaurusTool, PermissionedTool, @unchecked Sendable {
             out["providers"] = groups.keys.sorted().compactMap { groups[$0] }
             out["installed_tools"] = installed.count
         } else {
-            out["capabilities"] = capabilityRows.filter { $0.hits > 0 }.sorted { $0.hits > $1.hits }.map(\.row)
+            let matchedCapabilities = capabilityRows.filter { $0.hits > 0 }.sorted { $0.hits > $1.hits }.map(\.row)
+            out["capabilities"] = matchedCapabilities
+            if matchedCapabilities.isEmpty {
+                out["capabilities_note"] =
+                    "No built-in ability matched those words. Call `tools` without `query` to see all of them."
+            }
             let matched = installed.filter { $0.hits > 0 }.sorted { a, b in
                 if a.hits != b.hits { return a.hits > b.hits }
                 if a.nameHits != b.nameHits { return a.nameHits > b.nameHits }

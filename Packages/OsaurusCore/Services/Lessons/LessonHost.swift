@@ -143,6 +143,7 @@ final class LiveLessonHost: LessonHost {
         return [
             .chats: ChatSessionsManager.shared.sessions.count,
             .customAgents: custom.count,
+            .agents: custom.count + AgentDraftStore.shared.unfinishedDrafts.count,
             .workflows: installed + WorkflowDraftStore.shared.drafts.count,
             .installedWorkflows: installed,
             .spaces: boards.spaces.count,
