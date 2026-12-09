@@ -14,6 +14,8 @@ import AppKit
 import CoreGraphics
 import Foundation
 import Testing
+import Vision
+import os
 
 @testable import OsaurusCore
 
@@ -173,6 +175,31 @@ struct FileReadImageAndFormatContractTests {
             try? await Task.sleep(for: .milliseconds(500))
             exit(lines.isEmpty ? 0 : 1)
         }
+    }
+
+    /// A Neural Engine runtime failure is not "no text": the same request
+    /// runs again on the CPU and its text comes back.
+    @Test func ocrFailureOnTheDefaultDeviceRetriesOnTheCPU() async throws {
+        let root = tmpRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("sign.png")
+        try Self.writePNG(text: "OSAURUS OCR TEST", to: url)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+
+        let attempts = OSAllocatedUnfairLock(initialState: [String]())
+        let lines = await FileReadImageSupport.recognizeTextLines { request in
+            let onCPU: Bool
+            if case .cpu = request.computeDevice(for: .main) { onCPU = true } else { onCPU = false }
+            attempts.withLock { $0.append(onCPU ? "cpu" : "default") }
+            guard onCPU else {
+                throw NSError(domain: "e5rtError", code: 13)
+            }
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        }
+
+        #expect(attempts.withLock { $0 } == ["default", "cpu"])
+        #expect(lines.joined(separator: " ").uppercased().contains("OSAURUS"), Comment(rawValue: "\(lines)"))
     }
 
     // MARK: - Unsupported document variants

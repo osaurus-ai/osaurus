@@ -1551,10 +1551,24 @@ struct DocumentEditTests {
         #expect(widgets["State"]?.first?.widgetStringValue == "NY")
         #expect(widgets["applicant.email"]?.first?.widgetStringValue == "ada@example.com")
         let bytes = try Data(contentsOf: url)
-        #expect(bytes.range(of: Data("/NeedAppearances".utf8)) != nil)
+        // PDFKit on macOS 26 sets the flag itself, with a line break before `true`.
+        #expect(String(decoding: bytes, as: UTF8.self).range(of: #"/NeedAppearances\s+true"#, options: .regularExpression) != nil)
         #expect(bytes.range(of: Data("/V /Pro".utf8)) != nil || bytes.range(of: Data("/V/Pro".utf8)) != nil)
+        #expect(bytes.range(of: Data("/AS /Pro".utf8)) != nil)
+        #expect(bytes.range(of: Data("/V /Yes".utf8)) != nil)
+        #expect(bytes.range(of: Data("/AS /Basic".utf8)) == nil)
         // The push button was left alone.
         #expect(widgets["Submit"]?.count == 1)
+
+        // The radio keeps its named options, so a later read (and a
+        // second fill) still sees Basic / Pro with Pro selected.
+        let structure = try await FileReadTool(rootPath: root).execute(
+            argumentsJSON: try json(["path": "intake.pdf", "mode": "structure"]))
+        let fields = try #require(EnvelopeAssertions.successPayload(structure)?["form_fields"] as? [[String: Any]])
+        let byName = Dictionary(uniqueKeysWithValues: fields.map { ($0["name"] as? String ?? "", $0) })
+        #expect(byName["Plan"]?["options"] as? [String] == ["Basic", "Pro"])
+        #expect(byName["Plan"]?["value"] as? String == "Pro")
+        #expect(byName["Agree"]?["value"] as? Bool == true)
 
         // Second pass: clearing the radio and unchecking works too.
         let cleared = try await edit(
@@ -1565,6 +1579,72 @@ struct DocumentEditTests {
         #expect(after["Agree"]?.first?.buttonWidgetState == .offState)
         #expect((after["Plan"] ?? []).allSatisfy { $0.buttonWidgetState == .offState })
         #expect(after["Name"]?.first?.widgetStringValue == "Ada Lovelace")
+    }
+
+    /// Indirect /AcroForm, a radio whose qualified name has a UTF-16 hex
+    /// part, and a checkbox that is its own field: each widget's /AS comes
+    /// from its own appearance states and /V lands on the field.
+    @Test func pdfFormStateWriterUpdatesQualifiedFieldsIncrementally() throws {
+        let appearance = pdfStream("/Type /XObject /Subtype /Form /BBox [0 0 14 14]", "")
+        let pdf = buildPDF([
+            1: "<< /Type /Catalog /Pages 2 0 R /AcroForm 9 0 R >>",
+            2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            3: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [6 0 R 7 0 R 8 0 R] >>",
+            4: "<< /T (order) /Kids [5 0 R] >>",
+            5: "<< /Parent 4 0 R /T <FEFF00730069007A0065> /FT /Btn /Ff 49152 /V /Off /Kids [6 0 R 7 0 R] >>",
+            6: "<< /Type /Annot /Subtype /Widget /Parent 5 0 R /AS /S /Rect [10 10 24 24] /AP << /N << /S 10 0 R /Off 10 0 R >> >> >>",
+            7: "<< /Type /Annot /Subtype /Widget /Parent 5 0 R /AS /Off /Rect [40 10 54 24] /AP << /N << /L 10 0 R /Off 10 0 R >> >> >>",
+            8: "<< /Type /Annot /Subtype /Widget /FT /Btn /T (Gift \\(wrap\\)) /V /Off /AS /Off /Rect [70 10 84 24] /AP << /N << /On 10 0 R /Off 10 0 R >> >> >>",
+            9: "<< /Fields [4 0 R 8 0 R] >>",
+            10: appearance,
+        ])
+
+        let out = try PDFFormStateWriter.update(pdf, states: ["order.size": "L", "Gift (wrap)": "On"], needAppearances: true)
+        #expect(out.starts(with: pdf), "the update must append, not rewrite")
+        let file = try PDFObjectFile(out)
+        #expect(file.object(6)?.value.dictValue("AS") == .name("Off"))
+        #expect(file.object(7)?.value.dictValue("AS") == .name("L"))
+        #expect(file.object(5)?.value.dictValue("V") == .name("L"))
+        #expect(file.object(8)?.value.dictValue("AS") == .name("On"))
+        #expect(file.object(8)?.value.dictValue("V") == .name("On"))
+        #expect(file.object(9)?.value.dictValue("NeedAppearances") == .raw("true"))
+        let original = try PDFObjectFile(pdf)
+        #expect(file.object(1)?.value == original.object(1)?.value, "an indirect AcroForm leaves the catalog alone")
+
+        let reopened = try #require(PDFDocument(data: out))
+        let widgets = (reopened.page(at: 0)?.annotations ?? []).filter { $0.type == "Widget" }
+        #expect(widgets.first { $0.buttonWidgetStateString == "L" }?.buttonWidgetState == .onState)
+        #expect(widgets.first { $0.buttonWidgetStateString == "S" }?.buttonWidgetState == .offState)
+
+        #expect(throws: PDFFormStateWriter.Failure.self) {
+            try PDFFormStateWriter.update(pdf, states: ["order.colour": "Red"], needAppearances: false)
+        }
+    }
+
+    /// Appearance dictionaries behind references, the way PDFKit on macOS
+    /// 26 saves them: each radio widget still gets /AS from its own states,
+    /// so only the chosen option turns on.
+    @Test func pdfFormStateWriterFollowsIndirectAppearanceDictionaries() throws {
+        let pdf = buildPDF([
+            1: "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            2: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            3: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [5 0 R 6 0 R] >>",
+            4: "<< /T (Plan) /FT /Btn /Ff 49152 /V /Off /Kids [5 0 R 6 0 R] >>",
+            5: "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /AS /Off /Rect [10 10 24 24] /AP 7 0 R >>",
+            6: "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /AS /Off /Rect [40 10 54 24] /AP << /N 9 0 R >> >>",
+            7: "<< /N 8 0 R >>",
+            8: "<< /Basic 10 0 R /Off 10 0 R >>",
+            9: "<< /Pro 10 0 R /Off 10 0 R >>",
+            10: pdfStream("/Type /XObject /Subtype /Form /BBox [0 0 14 14]", ""),
+        ])
+
+        let out = try PDFFormStateWriter.update(pdf, states: ["Plan": "Pro"], needAppearances: false)
+        let file = try PDFObjectFile(out)
+        #expect(file.object(5)?.value.dictValue("AS") == .name("Off"))
+        #expect(file.object(6)?.value.dictValue("AS") == .name("Pro"))
+        #expect(file.object(4)?.value.dictValue("V") == .name("Pro"))
+        let singleStream = PDFDict(entries: [("AP", .dict(PDFDict(entries: [("N", .ref(10, 0))])))])
+        #expect(file.appearanceStates(of: singleStream).isEmpty, "a single appearance stream has no named states")
     }
 
     @Test func pdfFillFormRefusalsAreSpecificAndLeaveTheFileUntouched() async throws {

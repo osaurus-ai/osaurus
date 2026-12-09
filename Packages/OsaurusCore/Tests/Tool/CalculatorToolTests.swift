@@ -159,6 +159,9 @@ struct CalculatorEngineTests {
         ("2 +", "ends early"),
         ("(2 + 3", "Missing `)`"),
         ("2 + 3)", "Unmatched `)`"),
+        ("(1, 2) * 3", "is a list, not one value"),
+        ("tip = 186.40 * 0.18; 2 * [tip, 1]", "`[a, b]` is a list"),
+        ("(1, 2", "Missing `)`"),
         ("foo + 1", "Unknown name `foo`"),
         ("x^2 = -1", "Unable to verify"),
         ("1/x = 0", "Unable to verify"),
@@ -347,6 +350,48 @@ struct CalculatorToolTests {
         let dict = try await run(["expression": "r = 3; pi * r^2"])
         let result = try #require(dict["result"] as? [String: Any])
         #expect(result["steps"] as? [String] == ["r = 3 → r = 3", "pi * r^2 → 28.2743338823081"])
+    }
+
+    /// Qwen 3.8 27B ends a tip calculation with a Python-style tuple; each
+    /// element comes back as its own step.
+    @Test(arguments: [
+        "tip = 186.40 * 0.18; total = 186.40 + tip; (tip, total, round(tip, 2), round(total, 2))",
+        "tip = 186.40 * 0.18; total = 186.40 + tip; [tip, total, round(tip, 2), round(total, 2)]",
+        "tip = 186.40 * 0.18; total = 186.40 + tip; tip, total, round(tip, 2), round(total, 2)",
+    ])
+    func wholeStatementListIsOneStepPerElement(_ expression: String) async throws {
+        let dict = try await run(["expression": expression])
+        let result = try #require(dict["result"] as? [String: Any])
+        #expect(result["result"] as? String == "219.95")
+        #expect(
+            result["steps"] as? [String] == [
+                "tip = 186.40 * 0.18 → tip = 33.552",
+                "total = 186.40 + tip → total = 219.952",
+                "tip → 33.552",
+                "total → 219.952",
+                "round(tip, 2) → 33.55",
+                "round(total, 2) → 219.95",
+            ])
+    }
+
+    @Test func bareListAfterQuadraticFormulaReturnsBothRoots() async throws {
+        let dict = try await run([
+            "expression":
+                "a=3; b=-7; c=-20; disc = b^2 - 4*a*c; x1 = (-b + sqrt(disc)) / (2*a); x2 = (-b - sqrt(disc)) / (2*a); x1, x2"
+        ])
+        let result = try #require(dict["result"] as? [String: Any])
+        let steps = try #require(result["steps"] as? [String])
+        #expect(steps.suffix(2) == ["x1 → 4", "x2 → -1.66666666666667"])
+    }
+
+    @Test(arguments: [
+        ("(3 + 4) * 2", "14"), ("max(1, 2)", "2"), ("(2, 3)", "3"),
+        ("1,250 * 2", "2500"), ("1,250,000 / 2", "625000"), ("1, 250", "250"),
+    ])
+    func listSplittingLeavesOtherParenthesesAlone(_ expression: String, _ expected: String) async throws {
+        let dict = try await run(["expression": expression])
+        let result = try #require(dict["result"] as? [String: Any])
+        #expect(result["result"] as? String == expected)
     }
 
     @Test(arguments: [

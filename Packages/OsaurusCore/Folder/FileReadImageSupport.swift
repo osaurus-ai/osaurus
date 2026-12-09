@@ -9,6 +9,7 @@
 //
 
 import CoreGraphics
+import CoreML
 import Foundation
 import ImageIO
 import PDFKit
@@ -116,21 +117,47 @@ enum FileReadImageSupport {
     }
 
     static func recognizeTextLines(in image: CGImage) async -> [String] {
+        await recognizeTextLines { request in
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        }
+    }
+
+    /// The default compute device can be the Neural Engine, whose runtime
+    /// intermittently refuses to load the recognizer (`e5rtError ... 13`)
+    /// for minutes at a time. That is not "no text", so a failed request is
+    /// retried once on the CPU before the image is reported as unreadable.
+    static func recognizeTextLines(
+        perform: @escaping @Sendable (VNRecognizeTextRequest) throws -> Void
+    ) async -> [String] {
         await withCheckedContinuation { (continuation: CheckedContinuation<[String], Never>) in
-            // No completion handler: when `perform` throws, Vision has
-            // already called it with the error, so resuming from both
-            // places traps.
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            let handler = VNImageRequestHandler(cgImage: image, options: [:])
             DispatchQueue.global(qos: .userInitiated).async {
                 var lines: [String] = []
-                if (try? handler.perform([request])) != nil {
-                    lines = orderedLines(from: request.results ?? [])
+                for onCPU in [false, true] {
+                    // No completion handler: when `perform` throws, Vision has
+                    // already called it with the error, so resuming from both
+                    // places traps.
+                    let request = VNRecognizeTextRequest()
+                    request.recognitionLevel = .accurate
+                    request.usesLanguageCorrection = true
+                    if onCPU {
+                        guard let cpu = cpuDevice(for: request) else { break }
+                        request.setComputeDevice(cpu, for: .main)
+                    }
+                    if (try? perform(request)) != nil {
+                        lines = orderedLines(from: request.results ?? [])
+                        break
+                    }
                 }
                 continuation.resume(returning: lines)
             }
+        }
+    }
+
+    private static func cpuDevice(for request: VNRecognizeTextRequest) -> MLComputeDevice? {
+        let devices = (try? request.supportedComputeStageDevices)?[.main] ?? []
+        return devices.first { device in
+            if case .cpu = device { return true }
+            return false
         }
     }
 

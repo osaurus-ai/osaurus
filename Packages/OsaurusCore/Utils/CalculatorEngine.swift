@@ -170,6 +170,95 @@ struct CalculatorEngine {
         source.split(whereSeparator: { $0 == ";" || $0 == "\n" })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+            .flatMap { listElements($0) ?? [$0] }
+    }
+
+    /// A whole statement that is a list, `a, b`, `(a, b)` or `[a, b]`, is one
+    /// step per element, the same as `a; b`. Nil for anything else, so a list
+    /// inside a larger expression still reaches the parser's list error.
+    static func listElements(_ statement: String) -> [String]? {
+        bracketedListElements(statement) ?? bareListElements(statement)
+    }
+
+    /// `a, b`: split at the commas the tokenizer reads as separators at the
+    /// top level (a thousands group like `1,250` is part of its number).
+    private static func bareListElements(_ statement: String) -> [String]? {
+        guard let tokens = try? Tokenizer.tokenize(statement) else { return nil }
+        var depth = 0
+        var separators = 0
+        for token in tokens {
+            switch token {
+            case .leftParen: depth += 1
+            case .rightParen: depth -= 1
+            case .comma where depth == 0: separators += 1
+            default: break
+            }
+        }
+        guard separators > 0 else { return nil }
+        let chars = Array(statement)
+        var parts: [String] = []
+        var start = 0
+        depth = 0
+        for (i, c) in chars.enumerated() {
+            switch c {
+            case "(", "[", "{":
+                depth += 1
+            case ")", "]", "}":
+                depth -= 1
+            case "," where depth == 0 && !isThousandsComma(chars, at: i):
+                parts.append(String(chars[start ..< i]))
+                start = i + 1
+            default:
+                break
+            }
+        }
+        parts.append(String(chars[start...]))
+        let trimmed = parts.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard trimmed.count == separators + 1, !trimmed.contains(where: \.isEmpty) else { return nil }
+        return trimmed
+    }
+
+    /// Mirrors `Tokenizer.number`: a comma inside a number literal with
+    /// exactly three digits after it.
+    private static func isThousandsComma(_ chars: [Character], at i: Int) -> Bool {
+        let isDigit = { (c: Character) in c.isASCII && c.isNumber }
+        guard i > 0, isDigit(chars[i - 1]),
+            (1...3).allSatisfy({ i + $0 < chars.count && isDigit(chars[i + $0]) }),
+            i + 4 >= chars.count || !isDigit(chars[i + 4])
+        else { return false }
+        var j = i - 1
+        while j >= 0, isDigit(chars[j]) || chars[j] == "," || chars[j] == "_" { j -= 1 }
+        return j < 0 || !(chars[j].isLetter || chars[j] == "_" || chars[j] == ".")
+    }
+
+    private static func bracketedListElements(_ statement: String) -> [String]? {
+        let chars = Array(statement)
+        guard let first = chars.first, "([{".contains(first) else { return nil }
+        var depth = 0
+        var start = 1
+        var elements: [String] = []
+        var closed = false
+        for (i, c) in chars.enumerated() {
+            switch c {
+            case "(", "[", "{":
+                depth += 1
+            case ")", "]", "}":
+                depth -= 1
+                if depth == 0 {
+                    guard i == chars.count - 1 else { return nil }
+                    elements.append(String(chars[start ..< i]))
+                    closed = true
+                }
+            case "," where depth == 1:
+                elements.append(String(chars[start ..< i]))
+                start = i + 1
+            default:
+                break
+            }
+        }
+        let trimmed = elements.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard closed, trimmed.count > 1, !trimmed.contains(where: \.isEmpty) else { return nil }
+        return trimmed
     }
 
     static let constants: [String: Double] = [
@@ -639,6 +728,12 @@ private struct Parser {
         case .leftParen:
             index += 1
             let inner = try parseExpression()
+            if current == .comma {
+                throw CalculatorError(
+                    "`(a, b)` or `[a, b]` is a list, not one value. Every `;` step's value already comes back, "
+                        + "so drop the list: \"tip = 186.4 * 0.18; total = 186.4 + tip\" returns both."
+                )
+            }
             guard current == .rightParen else { throw CalculatorError("Missing `)`.") }
             index += 1
             return inner
