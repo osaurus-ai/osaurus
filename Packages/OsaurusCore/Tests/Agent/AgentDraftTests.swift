@@ -200,11 +200,11 @@ struct AgentDraftToolTests {
         ConfigurationDomainBootstrap.registerBuiltIns()
         let draft = AgentDraftStore.shared.create(sessionID: UUID().uuidString)
         defer { AgentDraftStore.shared.delete(draft.id) }
-        let bad = try await run(#"{"action": "patch", "agent": {"persona": "x"}}"#, session: draft.sessionID)
-        #expect(bad["ok"] as? Bool == false)
+        let empty = try await run(#"{"action": "patch", "why": "x"}"#, session: draft.sessionID)
+        #expect(empty["ok"] as? Bool == false)
 
         let good = try await run(
-            #"{"action": "patch", "agent": {"name": "Scout", "avatar": "blue"}, "why": "Fits a lookout."}"#,
+            #"{"action": "patch", "name": "Scout", "avatar": "blue", "why": "Fits a lookout."}"#,
             session: draft.sessionID)
         #expect(good["ok"] as? Bool == true)
         let body = try #require(good["result"] as? [String: Any])
@@ -214,6 +214,44 @@ struct AgentDraftToolTests {
         #expect(summary["created"] as? Bool == false)
         #expect(AgentDraftStore.shared.draft(id: draft.id)?.reasons["avatar"] == "Fits a lookout.")
         #expect(AgentManager.shared.agent(for: draft.agent.id) == nil)
+    }
+
+    /// The fields sit beside `action`, the shape `get` returns; an unknown
+    /// field is rejected before anything runs, and `avatar: ""` (the
+    /// name's initial) is a real value, not an omitted one.
+    @Test
+    func patch_preflightTakesTopLevelFieldsAndKeepsAnEmptyAvatar() async throws {
+        ConfigurationDomainBootstrap.registerBuiltIns()
+        let tool = AgentDraftTool()
+        #expect(tool.bypassRegistryTimeout, "import's reader keeps its own deadline, as `osaurus_import` does")
+        func preflight(_ args: String) -> ToolRegistry.PreflightOutcome {
+            ToolRegistry.preflight(
+                argumentsJSON: args, schema: tool.parameters, toolName: tool.name,
+                preservingEmpty: tool.preservedEmptyStringArguments)
+        }
+        guard case .rejected = preflight(#"{"action": "patch", "persona": "x"}"#) else {
+            Issue.record("an unknown patch field passed preflight")
+            return
+        }
+        guard case .rejected = preflight(#"{"action": "patch", "agent": {"name": "Scout"}}"#) else {
+            Issue.record("a nested `agent` object passed preflight")
+            return
+        }
+
+        let draft = AgentDraftStore.shared.create(sessionID: UUID().uuidString)
+        defer { AgentDraftStore.shared.delete(draft.id) }
+        _ = try await run(#"{"action": "patch", "name": "Scout", "avatar": "blue"}"#, session: draft.sessionID)
+        guard case .ready(let args) = preflight(#"{"action": "patch", "avatar": "", "system_prompt": "You keep watch."}"#)
+        else {
+            Issue.record("preflight rejected a flat patch")
+            return
+        }
+        let response = try await run(args, session: draft.sessionID)
+        #expect(response["ok"] as? Bool == true, "\(response)")
+        let updated = try #require(AgentDraftStore.shared.draft(id: draft.id))
+        #expect(updated.agent.avatar == nil || updated.agent.avatar == "")
+        #expect(updated.agent.name == "Scout")
+        #expect(updated.agent.systemPrompt == "You keep watch.")
     }
 
     @Test
@@ -230,5 +268,30 @@ struct AgentDraftToolTests {
             let name = try #require(row["name"] as? String)
             #expect(assignable.contains(name), "\(name) is not an assignable tool")
         }
+    }
+
+    @Test
+    func toolsLookup_findsAbilitiesByTheJobAndSaysWhenNothingMatched() async throws {
+        ConfigurationDomainBootstrap.registerBuiltIns()
+        let draft = AgentDraftStore.shared.create(sessionID: UUID().uuidString)
+        defer { AgentDraftStore.shared.delete(draft.id) }
+        let budget = try await run(
+            #"{"action": "tools", "query": "budget spending transactions finance"}"#, session: draft.sessionID)
+        let found = try #require(budget["result"] as? [String: Any])
+        let keys = (found["capabilities"] as? [[String: Any]] ?? []).compactMap { $0["key"] as? String }
+        #expect(keys.contains("calculator_enabled"), "\(keys)")
+        #expect(found["capabilities_note"] == nil)
+
+        let wordForm = try await run(#"{"action": "tools", "query": "budgeting"}"#, session: draft.sessionID)
+        let formKeys = ((wordForm["result"] as? [String: Any])?["capabilities"] as? [[String: Any]] ?? [])
+            .compactMap { $0["key"] as? String }
+        #expect(formKeys.contains("calculator_enabled"), "\(formKeys)")
+        #expect(AgentDraftTool.stem("notes") == "note")
+        #expect(AgentDraftTool.stem("news") == "news")
+
+        let none = try await run(#"{"action": "tools", "query": "zqxv"}"#, session: draft.sessionID)
+        let empty = try #require(none["result"] as? [String: Any])
+        #expect((empty["capabilities"] as? [[String: Any]])?.isEmpty == true)
+        #expect(empty["capabilities_note"] is String)
     }
 }

@@ -67,7 +67,8 @@ public enum ConfiguratorSystemPromptBuilder {
         lines.append(
             "Draft early: as soon as you know roughly what the agent is for, even from a one-line "
                 + "starter, `agent_draft` {action: 'patch'} a whole first draft (name, description, avatar, "
-                + "model, system_prompt, and the capabilities its job needs), then refine it with the user. "
+                + "model, system_prompt, and the capabilities its job needs; one that works with numbers "
+                + "needs `calculator_enabled`), then refine it with the user. "
                 + "Do not interview them first. Ask at most two short questions at a time, and only ones "
                 + "whose answers change the agent; `clarify` offers choices."
         )

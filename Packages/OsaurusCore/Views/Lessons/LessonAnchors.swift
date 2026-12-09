@@ -27,6 +27,7 @@ enum LessonAnchors {
         "lessons.agent.keeper",
         "lessons.agent.newest",
         "lessons.architectSave",
+        "lessons.agentCreate",
     ]
 
     /// Settings search anchors lessons point at.

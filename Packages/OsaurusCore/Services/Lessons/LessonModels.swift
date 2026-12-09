@@ -322,6 +322,8 @@ enum LessonCount: String, Codable, CaseIterable, Sendable {
     case chats
     /// Agents the person made, not the built-in ones or the team.
     case customAgents
+    /// The person's agents plus New Agent drafts with something in them.
+    case agents
     /// The person's installed workflows plus drafts in progress; the
     /// defaults first run installs don't count.
     case workflows

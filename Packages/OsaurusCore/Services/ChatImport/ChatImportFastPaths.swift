@@ -42,7 +42,11 @@ enum ChatImportFastPaths {
                     let item = ChatImportMCPBuilder.item(from: server, origin: document.label, ids: &ids)
                     outcome.items.append(item)
                 }
-                if ChatImportMCPShape.isWholeConfig(document.text) { outcome.consumedDocumentIds.insert(document.id) }
+                if ChatImportMCPShape.isWholeConfig(document.text)
+                    || (isPasted(document) && ChatImportMCPShape.isOnlyFencedConfig(document.text))
+                {
+                    outcome.consumedDocumentIds.insert(document.id)
+                }
                 continue
             }
             if isAgentFile(path) || pastedKind(document, leadIn: leadIn) == .agent,
@@ -128,7 +132,16 @@ enum ChatImportFastPaths {
         let skill = !keys.isDisjoint(with: skillOnlyKeys)
         if agent != skill { return agent ? .agent : .skill }
         guard !agent, let leadIn else { return nil }
-        let words = Set(leadIn.lowercased().components(separatedBy: CharacterSet.letters.inverted))
+        let tokens = leadIn.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
+        if let kind = kindNamed(in: Set(tokens)) { return kind }
+        // Both kinds named ("an agent ... with this skill"): the one the
+        // paste is pointed at with "this" / "these" decides.
+        let pointedAt = zip(tokens, tokens.dropFirst()).filter { ["this", "these"].contains($0.0) }.map(\.1)
+        return kindNamed(in: Set(pointedAt))
+    }
+
+    /// The one kind `words` name, or nil for neither or both.
+    private static func kindNamed(in words: Set<String>) -> ChatImportItemKind? {
         let namesAgent = !words.isDisjoint(with: ["agent", "agents", "subagent", "subagents"])
         let namesSkill = !words.isDisjoint(with: ["skill", "skills"])
         if namesAgent == namesSkill { return nil }
@@ -349,6 +362,25 @@ enum ChatImportMCPShape {
         return trimmed.hasPrefix("{") && !parse(trimmed).isEmpty
     }
 
+    /// Every fenced block is an MCP config, and the words around them
+    /// ("Make an agent that uses this:") hold no setup of their own.
+    static func isOnlyFencedConfig(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let regex = try? NSRegularExpression(pattern: fencePattern) else { return false }
+        let ns = trimmed as NSString
+        let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return false }
+        var rest = trimmed as NSString
+        for match in matches.reversed() {
+            let block = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard block.hasPrefix("{"), !parse(stripJSONComments(block)).isEmpty else { return false }
+            rest = rest.replacingCharacters(in: match.range, with: "") as NSString
+        }
+        return !ChatImportLinkScanner.looksLikeSetupText((rest as String).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static let fencePattern = "```[a-zA-Z0-9_-]*\\n([\\s\\S]*?)```"
+
     private static func parse(_ json: String) -> [MCPJSONParser.Parsed.Server] {
         let parsed = MCPJSONParser.parse(json)
         if !parsed.servers.isEmpty { return parsed.servers }
@@ -379,7 +411,7 @@ enum ChatImportMCPShape {
         if trimmed.hasPrefix("{") { return [trimmed] }
         guard trimmed.contains("mcpServers") || trimmed.contains("\"servers\"") || trimmed.contains("\"command\"")
         else { return [] }
-        guard let regex = try? NSRegularExpression(pattern: "```[a-zA-Z0-9_-]*\\n([\\s\\S]*?)```") else { return [] }
+        guard let regex = try? NSRegularExpression(pattern: fencePattern) else { return [] }
         let ns = trimmed as NSString
         return regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length)).compactMap { match in
             let block = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)

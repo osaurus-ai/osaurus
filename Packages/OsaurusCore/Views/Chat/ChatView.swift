@@ -12351,6 +12351,7 @@ struct ChatView: View {
                             AgentDraftPanel(
                                 sessionId: session.sessionId,
                                 isGenerating: session.isStreaming,
+                                onStopGenerating: { session.stop() },
                                 userMessageCount: session.turns.filter { $0.role == .user && $0.origin != .authored }.count,
                                 onStartChat: { windowState.startNewChat(with: $0) },
                                 onCreated: onAgentCreated,

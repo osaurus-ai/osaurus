@@ -276,8 +276,9 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     case unavailable(String)
     /// Malformed arguments for the kind's contract.
     case invalidArgs(message: String, field: String? = nil, expected: String? = nil)
-    /// Hit a wall-clock / elapsed-time budget.
-    case timedOut(String, reason: SubagentFailureReason? = nil)
+    /// Hit a wall-clock / elapsed-time budget. Not retryable when the retry
+    /// would get the same fixed budget for the same request.
+    case timedOut(String, reason: SubagentFailureReason? = nil, retryable: Bool = true)
     /// Used the whole iteration budget without converging.
     case iterationCap(String)
     /// The inner loop attempted an unavailable child tool.
@@ -291,7 +292,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
 
     public var message: String {
         switch self {
-        case .denied(let m), .userDenied(let m, _), .unavailable(let m), .timedOut(let m, _), .iterationCap(let m),
+        case .denied(let m), .userDenied(let m, _), .unavailable(let m), .timedOut(let m, _, _), .iterationCap(let m),
             .toolRejected(let m), .overBudget(let m), .emptyExhausted(let m):
             return m
         case .invalidArgs(let m, _, _), .executionFailed(let m, _, _):
@@ -304,7 +305,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     public var reason: SubagentFailureReason? {
         switch self {
         case .userDenied(_, let reason), .executionFailed(_, _, let reason): return reason
-        case .timedOut(_, let reason): return reason ?? .timeout
+        case .timedOut(_, let reason, _): return reason ?? .timeout
         case .iterationCap: return .iterationCap
         case .toolRejected: return .toolRejected
         case .overBudget: return .overBudget
@@ -335,8 +336,8 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     public var retryable: Bool {
         switch self {
         case .denied, .userDenied, .unavailable, .invalidArgs, .toolRejected: return false
-        case .timedOut, .iterationCap, .overBudget, .emptyExhausted: return true
-        case .executionFailed(_, let retryable, _): return retryable
+        case .iterationCap, .overBudget, .emptyExhausted: return true
+        case .timedOut(_, _, let retryable), .executionFailed(_, let retryable, _): return retryable
         }
     }
 
@@ -360,7 +361,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
                 expected: expected,
                 tool: tool
             )
-        case .timedOut(let m, _):
+        case .timedOut(let m, _, _):
             return ToolEnvelope.failure(
                 kind: .timeout, message: m, tool: tool, retryable: retryable, metadata: metadata)
         case .iterationCap(let m), .overBudget(let m), .emptyExhausted(let m):

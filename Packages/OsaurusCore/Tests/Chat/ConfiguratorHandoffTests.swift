@@ -280,6 +280,40 @@ struct ConfiguratorHandoffTests {
         #expect(await model.requests.count == 1, "no step ran after Stop")
     }
 
+    /// A handoff that runs out of its wall clock is not offered as a retry:
+    /// the same request in the same turn would take as long again.
+    @Test
+    func aHandoffThatRunsOutOfTimeIsNotRetryable() async throws {
+        let base = ConfiguratorHandoffTool.target
+        let target = HiddenAgentTarget(
+            agentId: base.agentId, capability: base.capability, feedTitle: base.feedTitle,
+            maxSteps: base.maxSteps, wallClockSeconds: 0.3, systemPrompt: base.systemPrompt,
+            toolNames: base.toolNames, configuredModel: base.configuredModel, temperature: base.temperature,
+            classify: base.classify)
+        let kind = HiddenAgentHandoffKind(
+            target: target, seedUserContent: "[Request]\nuser_message: every Monday, list changed files",
+            evalModel: "scripted-configurator",
+            streamProvider: { _ in
+                ResponsesGenerationStream.compatibility(AsyncThrowingStream { _ in })
+            })
+        let scope = SubagentScope(sessionId: "s-\(UUID().uuidString)", toolCallId: "call", agentId: Agent.defaultId)
+        let resolved = try await kind.resolveModel(scope)
+        let feed = SubagentFeed(toolCallId: "call", kindId: "configurator", title: "Osaurus settings")
+
+        do {
+            _ = try await kind.run(scope, resolved, feed: feed, interrupt: InterruptToken())
+            Issue.record("a run that never answers finished")
+        } catch let error as SubagentError {
+            #expect(error.reason == .timeout)
+            #expect(!error.retryable)
+            let envelope = try #require(
+                (try? JSONSerialization.jsonObject(with: Data(error.envelope(tool: "configurator_handoff").utf8)))
+                    as? [String: Any])
+            #expect(envelope["kind"] as? String == ToolEnvelope.Kind.timeout.rawValue)
+            #expect(envelope["retryable"] as? Bool == false)
+        }
+    }
+
     // MARK: - Outcome
 
     @Test
@@ -357,10 +391,33 @@ struct ConfiguratorHandoffTests {
     }
 
     @Test
+    func theHandoffsTimeFollowsTheModelsSpeed() {
+        let budget = ConfiguratorHandoffTool.timeBudget
+        #expect(ConfiguratorHandoffTool.target.timeBudget?.tokens == budget.tokens)
+        let model = "OsaurusAI/handoff-speed-\(UUID().uuidString)"
+        #expect(budget.seconds(model: model) == ConfiguratorHandoffTool.wallClockSeconds, "unmeasured")
+        ModelThroughputLedger.record(model: model, tokensPerSecond: 60, tokens: 800)
+        #expect(budget.seconds(model: model) == ConfiguratorHandoffTool.wallClockSeconds, "fast never gets less")
+        ModelThroughputLedger.record(model: model, tokensPerSecond: 5, tokens: 800)
+        #expect(budget.seconds(model: model) == 1_200, "sized for the slowest recent rate")
+        ModelThroughputLedger.record(model: model, tokensPerSecond: 1, tokens: 800)
+        #expect(budget.seconds(model: model) == budget.ceilingSeconds)
+    }
+
+    @Test
+    func aHandoffThatRanOutOfTimeGetsMoreOnTheNext() {
+        let budget = ConfiguratorHandoffTool.timeBudget
+        let model = "OsaurusAI/handoff-miss-\(UUID().uuidString)"
+        let first = budget.seconds(model: model)
+        budget.missed(model: model, seconds: first)
+        #expect(budget.seconds(model: model) == first * 2)
+    }
+
+    @Test
     func theEvalHarnessGivesTheHandoffItsOwnWallClock() {
         let handoff = ConfiguratorHandoffTool.toolName
         #expect(CapabilityClaimsEvaluator.harnessTimeout(for: handoff, default: 25)
-            == ConfiguratorHandoffTool.wallClockSeconds)
+            == ConfiguratorHandoffTool.timeBudget.ceilingSeconds)
         #expect(CapabilityClaimsEvaluator.harnessTimeout(for: "osaurus_config", default: 25) == 25)
         #expect(CapabilityClaimsEvaluator.harnessTimeout(for: handoff, default: nil) == nil)
     }

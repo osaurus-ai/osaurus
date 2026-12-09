@@ -40,9 +40,13 @@ final class ConfiguratorHandoffTool: OsaurusTool, @unchecked Sendable {
     var bypassRegistryTimeout: Bool { true }
 
     /// Steps and time for one handoff. An approval card can hold the run
-    /// while the user reads it.
+    /// while the user reads it. A model on this Mac can spend minutes on a
+    /// step a cloud model takes seconds on, so the time follows its speed:
+    /// enough for every step's output plus reasoning, never under ten
+    /// minutes.
     static let maxSteps = 8
     static let wallClockSeconds: TimeInterval = 600
+    static let timeBudget = HandoffTimeBudget(tokens: 6_000, floorSeconds: wallClockSeconds, ceilingSeconds: 1_800)
 
     /// Test seams.
     private let evalModel: String?
@@ -122,7 +126,8 @@ final class ConfiguratorHandoffTool: OsaurusTool, @unchecked Sendable {
         configuredModel: { ConfiguratorConfigurationStore.load().resolvedModel },
         temperature: { ConfiguratorConfigurationStore.load().temperature },
         classify: { calls, digest, exposed in classify(calls, digest: digest, exposedToolNames: exposed) },
-        endsRun: { importFinished($0) }
+        endsRun: { importFinished($0) },
+        timeBudget: timeBudget
     )
 
     // MARK: - Seed

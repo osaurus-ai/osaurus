@@ -15,6 +15,9 @@ import SwiftUI
 struct AgentDraftPanel: View {
     let sessionId: UUID?
     var isGenerating = false
+    /// Stops the Configurator's reply, so Create can save the draft as it
+    /// stands without a later patch landing on it.
+    var onStopGenerating: () -> Void = {}
     /// Messages the person has sent this chat, for telemetry.
     var userMessageCount = 0
     /// Opens a chat with the created agent.
@@ -730,9 +733,8 @@ struct AgentDraftPanel: View {
 
     private func blocker(_ draft: AgentDraft) -> String? {
         let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { return L("Give it a name to create it.") }
+        if name.isEmpty { return isGenerating ? L("Wait for the Configurator to finish.") : L("Give it a name to create it.") }
         if nameTaken(name) { return L("Pick a name no other agent uses.") }
-        if isGenerating { return L("Wait for the Configurator to finish.") }
         if creating { return L("Installing what it needs…") }
         return nil
     }
@@ -761,7 +763,11 @@ struct AgentDraftPanel: View {
                     .glyphSize(.footnote, weight: .semibold)
                     .foregroundStyle(blocker == nil ? theme.statusInk(.success) : ink)
                     .accessibilityHidden(true)
-                Text(verbatim: blocker ?? L("Ready. Keep refining, or create it now."))
+                Text(
+                    verbatim: blocker
+                        ?? (isGenerating
+                            ? L("Still drafting. You can create it as it is now.")
+                            : L("Ready. Keep refining, or create it now.")))
                     .font(SettingsFont.rowDescription)
                     .foregroundColor(ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -769,6 +775,7 @@ struct AgentDraftPanel: View {
             Spacer(minLength: theme.space.s8)
             SettingsButton(.primary, L("Create Agent"), icon: "checkmark", verbatim: true) { create(draft) }
                 .disabled(blocker != nil)
+                .lessonAnchor("lessons.agentCreate")
         }
         .animation(theme.motion.quick, value: blocker)
     }
@@ -782,8 +789,11 @@ struct AgentDraftPanel: View {
         return agent
     }
 
-    private func create(_ draft: AgentDraft) {
-        guard blocker(draft) == nil, !creating else { return }
+    private func create(_ shown: AgentDraft) {
+        guard blocker(shown) == nil, !creating else { return }
+        if isGenerating { onStopGenerating() }
+        let draft = store.draft(id: shown.id) ?? shown
+        guard blocker(draft) == nil else { return }
         let pending = draft.queuedImports.filter { $0.kind != .manualStep }
         guard !pending.isEmpty else {
             let agent = Self.prepared(draft)
