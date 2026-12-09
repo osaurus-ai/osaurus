@@ -124,6 +124,9 @@ public final class BackgroundTaskManager: ObservableObject {
     /// exists, without paying this registry's initial defaults read otherwise.
     private(set) static var sharedIfInitialized: BackgroundTaskManager?
 
+    /// Posted on the main actor when a chat task parks on a clarify question or is answered.
+    public static let clarifyChanged = Notification.Name("BackgroundTaskManager.clarifyChanged")
+
     // MARK: - Published State
 
     /// All background tasks keyed by task ID
@@ -2616,6 +2619,8 @@ public final class BackgroundTaskManager: ObservableObject {
     /// Clearing it is a no-op here — the next streaming tick is the
     /// single writer for the `.running` transition.
     private func handleChatClarifyChange(taskId: UUID, payload: ClarifyPayload?) {
+        // Parked or resumed: whoever shows the chat's state elsewhere (the phone's draft preview) looks again.
+        NotificationCenter.default.post(name: Self.clarifyChanged, object: nil)
         guard let state = backgroundTasks[taskId], let payload else { return }
         state.status = .waitingForInput
         state.currentStep = "Waiting for clarification"

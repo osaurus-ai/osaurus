@@ -166,6 +166,13 @@ final class SyncWorkflowDrafts {
     private var cancellables: Set<AnyCancellable> = []
     private var observers: [NSObjectProtocol] = []
     private var publishTask: Task<Void, Never>?
+    /// The draft write in flight; the next waits for it.
+    private var writeTask: Task<Void, Never>?
+    /// What the next publish looks at: every draft, or only those testing these runs.
+    private var dirtyAll = false
+    private var dirtyRuns: Set<UUID>?
+    /// The live runs as last seen, to tell which moved.
+    private var lastLive: [UUID: WorkflowRun] = [:]
     /// What was last written for each draft, by session: a record is written only when it changed.
     private var written: [UUID: SyncDeviceFeedContract.WorkflowDraftRecord] = [:]
 
@@ -177,13 +184,36 @@ final class SyncWorkflowDrafts {
         let drafts = WorkflowDraftStore.shared
         drafts.$drafts.map { _ in () }
             .merge(with: drafts.$openSaves.map { _ in () })
-            // A test run finishing changes the draft's evidence, not the draft.
-            .merge(with: WorkflowRunStore.shared.$live.map { _ in () })
             .merge(with: InstalledWorkflowStore.shared.$workflows.map { _ in () })
             // The Architect starting or stopping for another device: Building, or not.
             .merge(with: SyncHostRunner.shared.$runningFor.map { _ in () })
+            // Parked on a question, or answered: Building, or not.
+            .merge(
+                with: NotificationCenter.default.publisher(for: BackgroundTaskManager.clarifyChanged).map { _ in () }
+            )
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncWorkflowDrafts.shared.schedulePublish() } }
+            .store(in: &cancellables)
+        // A test run moving changes its draft's evidence, not the draft: only the drafts it belongs to are looked at
+        // again, so a workflow run unrelated to any draft rebuilds nothing.
+        WorkflowRunStore.shared.$live
+            .receive(on: DispatchQueue.main)
+            .sink { live in
+                MainActor.assumeIsolated {
+                    let feed = SyncWorkflowDrafts.shared
+                    let moved = live.values.filter { feed.lastLive[$0.id] != $0 }
+                    let ended = feed.lastLive.values.filter { live[$0.id] == nil }
+                    feed.lastLive = live
+                    // A phone's test that ended needs no more routing to the phone.
+                    for run in moved + ended where run.status.isTerminal || live[run.id] == nil {
+                        SyncWorkflowDrafts.phoneTries.remove(run.id)
+                    }
+                    // A step's own run counts for the test it belongs to.
+                    let runs = Set((moved + ended).flatMap { [$0.id] + [$0.rootRunID].compactMap { $0 } })
+                    guard !runs.isEmpty else { return }
+                    feed.schedulePublish(runs: runs)
+                }
+            }
             .store(in: &cancellables)
         observers += SyncService.shared.observeCore(
             attach: { _ in
@@ -194,16 +224,26 @@ final class SyncWorkflowDrafts {
             detach: {})
     }
 
-    func schedulePublish() {
+    /// Every draft looked at again (`runs` nil), or only those with one of `runs` among their tests.
+    func schedulePublish(runs: Set<UUID>? = nil) {
+        if let runs {
+            dirtyRuns = (dirtyRuns ?? []).union(runs)
+        } else {
+            dirtyAll = true
+        }
         publishTask?.cancel()
         publishTask = Task { @MainActor in
             try? await Task.sleep(for: Self.publishDebounce)
             guard !Task.isCancelled else { return }
-            publishNow()
+            let all = dirtyAll
+            let runs = dirtyRuns ?? []
+            dirtyAll = false
+            dirtyRuns = nil
+            publishNow(runs: all ? nil : runs)
         }
     }
 
-    private func publishNow() {
+    private func publishNow(runs: Set<UUID>?) {
         guard SyncService.shared.core != nil else { return }
         let cutoff = Date().addingTimeInterval(-Self.freshFor)
         var changed: [(UUID, SyncDeviceFeedContract.WorkflowDraftRecord)] = []
@@ -212,12 +252,16 @@ final class SyncWorkflowDrafts {
                 let session = draft.sessionID.flatMap(UUID.init(uuidString:)),
                 draft.updatedAt > cutoff || WorkflowDraftStore.shared.openSaves[draft.id] != nil
             else { continue }
+            if let runs, runs.isDisjoint(with: draft.testRunIDs) { continue }
             let record = Self.record(for: draft)
             guard written[session] != record else { continue }
             changed.append((session, record))
         }
         guard !changed.isEmpty else { return }
-        Task.detached(priority: .utility) {
+        // One write at a time, in order: an older record never lands after a newer one.
+        let previous = writeTask
+        writeTask = Task.detached(priority: .utility) {
+            await previous?.value
             var done: [(UUID, SyncDeviceFeedContract.WorkflowDraftRecord)] = []
             for (session, record) in changed {
                 // A chat that isn't synced (yet) has no scope; the next change tries again.
@@ -390,10 +434,10 @@ final class SyncWorkflowDrafts {
 
     static let exampleLimit = 5
 
-    /// A chat another device is running here now: the Architect is changing its draft.
+    /// A chat another device is running here now and not parked on a question: the Architect is changing its draft.
     static func isGenerating(_ draft: WorkflowDraft) -> Bool {
         guard let session = draft.sessionID.flatMap(UUID.init(uuidString:)) else { return false }
-        return SyncHostRunner.shared.isHosting(sessionId: session)
+        return SyncHostRunner.shared.isWorking(sessionId: session)
     }
 
     /// The steps in run order, each with what it does, how it went in `run`, and whether the last change touched it.
@@ -622,7 +666,7 @@ final class SyncWorkflowDrafts {
         switch draft(sessionId: sessionId, draftId: draftId) {
         case .success(let draft):
             if let session = draft.sessionID.flatMap(UUID.init(uuidString:)),
-                SyncHostRunner.shared.isHosting(sessionId: session)
+                SyncHostRunner.shared.isWorking(sessionId: session)
             {
                 return .failure(.draftBusy)
             }
@@ -643,7 +687,7 @@ final class SyncWorkflowDrafts {
         }
         guard let draft = WorkflowDraftStore.shared.draft(id: id) else { return .failure(.draftNotFound) }
         if let session = draft.sessionID.flatMap(UUID.init(uuidString:)),
-            SyncHostRunner.shared.isHosting(sessionId: session)
+            SyncHostRunner.shared.isWorking(sessionId: session)
         {
             return .failure(.draftBusy)
         }

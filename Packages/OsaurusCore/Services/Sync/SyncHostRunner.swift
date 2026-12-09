@@ -788,6 +788,14 @@ final class SyncHostRunner: ObservableObject {
         runningFor[sessionId] != nil
     }
 
+    /// Hosting the chat and not parked on a clarify question: the agent is working now. A parked run stays
+    /// hosted until the answer, but changes nothing meanwhile.
+    func isWorking(sessionId: UUID) -> Bool {
+        guard isHosting(sessionId: sessionId) else { return false }
+        let parked = BackgroundTaskManager.shared.liveTask(forSessionId: sessionId)?.chatSession?.awaitingClarify
+        return parked == nil
+    }
+
     private static func deviceLabel(_ deviceKey: String?) -> String {
         if SyncPhoneDevices.isPhone(deviceKey: deviceKey) { return L("Your iPhone") }
         return deviceKey.flatMap { SyncService.shared.deviceName(forKey: $0) } ?? L("Your other device")
