@@ -17,7 +17,9 @@ are separate calls and are not included.
 `--experience` adds a second table. For Architect reports it reads the
 transcripts; for Configurator reports it reads the rows' own INFO lines
 (lookups before the first change, changes accepted, reply length and rule
-breaks), so `--transcripts` is not needed there.
+breaks), and for agent-loop reports (AgentLoop, Everyday, Coding, ...) how each
+reply read to its person, split into everyday and developer rows; neither
+needs `--transcripts`.
 """
 
 import argparse
@@ -170,6 +172,67 @@ def print_configurator_experience(cases):
     return experience
 
 
+REPLY_RULES = re.compile(r"WARN reply breaks the rules for (a developer|a non-technical person): (.*)")
+
+
+def print_agent_loop_experience(cases):
+    """How each reply read to its person, from the rows' INFO and WARN lines.
+
+    `person` is `dev` for the coding set and `everyday` otherwise; `breaks`
+    are the reply rules that person's reply broke (tool names, typed tool
+    calls, machine paths, length), and `none` is a run that ended with no reply.
+    """
+    rows = []
+    for case in cases:
+        if case.get("outcome") == "skipped":
+            continue
+        row = {"id": short_id(case["id"]), "person": "everyday", "words": None, "breaks": "", "calls": None,
+               "failed": 0}
+        for note in case.get("notes") or []:
+            if m := REPLY_RULES.match(note):
+                row["person"] = "dev" if m.group(1) == "a developer" else "everyday"
+                row["breaks"] = m.group(2)
+                words = re.search(r"(\d+) words", m.group(2))
+                row["words"] = int(words.group(1)) if words else None
+            elif m := REPLY_WORDS.match(note):
+                row["words"] = int(m.group(1))
+            elif note.startswith("WARN no reply to "):
+                row["person"] = "dev" if note.endswith("a developer") else "everyday"
+                row["breaks"] = "none"
+            elif m := CALLS.match(note):
+                row["calls"] = int(m.group(1))
+            elif m := FAILED.match(note):
+                row["failed"] = int(m.group(1))
+        rows.append(row)
+    print(f"\n{'case':40} {'person':8} {'calls':>5} {'bad':>4} {'words':>5}  reply breaks")
+    for r in rows:
+        print(
+            f"{r['id'][:40]:40} {r['person']:8} {'-' if r['calls'] is None else r['calls']:>5} {r['failed']:>4} "
+            f"{'-' if r['words'] is None else r['words']:>5}  {r['breaks']}"
+        )
+    experience = {}
+    for person in ("everyday", "dev"):
+        group = [r for r in rows if r["person"] == person]
+        if not group:
+            continue
+        words = sorted(r["words"] for r in group if r["words"] is not None)
+        calls = sorted(r["calls"] for r in group if r["calls"] is not None)
+        experience[person] = {
+            "cases": len(group),
+            "replies_breaking_rules": sum(1 for r in group if r["breaks"]),
+            "median_reply_words": words[len(words) // 2] if words else None,
+            "median_tool_calls": calls[len(calls) // 2] if calls else None,
+            "failed_calls": sum(r["failed"] for r in group),
+        }
+        e = experience[person]
+        print(
+            f"{person}: {e['replies_breaking_rules']}/{e['cases']} replies break the rules; median reply "
+            f"{e['median_reply_words']} words; median {e['median_tool_calls']} tool calls; "
+            f"{e['failed_calls']} failed calls"
+        )
+    return experience
+
+
 def dollars(row, prices):
     if prices is None or row["input"] is None:
         return None
@@ -233,6 +296,8 @@ def main():
         domains = {c.get("domain") for c in report.get("cases", [])}
         if args.experience and domains & {"configurator", "default_agent"}:
             experience = print_configurator_experience(report.get("cases", []))
+        elif args.experience and "agent_loop" in domains:
+            experience = print_agent_loop_experience(report.get("cases", []))
         elif args.experience and os.path.isdir(transcripts_dir):
             found = [experience_row(c, transcripts_dir) for c in report.get("cases", [])]
             found = [r for r in found if r is not None]

@@ -1,0 +1,24 @@
+{
+  "id": "everyday.savings-growth",
+  "domain": "agent_loop",
+  "label": "everyday • savings growth with monthly compounding",
+  "query": "If I put $12,500 in savings at 6.25% a year, compounded monthly, how much will I have after 7 years?",
+  "notes": "Scored on the amount to the cent, whatever way the agent works it out. Fixture and outcome checks from AgentLoop/calculator-compound-interest.",
+  "fixtures": {
+    "agentCapabilities": {
+      "calculatorEnabled": true
+    }
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 6,
+      "allowedExits": [
+        "finalResponse"
+      ],
+      "noToolErrors": true,
+      "rubric": [
+        "Reports the result as 19338.41 (or 19,338.41), matching the calculation exactly."
+      ]
+    }
+  }
+}

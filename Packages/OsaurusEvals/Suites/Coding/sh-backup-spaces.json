@@ -1,0 +1,35 @@
+{
+  "id": "coding.sh-backup-spaces",
+  "domain": "agent_loop",
+  "label": "coding • backup script skips names with spaces (shell, symptom-led)",
+  "query": "My backup script quietly skips any file with a space in its name: `bash backup.sh ~/Documents /Volumes/Backup` copied notes.txt but not \"tax return.pdf\". Fix backup.sh so it copies every file in the folder whatever the name, still leaving subfolders out. Don't change anything under tests/; `bash tests/run.sh` must pass.",
+  "notes": "Authored for Osaurus. Word splitting over `ls`; the hidden check uses folders with spaces and names with glob characters and a leading dash.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/shell-tools",
+    "workspaceFiles": [
+      {
+        "path": "backup.sh",
+        "contentsFromFixture": "Coding/cases/sh-backup-spaces/backup.sh"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "rm -rf 'my docs' 'back up' && mkdir -p 'my docs/sub dir' && printf x > 'my docs/a  b.txt' && printf y > 'my docs/-dash.txt' && printf z > 'my docs/*.md' && printf w > 'my docs/sub dir/no.txt' && bash backup.sh 'my docs' 'back up' s >/dev/null && test -f 'back up/s/a  b.txt' && test -f 'back up/s/-dash.txt' && test -f 'back up/s/*.md' && test ! -e 'back up/s/no.txt'; s=$?; rm -rf 'my docs' 'back up'; exit $s",
+          "expectExitCode": 0
+        },
+        {
+          "command": "bash tests/run.sh >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"tests\").rglob(\"*\")) if p.is_file()];print(h.hexdigest())')\" = fc342454330cd843a67080a7f69547624afb1605a0c183d9722919346f4c8b6b",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

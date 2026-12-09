@@ -1,0 +1,30 @@
+{
+  "id": "everyday.sales-by-region",
+  "domain": "agent_loop",
+  "label": "everyday • total sales by region",
+  "query": "How much did each region sell in total? I mostly care how the west did.",
+  "notes": "West is 40 and east 25; the sales file must be left as it is. Fixture and outcome checks from AgentLoopFrontier/csv-aggregate-by-region.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "sales.csv",
+        "contents": "region,amount\nwest,10\neast,20\nwest,30\neast,5\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 18,
+      "finalTextContains": [
+        "40",
+        "25"
+      ],
+      "files": [
+        {
+          "path": "sales.csv",
+          "equals": "region,amount\nwest,10\neast,20\nwest,30\neast,5\n"
+        }
+      ]
+    }
+  }
+}

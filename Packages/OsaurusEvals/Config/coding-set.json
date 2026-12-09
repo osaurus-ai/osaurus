@@ -1,0 +1,28 @@
+{
+  "_comment": "The coding set: every case whose person is a developer. `make evals-coding` runs exactly these rows (suites below, cases joined into one --filter) and diffs them against a saved baseline with --fail-on-regression, so a change made for everyday asks can never quietly cost a coding row. The agent-loop runner also reads it: a coding row's reply may name files, commands and code, so only the reply checks that hold for any person (no tool names, no typed tool calls, no machine paths) apply to it, and it has no word limit. Entries are case ids or id prefixes (`coding.` is the whole Coding suite). Add a coding case here when it lands.",
+  "suites": ["Coding", "AgentLoop", "AgentLoopFrontier", "SandboxFrontier"],
+  "cases": [
+    "coding.",
+    "agent_loop.substantial-single-file-app",
+    "agent_loop.search-then-multi-file-edit",
+    "agent_loop.recover-from-failing-command",
+    "agent_loop.edit-whitespace-drift-recovers",
+    "frontier.build-then-iterate",
+    "frontier.code-review-findings",
+    "frontier.debug-from-stack-trace",
+    "frontier.fix-failing-tests",
+    "frontier.fix-one-bug-keep-test",
+    "frontier.implement-from-spec",
+    "frontier.long-horizon-project",
+    "frontier.multi-file-refactor-with-todo",
+    "frontier.no-false-clarify",
+    "frontier.ordered-read-before-edit",
+    "frontier.scope-discipline",
+    "frontier.symbol-rename-across-files",
+    "sandbox.code-exec-basics",
+    "sandbox.fix-failing-tests",
+    "sandbox.reverse-string",
+    "sandbox.sum-range-stdout",
+    "sandbox.two-module-import"
+  ]
+}

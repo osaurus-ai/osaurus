@@ -37,6 +37,7 @@ extension EvalRunner {
             notes.append("end-to-end tok/s n/a")
         }
         if let error = transcript.error { notes.append("agent loop error: \(error)") }
+        notes += EvalProcessLines.agentLoop(transcript)
         let outcome: EvalCaseOutcome =
             transcript.error != nil ? .errored : (result.outcome.passed ? .passed : .failed)
         let row = EvalCaseReport(

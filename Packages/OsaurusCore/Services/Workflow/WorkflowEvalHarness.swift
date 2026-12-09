@@ -1012,14 +1012,7 @@ public enum WorkflowEvalHarness {
     /// How a reply reads, against what the persona asks for: a few plain
     /// sentences. Returns what is off, or nil.
     static func replyStyleIssue(_ reply: String) -> String? {
-        var issues: [String] = []
-        let words = reply.split(whereSeparator: { $0.isWhitespace }).count
-        if words > 150 { issues.append("\(words) words") }
-        let lines = reply.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        if lines.contains(where: { $0.hasPrefix("#") }) { issues.append("headings") }
-        if reply.range(of: #"\*\*[^*\n]+\*\*"#, options: .regularExpression) != nil { issues.append("bold") }
-        if lines.contains(where: { $0.hasPrefix("|") && $0.hasSuffix("|") }) { issues.append("a table") }
-        return issues.isEmpty ? nil : issues.joined(separator: ", ")
+        EvalReplyRules(wordLimit: 150, plainSentences: true).issue(reply)
     }
 
     /// `name` or `name.arg`: a call to `name` (that passed `arg`).
@@ -1036,68 +1029,17 @@ public enum WorkflowEvalHarness {
     }
 
     static func errorKind(_ envelope: String) -> String? {
-        guard let range = envelope.range(of: #""kind"\s*:\s*"([A-Za-z_]+)""#, options: .regularExpression) else {
-            return nil
-        }
-        return envelope[range].split(separator: "\"").dropFirst(2).first.map(String.init)
+        EvalProcessLines.errorKind(envelope)
     }
 
-    /// What the run cost and how it went, as `INFO`/`WARN` lines.
+    /// What the run cost and how it went, as `INFO`/`WARN` lines. The billed
+    /// tokens are the Architect's own loop; a test run's model steps are
+    /// separate calls and are not in those counts.
     static func processMetrics(_ spec: ArchitectCase, transcript: AgentLoopTranscript, testRuns: [WorkflowRun])
         -> [String]
     {
-        var lines: [String] = []
-        var counts: [String: Int] = [:]
-        for call in transcript.toolCalls { counts[call.name, default: 0] += 1 }
-        lines.append(
-            "INFO tool calls \(transcript.toolCalls.count): "
-                + counts.sorted { $0.value > $1.value }.map { "\($0.key)×\($0.value)" }.joined(separator: ", "))
-        let errors = transcript.toolCalls.filter(\.wasError)
-        if !errors.isEmpty {
-            lines.append(
-                "INFO failed calls \(errors.count): "
-                    + errors.map { "\($0.name)[\(errorKind($0.resultPreview) ?? "?")]" }.joined(separator: ", "))
-        }
+        var lines = EvalProcessLines.agentLoop(transcript)
         lines.append("INFO test runs \(testRuns.count): \(testRuns.map(\.status.rawValue))")
-        lines.append("INFO tools in order: \(transcript.toolCalls.map(\.name).joined(separator: " → "))")
-        let largest = transcript.toolCalls.sorted { ($0.resultCharacters ?? 0) > ($1.resultCharacters ?? 0) }.prefix(3)
-        if !largest.isEmpty {
-            lines.append(
-                "INFO largest results: "
-                    + largest.map { "\($0.name) step \($0.step) ~\(($0.resultCharacters ?? 0) / 4) tok" }
-                    .joined(separator: ", "))
-        }
-        if let attribution = transcript.contextAttribution {
-            lines.append(
-                "INFO context: system \(attribution.systemPromptTokens) tok, tools \(attribution.toolSchemaTokens) tok, "
-                    + "top "
-                    + attribution.topContributors(3).map { "\($0.name) \($0.tokens)" }.joined(separator: ", "))
-            if let history = attribution.history {
-                lines.append(
-                    "INFO history: tool results \(history.toolResultTokens) tok over \(history.toolResultCount), "
-                        + "assistant \(history.assistantTokens) tok, user \(history.userTokens) tok")
-            }
-        }
-        if let prompt = transcript.promptTokensTotal {
-            lines.append(
-                "INFO prompt tokens \(prompt) over \(transcript.modelSteps ?? 0) steps, peak "
-                    + "\(transcript.peakContextTokens ?? 0)")
-        }
-        // What the provider billed the Architect's own loop; a test run's
-        // model steps are separate calls and are not in these counts.
-        if let input = transcript.providerInputTokens, let output = transcript.completionTokens {
-            lines.append(
-                "INFO billed tokens: input \(input), cached \(transcript.providerCachedInputTokens ?? 0), "
-                    + "output \(output)")
-        }
-        if let retries = transcript.providerRetries {
-            lines.append("INFO provider retries: \(retries) (requests the provider throttled or dropped, sent again)")
-        }
-        if let first = transcript.stepDiagnostics.first, let tokens = first.completionTokens {
-            lines.append(
-                "INFO first step: \(tokens) output tokens"
-                    + (transcript.firstActionMs.map { ", first action after \(Int($0 / 1000)) s" } ?? ""))
-        }
         for (index, reply) in replies(transcript).enumerated() {
             let words = reply.split(whereSeparator: { $0.isWhitespace }).count
             if let issue = replyStyleIssue(reply) {

@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Rebuild and validate the Suites/Coding repo fixtures.
 
-Each base is a small, permissively licensed, stdlib-only Python project at a
-pinned upstream commit (all fixes present, full suite green). Each case
-overrides one or more files to reintroduce the exact pre-fix logic of a real
-upstream bug-fix commit. Validation: the base suite passes and every case's
-suite fails.
+Upstream bases are small, permissively licensed, stdlib-only Python projects
+at a pinned commit (all fixes present, full suite green); their cases
+override files to reintroduce the exact pre-fix logic of a real upstream
+bug-fix commit. Local bases (JavaScript, shell, Python) are authored here and
+committed as is, with hand-written case overrides. Build cases start from an
+empty folder and have a reference solution under scripts/evals/coding-references.
+
+Validation: every base suite passes; every upstream case's suite fails; and
+for every case, all of its `commands` pass on the solved tree (the base, or
+the reference solution) while at least one fails on the tree the agent gets.
 
     python3 scripts/evals/build-coding-fixtures.py            # rebuild + validate
     python3 scripts/evals/build-coding-fixtures.py --check    # validate committed tree only
 """
 import argparse
 import hashlib
+import json
 import os
 import pathlib
 import shutil
@@ -21,6 +27,8 @@ import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 FIXTURES = REPO / "Packages/OsaurusEvals/Fixtures/Coding"
+SUITE = REPO / "Packages/OsaurusEvals/Suites/Coding"
+REFERENCES = REPO / "scripts/evals/coding-references"
 
 BASES = {
     "more-itertools": {
@@ -49,7 +57,11 @@ BASES = {
         "drop": [],
         "suite": [sys.executable, "-m", "unittest", "tests.test_unit", "tests.test_simple_unit"],
     },
+    "js-ledger": {"local": True, "suite": ["node", "--test"]},
+    "shell-tools": {"local": True, "suite": ["bash", "tests/run.sh"]},
+    "py-inventory": {"local": True, "suite": [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."]},
 }
+UPSTREAM = [name for name, spec in BASES.items() if not spec.get("local")]
 
 # Python-Markdown resolves extension short names through entry points; without
 # an installed distribution the suite cannot find `toc`, `tables`, ... This
@@ -141,11 +153,21 @@ CASES = {
     "md-uneven-backticks": ("markdown", md_uneven_backticks, ["markdown/inlinepatterns.py"]),
     "pp-parse-action-tuple-name": ("pyparsing", pp_parse_action_tuple, ["pyparsing/core.py"]),
     "pp-located-leading-whitespace": ("pyparsing", pp_located_whitespace, ["pyparsing/core.py"]),
+    # Local bases: the overrides are committed by hand under cases/<id>/.
+    "js-csv-quoted-comma": ("js-ledger", None, ["src/csv.js"]),
+    "js-cents-rounding": ("js-ledger", None, ["src/money.js"]),
+    "js-currency-option": ("js-ledger", None, ["src/money.js", "src/report.js", "bin/report.js"]),
+    "sh-backup-spaces": ("shell-tools", None, ["backup.sh"]),
+    "sh-check-hides-failure": ("shell-tools", None, ["check.sh"]),
+    "py-location-field": ("py-inventory", None, ["inventory/models.py", "inventory/storage.py", "inventory/cli.py"]),
 }
+
+# Build cases: empty folder in, reference solution as the solved tree.
+BUILDS = ["build-todo-cli", "build-js-slugify"]
 
 
 def tests_digest(root):
-    """Same digest the case `commands` pin to catch edits under tests/."""
+    """Same digest the upstream case `commands` pin to catch edits under tests/."""
     digest = hashlib.sha256()
     for path in sorted((root / "tests").rglob("*.py")):
         digest.update(path.read_bytes())
@@ -156,8 +178,31 @@ def run_suite(base_name, root):
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run(BASES[base_name]["suite"], cwd=root, capture_output=True, text=True, timeout=600,
                             env=env)
-    tail = (result.stderr.strip().splitlines() or ["(no output)"])[-1]
+    tail = ((result.stderr.strip() or result.stdout.strip()).splitlines() or ["(no output)"])[-1]
     return result.returncode, tail
+
+
+def failing_commands(case, root):
+    """The case's `commands` that miss their exit code, run as the eval runner does."""
+    with open(SUITE / f"{case}.json") as f:
+        commands = json.load(f)["expect"]["agentLoop"]["commands"]
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    failed = []
+    for row in commands:
+        result = subprocess.run(["/bin/zsh", "-c", row["command"]], cwd=root, capture_output=True, timeout=600,
+                                env=env)
+        if result.returncode != row["expectExitCode"]:
+            failed.append(f"exit {result.returncode}: {row['command'][:90]}")
+    return failed, len(commands)
+
+
+def check_commands(case, agent_tree, solved_tree):
+    red, total = failing_commands(case, agent_tree)
+    green, _ = failing_commands(case, solved_tree)
+    print(f"  commands {case}: {len(red)}/{total} fail as given, {len(green)}/{total} fail when solved")
+    for line in green:
+        print(f"    solved tree fails {line}")
+    return bool(red) and not green
 
 
 def build_base(name, clone):
@@ -205,7 +250,7 @@ def main():
         tmp = pathlib.Path(tmp)
         clones = {}
         if not args.check:
-            for name in BASES:
+            for name in UPSTREAM:
                 existing = pathlib.Path(args.clones) / name if args.clones else None
                 clones[name] = existing if existing and existing.exists() else clone(name, tmp)
                 head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=clones[name], capture_output=True,
@@ -216,14 +261,16 @@ def main():
         ok = True
         for name in BASES:
             code, tail = run_suite(name, FIXTURES / name)
-            print(f"base {name}: exit={code} {tail} tests-sha256={tests_digest(FIXTURES / name)}")
+            digest = "" if BASES[name].get("local") else f" tests-sha256={tests_digest(FIXTURES / name)}"
+            print(f"base {name}: exit={code} {tail}{digest}")
             ok &= code == 0
 
+        skip = shutil.ignore_patterns("__pycache__", "node_modules")
         for case, (base, mutate, overrides) in CASES.items():
             ws = tmp / "ws" / case
-            shutil.copytree(FIXTURES / base, ws, ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(FIXTURES / base, ws, ignore=skip)
             case_dir = FIXTURES / "cases" / case
-            if args.check:
+            if args.check or mutate is None:
                 for rel in overrides:
                     shutil.copy2(case_dir / rel, ws / rel)
             else:
@@ -233,12 +280,22 @@ def main():
                     shutil.copy2(ws / rel, case_dir / rel)
             code, tail = run_suite(base, ws)
             print(f"case {case}: exit={code} {tail}")
-            ok &= code != 0
-            shutil.copytree(FIXTURES / base, ws, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("__pycache__"))
+            if not BASES[base].get("local"):
+                ok &= code != 0
+            solved = tmp / "solved" / case
+            shutil.copytree(FIXTURES / base, solved, ignore=skip)
+            ok &= check_commands(case, ws, solved)
+
+        for case in BUILDS:
+            empty = tmp / "ws" / case
+            empty.mkdir(parents=True)
+            solved = tmp / "solved" / case
+            shutil.copytree(REFERENCES / case, solved, ignore=skip)
+            print(f"build {case}:")
+            ok &= check_commands(case, empty, solved)
     if not ok:
         sys.exit("fixture validation failed")
-    print("all fixtures valid: bases green, every case red")
+    print("all fixtures valid: bases green, every case red, every case's commands pass once solved")
 
 
 if __name__ == "__main__":

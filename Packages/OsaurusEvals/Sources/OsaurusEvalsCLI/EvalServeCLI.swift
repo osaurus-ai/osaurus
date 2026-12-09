@@ -57,6 +57,12 @@ extension OsaurusEvalsCLI {
         let ephemeralProviderIds = await EvalRemoteProviderBootstrap.connectIfNeeded(
             modelIds: model.map { [$0] } ?? []
         )
+        // Remote models are off the served catalog until exposed, and the
+        // external harness looks the model up there before its first request.
+        // The exposure lands in this run's isolated storage only.
+        if let model, !ephemeralProviderIds.isEmpty {
+            ModelExposureStore.shared.setExposed(true, id: model, kind: .remote)
+        }
 
         let server = OsaurusServer()
         do {

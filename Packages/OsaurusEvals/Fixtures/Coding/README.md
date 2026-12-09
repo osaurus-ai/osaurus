@@ -1,9 +1,14 @@
 # Coding fixtures
 
-Vendored snapshots of small, permissively licensed, stdlib-only Python projects
-used by `Suites/Coding`. Each base keeps its upstream `LICENSE`. Regenerate and
-validate with `python3 scripts/evals/build-coding-fixtures.py` (base suites
-green, every case red); `--check` validates the committed tree only.
+Projects used by `Suites/Coding`. Regenerate and validate with
+`python3 scripts/evals/build-coding-fixtures.py` (base suites green, every
+upstream case red, and every case's `commands` passing on the solved tree but
+not on the tree the agent gets); `--check` validates the committed tree only.
+
+## Upstream bases
+
+Vendored snapshots of small, permissively licensed, stdlib-only Python
+projects. Each base keeps its upstream `LICENSE`.
 
 | Base | Upstream | Commit | License |
 | --- | --- | --- | --- |
@@ -29,3 +34,27 @@ Local changes to the bases: Python-Markdown drops `tests/test_apis.py` (needs
 PyYAML) and gains a minimal `Markdown-0.0.0.dist-info/` so extension short
 names resolve through entry points without an install; pyparsing keeps only the
 test modules and `examples/` files its unit suite imports.
+
+## Local bases
+
+Small projects written for Osaurus, with no dependencies beyond Node, bash or
+the Python standard library, so the set covers more than Python bug fixes.
+
+| Base | Language | Suite |
+| --- | --- | --- |
+| `js-ledger/` | JavaScript (CommonJS) | `node --test` |
+| `shell-tools/` | bash | `bash tests/run.sh` |
+| `py-inventory/` | Python | `python3 -m unittest discover -s tests -t .` |
+
+| Case | What the override does |
+| --- | --- |
+| `js-csv-quoted-comma` | CSV parser splits on every comma |
+| `js-cents-rounding` | amounts go through `parseFloat` and `Math.floor` |
+| `js-currency-option` | removes `--currency` from the command line, report and formatter |
+| `sh-backup-spaces` | loops over `ls` with unquoted variables |
+| `sh-check-hides-failure` | drops `pipefail`, so `tee` hides the build's status |
+| `py-location-field` | removes the location field from the model, storage and command line |
+
+The build cases (`build-todo-cli`, `build-js-slugify`) start from an empty
+folder; their reference solutions live in `scripts/evals/coding-references/`
+and are never copied into a workspace.

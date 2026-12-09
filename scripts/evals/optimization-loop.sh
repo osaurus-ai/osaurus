@@ -143,7 +143,7 @@ read -ra DET_SUITES <<< "${DET_SUITES:-AgentChannels ArgumentCoercion Capability
 # Override with a space-separated LLM_SUITES env var to scope a run, e.g.
 # LLM_SUITES="Subagent ComputerUseLoop SandboxFrontier" for a subagent-focused matrix.
 # `read -ra` splits the override/default into the array (SC2206-clean, bash 3.2-safe).
-read -ra LLM_SUITES <<< "${LLM_SUITES:-AgentDB AgentLoop AgentLoopFrontier CacheProof CapabilityClaims ComputerUseLoop DefaultAgent HTTPAPI Memory MicroPerf PromptInjection ReasoningChannel SandboxFrontier Subagent}"
+read -ra LLM_SUITES <<< "${LLM_SUITES:-AgentDB AgentLoop AgentLoopFrontier CacheProof CapabilityClaims Coding ComputerUseLoop Configurator Everyday HTTPAPI Memory MicroPerf Orchestrator PromptInjection ReasoningChannel SandboxFrontier Subagent}"
 
 log() { printf '[opt-loop] %s\n' "$*"; }
 
@@ -289,7 +289,7 @@ label_for() { printf '%s' "$1" | tr '/' '-'; }
 # mirror `EvalRemoteProviderBootstrap.presets`. A slash alone doesn't mean
 # remote (local HF repo ids like mlx-community/Qwen3-4B also have one); only
 # a known provider prefix routes off-device.
-REMOTE_PREFIXES="xai openai groq openrouter anthropic google deepseek"
+REMOTE_PREFIXES="xai openai groq openrouter anthropic google huggingface deepseek nearai"
 is_remote_model() {
   local model="$1"
   case "${model}" in */*) ;; *) return 1 ;; esac

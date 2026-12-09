@@ -337,6 +337,30 @@ struct ResponsesAgentEvaluationStepTests {
     }
 
 
+    /// A capped run scores what chat shows: one tool-free request carrying
+    /// the step-limit notice, and the honest status text when it is blank.
+    @Test func cappedRunWrapUpCarriesTheChatNoticeAndBlankFallback() async throws {
+        func run(_ wrapUp: [ResponsesGenerationEvent]) async -> (AgentLoopTranscript, [ResponsesInferenceRequest]) {
+            let engine = Engine(scripts: [row(calls: [call("fixture_call")]), wrapUp])
+            let result = await AgentLoopEvaluator.runConversation(
+                task: "fixture", workspace: URL(fileURLWithPath: "/tmp"), agentId: UUID(),
+                maxIterations: 1, model: "fixture-model", contextWindowOverride: 16384,
+                useHostFolder: false, engine: engine
+            )
+            return (result, await engine.requests)
+        }
+        let (capped, requests) = await run(row())
+        #expect(requests.count == 2)
+        let wrapUp = try #require(requests.last)
+        #expect(wrapUp.tools == nil)
+        #expect(wrapUp.input.last?.content?.contains(AgentToolLoop.iterationCapWrapUpNotice) == true)
+        #expect(capped.exit == "iterationCapReached" && capped.finalText == "Original answer.")
+
+        let (blank, _) = await run(row(visibleText: false))
+        #expect(blank.exit == "iterationCapReached")
+        #expect(blank.finalText == AgentToolLoop.iterationCapEmptyWrapUpText)
+    }
+
     @Test func cappedAndFailedCacheRowsKeepEvidenceAndCannotSkipHideTheError() async {
         for script in [row(status: .incomplete, stop: "length"), [.outputTextDelta("partial without terminal")]] {
             let engine = Engine(script, close: true)

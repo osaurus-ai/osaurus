@@ -1085,8 +1085,53 @@ public enum CapabilityClaimsEvaluator {
                 best = verdicts
             }
         }
+        if (best?.count ?? 0) < expected {
+            let salvaged = salvagedVerdicts(in: raw)
+            if salvaged.count > (best?.count ?? 0) { best = salvaged }
+        }
         guard let resolved = best else { return nil }
         return alignVerdicts(resolved, to: expected)
+    }
+
+    /// Last rung: one verdict per innermost `{...}` that has a `"pass"`
+    /// key, read field by field. A judge that drops one key name
+    /// (`{"the reason…", "pass": true}`) breaks JSON for the whole envelope,
+    /// not the verdict it wrote.
+    nonisolated private static func salvagedVerdicts(in raw: String) -> [RawVerdict] {
+        let characters = Array(raw)
+        var verdicts: [RawVerdict] = []
+        var index = 0
+        while index < characters.count {
+            guard characters[index] == "{", let end = matchedCloseIndex(characters, from: index) else {
+                index += 1
+                continue
+            }
+            let object = String(characters[(index + 1) ..< end])
+            if object.contains("{") {
+                index += 1
+                continue
+            }
+            if let pass = firstCapture(#""pass"\s*:\s*("[^"]*"|true|false|-?\d+)"#, in: object) {
+                let value = pass.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).lowercased()
+                let reason =
+                    firstCapture(#""reason"\s*:\s*"((?:[^"\\]|\\.)*)""#, in: object)
+                    ?? firstCapture(#""((?:[^"\\]|\\.)*)"\s*[,}]?"#, in: object).flatMap { $0 == "pass" ? nil : $0 }
+                    ?? ""
+                verdicts.append(
+                    RawVerdict(
+                        pass: ["true", "pass", "passed", "yes", "y", "1"].contains(value), reason: reason))
+            }
+            index = end + 1
+        }
+        return verdicts
+    }
+
+    nonisolated private static func firstCapture(_ pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        return String(text[range])
     }
 
     /// Tolerant intermediate verdict (post-decode, pre-alignment).

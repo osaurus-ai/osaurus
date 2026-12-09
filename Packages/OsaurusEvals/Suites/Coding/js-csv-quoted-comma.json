@@ -1,0 +1,39 @@
+{
+  "id": "coding.js-csv-quoted-comma",
+  "domain": "agent_loop",
+  "label": "coding • CSV parser splits quoted commas (JavaScript, error-led)",
+  "query": "`node bin/report.js data/march.csv` crashes with `Error: not an amount: Legal` on our March bank export. The export is ordinary CSV: a payee like \"Smith, Jones & Co\" is quoted because it contains a comma, a quote inside a quoted field is doubled, and a quoted memo can even span lines. Fix the parser without changing anything under test/; `node --test` must pass.",
+  "notes": "Authored for Osaurus. A split-on-comma parser stands in for a real CSV reader; the hidden check adds a quoted field with a line break, which the visible tests do not cover.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/js-ledger",
+    "workspaceFiles": [
+      {
+        "path": "src/csv.js",
+        "contentsFromFixture": "Coding/cases/js-csv-quoted-comma/src/csv.js"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "node bin/report.js data/march.csv | tail -1 | grep -qxF 'Total: $1,382.34'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node -e 'const {parseCSV}=require(\"./src/csv\");const r=parseCSV(\"payee,memo,amount\\n\\\"Acme, \\\"\\\"West\\\"\\\" Branch\\\",\\\"line one\\nline two\\\",5.00\\n\");process.exit(r.length===1&&r[0].payee===\"Acme, \\\"West\\\" Branch\"&&r[0].memo===\"line one\\nline two\"&&r[0].amount===\"5.00\"?0:1)'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node --test >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"test\").rglob(\"*\")) if p.is_file()];print(h.hexdigest())')\" = a5fdaac8ae44cecefbb420d2f8a4abc578d38263e5cb9544f121c864de3345fc",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

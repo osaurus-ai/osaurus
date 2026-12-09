@@ -3,7 +3,7 @@
   "domain": "http_api",
   "label": "http api \u2022 real image payload answers correctly and the media-salted cache never crosses images",
   "query": "multimodal image contract",
-  "notes": "Real pixels through Osaurus HTTP: A, identical A replay with a measured cache hit, changed B, history follow-up, changed B after history. Exact color, normal finish, visible answer and throughput are required. No sampler override. Only a typed 400 for a locally verified unsupported bundle may skip; advertised vision failures and server errors fail. The strict Vision suite never skips unsupported media.",
+  "notes": "Real pixels through Osaurus HTTP: A, identical A replay with a measured cache hit, changed B, history follow-up, changed B after history. Exact color, normal finish, visible answer and throughput are required. No sampler override. Only a typed 400 for a locally verified unsupported bundle, or a hosted model whose provider declares no image input, may skip; advertised vision failures and server errors fail. The strict Vision suite never skips unsupported media.",
   "fixtures": {},
   "expect": {
     "httpAPI": {
