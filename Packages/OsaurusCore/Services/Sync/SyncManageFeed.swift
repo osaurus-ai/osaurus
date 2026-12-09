@@ -785,6 +785,41 @@ final class SyncManageFeed {
             }.value
             guard written else { return failed("failed", "The run's output couldn't be sent.") }
             return answered(["runId": payload.runId])
+        case .workflowPublishForm:
+            switch SyncWorkflowPublish.form(workflowId: request.workflowId) {
+            case .success(let form): return answered(form)
+            case .failure(let failure): return publishFailure(failure)
+            }
+        case .publishWorkflow:
+            switch await SyncWorkflowPublish.publish(
+                workflowId: request.workflowId, visibility: request.visibility, name: request.name,
+                summary: request.description, topics: request.topics, version: request.version,
+                sealId: request.sealId, sealed: request.sealed)
+            {
+            case .success(let outcome): return answered(outcome)
+            case .failure(let failure): return publishFailure(failure)
+            }
+        case .setWorkflowVisibility:
+            switch await SyncWorkflowPublish.setVisibility(
+                workflowId: request.workflowId, visibility: request.visibility, sealId: request.sealId,
+                sealed: request.sealed)
+            {
+            case .success(let outcome): return answered(outcome)
+            case .failure(let failure): return publishFailure(failure)
+            }
+        case .editWorkflowListing:
+            switch await SyncWorkflowPublish.editListing(
+                workflowId: request.workflowId, name: request.name, summary: request.description,
+                topics: request.topics)
+            {
+            case .success(let outcome): return answered(outcome)
+            case .failure(let failure): return publishFailure(failure)
+            }
+        case .unpublishWorkflow:
+            switch await SyncWorkflowPublish.unpublish(workflowId: request.workflowId) {
+            case .success: return answered(["workflowId": request.workflowId ?? ""])
+            case .failure(let failure): return publishFailure(failure)
+            }
         case .cancelWorkflowRun:
             guard let runID = request.runId.flatMap(UUID.init(uuidString:)) else {
                 return failed("bad_request", "Expected runId")
@@ -1098,7 +1133,8 @@ final class SyncManageFeed {
                 .workflowDraftStepForm, .editWorkflowDraftStep, .setWorkflowDraftStepModel,
                 .setWorkflowDraftStepBypassed, .deleteWorkflowDraftStep, .testWorkflowDraftFromStep,
                 .workflowModelChoices, .setWorkflowModel, .workflowSecretSealKey, .setWorkflowSecret,
-                .retryWorkflowRun, .setWorkflowFolder, .workflowDraftSetup, .cancelWorkflowRun, .unsupported:
+                .retryWorkflowRun, .setWorkflowFolder, .workflowDraftSetup, .cancelWorkflowRun, .workflowPublishForm,
+                .publishWorkflow, .setWorkflowVisibility, .editWorkflowListing, .unpublishWorkflow, .unsupported:
                 return done()
             }
             return done(agentId: agentId)
@@ -1116,7 +1152,8 @@ final class SyncManageFeed {
             .workflowDraftStepForm, .editWorkflowDraftStep, .setWorkflowDraftStepModel, .setWorkflowDraftStepBypassed,
             .deleteWorkflowDraftStep, .testWorkflowDraftFromStep, .workflowModelChoices, .setWorkflowModel,
             .workflowSecretSealKey, .setWorkflowSecret, .retryWorkflowRun, .setWorkflowFolder,
-            .workflowDraftSetup, .cancelWorkflowRun:
+            .workflowDraftSetup, .cancelWorkflowRun, .workflowPublishForm, .publishWorkflow, .setWorkflowVisibility,
+            .editWorkflowListing, .unpublishWorkflow:
             return true
         default: return false
         }
@@ -1142,6 +1179,26 @@ final class SyncManageFeed {
         case .stepNotFound: return failed("step_not_found", "That step isn't in the draft any more.")
         case .runNotFound: return failed("run_not_found", "That run isn't on this Mac any more.")
         case .cantTestFromStep(let why): return failed("cant_test_from_step", why)
+        }
+    }
+
+    static func publishFailure(_ failure: SyncWorkflowPublish.Failure) -> SyncDeviceFeedContract.ManageResult {
+        let now = SyncHostedRunContract.nowMs()
+        func failed(_ code: String, _ message: String, data: JSONValue? = nil) -> SyncDeviceFeedContract.ManageResult {
+            .init(ok: false, error: code, message: message, data: data, doneMs: now)
+        }
+        switch failure {
+        case .badRequest(let message): return failed("bad_request", message)
+        case .workflowNotFound: return failed("workflow_not_found", "That workflow isn't on this Mac.")
+        case .notPublished: return failed("not_published", "That workflow isn't published.")
+        case .blocked(let why): return failed("blocked", why)
+        case .sealExpired: return failed("seal_expired", "That took too long. Try again.")
+        case .versionNotNewer(let next):
+            // The phone offers to publish as `nextVersion`, as the Mac's sheet does.
+            return failed(
+                "version_not_newer", "That version is already published. Publish it as version \(next).",
+                data: .object(["nextVersion": .number(Double(next))]))
+        case .refused(let code, let message): return failed(code, message)
         }
     }
 

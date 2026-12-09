@@ -76,6 +76,7 @@ enum SyncDeviceFeedContract {
         "workflow_recovery",
         "mac_paths",
         "workflow_cancel",
+        "workflow_publish",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -362,6 +363,22 @@ enum SyncDeviceFeedContract {
             case workflowDraftSetup
             /// `runId` (`workflow_recovery`): Retry from Failed Step, as the Mac's run page; answers `{"runId"}`.
             case retryWorkflowRun
+            /// `workflowId` (`workflow_publish`): what the phone's Publish sheet needs (`WorkflowPublishForm`):
+            /// whether it can be published, as whom, what is live, the listing to start from, and a one-use key to
+            /// seal a password to.
+            case workflowPublishForm
+            /// `workflowId`, `visibility`, `name`?, `description`? (summary), `topics`?, `version`? (publish as this
+            /// version, above the registry's), `sealId` + `sealed` for a password (`workflow_publish`): the Share
+            /// sheet's Publish, signed by this Mac's Osaurus ID; answers `WorkflowPublishOutcome`.
+            case publishWorkflow
+            /// `workflowId`, `visibility`, `sealId` + `sealed` for a password (`workflow_publish`): Manage Published's
+            /// visibility; answers `WorkflowPublishOutcome`.
+            case setWorkflowVisibility
+            /// `workflowId`, `name`?, `description`?, `topics`? (`workflow_publish`): the listing as the store shows
+            /// it; answers `WorkflowPublishOutcome`.
+            case editWorkflowListing
+            /// `workflowId` (`workflow_publish`): Take Down. Its page stops working; publishing again brings it back.
+            case unpublishWorkflow
             /// An op this Mac's build doesn't know.
             case unsupported
 
@@ -437,6 +454,12 @@ enum SyncDeviceFeedContract {
         /// `setWorkflowSecret`: the one-use key's id (`workflowSecretSealKey`) and the value sealed to it.
         var sealId: String?
         var sealed: PairingKeyEnvelope.Sealed?
+        /// `publishWorkflow`, `setWorkflowVisibility`: `public`, `hidden` (unlisted) or `password`.
+        var visibility: String?
+        /// `publishWorkflow`, `editWorkflowListing`: the store topics (`ListingTopic` ids), at most 3.
+        var topics: [String]?
+        /// `publishWorkflow`: publish as this version, the one the Mac offered after `version_not_newer`.
+        var version: Int?
         var requestedMs: Int64
 
         init(

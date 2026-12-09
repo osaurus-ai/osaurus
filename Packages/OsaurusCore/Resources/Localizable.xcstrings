@@ -193,6 +193,9 @@
     "Close Session" : {
 
     },
+    "Couldn't reach the Osaurus store. Try again." : {
+
+    },
     "Create an agent in the Agents tab, then turn Browser Use on for it here." : {
 
     },
@@ -343,6 +346,15 @@
           }
         }
       }
+    },
+    "It couldn't be published. Try again." : {
+
+    },
+    "It's published as Unlisted: the password didn't save. Set it again from Manage." : {
+
+    },
+    "It's published, but its name, summary or topics didn't save. Edit them from Manage." : {
+
     },
     "JSON object. {{content}}, {{date}} and {{id}} are replaced" : {
       "localizations" : {
@@ -860,13 +872,28 @@
     "Runs its step once per item, %lld at a time. Edit the step on your Desktop." : {
 
     },
+    "Set up your Osaurus ID on your Mac to publish." : {
+
+    },
     "That isn't valid JSON. Check the brackets and quotes." : {
+
+    },
+    "The new version couldn't be saved on your Mac." : {
+
+    },
+    "The store refused it." : {
+
+    },
+    "This workflow's file changed outside Osaurus. Review it in setup on your Mac first." : {
 
     },
     "Use a number, or a {{…}} value from the run." : {
 
     },
     "With a file only." : {
+
+    },
+    "Your Mac couldn't use your Osaurus ID. Open Osaurus on your Mac and try again." : {
 
     },
     "recall" : {
