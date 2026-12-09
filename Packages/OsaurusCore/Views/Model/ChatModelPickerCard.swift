@@ -18,6 +18,8 @@ import SwiftUI
     static let sectionFootnoteHeight: CGFloat = 44
     /// Height of the quiet "Reset to default" link row.
     static let resetLinkHeight: CGFloat = 32
+    /// Height of the reasoning-default bar under the columns, divider included.
+    static let footerHeight: CGFloat = 40
 }
 
 /// Presentation-only projection of the selected model's `ModelPickerOptionsControl`
@@ -31,6 +33,15 @@ struct ChatPickerOptionsSnapshot: Equatable {
         case segment(optionID: String, segmentID: String)
         case toggle(optionID: String)
         case reset(optionID: String)
+        /// The control's lasting-default action (make default / restore built-in).
+        case reasoningDefault(ModelPickerReasoningDefault.Kind)
+    }
+
+    /// Capsule after a row's label naming where its value comes from.
+    struct Tag: Equatable {
+        let label: String
+        /// Outlined for a value that is not in effect (the replaced built-in).
+        let outlined: Bool
     }
 
     struct Row: Identifiable, Equatable {
@@ -40,6 +51,14 @@ struct ChatPickerOptionsSnapshot: Equatable {
         let help: String
         let selected: Bool
         let action: Action
+        var tag: Tag? = nil
+    }
+
+    /// Full-width bar under the columns: the chat's reasoning state in words,
+    /// and the one action that keeps or drops a lasting default.
+    struct Footer: Equatable {
+        let summary: String
+        let link: Row
     }
 
     struct Section: Identifiable, Equatable {
@@ -59,9 +78,11 @@ struct ChatPickerOptionsSnapshot: Equatable {
 
     let modelID: String?
     let sections: [Section]
+    var footer: Footer? = nil
 
     var focusKeys: [String] {
         sections.flatMap { section in section.rows.map(\.id) + (section.reset.map { [$0.id] } ?? []) }
+            + (footer.map { [$0.link.id] } ?? [])
     }
 
     func row(forKey key: String) -> Row? {
@@ -69,6 +90,7 @@ struct ChatPickerOptionsSnapshot: Equatable {
             if let row = section.rows.first(where: { $0.id == key }) { return row }
             if let reset = section.reset, reset.id == key { return reset }
         }
+        if let link = footer?.link, link.id == key { return link }
         return nil
     }
 
@@ -218,7 +240,59 @@ struct ChatPickerOptionsSnapshot: Equatable {
         if let index = sections.firstIndex(where: { $0.id == effortID }), sections[index].info == nil {
             sections[index].info = effortInfo
         }
-        return ChatPickerOptionsSnapshot(modelID: modelID, sections: sections)
+        guard let reasoning = control.reasoningDefault else {
+            return ChatPickerOptionsSnapshot(modelID: modelID, sections: sections)
+        }
+        if control.reasoningValidationMessage == nil {
+            sections = sections.map { tagInheritedRows($0, reasoning) }
+        }
+        let footer = reasoning.action.map { action in
+            Footer(
+                summary: action.summary,
+                link: Row(
+                    id: "reasoning-default:\(action.kind == .save ? "save" : "restore")",
+                    label: action.label,
+                    help: action.help,
+                    selected: false,
+                    action: .reasoningDefault(action.kind)
+                )
+            )
+        }
+        return ChatPickerOptionsSnapshot(modelID: modelID, sections: sections, footer: footer)
+    }
+
+    /// Tags the row a chat gets without its own choice ("Default", or "Agent"
+    /// for the agent's own reasoning) and, while a saved default replaces it,
+    /// the model's built-in one. Choosing the default row clears the chat's
+    /// choice, so the section needs no Reset link.
+    private static func tagInheritedRows(_ section: Section, _ reasoning: ModelPickerReasoningDefault) -> Section {
+        let inheritedID: String?
+        let builtInID: String?
+        let clear: Action
+        if section.id == "reasoningEffort" {
+            inheritedID = reasoning.inheritedEffort.map { "option:reasoningEffort:\($0)" }
+            builtInID = reasoning.builtInEffort.map { "option:reasoningEffort:\($0)" }
+            clear = .reset(optionID: "reasoningEffort")
+        } else if section.id == thinkingSectionID, !section.rows.contains(where: { $0.id == "thinking:default" }) {
+            inheritedID = reasoning.inheritedThinking.map { $0 ? "thinking:on" : "thinking:off" }
+            builtInID = reasoning.builtInThinking.map { $0 ? "thinking:on" : "thinking:off" }
+            clear = .thinking(nil)
+        } else {
+            return section
+        }
+        guard let inheritedID, section.rows.contains(where: { $0.id == inheritedID }) else { return section }
+        let rows = section.rows.map { row in
+            if row.id == inheritedID {
+                return Row(id: row.id, label: row.label, help: row.help, selected: row.selected, action: clear,
+                           tag: Tag(label: reasoning.inheritedFromAgent ? L("Agent") : L("Default"), outlined: false))
+            }
+            guard row.id == builtInID else { return row }
+            var builtIn = row
+            builtIn.tag = Tag(label: L("Built-in"), outlined: true)
+            return builtIn
+        }
+        return Section(id: section.id, title: section.title, rows: rows, info: section.info,
+                       footnote: section.footnote, reset: nil)
     }
 
     /// Estimated rendered height of the column body (below the column
@@ -411,12 +485,13 @@ struct ChatModelPickerCard: View {
         let groupTitles = CGFloat(provider?.groupTitleCount ?? 0) * PickerCardMetrics.sectionTitleHeight
         let listHeight = rowsHeight + groupTitles + CGFloat(modelFooter + searchHeight)
         let optionsHeight = options?.estimatedHeight ?? 0
+        let footerHeight = options?.footer == nil ? 0 : ChatPickerLayout.footerHeight
         return CGSize(width: twoColumnWidth + (options == nil ? 0 : optionsColumnWidth + ChatPickerLayout.columnSpacing),
-                      height: min(480, max(236, 68 + max(listHeight, optionsHeight))))
+                      height: min(480, max(236, 68 + max(listHeight, optionsHeight))) + footerHeight)
     }
 
     var body: some View {
-        columns
+        content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .pickerCardSurface(assignmentFamily: 26)
             // The card is hosted in its own panel, outside the window's environment.
@@ -453,6 +528,15 @@ struct ChatModelPickerCard: View {
                 moveFocus(direction)
             }
             .accessibilityIdentifier("chat-model-picker")
+    }
+
+    private var content: some View {
+        VStack(spacing: theme.space.s0) {
+            columns
+            if let snapshot = currentOptions, let footer = snapshot.footer {
+                reasoningFooter(footer, in: snapshot)
+            }
+        }
     }
 
     private var columns: some View {
@@ -497,6 +581,7 @@ struct ChatModelPickerCard: View {
 
     private static func isOptionsFocusKey(_ key: String) -> Bool {
         key.hasPrefix("thinking:") || key.hasPrefix("option:") || key.hasPrefix("reset:")
+            || key.hasPrefix("reasoning-default:")
     }
 
     private func restoreOptionsFocusIfNeeded(_ snapshot: ChatPickerOptionsSnapshot?) {
@@ -768,7 +853,8 @@ struct ChatModelPickerCard: View {
                 ForEach(section.rows) { row in
                     ChatPickerRow(title: row.label,
                                   selected: row.selected,
-                                  focused: keyboardNavigation && focus == row.id, icon: { EmptyView() }) {
+                                  focused: keyboardNavigation && focus == row.id, icon: { EmptyView() },
+                                  tag: row.tag) {
                         perform(row.action, displayedFor: snapshot)
                     }
                     .focused($focus, equals: row.id)
@@ -790,6 +876,46 @@ struct ChatModelPickerCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(section.title ?? section.rows.first?.label ?? "")
+    }
+
+    private func reasoningFooter(_ footer: ChatPickerOptionsSnapshot.Footer, in snapshot: ChatPickerOptionsSnapshot) -> some View {
+        VStack(spacing: theme.space.s0) {
+            ThemeHairlineDivider()
+            HStack(spacing: theme.space.s12) {
+                Text(footerSummary(footer.summary))
+                    .modelPickerTextStyle(.bodySmall, property: "text")
+                    .modelPickerInk("secondary", fallback: theme.text.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if case .reasoningDefault(let kind) = footer.link.action {
+                    PickerCardTextLink(title: footer.link.label, icon: kind.icon,
+                                       focused: keyboardNavigation && focus == footer.link.id,
+                                       fillsWidth: false, assignmentFamily: 26) {
+                        perform(footer.link.action, displayedFor: snapshot)
+                    }
+                    .focused($focus, equals: footer.link.id)
+                    .fixedSize()
+                    .help(footer.link.help)
+                }
+            }
+            .padding(.leading, ChatPickerLayout.padding + PickerCardMetrics.rowInset)
+            .padding(.trailing, ChatPickerLayout.padding)
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: ChatPickerLayout.footerHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat-model-picker-reasoning-default")
+    }
+
+    /// The footer's state line, with the Markdown-emphasized choice in primary ink.
+    private func footerSummary(_ markdown: String) -> AttributedString {
+        var text = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
+        let emphasized = text.runs
+            .filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+            .map(\.range)
+        for range in emphasized { text[range].foregroundColor = theme.text.primary }
+        return text
     }
 
     /// Apply an options-column action against the live control. Guarded so a
@@ -815,6 +941,9 @@ struct ChatModelPickerCard: View {
         case .reset(let optionID):
             guard control.canResetOption(optionID) else { return }
             control.onChange(optionID, nil)
+        case .reasoningDefault(let kind):
+            guard let action = control.reasoningDefault?.action, action.kind == kind else { return }
+            action.perform()
         }
     }
 
@@ -896,6 +1025,7 @@ private struct ChatPickerRow<Icon: View>: View {
     var explore = false
     var focused = false
     @ViewBuilder let icon: () -> Icon
+    var tag: ChatPickerOptionsSnapshot.Tag? = nil
     var trailingSymbol: String? = nil
     let action: () -> Void
     @Environment(\.theme) private var theme
@@ -914,6 +1044,10 @@ private struct ChatPickerRow<Icon: View>: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
+                if let tag {
+                    StatusChip(tag.label, tone: tag.outlined ? .neutral : .accent)
+                        .accessibilityHidden(true)
+                }
                 if explore && (hovered || focused) {
                     Text("Explore", bundle: .module)
                         .modelPickerTextStyle(.footnote, property: "elements.row.caption")
@@ -946,7 +1080,7 @@ private struct ChatPickerRow<Icon: View>: View {
             guard inspectorEnabled else { return .ignored }
             action(); return .handled
         }
-        .accessibilityValue(selected ? L("Selected") : "")
+        .accessibilityValue([selected ? L("Selected") : nil, tag?.label].compactMap { $0 }.joined(separator: ", "))
         .help(title)
     }
 }

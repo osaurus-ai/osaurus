@@ -30,6 +30,10 @@ struct DeepseekV41RequestControlsTests {
         #expect(!ModelFamilyNames.isDSV41Family(Self.v0731Model))
         #expect(!ModelFamilyNames.isDSV41Family("JANGQ/DeepSeek-V4-Flash-JANGTQ-K"))
         #expect(!ModelFamilyNames.isDSV41Family("DeepSeek-V3.1"))
+        #expect(ModelFamilyNames.isDSV41Family("deepseek-v4-1-flash-1017"))
+        #expect(ModelFamilyNames.isDSV41Family("osaurus/deepseek-v4-1-flash-1017"))
+        #expect(!ModelFamilyNames.isDSV41Family("deepseek-v4-1017"))
+        #expect(!ModelFamilyNames.isDSV41Family("deepseek-v4-flash-1017"))
     }
 
     @Test func v41HonorsChatTemplateKwargsThinkingSwitch() throws {

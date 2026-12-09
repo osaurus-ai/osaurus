@@ -17,6 +17,9 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         @Sendable (String) async -> [String: ModelOptionValue]?
     private let agentReasoningChoicesProvider:
         @Sendable (String, Bool) async -> AgentGenerationReasoningChoices
+    /// Finds the saved agents carrying stale reasoning for a model and, when the
+    /// values translate cleanly, saves the translation. Returns those agents' names.
+    private let agentReasoningRepairHandler: AgentReasoningRepairHandler
 
     /// Host execution source controls residency as well as attribution. The
     /// evaluation override is scoped to this run, never sticky on a reused engine.
@@ -89,6 +92,9 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
             @escaping @Sendable (String, Bool) async -> AgentGenerationReasoningChoices = { modelId, isLocal in
                 await AgentGenerationReasoningChoices.resolve(modelID: modelId, isLocal: isLocal)
             },
+        agentReasoningRepairHandler: @escaping AgentReasoningRepairHandler = { model, choices, settings in
+            await AgentManager.shared.repairStaleReasoning(model: model, choices: choices, settings: settings)
+        },
         source: InferenceSource = .httpAPI,
         activitySource: InferenceSource? = nil,
         privacyReviewMode: PrivacyReviewMode = .interactive
@@ -99,6 +105,7 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         self.reasoningCapabilityProvider = reasoningCapabilityProvider
         self.agentModelOptionsProvider = agentModelOptionsProvider
         self.agentReasoningChoicesProvider = agentReasoningChoicesProvider
+        self.agentReasoningRepairHandler = agentReasoningRepairHandler
         self.baseInferenceSource = source
         self.activitySource = activitySource
         self.privacyReviewMode = privacyReviewMode
@@ -221,7 +228,22 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
         // safetensor headers on every tool iteration just to validate saved reasoning values.
         guard let defaults else { return }
         let choices = await agentReasoningChoicesProvider(effectiveModel, service is MLXService)
-        try choices.validate(settings: defaults.settings)
+        guard choices.reasoningIssue(settings: defaults.settings) != nil else {
+            try choices.validate(settings: defaults.settings)
+            return
+        }
+        // Saved values from another model: carry Off over and continue, or name the agent.
+        let translation = choices.translate(defaults.settings)
+        let agentNames = await agentReasoningRepairHandler(request.model, choices, defaults.settings)
+        if translation.clearedLabels.isEmpty {
+            throw AgentReasoningRepair(settings: translation.settings)
+        }
+        do {
+            try choices.validate(settings: defaults.settings)
+        } catch let ChatTurnOverrides.ValidationError.invalid(message) where !agentNames.isEmpty {
+            throw ChatTurnOverrides.ValidationError.invalid(
+                "\(ListFormatter.localizedString(byJoining: agentNames)): \(message)")
+        }
     }
 
     /// Build the shared dispatch context for `streamChat` / `completeChat`.
@@ -236,6 +258,17 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
     }
 
     private func prepareDispatch(
+        request: ResponsesInferenceRequest,
+        trace: TTFTTrace?
+    ) async throws -> Dispatch {
+        do {
+            return try await prepareDispatchAttempt(request: request, trace: trace)
+        } catch let repair as AgentReasoningRepair {
+            return try await prepareDispatchAttempt(request: repair.applied(to: request), trace: trace)
+        }
+    }
+
+    private func prepareDispatchAttempt(
         request: ResponsesInferenceRequest,
         trace: TTFTTrace?
     ) async throws -> Dispatch {
@@ -281,7 +314,15 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
                 request.context.isAgentRequest,
                 !request.context.runAsRemoteAgent
             {
-                await agentModelOptionsProvider(request.model)
+                // The request's own Thinking/effort replaces the saved model default as a unit.
+                await agentModelOptionsProvider(request.model).map {
+                    ChatTurnGenerationControls.modelOptions(
+                        $0,
+                        shadowedBy: AgentGenerationSettings(
+                            enableThinking: request.generation.enableThinking,
+                            reasoningEffort: request.generation.reasoningEffort,
+                            templateKwargs: request.generation.templateKwargs))
+                }
             } else {
                 nil
             }
@@ -2261,4 +2302,27 @@ actor ChatEngine: Sendable, ChatEngineProtocol, ResponsesEngineProtocol {
 
     // MARK: - Remote Provider Services
 
+}
+
+typealias AgentReasoningRepairHandler = @Sendable (
+    _ model: String, _ choices: AgentGenerationReasoningChoices, _ settings: AgentGenerationSettings
+) async -> [String]
+
+/// Saved agent reasoning from another model that translated cleanly onto the routed one.
+private struct AgentReasoningRepair: Error {
+    let settings: AgentGenerationSettings
+
+    /// Swap only the agent-provenance reasoning fields; explicit turn values stay.
+    func applied(to request: ResponsesInferenceRequest) -> ResponsesInferenceRequest {
+        guard let original = request.context.agentReasoningDefaults else { return request }
+        var repaired = request
+        if original.enableThinking != nil || repaired.generation.enableThinking == nil {
+            repaired.generation.enableThinking = settings.enableThinking
+        }
+        if original.reasoningEffort != nil || repaired.generation.reasoningEffort == nil {
+            repaired.generation.reasoningEffort = settings.reasoningEffort
+        }
+        repaired.context.agentReasoningDefaults = AgentReasoningDefaults(settings: settings)
+        return repaired
+    }
 }

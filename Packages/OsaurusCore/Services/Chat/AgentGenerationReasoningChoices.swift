@@ -31,15 +31,12 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
         let local = resolvedLocal
             ? await LocalReasoningCapability.resolveForDispatch(modelId: modelID)
             : .none
-        let remoteMeta: (ollamaCaps: Set<String>?, isOpenWorld: Bool)
+        let remoteMeta: RemoteMeta
         if resolvedLocal {
-            remoteMeta = (nil, false)
+            remoteMeta = RemoteMeta()
         } else {
             let providers = await MainActor.run { RemoteProviderManager.shared.configuration.providers }
-            remoteMeta = (
-                OllamaModelCatalog.capabilities(forPrefixedModelId: modelID, providers: providers),
-                RemoteReasoningPolicy.isOpenWorldRemoteModel(modelID: modelID, providers: providers)
-            )
+            remoteMeta = RemoteMeta(modelID: modelID, providers: providers)
         }
         var choices = resolved(
             modelID: modelID,
@@ -47,7 +44,7 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
             efforts: ModelProfileRegistry.reasoningCapabilities(for: modelID),
             options: ModelProfileRegistry.options(for: modelID),
             isLocal: resolvedLocal,
-            ollamaCapabilities: remoteMeta.ollamaCaps,
+            ollamaCapabilities: remoteMeta.ollamaCapabilities,
             isOpenWorldRemote: remoteMeta.isOpenWorld
         )
         if resolvedLocal && includeSpeculation {
@@ -60,6 +57,42 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
             }.value
         }
         return choices
+    }
+
+    private struct RemoteMeta {
+        var ollamaCapabilities: Set<String>? = nil
+        var isOpenWorld = false
+
+        init() {}
+
+        init(modelID: String, providers: [RemoteProvider]) {
+            ollamaCapabilities = OllamaModelCatalog.capabilities(forPrefixedModelId: modelID, providers: providers)
+            isOpenWorld = RemoteReasoningPolicy.isOpenWorldRemoteModel(modelID: modelID, providers: providers)
+        }
+    }
+
+    /// The same contract dispatch resolves, from state the UI already holds.
+    /// Remote models get remote rules (open-world and Ollama metadata included).
+    @MainActor
+    static func resolvedForPresentation(
+        modelID: String,
+        isLocal: Bool,
+        localCapability: LocalReasoningCapability.Capability,
+        efforts: ModelReasoningCapabilities?,
+        options: [ModelOptionDefinition]
+    ) -> Self {
+        let remoteMeta = isLocal
+            ? RemoteMeta()
+            : RemoteMeta(modelID: modelID, providers: RemoteProviderManager.shared.configuration.providers)
+        return resolved(
+            modelID: modelID,
+            localCapability: isLocal ? localCapability : .none,
+            efforts: efforts,
+            options: options,
+            isLocal: isLocal,
+            ollamaCapabilities: remoteMeta.ollamaCapabilities,
+            isOpenWorldRemote: remoteMeta.isOpenWorld
+        )
     }
 
     static func resolved(
@@ -142,19 +175,114 @@ struct AgentGenerationReasoningChoices: Equatable, Sendable {
 
     /// Check raw saved controls before a model profile can normalize them away.
     func reasoningIssue(settings: AgentGenerationSettings) -> ReasoningIssue? {
-        if let effort = settings.reasoningEffort {
-            let normalized = effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let accepted =
-                efforts?.levels.contains(where: { $0.id == effort || $0.id == normalized }) == true
-                || (normalized == "off" && efforts?.levels.contains(where: { $0.id == "none" }) == true)
-                || (allowsUnadvertisedEffort && Self.standardOpenWorldEffortIds.contains(normalized))
-            if !accepted {
-                return .effort(effort)
-            }
+        if let effort = settings.reasoningEffort, !accepts(effort: effort) {
+            return .effort(effort)
         }
         if settings.enableThinking != nil, !supportsThinking {
             return .thinking
         }
         return nil
+    }
+
+    private func accepts(effort: String) -> Bool {
+        let normalized = effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return efforts?.levels.contains(where: { $0.id == effort || $0.id == normalized }) == true
+            || (normalized == "off" && efforts?.levels.contains(where: { $0.id == "none" }) == true)
+            || (allowsUnadvertisedEffort && Self.standardOpenWorldEffortIds.contains(normalized))
+    }
+
+    // MARK: - Portable translation
+
+    /// Every spelling of "no reasoning" a model family uses for its effort rail.
+    static let offEffortIds: Set<String> = ["none", "off", "instruct", "no_think", "no-think"]
+
+    static func isOffEffort(_ effort: String) -> Bool {
+        offEffortIds.contains(effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    /// This model's own spelling of "no reasoning" on its effort rail, if it has one.
+    var offEffortId: String? {
+        if let level = efforts?.levels.first(where: { Self.offEffortIds.contains($0.id.lowercased()) }) {
+            return level.id
+        }
+        return allowsUnadvertisedEffort ? "none" : nil
+    }
+
+    struct ReasoningTranslation: Equatable, Sendable {
+        enum Change: Equatable, Sendable {
+            /// A saved Off was carried over in the new model's vocabulary.
+            case translatedOff(to: String)
+            /// A saved value the new model does not offer was cleared back to Inherit.
+            case cleared(String)
+        }
+
+        var settings: AgentGenerationSettings
+        var changes: [Change]
+
+        var isChanged: Bool { !changes.isEmpty }
+    }
+
+    /// Carry saved Thinking/effort over to this model. "Off" is portable across
+    /// vocabularies (effort `none`/`instruct`/`no_think`, Thinking off); any other
+    /// value survives only as an exact match. Nothing is mapped to a "nearest" level.
+    func translate(_ settings: AgentGenerationSettings) -> ReasoningTranslation {
+        var result = settings
+        var changes: [ReasoningTranslation.Change] = []
+        let thinkingFits = supportsThinking
+        let offEffort = offEffortId
+
+        if let effort = settings.reasoningEffort, !accepts(effort: effort) {
+            result.reasoningEffort = nil
+            if Self.isOffEffort(effort), thinkingFits, settings.enableThinking != true {
+                result.enableThinking = false
+                changes.append(.translatedOff(to: Self.thinkingOffLabel))
+            } else if Self.isOffEffort(effort), let offEffort {
+                result.reasoningEffort = offEffort
+                changes.append(.translatedOff(to: Self.effortLabel(offEffort)))
+            } else {
+                changes.append(.cleared(Self.effortLabel(effort)))
+            }
+        }
+
+        if let enabled = settings.enableThinking, !thinkingFits {
+            result.enableThinking = nil
+            if !enabled, result.reasoningEffort == nil, let offEffort {
+                result.reasoningEffort = offEffort
+                changes.append(.translatedOff(to: Self.effortLabel(offEffort)))
+            } else if !enabled, result.reasoningEffort.map(Self.isOffEffort) == true {
+                // The effort rail already carries Off; the redundant switch just goes away.
+            } else {
+                changes.append(.cleared(enabled ? Self.thinkingOnLabel : Self.thinkingOffLabel))
+            }
+        }
+
+        return ReasoningTranslation(settings: result, changes: changes)
+    }
+
+    static var thinkingOnLabel: String { L("Thinking on") }
+    static var thinkingOffLabel: String { L("Thinking off") }
+
+    static func effortLabel(_ effort: String) -> String {
+        isOffEffort(effort) ? L("Off") : ModelReasoningCapabilities.displayLabel(forEffort: effort)
+    }
+}
+
+extension AgentGenerationReasoningChoices.ReasoningTranslation {
+    var clearedLabels: [String] {
+        changes.compactMap { change -> String? in
+            guard case .cleared(let label) = change else { return nil }
+            return label
+        }
+    }
+
+    /// Toast copy for values that were reset to Inherit; nil when everything carried over.
+    func clearedNotice(agentName: String, modelName: String) -> (title: String, message: String)? {
+        let cleared = clearedLabels
+        guard !cleared.isEmpty else { return nil }
+        let values = ListFormatter.localizedString(byJoining: cleared)
+        return (
+            L("Reasoning reset for \(agentName)"),
+            L("\(modelName) doesn't offer \(values), so this agent now uses the model's default.")
+        )
     }
 }

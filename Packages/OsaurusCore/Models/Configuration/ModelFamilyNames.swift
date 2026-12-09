@@ -154,11 +154,12 @@ enum ModelFamilyNames {
     }
 
     /// DeepSeek-V4.1 bundles (`model_type=deepseek_v41`): `DeepSeek-V4.1-Flash-…`,
-    /// `dsv41-…`, `dsv4.1-…`. A subset of ``isDSV4Family(_:)`` names that never
-    /// matches DSV4-0731 (`DeepSeek-V4-Flash-0731-…`).
+    /// `dsv41-…`, `dsv4.1-…`, and hosted ids that spell the point as a hyphen
+    /// (`deepseek-v4-1-flash-1017`). A subset of ``isDSV4Family(_:)`` names that
+    /// never matches DSV4-0731 (`DeepSeek-V4-Flash-0731-…`) or a `-1xxx` date.
     static func isDSV41Family(_ modelId: String) -> Bool {
         matches(
-            #"(^|/|[\-_])(dsv4[\._]?1|deepseek[\-_]?v4[\._]?1)($|[\-_/\.])"#,
+            #"(^|/|[\-_])(dsv4[\._\-]?1|deepseek[\-_]?v4[\._\-]?1)($|[\-_/\.])"#,
             in: modelId.lowercased())
     }
 

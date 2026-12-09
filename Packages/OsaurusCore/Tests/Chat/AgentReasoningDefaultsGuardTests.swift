@@ -44,7 +44,8 @@ struct AgentReasoningDefaultsGuardTests {
         levels: ["low", "medium", "xhigh"].map { .init(id: $0) }, defaultLevelId: "xhigh")
 
     private func makeEngine(capture: Capture, services: [ModelService], remote: [ModelService] = [],
-        supportsThinking: Bool = false) -> ChatEngine
+        supportsThinking: Bool = false, efforts: ModelReasoningCapabilities = Self.efforts,
+        agentNames: [String] = []) -> ChatEngine
     {
         ChatEngine(
             services: services,
@@ -58,8 +59,9 @@ struct AgentReasoningDefaultsGuardTests {
             agentReasoningChoicesProvider: { model, _ in
                 await capture.resolved(model)
                 return AgentGenerationReasoningChoices(modelID: model,
-                    efforts: Self.efforts, supportsThinking: supportsThinking)
-            }
+                    efforts: efforts, supportsThinking: supportsThinking)
+            },
+            agentReasoningRepairHandler: { _, _, _ in agentNames }
         )
     }
 
@@ -109,6 +111,38 @@ struct AgentReasoningDefaultsGuardTests {
         #expect(await capture.choiceModels == ["saved-agent-fixture"])
         #expect(await capture.parameters.isEmpty)
         #expect(await capture.remoteLookups == 0)
+    }
+
+    @Test("a saved Off from another model is carried over at send time and the turn continues")
+    func repairsPortableOffAtDispatch() async throws {
+        let instructRail = ModelReasoningCapabilities(
+            levels: ["instruct", "low", "high"].map { .init(id: $0) }, defaultLevelId: "high")
+        for saved in [AgentGenerationSettings(enableThinking: false), .init(reasoningEffort: "none")] {
+            let capture = Capture()
+            let service = Service(id: "saved-agent-fixture", capture: capture)
+            let engine = makeEngine(capture: capture, services: [service], efforts: instructRail)
+            _ = try await engine.completeChat(request: request(settings: saved).chatCompletionsCompatibilityRequest())
+            let parameters = await capture.parameters
+            #expect(parameters.count == 1)
+            #expect(parameters.last?.modelOptions["reasoningEffort"]?.stringValue == "instruct")
+            #expect(parameters.last?.modelOptions["disableThinking"] == nil)
+        }
+    }
+
+    @Test("a value that cannot carry over names the agents that hold it")
+    func unrepairableNamesTheAgent() async throws {
+        let capture = Capture()
+        let service = Service(id: "saved-agent-fixture", capture: capture)
+        let engine = makeEngine(capture: capture, services: [service], agentNames: ["ebuyer"])
+        do {
+            _ = try await engine.completeChat(request: request(settings: .init(enableThinking: true))
+                .chatCompletionsCompatibilityRequest())
+            Issue.record("An untranslatable saved value must not reach inference")
+        } catch {
+            #expect(error.localizedDescription.hasPrefix("ebuyer: "))
+            #expect(error.localizedDescription.contains("does not advertise a Thinking switch"))
+        }
+        #expect(await capture.parameters.isEmpty)
     }
 
     @Test("unsupported saved Thinking is rejected before inference")

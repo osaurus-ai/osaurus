@@ -34,6 +34,43 @@ struct ModelPickerThinkingControl {
     }
 }
 
+/// The selected model's reasoning default as the chat picker shows it: what a
+/// chat gets when it makes no choice of its own, and the one explicit step that
+/// keeps the chat's choice for later chats or drops a saved model default.
+/// Choosing a level in the picker only ever changes the conversation.
+struct ModelPickerReasoningDefault {
+    enum Kind: Equatable {
+        /// Keep this conversation's choice as a default (the model's, or the
+        /// agent's when the agent saves its own reasoning).
+        case save
+        /// Remove the saved model default so the bundle/provider default applies.
+        case restore
+
+        var icon: String { self == .save ? "pin" : "arrow.uturn.backward" }
+    }
+
+    struct Action {
+        let kind: Kind
+        /// The state beside the action, e.g. "**Medium** in this chat only";
+        /// Markdown emphasis marks the choice.
+        let summary: String
+        let label: String
+        /// What the action changes and for whom.
+        let help: String
+        let perform: () -> Void
+    }
+
+    /// Effort level / Thinking state a chat gets without its own choice.
+    var inheritedEffort: String? = nil
+    var inheritedThinking: Bool? = nil
+    /// The inherited choice is the agent's own saved reasoning, not the model's.
+    var inheritedFromAgent = false
+    /// The model's own default, set only while a saved model default replaces it.
+    var builtInEffort: String? = nil
+    var builtInThinking: Bool? = nil
+    var action: Action? = nil
+}
+
 /// Inline model-options control state for the picker's currently selected
 /// model: the semantic Thinking row (when the model has a thinking toggle)
 /// plus every other option the model's profile (or live provider catalog)
@@ -62,6 +99,9 @@ struct ModelPickerOptionsControl {
     let onChange: (String, ModelOptionValue?) -> Void
 
     var reasoningValidationMessage: String? = nil
+
+    /// Chat picker only: row tags and the lasting-default footer.
+    var reasoningDefault: ModelPickerReasoningDefault? = nil
 
     var isEmpty: Bool { options.isEmpty && thinking == nil && reasoningValidationMessage == nil }
 

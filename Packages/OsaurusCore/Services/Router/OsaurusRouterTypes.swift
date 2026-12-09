@@ -597,9 +597,12 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
     let capabilities: [String: Bool]?
     /// Absent on routers that predate privacy levels; treat as `.standard`.
     let privacy: OsaurusRouterModelPrivacy?
+    /// Adjustable reasoning the router forwards for this model. Absent means the
+    /// router sends no per-request reasoning, so the app offers none.
+    var reasoning: OsaurusRouterReasoningControls? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, provider, capabilities, stale, privacy
+        case id, provider, capabilities, stale, privacy, reasoning
         case contextLength = "context_length"
         case inputMicroPerMTok = "input_micro_per_mtok"
         case outputMicroPerMTok = "output_micro_per_mtok"
@@ -610,6 +613,64 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
     }
 
     var privacyLevel: OsaurusRouterPrivacyLevel { privacy?.level ?? .standard }
+}
+
+extension OsaurusRouterModel {
+    /// A malformed `reasoning` object drops only that contract, never the model.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            provider: try c.decode(String.self, forKey: .provider),
+            contextLength: try c.decode(Int.self, forKey: .contextLength),
+            inputMicroPerMTok: try c.decode(String.self, forKey: .inputMicroPerMTok),
+            outputMicroPerMTok: try c.decode(String.self, forKey: .outputMicroPerMTok),
+            inputDisplay: try c.decode(String.self, forKey: .inputDisplay),
+            outputDisplay: try c.decode(String.self, forKey: .outputDisplay),
+            inputCreditsDisplay: try c.decodeIfPresent(String.self, forKey: .inputCreditsDisplay),
+            outputCreditsDisplay: try c.decodeIfPresent(String.self, forKey: .outputCreditsDisplay),
+            stale: try c.decode(Bool.self, forKey: .stale),
+            capabilities: try c.decodeIfPresent([String: Bool].self, forKey: .capabilities),
+            privacy: try c.decodeIfPresent(OsaurusRouterModelPrivacy.self, forKey: .privacy),
+            reasoning: (try? c.decodeIfPresent(OsaurusRouterReasoningControls.self, forKey: .reasoning)) ?? nil
+        )
+    }
+}
+
+/// A router model's `reasoning` contract: the `reasoning_effort` values a chat
+/// request may send, and the exact upstream body fields each one becomes. The
+/// encrypted route seals the body before the router sees it, so the app applies
+/// `upstream` itself there.
+struct OsaurusRouterReasoningControls: Decodable, Equatable, Sendable {
+    let efforts: [String]
+    let defaultEffort: String?
+    let upstream: [String: [String: JSONValue]]
+
+    enum CodingKeys: String, CodingKey {
+        case efforts, upstream
+        case defaultEffort = "default"
+    }
+
+    init(efforts: [String], defaultEffort: String?, upstream: [String: [String: JSONValue]]) {
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort
+        self.upstream = upstream
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let efforts = try c.decode([String].self, forKey: .efforts).filter { !$0.isEmpty }
+        self.efforts = efforts
+        let defaultEffort = try c.decodeIfPresent(String.self, forKey: .defaultEffort)
+        self.defaultEffort = defaultEffort.flatMap { efforts.contains($0) ? $0 : nil }
+        upstream = try c.decodeIfPresent([String: [String: JSONValue]].self, forKey: .upstream) ?? [:]
+    }
+
+    var capabilities: ModelReasoningCapabilities? {
+        efforts.isEmpty
+            ? nil
+            : ModelReasoningCapabilities(levels: efforts.map { .init(id: $0) }, defaultLevelId: defaultEffort)
+    }
 }
 
 /// Who can read a prompt sent to a router model. `standard`: the upstream

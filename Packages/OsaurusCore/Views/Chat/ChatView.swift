@@ -435,16 +435,24 @@ final class ChatSession: ObservableObject {
     @Published var turnParametersError: String?
 
     func captureGenerationControls(overrides: ChatTurnOverrides? = nil) -> ChatTurnGenerationControls {
-        var controls = ChatTurnGenerationControls.capture(activeModelOptions: activeModelOptions)
-        controls.temperature = AgentManager.shared.effectiveTemperature(for: agentId ?? Agent.defaultId)
-        controls.topP = ChatConfigurationStore.load().topPOverride
         let saved = AgentManager.shared.effectiveGenerationSettings(for: agentId ?? Agent.defaultId)
         let chat = selectedModel.flatMap { modelControls[ChatModelControls.key(for: $0)] }
-        controls.agentSettings = chat?.applying(to: saved) ?? saved
+        let settings = chat?.applying(to: saved) ?? saved
+        let turnOverrides = overrides ?? nextTurnOverrides
+        // A higher-layer reasoning choice replaces the saved model default as a unit,
+        // including in cold-send recovery from the stored payload.
+        let modelOptions = ChatTurnGenerationControls.modelOptions(
+            activeModelOptions, shadowedBy: settings, overrides: turnOverrides)
+        let storedOptions = selectedModel.flatMap { ModelOptionsStore.shared.storedExplicitOptions(for: $0) }
+            .map { ChatTurnGenerationControls.modelOptions($0, shadowedBy: settings, overrides: turnOverrides) }
+        var controls = ChatTurnGenerationControls.capture(activeModelOptions: modelOptions)
+        controls.temperature = AgentManager.shared.effectiveTemperature(for: agentId ?? Agent.defaultId)
+        controls.topP = ChatConfigurationStore.load().topPOverride
+        controls.agentSettings = settings
         controls.maxOutputTokens = AgentManager.shared.effectiveMaxTokens(for: agentId ?? Agent.defaultId)
         controls.agentDefaultsCaptured = true
-        controls.overrides = overrides ?? nextTurnOverrides
-        controls.storedExplicitOptions = selectedModel.flatMap { ModelOptionsStore.shared.storedExplicitOptions(for: $0) }
+        controls.overrides = turnOverrides
+        controls.storedExplicitOptions = storedOptions.flatMap { $0.isEmpty ? nil : $0 }
         return controls
     }
 

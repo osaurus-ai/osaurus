@@ -129,9 +129,10 @@ struct RemoteReasoningPolicy {
             return !["openai", "anthropic", "gemini", "google", "xai", "grok", "codex"].contains(prefix)
         }
         switch provider.providerType {
-        case .anthropic, .gemini, .openAICodex:
+        // The Osaurus Router publishes each model's reasoning contract in `/models`.
+        case .anthropic, .gemini, .openAICodex, .osaurusRouter:
             return false
-        case .openaiLegacy, .openResponses, .azureOpenAI, .osaurus, .osaurusRouter:
+        case .openaiLegacy, .openResponses, .azureOpenAI, .osaurus:
             if isOllamaProvider(provider) { return true }
             let lowered = provider.host.lowercased()
             let closedHosts = [
@@ -369,6 +370,12 @@ struct RemoteReasoningPolicy {
     /// Translate a local reasoning-effort value into the on-the-wire
     /// `reasoning_effort` + `thinking` fields the target provider understands.
     func controls(effort: String?) -> (effort: String?, thinking: ThinkingConfig?) {
+        // The router validates its published effort ids (Off included) and maps
+        // them onto the upstream itself.
+        if providerType == .osaurusRouter {
+            let trimmed = effort?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return (trimmed?.isEmpty == false ? trimmed : nil, nil)
+        }
         let translated = Self.dsv4Effort(host: host, model: model, effort: effort)
         let accepted = Self.acceptedEffort(
             providerType: providerType,

@@ -491,7 +491,8 @@ extension ModelPickerItem {
             supportsToolCalling: metadata.supportsToolCalling,
             privacyLevel: metadata.privacyLevel,
             supportsEncryptedChat: metadata.privacy?.supportsEncryptedChat ?? false,
-            encryptedUpstreamModel: metadata.privacy?.e2ee?.upstreamModel
+            encryptedUpstreamModel: metadata.privacy?.e2ee?.upstreamModel,
+            reasoningCapabilities: metadata.reasoning?.capabilities
         )
     }
 

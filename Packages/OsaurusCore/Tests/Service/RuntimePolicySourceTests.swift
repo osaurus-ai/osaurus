@@ -1748,6 +1748,15 @@ struct RuntimePolicySourceTests {
             floatingInput.contains("persistThinkingOverride(enabled, for: model)"),
             "The picker Thinking control must use the conversation's semantic setter"
         )
+        let saveDefault = try Self.functionBody("private func saveReasoningAsDefault(", in: floatingInput)
+        #expect(
+            saveDefault.contains("ChatReasoningDefault.save(") && saveDefault.contains("$0.reasoningEffort = nil"),
+            "Only the explicit Save as default action writes a lasting reasoning default, then clears the conversation choice it saved"
+        )
+        #expect(
+            floatingInput.contains("DispatchQueue.main.async { saveReasoningAsDefault(for: model) }"),
+            "The save action must defer its write past the popover's own update, like the other picker writes"
+        )
     }
 
     @Test("MLXBatchAdapter image preprocessing preserves media, content order, reasoning, and tool metadata")
