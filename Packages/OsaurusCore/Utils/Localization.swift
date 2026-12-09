@@ -31,6 +31,17 @@ public func LCached(_ key: String) -> String {
     return resolved
 }
 
+/// Memoized `L` for an interpolated label rendered from a SwiftUI body getter.
+///
+/// `key` is the catalog's format key (e.g. `"All chats with %@"`, exactly as
+/// `L("All chats with \(name)")` resolves it). Only the format string is
+/// looked up — once, via `LCached` — and the arguments are substituted per
+/// call, so the cache stays bounded no matter how many distinct values flow
+/// through it.
+public func LCachedFormat(_ key: String, _ arguments: CVarArg...) -> String {
+    String(format: LCached(key), locale: Locale.current, arguments: arguments)
+}
+
 /// Backing store for `LCached`.
 private final class LocalizedStringMemo: @unchecked Sendable {
     static let shared = LocalizedStringMemo()

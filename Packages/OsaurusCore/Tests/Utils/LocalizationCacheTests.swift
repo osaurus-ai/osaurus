@@ -117,6 +117,26 @@ struct LocalizationCacheTests {
         #expect(LCached(key) == L(String.LocalizationValue(key)))
     }
 
+    /// Interpolated label from `AgentSidebarRow.agentContextMenu`, built for
+    /// every sidebar row (production hang APPLE-MACOS-47B).
+    ///
+    /// `String(localized:)` may wrap interpolated arguments in Unicode
+    /// directional isolates (U+2066–U+2069, see
+    /// `__CFShouldUseIsolatesForAppendingValue`) while `String(format:)` does
+    /// not, so compare the visible text only.
+    @Test("LCachedFormat matches interpolated L", arguments: ["Osaurus", "Research Bot"])
+    func cachedFormatMatchesInterpolatedLookup(name: String) {
+        let cached = LCachedFormat("All chats with %@", name)
+        #expect(Self.strippingIsolates(cached) == Self.strippingIsolates(L("All chats with \(name)")))
+        #expect(cached.contains(name))
+        #expect(!cached.contains("%@"))
+        #expect(LCachedFormat("All chats with %@", name) == cached)
+    }
+
+    private static func strippingIsolates(_ string: String) -> String {
+        String(string.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) }.map(Character.init))
+    }
+
     @Test("LCached returns empty key unchanged")
     func emptyKey() {
         #expect(LCached("") == "")
