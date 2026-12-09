@@ -389,10 +389,16 @@ struct ChannelRoutingSection: View {
 
     private func rowMenu(_ rule: ChannelAgentRoster.Rule) -> some View {
         SettingsOverflowMenu(help: "Instructions, aliases, filters and more", size: .compact) {
-            Button(L("Edit…")) { editor = EventEditorRequest(existing: rule.event) }
-            Button(L("Duplicate for another room…")) { duplicateFor = rule.id }
+            Button { editor = EventEditorRequest(existing: rule.event) } label: {
+                Label(L("Edit…"), systemImage: "pencil")
+            }
+            Button { duplicateFor = rule.id } label: {
+                Label(L("Duplicate for another room…"), systemImage: "plus.square.on.square")
+            }
             Divider()
-            Button(L("Delete"), role: .destructive) { pendingDelete = rule.event }
+            Button(role: .destructive) { pendingDelete = rule.event } label: {
+                Label(L("Delete"), systemImage: "trash")
+            }
         }
         .popover(
             isPresented: Binding(get: { duplicateFor == rule.id }, set: { if !$0 { duplicateFor = nil } }),

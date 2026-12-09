@@ -103,9 +103,13 @@ struct SlashCommandsView: View {
         ) {
             SettingsIconTile(icon: cmd.icon, size: 32)
         } menu: {
-            Button(L("Edit command")) { editingCommand = cmd }
+            Button { editingCommand = cmd } label: {
+                Label(L("Edit command"), systemImage: "pencil")
+            }
             Divider()
-            Button(L("Delete command"), role: .destructive) { registry.delete(id: cmd.id) }
+            Button(role: .destructive) { registry.delete(id: cmd.id) } label: {
+                Label(L("Delete command"), systemImage: "trash")
+            }
         }
     }
 }

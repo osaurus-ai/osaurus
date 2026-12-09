@@ -36,8 +36,10 @@ struct RouterAccountUsageCenterView: View {
                     }
                 },
                 overflow: {
-                    Button(L("Export support")) { chooseSupportExportURL() }
-                        .disabled(model.isExportingSupport)
+                    Button { chooseSupportExportURL() } label: {
+                        Label(L("Export support"), systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(model.isExportingSupport)
                 }
             )
         } content: {

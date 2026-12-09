@@ -106,7 +106,9 @@ struct ProjectsView: View {
         ) {
             SettingsIconTile(icon: "folder.fill", size: 32)
         } menu: {
-            Button(L("Open project")) { open(project) }
+            Button { open(project) } label: {
+                Label(L("Open project"), systemImage: "arrow.right.circle")
+            }
         }
     }
 

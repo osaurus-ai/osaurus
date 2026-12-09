@@ -131,11 +131,15 @@ struct AgentRuntimesView: View {
                 ) { runTest(runtime) }
                 .disabled(testing.contains(runtime.id))
             } menu: {
-                Button(L("Edit")) { editingRuntime = runtime }
+                Button { editingRuntime = runtime } label: {
+                    Label(L("Edit"), systemImage: "pencil")
+                }
                 Divider()
-                Button(L("Delete"), role: .destructive) {
+                Button(role: .destructive) {
                     pendingDelete = runtime
                     showDeleteAlert = true
+                } label: {
+                    Label(L("Delete"), systemImage: "trash")
                 }
             }
 

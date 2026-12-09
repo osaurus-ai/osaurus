@@ -150,13 +150,19 @@ struct EventsView: View {
                     .settingsLandingAnchor("automations.add")
             },
             overflow: {
-                Button(L("Channel Messages")) {
+                Button {
                     withAnimation(theme.motion.quick) { page = .history }
+                } label: {
+                    Label(L("Channel Messages"), systemImage: "bubble.left.and.bubble.right")
                 }
                 Divider()
-                Button(L("Import Automations…")) { importEvents() }
-                Button(L("Export Automations…")) { exportEvents() }
-                    .disabled(manager.events.isEmpty)
+                Button { importEvents() } label: {
+                    Label(L("Import Automations…"), systemImage: "square.and.arrow.down")
+                }
+                Button { exportEvents() } label: {
+                    Label(L("Export Automations…"), systemImage: "square.and.arrow.up")
+                }
+                .disabled(manager.events.isEmpty)
             },
             toolbar: {
                 if !triggerEvents.isEmpty {
@@ -485,10 +491,16 @@ private struct EventRowView: View {
             Toggle("", isOn: Binding(get: { event.isEnabled }, set: onToggle))
                 .settingsSwitch()
         } menu: {
-            Button(L("Run Now"), action: onFireNow)
-            Button(L("Edit"), action: onEdit)
+            Button(action: onFireNow) {
+                Label(L("Run Now"), systemImage: "play.fill")
+            }
+            Button(action: onEdit) {
+                Label(L("Edit"), systemImage: "pencil")
+            }
             Divider()
-            Button(L("Delete"), role: .destructive, action: onDelete)
+            Button(role: .destructive, action: onDelete) {
+                Label(L("Delete"), systemImage: "trash")
+            }
         }
         .onHover { isHovering = $0 }
     }

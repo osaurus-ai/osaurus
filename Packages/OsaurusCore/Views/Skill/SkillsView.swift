@@ -540,13 +540,22 @@ private struct SkillRow: View {
                 SettingsChevron()
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
             } menu: {
-                Button(skill.isBuiltIn || skill.isFromPlugin ? L("View") : L("Edit"), action: onEdit)
+                Button(action: onEdit) {
+                    Label(
+                        skill.isBuiltIn || skill.isFromPlugin ? L("View") : L("Edit"),
+                        systemImage: skill.isBuiltIn || skill.isFromPlugin ? "eye" : "pencil"
+                    )
+                }
                 if !skill.isFromPlugin {
-                    Button(L("Export"), action: onExport)
+                    Button(action: onExport) {
+                        Label(L("Export"), systemImage: "square.and.arrow.up")
+                    }
                 }
                 if !skill.isBuiltIn && !skill.isFromPlugin {
                     Divider()
-                    Button(L("Delete"), role: .destructive) { showDeleteConfirm = true }
+                    Button(role: .destructive) { showDeleteConfirm = true } label: {
+                        Label(L("Delete"), systemImage: "trash")
+                    }
                 }
             }
 

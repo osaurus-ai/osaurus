@@ -641,14 +641,22 @@ private struct ProviderCardView: View {
             .settingsSwitch()
             .help(provider.enabled ? L("Turn off to hide its models") : L("Turn on to use its models"))
         } menu: {
-            Button(L("Edit…"), action: onEdit)
-            Button(L("Reconnect"), action: onReconnect)
-                .disabled(!provider.enabled || isBusy)
+            Button(action: onEdit) {
+                Label(L("Edit…"), systemImage: "pencil")
+            }
+            Button(action: onReconnect) {
+                Label(L("Reconnect"), systemImage: "arrow.clockwise")
+            }
+            .disabled(!provider.enabled || isBusy)
             if showsDeveloperDetail {
-                Button(L("Copy Diagnostics"), action: onCopyDiagnostics)
+                Button(action: onCopyDiagnostics) {
+                    Label(L("Copy Diagnostics"), systemImage: "doc.on.doc")
+                }
             }
             Divider()
-            Button(L("Delete…"), role: .destructive) { showDeleteConfirm = true }
+            Button(role: .destructive) { showDeleteConfirm = true } label: {
+                Label(L("Delete…"), systemImage: "trash")
+            }
         }
     }
 

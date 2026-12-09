@@ -289,23 +289,37 @@ struct VaultAccountsView: View {
             menu: {
                 if service.isManagedInChannels {
                     if !isDefault, service.agentsCanPick {
-                        Button(L("Make Default")) { store.makeDefault(session.id) }
+                        Button { store.makeDefault(session.id) } label: {
+                            Label(L("Make Default"), systemImage: "star")
+                        }
                     }
-                    Button(L("Open in Channels")) { openInChannels(session) }
+                    Button { openInChannels(session) } label: {
+                        Label(L("Open in Channels"), systemImage: "arrow.right.circle")
+                    }
                 } else {
-                    Button(L("Rename…")) {
+                    Button {
                         newName = session.name
                         renaming = session
+                    } label: {
+                        Label(L("Rename…"), systemImage: "pencil")
                     }
                     if !isDefault, service.agentsCanPick {
-                        Button(L("Make Default")) { store.makeDefault(session.id) }
+                        Button { store.makeDefault(session.id) } label: {
+                            Label(L("Make Default"), systemImage: "star")
+                        }
                     }
-                    Button(L("Sign In Again")) { signInAgain(session, service: service) }
+                    Button { signInAgain(session, service: service) } label: {
+                        Label(L("Sign In Again"), systemImage: "arrow.clockwise")
+                    }
                     if status == .signedIn {
-                        Button(L("Sign Out")) { SignInSessionActions.signOut(session) }
+                        Button { SignInSessionActions.signOut(session) } label: {
+                            Label(L("Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
+                        }
                     }
                     Divider()
-                    Button(L("Remove…"), role: .destructive) { pendingRemove = session }
+                    Button(role: .destructive) { pendingRemove = session } label: {
+                        Label(L("Remove…"), systemImage: "trash")
+                    }
                 }
             }
         )
