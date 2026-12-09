@@ -98,7 +98,8 @@ struct SyncWorkflowArchitectTests {
         defer { store.delete(draft.id) }
         store.applyUserEdit(draft.id) { $0.name = "" }
 
-        let unnamed = try #require(SyncWorkflowDrafts.managed([try #require(store.draft(id: draft.id))]).first)
+        let stored = try #require(store.draft(id: draft.id))
+        let unnamed = try #require(SyncWorkflowDrafts.managed([stored]).first)
         #expect(unnamed.id == draft.id.uuidString.lowercased())
         #expect(unnamed.sessionId == session.uuidString.lowercased())
         #expect(unnamed.name == "Untitled Workflow")

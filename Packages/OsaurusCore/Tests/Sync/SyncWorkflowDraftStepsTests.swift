@@ -169,7 +169,7 @@ struct SyncWorkflowDraftStepsTests {
         ).get()
         #expect(video.fields.contains { $0.key == "duration" })
         #expect(video.fields.first { $0.key == "mediaAction" }?.value == "video")
-        #expect(store.draft(id: draft.id)?.definition.node("draw").map { node in
+        #expect(store.draft(id: draft.id)?.definition.node("draw").flatMap { node -> MediaAction? in
             if case .media(let spec) = node.kind { return spec.action } else { return nil }
         } == MediaAction.generate)
 
@@ -178,7 +178,10 @@ struct SyncWorkflowDraftStepsTests {
             values: ["prompt": .string("A fox"), "steps": .string("20")]
         ).get()
         let node = try #require(store.draft(id: draft.id)?.definition.node("draw"))
-        guard case .media(let spec) = node.kind else { return Issue.record("not media") }
+        guard case .media(let spec) = node.kind else {
+            Issue.record("not media")
+            return
+        }
         #expect(spec.prompt == "A fox")
         #expect(spec.steps == .value(20))
 
