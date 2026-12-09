@@ -209,7 +209,7 @@ final class SyncWorkflowDrafts {
                         SyncWorkflowDrafts.phoneTries.remove(run.id)
                     }
                     // A step's own run counts for the test it belongs to.
-                    let runs = Set((moved + ended).flatMap { [$0.id] + [$0.rootRunID].compactMap { $0 } })
+                    let runs = Set((moved + ended).flatMap { [$0.id] + [$0.caller.rootRunID].compactMap { $0 } })
                     guard !runs.isEmpty else { return }
                     feed.schedulePublish(runs: runs)
                 }
