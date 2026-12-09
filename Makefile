@@ -15,7 +15,7 @@ else
 XCODEBUILD_RELEASE_FLAGS :=
 endif
 
-.PHONY: help cli app install-cli serve status test ci-test computer-use-evidence clean wa-helper wa-helper-release bench-setup bench-ingest bench-ingest-chunks bench-run bench evals-prep evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic evals-capture-screen evals-loop evals-matrix evals-diff evals-contribute evals-compat evals-pr-report evals-pr-report-baseline evals-watcher-report evals-scoreboard
+.PHONY: help cli app install-cli serve status test ci-test computer-use-evidence clean wa-helper wa-helper-release bench-setup bench-ingest bench-ingest-chunks bench-run bench bench-lme-setup bench-lme-dev bench-lme-full bench-lme-report evals-prep evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic evals-capture-screen evals-loop evals-matrix evals-diff evals-contribute evals-compat evals-pr-report evals-pr-report-baseline evals-watcher-report evals-scoreboard
 
 help:
 	@echo "Targets:"
@@ -29,6 +29,10 @@ help:
 	@echo "  bench-ingest-chunks Fast chunk-only backfill (no LLM, ~minutes)"
 	@echo "  bench-run           Run LOCOMO benchmark only (skip ingestion)"
 	@echo "  bench               Full ingest + run LOCOMO benchmark"
+	@echo "  bench-lme-setup     Create the LongMemEval venv and download the dataset (LME_VARIANT=s|oracle)"
+	@echo "  bench-lme-dev       LongMemEval stratified dev subset (LME_PER_TYPE per type) + judge"
+	@echo "  bench-lme-full      LongMemEval all 500 questions + judge (milestone run)"
+	@echo "  bench-lme-report    Re-report a run without judging (LME_OUT=)"
 	@echo "  evals               Run one OsaurusEvals suite (MODEL=, FILTER=, EVALS_SUITE=)"
 	@echo "  evals-verbose       Same as 'evals' plus per-case raw LLM response (debugging prompt iter)"
 	@echo "  evals-report        Same as 'evals' but also writes JSON to EVALS_OUT (build/evals.json)"
@@ -224,6 +228,44 @@ bench-run:
 		--batch-size $(BENCH_BATCH)
 
 bench: bench-ingest bench-run
+
+## ── LongMemEval Benchmark ────────────────────────────────────────
+# One throwaway agent per question: create, ingest its haystack through
+# /memory/ingest, ask through /agents/{id}/run, delete. Run against an
+# isolated Osaurus with episodeRetentionDays: 0 (sessions are dated 2023).
+# The judge is any OpenAI-compatible endpoint (JUDGE_BASE_URL, JUDGE_API_KEY,
+# JUDGE_MODEL); `make bench-lme-report` grades nothing and reports metrics only.
+
+LME_VENV := benchmarks/LongMemEval/.venv
+LME_PYTHON := $(LME_VENV)/bin/python
+LME_VARIANT ?= s
+LME_PER_TYPE ?= 10
+LME_MODEL ?=
+LME_ARGS ?=
+LME_OUT_DIR ?= results/longmemeval
+LME_STAMP := $(shell date -u +%Y%m%dT%H%M%SZ)
+LME_OUT ?= $(LME_OUT_DIR)/$(LME_VARIANT)-$(LME_STAMP).jsonl
+LME_MODEL_FLAG := $(if $(LME_MODEL),--model $(LME_MODEL),)
+
+bench-lme-setup:
+	@mkdir -p benchmarks/LongMemEval
+	@if [ ! -x "$(LME_PYTHON)" ]; then python3 -m venv $(LME_VENV); fi
+	$(LME_VENV)/bin/pip install -q -r scripts/benchmark/requirements-bench.txt
+	cd scripts/benchmark && ../../$(LME_PYTHON) -c "import longmemeval_utils as u; u.download('$(LME_VARIANT)')"
+
+bench-lme-dev:
+	cd scripts/benchmark && ../../$(LME_PYTHON) ingest_longmemeval.py --base-url $(BENCH_BASE_URL) \
+		--variant $(LME_VARIANT) --subset dev --per-type $(LME_PER_TYPE) $(LME_MODEL_FLAG) \
+		--out ../../$(LME_OUT) $(LME_ARGS)
+	cd scripts/benchmark && ../../$(LME_PYTHON) judge_longmemeval.py ../../$(LME_OUT) --variant $(LME_VARIANT)
+
+bench-lme-full:
+	cd scripts/benchmark && ../../$(LME_PYTHON) ingest_longmemeval.py --base-url $(BENCH_BASE_URL) \
+		--variant $(LME_VARIANT) --subset full $(LME_MODEL_FLAG) --out ../../$(LME_OUT) $(LME_ARGS)
+	cd scripts/benchmark && ../../$(LME_PYTHON) judge_longmemeval.py ../../$(LME_OUT) --variant $(LME_VARIANT)
+
+bench-lme-report:
+	cd scripts/benchmark && ../../$(LME_PYTHON) judge_longmemeval.py ../../$(LME_OUT) --variant $(LME_VARIANT) --no-judge
 
 ## ── OsaurusEvals (off-CI behaviour evals) ────────────────────────
 # Override on the command line, e.g.

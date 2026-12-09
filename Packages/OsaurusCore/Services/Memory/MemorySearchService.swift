@@ -35,6 +35,13 @@ import Foundation
 import VecturaKit
 import os
 
+/// A search hit with its raw hybrid (vector + BM25) score from the vector
+/// index, or nil when it came from the SQL text fallback.
+public struct MemoryScoredHit<Item: Sendable>: Sendable {
+    public let item: Item
+    public let vectorScore: Double?
+}
+
 public actor MemorySearchService {
     public static let shared = MemorySearchService()
 
@@ -353,6 +360,16 @@ public actor MemorySearchService {
         agentId: String? = nil,
         topK: Int = 10
     ) async -> [PinnedFact] {
+        await searchPinnedFactsScored(query: query, agentId: agentId, topK: topK).map(\.item)
+    }
+
+    /// `searchPinnedFacts` with each hit's raw hybrid vector score (nil when
+    /// the hit came from the SQL text fallback).
+    public func searchPinnedFactsScored(
+        query: String,
+        agentId: String? = nil,
+        topK: Int = 10
+    ) async -> [MemoryScoredHit<PinnedFact>] {
         guard topK > 0 else { return [] }
         // Per-agent partitioning: scope the vector search to the
         // caller's agent index. Cross-agent leakage is now structural
@@ -381,7 +398,9 @@ public actor MemorySearchService {
                     guard let s = scoreMap[fact.id] else { return nil }
                     return (fact, s, fact.content)
                 }
-                return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK)
+                return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK).map {
+                    MemoryScoredHit(item: $0, vectorScore: scoreMap[$0.id])
+                }
             } catch {
                 MemoryLogger.search.error("vector search (pinned) failed: \(error)")
             }
@@ -389,6 +408,7 @@ public actor MemorySearchService {
 
         do {
             return try MemoryDatabase.shared.searchPinnedFactsText(query: query, agentId: agentId, limit: topK)
+                .map { MemoryScoredHit(item: $0, vectorScore: nil) }
         } catch {
             MemoryLogger.search.error("text fallback (pinned) failed: \(error)")
             return []
@@ -400,6 +420,14 @@ public actor MemorySearchService {
         agentId: String? = nil,
         topK: Int = 10
     ) async -> [Episode] {
+        await searchEpisodesScored(query: query, agentId: agentId, topK: topK).map(\.item)
+    }
+
+    public func searchEpisodesScored(
+        query: String,
+        agentId: String? = nil,
+        topK: Int = 10
+    ) async -> [MemoryScoredHit<Episode>] {
         guard topK > 0 else { return [] }
         if await vectorWorkAllowed("searchEpisodes"),
             let db = await ensureVectorDB(for: agentId)
@@ -446,7 +474,9 @@ public actor MemorySearchService {
                         guard let s = scores[ep.id] else { return nil }
                         return (ep, s, ep.summary)
                     }
-                    return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK)
+                    return mmrRerank(results: scored, lambda: Self.defaultMMRLambda, topK: topK).map {
+                        MemoryScoredHit(item: $0, vectorScore: scores[$0.id])
+                    }
                 }
             } catch {
                 MemoryLogger.search.error("vector search (episodes) failed: \(error)")
@@ -455,6 +485,7 @@ public actor MemorySearchService {
 
         do {
             return try MemoryDatabase.shared.searchEpisodesText(query: query, agentId: agentId, limit: topK)
+                .map { MemoryScoredHit(item: $0, vectorScore: nil) }
         } catch {
             MemoryLogger.search.error("text fallback (episodes) failed: \(error)")
             return []
@@ -467,6 +498,15 @@ public actor MemorySearchService {
         days: Int = 365,
         topK: Int = 10
     ) async -> [TranscriptTurn] {
+        await searchTranscriptScored(query: query, agentId: agentId, days: days, topK: topK).map(\.item)
+    }
+
+    public func searchTranscriptScored(
+        query: String,
+        agentId: String? = nil,
+        days: Int = 365,
+        topK: Int = 10
+    ) async -> [MemoryScoredHit<TranscriptTurn>] {
         guard topK > 0 else { return [] }
         if await vectorWorkAllowed("searchTranscript"),
             let db = await ensureVectorDB(for: agentId)
@@ -513,7 +553,9 @@ public actor MemorySearchService {
                         return (turn, score, turn.content)
                     }
                     if !ranked.isEmpty {
-                        return mmrRerank(results: ranked, lambda: Self.defaultMMRLambda, topK: topK)
+                        return mmrRerank(results: ranked, lambda: Self.defaultMMRLambda, topK: topK).map {
+                            MemoryScoredHit(item: $0, vectorScore: scoreLookup["\($0.conversationId):\($0.chunkIndex)"])
+                        }
                     }
                 }
             } catch {
@@ -527,7 +569,7 @@ public actor MemorySearchService {
                 agentId: agentId,
                 days: days,
                 limit: topK
-            )
+            ).map { MemoryScoredHit(item: $0, vectorScore: nil) }
         } catch {
             MemoryLogger.search.error("text fallback (transcript) failed: \(error)")
             return []

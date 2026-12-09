@@ -38,8 +38,8 @@ No manual tagging, saving, or annotation is required.
 │  tables.                                                         │
 ├──────────────────────────────────────────────────────────────────┤
 │  Transcript                                                      │
-│  Raw conversation turns kept for fallback retrieval only.        │
-│  Never default-injected into context.                            │
+│  Raw conversation turns. Searched only when the message points   │
+│  back at earlier words or an earlier time.                       │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -58,6 +58,9 @@ The promotable pool. Each fact carries:
 - `salience` — score in `[0, 1]`. Decayed weekly (`exp(-Δdays / 30)`). Evicted below the floor (default `0.2`) once idle for 30+ days.
 - `sourceCount` — number of episodes that mention it
 - `useCount` / `lastUsed` — bumped every time the planner surfaces the fact in context
+- `key` (optional) — a subject/attribute key such as `user.gym` or `user.sister.city`, assigned by distillation or the `remember` tool and stored in the `pinned_fact_keys` side table with the date the fact became true
+
+**Updates supersede, they don't pile up.** When a new fact arrives with the same key as an active one and a different value, the fact stated later (by session date) stays active and the other is marked `superseded`. Ingesting an older session after a newer one stores the older fact as history, already superseded. Restating the same value (similarity ≥ 0.85) is a duplicate and writes nothing. Superseded facts never reach recall, so "my gym is Ironwood" (January) followed by "I switched to Basalt" (June) surfaces only Basalt. Facts without a key fall back to the Jaccard dedup alone.
 
 ### Episodes
 
@@ -70,7 +73,7 @@ One per session. Created by `MemoryService.distillSession` once the writer's deb
 
 ### Transcript
 
-Raw user/assistant turns. Never injected into the default context block. Used only when the user asks for literal recall ("what did I exactly say...") or as fallback search via the `transcript` scope of `search_memory`.
+Raw user/assistant turns. Searched for context only when the message points back at earlier words or an earlier time (literal recall such as "what did I exactly say...", a temporal marker such as "last week", or a prior-context pronoun), and then at half the weight of the distilled lanes with stricter floors. Also reachable through the `transcript` scope of `search_memory`.
 
 ### Memory vs. SOUL.md (sandbox)
 
@@ -119,32 +122,57 @@ When the core model isn't configured, signals stay pending — `recoverOrphanedS
 
 ---
 
-## Read Path: Gated and Single-Section
+## Read Path: Fused and Thresholded
 
 ```
 [incoming user message]
          │
          ▼
-[Relevance Gate: heuristic + optional LLM fallback]
-   ├── pronouns / "we discussed" / "remember when"  → episode
-   ├── "what's my name" / "who am I"                 → identity
-   ├── entity-name hit in graph                      → pinned
-   ├── "do you remember my preference"               → pinned
-   ├── "exact words" / "verbatim"                    → transcript
-   └── nothing fired                                 → none (skip memory)
+[Signals: phrase heuristics over the message]
+   identity-curious · literal recall · temporal · prior-context pronoun
+   · known-entity hit · recall verb · possessive
          │
          ▼
-[Memory Planner: fetches the chosen section under the budget]
+[Search every lane for the message]
+   pinned facts · episodes · transcript (only when literal / temporal /
+   prior-context fired)
          │
          ▼
-[Compact memory block ≤ memoryBudgetTokens (default 800)]
+[Relevance floor per lane: keep a hit when lexical OR vector clears it]
+         │
+         ▼
+[Reciprocal-rank fusion across lanes, signals boost the lane they point at]
+         │
+         ▼
+[Pack in fused order under ONE budget (memoryBudgetTokens, default 800),
+ render grouped: pinned → episodes → transcript, every line dated]
    + always-on Identity Overrides (tiny)
+   + identity narrative when the message asks who the user is
+   + External Memory Provider block, if one is on
          │
          ▼
 [Prepend to the latest user message]
 ```
 
-The cache layer holds the assembled block for 10s per (agent, query) pair so retries don't re-run the gate.
+There is no "pick one section" step any more. A message with no recall phrasing still gets a fact back when that fact is relevant ("The clinic wants to prescribe amoxicillin" surfaces the stored penicillin allergy), and a message that matches nothing gets nothing.
+
+**Relevance floors.** Each hit carries two scores. *Lexical* is the share of the query's content words found in the hit, saturating at four words, with names and numbers counted double and prefix matching on words of four or more characters. *Vector* is VecturaKit's hybrid score (0.5·cosine + 0.5·BM25). A hit is kept when either clears its lane's floor:
+
+| Lane | Lexical floor | Vector floor | Fusion weight |
+|---|---|---|---|
+| Pinned facts | 0.30 | 0.19 | 1.0 |
+| Episodes | 0.30 | 0.19 | 1.0 |
+| Transcript | 0.50 | 0.25 | 0.5 |
+
+A signal that points at a lane (a possessive or recall verb for pinned facts, a temporal or prior-context phrase for episodes, literal recall for the transcript) doubles its weight and cuts its lexical floor by a third. It never lowers the vector floor. The vector floors are calibrated for the built-in `potion-base-4M` embedder: unrelated facts peaked at 0.174 and relevant facts that share no words with the query scored 0.13–0.25 (see [Evaluating Memory](#evaluating-memory)). Vector search is skipped while a local MLX chat model is resident, so local-model chat runs on the lexical floor alone.
+
+**Fusion.** Each lane's surviving hits are ranked, and a hit's fused score is `weight / (10 + rank + 1)`. Hits are packed in fused order until the budget runs out, then rendered grouped by lane. Pinned facts render as `- [yyyy-MM-dd] fact`, using the date the fact became true when it has a key and its creation date otherwise, so the model can reason about order and recency.
+
+**`relevanceGateMode: off`** removes the floors and the signal boosts: every lane is searched and the best hits fill the budget.
+
+**Diagnostics.** `POST /memory/context` returns every candidate the planner considered with its lane, rank, lexical, vector and fused scores, and whether it was injected, fell below the floor, or ran over budget, plus `latency_ms` for the whole read path. The Memory eval lane prints the same candidates per turn.
+
+The cache layer holds the assembled block for 10s per (agent, query) pair so retries don't re-run retrieval.
 
 ---
 
@@ -170,15 +198,16 @@ The full configuration lives in `~/.osaurus/config/memory.json` and is editable 
 | Setting | Default | Range | Description |
 |---|---|---|---|
 | `enabled` | `true` | true/false | Master toggle |
-| `embeddingBackend` | `mlx` | `mlx` / `none` | Embedding backend. `none` falls back to SQLite text matching. |
-| `embeddingModel` | `nomic-embed-text-v1.5` | — | Model used by VecturaKit |
 | `extractionMode` | `sessionEnd` | `sessionEnd` / `manual` | When the writer runs distillation |
-| `relevanceGateMode` | `heuristic` | `off` / `heuristic` / `llm` | How the read path decides whether to inject memory |
+| `relevanceGateMode` | `heuristic` | `off` / `heuristic` | How the read path weighs the memory lanes (`off` injects without the query gate). A saved `llm` from older builds reads as `heuristic`. |
 | `memoryBudgetTokens` | `800` | 100 – 4,000 | Single overall budget for the dynamic section |
 | `summaryDebounceSeconds` | `60` | 10 – 3,600 | Inactivity period before distillation |
 | `consolidationIntervalHours` | `24` | 1 – 168 | How often the consolidator runs |
 | `salienceFloor` | `0.2` | 0.0 – 1.0 | Pinned facts below this and idle 30+ days are evicted |
 | `episodeRetentionDays` | `365` | 0 – 3,650 | How long episodes/transcript are kept (0 = forever) |
+| `externalProvider` | off | — | The External Memory Provider (see [Pluggable Memory](#pluggable-memory-external-memory-provider)): `enabled`, `preset`, `mcpProviderId`, `recallTool` / `recallArguments`, `storeTool` / `storeArguments`, `recordTurns`, `recallTimeoutMs` (250 – 10,000, default 2,000) |
+
+The embedding model is not a memory setting: memory, knowledge and tool search share the app-wide **Search & Memory Model** (Models → Model Defaults), which is the built-in `potion-base-4M` static embedder unless you pick another. Older `memory.json` files may still carry `embeddingBackend` / `embeddingModel`; they were never read and are ignored.
 
 That's the entire surface. v1's 18 knobs (`mmrLambda`, `mmrFetchMultiplier`, `verification*Threshold`, per-section budgets, recall topK, profile regen thresholds, max entries per agent, …) are all gone.
 
@@ -212,7 +241,7 @@ The MMR reranker uses 4-character word shingles for cheap content overlap — mu
 
 ### Runtime Context Injection
 
-Memory context is injected only by Osaurus-composed agent surfaces: app chat windows, `POST /agents/{id}/run`, and plugin host inference. Those paths run the relevance gate against the user's message, pick at most one memory section, and prepend it to the latest user message.
+Memory context is injected only by Osaurus-composed agent surfaces: app chat windows, `POST /agents/{id}/run`, and plugin host inference. Those paths run fused recall (see [Read Path](#read-path-fused-and-thresholded)) against the user's message and prepend the result to the latest user message.
 
 Strict `POST /chat/completions` requests do not inject Osaurus memory, agent prompts, skills, or tools. `X-Osaurus-Agent-Id` may associate persisted HTTP history with an agent/session, but it is not a memory injection switch.
 
@@ -281,7 +310,7 @@ See the [API Guide](OpenAI_API_GUIDE.md#memory-api) for additional examples.
 
 ---
 
-## Tool: `search_memory`
+## Tools: `search_memory` and `remember`
 
 Agents can search their own memory via the built-in `search_memory(scope, query)` tool. Three scopes:
 
@@ -293,7 +322,86 @@ Agents can search their own memory via the built-in `search_memory(scope, query)
 
 The v1 scopes `working`, `summaries`, `all`, and `graph` are gone — `working` was subsumed by `pinned`, `summaries` was renamed to `episodes`, and `all` / `graph` are no longer exposed. The relevance gate already picks the right slice for context injection; the tool exists for explicit recall the agent decides it needs.
 
-**Opt-in per agent.** The `search_memory` tool is gated by `Agent.settings.searchMemoryEnabled` (default **off**), surfaced as **Memory Recall** under Abilities → Overview → Memory & Recall. It is decoupled from the **Memory** toggle (`disableMemory`): Memory controls passive context injection and transcript recording, while Memory Recall controls only mid-session active lookups. An agent can read injected memory without exposing the recall tool, or vice versa.
+When an External Memory Provider is on, `search_memory` appends that provider's answer to the same query as one extra hit.
+
+`remember(content, key?)` saves a fact the user explicitly asks the agent to keep ("remember that my locker code is 3141"). It writes a pinned fact to the current agent's memory at salience 0.8, tagged `source:agent`, through the same supersession rules as distillation: pass a `key` such as `user.locker_code` and a later `remember` with the same key replaces the old value. Content is capped at 500 characters. The tool refuses when memory is off globally, off for the agent, or the memory store is unavailable. When an External Memory Provider accepts writes, a copy goes there too. `remember` is not offered to subagent children and is denied to plugin and external callers of the host tool bridge.
+
+**Opt-in per agent.** Both tools are gated by `Agent.settings.searchMemoryEnabled` (default **off**), surfaced as **Memory Recall** under Abilities → Overview → Memory & Recall. `remember` is additionally withheld when the agent's **Memory** toggle is off, since there is no memory to write to. Otherwise Memory Recall is decoupled from the **Memory** toggle (`disableMemory`): Memory controls passive context injection and transcript recording, while Memory Recall controls mid-session lookups and explicit saves. An agent can read injected memory without exposing the tools, or vice versa.
+
+---
+
+## Pluggable Memory (External Memory Provider)
+
+The built-in store is always the primary memory. You can add **one** external memory server alongside it, as long as that server runs on this Mac. Configure it in Settings… (`⌘,`) → **Memory** → **Settings** tab → **External Memory Provider**:
+
+1. Add the server under **Tools** as an MCP server first. Only local servers are offered: stdio servers (which run on this Mac) and HTTP servers on a loopback address (`localhost`, `127.x.x.x`, `::1`). Remote servers are refused at selection and again at every call.
+2. Turn on **Use External Memory Provider**, pick the **Server** and a **Preset**.
+3. Optionally turn on **Save Conversations to Provider** to copy each finished user turn to the provider's store tool.
+
+| Preset | Recall tool | Store tool |
+|---|---|---|
+| Basic Memory | `search_notes` `{"query": …}` | `write_note` |
+| Knowledge Graph Memory Server | `search_nodes` `{"query": …}` | `create_entities` |
+| Cognee | `search` `{"search_query": …, "search_type": "CHUNKS"}` | `cognify` |
+| Custom | any tool | any tool, or none |
+
+**Tools** (an advanced disclosure) edits the tool names and their JSON argument templates. Templates are JSON objects whose placeholders are filled with JSON-escaped values: `{{query}}` for recall; `{{content}}`, `{{date}}` (`yyyy-MM-dd`) and `{{id}}` (a short random id, for note titles) for store. **Recall Timeout** (250–10,000 ms, default 2,000) bounds each recall. The status row shows the server's health and the counters since launch (recalls, failures, saves, and the last recall latency). **Check** re-probes the server.
+
+**How it composes.** Each turn the built-in block is assembled first, then the provider's recall result is appended under a `## From <provider>` header and clipped to the remaining budget (never less than a quarter of it). The external call **fails open**: an error or timeout costs that turn its external block and nothing else, and is counted in the status row. Writes (`recordTurn`, `remember`) go to the built-in store first, which stays authoritative, and are copied to the provider under a 15-second deadline. Host-authored turns (scheduled or plugin-composed prompts) are never sent to the provider.
+
+**Limitations.** The external store is shared across agents: no agent id reaches the templates, so every agent reads and writes the same external notes. The provider's output is injected as the server's own text (taken out of the tool-result envelope); Osaurus doesn't parse or re-rank it, and a blank or empty-JSON result (`[]`, `{"entities": [], "relations": []}`) injects nothing.
+
+---
+
+## Evaluating Memory
+
+Two lanes measure memory end to end. Run both before and after any change to the read path, the planner, distillation or the embedder.
+
+**Deterministic Memory suite** (`Packages/OsaurusEvals/Suites/Memory`, 13 cases). Each case seeds an isolated store with pinned facts, episodes or overrides, sends one or more turns through the real composition path and checks the injected block and the answer. It covers plain recall, precision against a distractor, episode recall, identity overrides, multi-fact synthesis, multi-turn carry-forward, no-memory abstention, and the LongMemEval shapes: knowledge update, temporal order, abstention on a near miss, recall with no trigger phrase, and a non-English query. Every turn's notes list each candidate with its lane, scores and outcome.
+
+```bash
+make evals-report EVALS_SUITE=Packages/OsaurusEvals/Suites/Memory MODEL=foundation \
+  EVALS_OUT=build/evals/memory.json
+```
+
+**LongMemEval-S** (`scripts/benchmark/ingest_longmemeval.py`, `make bench-lme-setup`, `make bench-lme-dev`, `make bench-lme-full`). Each question gets a throwaway agent, with memory switched on (`POST /agents` creates agents with it off). Its ~50 haystack sessions are ingested with their original dates through `POST /memory/ingest`, the injected block is captured through `POST /memory/context`, and the question is asked through `POST /agents/{id}/run`. The question date goes in the agent's system prompt rather than the question, so retrieval sees only the question, as in the reference protocol; the injected block's "Current date" line still shows the real date. The dev lane is a stratified sample (`LME_PER_TYPE` per question type); the full lane is all 500. Grade with `judge_longmemeval.py`, pointed at any OpenAI-compatible judge (`JUDGE_BASE_URL`, `JUDGE_MODEL`); a local Osaurus model keeps the run on-device. Always run it against an isolated app (`scripts/live-proof/launch-keychain-free-osaurus.sh`) whose `memory.json` sets `episodeRetentionDays: 0`, because the sessions are dated 2023 and ingesting them into your real profile would pollute it.
+
+### Results
+
+Deterministic Memory suite, answer model `foundation` (Apple on-device), source `1d0cd2f` plus this change:
+
+| Run | Embedder | Score | Failures |
+|---|---|---|---|
+| Baseline (single-section gate) | `potion-base-4M` | 10/13 | identity-override-applies (answer ignored the injected nickname), knowledge-update-newest-wins (both gyms injected), recall-without-trigger (gate skipped memory) |
+| Fused recall, uncalibrated floors (vector 0.35) | `potion-base-4M` | 11/13 | identity-override-applies (answer), recall-without-trigger (penicillin fact at vector 0.199, below floor) |
+| Fused recall, calibrated floors (vector 0.19) | `potion-base-4M` | 12/13 | identity-override-applies (answer; the injected block is correct) |
+| Fused recall, calibrated floors | `Qwen3-Embedding-0.6B-4bit-DWQ` | 13/13 | — (identity-override-applies passed on this run; it is answer-side variance) |
+
+Smaller local answer models were blocked on the baseline: Nanbeige 4.2 3B (JANG_6M) scored 0/13 because every answer hit the length cap inside its reasoning, so its rows say nothing about retrieval. The Gemma 4 E2B (JANG_4M) row did not run at all: every case failed with `modelNotFound` because the local bundle folder has no weights.
+
+**Vector floor calibration.** A 10-fact store was probed with five queries that relate to one fact without sharing a word with it, and five unrelated queries:
+
+| Embedder | Unrelated-hit ceiling | Relevant no-shared-word hits | Related recalled at 0.19 | False injections at 0.19 |
+|---|---|---|---|---|
+| `potion-base-4M` | 0.174 | 0.128 – 0.245 | 3/5 | 0 |
+| `Qwen3-Embedding-0.6B-4bit-DWQ` | 0.145 | 0.142 – 0.254 | 3/5 | 3 (the half-marathon fact scored 0.19–0.23 for the car, dinner and string-practice queries) |
+
+The floor sits between the built-in embedder's noise ceiling and the lowest relevant hit worth keeping. The transformer embedder scores relevant seeded facts higher on the suite, but on the larger probe one fact dominated unrelated queries, so it is not an improvement here and the built-in default stays. Whether Osaurus's last-token pooling for this bundle matches the reference implementation was not verified; treat the Qwen rows as measured, not as a ceiling for that model. Both samples are small: re-run the probe before moving a floor.
+
+**What the `foundation` rows prove.** The suite recalls through the production `MemoryCoordinator` and prepends with the production `injectMemoryPrefix`, but it doesn't go through the composer's context-size check. In the app, models with a window of 8K tokens or less (Apple's on-device model is one) get no memory injection at all, so these rows measure retrieval and the answer model's use of the block, not what an Apple-model chat sees. LongMemEval goes through `POST /agents/{id}/run`, so its answer model must have a larger window.
+
+LongMemEval-S dev sample, one question per type (7), each run in its own isolated app. Answer model `OsaurusAI/Raptor-0.7-4B-JANG_6M` with its bundle's generation defaults; distillation on the default core model (`foundation`); judge the same Raptor bundle, local, `JUDGE_MAX_TOKENS=1024`. Both builds are source `1d0cd2f`; "this change" adds the work above.
+
+| Build | Judge score | Manual review | Memory tokens (avg) | tok/s (avg, range) |
+|---|---|---|---|---|
+| `main` (single-section gate) | 3/7 | 2/7 | not measurable (`main` has no `/memory/context`) | 53.5 (48.8 – 57.6) |
+| This change (fused recall, supersession) | 3/7 | 3/7 | 550 | 47.4 (37.5 – 53.2) |
+
+Both builds pass temporal reasoning, knowledge update and abstention, and fail the other four types. On knowledge update, `main` answered "about an hour each day … and two hours a day", the old and new value together; the judge passed it and manual review does not. This change answered "about two hours" alone. Failures on this change: single-session-user (distillation kept "managed interns in a startup role" and lost "marketing specialist"), single-session-assistant (the assistant-said chapter number wasn't injected), preference (generic kitchen tips; the preference wasn't recalled) and multi-session (the initial plant count of 8 wasn't recalled). Seven questions is a smoke test: one answer flips a category. Run `make bench-lme-dev` (10 per type) or `make bench-lme-full` before claiming a gain. The tok/s gap is not a regression measurement: this change's prompts carry the injected block and its run shared the machine with a Release build.
+
+**Running LongMemEval locally.** A reasoning judge needs `JUDGE_MAX_TOKENS` well above the reference evaluator's 10; at 10 it never closes its reasoning and grades nothing. Identity overrides are global, and distillation appends to them, so facts from one question's haystack (names, teams) reach later questions' agents. There is no API to reset them between questions. Read a run's answers with that in mind, or use a fresh test root per question.
+
+**Known gaps.** A relevant fact with no shared word reaches the model only through the vector lane, and vector search is off while a local MLX chat model is resident, so with local models the no-trigger case depends on lexical overlap. Chats on models with an 8K-or-smaller window (including Apple's on-device model) get no memory. Distillation can append a restatement of an existing pinned fact to the identity overrides ("Your gym locker number is 312" next to the pinned "gym locker number is 312"), so the same fact is injected twice and, as an override, for every agent.
 
 ---
 
@@ -306,7 +414,7 @@ Open Settings… (`⌘,`) → **Memory**. The page shows processing statistics a
 - **Profile** — your auto-derived identity (**About You**, with **Distill pending**, **Sync**, and **Edit**) and **Your Overrides**
 - **Memories** — the Memory Console over pinned facts and episodes (search, inspect, disable/forget, bounded context previews)
 - **Agents & Projects** — memory counts and context previews per agent and per project, with per-project clearing
-- **Settings** — Enable Memory, Core Model, budget and retention, Consolidation Interval with **Run Now**, and the danger zone (**Clear All Memory**)
+- **Settings** — Enable Memory, Core Model, budget and retention, Consolidation Interval with **Run Now**, the **External Memory Provider**, and the danger zone (**Clear All Memory**)
 - **Diagnostics** — the pipeline status, processing queue, per-agent memory switches, recent activity, backfill, storage health, and recovery (**Retry open** / **Reset store…**)
 
 ### Adding User Overrides

@@ -400,6 +400,7 @@ struct MemoryView: View {
         ScrollView {
             SettingsPageContent {
                 configurationSection
+                ExternalMemoryProviderSection(config: $config)
                 dangerZoneSection
             }
         }
@@ -571,11 +572,7 @@ struct MemoryView: View {
             }
             SettingsIconButton("eye", help: "Preview memory context", size: .compact) {
                 Task {
-                    let cfg = MemoryConfigurationStore.load()
-                    let ctx = await MemoryContextAssembler.assembleContext(
-                        agentId: Agent.defaultId.uuidString,
-                        config: cfg
-                    )
+                    let ctx = await MemoryCoordinator.shared.previewContext(agentId: Agent.defaultId.uuidString)
                     let trimmed = ctx.trimmingCharacters(in: .whitespacesAndNewlines)
                     let text =
                         trimmed.isEmpty
@@ -623,10 +620,8 @@ struct MemoryView: View {
                         },
                         onPreviewContext: {
                             Task {
-                                let cfg = MemoryConfigurationStore.load()
-                                let ctx = await MemoryContextAssembler.assembleContext(
-                                    agentId: pair.agent.id.uuidString,
-                                    config: cfg
+                                let ctx = await MemoryCoordinator.shared.previewContext(
+                                    agentId: pair.agent.id.uuidString
                                 )
                                 let trimmed = ctx.trimmingCharacters(in: .whitespacesAndNewlines)
                                 let text =

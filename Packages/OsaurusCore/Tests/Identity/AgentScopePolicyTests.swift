@@ -161,6 +161,7 @@ struct AgentScopePolicyTests {
         let denied: [(HTTPMethod, String)] = [
             (.GET, "/agents"),  // enumeration
             (.POST, "/memory/ingest"),
+            (.POST, "/memory/context"),
             (.POST, "/mcp/call"),
             (.GET, "/mcp/tools"),
             (.GET, "/admin/runtime-settings"),

@@ -173,10 +173,7 @@ enum PhoneContextUsage {
     /// The memory snippet the next send would carry, as the chip prices it.
     private static func memoryTokens(for agentId: UUID) async -> Int {
         guard !AgentManager.shared.effectiveMemoryDisabled(for: agentId) else { return 0 }
-        let context = await MemoryContextAssembler.assembleContext(
-            agentId: agentId.uuidString,
-            config: MemoryConfigurationStore.load()
-        )
+        let context = await MemoryCoordinator.shared.previewContext(agentId: agentId.uuidString)
         return ContextBudgetManager.estimateTokens(for: context)
     }
 }

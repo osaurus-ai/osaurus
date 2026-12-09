@@ -4614,10 +4614,7 @@ final class ChatSession: ObservableObject {
             cachedMemoryTokens = 0
             return true
         }
-        let context = await MemoryContextAssembler.assembleContext(
-            agentId: effectiveAgentId.uuidString,
-            config: MemoryConfigurationStore.load()
-        )
+        let context = await MemoryCoordinator.shared.previewContext(agentId: effectiveAgentId.uuidString)
         let newTokens = ContextBudgetManager.estimateTokens(for: context)
         guard newTokens != cachedMemoryTokens else { return false }
         cachedMemoryTokens = newTokens
@@ -6164,138 +6161,34 @@ final class ChatSession: ObservableObject {
         // memory-off agent never builds its own personal memory.
         let bufferForMemory = !memoryOff || context.memoryProjectId != nil
 
-        if !memoryOff, context.hasContent, let sid = sessionId {
-            let convId = sid.uuidString
-            let aid = context.memoryAgentId
-            let chunkIdx = turns.count
-            let userChunkIndex = chunkIdx - 1
-            let conversationTitle = title
-            let userContent = context.userContent
-            let userTokenCount = TokenEstimator.estimate(userContent)
-
-            // Move the SQL insert + Vectura indexing off the main
-            // actor. Previously `db.insertTranscriptTurn` was called
-            // synchronously here (against the database's serial
-            // queue), which blocked the chat view's main-thread
-            // post-stream cleanup. The companion Vectura calls were
-            // already detached. A helper report is not indexed as a user
-            // turn; the assistant's reply to it still is.
-            if !context.userContentIsHostAuthored {
-                Task.detached {
-                    let db = MemoryDatabase.shared
-                    do {
-                        try db.insertTranscriptTurn(
-                            agentId: aid,
-                            conversationId: convId,
-                            chunkIndex: userChunkIndex,
-                            role: "user",
-                            content: userContent,
-                            tokenCount: userTokenCount,
-                            title: conversationTitle
-                        )
-                    } catch {
-                        MemoryLogger.database.warning("Failed to insert user transcript turn: \(error)")
-                    }
-                    let userTurn = TranscriptTurn(
-                        conversationId: convId,
-                        chunkIndex: userChunkIndex,
-                        role: "user",
-                        content: userContent,
-                        tokenCount: userTokenCount,
-                        agentId: aid
-                    )
-                    await MemorySearchService.shared.indexTranscriptTurn(userTurn)
-                }
-            }
-
-            if let assistantContent, !assistantContent.isEmpty {
-                let assistantTokenCount = TokenEstimator.estimate(assistantContent)
-                Task.detached {
-                    let db = MemoryDatabase.shared
-                    do {
-                        try db.insertTranscriptTurn(
-                            agentId: aid,
-                            conversationId: convId,
-                            chunkIndex: chunkIdx,
-                            role: "assistant",
-                            content: assistantContent,
-                            tokenCount: assistantTokenCount,
-                            title: conversationTitle
-                        )
-                    } catch {
-                        MemoryLogger.database.warning("Failed to insert assistant transcript turn: \(error)")
-                    }
-                    let assistantTurn = TranscriptTurn(
-                        conversationId: convId,
-                        chunkIndex: chunkIdx,
-                        role: "assistant",
-                        content: assistantContent,
-                        tokenCount: assistantTokenCount,
-                        agentId: aid
-                    )
-                    await MemorySearchService.shared.indexTranscriptTurn(assistantTurn)
-                }
-            }
-        }
-
-        // Immediate project memory (write half): index this turn's raw
-        // transcript into the project namespace right away so a fact stated
-        // here is recallable across the project without waiting on the
-        // background distillation. Runs for any project chat, even when the
-        // agent's own memory is off — projects always share. The MemoryService
-        // method stays under the global memory switch.
-        if let projectId = context.memoryProjectId, context.hasContent, let sid = sessionId {
-            let convId = sid.uuidString
-            let chunkIdx = turns.count
-            let userChunkIndex = chunkIdx - 1
-            let conversationTitle = title
-            let userContent = context.userContent
-            let userTokenCount = TokenEstimator.estimate(userContent)
-            if !context.userContentIsHostAuthored {
-                Task.detached {
-                    await MemoryService.shared.mirrorTranscriptToProject(
-                        projectId: projectId,
-                        conversationId: convId,
-                        chunkIndex: userChunkIndex,
-                        role: "user",
-                        content: userContent,
-                        tokenCount: userTokenCount,
-                        title: conversationTitle
-                    )
-                }
-            }
-            if let assistantContent, !assistantContent.isEmpty {
-                let assistantTokenCount = TokenEstimator.estimate(assistantContent)
-                Task.detached {
-                    await MemoryService.shared.mirrorTranscriptToProject(
-                        projectId: projectId,
-                        conversationId: convId,
-                        chunkIndex: chunkIdx,
-                        role: "assistant",
-                        content: assistantContent,
-                        tokenCount: assistantTokenCount,
-                        title: conversationTitle
-                    )
-                }
-            }
-        }
-
-        // Distillation reads each buffered `userMessage` as the user's words,
-        // so a helper-report turn is never buffered.
-        if bufferForMemory, context.hasContent, !context.userContentIsHostAuthored {
-            let formatter = Self.sessionDateFormatter
-            formatter.timeZone = .current
-            let today = formatter.string(from: Date())
-            Task.detached {
-                await MemoryService.shared.bufferTurn(
-                    userMessage: context.userContent,
-                    assistantMessage: assistantContent,
-                    agentId: context.memoryAgentId,
-                    conversationId: context.memoryConversationId,
-                    sessionDate: today,
-                    projectId: context.memoryProjectId,
-                    provenance: context.memorySource == .delegation ? .delegated : .user
-                )
+        // One record carries every lane: the agent transcript (agent-gated),
+        // the project mirror (any project chat), the distill buffer, and the
+        // external provider. A helper report is never stored as the user's
+        // words; the assistant's reply to it still is.
+        guard context.hasContent else { return }
+        let formatter = Self.sessionDateFormatter
+        formatter.timeZone = .current
+        let record = MemoryTurnRecord(
+            agentId: context.memoryAgentId,
+            conversationId: context.memoryConversationId,
+            transcriptConversationId: sessionId?.uuidString,
+            userMessage: context.userContent,
+            userIsHostAuthored: context.userContentIsHostAuthored,
+            assistantMessage: assistantContent,
+            userChunkIndex: turns.count - 1,
+            title: title,
+            sessionDate: formatter.string(from: Date()),
+            projectId: context.memoryProjectId,
+            writesAgentTranscript: !memoryOff,
+            distill: bufferForMemory
+                ? .session(context.memorySource == .delegation ? .delegated : .user)
+                : .none
+        )
+        Task.detached {
+            do {
+                try await MemoryCoordinator.shared.recordTurn(record)
+            } catch {
+                MemoryLogger.database.warning("Failed to record memory turn: \(error)")
             }
         }
     }

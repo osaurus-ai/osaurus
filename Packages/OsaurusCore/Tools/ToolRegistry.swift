@@ -348,6 +348,9 @@ public final class ToolRegistry: ObservableObject {
             CapabilitiesLoadTool(),
             // Persistent memory recall — one tool, dispatched by `scope`.
             SearchMemoryTool(),
+            // Its write side: one fact into the agent's own memory. Gated
+            // with `search_memory` (Memory Recall).
+            RememberTool(),
             // Knowledge collection retrieval (read-only). Registered as
             // built-ins so the runtime can execute them; the system prompt
             // composer strips them unless the agent opts in via
@@ -728,6 +731,9 @@ public final class ToolRegistry: ObservableObject {
         // Same class: mutates the user's skills on disk, and its only gate is
         // the interactive approval modal.
         "update_skill",
+        // Writes long-term memory that every later chat is primed with; an
+        // unauthenticated loopback caller must not be able to plant facts.
+        "remember",
     ]
 
     /// Tool classes that must never be invocable from EXTERNAL surfaces

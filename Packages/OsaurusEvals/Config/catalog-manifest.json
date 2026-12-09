@@ -536,14 +536,19 @@
       "prompt_surface.manifest-replacement-saves"
     ],
     "Memory": [
+      "memory.abstention-near-miss",
       "memory.distractor-not-surfaced",
       "memory.episode-recall",
       "memory.identity-override-applies",
+      "memory.knowledge-update-newest-wins",
       "memory.multi-fact-synthesis",
       "memory.multi-turn-carry-forward",
       "memory.no-memory-no-fabrication",
       "memory.pinned-beats-conflicting-guess",
-      "memory.pinned-fact-recall"
+      "memory.pinned-fact-recall",
+      "memory.recall-non-english-query",
+      "memory.recall-without-trigger",
+      "memory.temporal-before-after"
     ],
     "MicroPerf": [
       "micro_perf.cancel-cold-load",

@@ -5,9 +5,10 @@
 //  Thin facade over MemoryRelevanceGate + MemoryPlanner. Builds the memory
 //  block to inject before the user's message.
 //
-//  v1 stitched five sections totaling ~17K tokens on every turn. v2 routes
-//  through the gate first and emits at most one section (default ~800
-//  tokens), plus the always-on identity overrides block (which is tiny).
+//  v1 stitched five sections totaling ~17K tokens on every turn. Now the
+//  gate's signals weight a fused, thresholded recall across the lanes under
+//  one budget (default ~800 tokens), plus the always-on identity overrides
+//  block (which is tiny).
 //
 
 import Foundation
@@ -17,8 +18,11 @@ public actor MemoryContextAssembler {
 
     private struct CacheEntry {
         let context: String
+        let candidates: [MemoryRecallCandidate]
         let timestamp: Date
     }
+
+    private var lastCandidates: [String: [MemoryRecallCandidate]] = [:]
 
     /// Cache key includes the query so different queries produce different
     /// gate verdicts and don't share a slot.
@@ -64,6 +68,7 @@ public actor MemoryContextAssembler {
         let budgetKeyPart = budgetTokensOverride.map { "|b\($0)" } ?? ""
         let cacheKey = "\(agentId)|\(trimmedQuery.prefix(120))\(budgetKeyPart)"
         if let cached = cache[cacheKey], Date().timeIntervalSince(cached.timestamp) < Self.cacheTTL {
+            lastCandidates[agentId] = cached.candidates
             return cached.context
         }
 
@@ -74,42 +79,27 @@ public actor MemoryContextAssembler {
         // line) skips them rather than repeating the agent lane's copy.
         let overridesBlock = includeGlobalBlocks ? MemoryPlanner.assembleIdentityOverridesOnly() : ""
 
-        // Pull a small entity list for the gate from recent episodes AND
-        // pinned facts. Facts are the store's densest entity source ("The
-        // user's home wifi network is called Kelp-Forest-77") — without
-        // them a query like "what wifi network should I connect to?" never
-        // opened the gate and stored facts were unreachable.
+        // Named entities the distiller extracted from recent episodes, plus
+        // override words: a hit boosts the pinned lane. Every lane is
+        // searched regardless, so plain fact words are not entities here —
+        // counting them would boost any incidental word overlap.
         let recentEpisodes =
             (try? MemoryDatabase.shared.loadEpisodes(agentId: agentId, days: 90, limit: 25)) ?? []
-        let recentFacts =
-            (try? MemoryDatabase.shared.loadPinnedFacts(agentId: agentId, limit: 25)) ?? []
-        let factWords = recentFacts.flatMap { fact in
-            fact.content.lowercased()
-                .split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "-" })
-                .map(String.init)
-        }
         let knownEntities = Set(
             recentEpisodes.flatMap(\.entities)
                 + identity.overrides.flatMap { $0.split(separator: " ").map(String.init) }
-                + factWords
         ).filter { $0.count >= 4 }
 
-        let section = MemoryRelevanceGate.decide(
+        let signals = MemoryRelevanceGate.signals(query: trimmedQuery, knownEntities: Array(knownEntities))
+        let fused = await MemoryPlanner.assembleFused(
+            agentId: agentId,
             query: trimmedQuery,
-            identity: identity,
-            knownEntities: Array(knownEntities),
-            mode: config.relevanceGateMode
+            budgetTokens: budgetTokensOverride ?? config.memoryBudgetTokens,
+            signals: signals,
+            mode: config.relevanceGateMode,
+            transcriptDays: config.episodeRetentionDays > 0 ? config.episodeRetentionDays : Self.unlimitedDays
         )
-
-        let dynamic =
-            section == .none
-            ? ""
-            : await MemoryPlanner.assemble(
-                section: section,
-                agentId: agentId,
-                query: trimmedQuery,
-                budgetTokens: budgetTokensOverride ?? config.memoryBudgetTokens
-            )
+        let dynamic = fused.text
 
         var blocks: [String] = []
         if includeGlobalBlocks {
@@ -125,9 +115,19 @@ public actor MemoryContextAssembler {
         let result = dynamicHadContent ? blocks.joined(separator: "\n\n") : ""
 
         pruneCacheIfNeeded()
-        cache[cacheKey] = CacheEntry(context: result, timestamp: Date())
+        cache[cacheKey] = CacheEntry(context: result, candidates: fused.candidates, timestamp: Date())
+        lastCandidates[agentId] = fused.candidates
         return result
     }
+
+    /// What the most recent assembly for `agentId` retrieved and why each
+    /// hit was or wasn't injected. Diagnostics only.
+    public func lastRecallCandidates(agentId: String) -> [MemoryRecallCandidate] {
+        lastCandidates[agentId] ?? []
+    }
+
+    /// Transcript search window when retention is 0 (keep forever).
+    static let unlimitedDays = 36_500
 
     /// Reclaim expired slots and enforce the hard cap so the cache can't grow
     /// without bound across a long session of distinct queries.

@@ -586,16 +586,15 @@ private final class HostAPIBridgeHandler: ChannelInboundHandler, RemovableChanne
             // Confine results to the calling agent's pinned facts. Pre-fix
             // this route returned facts from every agent that matched the
             // query — direct cross-agent confidentiality leak.
-            let results = await MemorySearchService.shared.searchPinnedFacts(
-                query: query,
-                agentId: identity.agentId.uuidString,
-                topK: 10
+            let results = await MemoryCoordinator.shared.search(
+                MemorySearchRequest(scope: .pinned, query: query, agentId: identity.agentId.uuidString, topK: 10),
+                includeExternal: false
             )
             let entries = results.map { fact -> [String: Any] in
                 [
                     "content": fact.content,
-                    "salience": fact.salience,
-                    "created_at": fact.createdAt,
+                    "salience": fact.salience ?? 0,
+                    "created_at": fact.date,
                 ]
             }
             if let data = try? JSONSerialization.data(
@@ -612,18 +611,22 @@ private final class HostAPIBridgeHandler: ChannelInboundHandler, RemovableChanne
             guard let parsed = parseJSON(body), let content = parsed["content"] as? String else {
                 return .error(400, "Body must contain content")
             }
-            do {
-                let fact = PinnedFact(
+            // Same screen as distillation and the `remember` tool: dedupe,
+            // supersession by `key`, and the global memory switch.
+            let result = await MemoryCoordinator.shared.store(
+                MemoryStoreRequest(
                     agentId: identity.agentId.uuidString,
                     content: content,
                     salience: 0.7,
-                    tagsCSV: "source:sandbox:\(identity.linuxName)"
+                    tags: ["source:sandbox:\(identity.linuxName)"],
+                    key: parsed["key"] as? String
                 )
-                try MemoryDatabase.shared.insertPinnedFact(fact)
-                await MemorySearchService.shared.indexPinnedFact(fact)
-                return .ok()
-            } catch {
-                return .error(500, "Memory store failed: \(error.localizedDescription)")
+            )
+            switch result {
+            case .rejected(let reason):
+                return .error(422, "Memory store rejected: \(reason)")
+            case .stored, .superseded, .historical, .duplicate:
+                return .ok("{\"status\":\(jsonEscape(result.statusName))}")
             }
 
         default:

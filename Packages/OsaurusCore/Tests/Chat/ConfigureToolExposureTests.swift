@@ -204,7 +204,7 @@ struct ConfigureToolExposureTests {
         // regardless of what else is registered globally.
         for forbidden in [
             "file_read", "file_write", "sandbox_exec", "db_query",
-            "render_chart", "speak", "search_memory", "schedule_next_run",
+            "render_chart", "speak", "search_memory", "remember", "schedule_next_run",
             "computer_use",
         ] {
             #expect(!names.contains(forbidden), "\(forbidden) leaked into default-agent schema")

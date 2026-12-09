@@ -449,6 +449,7 @@ enum ToolDisplayName {
         "capabilities_discover": ToolLabel(L("Searching capabilities"), L("Searched capabilities")),
         "capabilities_load": ToolLabel(L("Loading capabilities"), L("Loaded capabilities")),
         "search_memory": ToolLabel(L("Searching memory"), L("Searched memory")),
+        "remember": ToolLabel(L("Saving to memory"), L("Saved to memory")),
         "render_chart": ToolLabel(L("Rendering a chart"), L("Rendered a chart")),
         "calculate": ToolLabel(L("Calculating"), L("Calculated")),
         // `image` is handled by `imageLabel` (mode-aware: generate vs edit).
