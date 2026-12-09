@@ -311,13 +311,17 @@ enum SyncWorkflowLibrary {
                     icon: "cube", title: label, detail: model.map(WorkflowModelChoices.runsOn) ?? L("Not chosen yet"),
                     problem: model == nil ? true : nil, slot: slot.requiredModel == nil ? slot.slot : nil))
         }
+        // Keys as the Set Up sheet checks them: a key bound to a connection counts. The phone can enter one only
+        // when it's a typed key of the workflow's own, never over a connection.
+        let report = reqs.secrets.isEmpty ? nil : SetupChecker.check(workflow, environment: env)
         for secret in reqs.secrets {
-            // Whether it has a value, as the Set Up sheet says: the phone can enter one when it's a typed key.
-            let stored = WorkflowCredentials.isSetUp(scope: workflow.id, key: secret.key)
+            let item = report?.items.first { $0.kind == .secret && $0.value == secret.key }
+            let connection = workflow.bindings.secrets[secret.key].map(WorkflowSecretsKeychain.isConnectionAccount)
             needs.append(
                 Row(
-                    icon: "key", title: secret.label, detail: stored ? L("Stored") : L("Not set"),
-                    problem: stored ? nil : true, secret: secret.oauth2 == nil ? secret.key : nil))
+                    icon: "key", title: secret.label, detail: item?.detail ?? L("Stored"),
+                    problem: item == nil ? nil : true,
+                    secret: secret.oauth2 == nil && connection != true ? secret.key : nil))
         }
         if !reqs.network.isEmpty {
             needs.append(

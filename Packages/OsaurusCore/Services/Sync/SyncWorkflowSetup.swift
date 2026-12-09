@@ -151,7 +151,9 @@ enum SyncWorkflowSetup {
                     var row = Row(
                         icon: "key", title: secret.label, detail: item?.detail ?? L("Stored"),
                         problem: item == nil ? nil : true)
-                    if secret.oauth2 == nil { row.secret = secret.key }
+                    // A typed key only: a key bound to a connection is changed on the Mac, never typed over.
+                    let connection = bindings.secrets[secret.key].map(WorkflowSecretsKeychain.isConnectionAccount)
+                    if secret.oauth2 == nil, connection != true { row.secret = secret.key }
                     rows.append(row)
                 }
             case .folders:
