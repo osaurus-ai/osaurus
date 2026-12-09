@@ -16,7 +16,7 @@ import Testing
 @MainActor
 struct SyncWorkflowArchitectTests {
 
-    private static func failure(_ result: Result<Void, SyncWorkflowDrafts.RequestFailure>)
+    private static func failure<T>(_ result: Result<T, SyncWorkflowDrafts.RequestFailure>)
         -> SyncWorkflowDrafts.RequestFailure?
     {
         if case .failure(let failure) = result { return failure }
@@ -213,10 +213,11 @@ struct SyncWorkflowArchitectTests {
     @Test("editing an unknown workflow is refused")
     func editUnknown() {
         #expect(
-            Self.failure(SyncWorkflowDrafts.edit(workflowId: UUID().uuidString, sessionId: UUID().uuidString))
+            Self.failure(
+                SyncWorkflowDrafts.edit(workflowId: UUID().uuidString, sessionId: UUID().uuidString, fresh: false))
                 == .workflowNotFound)
         #expect(
-            Self.failure(SyncWorkflowDrafts.edit(workflowId: nil, sessionId: nil))
+            Self.failure(SyncWorkflowDrafts.edit(workflowId: nil, sessionId: nil, fresh: true))
                 == .badRequest("Expected workflowId and sessionId"))
     }
 

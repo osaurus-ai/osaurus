@@ -61,6 +61,9 @@
           "workflow_file_fetch",
           "callback_inbox",
           "workflow_architect",
+          "workflow_step_edit",
+          "workflow_setup",
+          "workflow_recovery",
           "mac_paths",
           "workflow_cancel"
         ],

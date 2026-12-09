@@ -67,6 +67,17 @@ extension SyncDeviceFeedContract {
         var icon: String
         var text: String
         var tone: String
+
+        init(icon: String, text: String, tone: String) {
+            self.icon = icon
+            self.text = text
+            self.tone = tone
+        }
+
+        /// A step's badge as the phone shows it: one mapping for saved workflows and drafts alike.
+        init(_ badge: WorkflowStepBadge) {
+            self.init(icon: badge.systemImage, text: badge.label, tone: badge.tone.rawValue)
+        }
     }
 
     struct WorkflowStep: Codable, Equatable, Sendable {
@@ -83,6 +94,14 @@ extension SyncDeviceFeedContract {
         var title: String
         var detail: String
         var problem: Bool?
+        /// A model row: its slot, for the phone to change what it runs on (`setWorkflowModel`). Nil for any other
+        /// row, and for a slot the workflow fixes to one model.
+        var slot: String?
+        /// A key row: its key, for the phone to enter its value (`setWorkflowSecret`). Nil for any other row, and for
+        /// a sign-in, done on the Mac.
+        var secret: String?
+        /// A folder row: its key, for the phone to choose the folder (`setWorkflowFolder`). Nil for any other row.
+        var folder: String?
     }
 
     struct WorkflowAccess: Codable, Equatable, Sendable {
@@ -264,7 +283,7 @@ enum SyncWorkflowLibrary {
             } ?? []
             return SyncDeviceFeedContract.WorkflowStep(
                 name: step.name, kind: step.kind, icon: step.icon,
-                badges: badges.map { .init(icon: $0.systemImage, text: $0.label, tone: $0.tone.rawValue) })
+                badges: badges.map(SyncDeviceFeedContract.WorkflowChip.init))
         }
     }
 
@@ -290,9 +309,16 @@ enum SyncWorkflowLibrary {
             needs.append(
                 Row(
                     icon: "cube", title: label, detail: model.map(WorkflowModelChoices.runsOn) ?? L("Not chosen yet"),
-                    problem: model == nil ? true : nil))
+                    problem: model == nil ? true : nil, slot: slot.requiredModel == nil ? slot.slot : nil))
         }
-        for secret in reqs.secrets { needs.append(Row(icon: "key", title: secret.label, detail: "", problem: nil)) }
+        for secret in reqs.secrets {
+            // Whether it has a value, as the Set Up sheet says: the phone can enter one when it's a typed key.
+            let stored = WorkflowCredentials.isSetUp(scope: workflow.id, key: secret.key)
+            needs.append(
+                Row(
+                    icon: "key", title: secret.label, detail: stored ? L("Stored") : L("Not set"),
+                    problem: stored ? nil : true, secret: secret.oauth2 == nil ? secret.key : nil))
+        }
         if !reqs.network.isEmpty {
             needs.append(
                 Row(
@@ -324,7 +350,7 @@ enum SyncWorkflowLibrary {
             needs.append(
                 Row(
                     icon: "folder", title: folder.label, detail: path ?? L("Not chosen yet"),
-                    problem: path == nil ? true : nil))
+                    problem: path == nil ? true : nil, folder: folder.key))
         }
         let grants: [(paths: [String], title: String, icon: String)] = [
             (workflow.bindings.folderGrants, L("Always allowed to save"), "folder"),

@@ -815,9 +815,31 @@ final class SyncManageFeed {
             case .success: return done()
             case .failure(let failure): return draftFailure(failure)
             }
+        case .retryWorkflowRun:
+            // Retry from Failed Step, as the Mac's run page: the failed step and those after it again, the finished
+            // ones kept.
+            guard let id = request.runId.flatMap(UUID.init(uuidString:)),
+                let run = WorkflowRunStore.shared.run(id: id)
+            else { return failed("run_not_found", "That run isn't on this Mac any more.") }
+            if let reason = WorkflowRunService.reasonNotToRetry(run) { return failed("cant_retry", reason) }
+            guard let newId = WorkflowRunService.shared.retry(runID: id) else {
+                return failed("cant_retry", "The run couldn't be started again. Try Run Again instead.")
+            }
+            return answered(["runId": newId.uuidString.lowercased()])
         case .editWorkflow:
-            switch SyncWorkflowDrafts.edit(workflowId: request.workflowId, sessionId: request.sessionId) {
-            case .success: return done()
+            switch SyncWorkflowDrafts.edit(
+                workflowId: request.workflowId, sessionId: request.sessionId, fresh: request.fresh ?? false,
+                repairRunId: request.runId)
+            {
+            case .success(let answer):
+                // A draft too large for an answer goes without its extras, else without it: Preview then fills from
+                // the chat once it has a conversation.
+                let full = answered(answer)
+                guard !full.ok else { return full }
+                let lean = answered(answer.lean)
+                guard !lean.ok else { return lean }
+                return answered(
+                    SyncWorkflowDrafts.EditAnswer(sessionId: answer.sessionId, draft: nil, brief: answer.brief))
             case .failure(let failure): return draftFailure(failure)
             }
         case .tryWorkflowDraft:
@@ -841,6 +863,95 @@ final class SyncManageFeed {
             switch SyncWorkflowDrafts.delete(draftId: request.draftId) {
             case .success: return done()
             case .failure(let failure): return draftFailure(failure)
+            }
+        case .workflowDraftStepForm:
+            switch SyncWorkflowDrafts.stepForm(
+                sessionId: request.sessionId, draftId: request.draftId, stepId: request.stepId, values: request.values)
+            {
+            case .success(let form): return answered(form)
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .editWorkflowDraftStep:
+            switch SyncWorkflowDrafts.editStep(
+                sessionId: request.sessionId, draftId: request.draftId, stepId: request.stepId, values: request.values)
+            {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .setWorkflowDraftStepModel:
+            switch SyncWorkflowDrafts.setStepModel(
+                sessionId: request.sessionId, draftId: request.draftId, stepId: request.stepId, model: request.model)
+            {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .setWorkflowDraftStepBypassed:
+            guard let bypassed = request.bypassed else { return failed("bad_request", "Expected bypassed") }
+            switch SyncWorkflowDrafts.setStepBypassed(
+                sessionId: request.sessionId, draftId: request.draftId, stepId: request.stepId, bypassed: bypassed)
+            {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .deleteWorkflowDraftStep:
+            switch SyncWorkflowDrafts.deleteStep(
+                sessionId: request.sessionId, draftId: request.draftId, stepId: request.stepId)
+            {
+            case .success: return done()
+            case .failure(let failure): return draftFailure(failure)
+            }
+        case .testWorkflowDraftFromStep:
+            switch SyncWorkflowDrafts.testFromStep(
+                sessionId: request.sessionId, draftId: request.draftId, stepId: request.stepId)
+            {
+            case .success(let runId): return answered(["runId": runId.uuidString.lowercased()])
+            case .failure(let failure): return draftFailure(failure)
+            }
+        // The setup ops: a saved workflow's (`workflowId`), or a draft's test settings (`sessionId`, `draftId`).
+        case .workflowDraftSetup:
+            switch SyncWorkflowSetup.draftSetup(sessionId: request.sessionId, draftId: request.draftId) {
+            case .success(let steps): return answered(["steps": steps])
+            case .failure(let failure): return setupFailure(failure)
+            }
+        case .workflowModelChoices:
+            switch SyncWorkflowSetup.modelChoices(
+                workflowId: request.workflowId, sessionId: request.sessionId, draftId: request.draftId,
+                slot: request.slot)
+            {
+            case .success(let choices): return answered(choices)
+            case .failure(let failure): return setupFailure(failure)
+            }
+        case .setWorkflowModel:
+            switch SyncWorkflowSetup.setModel(
+                workflowId: request.workflowId, sessionId: request.sessionId, draftId: request.draftId,
+                slot: request.slot, model: request.model)
+            {
+            case .success: return done()
+            case .failure(let failure): return setupFailure(failure)
+            }
+        case .setWorkflowFolder:
+            switch SyncWorkflowSetup.setFolder(
+                workflowId: request.workflowId, sessionId: request.sessionId, draftId: request.draftId,
+                key: request.key, path: request.path)
+            {
+            case .success: return done()
+            case .failure(let failure): return setupFailure(failure)
+            }
+        case .workflowSecretSealKey:
+            switch SyncWorkflowSetup.secretSealKey(
+                workflowId: request.workflowId, sessionId: request.sessionId, draftId: request.draftId,
+                key: request.key)
+            {
+            case .success(let seal): return answered(seal)
+            case .failure(let failure): return setupFailure(failure)
+            }
+        case .setWorkflowSecret:
+            switch await SyncWorkflowSetup.setSecret(
+                workflowId: request.workflowId, sessionId: request.sessionId, draftId: request.draftId,
+                key: request.key, sealId: request.sealId, sealed: request.sealed)
+            {
+            case .success: return done()
+            case .failure(let failure): return setupFailure(failure)
             }
         case .listMacFolder:
             switch SyncMacFolders.list(path: request.path) {
@@ -984,8 +1095,10 @@ final class SyncManageFeed {
             case .setFavorite, .getModelOptions, .setModelOption, .contextUsage, .runWorkflow, .workflowOutput,
                 .workflowFile, .cancelCallback, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
                 .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry,
-                .cancelWorkflowRun,
-                .unsupported:
+                .workflowDraftStepForm, .editWorkflowDraftStep, .setWorkflowDraftStepModel,
+                .setWorkflowDraftStepBypassed, .deleteWorkflowDraftStep, .testWorkflowDraftFromStep,
+                .workflowModelChoices, .setWorkflowModel, .workflowSecretSealKey, .setWorkflowSecret,
+                .retryWorkflowRun, .setWorkflowFolder, .workflowDraftSetup, .cancelWorkflowRun, .unsupported:
                 return done()
             }
             return done(agentId: agentId)
@@ -1000,7 +1113,10 @@ final class SyncManageFeed {
         switch op {
         case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
             .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry,
-            .cancelWorkflowRun:
+            .workflowDraftStepForm, .editWorkflowDraftStep, .setWorkflowDraftStepModel, .setWorkflowDraftStepBypassed,
+            .deleteWorkflowDraftStep, .testWorkflowDraftFromStep, .workflowModelChoices, .setWorkflowModel,
+            .workflowSecretSealKey, .setWorkflowSecret, .retryWorkflowRun, .setWorkflowFolder,
+            .workflowDraftSetup, .cancelWorkflowRun:
             return true
         default: return false
         }
@@ -1023,6 +1139,29 @@ final class SyncManageFeed {
         case .invalidInput(let message): return failed("invalid_input", message)
         case .needsSetup(let what): return failed("needs_setup", "Finish setting it up on your Mac first. \(what)")
         case .nothingToUndo: return failed("nothing_to_undo", "There's no change to undo.")
+        case .stepNotFound: return failed("step_not_found", "That step isn't in the draft any more.")
+        case .runNotFound: return failed("run_not_found", "That run isn't on this Mac any more.")
+        case .cantTestFromStep(let why): return failed("cant_test_from_step", why)
+        }
+    }
+
+    static func setupFailure(_ failure: SyncWorkflowSetup.Failure) -> SyncDeviceFeedContract.ManageResult {
+        let now = SyncHostedRunContract.nowMs()
+        func failed(_ code: String, _ message: String) -> SyncDeviceFeedContract.ManageResult {
+            .init(ok: false, error: code, message: message, doneMs: now)
+        }
+        switch failure {
+        case .badRequest(let message): return failed("bad_request", message)
+        case .workflowNotFound: return failed("workflow_not_found", "That workflow isn't on this Mac.")
+        case .draftNotFound: return failed("draft_not_found", "That draft isn't on this Mac any more.")
+        case .slotNotFound: return failed("slot_not_found", "That workflow doesn't use that model any more.")
+        case .secretNotFound: return failed("secret_not_found", "That workflow doesn't use that key any more.")
+        case .signInOnly: return failed("sign_in_only", "Sign in for this one on your Mac.")
+        case .sealExpired: return failed("seal_expired", "That took too long. Try again.")
+        case .folderNotFound: return failed("folder_not_found", "That workflow doesn't use that folder any more.")
+        case .folderNotAllowed: return failed("folder_not_allowed", "That folder can't be chosen from your phone.")
+        case .fixedModel: return failed("fixed_model", "This workflow only runs on the model it names.")
+        case .notSaved: return failed("not_saved", "The change couldn't be saved on this Mac. Try again.")
         }
     }
 

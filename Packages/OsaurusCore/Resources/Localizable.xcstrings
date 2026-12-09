@@ -199,6 +199,15 @@
     "Create an agent in the Agents tab, then turn Computer Use on for it here." : {
 
     },
+    "Edit the form's fields on your Desktop." : {
+
+    },
+    "Edit the method, URL, headers, body, and auth on your Desktop." : {
+
+    },
+    "Edit the wait on your Desktop." : {
+
+    },
     "External memory" : {
       "localizations" : {
         "de" : {
@@ -847,6 +856,18 @@
           }
         }
       }
+    },
+    "Runs its step once per item, %lld at a time. Edit the step on your Desktop." : {
+
+    },
+    "That isn't valid JSON. Check the brackets and quotes." : {
+
+    },
+    "Use a number, or a {{…}} value from the run." : {
+
+    },
+    "With a file only." : {
+
     },
     "recall" : {
       "localizations" : {

@@ -71,6 +71,9 @@ enum SyncDeviceFeedContract {
         "workflow_file_fetch",
         "callback_inbox",
         "workflow_architect",
+        "workflow_step_edit",
+        "workflow_setup",
+        "workflow_recovery",
         "mac_paths",
         "workflow_cancel",
     ]
@@ -306,8 +309,10 @@ enum SyncDeviceFeedContract {
             case saveWorkflowDraft
             /// `sessionId`, `draftId` (`workflow_architect`): the save card's Not Now.
             case dismissWorkflowSave
-            /// `workflowId`, `sessionId` (`workflow_architect`): binds a draft of the installed workflow to the
-            /// chat the phone is about to start, so the Architect edits it.
+            /// `workflowId`, `sessionId`, `fresh` (`workflow_architect`): answers `{"sessionId"}`, the chat to open:
+            /// the latest Architect chat that edited the workflow, or (none, or `fresh`) the phone's new one, seeded.
+            /// With `runId` (`workflow_recovery`): Ask Osaurus to Fix It, the failed run handed to the draft and
+            /// `brief` answered, the message the phone sends.
             case editWorkflow
             /// `path` (`mac_paths`): one folder of this Mac's home, for answering a form's file or folder field.
             case listMacFolder
@@ -323,6 +328,40 @@ enum SyncDeviceFeedContract {
             case stopWorkflowDraftTry
             /// `runId` (`workflow_cancel`): stops a run still going, as the Mac's Stop does.
             case cancelWorkflowRun
+            /// `sessionId`, `draftId`, `stepId`, `values`? (`workflow_step_edit`): the step's Edit Step sheet
+            /// (`DraftStepForm`), with the phone's unsaved values when given.
+            case workflowDraftStepForm
+            /// `sessionId`, `draftId`, `stepId`, `values` (`workflow_step_edit`): the sheet's Save.
+            case editWorkflowDraftStep
+            /// `sessionId`, `draftId`, `stepId`, `model` (`workflow_step_edit`): the step's Runs On; nil or empty for
+            /// the workflow's choice.
+            case setWorkflowDraftStepModel
+            /// `sessionId`, `draftId`, `stepId`, `bypassed` (`workflow_step_edit`): Bypass This Step / Run This Step.
+            case setWorkflowDraftStepBypassed
+            /// `sessionId`, `draftId`, `stepId` (`workflow_step_edit`): Delete Step.
+            case deleteWorkflowDraftStep
+            /// `sessionId`, `draftId`, `stepId` (`workflow_step_edit`): Test From This Step; answers `{"runId"}`.
+            case testWorkflowDraftFromStep
+            /// `workflowId`, `slot` (`workflow_setup`): the slot's Runs On choices, answered as `{"options"}`.
+            case workflowModelChoices
+            /// `workflowId`, `slot`, `model` (`workflow_setup`): the model a saved workflow's slot runs on; nil or
+            /// empty for the workflow's choice.
+            case setWorkflowModel
+            /// `workflowId`, `key` (`workflow_setup`): a one-use key to seal the workflow key's value to, answered as
+            /// `{"sealId", "sealKey"}`.
+            case workflowSecretSealKey
+            /// `workflowId`, `key`, `sealId`, `sealed` (`workflow_setup`): the value, sealed to that one-use key: only
+            /// this Mac opens it. Stored as the Set Up sheet stores a key.
+            case setWorkflowSecret
+            /// `workflowId`, `key`, `path` (`workflow_setup`): the folder a workflow's folder `key` uses; only a path
+            /// this Mac listed to the phone (`listMacFolder`).
+            case setWorkflowFolder
+            /// `sessionId`, `draftId` (`workflow_setup`): what a draft's test still needs, as the Set Up Test Run
+            /// wizard opens on, answered as `{"steps"}` (its steps, each with every requirement). The setup ops take
+            /// `sessionId` and `draftId` in place of `workflowId` to set a draft's test settings.
+            case workflowDraftSetup
+            /// `runId` (`workflow_recovery`): Retry from Failed Step, as the Mac's run page; answers `{"runId"}`.
+            case retryWorkflowRun
             /// An op this Mac's build doesn't know.
             case unsupported
 
@@ -382,8 +421,22 @@ enum SyncDeviceFeedContract {
         var draftId: String?
         /// `saveWorkflowDraft`: also create the automation the Architect proposed.
         var trigger: Bool?
+        /// `editWorkflow`: start a new chat rather than continue the latest one that edited the workflow (the phone
+        /// doesn't have that chat).
+        var fresh: Bool?
         /// `listMacFolder`: the folder to list; nil for the starting places.
         var path: String?
+        /// The `workflow_step_edit` ops: the draft's step.
+        var stepId: String?
+        /// `editWorkflowDraftStep`: the sheet's values by field key (`DraftStepField.key`), as text.
+        var values: [String: JSONValue]?
+        /// `setWorkflowDraftStepBypassed`
+        var bypassed: Bool?
+        /// `workflowModelChoices`, `setWorkflowModel`: the model slot.
+        var slot: String?
+        /// `setWorkflowSecret`: the one-use key's id (`workflowSecretSealKey`) and the value sealed to it.
+        var sealId: String?
+        var sealed: PairingKeyEnvelope.Sealed?
         var requestedMs: Int64
 
         init(

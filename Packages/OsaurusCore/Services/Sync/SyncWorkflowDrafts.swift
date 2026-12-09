@@ -74,6 +74,12 @@ extension SyncDeviceFeedContract {
         var state: String?
         /// The Architect's latest change touched it: it glows in.
         var changed: Bool?
+        /// Opened, as the Mac's preview card has it (`ArchitectPreviewPanel.stepDetail`): what kind of step and
+        /// where it runs ("Uses a model · …", "Asks you"), a glance at its instructions, and whether it is bypassed.
+        /// Nil from a Desktop before them.
+        var meta: String?
+        var instructions: String?
+        var bypassed: Bool?
     }
 
     struct DraftExample: Codable, Equatable, Sendable {
@@ -147,7 +153,7 @@ extension SyncDeviceFeedContract {
 final class SyncWorkflowDrafts {
     static let shared = SyncWorkflowDrafts()
 
-    nonisolated private static let log = Logger(subsystem: "ai.osaurus", category: "sync.workflow-drafts")
+    nonisolated static let log = Logger(subsystem: "ai.osaurus", category: "sync.workflow-drafts")
     private static let publishDebounce: Duration = .milliseconds(400)
     /// Drafts left alone longer than this aren't written again; their chats keep the last record.
     static let freshFor: TimeInterval = 14 * 24 * 3600
@@ -230,7 +236,17 @@ final class SyncWorkflowDrafts {
                         core.syncNow()
                         return true
                     }
-                    if wrote { Self.log.debug("draft \(record.draftId, privacy: .public) written") }
+                    if wrote {
+                        Self.log.debug("draft \(record.draftId, privacy: .public) written")
+                        // What the phone is now sent, to lay beside what it shows (`ArchitectParityLog`).
+                        ArchitectParityLog.write(
+                            "draft",
+                            [
+                                ("session", session.uuidString.lowercased()), ("phase", record.phase),
+                                ("steps", record.steps.map(\.name)), ("blockers", record.blockers),
+                                ("save", record.save.map { "v\($0.version)" }), ("saved", record.saved?.workflowId),
+                            ])
+                    }
                     done.append((session, record))
                 } catch {
                     Self.log.error("draft write failed: \(error.syncLogDetail, privacy: .public)")
@@ -379,6 +395,7 @@ final class SyncWorkflowDrafts {
     private static func steps(_ draft: WorkflowDraft, run: WorkflowRun?) -> [SyncDeviceFeedContract.DraftStep] {
         let definition = draft.definition
         let changed = Set(draft.lastPatchedNodeIDs)
+        let catalog = ConfigModelReference.liveCatalog()
         return WorkflowSummary.steps(definition).prefix(stepLimit).map { step in
             let node = definition.node(step.id)
             let sentence = node.map(WorkflowStoryView.sentence).flatMap { $0 == step.name ? nil : clip($0) }
@@ -392,9 +409,19 @@ final class SyncWorkflowDrafts {
                 case .skipped: state = "skipped"
                 }
             }
+            // Opened on the phone, as the Mac's card: its badges, kind line, instructions glance, bypass.
+            let badges = node.map { WorkflowStepRisk.badges(for: $0, in: draft, catalog: catalog) } ?? []
+            var instructions: String?
+            if case .inference(let spec)? = node?.kind {
+                let lines = spec.instructions.split(separator: "\n", omittingEmptySubsequences: false)
+                instructions = clip(lines.prefix(4).joined(separator: "\n"))
+            }
             return .init(
-                id: step.id, name: step.name, kind: step.kind, icon: step.icon, badges: [], sentence: sentence,
-                state: state, changed: changed.contains(step.id) ? true : nil)
+                id: step.id, name: step.name, kind: step.kind, icon: step.icon,
+                badges: badges.map(SyncDeviceFeedContract.WorkflowChip.init), sentence: sentence,
+                state: state, changed: changed.contains(step.id) ? true : nil,
+                meta: node.map { DraftStepDetail.meta($0, in: draft) },
+                instructions: instructions, bypassed: node?.mode == .bypass ? true : nil)
         }
     }
 
@@ -453,10 +480,13 @@ final class SyncWorkflowDrafts {
         case invalidInput(String)
         case needsSetup(String)
         case nothingToUndo
+        case stepNotFound
+        case runNotFound
+        case cantTestFromStep(String)
     }
 
     /// The draft `draftId` of the chat `sessionId`.
-    private static func draft(sessionId: String?, draftId: String?) -> Result<WorkflowDraft, RequestFailure> {
+    static func draft(sessionId: String?, draftId: String?) -> Result<WorkflowDraft, RequestFailure> {
         guard let session = sessionId.flatMap(UUID.init(uuidString:)),
             let id = draftId.flatMap(UUID.init(uuidString:))
         else { return .failure(.badRequest("Expected sessionId and draftId")) }
@@ -612,19 +642,84 @@ final class SyncWorkflowDrafts {
         return .success(())
     }
 
-    /// Edit with the Architect: the chat `sessionId` the phone is starting edits `workflowId`, as the Mac's Edit
-    /// with the Architect seeds a new chat. Asking again for the same chat changes nothing.
-    static func edit(workflowId: String?, sessionId: String?) -> Result<Void, RequestFailure> {
+    /// What `editWorkflow` answers: the chat to open, and its draft's record as the chat's conversation would carry
+    /// it, so the phone's Preview shows the workflow at once. A new chat has no conversation to carry the record
+    /// until its first message.
+    struct EditAnswer: Encodable, Equatable {
+        let sessionId: String
+        let draft: SyncDeviceFeedContract.WorkflowDraftRecord?
+        /// With `runId` (Ask Osaurus to Fix It): the person's message to the Architect, for the phone to send as the
+        /// chat's next message, as the Mac's button sends it (`WorkflowRepairBrief.message`).
+        var brief: String? = nil
+
+        /// The same, its draft without what Preview can do without (examples, the form's prefill, the last try's
+        /// output, the test runs' list): for when the whole record is too large for an answer.
+        var lean: EditAnswer {
+            guard var draft else { return self }
+            draft.examples = nil
+            draft.prefill = nil
+            draft.lastTry?.output = nil
+            draft.tests.runs = []
+            return EditAnswer(sessionId: sessionId, draft: draft, brief: brief)
+        }
+    }
+
+    /// Edit from the phone. As the Desktop's Edit (`ArchitectLauncher.edit`), the latest saved Architect chat that
+    /// built or edited the workflow continues, its draft brought up to the saved version; answered with that chat's
+    /// session id, which the phone opens. With no such chat, or `fresh` (the phone doesn't have that chat), the
+    /// phone's own `sessionId` is seeded with the workflow and answered.
+    static func edit(
+        workflowId: String?, sessionId: String?, fresh: Bool, repairRunId: String? = nil
+    ) -> Result<EditAnswer, RequestFailure> {
+        switch openForEditing(workflowId: workflowId, sessionId: sessionId, fresh: fresh) {
+        case .success(let answer):
+            guard let repairRunId else { return .success(answer) }
+            return repair(answer, runId: repairRunId)
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+
+    /// Ask Osaurus to Fix It from the phone, as the Mac's button (`ArchitectLauncher.repair`): the failed run handed to
+    /// the chat's draft, so the Architect's tools default to it, its note on the draft, and the brief answered for the
+    /// phone to send.
+    private static func repair(_ answer: EditAnswer, runId: String) -> Result<EditAnswer, RequestFailure> {
+        let drafts = WorkflowDraftStore.shared
+        guard let id = UUID(uuidString: runId), let run = WorkflowRunStore.shared.run(id: id),
+            let workflow = InstalledWorkflowStore.shared.workflow(id: run.workflowID)
+        else { return .failure(.runNotFound) }
+        guard let session = UUID(uuidString: answer.sessionId), let draft = drafts.draft(forSession: session.uuidString)
+        else { return .failure(.draftNotFound) }
+        drafts.setRepairRun(draft.id, runID: run.id)
+        drafts.notePending(draft.id, WorkflowRepairBrief.note(run, workflow: workflow))
+        var answer = answer
+        answer.brief = WorkflowRepairBrief.message(run, definition: workflow.definition)
+        return .success(answer)
+    }
+
+    private static func openForEditing(
+        workflowId: String?, sessionId: String?, fresh: Bool
+    ) -> Result<EditAnswer, RequestFailure> {
         guard let session = sessionId.flatMap(UUID.init(uuidString:)),
             let id = workflowId.flatMap(UUID.init(uuidString:))
         else { return .failure(.badRequest("Expected workflowId and sessionId")) }
         guard let workflow = InstalledWorkflowStore.shared.workflow(id: id) else { return .failure(.workflowNotFound) }
+        let drafts = WorkflowDraftStore.shared
         // The Architect's tools find the draft by the chat's session id as the chat spells it.
         let key = session.uuidString
-        if let existing = WorkflowDraftStore.shared.draft(forSession: key) {
-            return existing.templateID == workflow.templateID ? .success(()) : .failure(.chatHasDraft)
+        func answer(_ chat: UUID) -> EditAnswer {
+            EditAnswer(
+                sessionId: chat.uuidString.lowercased(),
+                draft: drafts.draft(forSession: chat.uuidString).map(record(for:)))
+        }
+        if let existing = drafts.draft(forSession: key) {
+            return existing.templateID == workflow.templateID ? .success(answer(session)) : .failure(.chatHasDraft)
+        }
+        if !fresh, let earlier = ArchitectLauncher.earlierChat(editing: workflow) {
+            drafts.rebase(earlier.0.id, onto: workflow.template)
+            return .success(answer(earlier.1.id))
         }
         ArchitectLauncher.seed(sessionID: key, from: workflow.template)
-        return .success(())
+        return .success(answer(session))
     }
 }
