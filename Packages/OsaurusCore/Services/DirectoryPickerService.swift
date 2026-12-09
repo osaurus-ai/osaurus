@@ -52,6 +52,7 @@ public final class DirectoryPickerService: ObservableObject {
         cacheLock.lock()
         processOverrideDirectory = url
         cachedDefaultDirectory = nil
+        cacheGeneration &+= 1
         cacheLock.unlock()
     }
 
@@ -138,12 +139,36 @@ public final class DirectoryPickerService: ObservableObject {
             },
             directoryChanged: {
                 ModelManager.invalidateLocalModelsCache()
-                SystemMonitorService.shared.updateStoragePath(Self.effectiveModelsDirectory().path)
+                Self.refreshStoragePathOffMain()
                 NotificationCenter.default.post(name: .localModelsChanged, object: nil)
             }
         )
-        SystemMonitorService.shared.updateStoragePath(Self.effectiveModelsDirectory().path)
+        Self.refreshStoragePathOffMain()
     }
+
+    /// Resolve the effective models directory off the main thread, then hand
+    /// the path to `SystemMonitorService` on the main actor.
+    ///
+    /// Without a saved bookmark, resolution enumerates `~/MLXModels` and the
+    /// legacy `~/Documents/MLXModels`; on iCloud-synced or TCC-gated
+    /// `~/Documents` that `open()` can block for seconds. `shared` is first
+    /// touched from `applicationDidFinishLaunching`, so doing this inline
+    /// froze launch (APPLE-MACOS-4DS).
+    private static func refreshStoragePathOffMain() {
+        storagePathRefreshToken &+= 1
+        let token = storagePathRefreshToken
+        Task.detached(priority: .utility) {
+            let path = Self.effectiveModelsDirectory().path
+            await MainActor.run {
+                // A newer refresh (e.g. a directory change) supersedes this one.
+                guard token == Self.storagePathRefreshToken else { return }
+                SystemMonitorService.shared.updateStoragePath(path)
+            }
+        }
+    }
+
+    /// Main-actor counter so only the latest storage-path refresh publishes.
+    private static var storagePathRefreshToken: UInt64 = 0
 
     /// Injected stores and side-effect sinks keep directory-selection tests out
     /// of the user's app and shared CLI preferences.
@@ -316,13 +341,21 @@ public final class DirectoryPickerService: ObservableObject {
             cacheLock.unlock()
             return cached
         }
+        let generation = cacheGeneration
         cacheLock.unlock()
 
         let resolved = resolveDefaultModelsDirectory()
 
+        // Resolution can now run on a background task (see
+        // `refreshStoragePathOffMain`) concurrently with a reset, override
+        // or bookmark change. Only memoize if no cache write/invalidation
+        // happened meanwhile, so a stale answer can't outlive the change.
         cacheLock.lock()
-        cachedDefaultDirectory = resolved
-        cacheLock.unlock()
+        defer { cacheLock.unlock() }
+        if let cached = cachedDefaultDirectory { return cached }
+        if cacheGeneration == generation {
+            cachedDefaultDirectory = resolved
+        }
         return resolved
     }
 
