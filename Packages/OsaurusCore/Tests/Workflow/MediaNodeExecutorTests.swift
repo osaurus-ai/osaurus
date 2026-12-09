@@ -1009,4 +1009,93 @@ struct MediaNodeExecutorTests {
         #expect(run.error?.failure?.fixIn == .settings)
         #expect(run.node("gen")?.failure?.errorType == "SubagentError.unavailable")
     }
+
+    @Test
+    func remoteNanoBanana3_supportsGenerateEditAndUpscaleInWorkflow() async throws {
+        let provider = RemoteProvider(
+            name: "Google",
+            host: "generativelanguage.googleapis.com",
+            basePath: "/v1beta",
+            authType: .none,
+            providerType: .gemini
+        )
+        let nb3Info = try #require(
+            GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: ["gemini-nano-banana-3"]).first
+        )
+        let nb3 = MediaModelCandidate(
+            id: nb3Info.id,
+            displayName: nb3Info.displayName,
+            family: nil,
+            isLocal: false,
+            ready: true,
+            media: nb3Info
+        )
+        #expect(nb3.supports(.generate))
+        #expect(nb3.supports(.edit))
+        #expect(nb3.supports(.upscale))
+        let summary = nb3.constraintsSummary
+        #expect(summary["supports_edit"] == .bool(true))
+        #expect(summary["supports_upscale"] == .bool(true))
+        #expect(summary["max_sources"] == .number(14))
+        #expect(summary["backgrounds"] == .array([.string("auto"), .string("opaque"), .string("transparent")]))
+        #expect(summary["thinking_levels"] == .array([.string("minimal"), .string("medium"), .string("high")]))
+
+        let log = MediaJobLog()
+        let runtime = Self.runtime(log, candidates: [nb3], approve: .approved)
+        let def = MediaFixtures.definition(
+            [
+                MediaFixtures.media(
+                    "gen",
+                    MediaSpec(
+                        action: .generate,
+                        model: MediaModelSelector(id: nb3.id, locality: .remote),
+                        prompt: "Minimal mascot",
+                        resolution: "2K",
+                        aspectRatio: "16:9",
+                        background: "transparent",
+                        thinkingLevel: "high"
+                    )
+                ),
+                MediaFixtures.media(
+                    "edit",
+                    MediaSpec(
+                        action: .edit,
+                        model: MediaModelSelector(id: nb3.id, locality: .remote),
+                        prompt: "Add warm lighting",
+                        sources: ["{{nodes.gen.output.images}}"],
+                        resolution: "4K",
+                        thinkingLevel: "medium"
+                    )
+                ),
+                MediaFixtures.media(
+                    "up",
+                    MediaSpec(
+                        action: .upscale,
+                        model: MediaModelSelector(id: nb3.id, locality: .remote),
+                        sources: ["{{nodes.edit.output.images.0.path}}"],
+                        resolution: "8K"
+                    )
+                ),
+            ],
+            edges: [WorkflowEdge(from: "gen", to: "edit"), WorkflowEdge(from: "edit", to: "up")]
+        )
+        let run = await Self.run(def, runtime: runtime)
+        #expect(run.status == .completed, "\(run.error?.reason ?? "")")
+
+        let calls = await log.remoteImages
+        #expect(calls.count == 3)
+        #expect(calls[0].resolution == "2K")
+        #expect(calls[0].aspectRatio == "16:9")
+        #expect(calls[0].background == "transparent")
+        #expect(calls[0].thinkingLevel == "high")
+        #expect(calls[0].sourceImages.isEmpty)
+
+        #expect(calls[1].resolution == "4K")
+        #expect(calls[1].thinkingLevel == "medium")
+        #expect(calls[1].sourceImages.count == 1)
+
+        #expect(calls[2].task == "UPSCALE")
+        #expect(calls[2].resolution == "8K")
+        #expect(calls[2].sourceImages.count == 1)
+    }
 }

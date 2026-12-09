@@ -953,6 +953,8 @@ struct ModelProfileRegistryTests {
     /// documented aspect-ratio and resolution set.
     @Test func geminiImageModels_resolveToTheirOwnProfiles() {
         let cases: [(String, String)] = [
+            ("gemini-nano-banana-3", GeminiNanoBanana3ImageProfile.displayName),
+            ("google/gemini-nano-banana-3", GeminiNanoBanana3ImageProfile.displayName),
             ("gemini-nano-banana-2.1", GeminiNanoBanana21ImageProfile.displayName),
             ("google/gemini-3.1-flash-lite-image", GeminiFlashLiteImageProfile.displayName),
             ("gemini-3.1-flash-image", Gemini31FlashImageProfile.displayName),
@@ -962,6 +964,22 @@ struct ModelProfileRegistryTests {
         for (modelId, displayName) in cases {
             #expect(ModelProfileRegistry.profile(for: modelId)?.displayName == displayName, "\(modelId)")
         }
+
+        // Nano Banana 3: extended ratios, 1K–8K, background, task, thinking, and outputType.
+        let nb3 = ModelProfileRegistry.profile(for: "gemini-nano-banana-3")
+        let nb3Segments: (String) -> [String]? = { optionId in
+            guard let option = nb3?.options.first(where: { $0.id == optionId }),
+                case .segmented(let segments) = option.kind
+            else { return nil }
+            return segments.map(\.id)
+        }
+        #expect(nb3Segments("aspectRatio")?.count == 15)  // auto + 14 preset ratios
+        #expect(nb3Segments("aspectRatio")?.contains("1:8") == true)
+        #expect(nb3Segments("imageSize") == ["auto", "1K", "2K", "4K", "8K"])
+        #expect(nb3Segments("imageBackground") == ["auto", "opaque", "transparent"])
+        #expect(nb3Segments("imageTask") == ["generate", "upscale", "svgLayering"])
+        #expect(nb3Segments("reasoningEffort") == ["minimal", "medium", "high"])
+        #expect(nb3Segments("outputType") == ["textAndImage", "imageOnly"])
 
         // Nano Banana 2.1: extended ratios at 1K/2K/4K, no 512px tier.
         let banana = ModelProfileRegistry.profile(for: "gemini-nano-banana-2.1")
@@ -979,8 +997,8 @@ struct ModelProfileRegistryTests {
     /// the wire, so every current image id must count and text models must not.
     @Test func geminiImageModels_routeAsImageModels() {
         for modelId in [
-            "gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image",
-            "gemini-3-pro-image", "gemini-2.5-flash-image",
+            "gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image",
+            "gemini-3.1-flash-image", "gemini-3-pro-image", "gemini-2.5-flash-image",
         ] {
             #expect(GeminiImageModels.isImageModel(modelId), "\(modelId)")
         }

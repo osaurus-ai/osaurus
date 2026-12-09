@@ -244,6 +244,102 @@ struct RemoteChatRequestEncodingTests {
         }
     }
 
+    /// Nano Banana 3 rejects sampler parameters (`temperature`, `topP`, `topK`, `seed`),
+    /// `maxOutputTokens`, structured outputs, and custom `tools`/`toolConfig` with HTTP 400.
+    /// It encodes `imageConfig` (`aspectRatio`, `imageSize`, `background`, `task`,
+    /// `imageOutputOptions`) and `thinkingConfig.thinkingLevel`, and drops `TRANSPARENT`
+    /// when `task == "SVG_LAYERING"`.
+    @Test func geminiRequest_nanoBanana3_stripsUnsupportedFieldsAndEncodesImageConfig() throws {
+        func makeNB3Request(modelOptions: [String: ModelOptionValue]) -> RemoteChatRequest {
+            var request = RemoteChatRequest(
+                model: "gemini-nano-banana-3",
+                messages: [ChatMessage(role: "user", content: "Draw an icon")],
+                temperature: 0.7,
+                max_completion_tokens: 1024,
+                stream: false,
+                top_p: 0.9,
+                frequency_penalty: nil,
+                presence_penalty: nil,
+                stop: nil,
+                tools: [
+                    Tool(
+                        type: "function",
+                        function: ToolFunction(name: "test_fn", description: "desc", parameters: nil)
+                    )
+                ],
+                tool_choice: nil,
+                reasoning_effort: "high",
+                reasoning: nil,
+                thinking: nil,
+                modelOptions: modelOptions,
+                veniceParameters: nil
+            )
+            request.seed = 42
+            request.response_format = ResponseFormat(type: "json_object")
+            return request
+        }
+
+        let request = makeNB3Request(modelOptions: [
+            "aspectRatio": .string("16:9"),
+            "imageSize": .string("8K"),
+            "imageBackground": .string("transparent"),
+            "imageTask": .string("generate"),
+            "outputType": .string("imageOnly"),
+        ])
+
+        let payload = try Self.encodeAsDictionary(request.toGeminiRequest())
+        #expect(payload["tools"] == nil)
+        #expect(payload["toolConfig"] == nil)
+
+        let config = try #require(payload["generationConfig"] as? [String: Any])
+        #expect(config["temperature"] == nil)
+        #expect(config["maxOutputTokens"] == nil)
+        #expect(config["topP"] == nil)
+        #expect(config["topK"] == nil)
+        #expect(config["seed"] == nil)
+        #expect(config["responseMimeType"] == nil)
+        #expect(config["responseJsonSchema"] == nil)
+        #expect(config["responseModalities"] as? [String] == ["IMAGE"])
+
+        let thinking = try #require(config["thinkingConfig"] as? [String: Any])
+        #expect(thinking["thinkingLevel"] as? String == "HIGH")
+
+        let imageConfig = try #require(config["imageConfig"] as? [String: Any])
+        #expect(imageConfig["aspectRatio"] as? String == "16:9")
+        #expect(imageConfig["imageSize"] as? String == "8K")
+        #expect(imageConfig["background"] as? String == "TRANSPARENT")
+        #expect(imageConfig["task"] == nil)
+        let outputOptions = try #require(imageConfig["imageOutputOptions"] as? [String: Any])
+        #expect(outputOptions["mimeType"] as? String == "image/png")
+
+        // Guard documented incompatibility: SVG_LAYERING cannot combine with TRANSPARENT.
+        let svgRequest = makeNB3Request(modelOptions: [
+            "aspectRatio": .string("16:9"),
+            "imageSize": .string("8K"),
+            "imageBackground": .string("transparent"),
+            "imageTask": .string("svgLayering"),
+            "outputType": .string("imageOnly"),
+        ])
+        let svgPayload = try Self.encodeAsDictionary(svgRequest.toGeminiRequest())
+        let svgImageConfig = try #require(
+            (svgPayload["generationConfig"] as? [String: Any])?["imageConfig"] as? [String: Any]
+        )
+        #expect(svgImageConfig["task"] as? String == "SVG_LAYERING")
+        #expect(svgImageConfig["background"] == nil)
+        #expect(svgImageConfig["imageOutputOptions"] == nil)
+    }
+
+    /// `SVG_LAYERING` returns `[image/svg+xml, image/png]` inline parts.
+    /// `imageMarkdown` must persist `image/svg+xml` as a clickable file link rather than
+    /// a broken `data:image/svg+xml` image URI that NSImage cannot decode.
+    @Test func geminiImageMarkdown_persistsSVGAsFileLinkInsteadOfDataURI() {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\"/></svg>"
+        let inline = GeminiInlineData(mimeType: "image/svg+xml", data: Data(svg.utf8).base64EncodedString())
+        let markdown = RemoteProviderService.imageMarkdown(inline, thoughtSignature: nil)
+        #expect(!markdown.contains("data:image/svg+xml"))
+        #expect(markdown.contains(".svg"))
+    }
+
     // MARK: - Dropped-media rejection (Anthropic/Gemini wire)
 
     /// Audio and video parts have no Anthropic/Gemini wire mapping and were

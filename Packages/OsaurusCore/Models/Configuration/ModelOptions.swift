@@ -1219,6 +1219,7 @@ private let geminiOutputTypeSegments: [ModelOptionSegment] = [
 /// so a Nano Banana id that matches none of them is sent as plain text chat.
 enum GeminiImageModels {
     static let profiles: [any ModelProfile.Type] = [
+        GeminiNanoBanana3ImageProfile.self,
         GeminiNanoBanana21ImageProfile.self,
         GeminiFlashLiteImageProfile.self,
         Gemini31FlashImageProfile.self,
@@ -1229,6 +1230,142 @@ enum GeminiImageModels {
     static func isImageModel(_ modelId: String) -> Bool {
         profiles.contains { $0.matches(modelId: modelId) }
     }
+}
+
+// MARK: - Gemini Nano Banana 3 Image Profile
+
+/// Gemini Nano Banana 3 (`gemini-nano-banana-3`) — extended aspect ratios
+/// (14 presets including 1:4/4:1/1:8/8:1), 1K/2K/4K/8K output, native alpha
+/// transparency (`background`), specialized tasks (`UPSCALE`, `SVG_LAYERING`),
+/// and configurable thinking levels (`MINIMAL`, `MEDIUM`, `HIGH`), per the
+/// Gemini Nano Banana 3 docs (audited 2026-12). Must precede
+/// `GeminiProImageProfile`, whose `nano-banana` match would otherwise shadow
+/// it with the legacy 1K–4K standard-ratio profile.
+struct GeminiNanoBanana3ImageProfile: ModelProfile {
+    static let displayName = "Image Generation (Nano Banana 3)"
+
+    static let aspectRatios: [String] = [
+        "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+    ]
+    static let resolutions: [String] = ["1K", "2K", "4K", "8K"]
+    static let backgrounds: [String] = ["auto", "opaque", "transparent"]
+    static let tasks: [String] = ["generate", "upscale", "svg_layering"]
+    static let thinkingLevels: [String] = ["minimal", "medium", "high"]
+    static let maxSourceImages: Int = 14
+
+    static func matches(modelId: String) -> Bool {
+        modelId.lowercased().contains("nano-banana-3")
+    }
+
+    /// Normalize a UI/tool/workflow background choice into the Gemini
+    /// `generateContent` `imageConfig.background` wire literal (`"OPAQUE"` or
+    /// `"TRANSPARENT"`). `"auto"` and nil return `nil` so the model decides.
+    static func wireBackground(for value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            !raw.isEmpty
+        else { return nil }
+        switch raw {
+        case "opaque": return "OPAQUE"
+        case "transparent": return "TRANSPARENT"
+        case "auto": return nil
+        default: return nil
+        }
+    }
+
+    /// Normalize a UI/tool/workflow task choice into the Gemini
+    /// `generateContent` `imageConfig.task` wire literal (`"UPSCALE"` or
+    /// `"SVG_LAYERING"`). `"generate"` and nil return `nil`.
+    static func wireTask(for value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            !raw.isEmpty
+        else { return nil }
+        switch raw {
+        case "upscale": return "UPSCALE"
+        case "svglayering", "svg_layering", "svg-layering": return "SVG_LAYERING"
+        case "generate", "auto", "default": return nil
+        default: return nil
+        }
+    }
+
+    /// Normalize a thinking level (`minimal`/`medium`/`high`) into the Gemini
+    /// `thinkingConfig.thinkingLevel` wire literal (`MINIMAL`/`MEDIUM`/`HIGH`).
+    static func wireThinkingLevel(for value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            thinkingLevels.contains(raw)
+        else { return nil }
+        return raw.uppercased()
+    }
+
+    static let options: [ModelOptionDefinition] = [
+        ModelOptionDefinition(
+            id: "aspectRatio",
+            label: L("Aspect Ratio"),
+            icon: "aspectratio",
+            kind: .segmented(geminiExtendedAspectRatioSegments)
+        ),
+        ModelOptionDefinition(
+            id: "imageSize",
+            label: L("Resolution"),
+            icon: "arrow.up.right.and.arrow.down.left",
+            kind: .segmented([
+                ModelOptionSegment(id: "auto", label: L("Auto")),
+                ModelOptionSegment(id: "1K", label: "1K"),
+                ModelOptionSegment(id: "2K", label: "2K"),
+                ModelOptionSegment(id: "4K", label: "4K"),
+                ModelOptionSegment(id: "8K", label: "8K"),
+            ]),
+            help: L("Higher resolutions take longer and cost more. Auto lets the model pick (1K default; 2K for Layered SVG).")
+        ),
+        ModelOptionDefinition(
+            id: "imageBackground",
+            label: L("Background"),
+            icon: "checkerboard.rectangle",
+            kind: .segmented([
+                ModelOptionSegment(id: "auto", label: L("Auto")),
+                ModelOptionSegment(id: "opaque", label: L("Opaque")),
+                ModelOptionSegment(id: "transparent", label: L("Transparent")),
+            ]),
+            help: L("Transparent requests a 4-channel RGBA PNG cutout. Ignored for Layered SVG.")
+        ),
+        ModelOptionDefinition(
+            id: "imageTask",
+            label: L("Mode"),
+            icon: "square.3.layers.3d",
+            kind: .segmented([
+                ModelOptionSegment(id: "generate", label: L("Generate")),
+                ModelOptionSegment(id: "upscale", label: L("Upscale")),
+                ModelOptionSegment(id: "svgLayering", label: L("Layered SVG")),
+            ]),
+            help: L("Upscale enhances an attached image to 2K/4K/8K. Layered SVG returns an editable SVG file and a PNG preview.")
+        ),
+        ModelOptionDefinition(
+            id: "reasoningEffort",
+            label: L("Thinking"),
+            icon: "brain",
+            kind: .segmented([
+                ModelOptionSegment(id: "minimal", label: L("Minimal")),
+                ModelOptionSegment(id: "medium", label: L("Medium")),
+                ModelOptionSegment(id: "high", label: L("High")),
+            ]),
+            help: L("Higher thinking improves dense text, layout accuracy, and layer separation.")
+        ),
+        ModelOptionDefinition(
+            id: "outputType",
+            label: L("Output"),
+            icon: "photo.on.rectangle",
+            kind: .segmented(geminiOutputTypeSegments),
+            help: L("Text & Image can reply with words alongside the picture. Image Only returns just the picture.")
+        ),
+    ]
+
+    static let defaults: [String: ModelOptionValue] = [
+        "aspectRatio": .string("auto"),
+        "imageSize": .string("auto"),
+        "imageBackground": .string("auto"),
+        "imageTask": .string("generate"),
+        "reasoningEffort": .string("medium"),
+        "outputType": .string("textAndImage"),
+    ]
 }
 
 // MARK: - Gemini Nano Banana 2.1 Image Profile

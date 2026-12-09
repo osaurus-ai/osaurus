@@ -645,7 +645,10 @@ extension ModelPickerItem {
     }
 
     var isImageEditDelegateCandidate: Bool {
-        source.isImageGeneration && imageReady && (imageCapabilities?.imageEdit == true)
+        (source.isImageGeneration && imageReady && (imageCapabilities?.imageEdit == true))
+            || (mediaModel?.kind == .image
+                && mediaModel?.isAvailable == true
+                && mediaModel?.constraints.supportsImageEdit == true)
     }
 
     var isVideoGenerationDelegateCandidate: Bool {

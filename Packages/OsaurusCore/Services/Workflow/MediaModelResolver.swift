@@ -35,8 +35,12 @@ struct MediaModelCandidate: Equatable, Sendable, Identifiable {
         guard ready else { return false }
         switch action {
         case .generate: return isLocal ? capabilities?.textToImage == true : media?.kind == .image
-        case .edit: return isLocal && capabilities?.imageEdit == true
-        case .upscale: return isLocal && capabilities?.upscale == true
+        case .edit:
+            return (isLocal && capabilities?.imageEdit == true)
+                || (!isLocal && media?.kind == .image && media?.constraints.supportsImageEdit == true)
+        case .upscale:
+            return (isLocal && capabilities?.upscale == true)
+                || (!isLocal && media?.kind == .image && media?.constraints.supportsUpscale == true)
         case .video: return media?.kind.isVideo == true
         }
     }
@@ -105,6 +109,14 @@ struct MediaModelCandidate: Equatable, Sendable, Identifiable {
             if !c.durations.isEmpty { out["durations"] = .array(c.durations.map(JSONValue.string)) }
             if !c.resolutions.isEmpty { out["resolutions"] = .array(c.resolutions.map(JSONValue.string)) }
             if !c.aspectRatios.isEmpty { out["aspect_ratios"] = .array(c.aspectRatios.map(JSONValue.string)) }
+            if !c.backgrounds.isEmpty { out["backgrounds"] = .array(c.backgrounds.map(JSONValue.string)) }
+            if let v = c.defaultBackground { out["default_background"] = .string(v) }
+            if !c.tasks.isEmpty { out["tasks"] = .array(c.tasks.map(JSONValue.string)) }
+            if !c.thinkingLevels.isEmpty { out["thinking_levels"] = .array(c.thinkingLevels.map(JSONValue.string)) }
+            if let v = c.defaultThinkingLevel { out["default_thinking_level"] = .string(v) }
+            if c.supportsImageEdit { out["supports_edit"] = .bool(true) }
+            if c.supportsUpscale { out["supports_upscale"] = .bool(true) }
+            if let maxSources = c.maxSourceImages { out["max_sources"] = .number(Double(maxSources)) }
             if c.audioConfigurable { out["audio"] = .bool(true) }
             if let limit = c.promptCharacterLimit { out["prompt_character_limit"] = .number(Double(limit)) }
             if isLocal {

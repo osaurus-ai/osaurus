@@ -942,8 +942,10 @@ public enum WorkflowValidator {
                 out.append("media `\(action)` needs `sources`: the image(s) to work on, e.g. {{nodes.gen.output.images}}")
             }
             if spec.action == .upscale, spec.sources.count > 1 { out.append("media `upscale` takes one source image") }
-            if spec.sources.count > MediaSpec.maximumSources {
-                out.append("media `edit` takes at most \(MediaSpec.maximumSources) source images")
+            let sourceLimit =
+                spec.model.locality == .local ? MediaSpec.maximumSources : MediaSpec.maximumRemoteSources
+            if spec.sources.count > sourceLimit {
+                out.append("media `edit` takes at most \(sourceLimit) source images")
             }
         } else if spec.action == .generate, !spec.sources.isEmpty {
             out.append("media `generate` makes a new image from the prompt; use `edit` to change source images")
@@ -960,12 +962,6 @@ public enum WorkflowValidator {
             if !type.canFeedImageSource {
                 out.append("media `sources` binds `\(source.trimmingCharacters(in: .whitespaces))`, which is a \(type.rawValue), not an image")
             }
-        }
-
-        switch (spec.action, spec.model.locality) {
-        case (.edit, .remote), (.upscale, .remote):
-            out.append("media `\(action)` runs on this Mac; set the model's `locality` to \"local\" or \"any\"")
-        default: break
         }
 
         func range<T: Comparable>(_ name: String, _ value: T?, _ bounds: ClosedRange<T>) {
@@ -1016,8 +1012,11 @@ public enum WorkflowValidator {
         only("fps", spec.fps != nil, [.video])
         only("negative_prompt", spec.negativePrompt != nil, [.generate, .edit, .video])
         only("duration", spec.duration != nil, [.video])
-        only("resolution", spec.resolution != nil, [.video, .generate])
-        only("aspect_ratio", spec.aspectRatio != nil, [.video, .generate])
+        only("resolution", spec.resolution != nil, [.video, .generate, .edit, .upscale])
+        only("aspect_ratio", spec.aspectRatio != nil, [.video, .generate, .edit])
+        only("background", spec.background != nil, [.generate, .edit])
+        only("task", spec.task != nil, [.generate, .edit])
+        only("thinking_level", spec.thinkingLevel != nil, [.generate, .edit])
         only("audio", spec.audio != nil, [.video])
         let framesSetLength =
             (spec.frameCount != nil || overrides.contains("frame_count")) && (spec.fps != nil || overrides.contains("fps"))

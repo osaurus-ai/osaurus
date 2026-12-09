@@ -60,6 +60,29 @@ public final class ImageTool: OsaurusTool, @unchecked Sendable {
             ]),
             "width": .object(["type": .string("integer"), "description": .string("Optional width in pixels.")]),
             "height": .object(["type": .string("integer"), "description": .string("Optional height in pixels.")]),
+            "aspect_ratio": .object([
+                "type": .string("string"),
+                "description": .string("Optional aspect ratio for remote image models (e.g. \"1:1\", \"16:9\", \"9:16\", \"4:3\")."),
+            ]),
+            "resolution": .object([
+                "type": .string("string"),
+                "description": .string("Optional output resolution tier for remote image models (e.g. \"1K\", \"2K\", \"4K\", \"8K\")."),
+            ]),
+            "background": .object([
+                "type": .string("string"),
+                "enum": .array([.string("auto"), .string("opaque"), .string("transparent")]),
+                "description": .string("Optional background mode for remote image models that support transparency."),
+            ]),
+            "task": .object([
+                "type": .string("string"),
+                "enum": .array([.string("generate"), .string("upscale"), .string("svg_layering")]),
+                "description": .string("Optional remote image task mode (standard generate, upscale, or layered svg_layering)."),
+            ]),
+            "thinking_level": .object([
+                "type": .string("string"),
+                "enum": .array([.string("minimal"), .string("medium"), .string("high")]),
+                "description": .string("Optional reasoning effort for remote image models that support thinking (e.g. Nano Banana 3)."),
+            ]),
             "steps": .object(["type": .string("integer"), "description": .string("Optional denoise step count.")]),
             "guidance": .object(["type": .string("number"), "description": .string("Optional guidance scale.")]),
             "sampler": .object(["type": .string("string"), "description": .string("Local model sampler; omit for the bundle default.")]),
@@ -119,6 +142,29 @@ public final class ImageTool: OsaurusTool, @unchecked Sendable {
             ]),
             "width": .object(["type": .string("integer"), "description": .string("Optional width in pixels.")]),
             "height": .object(["type": .string("integer"), "description": .string("Optional height in pixels.")]),
+            "aspect_ratio": .object([
+                "type": .string("string"),
+                "description": .string("Optional aspect ratio for remote image models (e.g. \"1:1\", \"16:9\", \"9:16\", \"4:3\")."),
+            ]),
+            "resolution": .object([
+                "type": .string("string"),
+                "description": .string("Optional output resolution tier for remote image models (e.g. \"1K\", \"2K\", \"4K\", \"8K\")."),
+            ]),
+            "background": .object([
+                "type": .string("string"),
+                "enum": .array([.string("auto"), .string("opaque"), .string("transparent")]),
+                "description": .string("Optional background mode for remote image models that support transparency."),
+            ]),
+            "task": .object([
+                "type": .string("string"),
+                "enum": .array([.string("generate"), .string("upscale"), .string("svg_layering")]),
+                "description": .string("Optional remote image task mode (standard generate, upscale, or layered svg_layering)."),
+            ]),
+            "thinking_level": .object([
+                "type": .string("string"),
+                "enum": .array([.string("minimal"), .string("medium"), .string("high")]),
+                "description": .string("Optional reasoning effort for remote image models that support thinking (e.g. Nano Banana 3)."),
+            ]),
             "steps": .object(["type": .string("integer"), "description": .string("Optional denoise step count.")]),
             "guidance": .object(["type": .string("number"), "description": .string("Optional guidance scale.")]),
             "sampler": .object(["type": .string("string"), "description": .string("Local model sampler; omit for the bundle default.")]),
@@ -174,8 +220,15 @@ public final class ImageTool: OsaurusTool, @unchecked Sendable {
         let argsReq = requireArgumentsDictionary(argumentsJSON, tool: name)
         guard case .value(let args) = argsReq else { return argsReq.failureEnvelope ?? "" }
 
-        let promptReq = requireString(args, "prompt", expected: "non-empty image prompt", tool: name)
-        guard case .value(let prompt) = promptReq else { return promptReq.failureEnvelope ?? "" }
+        let requestedTask = Self.optionalString(args["task"])?.lowercased()
+        let prompt: String
+        if requestedTask == "upscale" {
+            prompt = Self.optionalString(args["prompt"]) ?? ""
+        } else {
+            let promptReq = requireString(args, "prompt", expected: "non-empty image prompt", tool: name)
+            guard case .value(let requiredPrompt) = promptReq else { return promptReq.failureEnvelope ?? "" }
+            prompt = requiredPrompt
+        }
 
         var params = Self.buildParams(args: args, prompt: prompt)
         struct BatchArguments: Decodable { let seeds: [UInt64]?; let batch_size: Int?; let num_images: Int?; let sampler: String?; let scheduler: String?; let shift: Float?; let preview_interval: Int?; let preview_max_pixel: Int?; let adapters: [ImageAdapterParameters]? }
@@ -218,6 +271,11 @@ public final class ImageTool: OsaurusTool, @unchecked Sendable {
             negativePrompt: optionalString(args["negative_prompt"]),
             width: ArgumentCoercion.int(args["width"]).map(clampedDimension),
             height: ArgumentCoercion.int(args["height"]).map(clampedDimension),
+            aspectRatio: optionalString(args["aspect_ratio"]),
+            resolution: optionalString(args["resolution"]),
+            background: optionalString(args["background"]),
+            task: optionalString(args["task"]),
+            thinkingLevel: optionalString(args["thinking_level"]),
             steps: ArgumentCoercion.int(args["steps"]).map { min(50, max(1, $0)) },
             guidance: optionalFloat(args["guidance"]).map { min(20, max(0, $0)) },
             strength: optionalFloat(args["strength"]),

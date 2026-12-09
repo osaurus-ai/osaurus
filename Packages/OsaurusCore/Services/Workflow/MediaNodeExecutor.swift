@@ -172,6 +172,9 @@ struct ResolvedMediaParameters: Equatable, Sendable {
     var resolution: String?
     var aspectRatio: String?
     var audio: Bool?
+    var background: String? = nil
+    var task: String? = nil
+    var thinkingLevel: String? = nil
     var batchSize: Int = 1
     var sampler: String? = nil
     var scheduler: String? = nil
@@ -209,7 +212,12 @@ enum MediaNodeExecutor {
         var logs = [L("Model: \(model.displayName) (\(model.isLocal ? L("this Mac") : L("provider")))")]
         logs.append(describe(params, action: spec.action))
 
-        let sourceURLs = try resolveSources(params.sources, action: spec.action, context: context)
+        let maxSources =
+            model.isLocal
+            ? MediaSpec.maximumSources
+            : (model.media?.constraints.maxSourceImages ?? MediaSpec.maximumSources)
+        let sourceURLs = try resolveSources(
+            params.sources, action: spec.action, maxSources: maxSources, context: context)
         let produced: [Produced]
         do {
             if model.isLocal {
@@ -314,6 +322,9 @@ enum MediaNodeExecutor {
             resolution: text("resolution", spec.resolution),
             aspectRatio: text("aspect_ratio", spec.aspectRatio),
             audio: try scalar("audio", spec.audio),
+            background: text("background", spec.background),
+            task: text("task", spec.task),
+            thinkingLevel: text("thinking_level", spec.thinkingLevel),
             batchSize: max(1, try scalar("batch_size", spec.batchSize) ?? 1),
             sampler: text("sampler", spec.sampler),
             scheduler: text("scheduler", spec.scheduler),
@@ -344,7 +355,10 @@ enum MediaNodeExecutor {
         if let v = p.sampler { parts.append(L("sampler \(v)")) }
         if let v = p.scheduler { parts.append(L("scheduler \(v)")) }
         if let v = p.shift { parts.append(L("shift \(BindingRenderer.textValue(.number(v)))")) }
-        if action == .upscale { parts.append("\(p.scale)×") }
+        if let v = p.background { parts.append(L("background \(v)")) }
+        if let v = p.task { parts.append(L("task \(v)")) }
+        if let v = p.thinkingLevel { parts.append(L("thinking \(v)")) }
+        if action == .upscale { parts.append(p.resolution ?? "\(p.scale)×") }
         if action == .video, let d = p.duration { parts.append(d.hasSuffix("s") ? d : L("\(d)s")) }
         if action == .video, let f = p.frameCount { parts.append(L("\(f) frames")) }
         if action == .video, let f = p.fps { parts.append(L("\(f) fps")) }
@@ -353,10 +367,12 @@ enum MediaNodeExecutor {
 
     /// Each source as a file inside the run's folders or this workflow's
     /// earlier files.
-    static func resolveSources(_ paths: [String], action: MediaAction, context: WorkflowNodeContext) throws -> [URL] {
+    static func resolveSources(
+        _ paths: [String], action: MediaAction, maxSources: Int = MediaSpec.maximumSources, context: WorkflowNodeContext
+    ) throws -> [URL] {
         guard action.usesSources || action == .video else { return [] }
         let scope = WorkflowFileScope(context: context)
-        return try paths.prefix(MediaSpec.maximumSources).map { path in
+        return try paths.prefix(max(1, maxSources)).map { path in
             switch scope.resolve(path) {
             case .success(let url): return url
             case .failure(.notFound(let p)):
@@ -821,15 +837,82 @@ enum MediaNodeExecutor {
             if !pixel, params.width != nil || params.height != nil {
                 logs.append(L("\(media.displayName) sizes images by aspect ratio and resolution, so width and height were not sent."))
             }
+            let usesSamplerControls =
+                c.defaultSteps != nil || c.maxSteps != nil || (c.backgrounds.isEmpty && c.tasks.isEmpty)
             let request = MediaImageGenerationRequest(
                 target: media.target, prompt: params.prompt, negativePrompt: params.negativePrompt,
                 width: pixel ? params.width : nil, height: pixel ? params.height : nil,
                 aspectRatio: params.aspectRatio ?? c.defaultAspectRatio ?? c.aspectRatios.first,
                 resolution: params.resolution ?? c.defaultResolution ?? c.resolutions.first,
-                quality: c.defaultQuality ?? c.qualities.first, steps: params.steps, guidance: params.guidance,
-                seed: Int(exactly: params.seed), count: params.count, format: params.format)
+                quality: c.defaultQuality ?? c.qualities.first,
+                background: params.background ?? c.defaultBackground,
+                task: params.task,
+                thinkingLevel: params.thinkingLevel ?? c.defaultThinkingLevel,
+                steps: c.defaultSteps == nil && c.maxSteps == nil ? nil : params.steps,
+                guidance: usesSamplerControls ? params.guidance : nil,
+                seed: usesSamplerControls ? Int(exactly: params.seed) : nil,
+                count: params.count, format: params.format)
             approval["count"] = .number(Double(params.count))
             if let minimum = media.pricing?.minimumUSD { approval["estimated_minimum_usd"] = .number(minimum * Double(params.count)) }
+            try requireApproval(
+                await runtime.approveRemote("image", context.caller, JSONValue.object(approval).compactJSONString),
+                tool: "image")
+            let made = try await runtime.generateRemoteImage(request)
+            if let cost = made.compactMap(\.settledCostUSD).reduce(nil, { ($0 ?? 0) + $1 }) {
+                logs.append(L("Provider charged \(OsaurusRouter.formatUSDAsCredits(cost))."))
+            }
+            return made.map { Produced(url: $0.url, seed: nil, mimeType: $0.mimeType) }
+        case .edit:
+            guard c.supportsImageEdit else {
+                throw WorkflowNodeError.unsupported(
+                    L("\(media.displayName) does not support remote image editing."))
+            }
+            let sourceImages: [MediaSourceImage] = try sources.map { url in
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                let mime = SharedArtifact.mimeType(from: url.lastPathComponent)
+                return MediaSourceImage(data: data, mimeType: mime)
+            }
+            let request = MediaImageGenerationRequest(
+                target: media.target, prompt: params.prompt, negativePrompt: params.negativePrompt,
+                aspectRatio: params.aspectRatio ?? c.defaultAspectRatio,
+                resolution: params.resolution ?? c.defaultResolution ?? c.resolutions.first,
+                quality: c.defaultQuality ?? c.qualities.first,
+                background: params.background ?? c.defaultBackground,
+                task: params.task,
+                thinkingLevel: params.thinkingLevel ?? c.defaultThinkingLevel,
+                sourceImages: sourceImages,
+                count: 1, format: params.format)
+            approval["source_count"] = .number(Double(sourceImages.count))
+            if let minimum = media.pricing?.minimumUSD { approval["estimated_minimum_usd"] = .number(minimum) }
+            try requireApproval(
+                await runtime.approveRemote("image", context.caller, JSONValue.object(approval).compactJSONString),
+                tool: "image")
+            let made = try await runtime.generateRemoteImage(request)
+            if let cost = made.compactMap(\.settledCostUSD).reduce(nil, { ($0 ?? 0) + $1 }) {
+                logs.append(L("Provider charged \(OsaurusRouter.formatUSDAsCredits(cost))."))
+            }
+            return made.map { Produced(url: $0.url, seed: nil, mimeType: $0.mimeType) }
+        case .upscale:
+            guard c.supportsUpscale else {
+                throw WorkflowNodeError.unsupported(
+                    L("\(media.displayName) does not support remote image upscaling."))
+            }
+            let sourceImages: [MediaSourceImage] = try sources.prefix(1).map { url in
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                let mime = SharedArtifact.mimeType(from: url.lastPathComponent)
+                return MediaSourceImage(data: data, mimeType: mime)
+            }
+            let resolvedResolution =
+                params.resolution
+                ?? (params.scale >= 4 ? "4K" : "2K")
+            let request = MediaImageGenerationRequest(
+                target: media.target, prompt: params.prompt,
+                resolution: resolvedResolution,
+                task: "UPSCALE",
+                sourceImages: sourceImages,
+                count: 1, format: params.format)
+            approval["resolution"] = .string(resolvedResolution)
+            if let minimum = media.pricing?.minimumUSD { approval["estimated_minimum_usd"] = .number(minimum) }
             try requireApproval(
                 await runtime.approveRemote("image", context.caller, JSONValue.object(approval).compactJSONString),
                 tool: "image")
@@ -869,8 +952,6 @@ enum MediaNodeExecutor {
                 }
             }
             return [Produced(url: video.url, seed: nil, mimeType: video.mimeType)]
-        case .edit, .upscale:
-            throw WorkflowNodeError.unsupported(L("Image \(spec.action.rawValue) runs on this Mac, not on a provider."))
         }
     }
 
@@ -921,12 +1002,13 @@ enum MediaNodeExecutor {
             if let index = context.bindings.index { metadata["item_index"] = .number(Double(index)) }
             let mime = item.mimeType ?? SharedArtifact.mimeType(from: filename)
             let isVideo = mime.hasPrefix("video/")
-            let size = isVideo ? nil : pixelSize(item.url)
+            let isSVG = mime == "image/svg+xml" || ext == "svg"
+            let size = (isVideo || isSVG) ? nil : pixelSize(item.url)
             if let (w, h) = size {
                 metadata["width"] = .number(Double(w))
                 metadata["height"] = .number(Double(h))
             }
-            if ext == "png", !isVideo {
+            if ext == "png", !isVideo, !isSVG {
                 if !writePNG(from: item.url, to: dest, metadata: metadata) {
                     try copyReplacing(item.url, to: dest)
                 }
@@ -948,6 +1030,7 @@ enum MediaNodeExecutor {
                     value["height"] = .number(Double(h))
                 }
                 value["format"] = .string(ext)
+                if isSVG { value["mime_type"] = .string(mime) }
                 if let effective = item.effective { value["effective_parameters"] = json(effective) }
             }
             let artifact = WorkflowArtifact(
@@ -1032,9 +1115,12 @@ enum MediaNodeExecutor {
         }
         if spec.action == .video {
             if let v = params.duration { m["duration"] = .string(v) }
-            if let v = params.resolution { m["resolution"] = .string(v) }
-            if let v = params.aspectRatio { m["aspect_ratio"] = .string(v) }
         }
+        if let v = params.resolution { m["resolution"] = .string(v) }
+        if let v = params.aspectRatio { m["aspect_ratio"] = .string(v) }
+        if let v = params.background { m["background"] = .string(v) }
+        if let v = params.task { m["task"] = .string(v) }
+        if let v = params.thinkingLevel { m["thinking_level"] = .string(v) }
         if !params.sources.isEmpty { m["sources"] = .array(params.sources.map(JSONValue.string)) }
         return m
     }

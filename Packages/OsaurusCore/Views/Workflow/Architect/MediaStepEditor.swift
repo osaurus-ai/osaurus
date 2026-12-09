@@ -65,11 +65,20 @@ struct MediaStepEditor: View {
             case .generate, .edit:
                 imageParameters(model)
             case .upscale:
-                field("Scale") {
-                    MediaParameterField(inputKeys: inputKeys, key: "scale", placeholder: "4", value: $spec.scale)
+                if model?.isLocal == false, let constraints = model?.media?.constraints, !constraints.resolutions.isEmpty {
+                    field("Resolution") {
+                        choiceField(
+                            text: optionalText($spec.resolution), options: constraints.resolutions,
+                            placeholder: constraints.defaultResolution ?? "2K")
+                    }
+                    note(L("Target output resolution (or leave empty to map Scale 2× → 2K, 4× → 4K)."))
+                } else {
+                    field("Scale") {
+                        MediaParameterField(inputKeys: inputKeys, key: "scale", placeholder: "4", value: $spec.scale)
+                    }
+                    note(L("2× or 4×."))
+                    seedFields
                 }
-                note(L("2× or 4×."))
-                seedFields
             case .video:
                 videoParameters(model)
             }
@@ -103,14 +112,12 @@ struct MediaStepEditor: View {
                         }
                     }
                     .settingsPickerHugging()
-                    if spec.action == .generate || spec.action == .video {
-                        SettingsMenuPicker(selection: $spec.model.locality) {
-                            Text("This Mac", bundle: .module).tag(MediaLocality.local)
-                            Text("Provider", bundle: .module).tag(MediaLocality.remote)
-                            Text("Either", bundle: .module).tag(MediaLocality.any)
-                        }
-                        .fixedSize()
+                    SettingsMenuPicker(selection: $spec.model.locality) {
+                        Text("This Mac", bundle: .module).tag(MediaLocality.local)
+                        Text("Provider", bundle: .module).tag(MediaLocality.remote)
+                        Text("Either", bundle: .module).tag(MediaLocality.any)
                     }
+                    .fixedSize()
                 }
             }
             switch resolved {
@@ -216,41 +223,97 @@ struct MediaStepEditor: View {
     private func imageParameters(_ model: MediaModelCandidate?) -> some View {
         let q21 = ImageModelRequestPolicy.isQwen21Family(model?.family)
         let formats = Self.formats(model)
-        field("Size") {
-            HStack(spacing: theme.space.s6) {
-                MediaParameterField(inputKeys: inputKeys, key: "width", placeholder: L("Width"), value: $spec.width)
-                Text(verbatim: "×").foregroundColor(theme.text.tertiary)
-                MediaParameterField(inputKeys: inputKeys, key: "height", placeholder: L("Height"), value: $spec.height)
-                SettingsOverflowMenu(icon: "aspectratio", help: "Size Presets") {
-                    ForEach(Self.sizePresets(maximum: model?.maxDimension ?? (q21 ? 2048 : 1024)), id: \.label) { preset in
-                        Button(preset.label) {
-                            spec.width = .value(preset.width)
-                            spec.height = .value(preset.height)
+        let remoteConstraints = model?.isLocal == false ? model?.media?.constraints : nil
+        let usesCatalogSizing =
+            remoteConstraints.map { !$0.aspectRatios.isEmpty || !$0.resolutions.isEmpty } ?? false
+        let usesSamplerControls =
+            remoteConstraints.map {
+                $0.defaultSteps != nil || $0.maxSteps != nil || ($0.backgrounds.isEmpty && $0.tasks.isEmpty)
+            } ?? true
+
+        if usesCatalogSizing, let constraints = remoteConstraints {
+            HStack(alignment: .top, spacing: theme.space.s12) {
+                if !constraints.resolutions.isEmpty {
+                    field("Resolution") {
+                        choiceField(
+                            text: optionalText($spec.resolution), options: constraints.resolutions,
+                            placeholder: constraints.defaultResolution ?? "1K")
+                    }
+                }
+                if !constraints.aspectRatios.isEmpty {
+                    field("Aspect Ratio") {
+                        choiceField(
+                            text: optionalText($spec.aspectRatio), options: constraints.aspectRatios,
+                            placeholder: constraints.defaultAspectRatio ?? "1:1")
+                    }
+                }
+            }
+        } else {
+            field("Size") {
+                HStack(spacing: theme.space.s6) {
+                    MediaParameterField(inputKeys: inputKeys, key: "width", placeholder: L("Width"), value: $spec.width)
+                    Text(verbatim: "×").foregroundColor(theme.text.tertiary)
+                    MediaParameterField(inputKeys: inputKeys, key: "height", placeholder: L("Height"), value: $spec.height)
+                    SettingsOverflowMenu(icon: "aspectratio", help: "Size Presets") {
+                        ForEach(Self.sizePresets(maximum: model?.maxDimension ?? (q21 ? 2048 : 1024)), id: \.label) { preset in
+                            Button(preset.label) {
+                                spec.width = .value(preset.width)
+                                spec.height = .value(preset.height)
+                            }
                         }
                     }
                 }
             }
-        }
-        if let warning = Self.sizeWarning(
-            width: spec.width?.staticValue, height: spec.height?.staticValue, model: model,
-            selectsQwen21: spec.model.selectsQwen21)
-        {
-            Text(verbatim: warning)
-                .textStyle(.footnote)
-                .foregroundColor(theme.status.warning.foreground)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        HStack(alignment: .top, spacing: theme.space.s12) {
-            field("Steps") {
-                MediaParameterField(
-                    inputKeys: inputKeys, key: "steps", placeholder: model?.defaultSteps.map(String.init) ?? L("Model default"),
-                    value: $spec.steps)
+            if let warning = Self.sizeWarning(
+                width: spec.width?.staticValue, height: spec.height?.staticValue, model: model,
+                selectsQwen21: spec.model.selectsQwen21)
+            {
+                Text(verbatim: warning)
+                    .textStyle(.footnote)
+                    .foregroundColor(theme.status.warning.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            field("Guidance") {
-                MediaParameterField(
-                    inputKeys: inputKeys, key: "guidance",
-                    placeholder: model?.defaultGuidance.map { String(format: "%.1f", $0) } ?? L("Model default"),
-                    value: $spec.guidance)
+        }
+        if let constraints = remoteConstraints,
+            !constraints.backgrounds.isEmpty || !constraints.tasks.isEmpty || !constraints.thinkingLevels.isEmpty
+        {
+            HStack(alignment: .top, spacing: theme.space.s12) {
+                if !constraints.backgrounds.isEmpty {
+                    field("Background") {
+                        choiceField(
+                            text: optionalText($spec.background), options: constraints.backgrounds,
+                            placeholder: constraints.defaultBackground ?? "auto")
+                    }
+                }
+                if !constraints.tasks.isEmpty {
+                    field("Task") {
+                        choiceField(
+                            text: optionalText($spec.task), options: constraints.tasks,
+                            placeholder: "generate")
+                    }
+                }
+                if !constraints.thinkingLevels.isEmpty {
+                    field("Thinking") {
+                        choiceField(
+                            text: optionalText($spec.thinkingLevel), options: constraints.thinkingLevels,
+                            placeholder: constraints.defaultThinkingLevel ?? "medium")
+                    }
+                }
+            }
+        }
+        if usesSamplerControls {
+            HStack(alignment: .top, spacing: theme.space.s12) {
+                field("Steps") {
+                    MediaParameterField(
+                        inputKeys: inputKeys, key: "steps", placeholder: model?.defaultSteps.map(String.init) ?? L("Model default"),
+                        value: $spec.steps)
+                }
+                field("Guidance") {
+                    MediaParameterField(
+                        inputKeys: inputKeys, key: "guidance",
+                        placeholder: model?.defaultGuidance.map { String(format: "%.1f", $0) } ?? L("Model default"),
+                        value: $spec.guidance)
+                }
             }
         }
         if let model, let fixed = model.limits?.fixedSteps {
@@ -266,13 +329,15 @@ struct MediaStepEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        if spec.action == .edit && (model?.limits?.supportsStrength ?? model?.capabilities?.editStrength) != false {
+        if spec.action == .edit && model?.isLocal != false && (model?.limits?.supportsStrength ?? model?.capabilities?.editStrength) != false {
             field("Strength") {
                 MediaParameterField(inputKeys: inputKeys, key: "strength", placeholder: "0.75", value: $spec.strength)
             }
             note(L("0 keeps the source, 1 ignores it."))
         }
-        seedFields
+        if usesSamplerControls {
+            seedFields
+        }
         HStack(alignment: .top, spacing: theme.space.s12) {
             if spec.action == .generate {
                 field("Images") {

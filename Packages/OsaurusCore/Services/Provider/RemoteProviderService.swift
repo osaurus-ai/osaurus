@@ -5176,7 +5176,31 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
     }
 
     /// Build markdown for an inline image, embedding the thought-signature in the alt text.
+    ///
+    /// For `image/svg+xml` parts (returned by Nano Banana 3 `SVG_LAYERING` alongside a
+    /// flattened PNG preview), macOS `NSImage(data:)` cannot decode SVG data URIs and
+    /// `MarkdownImageView` would render a broken-image error card. Persist the SVG to
+    /// `OsaurusPaths.generatedImages()` and emit a clickable file link instead (falling
+    /// back to a fenced `svg` block if persistence fails).
     static func imageMarkdown(_ data: GeminiInlineData, thoughtSignature: String?) -> String {
+        if data.mimeType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("image/svg+xml") {
+            let prefix = thoughtSignature.map { "\u{200B}ts:\($0)\u{200B}" } ?? ""
+            if let svgBytes = Data(base64Encoded: data.data, options: .ignoreUnknownCharacters), !svgBytes.isEmpty {
+                let directory = OsaurusPaths.generatedImages()
+                let filename = "gemini-layered-\(UUID().uuidString.lowercased()).svg"
+                let fileURL = directory.appendingPathComponent(filename)
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try svgBytes.write(to: fileURL, options: .atomic)
+                    return "\n\n\(prefix)[Download Layered SVG (\(filename))](\(fileURL.absoluteString))\n\n"
+                } catch {
+                    if let svgText = String(data: svgBytes, encoding: .utf8), !svgText.isEmpty {
+                        return "\n\n\(prefix)```svg\n\(svgText)\n```\n\n"
+                    }
+                }
+            }
+            return ""
+        }
         let alt = thoughtSignature.map { "image|ts:\($0)" } ?? "image"
         return "\n\n![\(alt)](data:\(data.mimeType);base64,\(data.data))\n\n"
     }
@@ -5949,9 +5973,13 @@ struct RemoteChatRequest: Encodable {
         // Flush any remaining function responses
         flushFunctionResponses()
 
-        // Convert tools
+        let isImageCapable = RemoteProviderService.isImageCapableModel(model)
+        let isNanoBanana3 = GeminiNanoBanana3ImageProfile.matches(modelId: model)
+
+        // Convert tools. Nano Banana 3 rejects custom `functionDeclarations`
+        // (and toolConfig) with HTTP 400 INVALID_ARGUMENT, so omit them there.
         var geminiTools: [GeminiTool]?
-        if let tools = tools, !tools.isEmpty {
+        if !isNanoBanana3, let tools = tools, !tools.isEmpty {
             let declarations = tools.map { tool in
                 GeminiFunctionDeclaration(
                     name: tool.function.name,
@@ -5964,7 +5992,7 @@ struct RemoteChatRequest: Encodable {
 
         // Convert tool choice
         var toolConfig: GeminiToolConfig?
-        if let choice = tool_choice {
+        if !isNanoBanana3, let choice = tool_choice {
             let mode: String
             switch choice {
             case .auto:
@@ -5980,7 +6008,6 @@ struct RemoteChatRequest: Encodable {
         }
 
         // Build generation config, using the model profile for image-capable models
-        let isImageCapable = RemoteProviderService.isImageCapableModel(model)
         let responseModalities: [String]? = {
             guard isImageCapable else { return nil }
             if modelOptions["outputType"]?.stringValue == "imageOnly" {
@@ -5995,36 +6022,77 @@ struct RemoteChatRequest: Encodable {
             let size = modelOptions["imageSize"]?.stringValue
             let effectiveRatio = (ratio == "auto") ? nil : ratio
             let effectiveSize = (size == "auto") ? nil : size
-            guard effectiveRatio != nil || effectiveSize != nil else { return nil }
-            return GeminiImageConfig(aspectRatio: effectiveRatio, imageSize: effectiveSize)
+            let effectiveTask = isNanoBanana3
+                ? GeminiNanoBanana3ImageProfile.wireTask(for: modelOptions["imageTask"]?.stringValue)
+                : nil
+            let rawBackground = isNanoBanana3
+                ? GeminiNanoBanana3ImageProfile.wireBackground(for: modelOptions["imageBackground"]?.stringValue)
+                : nil
+            // Documented Nano Banana 3 constraint: `background: "TRANSPARENT"`
+            // cannot be combined with `task: "SVG_LAYERING"`.
+            let effectiveBackground =
+                (effectiveTask == "SVG_LAYERING" && rawBackground == "TRANSPARENT")
+                ? nil : rawBackground
+            let outputOptions: GeminiImageOutputOptions? =
+                effectiveBackground == "TRANSPARENT"
+                ? GeminiImageOutputOptions(mimeType: "image/png")
+                : nil
+            guard
+                effectiveRatio != nil || effectiveSize != nil
+                    || effectiveBackground != nil || effectiveTask != nil
+                    || outputOptions != nil
+            else { return nil }
+            return GeminiImageConfig(
+                aspectRatio: effectiveRatio,
+                imageSize: effectiveSize,
+                background: effectiveBackground,
+                task: effectiveTask,
+                imageOutputOptions: outputOptions
+            )
         }()
 
         // Map OpenAI parameter-fidelity fields into Gemini's generationConfig:
         // `seed` carries over directly; JSON mode becomes `responseMimeType`.
-        let jsonSchema = response_format?.json_schema?.schema
+        // Nano Banana 3 rejects temperature, topP, topK, seed, and structured
+        // outputs with HTTP 400 INVALID_ARGUMENT (and Google's docs warn that
+        // maxOutputTokens does not cap image tokens and can break image calls).
+        let effectiveTemperature: Double? = isNanoBanana3 ? nil : temperature.map { Double($0) }
+        let effectiveMaxOutputTokens: Int? = isNanoBanana3 ? nil : max_completion_tokens
+        let effectiveTopP: Double? = isNanoBanana3 ? nil : top_p.map { Double($0) }
+        let effectiveTopK: Int? = isNanoBanana3 ? nil : top_k
+        let effectiveSeed: Int? = isNanoBanana3 ? nil : seed
+        let jsonSchema = isNanoBanana3 ? nil : response_format?.json_schema?.schema
         let jsonMimeType: String? =
-            (response_format?.type == "json_object" || jsonSchema != nil) ? "application/json" : nil
+            (!isNanoBanana3 && (response_format?.type == "json_object" || jsonSchema != nil))
+            ? "application/json" : nil
         // The picker's effort becomes Gemini's native thinking control:
-        // `thinkingLevel` on Gemini 3, a `thinkingBudget` on 2.5.
-        let thinkingConfig = GeminiReasoningContract.thinkingConfig(
-            forModelId: model,
-            effort: reasoning_effort
-        )
+        // `thinkingLevel` on Gemini 3 / Nano Banana 3, `thinkingBudget` on 2.5.
+        let thinkingConfig: GeminiThinkingConfig? = {
+            if isNanoBanana3 {
+                let rawEffort = reasoning_effort ?? modelOptions["reasoningEffort"]?.stringValue
+                return GeminiNanoBanana3ImageProfile.wireThinkingLevel(for: rawEffort).map {
+                    GeminiThinkingConfig(thinkingLevel: $0)
+                }
+            }
+            return GeminiReasoningContract.thinkingConfig(
+                forModelId: model,
+                effort: reasoning_effort
+            )
+        }()
         var generationConfig: GeminiGenerationConfig?
-        if temperature != nil || max_completion_tokens != nil || top_p != nil || top_k != nil || stop != nil
-            || responseModalities != nil || imageConfig != nil
-            || seed != nil || jsonMimeType != nil
-            || thinkingConfig != nil
+        if effectiveTemperature != nil || effectiveMaxOutputTokens != nil || effectiveTopP != nil
+            || effectiveTopK != nil || stop != nil || responseModalities != nil || imageConfig != nil
+            || effectiveSeed != nil || jsonMimeType != nil || thinkingConfig != nil
         {
             generationConfig = GeminiGenerationConfig(
-                temperature: temperature.map { Double($0) },
-                maxOutputTokens: max_completion_tokens,
-                topP: top_p.map { Double($0) },
-                topK: top_k,
+                temperature: effectiveTemperature,
+                maxOutputTokens: effectiveMaxOutputTokens,
+                topP: effectiveTopP,
+                topK: effectiveTopK,
                 stopSequences: stop,
                 responseModalities: responseModalities,
                 imageConfig: imageConfig,
-                seed: seed,
+                seed: effectiveSeed,
                 responseMimeType: jsonMimeType,
                 responseJsonSchema: jsonSchema,
                 thinkingConfig: thinkingConfig

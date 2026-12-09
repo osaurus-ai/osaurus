@@ -218,15 +218,47 @@ struct GeminiSafetySetting: Codable, Sendable {
 
 // MARK: - Generation Config
 
-/// Gemini image generation configuration (aspect ratio, resolution)
-struct GeminiImageConfig: Codable, Sendable {
+/// Gemini image output format options (`imageConfig.imageOutputOptions`).
+struct GeminiImageOutputOptions: Codable, Sendable, Equatable {
+    let mimeType: String?
+    let compressionQuality: Int?
+
+    init(mimeType: String? = nil, compressionQuality: Int? = nil) {
+        self.mimeType = mimeType
+        self.compressionQuality = compressionQuality
+    }
+}
+
+/// Gemini image generation configuration (aspect ratio, resolution, background, task, output options)
+struct GeminiImageConfig: Codable, Sendable, Equatable {
     let aspectRatio: String?  // "1:1","1:4","1:8","2:3","3:2","3:4","4:1","4:3","4:5","5:4","8:1","9:16","16:9","21:9"
-    // "1K"/"2K"/"4K" are confirmed wire literals (uppercase K required).
+    // "1K"/"2K"/"4K"/"8K" are confirmed wire literals (uppercase K required),
+    // and Nano Banana 3 also accepts custom "WIDTHxHEIGHT" pixel dimensions.
     // The 0.5K tier (Gemini 3.1 Flash Image only) is documented in prose as
     // "512px (0.5K)" but no official example shows its exact literal; we
     // send the picker segment id "512px" unchanged. If the API rejects it,
     // re-verify against the current image-generation docs before renaming.
-    let imageSize: String?  // "512px", "1K", "2K", "4K"
+    let imageSize: String?  // "512px", "1K", "2K", "4K", "8K", or "WIDTHxHEIGHT"
+    /// Background mode for Nano Banana 3 (`"AUTO"`, `"OPAQUE"`, `"TRANSPARENT"`).
+    let background: String?
+    /// Specialized workflow task for Nano Banana 3 (`"UPSCALE"`, `"SVG_LAYERING"`).
+    let task: String?
+    /// Output format options (e.g. `image/png`, `image/jpeg`).
+    let imageOutputOptions: GeminiImageOutputOptions?
+
+    init(
+        aspectRatio: String? = nil,
+        imageSize: String? = nil,
+        background: String? = nil,
+        task: String? = nil,
+        imageOutputOptions: GeminiImageOutputOptions? = nil
+    ) {
+        self.aspectRatio = aspectRatio
+        self.imageSize = imageSize
+        self.background = background
+        self.task = task
+        self.imageOutputOptions = imageOutputOptions
+    }
 }
 
 /// Gemini `generationConfig.thinkingConfig`. Exactly one of the two fields

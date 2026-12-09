@@ -5638,6 +5638,39 @@ extension FloatingInputCard {
                     )
                 )
             }
+            if !media.constraints.backgrounds.isEmpty {
+                mediaChoiceChip(
+                    title: L("Background"),
+                    icon: "checkerboard.rectangle",
+                    options: media.constraints.backgrounds,
+                    selection: Binding(
+                        get: { imageComposerSettings.background },
+                        set: { imageComposerSettings.background = $0 }
+                    )
+                )
+            }
+            if !media.constraints.tasks.isEmpty {
+                mediaChoiceChip(
+                    title: L("Mode"),
+                    icon: "square.3.layers.3d",
+                    options: media.constraints.tasks,
+                    selection: Binding(
+                        get: { imageComposerSettings.task },
+                        set: { imageComposerSettings.task = $0 }
+                    )
+                )
+            }
+            if !media.constraints.thinkingLevels.isEmpty {
+                mediaChoiceChip(
+                    title: L("Thinking"),
+                    icon: "brain",
+                    options: media.constraints.thinkingLevels,
+                    selection: Binding(
+                        get: { imageComposerSettings.thinkingLevel },
+                        set: { imageComposerSettings.thinkingLevel = $0 }
+                    )
+                )
+            }
             if media.kind.isVideo, !media.constraints.durations.isEmpty {
                 mediaChoiceChip(
                     title: L("Duration"),
@@ -5669,11 +5702,16 @@ extension FloatingInputCard {
                 .pointingHandCursor()
             }
             if media.kind == .image {
+                let usesSamplerControls =
+                    media.constraints.defaultSteps != nil || media.constraints.maxSteps != nil
+                    || (media.constraints.backgrounds.isEmpty && media.constraints.tasks.isEmpty)
                 if media.constraints.defaultSteps != nil || media.constraints.maxSteps != nil {
                     stepsChip
                 }
-                cfgChip
-                seedChip
+                if usesSamplerControls {
+                    cfgChip
+                    seedChip
+                }
                 mediaChoiceChip(
                     title: L("Format"),
                     icon: "doc",
