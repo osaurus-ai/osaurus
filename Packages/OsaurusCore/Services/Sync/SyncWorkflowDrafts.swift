@@ -221,7 +221,12 @@ final class SyncWorkflowDrafts {
             var done: [(UUID, SyncDeviceFeedContract.WorkflowDraftRecord)] = []
             for (session, record) in changed {
                 // A chat that isn't synced (yet) has no scope; the next change tries again.
-                guard let scope = SyncConversationStore.shared.scope(forSession: session) else { continue }
+                guard let scope = SyncConversationStore.shared.scope(forSession: session) else {
+                    // Not sent: the phone keeps what it had (`ArchitectParityLog`), a Preview that never moves.
+                    ArchitectParityLog.write(
+                        "draft-not-sent", [("session", session.uuidString.lowercased()), ("phase", record.phase)])
+                    continue
+                }
                 do {
                     let wrote = try SyncConversationStore.shared.performWrite { core -> Bool in
                         let current = (try? core.conversation(scope: scope)).flatMap {
@@ -555,6 +560,11 @@ final class SyncWorkflowDrafts {
 
     /// Runs started from the phone's Try It: their forms and folder cards go to the phone, nobody being at the Mac.
     private(set) static var phoneTries: Set<UUID> = []
+
+    /// A test the phone started some other way (Test From This Step): its forms and cards go to the phone too.
+    static func notePhoneTry(_ runID: UUID) {
+        phoneTries.insert(runID)
+    }
 
     /// Try It, as the Mac's living preview tries it: one test run on `input`. The phone's fields come from the
     /// phone; a file or folder only as a path this Mac listed to it (`mac_paths`), else as the form starts it.

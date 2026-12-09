@@ -258,7 +258,10 @@ extension SyncWorkflowDrafts {
         switch step(sessionId: sessionId, draftId: draftId, stepId: stepId) {
         case .success(let (draft, node)):
             switch WorkflowDraftTester.startFromStep(draftID: draft.id, nodeID: node.id, sessionID: draft.sessionID) {
-            case .success(let runId): return .success(runId)
+            case .success(let runId):
+                // Started from the phone: its forms and approvals go there, as Try It's do (`phoneTries`).
+                notePhoneTry(runId)
+                return .success(runId)
             case .failure(let refusal): return .failure(.cantTestFromStep(refusal.message))
             }
         case .failure(let failure):
