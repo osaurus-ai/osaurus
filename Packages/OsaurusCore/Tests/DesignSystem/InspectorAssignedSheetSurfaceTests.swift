@@ -41,11 +41,13 @@ struct InspectorAssignedSheetSurfaceTests {
         let marker = InspectorAssignedSheetSurface.SheetSurfaceMarker()
         marker.radius = 16
         sheet.contentView?.addSubview(marker)
+        // Captured before `beginSheet`: when the app is active the sheet
+        // becomes key inside it, and the restyle has already run on return.
+        let original = sheet.styleMask.union(.docModalWindow)
 
         parent.beginSheet(sheet) { _ in }
         defer { parent.endSheet(sheet) }
         #expect(sheet.isSheet)
-        let original = sheet.styleMask
 
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: sheet)
         #expect(!sheet.styleMask.contains(.titled), "the restyle ran")
