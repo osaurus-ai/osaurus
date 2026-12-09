@@ -1791,7 +1791,7 @@ struct AgentDetailView: View {
         }
     }
 
-    private var bodyCore: some View {
+    private var bodyContent: some View {
         VStack(spacing: theme.space.s0) {
             detailHeaderBar
 
@@ -1871,123 +1871,127 @@ struct AgentDetailView: View {
         .onChange(of: currentAgent.chatQuickActionsHidden) { _, value in
             if chatQuickActionsHidden != value { chatQuickActionsHidden = value }
         }
-        .onChange(of: loadedPluginsRefreshNonce) { _, _ in
-            refreshDetailCaches()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .eventsChanged)) { _ in
-            refreshDetailCaches()
-        }
-        // `$sessions` fires in willSet; one main-actor hop reads the new list,
-        // so a chat deleted anywhere leaves History here too.
-        .onReceive(ChatSessionsManager.shared.$sessions.dropFirst()) { _ in
-            Task { @MainActor in chatSessions = ChatSessionsManager.shared.sessions(for: agent.id) }
-        }
-        // The subagent editor reads "Swap local models for subagents" from the shared
-        // global store. Keep an already-open custom agent in sync when the
-        // setting changes elsewhere, matching ConfigurationView's
-        // notification-driven refresh instead of requiring the user to close
-        // and reopen this detail view.
-        .onReceive(
-            NotificationCenter.default.publisher(for: .subagentConfigurationChanged)
-        ) { _ in
-            let latest = SubagentConfigurationStore.snapshot()
-            if latest != globalSubagentConfig { globalSubagentConfig = latest }
-            let synchronized = SpawnBatchConcurrencyContract.applyingSharedLimit(
-                from: latest,
-                to: subagentBudgets
-            )
-            if synchronized != subagentBudgets {
-                subagentBudgets = synchronized
+    }
+
+    private var bodyCore: some View {
+        bodyContent
+            .onChange(of: loadedPluginsRefreshNonce) { _, _ in
+                refreshDetailCaches()
             }
-        }
-        .onChange(of: selfSchedulingEnabled) { _, newValue in
-            // The master Self-scheduling switch owns the on/off state, so the
-            // mode picker only offers the "how often" presets (Ambient /
-            // Reactive / Project) — the legacy `.manual` ("off") card is gone.
-            if newValue {
-                // If the feature is switched on while the persisted mode is
-                // still `.manual`, promote it to `.ambient` so a real preset
-                // is selected and the agent runs within sensible bounds.
-                if currentAgent.settings.schedule.mode == .manual {
-                    selectScheduleMode(.ambient)
+            .onReceive(NotificationCenter.default.publisher(for: .eventsChanged)) { _ in
+                refreshDetailCaches()
+            }
+            // `$sessions` fires in willSet; one main-actor hop reads the new list,
+            // so a chat deleted anywhere leaves History here too.
+            .onReceive(ChatSessionsManager.shared.$sessions.dropFirst()) { _ in
+                Task { @MainActor in chatSessions = ChatSessionsManager.shared.sessions(for: agent.id) }
+            }
+            // The subagent editor reads "Swap local models for subagents" from the shared
+            // global store. Keep an already-open custom agent in sync when the
+            // setting changes elsewhere, matching ConfigurationView's
+            // notification-driven refresh instead of requiring the user to close
+            // and reopen this detail view.
+            .onReceive(
+                NotificationCenter.default.publisher(for: .subagentConfigurationChanged)
+            ) { _ in
+                let latest = SubagentConfigurationStore.snapshot()
+                if latest != globalSubagentConfig { globalSubagentConfig = latest }
+                let synchronized = SpawnBatchConcurrencyContract.applyingSharedLimit(
+                    from: latest,
+                    to: subagentBudgets
+                )
+                if synchronized != subagentBudgets {
+                    subagentBudgets = synchronized
                 }
-            } else {
-                // Switching the feature off cancels any pending next-run so a
-                // self-scheduled wake-up doesn't fire after the user has
-                // opted out. The Next Run banner (and its Cancel button) is
-                // hidden in this state, so we clear the slot here rather than
-                // leaving an orphaned run the user can no longer see.
-                try? LocalAgentBridge.shared.cancelNextRun(agentId: agent.id)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .agentDetailDeeplink)) { note in
-            // Tab + entity deep-link handler. Used by `NotifyTool` taps
-            // (`tab: "views"`, `viewRef: ...`) and legacy database-surface
-            // callers (`tab: "data"`, `tableRef: ...`). AgentsView selects
-            // the right agent via the same notification; this handler just
-            // flips the inner tab (mapping legacy raws onto the Database
-            // workspace) and stashes the entity name for the destination
-            // to pick up on first load.
-            guard let info = note.userInfo,
-                let targetId = info["agentId"] as? UUID,
-                targetId == agent.id
-            else { return }
-            if let tabRaw = info["tab"] as? String,
-                let resolved = DetailTab.fromDeeplink(tabRaw)
-            {
-                pendingFocusedViewName = info["viewRef"] as? String
-                pendingFocusedTableName = info["tableRef"] as? String
-                databaseSection = resolved.dbSection ?? .overview
-                selectedTab = .builtIn(resolved.tab)
-            }
-        }
-        .onChange(of: selectedTab) { _, newValue in
-            // Drop any leftover notification-driven focus when the
-            // user navigates away from the Database workspace. The
-            // focused-name state is set together with `selectedTab`
-            // in the deeplink handler above so it survives the
-            // transition into the workspace exactly once.
-            if newValue != .builtIn(.database) {
-                pendingFocusedViewName = nil
-                pendingFocusedTableName = nil
-                databaseSection = .overview
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .toolsListChanged)) { _ in
-            loadedPluginsRefreshNonce &+= 1
-            abilityPreviewRegistryRevision &+= 1
-            switch selectedTab {
-            case .plugin(let pid):
-                let stillVisible = PluginManager.shared.plugins.contains {
-                    $0.plugin.id == pid && pluginAppearsInAgentDetailTabs($0)
+            .onChange(of: selfSchedulingEnabled) { _, newValue in
+                // The master Self-scheduling switch owns the on/off state, so the
+                // mode picker only offers the "how often" presets (Ambient /
+                // Reactive / Project) — the legacy `.manual` ("off") card is gone.
+                if newValue {
+                    // If the feature is switched on while the persisted mode is
+                    // still `.manual`, promote it to `.ambient` so a real preset
+                    // is selected and the agent runs within sensible bounds.
+                    if currentAgent.settings.schedule.mode == .manual {
+                        selectScheduleMode(.ambient)
+                    }
+                } else {
+                    // Switching the feature off cancels any pending next-run so a
+                    // self-scheduled wake-up doesn't fire after the user has
+                    // opted out. The Next Run banner (and its Cancel button) is
+                    // hidden in this state, so we clear the slot here rather than
+                    // leaving an orphaned run the user can no longer see.
+                    try? LocalAgentBridge.shared.cancelNextRun(agentId: agent.id)
                 }
-                if !stillVisible {
-                    // After a Retry succeeds, a previously failed plugin
-                    // promotes from `failedPlugins` to `plugins`. We
-                    // intentionally let that flow drop the user back to
-                    // Configure here too, so they SEE the success
-                    // message and aren't sitting on a stale view.
-                    selectedTab = .builtIn(.configure)
-                }
-            case .failedPlugin(let pid):
-                // The plugin loaded successfully on Retry → switch to
-                // its real tab so the user lands on the happy path.
-                if let loaded = PluginManager.shared.plugins.first(where: { $0.plugin.id == pid }),
-                    pluginAppearsInAgentDetailTabs(loaded)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .agentDetailDeeplink)) { note in
+                // Tab + entity deep-link handler. Used by `NotifyTool` taps
+                // (`tab: "views"`, `viewRef: ...`) and legacy database-surface
+                // callers (`tab: "data"`, `tableRef: ...`). AgentsView selects
+                // the right agent via the same notification; this handler just
+                // flips the inner tab (mapping legacy raws onto the Database
+                // workspace) and stashes the entity name for the destination
+                // to pick up on first load.
+                guard let info = note.userInfo,
+                    let targetId = info["agentId"] as? UUID,
+                    targetId == agent.id
+                else { return }
+                if let tabRaw = info["tab"] as? String,
+                    let resolved = DetailTab.fromDeeplink(tabRaw)
                 {
-                    selectedTab = .plugin(pid)
-                } else if PluginManager.shared.failedPlugins[pid] == nil {
-                    // Plugin no longer present in either bucket
-                    // (uninstalled while the failed tab was open).
-                    selectedTab = .builtIn(.configure)
+                    pendingFocusedViewName = info["viewRef"] as? String
+                    pendingFocusedTableName = info["tableRef"] as? String
+                    databaseSection = resolved.dbSection ?? .overview
+                    selectedTab = .builtIn(resolved.tab)
                 }
-            case .builtIn:
-                break
             }
-        }
-        .onReceive(ModelPickerItemCache.shared.$items) { options in
-            pickerItems = options
-        }
+            .onChange(of: selectedTab) { _, newValue in
+                // Drop any leftover notification-driven focus when the
+                // user navigates away from the Database workspace. The
+                // focused-name state is set together with `selectedTab`
+                // in the deeplink handler above so it survives the
+                // transition into the workspace exactly once.
+                if newValue != .builtIn(.database) {
+                    pendingFocusedViewName = nil
+                    pendingFocusedTableName = nil
+                    databaseSection = .overview
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .toolsListChanged)) { _ in
+                loadedPluginsRefreshNonce &+= 1
+                abilityPreviewRegistryRevision &+= 1
+                switch selectedTab {
+                case .plugin(let pid):
+                    let stillVisible = PluginManager.shared.plugins.contains {
+                        $0.plugin.id == pid && pluginAppearsInAgentDetailTabs($0)
+                    }
+                    if !stillVisible {
+                        // After a Retry succeeds, a previously failed plugin
+                        // promotes from `failedPlugins` to `plugins`. We
+                        // intentionally let that flow drop the user back to
+                        // Configure here too, so they SEE the success
+                        // message and aren't sitting on a stale view.
+                        selectedTab = .builtIn(.configure)
+                    }
+                case .failedPlugin(let pid):
+                    // The plugin loaded successfully on Retry → switch to
+                    // its real tab so the user lands on the happy path.
+                    if let loaded = PluginManager.shared.plugins.first(where: { $0.plugin.id == pid }),
+                        pluginAppearsInAgentDetailTabs(loaded)
+                    {
+                        selectedTab = .plugin(pid)
+                    } else if PluginManager.shared.failedPlugins[pid] == nil {
+                        // Plugin no longer present in either bucket
+                        // (uninstalled while the failed tab was open).
+                        selectedTab = .builtIn(.configure)
+                    }
+                case .builtIn:
+                    break
+                }
+            }
+            .onReceive(ModelPickerItemCache.shared.$items) { options in
+                pickerItems = options
+            }
     }
 
     private var bodyWithSheets: some View {
