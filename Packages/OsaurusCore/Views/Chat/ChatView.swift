@@ -8796,6 +8796,13 @@ final class ChatSession: ObservableObject {
                                 // is what gates the COMPLETED-suppression
                                 // path for plugin-dispatched runs.
                                 self.awaitingClarify = payload
+                                // Asked: the phone should show the same (`ArchitectParityLog`).
+                                ArchitectParityLog.write(
+                                    "question",
+                                    [
+                                        ("session", self.sessionId?.uuidString.lowercased()),
+                                        ("text", payload.question), ("options", payload.options.count),
+                                    ])
                                 let clarifyState = ClarifyPromptState(
                                     question: payload.question,
                                     options: payload.options,

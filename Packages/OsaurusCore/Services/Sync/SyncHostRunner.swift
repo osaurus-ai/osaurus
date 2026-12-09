@@ -374,6 +374,7 @@ final class SyncHostRunner: ObservableObject {
                     BackgroundTaskManager.shared.releaseClarifyWait(taskId)
                 {
                     Self.log.info("question of \(run.turnId, privacy: .public) left for \(turnId, privacy: .public)")
+                    ArchitectParityLog.write("answer-from-phone", [("released", run.turnId), ("by", turnId)])
                 }
             }
             return

@@ -1347,6 +1347,12 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
                 exactSecrets: true)
             if report.hasBlockers {
                 drafts.setupRequest = draft.id
+                ArchitectParityLog.write(
+                    "setup",
+                    [
+                        ("why", "refused step"), ("draft", draft.id.uuidString),
+                        ("blocking", report.blocking.map(\.title)),
+                    ])
                 return setupHint(report.blocking)
             }
         }
