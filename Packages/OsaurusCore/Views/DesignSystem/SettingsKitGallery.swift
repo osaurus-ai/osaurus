@@ -863,6 +863,11 @@ HStack(spacing: theme.space.s8) {
                         StatusChip("Error", tone: .error)
                     }
                 }
+                SettingsRow(title: "Status chip button", verbatimTitle: true) {
+                    EmptyView()
+                } trailing: {
+                    StatusChipButton("Shared", icon: "person.2", help: "Opens the Sharing tab") {}
+                }
                 SettingsRow(title: "Count badges", verbatimTitle: true) {
                     EmptyView()
                 } trailing: {

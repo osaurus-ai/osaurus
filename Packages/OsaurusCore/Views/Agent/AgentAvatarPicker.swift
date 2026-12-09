@@ -173,13 +173,13 @@ struct AgentAvatarEditButton: View {
     }
 
     private var badge: some View {
-        let active = isHovering || isPresented
+        let state = isHovering || isPresented ? theme.action.secondary.hover : theme.action.secondary.default
         return Image(systemName: "pencil")
             .glyphSize(.tiny, weight: .bold)
-            .foregroundColor(active ? theme.action.primary.default.foreground : theme.text.secondary)
+            .foregroundColor(state.foreground)
             .padding(theme.space.s4)
-            .background(Circle().fill(active ? theme.action.primary.default.background : theme.surface.raised))
-            .overlay(Circle().strokeBorder(theme.surface.canvas, lineWidth: theme.stroke.default))
+            .background(Circle().fill(state.background))
+            .overlay(Circle().strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
             .accessibilityHidden(true)
     }
 

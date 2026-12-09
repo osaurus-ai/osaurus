@@ -13,6 +13,14 @@ private func formatModelName(_ model: String) -> String {
     return model
 }
 
+/// Tooltip for the Shared chip on an agent card and the agent page.
+private func sharedChipHelp(_ workspaceNames: [String]) -> String {
+    String(
+        format: L("Shared with %@. Click to open Sharing."),
+        ListFormatter.localizedString(byJoining: workspaceNames)
+    )
+}
+
 // MARK: - Agents View
 
 struct AgentsView: View {
@@ -330,12 +338,13 @@ struct AgentsView: View {
             || AgentAdvancedSettingsLanding.matches(pending)),
             let target = detailAgent ?? customAgents.first
         {
+            let tabRaw = AgentAdvancedSettingsLanding.matches(pending) ? "advanced" : "configure"
             selectedRemoteAgentId = nil
-            deeplinkTab = (target.id, "configure")
+            deeplinkTab = (target.id, tabRaw)
             selectedAgent = target
             NotificationCenter.default.post(
                 name: .agentDetailDeeplink, object: nil,
-                userInfo: ["agentId": target.id, "tab": "configure"]
+                userInfo: ["agentId": target.id, "tab": tabRaw]
             )
             return
         }
@@ -398,7 +407,12 @@ struct AgentsView: View {
         if pending == "agents.workflows" { return "workflows" }
         if pending.hasPrefix("agents.sandbox.") { return "sandbox" }
         if pending == "agents.automation.recentTasks" { return "automation" }
-        if pending == "agents.followUpSuggestions" || pending == "agents.model.locked" { return "configure" }
+        if pending == "agents.followUpSuggestions" || pending == "agents.model.locked"
+            || pending == "agents.emptyState" || pending == "agents.actionBar"
+        {
+            return "configure"
+        }
+        if pending == "agents.autoSpeak" { return "voice" }
         return nil
     }
 
@@ -488,7 +502,8 @@ struct AgentsView: View {
                                     needsSetup: setupState.needsSetup(agent.id),
                                     onRunSetup: { setupSubject = .saved(agent.id) },
                                     onDelete: { deleteAgent(agent) },
-                                    onOpenDatabase: { openDatabase(for: agent) }
+                                    onOpenDatabase: { openDatabase(for: agent) },
+                                    onOpenSharing: { openSharing(for: agent) }
                                 )
                                 .lessonAnchor(Self.lessonAnchor(for: agent, in: customAgents), radius: theme.radius.large)
                                 .gridDiffCell()
@@ -556,6 +571,15 @@ struct AgentsView: View {
     /// shortcut and notification paths stay consistent.
     private func openDatabase(for agent: Agent) {
         deeplinkTab = (agent.id, "database")
+        withAnimation(Self.navTransition) {
+            selectedRemoteAgentId = nil
+            selectedAgent = agent
+        }
+    }
+
+    /// Opens `agent`'s detail view on its Sharing tab, from the card's Shared chip.
+    private func openSharing(for agent: Agent) {
+        deeplinkTab = (agent.id, "network")
         withAnimation(Self.navTransition) {
             selectedRemoteAgentId = nil
             selectedAgent = agent
@@ -903,6 +927,8 @@ private struct AgentCard: View {
     /// (Knowledge › Database) — surfaced in the card menu so users can jump
     /// straight to their agent's data without hunting through tabs.
     let onOpenDatabase: () -> Void
+    /// Opens the agent's detail view on its Sharing tab (the Shared chip).
+    let onOpenSharing: () -> Void
 
     init(
         agent: Agent,
@@ -915,8 +941,10 @@ private struct AgentCard: View {
         needsSetup: Bool = false,
         onRunSetup: @escaping () -> Void = {},
         onDelete: @escaping () -> Void,
-        onOpenDatabase: @escaping () -> Void
+        onOpenDatabase: @escaping () -> Void,
+        onOpenSharing: @escaping () -> Void
     ) {
+        self.onOpenSharing = onOpenSharing
         self.needsSetup = needsSetup
         self.onRunSetup = onRunSetup
         self.agent = agent
@@ -970,6 +998,14 @@ private struct AgentCard: View {
                     L("Needs setup"),
                     tone: .warning,
                     help: L("Run Setup from the card menu to finish configuring this agent")
+                )
+            }
+            if !sharedWorkspaces.isEmpty {
+                StatusChipButton(
+                    L("Shared"),
+                    icon: "person.2",
+                    help: sharedChipHelp(sharedWorkspaces.map(\.name)),
+                    action: onOpenSharing
                 )
             }
         } content: {
@@ -1138,7 +1174,10 @@ private enum DetailTab: String, CaseIterable {
     /// inline config, bound to `AgentSettings`. Custom agents only — the built-in
     /// Default agent has no detail view, so it never configures subagents here.
     case subagents
-    case customization
+    /// Abilities → Voice: auto-speak and the agent's own voice.
+    case voice
+    /// Response metrics, generation overrides and the Danger Zone.
+    case advanced
     case network
     /// Host-side "who can reach this agent" surface. Lists the access keys /
     /// invites granted to remote peers, their inbound usage, and a Revoke
@@ -1187,7 +1226,8 @@ private enum DetailTab: String, CaseIterable {
         case .capabilities: return L("Tools")
         case .workflows: return L("Workflows")
         case .subagents: return L("Subagents")
-        case .customization: return L("Appearance")
+        case .voice: return L("Voice")
+        case .advanced: return L("Advanced")
         case .network: return L("Sharing")
         case .connections: return L("Guests")
         case .channels: return L("Channels")
@@ -1199,16 +1239,16 @@ private enum DetailTab: String, CaseIterable {
     }
 }
 
-/// The agent page's header tabs. Abilities holds Tools, Subagents, Sandbox
-/// and plugins as sub-tabs; Sharing holds Guests and Channels.
+/// The agent page's header tabs. Abilities holds Tools, Subagents, Sandbox,
+/// Voice and plugins as sub-tabs; Sharing holds Guests and Channels.
 private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
-    case general, abilities, appearance, sharing, automations, memory, database
+    case general, abilities, sharing, automations, memory, database, advanced
 
     var title: String {
         switch self {
         case .general: return L("General")
         case .abilities: return L("Abilities")
-        case .appearance: return L("Appearance")
+        case .advanced: return L("Advanced")
         case .sharing: return L("Sharing")
         case .automations: return L("Automations")
         case .memory: return L("Memory")
@@ -1220,9 +1260,9 @@ private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
         switch tab {
         case .builtIn(.configure): self = .general
         case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
-            .builtIn(.sandbox), .plugin, .failedPlugin:
+            .builtIn(.sandbox), .builtIn(.voice), .plugin, .failedPlugin:
             self = .abilities
-        case .builtIn(.customization): self = .appearance
+        case .builtIn(.advanced): self = .advanced
         case .builtIn(.network), .builtIn(.connections), .builtIn(.channels): self = .sharing
         case .builtIn(.automation): self = .automations
         case .builtIn(.memory): self = .memory
@@ -1235,7 +1275,7 @@ private enum AgentPageTab: String, CaseIterable, AnimatedTabItem {
         switch self {
         case .general: return .builtIn(.configure)
         case .abilities: return .builtIn(.abilities)
-        case .appearance: return .builtIn(.customization)
+        case .advanced: return .builtIn(.advanced)
         case .sharing: return .builtIn(.network)
         case .automations: return .builtIn(.automation)
         case .memory: return .builtIn(.memory)
@@ -1564,11 +1604,6 @@ struct AgentDetailView: View {
     @State private var showingShareSheet: Bool = false
     /// Drives the Save as Template sheet from the share menu.
     @State private var showingSaveTemplateSheet: Bool = false
-
-    /// Whether General's Advanced Settings disclosure is open. Collapsed each
-    /// time the agent opens, so the primary settings greet the user first.
-    @State private var showAdvancedSettings: Bool = false
-
     // MARK: - UI State
 
     @State private var selectedTab: AgentTab = .builtIn(.configure)
@@ -1777,7 +1812,7 @@ struct AgentDetailView: View {
     private var isAbilitiesGroupSelected: Bool {
         switch selectedTab {
         case .builtIn(.abilities), .builtIn(.capabilities), .builtIn(.workflows), .builtIn(.subagents),
-            .builtIn(.sandbox), .plugin, .failedPlugin:
+            .builtIn(.sandbox), .builtIn(.voice), .plugin, .failedPlugin:
             return true
         default:
             return false
@@ -1822,7 +1857,7 @@ struct AgentDetailView: View {
             loadMemoryData()
             selectedModel = currentAgent.defaultModel
             if AgentAdvancedSettingsLanding.matches(settingsLandingPending) {
-                showAdvancedSettings = true
+                selectedTab = .builtIn(.advanced)
             }
             refreshDetailCaches()
             DispatchQueue.main.async {
@@ -1834,8 +1869,7 @@ struct AgentDetailView: View {
         }
         .onChange(of: settingsLandingPending) { _, pending in
             if AgentAdvancedSettingsLanding.matches(pending) {
-                selectedTab = .builtIn(.configure)
-                showAdvancedSettings = true
+                selectedTab = .builtIn(.advanced)
             }
         }
         .onDisappear {
@@ -2107,15 +2141,13 @@ struct AgentDetailView: View {
     // MARK: - Detail Header Bar
 
     /// Avatar (click to change it), name with the agent switcher beside it,
-    /// description, actions, then the page tabs. Abilities adds its own
-    /// sub-tabs and the context estimate under the tabs.
+    /// actions, then the page tabs. The description is edited (and read in
+    /// full) under General → Identity, so the header leaves it out. Abilities
+    /// adds its own sub-tabs and the context estimate under the tabs.
     private var detailHeaderBar: some View {
         SettingsPageHeader(
             title: name.isEmpty ? L("Untitled Agent") : name,
             verbatimTitle: true,
-            subtitle: description.isEmpty ? nil : description,
-            verbatimSubtitle: true,
-            subtitleLineLimit: 1,
             titleAccessory: AnyView(agentSwitcherButton),
             leading: {
                 AgentAvatarEditButton(
@@ -2130,9 +2162,6 @@ struct AgentDetailView: View {
                 if let indicator = saveIndicator {
                     StatusChip(indicator, tone: .success, showsDot: true)
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                } else if let source = currentAgent.sourceTemplateName, !source.isEmpty {
-                    StatusChip(L("From the \(source) template"))
-                        .help(L("Created from the \(source) template"))
                 }
             },
             utilities: {
@@ -2152,6 +2181,9 @@ struct AgentDetailView: View {
                 }
             },
             overflow: {
+                Button(role: .destructive, action: { presentDeleteAllData() }) {
+                    Label(L("Delete All Data…"), systemImage: "eraser")
+                }
                 Button(role: .destructive, action: { requestDelete() }) {
                     Label(L("Delete Agent…"), systemImage: "trash")
                 }
@@ -2262,8 +2294,8 @@ struct AgentDetailView: View {
     private var abilitiesPages: [AbilitiesPage] {
         let builtIn: [DetailTab] =
             agent.id == Agent.architectId
-            ? [.abilities, .capabilities, .subagents, .sandbox]
-            : [.abilities, .capabilities, .workflows, .subagents, .sandbox]
+            ? [.abilities, .capabilities, .subagents, .sandbox, .voice]
+            : [.abilities, .capabilities, .workflows, .subagents, .sandbox, .voice]
         return builtIn.map { AbilitiesPage(tab: .builtIn($0), title: $0.label) }
             + agentPlugins.map { AbilitiesPage(tab: .plugin($0.plugin.id), title: pageTitle(for: .plugin($0.plugin.id))) }
             + agentFailedPlugins.map {
@@ -2279,7 +2311,7 @@ struct AgentDetailView: View {
         )
     }
 
-    /// Overview, Tools, Workflows, Subagents, Sandbox and this agent's plugins, with the
+    /// Overview, Tools, Workflows, Subagents, Sandbox, Voice and this agent's plugins, with the
     /// context estimate every Abilities page shares.
     private var abilitiesSubTabs: some View {
         let pages = abilitiesPages
@@ -2336,8 +2368,8 @@ struct AgentDetailView: View {
 
     // MARK: - Tab Content
 
-    /// General: who the agent is, what it runs on, how it behaves, then the
-    /// rarely touched overrides and the destructive actions.
+    /// General: who the agent is, what it runs on, how it behaves, and what a
+    /// new chat with it looks like.
     @ViewBuilder
     private var configureTabContent: some View {
         identitySection
@@ -2346,7 +2378,8 @@ struct AgentDetailView: View {
             claudeCodeSection
         }
         systemPromptSection
-        voiceSection
+        emptyStateSection
+        actionBarSection
         // Follow-up model override is a custom-agent lever; the Default agent
         // always uses the shared core model.
         if agent.id != Agent.defaultId {
@@ -2357,7 +2390,19 @@ struct AgentDetailView: View {
         if agent.id != Agent.defaultId, selfSchedulingEnabled {
             scheduleSection
         }
-        advancedSettingsDisclosure
+    }
+
+    /// Advanced: rarely touched display and generation overrides, then the
+    /// destructive actions at the bottom.
+    @ViewBuilder
+    private var advancedTabContent: some View {
+        if agent.id != Agent.defaultId {
+            SettingsSection(title: "Response Metrics") {
+                AgentResponseMetricsToggle(isOn: $showResponseMetrics)
+                    .onChange(of: showResponseMetrics) { debouncedSave() }
+            }
+        }
+        generationOverridesSection
         dangerZoneSection
     }
 
@@ -2375,8 +2420,10 @@ struct AgentDetailView: View {
             AgentWorkflowsTab(agentId: agent.id)
         case .builtIn(.subagents):
             subagentsTabContent
-        case .builtIn(.customization):
-            customizationTabContent
+        case .builtIn(.voice):
+            voiceSection
+        case .builtIn(.advanced):
+            advancedTabContent
         case .builtIn(.network), .builtIn(.connections), .builtIn(.channels):
             networkTabContent
             connectionsTabContent
@@ -2420,6 +2467,22 @@ struct AgentDetailView: View {
     /// choices as the header avatar.
     private var identitySection: some View {
         SettingsSection(title: "editor.section.identity") {
+            HStack(spacing: theme.space.s6) {
+                if !sharedWorkspaces.isEmpty {
+                    StatusChipButton(
+                        L("Shared"),
+                        icon: "person.2",
+                        help: sharedChipHelp(sharedWorkspaceNames)
+                    ) {
+                        selectedTab = .builtIn(.network)
+                    }
+                    .accessibilityIdentifier("agent.sharedChip")
+                }
+                if let source = currentAgent.sourceTemplateName, !source.isEmpty {
+                    StatusChip(L("From the \(source) template"), help: L("Created from the \(source) template"))
+                }
+            }
+        } content: {
             HStack(alignment: .top, spacing: theme.space.s20) {
                 VStack(spacing: theme.space.s8) {
                     AgentAvatarEditButton(
@@ -2467,47 +2530,12 @@ struct AgentDetailView: View {
         }
     }
 
-    /// One card: the header row, then each control as a row of the same
-    /// group, so expanding grows the card in place.
-    private var advancedSettingsDisclosure: some View {
-        SettingsAdvancedDisclosure(
-            title: "Advanced Settings",
-            summary: advancedSummary,
-            isExpanded: $showAdvancedSettings
-        ) {
-            if agent.id != Agent.defaultId {
-                AgentResponseMetricsToggle(isOn: $showResponseMetrics)
-                    .onChange(of: showResponseMetrics) { debouncedSave() }
-            }
-            generationOverridesSection
-        }
-    }
-
-    /// Tiny one-line summary shown next to "Advanced Settings" so users can see at
-    /// a glance whether anything in there is overridden. The capability toggles
-    /// live on Abilities → Overview; this disclosure holds generation overrides
-    /// and optional response metrics.
-    private var advancedSummary: String {
-        var parts: [String] = []
-        if !temperature.isEmpty || !maxTokens.isEmpty || generationSettings?.isEmpty == false {
-            parts.append("generation")
-        }
-        if showResponseMetrics { parts.append(L("response metrics")) }
-        return parts.isEmpty ? L("Defaults") : parts.joined(separator: " · ")
-    }
-
-    @ViewBuilder
-    private var customizationTabContent: some View {
-        avatarSection
-        emptyStateSection
-        actionBarSection
-    }
-
-    /// Appearance → Empty State: the greeting and message a new chat shows.
+    /// General → Empty State: the greeting and message a new chat shows.
     private var emptyStateSection: some View {
         SettingsSection(
             title: "Empty State",
-            subtitle: "What a new chat with this agent shows before the first message."
+            subtitle: "What a new chat with this agent shows before the first message.",
+            anchorId: "agents.emptyState"
         ) {
             SettingsFieldRow(label: "Greeting") {
                 SettingsTextField(placeholder: L("Welcome back, friend"), text: $chatGreetingDraft)
@@ -2518,35 +2546,6 @@ struct AgentDetailView: View {
         }
         .onChange(of: chatGreetingDraft) { debouncedSave() }
         .onChange(of: chatSubtitleDraft) { debouncedSave() }
-    }
-
-    private var avatarSection: some View {
-        SettingsSection(
-            title: "Avatar",
-            subtitle: "Shown in chats, the sidebar and the agent list."
-        ) {
-            HStack(alignment: .center, spacing: theme.space.s20) {
-                AgentAvatarView(
-                    mascotId: avatar,
-                    name: name,
-                    tint: agentColor,
-                    diameter: 72,
-                    customImageURL: currentAgent.customAvatarURL,
-                    monogramFontSize: 30,
-                    borderWidth: theme.stroke.default,
-                    followsLibrarySize: false
-                )
-                .animation(theme.motion.springAnimation, value: avatar)
-                AgentAvatarChoices(
-                    name: name,
-                    tint: agentColor,
-                    mascotId: avatar,
-                    customImageURL: currentAgent.customAvatarURL,
-                    actions: avatarActions
-                )
-                Spacer(minLength: 0)
-            }
-        }
     }
 
     @MainActor
@@ -2701,15 +2700,7 @@ struct AgentDetailView: View {
     }
 
     private var onChannelsSection: some View {
-        SettingsSection(
-            title: "On Channels",
-            subtitle: L(
-                "Where this agent answers messages and where it may post on its own. Change it on the channel, under Channels."
-            )
-        ) {
-            AgentChannelAgentOnChannelsSection(agentId: agent.id)
-        }
-        .settingsLandingAnchor("agents.channels.onChannels")
+        AgentChannelAgentOnChannelsSection(agentId: agent.id)
     }
 
     @ViewBuilder
@@ -3009,10 +3000,9 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Power-user generation overrides, inside General's Advanced disclosure.
+    /// Power-user generation overrides on the Advanced tab, as one card.
     private var generationOverridesSection: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            SettingsSectionHeader(title: "Generation Overrides")
+        SettingsSection(title: "Generation Overrides") {
             if agentRuntime != .builtIn {
                 Text(
                     "These generation defaults apply to Osaurus (built-in). The selected external runtime owns its generation settings.",
@@ -3623,7 +3613,7 @@ struct AgentDetailView: View {
                 subtitle:
                     "The one macOS folder this agent works inside. Remembered from the chat Folder chip or set here.",
                 footer:
-                    "Voice output is set under Voice on this agent's General tab; the greeting text and personality are in Appearance → Empty State."
+                    "Voice output is set under Abilities → Voice; the greeting text and personality are in General → Empty State."
             ) {
                 SettingsAbilityRow(
                     title: "Working Folder",
@@ -4575,7 +4565,7 @@ struct AgentDetailView: View {
     }
 
     /// Plain toggle-row visual used by the Sandbox tab's execution
-    /// permissions and the Appearance tab's greetings switch. The Abilities
+    /// permissions and the General tab's greetings switch. The Abilities
     /// overview renders the richer `SettingsAbilityRow` instead.
     /// `interactive: false` dims and disables the switch (sandbox rows use
     /// it when the container isn't running) while keeping the copy
@@ -5474,7 +5464,7 @@ struct AgentDetailView: View {
         }
     }
 
-    /// Appearance → Action Bar: the quick prompts under a new chat's
+    /// General → Action Bar: the quick prompts under a new chat's
     /// composer. `nil` is the defaults, an empty list hides the bar, and
     /// anything else is the agent's own list.
     private var actionBarSection: some View {
@@ -5487,7 +5477,8 @@ struct AgentDetailView: View {
         return SettingsSection(
             title: "Action Bar",
             caption: !enabled ? L("Hidden") : isCustomized ? L("\(resolved.count) custom") : L("Default"),
-            subtitle: "Quick prompts shown under the composer in a new chat."
+            subtitle: "Quick prompts shown under the composer in a new chat.",
+            anchorId: "agents.actionBar"
         ) {
             if enabled {
                 HStack(spacing: theme.space.s8) {
@@ -5797,14 +5788,16 @@ struct AgentDetailView: View {
                 title: "Delete All Data",
                 description: "Remove this agent's chats and memory. The agent itself stays.",
                 actionTitle: "Delete Data…",
-                severity: .warning
+                severity: .warning,
+                anchorId: "agents.deleteData"
             ) {
                 presentDeleteAllData()
             }
             SettingsDestructiveRow(
                 title: "Delete Agent",
                 description: "Remove this agent and any sandbox resources it uses. This can't be undone.",
-                actionTitle: "Delete Agent…"
+                actionTitle: "Delete Agent…",
+                anchorId: "agents.delete"
             ) {
                 requestDelete()
             }
@@ -6345,6 +6338,7 @@ private struct AgentDetailVoiceSection: View {
                 description: voiceAvailable
                     ? "Read every reply aloud automatically after streaming completes. For on-request only, use the Speak Tool feature instead."
                     : "Download the voice model in Voice settings to enable.",
+                anchorId: "agents.autoSpeak",
                 isOn: $autoSpeak
             )
             .disabled(!voiceAvailable)

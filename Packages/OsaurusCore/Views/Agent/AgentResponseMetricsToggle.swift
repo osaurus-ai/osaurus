@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Per-custom-agent display preference. It never changes generation.
-/// A row of the Advanced Settings group; the group draws the surface.
+/// A row of the Advanced tab's Response Metrics section; the section draws the surface.
 struct AgentResponseMetricsToggle: View {
     @Binding var isOn: Bool
 

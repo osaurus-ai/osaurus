@@ -72,6 +72,21 @@ struct AgentDetailTabRouteTests {
         #expect(SettingsSearchIndex.entries.first { $0.id == "agents.workflows" }?.subTab == "workflows")
     }
 
+    @Test func voiceAndAdvancedAreCanonicalTabs() {
+        // Abilities → Voice and the Advanced tab, plus their search landings.
+        #expect(AgentDetailTabRoute.resolve("voice") == AgentDetailTabRoute(tabRawValue: "voice"))
+        #expect(AgentDetailTabRoute.resolve("advanced") == AgentDetailTabRoute(tabRawValue: "advanced"))
+        #expect(AgentsView.customAgentLandingTabRaw(for: "agents.autoSpeak") == "voice")
+        #expect(AgentsView.customAgentLandingTabRaw(for: "agents.emptyState") == "configure")
+        #expect(AgentsView.customAgentLandingTabRaw(for: "agents.actionBar") == "configure")
+    }
+
+    @Test func retiredAppearanceTabOpensGeneral() {
+        // The Appearance tab merged into General; older links land there.
+        #expect(!AgentDetailTabRoute.canonicalTabRawValues.contains("customization"))
+        #expect(AgentDetailTabRoute.resolve("customization") == AgentDetailTabRoute(tabRawValue: "configure"))
+    }
+
     @Test func channelsIsACanonicalTab() {
         // The per-agent Channels tab (Connections group: replies summary +
         // new-message destinations) must be directly addressable so

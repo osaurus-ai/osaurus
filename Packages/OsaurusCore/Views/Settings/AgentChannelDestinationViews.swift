@@ -310,37 +310,32 @@ struct AgentChannelAgentOnChannelsSection: View {
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s10) {
-            if rows.isEmpty {
-                Text(
-                    "This agent isn't on any channel yet. Open a channel under Channels and add it there.",
-                    bundle: .module
-                )
-                .font(SettingsFont.rowDescription)
-                .foregroundColor(theme.text.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-            } else {
-                VStack(spacing: theme.space.s8) {
-                    ForEach(rows) { row in
-                        channelRow(row)
-                    }
+        SettingsSection(
+            title: "On Channels",
+            subtitle: L(
+                "Where this agent answers messages and where it may post on its own. Change it on the channel, under Channels."
+            ),
+            anchorId: "agents.channels.onChannels"
+        ) {
+            if !rows.isEmpty {
+                SettingsButton(.secondary, "Open Channels", icon: "arrow.up.right", size: .compact) {
+                    openChannels()
                 }
             }
-
-            HStack {
-                Spacer()
-                Button {
-                    AppDelegate.shared?.showManagementWindow(initialTab: .agentChannels)
-                } label: {
-                    HStack(spacing: theme.space.s4) {
-                        Text("Open Channels", bundle: .module)
-                        Image(systemName: "arrow.up.right")
-                            .glyphSize(.tiny, weight: .semibold)
+        } content: {
+            if rows.isEmpty {
+                SettingsEmptyState(
+                    inline: "bubble.left.and.bubble.right",
+                    title: "Not on any channel yet",
+                    hint: "Open a channel under Channels and add this agent there.",
+                    action: SettingsEmptyState.Action(title: L("Open Channels"), icon: "arrow.up.right") {
+                        openChannels()
                     }
-                    .textStyle(.footnote, weight: 500)
+                )
+            } else {
+                ForEach(rows) { row in
+                    channelRow(row)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .foregroundColor(theme.text.link)
             }
         }
         .onAppear(perform: reload)
@@ -352,8 +347,19 @@ struct AgentChannelAgentOnChannelsSection: View {
         ) { _ in reload() }
     }
 
+    private func openChannels() {
+        AppDelegate.shared?.showManagementWindow(initialTab: .agentChannels)
+    }
+
+    /// One channel as a row of the section's group: brand tile, name and
+    /// what the agent does there, then the deep link to the channel's sheet.
     private func channelRow(_ row: Row) -> some View {
-        HStack(spacing: theme.space.s10) {
+        SettingsRow(
+            title: row.name,
+            description: row.detail,
+            verbatimTitle: true,
+            verbatimDescription: true
+        ) {
             ZStack {
                 RoundedRectangle(cornerRadius: theme.radius.medium)
                     .fill(
@@ -368,36 +374,12 @@ struct AgentChannelAgentOnChannelsSection: View {
                     .foregroundColor(FixedPalette.onMedia)
             }
             .frame(width: 28, height: 28)
-
-            VStack(alignment: .leading, spacing: theme.space.s2) {
-                Text(row.name)
-                    .font(SettingsFont.compactLabel)
-                    .foregroundColor(theme.text.primary)
-                Text(row.detail)
-                    .font(SettingsFont.footnote)
-                    .foregroundColor(theme.text.secondary)
-                    .lineLimit(2)
-            }
-
-            Spacer()
-
-            Button {
+        } trailing: {
+            SettingsButton(.tertiary, "Edit in Channels", icon: "arrow.up.right", size: .compact) {
                 ManagementStateManager.shared.pendingChannelConnectionId = row.connectionId
-                AppDelegate.shared?.showManagementWindow(initialTab: .agentChannels)
-            } label: {
-                HStack(spacing: theme.space.s4) {
-                    Text("Edit in Channels", bundle: .module)
-                    Image(systemName: "arrow.up.right")
-                        .glyphSize(.tiny, weight: .semibold)
-                }
-                .textStyle(.footnote, weight: 500)
+                openChannels()
             }
-            .buttonStyle(PlainButtonStyle())
-            .foregroundColor(theme.text.link)
         }
-        .padding(.horizontal, theme.space.s12)
-        .padding(.vertical, theme.space.s8)
-        .settingsChrome(.surface)
     }
 
     /// Every connection the agent is on: any with an automation or a

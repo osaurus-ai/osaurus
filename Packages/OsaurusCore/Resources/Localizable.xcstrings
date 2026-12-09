@@ -953,6 +953,41 @@
     "Research a topic" : {
 
     },
+    "Response Metrics" : {
+      "comment" : "Section title on an agent's Advanced tab holding the Show Response Metrics switch.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Antwortmetriken"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "응답 지표"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Метрики ответа"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "响应指标"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "回應指標"
+          }
+        }
+      }
+    },
     "Returns a PNG preview alongside a layered SVG file." : {
 
     },
@@ -970,6 +1005,41 @@
     },
     "Set up your Osaurus ID on your Mac to publish." : {
 
+    },
+    "Shared with %@. Click to open Sharing." : {
+      "comment" : "Tooltip on an agent's Shared chip. %@ is a list of workspace names.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Geteilt mit %@. Klicke, um „Teilen“ zu öffnen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에 공유됨. 클릭하면 공유가 열립니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Доступно для %@. Нажмите, чтобы открыть «Общий доступ»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已共享给 %@。点按以打开“共享”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已共享給 %@。點按以打開「共享」。"
+          }
+        }
+      }
     },
     "Terms to avoid" : {
 
@@ -1006,6 +1076,41 @@
     },
     "Video options" : {
 
+    },
+    "Voice output is set under Abilities → Voice; the greeting text and personality are in General → Empty State." : {
+      "comment" : "Footnote under the Abilities page pointing to the agent's Voice and Empty State settings.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Sprachausgabe stellst du unter Fähigkeiten → Stimme ein; Begrüßungstext und Persönlichkeit findest du unter Allgemein → Leerer Zustand."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "음성 출력은 기능 → 음성에서 설정합니다. 인사말과 성격은 일반 → 빈 상태에 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Голосовой вывод настраивается в разделе «Возможности → Голос»; текст приветствия и характер — в разделе «Основные → Пустое состояние»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "语音输出在“能力 → 语音”中设置；问候语和个性在“通用 → 空状态”中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "語音輸出在「能力 → 語音」中設定；問候語和個性在「一般 → 空狀態」中。"
+          }
+        }
+      }
     },
     "With a file only." : {
 

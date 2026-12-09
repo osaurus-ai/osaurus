@@ -3990,16 +3990,17 @@ public enum SettingsSearchIndex {
                 "advanced", "agent model", "configure",
             ],
             disambiguation:
-                "Per-agent Advanced generation and capability toggles. Orchestrator defaults live under Orchestrator → Generation.",
+                "A custom agent's page: General (identity, model, instructions, empty state, action bar), Abilities (capability toggles, tools, voice) and Advanced (response metrics, generation overrides, Danger Zone). Orchestrator defaults live under Orchestrator → Generation.",
             declarativeSection: "agents"
         ),
         .init(
             id: "agents.showResponseMetrics",
             tab: .agents,
-            section: "Advanced Settings",
+            section: "Response Metrics",
             title: "Show Response Metrics",
             keywords: ["tokenizer", "token count", "tokens per second", "tok/s", "response statistics", "agent display"],
-            disambiguation: "Custom agent → General → Advanced Settings. Shows existing measured response statistics in that agent's chats.",
+            subTab: "advanced",
+            disambiguation: "Custom agent → Advanced → Response Metrics. Shows existing measured response statistics in that agent's chats.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4027,12 +4028,66 @@ public enum SettingsSearchIndex {
             declarativeSection: "agents"
         ),
         .init(
+            id: "agents.emptyState",
+            tab: .agents,
+            section: "Empty State",
+            title: "Empty State",
+            keywords: [
+                "agent greeting", "greeting", "welcome message", "new chat message", "empty chat",
+                "chat subtitle", "agent personality",
+            ],
+            subTab: "configure",
+            disambiguation: "Custom agent → General → Empty State: the Greeting and Message a new chat with this agent shows before the first message. Left empty, the chat uses the time-of-day greeting. Formerly on the agent's Appearance tab."
+        ),
+        .init(
+            id: "agents.actionBar",
+            tab: .agents,
+            section: "Action Bar",
+            title: "Show Action Bar",
+            keywords: [
+                "quick actions", "quick prompts", "action bar", "suggested prompts", "composer prompts",
+                "add action", "hide action bar",
+            ],
+            subTab: "configure",
+            disambiguation: "Custom agent → General → Action Bar: the quick prompts under the composer in a new chat with this agent. Off hides the bar; Add Action makes the agent's own list and Reset to Defaults returns to the default prompts. Formerly on the agent's Appearance tab."
+        ),
+        .init(
+            id: "agents.autoSpeak",
+            tab: .agents,
+            section: "Abilities → Voice",
+            title: "Auto Speak Responses",
+            keywords: [
+                "agent voice", "auto speak", "read replies aloud", "text to speech", "tts", "agent tts voice",
+                "speak responses",
+            ],
+            subTab: "voice",
+            disambiguation: "Custom agent → Abilities → Voice. Reads every reply from this agent aloud after it finishes; with it on, Voice picks this agent's voice (Default uses the global voice). Needs the voice model from Settings → Voice. For on-request speech, turn on Speak Tool in Abilities → Overview."
+        ),
+        .init(
+            id: "agents.deleteData",
+            tab: .agents,
+            section: "Danger Zone",
+            title: "Delete All Data",
+            keywords: ["clear agent chats", "wipe agent memory", "delete agent data", "reset agent", "erase agent history"],
+            subTab: "advanced",
+            disambiguation: "Custom agent → Advanced → Danger Zone, also in the agent page's ⋯ menu. Asks which of the agent's chats, pinned facts and episodes to delete; the agent itself stays. Cannot be undone."
+        ),
+        .init(
+            id: "agents.delete",
+            tab: .agents,
+            section: "Danger Zone",
+            title: "Delete Agent",
+            keywords: ["remove agent", "delete agent", "trash agent"],
+            subTab: "advanced",
+            disambiguation: "Custom agent → Advanced → Danger Zone, also in the agent page's ⋯ menu and the agent card's menu. Removes the agent and any sandbox resources it uses after a confirmation. An agent shared with a workspace must be unshared first."
+        ),
+        .init(
             id: "agents.generation.temperature",
             tab: .agents,
             section: "Generation Overrides",
             title: "Temperature",
             keywords: ["agent temperature", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4041,7 +4096,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Max Tokens",
             keywords: ["agent max tokens", "per-agent generation", "agent defaults"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4050,7 +4105,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Top P",
             keywords: ["agent top p", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4059,7 +4114,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Top K",
             keywords: ["agent top k", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4068,7 +4123,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Min P",
             keywords: ["agent min p", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4077,7 +4132,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Repetition penalty",
             keywords: ["agent repetition penalty", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4086,7 +4141,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Frequency penalty",
             keywords: ["agent frequency penalty", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4095,7 +4150,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Presence penalty",
             keywords: ["agent presence penalty", "per-agent generation", "agent defaults", "DiffusionGemma", "inactive sampling"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model. For native DiffusionGemma, this override stays visible but inactive; saved values remain available for other models.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4104,7 +4159,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Seed",
             keywords: ["agent seed", "per-agent generation", "agent defaults"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4113,7 +4168,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Stop sequences",
             keywords: ["agent stop sequences (json array)", "per-agent generation", "agent defaults", "custom stop strings", "stop chips", "empty array"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4122,7 +4177,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Thinking",
             keywords: ["agent thinking", "per-agent generation", "agent defaults", "default thinking for all agents", "thinking off by default", "make default", "save as default", "restore built-in", "model's built-in default"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit uses the model's default; reasoning choices depend on the selected model. For every agent at once, pick Thinking in the chat model picker and choose Make default in the bar at the bottom of the picker (Restore built-in undoes it).",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit uses the model's default; reasoning choices depend on the selected model. For every agent at once, pick Thinking in the chat model picker and choose Make default in the bar at the bottom of the picker (Restore built-in undoes it).",
             declarativeSection: "agents"
         ),
         .init(
@@ -4131,7 +4186,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Reasoning effort",
             keywords: ["agent reasoning effort", "per-agent generation", "agent defaults", "default reasoning effort for all agents", "extra high thinking", "make default", "save as default", "restore built-in", "model's built-in default"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit uses the model's default; reasoning choices depend on the selected model. For every agent at once, pick an effort in the chat model picker and choose Make default in the bar at the bottom of the picker (Restore built-in undoes it).",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit uses the model's default; reasoning choices depend on the selected model. For every agent at once, pick an effort in the chat model picker and choose Make default in the bar at the bottom of the picker (Restore built-in undoes it).",
             declarativeSection: "agents"
         ),
         .init(
@@ -4140,7 +4195,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Speculative Decoding",
             keywords: ["agent native mtp", "adaptive on off ar", "dspark", "dflash", "drafter", "per-agent speculation"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Eligible local bundles only. Inherit uses Server settings; Off uses AR; On requests adaptive drafting for this agent without changing shared defaults.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Eligible local bundles only. Inherit uses Server settings; Off uses AR; On requests adaptive drafting for this agent without changing shared defaults.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4149,7 +4204,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Keep Cache in RAM",
             keywords: ["agent paged kv", "in ram cache", "ssd cache", "keep cache in ram", "per-agent cache"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Local models only. Inherit uses Server settings; Off keeps KV cache on SSD; On enables the in-RAM paged KV cache tier for this agent.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Local models only. Inherit uses Server settings; Off keeps KV cache on SSD; On enables the in-RAM paged KV cache tier for this agent.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4158,7 +4213,7 @@ public enum SettingsSearchIndex {
             section: "Generation Overrides",
             title: "Template parameters (JSON)",
             keywords: ["agent template parameters (json)", "per-agent generation", "agent defaults", "custom template variables", "advanced chat template parameters", "empty object"],
-            disambiguation: "Custom agent → General → Advanced Settings → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4170,7 +4225,7 @@ public enum SettingsSearchIndex {
                 "agent avatar", "change avatar", "agent picture", "agent photo", "agent icon",
                 "upload agent image", "agent mascot", "agent dino", "profile picture",
             ],
-            disambiguation: "Custom agent → General → Identity: click the avatar (or the avatar in the page header) to upload an image, pick a dino, or use the first letter of the name. Appearance → Avatar has the same choices. Picking a dino or the letter removes an uploaded image. The Orchestrator and Architect set theirs in their own settings. Declarative key: `avatar` on agents[] (a dino name, or \"\" for the letter); uploading an image is UI-only.",
+            disambiguation: "Custom agent → General → Identity: click the avatar (or the avatar in the page header) to upload an image, pick a dino, or use the first letter of the name. Picking a dino or the letter removes an uploaded image. The Orchestrator and Architect set theirs in their own settings. Declarative key: `avatar` on agents[] (a dino name, or \"\" for the letter); uploading an image is UI-only.",
             declarativeSection: "agents"
         ),
         .init(

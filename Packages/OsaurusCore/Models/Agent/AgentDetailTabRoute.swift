@@ -40,7 +40,7 @@ public struct AgentDetailTabRoute: Equatable, Sendable {
     /// Current canonical tab raw values, kept in sync with the detail
     /// view's `DetailTab` enum.
     public static let canonicalTabRawValues: Set<String> = [
-        "abilities", "configure", "capabilities", "workflows", "subagents", "customization", "network",
+        "abilities", "configure", "capabilities", "workflows", "subagents", "voice", "advanced", "network",
         "connections", "channels", "sandbox", "automation", "memory", "database",
     ]
 
@@ -56,6 +56,9 @@ public struct AgentDetailTabRoute: Equatable, Sendable {
             return AgentDetailTabRoute(tabRawValue: "database", databaseSection: .savedViews)
         case "activity":
             return AgentDetailTabRoute(tabRawValue: "database", databaseSection: .history)
+        // The Appearance tab merged into General.
+        case "customization":
+            return AgentDetailTabRoute(tabRawValue: "configure")
         default:
             guard canonicalTabRawValues.contains(raw) else { return nil }
             return AgentDetailTabRoute(tabRawValue: raw)

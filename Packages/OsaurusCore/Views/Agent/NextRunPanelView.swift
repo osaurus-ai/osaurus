@@ -79,7 +79,7 @@ public struct NextRunPanelView: View {
             RoundedRectangle(cornerRadius: theme.radius.medium)
                 .stroke(theme.border.subtle, lineWidth: theme.hairline)
         )
-        .padding(.horizontal, theme.space.s16)
+        .settingsPageColumn()
         .padding(.top, theme.space.s8)
         .task { await reload() }
         .onAppear { startTicker() }
