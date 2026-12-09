@@ -1912,12 +1912,7 @@ enum AgentToolLoop {
         for (slot, call) in calls.enumerated() {
             if denied {
                 executions[slot] = AgentLoopToolExecution(
-                    result: ToolEnvelope.failure(
-                        kind: .rejected,
-                        message:
-                            "Skipped: an earlier tool call in this batch was rejected, so this call did not run.",
-                        tool: call.invocation.toolName
-                    ),
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: call.invocation.toolName),
                     isError: false
                 )
                 continue
@@ -2146,6 +2141,7 @@ enum AgentToolLoop {
         heldErrorReplays: Int = 0
     ) -> Bool {
         guard outcome.wasError || ToolEnvelope.isError(outcome.result) else { return false }
+        if ToolEnvelope.isSkippedAfterBatchRejection(outcome.result) { return false }
         if outcome.wasDeduped {
             // A replayed retrieval failure (`search_and_extract`: the same
             // URL failed as-is) is not a side effect, and the escalation

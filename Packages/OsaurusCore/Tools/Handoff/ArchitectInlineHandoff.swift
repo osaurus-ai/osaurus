@@ -17,32 +17,56 @@
 
 import Foundation
 
-/// The Architect's wall clock for a draft: the time `tokenBudget` tokens
-/// take at the slowest rate the model was recently measured at, never under
-/// `floorSeconds`. A draft that runs out of it makes the next one longer.
+/// The Architect's wall clock for a draft: the time its token budget takes
+/// at the slowest rate the model was recently measured at, never under
+/// `floorSeconds`. The token budget starts at `tokenBudget` and grows to the
+/// largest recent draft the model finished, up to `maxTokenBudget`. A draft
+/// that runs out of time makes the next one longer: a slower rate, or more
+/// tokens once the rate is already the default.
 struct DraftBudget {
     static let tokenBudget = 1_200
+    static let maxTokenBudget = 3_600
     static let floorSeconds: TimeInterval = 20
     static let defaultTokensPerSecond = 15.0
 
-    static func wallClock(measuredTokensPerSecond: Double?) -> TimeInterval {
+    static func wallClock(measuredTokensPerSecond: Double?, tokens: Int = tokenBudget) -> TimeInterval {
         let rate = measuredTokensPerSecond.flatMap { $0 > 0 ? $0 : nil } ?? defaultTokensPerSecond
-        return max(floorSeconds, Double(tokenBudget) / rate)
+        return max(floorSeconds, Double(tokens) / rate)
+    }
+
+    /// The tokens a draft by `model` is sized for.
+    static func tokens(model: String?) -> Int {
+        let largest = ModelThroughputLedger.largestRecentDraftTokens(for: model) ?? 0
+        return min(maxTokenBudget, max(tokenBudget, largest))
     }
 
     /// The budget for `model`, or for the resident model when the Architect
     /// uses the chat's.
     static func wallClock(model: String?) -> TimeInterval {
-        wallClock(measuredTokensPerSecond: ModelThroughputLedger.cautiousTokensPerSecond(for: model))
+        wallClock(
+            measuredTokensPerSecond: ModelThroughputLedger.cautiousTokensPerSecond(for: model),
+            tokens: tokens(model: model))
     }
 
-    /// A draft ran out of `seconds`: the model is slower right now than its
-    /// measured rate said, so the next budget is up to twice as long, capped
-    /// at what an unmeasured model gets.
+    /// A draft finished in `completionTokens`.
+    static func finished(model: String?, completionTokens: Int) {
+        ModelThroughputLedger.recordDraftTokens(model: model, tokens: completionTokens)
+    }
+
+    /// A draft ran out of `seconds`. Above the default rate, the model is
+    /// slower right now than its measured rate said, so the next budget is
+    /// up to twice as long, capped at what an unmeasured model gets. At or
+    /// below it, speed can't explain the miss: the draft was longer than
+    /// its token budget, so the next one is sized half again as large.
     static func missed(model: String?, seconds: TimeInterval) {
         guard seconds > 0 else { return }
-        ModelThroughputLedger.recordMiss(
-            model: model, assumedTokensPerSecond: Double(tokenBudget) / seconds, floor: defaultTokensPerSecond)
+        let sized = tokens(model: model)
+        let assumed = Double(sized) / seconds
+        if assumed <= defaultTokensPerSecond {
+            ModelThroughputLedger.recordDraftTokens(model: model, tokens: min(maxTokenBudget, sized * 3 / 2))
+        } else {
+            ModelThroughputLedger.recordMiss(model: model, assumedTokensPerSecond: assumed, floor: defaultTokensPerSecond)
+        }
     }
 }
 
@@ -246,6 +270,7 @@ enum ArchitectInlineHandoff {
             for call in calls { callLog.append(call) }
         }
         let holdDraft = seams.holdDraft
+        let sizedModel = budgetModel
         let work: @Sendable () async -> Started = {
             if holdDraft {
                 try? await Task.sleep(for: .seconds(max(1, draftBudget) * 10))
@@ -255,6 +280,12 @@ enum ArchitectInlineHandoff {
                 evalModel: seams.evalModel, dispatchOverride: seams.dispatchOverride,
                 streamProvider: seams.streamProvider)
             let envelope = await HiddenAgentHandoffRunner.run(kind, tool: tool)
+            if let sizedModel,
+                let usage = (ToolEnvelope.successPayload(envelope) as? [String: Any])?["usage"] as? [String: Any],
+                let completionTokens = usage["completion_tokens"] as? Int
+            {
+                DraftBudget.finished(model: sizedModel, completionTokens: completionTokens)
+            }
             let nodeCount = await MainActor.run { WorkflowDraftStore.shared.draft(id: draftID)?.definition.nodes.count ?? 0 }
             let drafted = Date().timeIntervalSince(began)
             func settle(_ started: Started, firstStep: Double? = nil) -> Started {

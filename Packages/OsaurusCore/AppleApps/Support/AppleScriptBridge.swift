@@ -57,6 +57,18 @@ enum AppleScriptBridge {
         timeout: TimeInterval = defaultTimeout,
         isWrite: Bool = false
     ) async throws -> String {
+        try await AppleScriptExecutor.withMainRunLoopHeartbeat {
+            try await execute(source, permission: permission, appName: appName, timeout: timeout, isWrite: isWrite)
+        }
+    }
+
+    private static func execute(
+        _ source: String,
+        permission: SystemPermission,
+        appName: String,
+        timeout: TimeInterval,
+        isWrite: Bool
+    ) async throws -> String {
         try Task.checkCancellation()
         // A run queued behind another script must not start once the caller's
         // task is cancelled (the user pressed Stop): for writes that would be
