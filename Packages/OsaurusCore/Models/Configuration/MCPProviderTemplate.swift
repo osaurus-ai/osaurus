@@ -32,7 +32,7 @@
 //
 //  4. **Bearer-token / API-key** (`authType == .bearerToken`, `apiKeyHelpURL != nil`)
 //     Vendors whose remote MCP publishes no OAuth discovery metadata but
-//     documents a personal access token / API key (GitHub Copilot MCP).
+//     documents a personal access token / API key (GitHub Copilot MCP, Floo).
 //
 //  5. **No auth** (`authType == .none`) — public data sources.
 //
@@ -763,6 +763,16 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
         .open(
             "deepwiki", "DeepWiki", "https://mcp.deepwiki.com/mcp", .developer,
             icon: "book.closed.fill", tagline: "Q&A over any public GitHub repo"
+        ),
+        MCPProviderTemplate(
+            id: "floo",
+            displayName: "Floo",
+            url: "https://api.getfloo.com/mcp",
+            authType: .bearerToken,
+            category: .developer,
+            iconSystemName: "rocket.fill",
+            tagline: "Build and run production web apps with your agent",
+            apiKeyHelpURL: URL(string: "https://getfloo.com/docs/guides/mcp")!
         ),
         MCPProviderTemplate(
             id: "github",
