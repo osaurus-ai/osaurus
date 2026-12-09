@@ -28,9 +28,10 @@ struct SyncNetworkDirectory: Codable, Equatable, Sendable {
     static let bundledDefault = SyncNetworkDirectory(
         version: supportedVersion,
         relays: [
-            "https://relay-us.sync.osaurus.ai",
-            "https://relay-eu.sync.osaurus.ai",
-            "https://relay-ap.sync.osaurus.ai",
+            "https://edag1kfpk3whvwgcf.use1.relay.iroh-svc.com",
+            "https://edag1kfpk3whvwgcf.usw1.relay.iroh-svc.com",
+            "https://edag1kfpk3whvwgcf.euc1.relay.iroh-svc.com",
+            "https://edag1kfpk3whvwgcf.aps1.relay.iroh-svc.com",
         ],
         discoveryServer: "https://dns.sync.osaurus.ai/pkarr",
         discoveryOrigin: "dns.sync.osaurus.ai"

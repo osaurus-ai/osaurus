@@ -193,14 +193,19 @@ The app relies on these properties of osaurus-sync 0.1.0-beta.6 (upstream
   other devices are revoked here, and every conversation this device owned becomes device-local,
   the Mac's own feeds (agent directory, attention, management) included. Feed lookups ask for
   synced conversations only, so pairing again creates new synced feeds.
-- **Servers.** Osaurus runs relays at `relay-us`, `relay-eu` and `relay-ap.sync.osaurus.ai`
-  and a discovery server at `dns.sync.osaurus.ai` (upstream `docs/deployment.md`, "Running on
-  Fly.io"). They are this Mac's bundled default, and the iPhone and Windows apps ship the same
-  list. Devices on different discovery servers can't find each other over the internet (they
-  still sync on one network). Osaurus 1.0.0 and 1.0.1 bundled number0's servers, so they move
-  only when `osaurus.ai/sync/network.json` publishes the Osaurus list. Publish it before or
-  with the build that changes the default. Until Fly delivers UDP replies reliably, fewer
-  connections go direct and more show as "Connected through a relay server".
+- **Servers.** The relays are Osaurus's project on number0's Iroh Services, at
+  `edag1kfpk3whvwgcf.{use1,usw1,euc1,aps1}.relay.iroh-svc.com`, and Osaurus runs the discovery
+  server at `dns.sync.osaurus.ai` on a VM with DNS on port 53 (upstream `docs/deployment.md`,
+  "The Osaurus deployment"). They are this Mac's bundled default, and the iPhone and Windows
+  apps ship the same list. Devices on different discovery servers can't find each other over the
+  internet (they still sync on one network). Osaurus 1.0.0 and 1.0.1 bundled number0's servers,
+  so they move only when `osaurus.ai/sync/network.json` publishes the Osaurus list. Publish it
+  before or with the build that changes the default.
+- **Moving relays.** Builds up to this one bundled the Fly.io relays at `relay-us`, `relay-eu`
+  and `relay-ap.sync.osaurus.ai`, which lost UDP replies, so fewer connections went direct. The
+  published list carries both sets until installed builds have opened with it, then only the
+  Iroh Services ones. A device reaches a peer through the peer's home relay even when that relay
+  isn't in its own list, so mixed lists keep syncing.
 
 From osaurus-sync 0.1.0-beta.6:
 

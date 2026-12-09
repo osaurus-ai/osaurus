@@ -12,8 +12,11 @@ Mac's keep-awake and reachability prompts are iPhone-specific. A Windows client 
 `Device.platform` as `windows`, read the same fixtures, and use the same feature flags.
 
 Every client MUST open with the Osaurus relays and discovery server: relays
-`https://relay-us.sync.osaurus.ai`, `https://relay-eu.sync.osaurus.ai` and
-`https://relay-ap.sync.osaurus.ai`, discovery server `https://dns.sync.osaurus.ai/pkarr`, origin
+`https://edag1kfpk3whvwgcf.use1.relay.iroh-svc.com`,
+`https://edag1kfpk3whvwgcf.usw1.relay.iroh-svc.com`,
+`https://edag1kfpk3whvwgcf.euc1.relay.iroh-svc.com` and
+`https://edag1kfpk3whvwgcf.aps1.relay.iroh-svc.com` (Osaurus's Iroh Services project), discovery
+server `https://dns.sync.osaurus.ai/pkarr`, origin
 `dns.sync.osaurus.ai`, and `publish` left at `relayOnly`. A client on another discovery server
 can't find the Mac over the internet. Clients SHOULD read `https://osaurus.ai/sync/network.json`
 (the same shape as `SyncNetworkDirectory`) and apply a new list at the next open.
