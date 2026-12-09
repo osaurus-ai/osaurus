@@ -794,6 +794,7 @@ final class SyncManageFeed {
             switch await SyncWorkflowPublish.publish(
                 workflowId: request.workflowId, visibility: request.visibility, name: request.name,
                 summary: request.description, topics: request.topics, version: request.version,
+                examples: request.exampleRunIds,
                 sealId: request.sealId, sealed: request.sealed)
             {
             case .success(let outcome): return answered(outcome)
@@ -810,7 +811,7 @@ final class SyncManageFeed {
         case .editWorkflowListing:
             switch await SyncWorkflowPublish.editListing(
                 workflowId: request.workflowId, name: request.name, summary: request.description,
-                topics: request.topics)
+                topics: request.topics, examples: request.exampleRunIds)
             {
             case .success(let outcome): return answered(outcome)
             case .failure(let failure): return publishFailure(failure)

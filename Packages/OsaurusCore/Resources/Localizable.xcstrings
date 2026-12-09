@@ -353,7 +353,7 @@
     "It's published as Unlisted: the password didn't save. Set it again from Manage." : {
 
     },
-    "It's published, but its name, summary or topics didn't save. Edit them from Manage." : {
+    "It's published, but part of its listing didn't save. Edit it from Manage." : {
 
     },
     "JSON object. {{content}}, {{date}} and {{id}} are replaced" : {

@@ -35,6 +35,11 @@ enum SyncWorkflowPublish {
         var listing: Listing
         var topicChoices: [Topic]
         var maxTopics: Int
+        /// Finished runs on this Mac the phone can show as examples, newest first, already redacted here.
+        var exampleChoices: [Example]
+        /// How many examples the store's page shows now; nil when it never was published.
+        var examplesOnStore: Int?
+        var maxExamples: Int
         var passwordLength: [Int]
         /// The one-use key a password is sealed to.
         var sealId: String
@@ -68,6 +73,18 @@ enum SyncWorkflowPublish {
     struct Topic: Codable, Equatable, Sendable {
         var id: String
         var title: String
+    }
+
+    /// A run offered as an example: what the phone lists to choose from.
+    struct Example: Codable, Equatable, Sendable {
+        /// The run's id, sent back to choose it.
+        var id: String
+        var title: String
+        var succeeded: Bool
+        var dateMs: Int64
+        var durationMs: Int?
+        /// Pictures that go with it, without their location or camera details.
+        var images: Int
     }
 
     /// What a publish, visibility or listing change answers.
@@ -113,6 +130,9 @@ enum SyncWorkflowPublish {
                     topics: (record?.topics ?? []).map(\.rawValue)),
                 topicChoices: ListingTopic.allCases.map { Topic(id: $0.rawValue, title: $0.title) },
                 maxTopics: ListingTopic.maxSelected,
+                exampleChoices: ListingExampleBuilder.runCandidates(for: template).map(example),
+                examplesOnStore: record?.exampleCount,
+                maxExamples: ListingEdits.maxExamples,
                 passwordLength: [
                     WorkflowVisibility.passwordLength.lowerBound, WorkflowVisibility.passwordLength.upperBound,
                 ],
@@ -126,7 +146,8 @@ enum SyncWorkflowPublish {
     /// library version first when they change the content.
     static func publish(
         workflowId: String?, visibility raw: String?, name: String?, summary: String?, topics: [String]?,
-        version asVersion: Int?, sealId: String?, sealed: PairingKeyEnvelope.Sealed?, now: Date = Date()
+        version asVersion: Int?, examples runIds: [String]? = nil, sealId: String?, sealed: PairingKeyEnvelope.Sealed?,
+        now: Date = Date()
     ) async -> Result<Outcome, Failure> {
         let workflow: InstalledWorkflow
         switch Self.workflow(workflowId) {
@@ -165,7 +186,9 @@ enum SyncWorkflowPublish {
         }
 
         let record = WorkflowRegistryRecordStore.shared.record(for: final.id)
-        let listing = edits(name: name, summary: summary, topics: chosenTopics, template: final, record: record)
+        let listing = edits(
+            name: name, summary: summary, topics: chosenTopics, examples: examples(runIds, of: final), template: final,
+            record: record)
         do {
             let outcome = try await WorkflowShareService.shared.share(
                 final, authorName: OsaurusIDService.shared.claimedHandle.map { "@" + $0 }, visibility: visibility,
@@ -176,8 +199,10 @@ enum SyncWorkflowPublish {
             var warning: String?
             if outcome.visibilityError != nil {
                 warning = L("It's published as Unlisted: the password didn't save. Set it again from Manage.")
-            } else if let result = outcome.listing, result.detailsError != nil || result.topicsError != nil {
-                warning = L("It's published, but its name, summary or topics didn't save. Edit them from Manage.")
+            } else if let result = outcome.listing,
+                result.detailsError != nil || result.topicsError != nil || result.examplesError != nil
+            {
+                warning = L("It's published, but part of its listing didn't save. Edit it from Manage.")
             }
             return .success(Outcome(live: live(outcome.record), warning: warning))
         } catch {
@@ -214,7 +239,9 @@ enum SyncWorkflowPublish {
     }
 
     /// The listing's name, summary and topics, as Manage Published edits them.
-    static func editListing(workflowId: String?, name: String?, summary: String?, topics: [String]?) async
+    static func editListing(
+        workflowId: String?, name: String?, summary: String?, topics: [String]?, examples runIds: [String]? = nil
+    ) async
         -> Result<Outcome, Failure>
     {
         let workflow: InstalledWorkflow
@@ -231,13 +258,14 @@ enum SyncWorkflowPublish {
         case .failure(let failure): return .failure(failure)
         }
         let listing = edits(
-            name: name, summary: summary, topics: chosenTopics, template: workflow.template, record: record)
+            name: name, summary: summary, topics: chosenTopics, examples: examples(runIds, of: workflow.template),
+            template: workflow.template, record: record)
         guard !listing.isEmpty else { return .success(Outcome(live: live(record))) }
         do {
             let result = try await WorkflowShareService.shared.applyListingEdits(
                 templateID: workflow.templateID, listing)
             let fresh = WorkflowRegistryRecordStore.shared.record(for: workflow.templateID) ?? record
-            let failed = [result.detailsError, result.topicsError].compactMap { $0 }.first
+            let failed = [result.detailsError, result.topicsError, result.examplesError].compactMap { $0 }.first
             return .success(Outcome(live: live(fresh), warning: failed))
         } catch {
             return .failure(failure(error, workflow: workflow, saved: nil))
@@ -305,7 +333,8 @@ enum SyncWorkflowPublish {
 
     /// The listing edits that take the store's page to what the phone chose, as the sheet works them out.
     private static func edits(
-        name: String?, summary: String?, topics: [ListingTopic]?, template: Template, record: WorkflowRegistryRecord?
+        name: String?, summary: String?, topics: [ListingTopic]?, examples: [ListingExampleDraft]?, template: Template,
+        record: WorkflowRegistryRecord?
     ) -> ListingEdits {
         let own = (template.name, (template.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
         let shown = (record?.listingName ?? own.0, record?.listingSummary ?? own.1)
@@ -316,7 +345,29 @@ enum SyncWorkflowPublish {
                 edited: record?.listingName != nil)
         }
         let changedTopics = topics.flatMap { $0 == (record?.topics ?? []) ? nil : $0 }
-        return ListingEdits(details: details, topics: changedTopics)
+        return ListingEdits(details: details, topics: changedTopics, examples: examples)
+    }
+
+    /// A run as the phone lists it to choose from.
+    private static func example(_ draft: ListingExampleDraft) -> Example {
+        var id = ""
+        if case .run(let runID) = draft.source { id = runID.uuidString.lowercased() }
+        return Example(
+            id: id, title: draft.title, succeeded: draft.status == .succeeded,
+            dateMs: Int64(draft.date.timeIntervalSince1970 * 1000), durationMs: draft.durationMs,
+            images: draft.includedImages.count)
+    }
+
+    /// The runs chosen as examples, built and redacted here as the sheet's picker does, in the order chosen; nil
+    /// leaves the listing's as they are, `[]` clears them. A run gone from this Mac meanwhile is left out.
+    private static func examples(_ runIds: [String]?, of template: Template) -> [ListingExampleDraft]? {
+        guard let runIds else { return nil }
+        let candidates = ListingExampleBuilder.runCandidates(for: template)
+        let chosen = runIds.prefix(ListingEdits.maxExamples).compactMap { id in
+            candidates.first { example($0).id == id.lowercased() }
+        }
+        // Every one gone: the listing keeps what it shows rather than losing it.
+        return chosen.isEmpty && !runIds.isEmpty ? nil : chosen
     }
 
     private static func topics(_ raw: [String]?) -> Result<[ListingTopic]?, Failure> {

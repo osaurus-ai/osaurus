@@ -458,6 +458,9 @@ enum SyncDeviceFeedContract {
         var visibility: String?
         /// `publishWorkflow`, `editWorkflowListing`: the store topics (`ListingTopic` ids), at most 3.
         var topics: [String]?
+        /// `publishWorkflow`, `editWorkflowListing`: the runs to show as examples, by id, in order (at most 6); `[]`
+        /// clears them, none leaves them.
+        var exampleRunIds: [String]?
         /// `publishWorkflow`: publish as this version, the one the Mac offered after `version_not_newer`.
         var version: Int?
         var requestedMs: Int64
