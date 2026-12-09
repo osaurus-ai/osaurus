@@ -149,6 +149,9 @@ public final class RemoteProviderManager: ObservableObject {
     /// the picker and chat budget honor the server's window instead of the
     /// 128k unknown-metadata fallback (issue #2301's workaround).
     private var customProviderContextLengths: [UUID: [String: Int]] = [:]
+    /// Input modalities the same `/models` entries declared, keyed the
+    /// same way. Only models whose entry made a claim appear.
+    private var customProviderInputModalities: [UUID: [String: Set<String>]] = [:]
 
     private init() {
         self.configuration = RemoteProviderConfigurationStore.load()
@@ -475,6 +478,7 @@ public final class RemoteProviderManager: ObservableObject {
                     }
                     discoveredModels = discovery.models
                     customProviderContextLengths[provider.id] = discovery.contextLengths
+                    customProviderInputModalities[provider.id] = discovery.inputModalities
                 }
             } catch {
                 if provider.providerType == .azureOpenAI && !provider.manualModelIds.isEmpty {
@@ -579,6 +583,7 @@ public final class RemoteProviderManager: ObservableObject {
         }
         mediaModelCatalogs.removeValue(forKey: providerId)
         customProviderContextLengths.removeValue(forKey: providerId)
+        customProviderInputModalities.removeValue(forKey: providerId)
         AnthropicModelCatalog.remove(providerId: providerId)
         OllamaModelCatalog.remove(providerId: providerId)
 
@@ -1186,7 +1191,9 @@ public final class RemoteProviderManager: ObservableObject {
                 discovered = discovery.models
                 contextLengthsChanged =
                     customProviderContextLengths[provider.id] != discovery.contextLengths
+                    || customProviderInputModalities[provider.id] != discovery.inputModalities
                 customProviderContextLengths[provider.id] = discovery.contextLengths
+                customProviderInputModalities[provider.id] = discovery.inputModalities
             }
         } catch {
             return false
@@ -1782,6 +1789,20 @@ public final class RemoteProviderManager: ObservableObject {
         customProviderContextLengths[providerId]?[unprefixedModelId]
     }
 
+    /// Input modalities (`text`, `image`, `video`, ...) a connected
+    /// provider's `/models` entry declared for `model`, a picker or spawn
+    /// id. Nil when the provider made no claim or isn't connected.
+    func declaredInputModalities(forModel model: String) -> Set<String>? {
+        guard let service = findService(forModel: model),
+            let bareId = service.extractModelName(model)
+        else { return nil }
+        return customProviderInputModalities[service.provider.id]?[bareId]
+    }
+
+    func _testSetDeclaredInputModalities(_ modalities: [String: Set<String>], providerId: UUID) {
+        customProviderInputModalities[providerId] = modalities
+    }
+
     /// Unprefixed model ids in `catalog` that advertise image/vision input.
     /// Pushed to the router's `RemoteProviderService` so the wire layer can
     /// keep user media multimodal only for models that accept it.
@@ -2187,6 +2208,7 @@ public final class RemoteProviderManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: OsaurusRouter.enabledDefaultsKey)
         osaurusRouterModelCatalog = [:]
         customProviderContextLengths = [:]
+        customProviderInputModalities = [:]
         AnthropicModelCatalog.removeAll()
         OllamaModelCatalog.removeAll()
         testFetchModelsOverride = nil

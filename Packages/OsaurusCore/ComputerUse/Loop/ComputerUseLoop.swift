@@ -2670,9 +2670,9 @@ public enum ComputerUseLoop {
 
     // MARK: - Grounding calibration
 
-    /// `vision` with its grounding settled: unchanged unless a local bundle
-    /// still needs calibrating, in which case the model is measured through
-    /// the loop's own model step, the outcome is cached for the bundle, and
+    /// `vision` with its grounding settled: unchanged unless the model still
+    /// needs calibrating, in which case it is measured through the loop's own
+    /// model step, the outcome is cached for the bundle or hosted id, and
     /// the run continues with the measured frame (or marks only).
     static func groundedVision(
         _ vision: VisionContext,

@@ -487,7 +487,7 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
     /// Extract the actual upstream model slug without the chat-picker or
     /// spawn-only route prefix. Internal so routing tests can prove the exact
     /// provider id is not leaked onto the wire.
-    func extractModelName(_ requestedModel: String?) -> String? {
+    nonisolated func extractModelName(_ requestedModel: String?) -> String? {
         guard let model = requestedModel?.trimmingCharacters(in: .whitespacesAndNewlines),
             !model.isEmpty
         else {
@@ -6895,6 +6895,10 @@ extension RemoteProviderService {
         /// Model id -> advertised context window in tokens. Only ids whose
         /// entry carried a positive window appear here.
         let contextLengths: [String: Int]
+        /// Model id -> input modalities the entry declared (`text`, `image`,
+        /// `video`, ...), lowercased. Only ids whose entry made a claim
+        /// appear here; absence means unknown, not text-only.
+        var inputModalities: [String: Set<String>] = [:]
     }
 
     /// Like `fetchModels(from:)` but also surfaces per-model context windows
@@ -6903,7 +6907,9 @@ extension RemoteProviderService {
     /// returns an empty context map.
     public static func fetchModelsDiscovery(
         from provider: RemoteProvider
-    ) async throws -> (models: [String], contextLengths: [String: Int]) {
+    ) async throws -> (
+        models: [String], contextLengths: [String: Int], inputModalities: [String: Set<String>]
+    ) {
         // Mirror `fetchModels`' routing: only requests that would fall through
         // to the OpenAI-compatible endpoint take the discovery variant.
         if isOpenAICompatibleModelDiscoveryProvider(provider.providerType),
@@ -6915,7 +6921,7 @@ extension RemoteProviderService {
             if RemoteReasoningPolicy.isOllamaProvider(provider) {
                 await OllamaModelCatalog.fetchAndStoreCapabilities(for: provider, models: discovery.models)
             }
-            return (discovery.models, discovery.contextLengths)
+            return (discovery.models, discovery.contextLengths, discovery.inputModalities)
         }
         // ChatGPT/Codex sign-in models expose their real per-model window via
         // the same catalog `fetchModels` already queries. `fetchModels` populates
@@ -6923,7 +6929,7 @@ extension RemoteProviderService {
         // there rather than fetching the catalog twice.
         if provider.providerType == .openAICodex {
             let models = try await fetchModels(from: provider)
-            return (models, OpenAICodexOAuthService.lastContextWindows)
+            return (models, OpenAICodexOAuthService.lastContextWindows, [:])
         }
         // Anthropic's Models API publishes per-model thinking/effort
         // capabilities and `max_input_tokens`; keep both for the picker and
@@ -6938,7 +6944,7 @@ extension RemoteProviderService {
                 timeout: min(provider.timeout, 30)
             )
             AnthropicModelCatalog.replace(providerId: provider.id, models: infos)
-            return (infos.map(\.id), AnthropicModelCatalog.contextLengths(of: infos))
+            return (infos.map(\.id), AnthropicModelCatalog.contextLengths(of: infos), [:])
         }
         // Grok/SuperGrok sign-in models have no live catalog to read windows
         // from (the OAuth token 403s on `/models`), so surface the
@@ -6949,9 +6955,9 @@ extension RemoteProviderService {
         if provider.authType == .xaiOAuth {
             let models = try await fetchModels(from: provider)
             let contextLengths = await xaiContextWindows(preferringLiveOver: provider)
-            return (models, contextLengths)
+            return (models, contextLengths, [:])
         }
-        return (try await fetchModels(from: provider), [:])
+        return (try await fetchModels(from: provider), [:], [:])
     }
 
     /// Merges `XAIOAuthService.contextWindows` with live-discovered windows
@@ -7082,6 +7088,10 @@ extension RemoteProviderService {
         let maxContextLength: Int?
         let contextWindow: Int?
         let metadataContextLength: Int?
+        /// `input_modalities` (NEAR AI and other OpenRouter-style catalogs),
+        /// else OpenRouter's `architecture.input_modalities` (or its
+        /// camel-case spelling). Nil when the entry makes no claim.
+        let declaredInputModalities: Set<String>?
 
         private enum CodingKeys: String, CodingKey {
             case id
@@ -7090,10 +7100,17 @@ extension RemoteProviderService {
             case maxContextLength = "max_context_length"
             case contextWindow = "context_window"
             case metadata
+            case inputModalities = "input_modalities"
+            case architecture
         }
 
         private enum MetadataCodingKeys: String, CodingKey {
             case contextLength = "context_length"
+        }
+
+        private enum ArchitectureCodingKeys: String, CodingKey {
+            case inputModalities = "input_modalities"
+            case inputModalitiesCamel = "inputModalities"
         }
 
         init(from decoder: Decoder) throws {
@@ -7117,6 +7134,13 @@ extension RemoteProviderService {
             } else {
                 metadataContextLength = nil
             }
+            let architecture = try? container.nestedContainer(
+                keyedBy: ArchitectureCodingKeys.self, forKey: .architecture)
+            let declared =
+                (try? container.decode([String].self, forKey: .inputModalities))
+                ?? (try? architecture?.decode([String].self, forKey: .inputModalities))
+                ?? (try? architecture?.decode([String].self, forKey: .inputModalitiesCamel))
+            declaredInputModalities = declared.map { Set($0.map { $0.lowercased() }) }
         }
 
         private static func lenientInt<Key: CodingKey>(
@@ -7192,14 +7216,19 @@ extension RemoteProviderService {
             let modelsResponse = try JSONDecoder().decode(OpenAICompatibleModelList.self, from: data)
             let entries = modelsResponse.data
             var contextLengths: [String: Int] = [:]
+            var inputModalities: [String: Set<String>] = [:]
             for entry in entries {
                 if let contextLength = entry.advertisedContextLength {
                     contextLengths[entry.id] = contextLength
                 }
+                if let declared = entry.declaredInputModalities, !declared.isEmpty {
+                    inputModalities[entry.id] = declared
+                }
             }
             return OpenAICompatibleModelDiscovery(
                 models: entries.map { $0.id },
-                contextLengths: contextLengths
+                contextLengths: contextLengths,
+                inputModalities: inputModalities
             )
         } catch {
             if let fallbackModels = manualModelDiscoveryFallback(for: provider) {
