@@ -114,12 +114,15 @@ enum SyncRunProgressContract {
         }
     }
 
-    /// `text` cut to at most `detailCap` UTF-8 bytes on a character boundary, and whether it was cut.
+    /// `text` cut to at most `detailCap` UTF-8 bytes on a Unicode scalar boundary, and whether it was cut.
     nonisolated static func capped(_ text: String) -> (text: String, cut: Bool) {
         guard text.utf8.count > detailCap else { return (text, false) }
+        // Back off to a scalar boundary within the cap: at most 3 bytes, never a scan of the whole text.
         var end = text.utf8.index(text.utf8.startIndex, offsetBy: detailCap)
-        while end > text.startIndex, !text.indices.contains(end) { end = text.utf8.index(before: end) }
-        return (String(text[..<end]), true)
+        while end > text.startIndex, end.samePosition(in: text.unicodeScalars) == nil {
+            end = text.utf8.index(before: end)
+        }
+        return (String(text.unicodeScalars[..<end]), true)
     }
 
     struct ImageStep: Codable, Equatable, Sendable {
