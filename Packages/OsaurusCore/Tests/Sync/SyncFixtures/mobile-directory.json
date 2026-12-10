@@ -59,7 +59,14 @@
           "workflow_live_steps",
           "workflow_run_approvals",
           "workflow_file_fetch",
-          "callback_inbox"
+          "callback_inbox",
+          "workflow_architect",
+          "workflow_step_edit",
+          "workflow_setup",
+          "workflow_recovery",
+          "mac_paths",
+          "workflow_cancel",
+          "workflow_publish"
         ],
         "build": "0.25.31 (1234)",
         "presence": {

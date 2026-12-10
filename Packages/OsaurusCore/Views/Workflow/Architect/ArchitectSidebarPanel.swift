@@ -89,6 +89,7 @@ struct ArchitectSidebarPanel: View {
     private func presentRequestedSetup() {
         guard let draft, drafts.setupRequest == draft.id else { return }
         drafts.setupRequest = nil
+        ArchitectParityLog.write("setup-shown", [("draft", draft.id.uuidString)])
         setupSubject = .draft(draft)
     }
 

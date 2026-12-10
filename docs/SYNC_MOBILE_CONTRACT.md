@@ -71,6 +71,12 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `workflow_file_fetch` | `fetchable` on a run's `tooLarge` files and the `workflowFile` op that sends one on asking (§5.5) |
 | `workflow_file_inputs` | `runWorkflow` takes `files` the phone attached, and fills file and folder fields from the last run (`lastUsed`) (§5.4) |
 | `callback_inbox` | `callbacks` in the manage state, the calls the user arranged and how each ended, and the `cancelCallback` op (§5.10) |
+| `workflow_architect` | `architect` in the manage state, Architect chats (§3 with the Architect's id), the `ai.osaurus.workflow-draft/1` record on them, and the `saveWorkflowDraft`, `dismissWorkflowSave` and `editWorkflow` ops (§5.11) |
+| `workflow_step_edit` | a draft step's `badges`, `meta`, `instructions`, `bypassed` in the draft record, and the Edit Step ops (`workflowDraftStepForm`, `editWorkflowDraftStep`, …) |
+| `workflow_setup` | a saved workflow's setup from the phone: model rows' `slot`, key rows' `secret` and folder rows' `folder` in `access.needs`, and `workflowModelChoices`, `setWorkflowModel`, `workflowSecretSealKey`, `setWorkflowSecret`, `setWorkflowFolder` |
+| `workflow_recovery` | `retryWorkflowRun`, and `runId` on `editWorkflow` (Ask Osaurus to Fix It: answered with `brief`) |
+| `mac_paths` | the `listMacFolder` op, and file and folder fields of a `workflow_dialog` answered with a path it listed (§5.12) |
+| `workflow_cancel` | the `cancelWorkflowRun` op: the iPhone's Stop on a run page (§5.4) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
@@ -243,6 +249,10 @@ The device running a synced turn writes `ai.osaurus.run-progress/1` on the conve
 - `tools[].state`: `preparing` (the call is still being written; `id` is `preparing`),
   `running`, `done` or `failed`. `label` is the Mac chat's text for the call, in its current
   tense, and `icon` is an SF Symbol name.
+- `tools[].arguments` and `tools[].result`: a running, done or failed call's arguments and,
+  once in, its result, as the committed message will carry them, each at most 8 KiB of UTF-8 and 40 KiB across the calls, newest first.
+  `truncated: true` says one was cut; the whole arrives with the committed message. Absent on
+  `preparing` calls and from Macs before this field.
 - Every app data write is a durable event, so this record is coarse:
   - a new shape (phase, tool, step, file) is written at most every 500 ms;
   - a change only to counters (`thinkingChars`, prefill `done`, `argumentBytes`) is written at
@@ -632,6 +642,25 @@ and appends to it, and each request has a unique `id`:
 | `getModelOptions` | `model` | the model's options |
 | `setModelOption` | `model`, `option`, `value` (a segment id or a bool) or `clearValue: true` | the model's options |
 | `cancelCallback` | `callbackId` (`callback_inbox`, §5.10) | — |
+| `saveWorkflowDraft` | `sessionId`, `draftId`, `trigger` (`workflow_architect`, §5.11). Signed requests only | `{workflowId, name, version, needsSetup, trigger?}` |
+| `dismissWorkflowSave` | `sessionId`, `draftId` (§5.11). Signed requests only | — |
+| `editWorkflow` | `workflowId`, `sessionId`, optional `fresh`, optional `runId` (§5.11; `runId` with `workflow_recovery`: Ask Osaurus to Fix It, the failed run handed to the draft). Signed requests only | `{sessionId, draft?, brief?}`, the chat to open, its draft record, and with `runId` the message to send in it |
+| `deleteWorkflowDraft` | `draftId` (§5.11): Delete Draft, as the Mac's Workflows list; its chat stays. Signed requests only | — |
+| `undoWorkflowDraft` | `sessionId`, `draftId` (§5.11): Undo Last Change, as the Mac's preview: the draft as it was before its last edit. `draft_busy` while the Architect works on it, `nothing_to_undo` when the record's `canUndo` is false. Signed requests only | — |
+| `tryWorkflowDraft` | `sessionId`, `draftId`, `input` (§5.11): Try It. Signed requests only | `{runId}` |
+| `stopWorkflowDraftTry` | `sessionId`, `draftId` (§5.11): Stop a try. Signed requests only | — |
+| `workflowDraftStepForm` | `sessionId`, `draftId`, `stepId`, `values?` (`workflow_step_edit`): the step's Edit Step sheet as fields (`DraftStepForm`), drawn from the unsaved `values` when given (after a field that `reloads`). Signed requests only | `DraftStepForm` |
+| `editWorkflowDraftStep` | `sessionId`, `draftId`, `stepId`, `values` (`workflow_step_edit`): Edit Step's Save, through the Mac sheet's own `WorkflowStepEdits`. `draft_busy` while the Architect works. Signed requests only | — |
+| `setWorkflowDraftStepModel` / `setWorkflowDraftStepBypassed` / `deleteWorkflowDraftStep` / `testWorkflowDraftFromStep` | `sessionId`, `draftId`, `stepId`, and `model` / `bypassed` (`workflow_step_edit`): the step's Runs On, Bypass, Delete, Test From This Step. Signed requests only | test: `{runId}` |
+| `workflowModelChoices` | `workflowId`, `slot` (`workflow_setup`): a saved workflow's Runs On menu. Signed requests only | `{options, value}` |
+| `setWorkflowModel` | `workflowId`, `slot`, `model` (`workflow_setup`): the slot's model, empty for the workflow's choice. Signed requests only | — |
+| `workflowSecretSealKey` | `workflowId`, `key` (`workflow_setup`): a one-use X25519 key (in memory, 10 min, one use) for that key of that workflow. Typed keys only: `sign_in_only` for an OAuth sign-in. Signed requests only | `{sealId, sealKey}` |
+| `setWorkflowSecret` | `workflowId`, `key`, `sealId`, `sealed {enc, ct}` (`workflow_setup`): the value sealed to that key (HPKE, `PairingKeyEnvelope` suite, info `osaurus-sync-workflow-secret-v1:<sealId>:<workflowId lowercased>:<key>`), so no synced record holds it readable. Stored as the Set Up sheet's "only this workflow" save. `seal_expired` for a used, expired or mismatched key. Signed requests only | — |
+| `setWorkflowFolder` | `workflowId`, `key`, `path` (`workflow_setup`): the folder a workflow's folder `key` uses (folder rows carry `folder`). Only a path this Mac listed to the phone (`listMacFolder`), inside home, nothing hidden or in ~/Library: `folder_not_allowed` otherwise. Signed requests only | — |
+| `workflowDraftSetup` | `sessionId`, `draftId` (`workflow_setup`): what a draft's test needs, as the Set Up Test Run wizard opens on: its steps (Review aside), each `{title, icon, state: done|required|optional, rows}` with every requirement as a `WorkflowAccessRow` carrying `slot` / `secret` / `folder` where the phone can set it (index presence only). `workflowModelChoices`, `setWorkflowModel`, `workflowSecretSealKey`, `setWorkflowSecret` and `setWorkflowFolder` take `sessionId` + `draftId` in place of `workflowId` to set the draft's test settings (a key's seal info then names the draft id). Signed requests only | `{steps}` |
+| `retryWorkflowRun` | `runId` (`workflow_recovery`): Retry from Failed Step, as the Mac's run page (`WorkflowRunService.retry`). `cant_retry` with the Mac's reason. Signed requests only | `{runId}` of the new run |
+| `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |
+| `cancelWorkflowRun` | `runId` (`workflow_cancel`, §5.4): stops a run still going, as the Mac's Stop does; `already_finished` or `run_not_found` otherwise. Signed requests only, as `runWorkflow` | `{runId}` |
 
 Op notes:
 
@@ -1131,6 +1160,112 @@ then at most 20 that ended, newest first.
   ringing one stops ringing on every device and ends `cancelled`. A call about an approval ringing in
   that chat (§5.8) stops too. The agent is told not to call about it until the call would have
   expired. Errors: `not_found`, `already_ended`, `bad_request`.
+
+### 5.11 Building workflows with the Architect (`workflow_architect`)
+
+The Architect is the Mac's built-in agent that builds a workflow in a chat. The manage state names
+it in `architect` (a `ManagedAgent`: `id`, `name`, `avatar`, `model`); it is never in `agents`, and
+the iPhone opens it from its Workflows tab only. A chat with it is an ordinary hosted chat (§3)
+whose session names the Architect's id; a Mac without this flag declines it.
+
+The manage state lists the unsaved drafts in `drafts`, as the Mac's Workflows sidebar lists them
+under Drafts, newest first, at most 30: `{id, sessionId?, name, summary?, steps, editing?,
+saveWaiting?, needsTest?}`. `sessionId` is the Architect chat to continue it in (§3.10 when it
+started on the Mac); `editing` names the installed workflow it updates.
+
+The Mac writes the chat's draft on the chat's own conversation as conversation app data
+`ai.osaurus.workflow-draft/1`, rewritten as the draft, its tests or its save card change:
+
+```json
+{ "v": 1, "draftId": "…", "name": "Morning brief", "summary": "…",
+  "editing": { "workflowId": "…", "name": "Morning brief", "version": 2 },
+  "steps": [ { "name": "Read the news", "kind": "Uses a model and tools", "icon": "sparkles", "badges": [] } ],
+  "inputs": [ { "key": "topic", "label": "Topic", "type": "text", "required": true } ],
+  "outputs": ["Brief"], "issues": [],
+  "access": { "files": [], "places": ["Sandbox"], "note": "…", "needs": [] },
+  "tests": { "passed": 1, "failed": 0, "needsTest": false,
+             "runs": [ { "runId": "…", "label": "Test run", "status": "completed", "startedMs": 1767571200000 } ] },
+  "save": { "version": 1, "changelog": "First version.", "evidence": "It worked when you tried it.",
+            "trigger": { "name": "Weekdays at 7", "summary": "Every weekday at 07:00" } },
+  "saved": { "workflowId": "…", "name": "Morning brief", "version": 1 },
+  "updatedMs": 1767571200000 }
+```
+
+- There is no record until the Architect first touches the draft. `steps`, `inputs` and `access`
+  use §5.4's shapes; a step's `badges` is empty.
+- `save` is there while a save the Architect proposed waits on the person; it goes with a save, Not
+  Now, or the next change to the draft. The Mac keeps it in memory only: after a restart the person
+  asks the Architect to propose again.
+- `saved` is there while the draft as it stands is the installed version.
+- `tests.runs` are the draft's own test runs, newest first, at most 5. Their forms (a folder access
+  card, the test's file and folder picks) reach the phone as `workflow_dialog` attention items with
+  the chat's `sessionId` while the Mac is running the chat for it.
+
+Ops (§5.1), all signed requests only:
+
+- `saveWorkflowDraft {sessionId, draftId, trigger}` saves the proposed version as the Mac's save card
+  does; with `trigger: true` it also creates the proposed automation. Answers `{workflowId, name,
+  version, needsSetup, trigger?}` (`trigger`: what happened to the automation). Errors:
+  `draft_not_found`, `no_proposal`, `not_saved` (with the reason, e.g. an untested change),
+  `bad_request`. There is no "save anyway": a change that hasn't passed a test is not saved.
+- `dismissWorkflowSave {sessionId, draftId}` is Not Now: the Architect hears that the person chose
+  not to save yet.
+- `editWorkflow {workflowId, sessionId, fresh?}` opens the installed workflow with the Architect, as the
+  Mac's Edit does. It answers `{sessionId, draft?}`, the chat to open (and its draft's record, for Preview before the chat
+  has a conversation to carry it): the latest saved Architect chat that
+  built or edited the workflow, its draft brought up to the saved version; or, with no such chat or
+  with `fresh: true` (the iPhone doesn't have that chat), the chat the iPhone is about to start (its
+  `sessionId`), seeded with a draft of the workflow. Send it before that chat's first message. A Mac
+  from before the answer sends none: open `sessionId`. Errors: `workflow_not_found`,
+  `chat_has_draft`, `bad_request`.
+- `deleteWorkflowDraft {draftId}` is the Drafts list's Delete Draft: the draft and its test runs go, its
+  chat stays. Errors: `draft_not_found`, `draft_busy` (the Architect is working on it for a device),
+  `bad_request`.
+
+**The builder** (the Mac's living preview, on the phone). The record also carries:
+
+- `phase`: where the draft stands, as the Mac's preview says it: `imagining`, `building` (the Architect is
+  changing it for a device), `needsSomething`, `almostThere`, `readyToTry`, `trying`, `didntWork`, `worked`,
+  `added`, `live`. Unknown values SHOULD read as `almostThere`.
+- `liveLine`: while `building` or `trying`, what the Architect is doing or how the try is going.
+- `why` (any phase): the Architect's own one-sentence reason for its latest change (`workflow_draft` `patch` `why`), absent until it has given one. The phone's status line, in the model's words.
+- `blockers`: what has to be set up on the Mac first (`needsSomething`).
+- each step's `id`, `sentence` (what it does, when more than its name), `state` in the latest try
+  (`running`, `done`, `failed`, `skipped`; absent before one) and `changed` (the last change touched it).
+- `examples` `[{name, input}]`, `prefill` (the last try's input, the phone's field types only) and
+  `lastTry {runId, status, progress, failedStep?, error?, output?}`.
+
+Its actions, signed requests only:
+
+- `tryWorkflowDraft {sessionId, draftId, input}`: Try It, one test run, answered with `{runId}`. Fields the
+  phone fills in come from `input`; a file or folder only as a path the Mac listed to it (§5.12). Its forms
+  reach the phone (§4). Errors: `invalid_input`, `needs_setup`, `already_trying`, `draft_busy`,
+  `draft_not_found`.
+- `stopWorkflowDraftTry {sessionId, draftId}`: Stop, while a try runs.
+- `saveWorkflowDraft` with no proposal waiting is the builder's Add to My Workflows ("First version", or
+  "Updated" for a change to an installed workflow). The Mac refuses a change that hasn't passed a test
+  either way.
+
+### 5.12 Picking files and folders on the Mac (`mac_paths`)
+
+A form's file or folder field names a path on the Mac. A path typed on the phone is never taken; the
+phone answers with one the Mac listed to it in the last 30 minutes.
+
+`listMacFolder {path?}` answers with one folder of the Mac's home folder, or with no `path` the
+starting places (Home, Desktop, Documents, Downloads):
+
+```json
+{ "path": "/Users/me/Documents", "name": "Documents", "parent": "/Users/me",
+  "entries": [ { "name": "Reports", "path": "/Users/me/Documents/Reports", "folder": true } ],
+  "truncated": true }
+```
+
+- Folders first, then files, by name; at most 500 (`truncated`). Nothing hidden and nothing in
+  `~/Library` is listed or taken. Errors: `not_allowed`, `folder_not_found`.
+- The listed folder itself and every entry can then be given as a `submit` value (§4.1) for a file
+  or folder field. Any other path keeps what the Mac would start the field with.
+- A phone with this flag treats file and folder fields as ones it fills in, whatever
+  `phone_answerable` says.
 
 ## 6. HTTP routes and their Sync replacements
 

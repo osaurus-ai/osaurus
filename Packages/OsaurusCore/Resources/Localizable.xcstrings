@@ -193,10 +193,22 @@
     "Close Session" : {
 
     },
+    "Couldn't reach the Osaurus store. Try again." : {
+
+    },
     "Create an agent in the Agents tab, then turn Browser Use on for it here." : {
 
     },
     "Create an agent in the Agents tab, then turn Computer Use on for it here." : {
+
+    },
+    "Edit the form's fields on your Desktop." : {
+
+    },
+    "Edit the method, URL, headers, body, and auth on your Desktop." : {
+
+    },
+    "Edit the wait on your Desktop." : {
 
     },
     "External memory" : {
@@ -334,6 +346,15 @@
           }
         }
       }
+    },
+    "It couldn't be published. Try again." : {
+
+    },
+    "It's published as Unlisted: the password didn't save. Set it again from Manage." : {
+
+    },
+    "It's published, but part of its listing didn't save. Edit it from Manage." : {
+
     },
     "JSON object. {{content}}, {{date}} and {{id}} are replaced" : {
       "localizations" : {
@@ -847,6 +868,36 @@
           }
         }
       }
+    },
+    "Runs its step once per item, %lld at a time. Edit the step on your Desktop." : {
+
+    },
+    "Set up your Osaurus ID on your Mac to publish." : {
+
+    },
+    "That isn't valid JSON. Check the brackets and quotes." : {
+
+    },
+    "That model isn't available on this Mac." : {
+
+    },
+    "The new version couldn't be saved on your Mac." : {
+
+    },
+    "The store refused it." : {
+
+    },
+    "This workflow's file changed outside Osaurus. Review it in setup on your Mac first." : {
+
+    },
+    "Use a number, or a {{…}} value from the run." : {
+
+    },
+    "With a file only." : {
+
+    },
+    "Your Mac couldn't use your Osaurus ID. Open Osaurus on your Mac and try again." : {
+
     },
     "recall" : {
       "localizations" : {
@@ -339480,6 +339531,9 @@
           }
         }
       }
+    },
+    "The workflow couldn't be saved." : {
+
     },
     "The workflow graph has a cycle." : {
 

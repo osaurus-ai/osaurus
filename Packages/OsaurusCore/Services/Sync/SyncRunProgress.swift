@@ -84,6 +84,45 @@ enum SyncRunProgressContract {
         var argumentBytes: Int?
         /// The workflow run the call started (`workflow_runs`).
         var workflow: SyncWorkflowCard?
+        /// The call's arguments, at most `detailCap` bytes.
+        var arguments: String?
+        /// The call's result once in, at most `detailCap` bytes.
+        var result: String?
+        /// Whether `arguments` or `result` was cut; the whole comes with the committed message.
+        var truncated: Bool?
+    }
+
+    /// Most bytes of a tool's arguments or result carried here: progress is rewritten on every change.
+    static let detailCap = 8 * 1024
+    /// Most bytes of arguments and results across all tools, so the record stays under the core's 64 KiB
+    /// app data limit. The newest calls keep theirs; older ones send none and say `truncated`.
+    static let detailBudget = 40 * 1024
+
+    /// Drops the details of the oldest calls past `detailBudget`.
+    nonisolated static func fitDetails(_ tools: inout [Tool]) {
+        var left = detailBudget
+        for index in tools.indices.reversed() {
+            let size = (tools[index].arguments?.utf8.count ?? 0) + (tools[index].result?.utf8.count ?? 0)
+            if size <= left {
+                left -= size
+            } else if size > 0 {
+                tools[index].arguments = nil
+                tools[index].result = nil
+                tools[index].truncated = true
+                left = 0
+            }
+        }
+    }
+
+    /// `text` cut to at most `detailCap` UTF-8 bytes on a Unicode scalar boundary, and whether it was cut.
+    nonisolated static func capped(_ text: String) -> (text: String, cut: Bool) {
+        guard text.utf8.count > detailCap else { return (text, false) }
+        // Back off to a scalar boundary within the cap: at most 3 bytes, never a scan of the whole text.
+        var end = text.utf8.index(text.utf8.startIndex, offsetBy: detailCap)
+        while end > text.startIndex, end.samePosition(in: text.unicodeScalars) == nil {
+            end = text.utf8.index(before: end)
+        }
+        return (String(text.unicodeScalars[..<end]), true)
     }
 
     struct ImageStep: Codable, Equatable, Sendable {
@@ -114,6 +153,8 @@ enum SyncRunProgressContract {
                 let result = turn.toolResults[call.id]
                 let failed = result.map(ToolEnvelope.isError) ?? false
                 let (_, icon) = AgentToolTraceDetail.categoryAndIcon(call.function.name)
+                let arguments = capped(call.function.arguments)
+                let shown = result.map(capped)
                 progress.tools.append(
                     Tool(
                         id: call.id,
@@ -125,7 +166,10 @@ enum SyncRunProgressContract {
                         state: result == nil ? .running : (failed ? .failed : .done),
                         durationMs: turn.toolCallDurations[call.id].map { Int(($0 * 1000).rounded()) },
                         workflow: SyncWorkflowCards.card(
-                            forCall: call.id, name: call.function.name, result: result)?.settled(by: result)
+                            forCall: call.id, name: call.function.name, result: result)?.settled(by: result),
+                        arguments: arguments.text,
+                        result: shown?.text,
+                        truncated: arguments.cut || shown?.cut == true ? true : nil
                     ))
             }
             for artifact in turn.sharedArtifacts where !progress.artifacts.contains(where: { $0.id == artifact.id }) {
@@ -135,6 +179,8 @@ enum SyncRunProgressContract {
                         fileSize: artifact.fileSize))
             }
         }
+
+        fitDetails(&progress.tools)
 
         guard let last = run.last(where: { $0.role == .assistant }) else { return progress }
         if let name = last.pendingToolName {

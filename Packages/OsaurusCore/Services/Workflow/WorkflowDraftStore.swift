@@ -117,6 +117,8 @@ public final class WorkflowDraftStore: ObservableObject {
                 "The draft now holds saved version \(template.version) of \"\(template.name)\", "
                     + "which is newer than what this chat last edited.")
         }
+        // A save proposed for what the draft held no longer describes it.
+        clearOpenSave(id)
     }
 
     // MARK: - Creating
@@ -200,6 +202,8 @@ public final class WorkflowDraftStore: ObservableObject {
             ops, to: current.definition, widgetRequested: current.widgetRequested)
         if result.widgetRequested { mutate(id) { $0.widgetRequested = true } }
         if ops.allSatisfy({ if case .requestWidget = $0 { true } else { false } }) { return result }
+        // A proposal was for the draft as it was.
+        clearOpenSave(id)
         // `summary` is the compact, id-based form the Architect reads back
         // (undo reports, turn context); `lines` is the same change in the
         // person's words for the Changes list and the save card.
@@ -326,14 +330,18 @@ public final class WorkflowDraftStore: ObservableObject {
             }
             d.pendingUserEdits += compact
         }
+        clearOpenSave(id)
     }
 
     public func undo(_ id: UUID) {
+        var undid = false
         mutate(id) { draft in
             guard let undone = draft.undo() else { return }
             draft.pendingUserEdits.append("Undid: \(undone.summary)")
             draft.lastPatchedNodeIDs = []
+            undid = true
         }
+        if undid { clearOpenSave(id) }
     }
 
     public func setBindings(_ id: UUID, _ bindings: InstallBindings) {
@@ -381,6 +389,7 @@ public final class WorkflowDraftStore: ObservableObject {
     }
 
     public func markSaved(_ id: UUID, template: Template) {
+        clearOpenSave(id)
         mutate(id) { draft in
             draft.templateID = template.id
             draft.baseVersion = template.version
@@ -432,6 +441,7 @@ public final class WorkflowDraftStore: ObservableObject {
     public func delete(_ id: UUID, keepTestRuns: Bool = false) {
         let removed = drafts[id]
         drafts[id] = nil
+        clearOpenSave(id)
         WorkflowDraftDiskWriter.shared.remove(Self.fileURL(id))
         if let removed, !keepTestRuns {
             WorkflowRunStore.shared.deleteRuns(ids: removed.testRunIDs.filter { $0 != removed.repairRunID })
@@ -474,6 +484,23 @@ public final class WorkflowDraftStore: ObservableObject {
     public func takeSaveProposal(sessionID: String?) -> SaveProposal? {
         guard let draft = draft(forSession: sessionID) else { return nil }
         return saveProposals.removeValue(forKey: draft.id)
+    }
+
+    // MARK: - Open save proposals
+
+    /// Every `workflow_propose_save` still waiting on the person, by draft: the save card another device shows
+    /// (`SyncWorkflowDrafts`). The Mac's own card is raised from the tool result; this outlives the run that
+    /// proposed, which a chat hosted for the iPhone ends with no window to show the card in. Cleared by a save,
+    /// Not Now, the next change to the draft, or the draft going. Kept in memory only.
+    @Published public private(set) var openSaves: [UUID: SaveProposal] = [:]
+
+    public func recordOpenSave(_ proposal: SaveProposal) {
+        openSaves[proposal.draftID] = proposal
+    }
+
+    public func clearOpenSave(_ id: UUID) {
+        guard openSaves[id] != nil else { return }
+        openSaves[id] = nil
     }
 
     // MARK: - Turn context
@@ -581,6 +608,7 @@ public final class WorkflowDraftStore: ObservableObject {
 
     func resetForTesting() {
         drafts = [:]
+        openSaves = [:]
     }
 }
 

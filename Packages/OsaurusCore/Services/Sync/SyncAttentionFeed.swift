@@ -179,6 +179,8 @@ final class SyncAttentionFeed {
         let id: String
         let answer: SyncDeviceFeedContract.AttentionAnswer
         let deviceLabel: String
+        /// The device key of a signed answer's writer; nil for the shared namespace older builds write.
+        var device: String? = nil
     }
 
     /// Every answer in the conversation, oldest first: each iPhone's own
@@ -210,7 +212,7 @@ final class SyncAttentionFeed {
             guard let name = deviceNames[device] else { continue }
             let answers = signed.contains(device)
                 ? set.answers : set.answers.filter { $0.value.action != SyncDeviceFeedContract.submitAction }
-            entries += answers.map { LabeledAnswer(id: $0.key, answer: $0.value, deviceLabel: name) }
+            entries += answers.map { LabeledAnswer(id: $0.key, answer: $0.value, deviceLabel: name, device: device) }
         }
         if let legacy = SyncHostedRunContract.read(
             SyncDeviceFeedContract.AttentionAnswers.self,
@@ -253,11 +255,12 @@ final class SyncAttentionFeed {
         applied: inout Set<String>,
         center: AttentionCenter = .shared,
         nowMs: Int64 = SyncHostedRunContract.nowMs(),
-        answerForm: (UUID, [String: JSONValue]) -> Result<Void, DialogAnswerError> = { id, values in
+        answerForm: (UUID, [String: JSONValue], String?) -> Result<Void, DialogAnswerError> = { id, values, device in
             let coordinator = DialogCoordinator.shared
             guard let dialog = coordinator.pending.first(where: { $0.id == id }) else { return .failure(.notFound) }
             // Only the field types the phone fills in (`WorkflowDialogAttention.phoneValues`).
-            let allowed = WorkflowDialogAttention.phoneValues(values, fields: dialog.fields, prefill: dialog.prefill)
+            let allowed = WorkflowDialogAttention.phoneValues(
+                values, fields: dialog.fields, prefill: dialog.prefill, device: device)
             return coordinator.answer(id, values: allowed)
         }
     ) {
@@ -275,7 +278,7 @@ final class SyncAttentionFeed {
                     applied.insert(id)
                     continue
                 }
-                switch answerForm(uuid, answer.values ?? [:]) {
+                switch answerForm(uuid, answer.values ?? [:], entry.device) {
                 case .success, .failure(.notFound):
                     applied.insert(id)
                 case .failure(.notCurrent):

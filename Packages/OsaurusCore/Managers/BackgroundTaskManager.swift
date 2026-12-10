@@ -124,6 +124,9 @@ public final class BackgroundTaskManager: ObservableObject {
     /// exists, without paying this registry's initial defaults read otherwise.
     private(set) static var sharedIfInitialized: BackgroundTaskManager?
 
+    /// Posted on the main actor when a chat task parks on a clarify question or is answered.
+    public static let clarifyChanged = Notification.Name("BackgroundTaskManager.clarifyChanged")
+
     // MARK: - Published State
 
     /// All background tasks keyed by task ID
@@ -335,6 +338,30 @@ public final class BackgroundTaskManager: ObservableObject {
             state.status = .running
             state.currentStep = "Running..."
         }
+    }
+
+    /// Ends a chat task parked only on its `clarify` question, as finished:
+    /// the question was answered or left from another device, as a new turn
+    /// of the conversation, which a run of its own takes. The question's
+    /// card goes with it, as `ChatSession.send` clears it here. False when
+    /// the task isn't waiting on a question.
+    @discardableResult
+    func releaseClarifyWait(_ id: UUID) -> Bool {
+        guard let state = backgroundTasks[id], state.status == .waitingForInput,
+            let session = state.chatSession, session.awaitingClarify != nil,
+            session.awaitingWorkflowRuns.isEmpty
+        else { return false }
+        // The queue holds cards the agent raised in this turn (the clarify question, and any key request, approval or
+        // review behind it), never messages the person typed. The turn ends here, so they are cancelled: each one's
+        // waiting continuation resolves rather than hanging on a card nobody can answer any more.
+        if session.promptQueue.current != nil { session.promptQueue.drainAll() }
+        session.awaitingClarify = nil
+        // Not saved: the other device has already changed the conversation
+        // (a retry deletes the question's turn, an answer adds one), and
+        // this session's copy predates that. Saved, it was written back over
+        // the store and took the new turn, and all else, with it.
+        markCompleted(state, success: true, summary: "Chat completed", savesSession: false)
+        return true
     }
 
     /// Resolve a still-retained channel conversation so an inbound follow-up
@@ -2132,11 +2159,16 @@ public final class BackgroundTaskManager: ObservableObject {
 
     /// Mark a task as completed and signal callers.
     /// The toast persists until the user views it or dismisses manually.
-    private func markCompleted(_ state: BackgroundTaskState, success: Bool, summary: String) {
+    private func markCompleted(
+        _ state: BackgroundTaskState,
+        success: Bool,
+        summary: String,
+        savesSession: Bool = true
+    ) {
         state.status = success ? .completed(summary: summary) : .failed(summary: summary)
         state.currentStep = nil
         state.captureContextPreview()
-        state.executionContext?.chatSession.save()
+        if savesSession { state.executionContext?.chatSession.save() }
         if let ref = state.target.workspaceRef {
             let name = state.workspaceAgentName
             let runKey = state.id.uuidString
@@ -2590,6 +2622,8 @@ public final class BackgroundTaskManager: ObservableObject {
     /// Clearing it is a no-op here — the next streaming tick is the
     /// single writer for the `.running` transition.
     private func handleChatClarifyChange(taskId: UUID, payload: ClarifyPayload?) {
+        // Parked or resumed: whoever shows the chat's state elsewhere (the phone's draft preview) looks again.
+        NotificationCenter.default.post(name: Self.clarifyChanged, object: nil)
         guard let state = backgroundTasks[taskId], let payload else { return }
         state.status = .waitingForInput
         state.currentStep = "Waiting for clarification"

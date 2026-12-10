@@ -358,9 +358,25 @@ final class SyncHostRunner: ObservableObject {
             devices: devices
         )
 
-        if active[scope] != nil {
+        if let run = active[scope] {
             controlActiveRun(
                 scope: scope, control: control, conversation: snapshot.conversation, me: snapshot.me, devices: devices)
+            // A run that ended on `clarify` isn't over to the task manager: it
+            // waits for the answer in its Mac session, and held this chat so
+            // the phone's answer, or a retry, never ran. A newer request ends
+            // that wait; `finish` then picks the request up.
+            if let taskId = run.taskId,
+                let request = SyncHostedRunContract.latestRunRequest(in: snapshot.session.turns),
+                request.turn.hostRun?.device == snapshot.me
+            {
+                let turnId = request.turn.id.uuidString.lowercased()
+                if turnId != run.turnId, ledger.runs[turnId] == nil,
+                    BackgroundTaskManager.shared.releaseClarifyWait(taskId)
+                {
+                    Self.log.info("question of \(run.turnId, privacy: .public) left for \(turnId, privacy: .public)")
+                    ArchitectParityLog.write("answer-from-phone", [("released", run.turnId), ("by", turnId)])
+                }
+            }
             return
         }
 
@@ -426,7 +442,7 @@ final class SyncHostRunner: ObservableObject {
         // The Mac's own Default-agent chats carry no agent id; hosted chats
         // always name one.
         let namesAgent = session.agentId != nil || ownChat
-        guard workspaceTarget != nil || (namesAgent && agent.map(Self.canHost) == true) else {
+        guard workspaceTarget != nil || (namesAgent && agent.map(Self.canHostChat) == true) else {
             decline(
                 session: session,
                 scope: scope,
@@ -555,7 +571,7 @@ final class SyncHostRunner: ObservableObject {
         }
         let agentId = session.agentId ?? Agent.defaultId
         let agent = AgentManager.shared.agent(for: agentId)
-        guard workspaceTarget != nil || agent.map(Self.canHost) == true else { return .refused }
+        guard workspaceTarget != nil || agent.map(Self.canHostChat) == true else { return .refused }
 
         let turnId = "host-" + UUID().uuidString.lowercased()
         active[scope] = ActiveRun(sessionId: sessionId, turnId: turnId, requester: nil, agentId: agentId)
@@ -758,6 +774,26 @@ final class SyncHostRunner: ObservableObject {
     /// Default agent, which only devices without agents of their own list.
     nonisolated static func canHost(_ agent: Agent) -> Bool {
         !agent.isBuiltIn || agent.id == Agent.defaultId
+    }
+
+    /// Agents a chat from another device may run as: those above, and the Architect (`workflow_architect`),
+    /// which builds a workflow in the chat. The Architect stays out of the agent lists (`canHost`); the phone
+    /// opens it from its Workflows tab.
+    nonisolated static func canHostChat(_ agent: Agent) -> Bool {
+        canHost(agent) || agent.id == Agent.architectId
+    }
+
+    /// Whether a chat from one of the user's other devices is running here now.
+    func isHosting(sessionId: UUID) -> Bool {
+        runningFor[sessionId] != nil
+    }
+
+    /// Hosting the chat and not parked on a clarify question: the agent is working now. A parked run stays
+    /// hosted until the answer, but changes nothing meanwhile.
+    func isWorking(sessionId: UUID) -> Bool {
+        guard isHosting(sessionId: sessionId) else { return false }
+        let parked = BackgroundTaskManager.shared.liveTask(forSessionId: sessionId)?.chatSession?.awaitingClarify
+        return parked == nil
     }
 
     private static func deviceLabel(_ deviceKey: String?) -> String {

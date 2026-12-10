@@ -67,6 +67,17 @@ extension SyncDeviceFeedContract {
         var icon: String
         var text: String
         var tone: String
+
+        init(icon: String, text: String, tone: String) {
+            self.icon = icon
+            self.text = text
+            self.tone = tone
+        }
+
+        /// A step's badge as the phone shows it: one mapping for saved workflows and drafts alike.
+        init(_ badge: WorkflowStepBadge) {
+            self.init(icon: badge.systemImage, text: badge.label, tone: badge.tone.rawValue)
+        }
     }
 
     struct WorkflowStep: Codable, Equatable, Sendable {
@@ -83,6 +94,17 @@ extension SyncDeviceFeedContract {
         var title: String
         var detail: String
         var problem: Bool?
+        /// A model row: its slot, for the phone to change what it runs on (`setWorkflowModel`). Nil for any other
+        /// row, and for a slot the workflow fixes to one model.
+        var slot: String?
+        /// A key row: its key, for the phone to enter its value (`setWorkflowSecret`). Nil for any other row, and for
+        /// a sign-in, done on the Mac.
+        var secret: String?
+        /// A folder row: its key, for the phone to choose the folder (`setWorkflowFolder`). Nil for any other row.
+        var folder: String?
+        /// A model row whose slot runs only on this Mac's own models: the phone offers only local ones, and this Mac
+        /// refuses any other (`WorkflowModelChoices.refusal`).
+        var localOnly: Bool?
     }
 
     struct WorkflowAccess: Codable, Equatable, Sendable {
@@ -264,7 +286,7 @@ enum SyncWorkflowLibrary {
             } ?? []
             return SyncDeviceFeedContract.WorkflowStep(
                 name: step.name, kind: step.kind, icon: step.icon,
-                badges: badges.map { .init(icon: $0.systemImage, text: $0.label, tone: $0.tone.rawValue) })
+                badges: badges.map(SyncDeviceFeedContract.WorkflowChip.init))
         }
     }
 
@@ -290,9 +312,21 @@ enum SyncWorkflowLibrary {
             needs.append(
                 Row(
                     icon: "cube", title: label, detail: model.map(WorkflowModelChoices.runsOn) ?? L("Not chosen yet"),
-                    problem: model == nil ? true : nil))
+                    problem: model == nil ? true : nil, slot: slot.requiredModel == nil ? slot.slot : nil,
+                    localOnly: slot.locality == .localOnly ? true : nil))
         }
-        for secret in reqs.secrets { needs.append(Row(icon: "key", title: secret.label, detail: "", problem: nil)) }
+        // Keys as the Set Up sheet checks them: a key bound to a connection counts. The phone can enter one only
+        // when it's a typed key of the workflow's own, never over a connection.
+        let report = reqs.secrets.isEmpty ? nil : SetupChecker.check(workflow, environment: env)
+        for secret in reqs.secrets {
+            let item = report?.items.first { $0.kind == .secret && $0.value == secret.key }
+            let connection = workflow.bindings.secrets[secret.key].map(WorkflowSecretsKeychain.isConnectionAccount)
+            let typed = secret.oauth2 == nil && connection != true
+            needs.append(
+                Row(
+                    icon: "key", title: secret.label, detail: SyncWorkflowSetup.keyDetail(item, typed: typed),
+                    problem: item == nil ? nil : true, secret: typed ? secret.key : nil))
+        }
         if !reqs.network.isEmpty {
             needs.append(
                 Row(
@@ -324,7 +358,7 @@ enum SyncWorkflowLibrary {
             needs.append(
                 Row(
                     icon: "folder", title: folder.label, detail: path ?? L("Not chosen yet"),
-                    problem: path == nil ? true : nil))
+                    problem: path == nil ? true : nil, folder: folder.key))
         }
         let grants: [(paths: [String], title: String, icon: String)] = [
             (workflow.bindings.folderGrants, L("Always allowed to save"), "folder"),
@@ -364,18 +398,24 @@ enum SyncWorkflowLibrary {
     }
 
     /// What would stop a phone's start before any file it attached is fetched: the workflow gone, not set up, or
-    /// a required field the phone can't fill with nothing attached or reused for it. `start` checks again.
-    static func precheck(workflowId raw: String?, attached: Set<String>) -> StartFailure? {
+    /// a required field the phone can't fill with nothing attached, picked from this Mac's folders (`mac_paths`) or
+    /// reused for it. `start` checks again, the same way (`phoneValues`).
+    static func precheck(
+        workflowId raw: String?, attached: Set<String>, values: JSONValue? = nil, device: String? = nil
+    ) -> StartFailure? {
         guard let raw, let id = UUID(uuidString: raw), let workflow = InstalledWorkflowStore.shared.workflow(id: id)
         else { return .notFound }
         let report = setupReport(workflow)
         if report.hasBlockers { return .blocked(report.summary) }
         let fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
         let lastRun = SyncWorkflowInputs.lastRun(workflowId: id)
+        // A path this Mac listed to that phone counts, as it does when the run starts.
+        let given = WorkflowDialogAttention.phoneValues(
+            values?.objectValue ?? [:], fields: fields, prefill: [:], device: device)
         let fillable = fields.allSatisfy { field in
             !field.required || phoneTypes.contains(field.type)
                 || (field.type == .file && attached.contains(field.key))
-                || SyncWorkflowInputs.lastPath(field, lastRun: lastRun) != nil
+                || SyncWorkflowInputs.lastPath(field, lastRun: lastRun) != nil || given[field.key] != nil
         }
         return fillable ? nil : .invalidInput("This workflow needs a file, folder or secret, filled in on the Mac.")
     }
@@ -387,7 +427,8 @@ enum SyncWorkflowLibrary {
     static func start(
         workflowId raw: String?,
         values: JSONValue?,
-        paths: [String: String] = [:]
+        paths: [String: String] = [:],
+        device: String? = nil
     ) -> Result<UUID, StartFailure> {
         guard let raw, let id = UUID(uuidString: raw), let workflow = InstalledWorkflowStore.shared.workflow(id: id)
         else { return .failure(.notFound) }
@@ -396,16 +437,17 @@ enum SyncWorkflowLibrary {
         let schema = workflow.definition.inputSchema
         let fields = WorkflowFormFields.fields(fromInputSchema: schema)
         // Enforced here, not left to the phone: the phone's values count only for the fields it fills in, and
-        // a file or folder field gets only a path this Mac made (a path from the phone would widen what the run
-        // reaches on this Mac). A secret, or a file or folder with none, is filled in on the Mac.
+        // a file or folder field gets only a path this Mac made from a file attached there, or one it listed to
+        // that phone (`mac_paths`, as a form's answer and Try It take): a path typed on the phone would widen what
+        // the run reaches on this Mac. A secret, or a file or folder with none, is filled in on the Mac.
         let made = paths.filter { key, _ in
             fields.contains { $0.key == key && ($0.type == .file || $0.type == .folder) }
         }
-        guard fields.allSatisfy({ !$0.required || phoneTypes.contains($0.type) || made[$0.key] != nil }) else {
+        let given = WorkflowDialogAttention.phoneValues(
+            values?.objectValue ?? [:], fields: fields, prefill: made.mapValues { .string($0) }, device: device)
+        guard fields.allSatisfy({ !$0.required || phoneTypes.contains($0.type) || given[$0.key] != nil }) else {
             return .failure(.invalidInput("This workflow needs a file, folder or secret, filled in on the Mac."))
         }
-        let given = WorkflowDialogAttention.phoneValues(
-            values?.objectValue ?? [:], fields: fields, prefill: made.mapValues { .string($0) })
         let input = WorkflowFormFields.inputValue(
             WorkflowFormFields.initialValues(fields, prefill: given), fields: fields, schema: schema)
         let problems = JSONSchemaValidator.validate(input, against: schema)

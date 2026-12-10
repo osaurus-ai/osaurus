@@ -70,6 +70,13 @@ enum SyncDeviceFeedContract {
         "workflow_run_approvals",
         "workflow_file_fetch",
         "callback_inbox",
+        "workflow_architect",
+        "workflow_step_edit",
+        "workflow_setup",
+        "workflow_recovery",
+        "mac_paths",
+        "workflow_cancel",
+        "workflow_publish",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -184,6 +191,22 @@ enum SyncDeviceFeedContract {
         var settings: PhoneAgentEditing.Settings?
     }
 
+    /// One unsaved draft and the Architect chat it is built in.
+    struct ManagedDraft: Codable, Equatable, Sendable {
+        var id: String
+        /// The chat to continue it in; nil for one with no chat to open.
+        var sessionId: String?
+        var name: String
+        var summary: String?
+        var steps: Int
+        /// The installed workflow it makes the next version of.
+        var editing: String?
+        /// A save the Architect proposed waits on the person.
+        var saveWaiting: Bool?
+        /// The steps changed and no test has passed since.
+        var needsTest: Bool?
+    }
+
     struct ManagedModel: Codable, Equatable, Sendable {
         var id: String
         var name: String
@@ -228,6 +251,12 @@ enum SyncDeviceFeedContract {
         var call: CallState?
         /// The calls the user arranged (`callback_inbox`, §5.10).
         var callbacks: [ArrangedCall]?
+        /// The Architect (`workflow_architect`, §5.11): the agent a chat that builds a workflow runs as. Never in
+        /// `agents`; the phone opens it from its Workflows tab only.
+        var architect: ManagedAgent?
+        /// Unsaved drafts (`workflow_architect`, §5.11), as the Mac's Workflows sidebar lists them under Drafts,
+        /// newest first: the phone's Drafts chip.
+        var drafts: [ManagedDraft]?
         var updatedMs: Int64
     }
 
@@ -276,6 +305,80 @@ enum SyncDeviceFeedContract {
             case workflowFile
             /// `callbackId` (`callback_inbox`): calls off an arranged call, ringing or not.
             case cancelCallback
+            /// `sessionId`, `draftId`, `trigger` (`workflow_architect`): saves the draft the Architect proposed,
+            /// as the save card's Save does, and answers with the installed workflow.
+            case saveWorkflowDraft
+            /// `sessionId`, `draftId` (`workflow_architect`): the save card's Not Now.
+            case dismissWorkflowSave
+            /// `workflowId`, `sessionId`, `fresh` (`workflow_architect`): answers `{"sessionId"}`, the chat to open:
+            /// the latest Architect chat that edited the workflow, or (none, or `fresh`) the phone's new one, seeded.
+            /// With `runId` (`workflow_recovery`): Ask Osaurus to Fix It, the failed run handed to the draft and
+            /// `brief` answered, the message the phone sends.
+            case editWorkflow
+            /// `path` (`mac_paths`): one folder of this Mac's home, for answering a form's file or folder field.
+            case listMacFolder
+            /// `draftId` (`workflow_architect`): the Drafts list's Delete Draft, as the Mac's: the draft and its test
+            /// runs go, its chat stays.
+            case deleteWorkflowDraft
+            /// `sessionId`, `draftId` (`workflow_architect`): the builder's Undo Last Change, as the Mac's preview
+            /// has it.
+            case undoWorkflowDraft
+            /// `sessionId`, `draftId`, `input` (`workflow_architect`): the builder's Try It, one test run of the draft.
+            case tryWorkflowDraft
+            /// `sessionId`, `draftId`: the builder's Stop, while a try runs.
+            case stopWorkflowDraftTry
+            /// `runId` (`workflow_cancel`): stops a run still going, as the Mac's Stop does.
+            case cancelWorkflowRun
+            /// `sessionId`, `draftId`, `stepId`, `values`? (`workflow_step_edit`): the step's Edit Step sheet
+            /// (`DraftStepForm`), with the phone's unsaved values when given.
+            case workflowDraftStepForm
+            /// `sessionId`, `draftId`, `stepId`, `values` (`workflow_step_edit`): the sheet's Save.
+            case editWorkflowDraftStep
+            /// `sessionId`, `draftId`, `stepId`, `model` (`workflow_step_edit`): the step's Runs On; nil or empty for
+            /// the workflow's choice.
+            case setWorkflowDraftStepModel
+            /// `sessionId`, `draftId`, `stepId`, `bypassed` (`workflow_step_edit`): Bypass This Step / Run This Step.
+            case setWorkflowDraftStepBypassed
+            /// `sessionId`, `draftId`, `stepId` (`workflow_step_edit`): Delete Step.
+            case deleteWorkflowDraftStep
+            /// `sessionId`, `draftId`, `stepId` (`workflow_step_edit`): Test From This Step; answers `{"runId"}`.
+            case testWorkflowDraftFromStep
+            /// `workflowId`, `slot` (`workflow_setup`): the slot's Runs On choices, answered as `{"options"}`.
+            case workflowModelChoices
+            /// `workflowId`, `slot`, `model` (`workflow_setup`): the model a saved workflow's slot runs on; nil or
+            /// empty for the workflow's choice.
+            case setWorkflowModel
+            /// `workflowId`, `key` (`workflow_setup`): a one-use key to seal the workflow key's value to, answered as
+            /// `{"sealId", "sealKey"}`.
+            case workflowSecretSealKey
+            /// `workflowId`, `key`, `sealId`, `sealed` (`workflow_setup`): the value, sealed to that one-use key: only
+            /// this Mac opens it. Stored as the Set Up sheet stores a key.
+            case setWorkflowSecret
+            /// `workflowId`, `key`, `path` (`workflow_setup`): the folder a workflow's folder `key` uses; only a path
+            /// this Mac listed to the phone (`listMacFolder`).
+            case setWorkflowFolder
+            /// `sessionId`, `draftId` (`workflow_setup`): what a draft's test still needs, as the Set Up Test Run
+            /// wizard opens on, answered as `{"steps"}` (its steps, each with every requirement). The setup ops take
+            /// `sessionId` and `draftId` in place of `workflowId` to set a draft's test settings.
+            case workflowDraftSetup
+            /// `runId` (`workflow_recovery`): Retry from Failed Step, as the Mac's run page; answers `{"runId"}`.
+            case retryWorkflowRun
+            /// `workflowId` (`workflow_publish`): what the phone's Publish sheet needs (`WorkflowPublishForm`):
+            /// whether it can be published, as whom, what is live, the listing to start from, and a one-use key to
+            /// seal a password to.
+            case workflowPublishForm
+            /// `workflowId`, `visibility`, `name`?, `description`? (summary), `topics`?, `version`? (publish as this
+            /// version, above the registry's), `sealId` + `sealed` for a password (`workflow_publish`): the Share
+            /// sheet's Publish, signed by this Mac's Osaurus ID; answers `WorkflowPublishOutcome`.
+            case publishWorkflow
+            /// `workflowId`, `visibility`, `sealId` + `sealed` for a password (`workflow_publish`): Manage Published's
+            /// visibility; answers `WorkflowPublishOutcome`.
+            case setWorkflowVisibility
+            /// `workflowId`, `name`?, `description`?, `topics`? (`workflow_publish`): the listing as the store shows
+            /// it; answers `WorkflowPublishOutcome`.
+            case editWorkflowListing
+            /// `workflowId` (`workflow_publish`): Take Down. Its page stops working; publishing again brings it back.
+            case unpublishWorkflow
             /// An op this Mac's build doesn't know.
             case unsupported
 
@@ -329,6 +432,37 @@ enum SyncDeviceFeedContract {
         var fileId: String?
         /// `cancelCallback`: the arranged call's id.
         var callbackId: String?
+        /// `saveWorkflowDraft`, `dismissWorkflowSave`, `editWorkflow`: the Architect chat's session id.
+        var sessionId: String?
+        /// `saveWorkflowDraft`, `dismissWorkflowSave`: the draft the save card names.
+        var draftId: String?
+        /// `saveWorkflowDraft`: also create the automation the Architect proposed.
+        var trigger: Bool?
+        /// `editWorkflow`: start a new chat rather than continue the latest one that edited the workflow (the phone
+        /// doesn't have that chat).
+        var fresh: Bool?
+        /// `listMacFolder`: the folder to list; nil for the starting places.
+        var path: String?
+        /// The `workflow_step_edit` ops: the draft's step.
+        var stepId: String?
+        /// `editWorkflowDraftStep`: the sheet's values by field key (`DraftStepField.key`), as text.
+        var values: [String: JSONValue]?
+        /// `setWorkflowDraftStepBypassed`
+        var bypassed: Bool?
+        /// `workflowModelChoices`, `setWorkflowModel`: the model slot.
+        var slot: String?
+        /// `setWorkflowSecret`: the one-use key's id (`workflowSecretSealKey`) and the value sealed to it.
+        var sealId: String?
+        var sealed: PairingKeyEnvelope.Sealed?
+        /// `publishWorkflow`, `setWorkflowVisibility`: `public`, `hidden` (unlisted) or `password`.
+        var visibility: String?
+        /// `publishWorkflow`, `editWorkflowListing`: the store topics (`ListingTopic` ids), at most 3.
+        var topics: [String]?
+        /// `publishWorkflow`, `editWorkflowListing`: the runs to show as examples, by id, in order (at most 6); `[]`
+        /// clears them, none leaves them.
+        var exampleRunIds: [String]?
+        /// `publishWorkflow`: publish as this version, the one the Mac offered after `version_not_newer`.
+        var version: Int?
         var requestedMs: Int64
 
         init(

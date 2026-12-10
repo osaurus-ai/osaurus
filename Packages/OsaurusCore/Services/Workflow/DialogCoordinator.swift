@@ -239,7 +239,13 @@ enum WorkflowDialogNotifier {
     static var onPresented: (PendingDialog) -> Void = { dialog in
         if dialog.caller.background {
             NotificationService.shared.postWorkflowNeedsInput(dialog)
-        } else if reachesPhone(dialog.caller, hasReader: SyncPhoneDevices.shared.hasFeedReader) {
+        } else if reachesPhone(
+            dialog.caller, hasReader: SyncPhoneDevices.shared.hasFeedReader,
+            hostedForPhone: (dialog.caller.sessionID.flatMap(UUID.init(uuidString:))
+                .map { SyncHostRunner.shared.isHosting(sessionId: $0) } ?? false)
+                // A try the phone's builder started (`tryWorkflowDraft`).
+                || SyncWorkflowDrafts.phoneTries.contains(dialog.caller.rootRunID ?? dialog.runID))
+        {
             NotificationService.shared.postWorkflowNeedsInput(dialog, phoneOnly: true)
         }
     }
@@ -248,14 +254,17 @@ enum WorkflowDialogNotifier {
     /// button, an agent in an open chat, their sub-workflows) also goes to
     /// the iPhone, so it can be answered there; whichever answers first
     /// wins, as both go through `DialogCoordinator.answer`. Not a test run,
-    /// an event (already background), or a run for someone else.
-    static func reachesPhone(_ caller: WorkflowCaller, hasReader: Bool) -> Bool {
+    /// an event (already background), or a run for someone else. A test run
+    /// the Architect started in a chat another device is running here
+    /// (`hostedForPhone`) goes too: nobody is at this Mac to answer it.
+    static func reachesPhone(_ caller: WorkflowCaller, hasReader: Bool, hostedForPhone: Bool = false) -> Bool {
         guard hasReader, !caller.background, caller.onBehalfOf == nil, !caller.isExternalSurface else {
             return false
         }
         switch caller.kind {
         case .user, .agent, .orchestrator, .workflow: return true
-        case .test, .event: return false
+        case .test: return hostedForPhone
+        case .event: return false
         }
     }
     static var onResolved: (UUID) -> Void = { id in

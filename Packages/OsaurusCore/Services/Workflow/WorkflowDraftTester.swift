@@ -33,6 +33,12 @@ enum WorkflowDraftTester {
             draft.template(), bindings: bindings, subjectId: draft.id, agentsByName: true, exactSecrets: true)
         if report.hasBlockers {
             drafts.setupRequest = draft.id
+            ArchitectParityLog.write(
+                "setup",
+                [
+                    ("why", "test needs setup"), ("draft", draft.id.uuidString),
+                    ("blocking", report.blocking.map(\.title)),
+                ])
             return .failure(.needsSetup(report.blocking))
         }
         let runID = WorkflowRunService.shared.startTest(

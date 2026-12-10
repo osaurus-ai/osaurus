@@ -1347,6 +1347,12 @@ final class WorkflowTestTool: OsaurusTool, PermissionedTool, @unchecked Sendable
                 exactSecrets: true)
             if report.hasBlockers {
                 drafts.setupRequest = draft.id
+                ArchitectParityLog.write(
+                    "setup",
+                    [
+                        ("why", "refused step"), ("draft", draft.id.uuidString),
+                        ("blocking", report.blocking.map(\.title)),
+                    ])
                 return setupHint(report.blocking)
             }
         }
@@ -1562,12 +1568,14 @@ final class WorkflowProposeSaveTool: OsaurusTool, @unchecked Sendable {
             if let editing = WorkflowDraftTool.editing(draft) { out["updates"] = editing["name"] }
             if let renames = WorkflowDraftSaver.renameNotice(for: draft) { out["renames"] = renames }
             WorkflowTestTool.addAccess(draft, run: nil, to: &out)
+            let proposal = WorkflowDraftStore.SaveProposal(
+                draftID: draft.id, name: draft.name, version: next, changelog: changelog,
+                updates: out["updates"] as? String)
             if ChatExecutionContext.harnessTokenAgentId != nil {
-                WorkflowDraftStore.shared.recordSaveProposal(
-                    .init(
-                        draftID: draft.id, name: draft.name, version: next, changelog: changelog,
-                        updates: out["updates"] as? String))
+                WorkflowDraftStore.shared.recordSaveProposal(proposal)
             }
+            // Waits for the person wherever they are: the iPhone shows it from the draft's synced record.
+            WorkflowDraftStore.shared.recordOpenSave(proposal)
             return ToolEnvelope.success(tool: tool, result: out)
         }
     }
