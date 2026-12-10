@@ -196,6 +196,24 @@ struct ModelManagerSuggestedTests {
         )
     }
 
+    @Test @MainActor func nanbeige43Entries_carryBootstrapSizesAndNanbeigeType() async {
+        await withIsolatedModelSizeCache {
+            let suggested = ModelManager().suggestedModels
+            let jang6 = suggested.first { $0.id == "OsaurusAI/Nanbeige4.3-3B-JANG_6M" }
+            let jang8 = suggested.first { $0.id == "OsaurusAI/Nanbeige4.3-3B-JANG_8M" }
+
+            #expect(jang6 != nil)
+            #expect(jang6?.modelType == "nanbeige")
+            #expect(jang6?.downloadSizeBytes == 4_118_000_000)
+            #expect(jang6?.useCase == .coding)
+
+            #expect(jang8 != nil)
+            #expect(jang8?.modelType == "nanbeige")
+            #expect(jang8?.downloadSizeBytes == 4_692_000_000)
+            #expect(jang8?.useCase == .coding)
+        }
+    }
+
     @Test @MainActor func nanbeige42Entry_isCatalogOnlyJang6m() async {
         await withIsolatedModelSizeCache {
             let suggested = ModelManager().suggestedModels
