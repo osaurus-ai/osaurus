@@ -1376,7 +1376,10 @@ struct AgentDetailView: View {
     @State private var agentRuntime: AgentRuntime = .builtIn
     @ObservedObject private var harnessRuntimeStore = HarnessRuntimeStore.shared
     @State private var chatQuickActions: [AgentQuickAction]?
+    @State private var chatQuickActionsHidden: Bool?
     @State private var editingQuickActionId: UUID?
+    @State private var pickingQuickActionIconId: UUID?
+    @State private var showResetQuickActionsConfirm = false
     @State private var pluginInstructionsMap: [String: String] = [:]
     /// Positive-polarity local mirrors of `Agent.toolsEnabled` /
     /// `Agent.memoryEnabled` (default true). The Abilities overview cards
@@ -1623,6 +1626,9 @@ struct AgentDetailView: View {
     /// `views` / `activity` map to sections). Cleared once the user
     /// navigates away so manual re-entry lands on the default section.
     @State private var databaseSection: AgentDatabaseSection = .overview
+    @State private var abilitiesRowWidth: CGFloat = 0
+    @State private var abilitiesTabsWidth: CGFloat = 0
+    @State private var abilitiesContextWidth: CGFloat = 0
     @State private var saveIndicator: String?
     @State private var saveDebounceTask: Task<Void, Never>?
     @State private var showDeleteConfirm = false
@@ -2085,6 +2091,15 @@ struct AgentDetailView: View {
                 secondaryButton: .cancel(L("Cancel"))
             )
             .themedAlert(
+                L("Reset Action Bar?"),
+                isPresented: $showResetQuickActionsConfirm,
+                message: L(
+                    "This removes this agent's \(chatQuickActions?.count ?? 0) actions and shows the built-in prompts instead. It can't be undone."
+                ),
+                primaryButton: .destructive(L("Reset")) { resetQuickActions() },
+                secondaryButton: .cancel(L("Cancel"))
+            )
+            .themedAlert(
                 L("Retry plugin load?"),
                 isPresented: Binding(
                     get: { pendingFailedPluginRetry != nil },
@@ -2316,23 +2331,41 @@ struct AgentDetailView: View {
     private var abilitiesSubTabs: some View {
         let pages = abilitiesPages
         let failed = pages.filter { if case .failedPlugin = $0.tab { return true } else { return false } }
-        return HStack(spacing: theme.settingsInlineGap) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                AnimatedTabSelector(
-                    selection: abilitiesPageBinding,
-                    tabs: pages,
-                    badges: Dictionary(uniqueKeysWithValues: failed.map { ($0, 1) })
-                )
-                .fixedSize()
-            }
-            AgentAbilityContextPreviewBar(
-                preview: abilityContextPreview,
-                delta: abilityContextDelta,
-                enabledCount: abilityFlagValues.filter { $0 }.count,
-                totalCount: abilityFlagValues.count
+        let tabs = ScrollView(.horizontal, showsIndicators: false) {
+            AnimatedTabSelector(
+                selection: abilitiesPageBinding,
+                tabs: pages,
+                badges: Dictionary(uniqueKeysWithValues: failed.map { ($0, 1) })
             )
             .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesTabsWidth = $0 }
         }
+        let context = AgentAbilityContextPreviewBar(
+            preview: abilityContextPreview,
+            delta: abilityContextDelta,
+            enabledCount: abilityFlagValues.filter { $0 }.count,
+            totalCount: abilityFlagValues.count
+        )
+        .fixedSize()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesContextWidth = $0 }
+        // The estimate drops under the tabs rather than cutting them off.
+        let stacks = abilitiesRowWidth > 0
+            && abilitiesTabsWidth + theme.settingsInlineGap + abilitiesContextWidth > abilitiesRowWidth
+        return Group {
+            if stacks {
+                VStack(alignment: .leading, spacing: theme.space.s8) {
+                    tabs
+                    context
+                }
+            } else {
+                HStack(spacing: theme.settingsInlineGap) {
+                    tabs
+                    context
+                }
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesRowWidth = $0 }
     }
 
     /// Overview, Tables, Saved Views and History, with the workspace-wide
@@ -5465,14 +5498,14 @@ struct AgentDetailView: View {
     }
 
     /// General → Action Bar: the quick prompts under a new chat's
-    /// composer. `nil` is the defaults, an empty list hides the bar, and
-    /// anything else is the agent's own list.
+    /// composer. `nil` is the defaults, anything else is the agent's own
+    /// list. Hiding only sets the flag, so the list survives.
     private var actionBarSection: some View {
         let actions = $chatQuickActions
         let defaults = AgentQuickAction.defaultChatQuickActions
-        let enabled = chatQuickActions.map { !$0.isEmpty } ?? true
+        let enabled = chatQuickActionsHidden != true && chatQuickActions?.isEmpty != true
         let resolved = chatQuickActions ?? defaults
-        let isCustomized = chatQuickActions != nil
+        let isCustomized = chatQuickActions?.isEmpty == false
 
         return SettingsSection(
             title: "Action Bar",
@@ -5484,9 +5517,7 @@ struct AgentDetailView: View {
                 HStack(spacing: theme.space.s8) {
                     if isCustomized {
                         SettingsButton(.tertiary, "Reset to Defaults", icon: "arrow.uturn.backward", size: .compact) {
-                            actions.wrappedValue = nil
-                            editingQuickActionId = nil
-                            debouncedSave()
+                            showResetQuickActionsConfirm = true
                         }
                     }
                     SettingsButton(.secondary, "Add Action", icon: "plus", size: .compact) {
@@ -5507,7 +5538,10 @@ struct AgentDetailView: View {
                 isOn: Binding(
                     get: { enabled },
                     set: { newEnabled in
-                        actions.wrappedValue = newEnabled ? nil : []
+                        chatQuickActionsHidden = newEnabled ? nil : true
+                        // A list saved empty by an older build has nothing to
+                        // restore; showing the bar again shows the defaults.
+                        if newEnabled, actions.wrappedValue?.isEmpty == true { actions.wrappedValue = nil }
                         editingQuickActionId = nil
                         debouncedSave()
                     }
@@ -5581,12 +5615,15 @@ struct AgentDetailView: View {
             if isEditing, isCustomized {
                 VStack(spacing: theme.space.s10) {
                     HStack(spacing: theme.space.s10) {
-                        SettingsTextField(
-                            placeholder: L("SF Symbol name"),
-                            text: quickActionBinding(in: actions, for: action.id, keyPath: \.icon),
-                            icon: "star"
+                        SettingsSymbolPicker(
+                            source: .catalog(.shared, allowsCustom: true),
+                            selection: quickActionIconBinding(in: actions, for: action.id),
+                            isPresented: Binding(
+                                get: { pickingQuickActionIconId == action.id },
+                                set: { pickingQuickActionIconId = $0 ? action.id : nil }
+                            ),
+                            help: "Choose Icon"
                         )
-                        .frame(width: 160)
 
                         SettingsTextField(
                             placeholder: L("Display text"),
@@ -5596,9 +5633,12 @@ struct AgentDetailView: View {
                     }
 
                     SettingsTextField(
-                        placeholder: L("Prompt prefix (e.g. 'Explain ')"),
+                        placeholder: L("Starter prompt (e.g. 'Help me plan my meals for the next 7 days.')"),
                         text: quickActionBinding(in: actions, for: action.id, keyPath: \.prompt),
-                        icon: "text.cursor"
+                        icon: "text.cursor",
+                        axis: .vertical,
+                        lineLimit: 6,
+                        minLines: 2
                     )
                 }
                 .padding(.leading, Self.quickActionTileSize + theme.space.s12)
@@ -5606,6 +5646,12 @@ struct AgentDetailView: View {
             }
         }
         .animation(theme.motion.quick, value: isEditing)
+    }
+
+    /// An empty icon shows as `star`, matching the row's tile.
+    private func quickActionIconBinding(in actions: Binding<[AgentQuickAction]?>, for id: UUID) -> Binding<String> {
+        let icon = quickActionBinding(in: actions, for: id, keyPath: \.icon)
+        return Binding(get: { icon.wrappedValue.isEmpty ? "star" : icon.wrappedValue }, set: { icon.wrappedValue = $0 })
     }
 
     private func quickActionBinding(
@@ -5624,6 +5670,12 @@ struct AgentDetailView: View {
                 }
             }
         )
+    }
+
+    private func resetQuickActions() {
+        chatQuickActions = nil
+        editingQuickActionId = nil
+        debouncedSave()
     }
 
     private func moveQuickAction(in actions: Binding<[AgentQuickAction]?>, from index: Int, direction: Int) {
@@ -5912,6 +5964,7 @@ struct AgentDetailView: View {
         claudeCodeConfig = agentManager.effectiveClaudeCodeConfig(for: agent.id)
         agentRuntime = agentManager.effectiveRuntime(for: agent)
         chatQuickActions = agent.chatQuickActions
+        chatQuickActionsHidden = agent.chatQuickActionsHidden
         chatGreetingDraft = agent.chatGreeting ?? ""
         chatSubtitleDraft = agent.chatSubtitle ?? ""
         toolsEnabled = agent.toolsEnabled
@@ -6088,6 +6141,7 @@ struct AgentDetailView: View {
             maxTokens: Int(maxTokens),
             generationSettings: generationSettings,
             chatQuickActions: chatQuickActions,
+            chatQuickActionsHidden: chatQuickActionsHidden,
             chatGreeting: {
                 let trimmed = chatGreetingDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.isEmpty ? nil : trimmed

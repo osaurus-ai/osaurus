@@ -13152,7 +13152,7 @@ struct ChatView: View {
             actions = AgentQuickAction.architectEditQuickActions(workflowName: draft.name)
         } else {
             mode = .start
-            actions = windowState.activeAgent.chatQuickActions ?? AgentQuickAction.architectQuickActions
+            actions = windowState.activeAgent.actionBarQuickActions(defaults: AgentQuickAction.architectQuickActions)
         }
         return ArchitectChatEmptyState(
             mode: mode, quickActions: actions,
@@ -13174,8 +13174,8 @@ struct ChatView: View {
         {
             return AgentQuickAction.architectEditQuickActions(workflowName: draft.name)
         }
-        return windowState.activeAgent.chatQuickActions
-            ?? (windowState.agentId == Agent.defaultId
+        return windowState.activeAgent.actionBarQuickActions(
+            defaults: windowState.agentId == Agent.defaultId
                 ? AgentQuickAction.defaultConfigurationQuickActions
                 : AgentQuickAction.defaultChatQuickActions)
     }

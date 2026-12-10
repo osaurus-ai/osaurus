@@ -4046,10 +4046,11 @@ public enum SettingsSearchIndex {
             title: "Show Action Bar",
             keywords: [
                 "quick actions", "quick prompts", "action bar", "suggested prompts", "composer prompts",
-                "add action", "hide action bar",
+                "add action", "hide action bar", "starter prompts", "starters", "conversation starters",
+                "action icon", "choose icon",
             ],
             subTab: "configure",
-            disambiguation: "Custom agent → General → Action Bar: the quick prompts under the composer in a new chat with this agent. Off hides the bar; Add Action makes the agent's own list and Reset to Defaults returns to the default prompts. Formerly on the agent's Appearance tab."
+            disambiguation: "Custom agent → General → Action Bar: the starter buttons under the composer in a new chat with this agent; a tap fills the composer with the starter's prompt. Off hides the bar and keeps the agent's own starters for when it is turned back on. Add Action adds a starter (icon from a searchable symbol picker, label, prompt); Reset to Defaults asks before returning to the default prompts. Formerly on the agent's Appearance tab."
         ),
         .init(
             id: "agents.autoSpeak",

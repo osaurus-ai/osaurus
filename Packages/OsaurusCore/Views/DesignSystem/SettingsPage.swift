@@ -365,6 +365,7 @@ struct SettingsPageHeader<
     @State private var fullActionsWidth: CGFloat = 0
     @State private var collapsedActionsWidth: CGFloat = 0
     @State private var titleWidth: CGFloat = 0
+    @State private var leadingWidth: CGFloat = 0
 
     init(
         title: String,
@@ -433,7 +434,9 @@ struct SettingsPageHeader<
     /// could present an action's popover twice).
     private var actionsFit: ActionsFit {
         guard hasActions, availableWidth > 0, fullActionsWidth > 0 else { return .inline }
-        let titleNeed = min(max(titleWidth, Self.minimumTitleWidth), availableWidth)
+        // The avatar sits beside the title, so it takes from the title's room.
+        let leadingNeed = hasLeading ? leadingWidth + theme.settingsInlineGap : 0
+        let titleNeed = min(max(titleWidth, Self.minimumTitleWidth) + leadingNeed, availableWidth)
         func fits(_ width: CGFloat) -> Bool {
             titleNeed + theme.space.s16 + width <= availableWidth
         }
@@ -504,6 +507,7 @@ struct SettingsPageHeader<
         if hasLeading {
             HStack(alignment: .center, spacing: theme.settingsInlineGap) {
                 leading
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { leadingWidth = $0 }
                 titleBlock
             }
             .layoutPriority(1)
@@ -576,8 +580,12 @@ struct SettingsPageHeader<
         }
         .environment(\.settingsCollapsesButtonLabels, collapsed)
         .fixedSize()
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            if collapsed { collapsedActionsWidth = width } else { fullActionsWidth = width }
+        // Keyed on the form too: with no labels to hide, both forms are the
+        // same width and a width-only key would never report the second.
+        .onGeometryChange(for: SettingsMeasuredForm.self) {
+            SettingsMeasuredForm(collapsed: collapsed, width: $0.size.width)
+        } action: { form in
+            if form.collapsed { collapsedActionsWidth = form.width } else { fullActionsWidth = form.width }
         }
     }
 }
