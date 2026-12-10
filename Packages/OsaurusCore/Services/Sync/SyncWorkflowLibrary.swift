@@ -321,11 +321,11 @@ enum SyncWorkflowLibrary {
         for secret in reqs.secrets {
             let item = report?.items.first { $0.kind == .secret && $0.value == secret.key }
             let connection = workflow.bindings.secrets[secret.key].map(WorkflowSecretsKeychain.isConnectionAccount)
+            let typed = secret.oauth2 == nil && connection != true
             needs.append(
                 Row(
-                    icon: "key", title: secret.label, detail: item?.detail ?? L("Stored"),
-                    problem: item == nil ? nil : true,
-                    secret: secret.oauth2 == nil && connection != true ? secret.key : nil))
+                    icon: "key", title: secret.label, detail: SyncWorkflowSetup.keyDetail(item, typed: typed),
+                    problem: item == nil ? nil : true, secret: typed ? secret.key : nil))
         }
         if !reqs.network.isEmpty {
             needs.append(

@@ -152,12 +152,13 @@ enum SyncWorkflowSetup {
             case .secrets:
                 for secret in reqs.secrets {
                     let item = issue(secret.key)
-                    var row = Row(
-                        icon: "key", title: secret.label, detail: item?.detail ?? L("Stored"),
-                        problem: item == nil ? nil : true)
                     // A typed key only: a key bound to a connection is changed on the Mac, never typed over.
                     let connection = bindings.secrets[secret.key].map(WorkflowSecretsKeychain.isConnectionAccount)
-                    if secret.oauth2 == nil, connection != true { row.secret = secret.key }
+                    let typed = secret.oauth2 == nil && connection != true
+                    var row = Row(
+                        icon: "key", title: secret.label, detail: Self.keyDetail(item, typed: typed),
+                        problem: item == nil ? nil : true)
+                    if typed { row.secret = secret.key }
                     rows.append(row)
                 }
             case .folders:
@@ -281,6 +282,14 @@ enum SyncWorkflowSetup {
         }
         guard secret.oauth2 == nil else { return .failure(.signInOnly) }
         return .success(secret)
+    }
+
+    /// A key row's line on the phone: "Stored", or "Not set" for a typed key with no value (the Mac's own words
+    /// point at its Settings → Vault, which the phone hasn't); else the Mac's words (an expired sign-in, a gone
+    /// connection).
+    static func keyDetail(_ item: SetupItem?, typed: Bool) -> String {
+        guard let item else { return L("Stored") }
+        return typed ? L("Not set") : item.detail
     }
 
     /// A one-use key for the phone to seal `key`'s value to. Answered with the subject's id too: the phone binds its
