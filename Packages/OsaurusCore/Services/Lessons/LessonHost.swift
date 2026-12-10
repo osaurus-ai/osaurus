@@ -56,8 +56,13 @@ final class LiveLessonHost: LessonHost {
     func snapshot() -> LessonSnapshot {
         var snapshot = LessonSnapshot()
         if let window {
-            snapshot.surface = LessonSurface(rawValue: window.mainSurface.rawValue) ?? .home
-            snapshot.fields[.chatInput] = window.session.unsentComposerText
+            if window.isOnAgentCreation {
+                snapshot.surface = .newAgent
+                snapshot.fields[.agentBrief] = window.session.unsentComposerText
+            } else {
+                snapshot.surface = LessonSurface(rawValue: window.mainSurface.rawValue) ?? .home
+                snapshot.fields[.chatInput] = window.session.unsentComposerText
+            }
             if window.mainSurface == .workflows {
                 snapshot.fields[.workflowBrief] = window.workflowCreationSession.unsentComposerText
             }
@@ -71,9 +76,6 @@ final class LiveLessonHost: LessonHost {
                     return $0.isMLXFormat && $0.isLikelyChatCapable
                 }.count
             }
-        }
-        if let creator = AgentCreatorController.shared.chat?.session {
-            snapshot.fields[.agentBrief] = creator.unsentComposerText
         }
         let permissions = SystemPermissionService.shared.permissionStates
         snapshot.grantedPermissions = Set(permissions.compactMap { $0.value ? $0.key : nil })
@@ -180,11 +182,7 @@ final class LiveLessonHost: LessonHost {
 
     /// The session whose model the person is looking at.
     private func modelSession(in window: ChatWindowState) -> ChatSession? {
-        switch window.mainSurface {
-        case .workflows: return window.workflowCreationSession
-        case .newAgent: return AgentCreatorController.shared.chat?.session
-        default: return window.session
-        }
+        window.mainSurface == .workflows ? window.workflowCreationSession : window.session
     }
 
     func go(_ destination: LessonDestination) {
@@ -203,11 +201,12 @@ final class LiveLessonHost: LessonHost {
         case .customizeHome:
             manager.showHomeSurface(customizing: true)
         case .chat:
-            guard let window = manager.lessonWindowState() else { return }
+            guard let window = manager.currentOrNewWindowState() else { return }
             window.showMainSurface(.chat)
+            if window.isOnAgentCreation { window.showChatBeforeAgentCreation() }
             manager.showWindow(id: window.windowId)
         case .newChat:
-            guard let window = manager.lessonWindowState() else { return }
+            guard let window = manager.currentOrNewWindowState() else { return }
             window.showMainSurface(.chat)
             window.startNewChat()
             manager.showWindow(id: window.windowId)
@@ -236,9 +235,9 @@ final class LiveLessonHost: LessonHost {
 
     private func fieldSession(_ field: LessonField) -> ChatSession? {
         switch field {
-        case .chatInput: return window?.session
+        case .chatInput: return window.flatMap { $0.isOnAgentCreation ? nil : $0.session }
         case .workflowBrief: return window?.workflowCreationSession
-        case .agentBrief: return AgentCreatorController.shared.chat?.session
+        case .agentBrief: return window.flatMap { $0.isOnAgentCreation ? $0.session : nil }
         }
     }
 
@@ -297,12 +296,12 @@ final class LiveLessonHost: LessonHost {
 
     func focusMainWindow() {
         let manager = ChatWindowManager.shared
-        guard let window = manager.lessonWindowState() else { return }
+        guard let window = manager.currentOrNewWindowState() else { return }
         manager.showWindow(id: window.windowId)
     }
 
     func openModelPicker() {
-        guard let window = ChatWindowManager.shared.lessonWindowState() else { return }
+        guard let window = ChatWindowManager.shared.currentOrNewWindowState() else { return }
         NotificationCenter.default.post(name: .lessonOpenModelPicker, object: window.windowId)
     }
 
@@ -316,7 +315,7 @@ final class LiveLessonHost: LessonHost {
             support.draft = draft
         }
         let manager = ChatWindowManager.shared
-        guard let window = manager.lessonWindowState() else { return }
+        guard let window = manager.currentOrNewWindowState() else { return }
         window.showMainSurface(.help)
         manager.showWindow(id: window.windowId)
     }

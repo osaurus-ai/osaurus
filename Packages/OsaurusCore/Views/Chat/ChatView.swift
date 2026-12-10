@@ -10663,7 +10663,6 @@ struct ChatView: View {
     @AppStorage("agentCreationChatWidth") private var storedAgentChatWidth: Double = 0
     /// Transient creation chat width while that divider's drag is in flight.
     @State private var liveCreationChatWidth: Double?
-    /// The New Agent intro's "Fill it in yourself" was chosen.
     /// Measured height of the find bar, reserved above the thread while the
     /// bar is open so it never covers the first message.
     @State private var findBarHeight: CGFloat = 0
@@ -11483,24 +11482,10 @@ struct ChatView: View {
 
     // MARK: - Initializers
 
-    /// Hosted inside another surface (Settings' New Agent creator) rather
-    /// than a chat window: no rail, sidebar, titlebar or window sizing.
-    private var isEmbedded = false
-    /// Embedded only: the draft panel's Create hands the new agent's id here.
-    private var onAgentCreated: ((UUID) -> Void)?
-    /// Embedded only: the draft panel's Discard Draft lands here.
-    private var onAgentDiscarded: (() -> Void)?
-
     /// Multi-window initializer with window state
-    init(
-        windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil,
-        onAgentDiscarded: (() -> Void)? = nil
-    ) {
+    init(windowState: ChatWindowState) {
         _windowState = ObservedObject(wrappedValue: windowState)
         _observedSession = ObservedObject(wrappedValue: windowState.session)
-        isEmbedded = embedded
-        self.onAgentCreated = onAgentCreated
-        self.onAgentDiscarded = onAgentDiscarded
     }
 
     /// Convenience initializer with window ID and optional initial state
@@ -11762,10 +11747,10 @@ struct ChatView: View {
     /// with its own open state, so narrowing the window never rewrites
     /// the user's docked choice.
     private func shellLayout(windowWidth: CGFloat) -> ChatShellLayout {
-        let isChat = windowState.mainSurface == .chat && !isEmbedded
-        let railWidth = isEmbedded ? 0 : ChatShellLayout.railWidth
+        let isChat = windowState.mainSurface == .chat
+        let railWidth = ChatShellLayout.railWidth
         let breakpoint = ChatShellLayout.breakpoint(forAvailableWidth: windowWidth - railWidth)
-        let sidebarRequested = (isChat || (windowState.newAgentHasSidebar && !isEmbedded))
+        let sidebarRequested = isChat && !windowState.agentCreationHidesSidebar
             && (breakpoint == .compact ? windowState.isCompactSidebarPresented : windowState.showSidebar)
         return ChatShellLayout(
             windowWidth: windowWidth,
@@ -11782,7 +11767,7 @@ struct ChatView: View {
     }
 
     /// Room kept clear at the top for the window's titlebar strip.
-    private var topInset: CGFloat { isEmbedded ? 0 : Self.headerHeight(theme) }
+    private var topInset: CGFloat { Self.headerHeight(theme) }
 
     /// The context panel's pane on screen, if any: File Changes, once
     /// the chat has some (`ChatWindowState.contextPane`). Past chats live
@@ -11910,14 +11895,12 @@ struct ChatView: View {
     /// handoff it needs. Kept out of `chatModeContent` so the layout
     /// expression stays type-checkable.
     private func navigatorRail(width sidebarWidth: CGFloat) -> some View {
-        // New Agent covers the window's chat: no chat row is on screen.
-        let showsChat = windowState.mainSurface != .newAgent
-        return ChatSessionSidebar(
+        ChatSessionSidebar(
             sessions: windowState.filteredSessions,
             agentId: windowState.agentId,
             width: sidebarWidth,
-            activeSessionId: showsChat ? session.sessionId : nil,
-            activeOpenTabId: showsChat ? windowState.activeTabId : nil,
+            activeSessionId: session.sessionId,
+            activeOpenTabId: windowState.activeTabId,
             openChats: windowState.tabs,
             onSelectOpenChat: { windowState.selectTab(id: $0); closeCompactDrawer() },
             onCloseOpenChat: { windowState.closeTab(id: $0) },
@@ -12003,17 +11986,14 @@ struct ChatView: View {
                 : layout.threadContentWidth
 
             HStack(alignment: .top, spacing: theme.space.s0) {
-                if !isEmbedded {
-                    MainNavigationRail(windowState: windowState)
-                        .padding(.top, topInset)
-                }
+                MainNavigationRail(windowState: windowState)
+                    .padding(.top, topInset)
                 HStack(alignment: .top, spacing: theme.space.s0) {
                 // Sidebar, docked beside the content (regular and wide).
                 // Stays mounted at its own width while hidden: opening and
                 // closing only animates the clipped column it slides through,
                 // so the rail is neither rebuilt nor re-laid out per frame.
-                let keepsSidebarMounted = layout.breakpoint != .compact
-                    && (windowState.mainSurface == .chat || windowState.mainSurface == .newAgent) && !isEmbedded
+                let keepsSidebarMounted = layout.breakpoint != .compact && windowState.mainSurface == .chat
                 let railWidth = sidebarDocked ? sidebarWidth : clampedSidebarWidth
                 VStack(alignment: .leading, spacing: theme.space.s0) {
                     if sidebarDocked || keepsSidebarMounted {
@@ -12412,10 +12392,10 @@ struct ChatView: View {
                                 onStopGenerating: { session.stop() },
                                 userMessageCount: session.turns.filter { $0.role == .user && $0.origin != .authored }.count,
                                 onStartChat: { windowState.startNewChat(with: $0) },
-                                onCreated: onAgentCreated,
+                                onCreated: { windowState.finishAgentCreation(createdAgentId: $0) },
                                 startsEditing: windowState.agentCreatorFillingIn,
                                 isAsking: session.promptQueue.current != nil,
-                                onDiscard: onAgentDiscarded)
+                                onDiscard: { windowState.discardAgentCreation() })
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))
                         } else {
@@ -12465,7 +12445,7 @@ struct ChatView: View {
                                 showsSidebar: windowState.showWorkflowsSidebar,
                                 isDrawerPresented: windowState.isWorkflowsDrawerPresented,
                                 preferredSidebarWidth: clampedSidebarWidth,
-                                railWidth: isEmbedded ? 0 : ChatShellLayout.railWidth)
+                                railWidth: ChatShellLayout.railWidth)
                             WorkflowMainDestination(
                                 windowState: windowState,
                                 sidebarMode: workflowsLayout.sidebarMode,
@@ -12507,7 +12487,7 @@ struct ChatView: View {
                                 showsSidebar: windowState.showSpacesSidebar,
                                 isDrawerPresented: windowState.isSpacesDrawerPresented,
                                 preferredSidebarWidth: clampedSidebarWidth,
-                                railWidth: isEmbedded ? 0 : ChatShellLayout.railWidth)
+                                railWidth: ChatShellLayout.railWidth)
                             SpacesMainDestination(
                                 windowState: windowState,
                                 sidebarMode: spacesLayout.sidebarMode,
@@ -12529,12 +12509,6 @@ struct ChatView: View {
                                 .transition(pageTransition)
                         } else if windowState.mainSurface == .help {
                             HelpView()
-                                .pageArrival()
-                                .padding(.top, Self.headerHeight(theme))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .transition(pageTransition)
-                        } else if windowState.mainSurface == .newAgent {
-                            AgentCreatorMainDestination(windowState: windowState)
                                 .pageArrival()
                                 .padding(.top, Self.headerHeight(theme))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -12589,9 +12563,9 @@ struct ChatView: View {
                 dockedContextColumn(
                     width: inspectorWidth,
                     paneWidth: ChatShellLayout.dockedContextWidth(
-                        available: max(0, proxy.size.width - (isEmbedded ? 0 : ChatShellLayout.railWidth)),
+                        available: max(0, proxy.size.width - ChatShellLayout.railWidth),
                         sidebarWidth: sidebarWidth, preferred: ChatShellLayout.reservedContextWidth),
-                    mounted: !isEmbedded && windowState.mainSurface == .chat && windowState.hasContextPanel
+                    mounted: windowState.mainSurface == .chat && windowState.hasContextPanel
                         && ChatShellLayout.contextReservesColumn(layout.breakpoint))
                 }
                 // Everything beside the rail meets it with one rounded
@@ -12600,19 +12574,18 @@ struct ChatView: View {
                 .mask {
                     VStack(spacing: theme.space.s0) {
                         Rectangle().frame(height: topInset)
-                        UnevenRoundedRectangle(topLeadingRadius: isEmbedded ? 0 : theme.radius.xlarge, style: .continuous)
+                        UnevenRoundedRectangle(topLeadingRadius: theme.radius.xlarge, style: .continuous)
                     }
                 }
             }
             // Without a docked column, File Changes floats as a card over
             // the content's trailing edge.
             .overlay {
-                if !isEmbedded {
-                    floatingContextCard(
-                        contentWidth: layout.contentWidth, reservedWidth: inspectorWidth, height: proxy.size.height)
-                }
+                floatingContextCard(
+                    contentWidth: layout.contentWidth, reservedWidth: inspectorWidth, height: proxy.size.height)
             }
             .animation(animatesShellLayout ? theme.motion.standard : nil, value: inspectorWidth)
+            .animation(animatesShellLayout ? theme.motion.standard : nil, value: windowState.agentCreationHidesSidebar)
             .animation(animatesShellLayout ? theme.motion.quick : nil, value: layout.breakpoint)
             .onAppear { DispatchQueue.main.async { animatesShellLayout = true } }
             // Publish the geometry-driven step-aside so the toolbar toggle
@@ -12654,7 +12627,7 @@ struct ChatView: View {
             // when the layout disagrees (the rail stepping aside for the
             // inspector) the width above may not change, so correct it here.
             .onChange(of: windowState.showSidebar) { _, _ in
-                if !isEmbedded, windowState.sidebarColumnWidth != sidebarWidth {
+                if windowState.sidebarColumnWidth != sidebarWidth {
                     windowState.sidebarColumnWidth = sidebarWidth
                 }
             }
@@ -12690,11 +12663,11 @@ struct ChatView: View {
         // window when it is attached, overriding the panel's content rect.
         // Keep it tied to the shared default so both agree.
         .frame(
-            minWidth: isEmbedded ? nil : windowState.minimumContentSize.width,
-            idealWidth: isEmbedded ? nil : WindowConfiguration.chat.defaultSize.width,
+            minWidth: windowState.minimumContentSize.width,
+            idealWidth: WindowConfiguration.chat.defaultSize.width,
             maxWidth: .infinity,
-            minHeight: isEmbedded ? nil : windowState.minimumContentSize.height,
-            idealHeight: isEmbedded ? nil : WindowConfiguration.chat.defaultSize.height,
+            minHeight: windowState.minimumContentSize.height,
+            idealHeight: WindowConfiguration.chat.defaultSize.height,
             maxHeight: .infinity
         )
         // No corner clipping here: the panel is opaque and AppKit masks the
@@ -12702,7 +12675,7 @@ struct ChatView: View {
         // releases (26 and 27 disagree). A hardcoded radius left the
         // content clipped tighter than the frame on 27, exposing the panel
         // background in the corners.
-        .ignoresSafeArea(edges: isEmbedded ? [] : .all)
+        .ignoresSafeArea(edges: .all)
         // Keep the live session's membership in sync with sidebar/other-window
         // moves: compose reads `session.projectId` every turn, so a stale copy
         // keeps injecting the old project's instructions and knowledge.
@@ -12752,9 +12725,6 @@ struct ChatView: View {
             // A team-agent tab may have queued its connect before this view
             // mounted (tab remount swaps the `ChatView` instance).
             consumePendingRelayConnect()
-
-            // Window-only from here: the close callback.
-            guard !isEmbedded else { return }
 
             // Register close callback with ChatWindowManager
             ChatWindowManager.shared.setCloseCallback(for: windowState.windowId) { [weak windowState] in
@@ -12825,9 +12795,6 @@ struct ChatView: View {
             // open windows still behave as last-write-wins; the token
             // is how we drop *this* window's registration at teardown
             // without disturbing whichever window is currently active.
-            // Settings' embedded chat must not take these from the
-            // chat windows.
-            guard !isEmbedded else { return }
             let token = PrivacyReviewService.shared.registerPresenter(
                 owns: { [weak ws = windowState] scopeId in
                     ws?.tabs.contains { $0.session.sessionId?.uuidString == scopeId } ?? false
@@ -13057,7 +13024,7 @@ struct ChatView: View {
             && !isWorkflowCreation && !isAgentCreation
     }
 
-    /// Settings, Insights, Help, New Agent and the workflow library cover the
+    /// Spaces, Settings, Insights, Help and the workflow library cover the
     /// chat but keep it alive underneath; snow must not run (or draw) there.
     private var isChatSurfaceShown: Bool {
         windowState.mainSurface == .chat
@@ -13069,15 +13036,14 @@ struct ChatView: View {
     }
 
     /// A New Agent chat: the Configurator drafting an agent beside the chat.
-    private var isAgentCreation: Bool {
-        windowState.mainSurface == .chat && windowState.agentId == Agent.configuratorId && activeWorkflowTab == nil
-    }
+    private var isAgentCreation: Bool { windowState.isOnAgentCreation }
 
     /// Either creation chat, which share the chat-beside-draft layout.
     private var isCreationLayout: Bool { isWorkflowCreation || isAgentCreation }
 
-    /// The Workflows home, Insights, New Agent or Settings owns the content
-    /// area; the live thread and composer stay mounted underneath, hidden.
+    /// The Workflows home, Spaces, Insights, Help, Settings or All chats owns
+    /// the content area; the live thread and composer stay mounted
+    /// underneath, hidden.
     private var isChatContentCovered: Bool {
         (windowState.mainSurface == .workflows && windowState.showsWorkflowLibrary)
             || windowState.showsPageSurface
@@ -13251,9 +13217,8 @@ struct ChatView: View {
 
     /// The one translucent layer: base window material + canvas tint (see
     /// `WindowMaterialView`). Everything above it is an opaque surface role.
-    @ViewBuilder
     private var chatBackground: some View {
-        if isEmbedded { theme.surface.canvas } else { WindowMaterialView() }
+        WindowMaterialView()
     }
 
     // MARK: - Header

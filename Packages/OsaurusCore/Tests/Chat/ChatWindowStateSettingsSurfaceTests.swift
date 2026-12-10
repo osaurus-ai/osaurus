@@ -149,27 +149,107 @@ struct ChatWindowStateSettingsSurfaceTests {
         }
     }
 
-    @Test("leaving New Agent for the agent it made keeps the way back to where New Agent opened")
-    func newAgentHandsItsBackOn() async throws {
+    /// What `AgentCreatorLauncher.open` does in a window, without a model.
+    private static func openAgentCreation(in window: ChatWindowState) {
+        window.showAgentCreation {
+            window.newTab(agentId: Agent.configuratorId, startsConversation: false)
+            AgentCreatorLauncher.start(in: window.session)
+        }
+    }
+
+    private static func draft(in window: ChatWindowState) -> AgentDraft? {
+        AgentDraftStore.shared.draft(forSession: window.session.sessionId?.uuidString)
+    }
+
+    @Test("New Agent is a tab of Chat that waits there while the person goes back to the chat before it")
+    func newAgentIsAChatTab() async throws {
         try await ChatHistoryTestStorage.run {
-            Self.withSelectedTabRestored {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+            window.session.sessionId = UUID()
+            let chatTab = window.activeTabId
+
+            Self.openAgentCreation(in: window)
+            let creationTab = window.activeTabId
+            #expect(window.mainSurface == .chat)
+            #expect(window.isOnAgentCreation)
+            #expect(window.showsPageSurface == false)
+            #expect(window.surfaceBack == nil, "opened from Chat: back is the title bar's ‹ Chat")
+            #expect(creationTab != chatTab)
+            #expect(window.agentCreatorShowsIntro)
+            #expect(window.agentCreationHidesSidebar == false, "the intro keeps the chat sidebar")
+
+            window.agentCreatorFillingIn = true
+            #expect(window.agentCreationHidesSidebar, "the agent card takes the sidebar's place")
+
+            window.leaveAgentCreation()
+            #expect(window.activeTabId == chatTab)
+            #expect(window.isOnAgentCreation == false)
+            #expect(window.agentCreatorFillingIn == false, "filling in belongs to the New Agent chat")
+            #expect(window.tabs.contains { $0.id == creationTab })
+
+            window.selectTab(id: creationTab)
+            #expect(window.isOnAgentCreation)
+            #expect(window.agentCreatorFillingIn)
+            let draft = try #require(Self.draft(in: window))
+
+            window.discardAgentCreation()
+            #expect(window.tabs.contains { $0.id == creationTab } == false)
+            #expect(window.activeTabId == chatTab, "closing New Agent lands on the chat before it")
+            #expect(AgentDraftStore.shared.draft(id: draft.id) == nil)
+        }
+    }
+
+    @Test("New Agent opened from Settings goes back there, and Create keeps that way back")
+    func newAgentFromSettingsKeepsItsBack() async throws {
+        try await ChatHistoryTestStorage.run {
+            try Self.withSelectedTabRestored {
                 let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
                 defer { window.cleanup() }
-                let chatTab = window.activeTabId
 
-                window.showMainSurface(.newAgent)
-                #expect(window.showsPageSurface)
-                #expect(window.surfaceBack?.surface == .chat)
+                window.showSettings(tab: .agents)
+                Self.openAgentCreation(in: window)
+                let creationTab = window.activeTabId
+                #expect(window.isOnAgentCreation)
+                #expect(window.surfaceBack?.surface == .settings)
 
-                window.leaveNewAgent { window.showSettings(tab: .agents) }
+                window.leaveAgentCreation()
                 #expect(window.mainSurface == .settings)
-                #expect(window.surfaceBack?.surface == .chat, "back skips the emptied creator")
-                #expect(window.surfaceReturns.count == 1)
+                #expect(ManagementStateManager.shared.selectedTab == .agents)
+                #expect(window.tabs.contains { $0.id == creationTab }, "the New Agent chat waits in its tab")
 
-                #expect(window.returnToPreviousSurface())
+                window.showAgentCreation { window.selectTab(id: creationTab) }
+                #expect(window.isOnAgentCreation)
+                #expect(window.surfaceBack?.surface == .settings)
+                let draft = try #require(Self.draft(in: window))
+                AgentDraftStore.shared.markCreated(draft.id, agentId: Agent.defaultId)
+
+                window.finishAgentCreation(createdAgentId: Agent.defaultId)
+                #expect(window.isOnAgentCreation == false)
                 #expect(window.mainSurface == .chat)
-                #expect(window.activeTabId == chatTab)
+                #expect(window.agentId == Agent.defaultId)
+                #expect(window.tabs.contains { $0.id == creationTab } == false)
+                #expect(window.surfaceBack?.surface == .settings, "back skips the closed New Agent chat")
+                #expect(AgentDraftStore.shared.draft(id: draft.id) == nil)
             }
+        }
+    }
+
+    @Test("closing a lone New Agent chat opens a chat rather than another New Agent")
+    func closingLoneNewAgentOpensAChat() async throws {
+        try await ChatHistoryTestStorage.run {
+            let window = ChatWindowState(windowId: UUID(), agentId: Agent.defaultId)
+            defer { window.cleanup() }
+
+            Self.openAgentCreation(in: window)
+            #expect(window.tabs.count == 1, "the blank chat gave way to New Agent")
+            let draft = try #require(Self.draft(in: window))
+
+            window.closeTab(id: window.activeTabId)
+            #expect(window.tabs.count == 1)
+            #expect(window.agentId == Agent.defaultId)
+            #expect(window.isOnAgentCreation == false)
+            #expect(AgentDraftStore.shared.draft(id: draft.id) == nil, "an empty draft goes with its chat")
         }
     }
 

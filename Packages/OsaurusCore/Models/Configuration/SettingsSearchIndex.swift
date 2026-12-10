@@ -3790,7 +3790,7 @@ public enum SettingsSearchIndex {
                 "agent", "assistant", "persona", "custom agent", "create agent", "new agent",
                 "system prompt", "agent settings", "make an agent", "agent draft",
             ],
-            disambiguation: "New agent in the Agents header opens the New Agent page in the main window (the title bar's back button returns to where it was opened from): it asks what the agent should do, then the Configurator drafts it in a card beside its chat that fills in part by part. Every part has Edit, and only Create Agent saves it. An unfinished draft waits on the Agents list with Continue.",
+            disambiguation: "New agent in the Agents header opens a New Agent chat in its own tab in Chat (the title bar's back button returns to where it was opened from): it asks what the agent should do, then the Configurator drafts it in a card beside its chat that fills in part by part. Every part has Edit, and only Create Agent saves it. An unfinished draft waits on the Agents list with Continue.",
             declarativeSection: "agents"
         ),
         .init(
