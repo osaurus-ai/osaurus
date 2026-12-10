@@ -8,7 +8,9 @@
 //  agent runs; nothing is persisted. A local model decodes at one speed; a
 //  shared remote one can be three times slower on the next request, so a
 //  budget reads the slowest recent rate (`cautiousTokensPerSecond`) and a
-//  budget that was missed is recorded too (`recordMiss`).
+//  budget that was missed is recorded too (`recordMiss`). Finished Architect
+//  drafts record their size (`recordDraftTokens`), since a model that plans
+//  in more words needs more of them.
 //
 
 import Foundation
@@ -24,6 +26,7 @@ enum ModelThroughputLedger {
 
     private struct State {
         var rates: [String: [Double]] = [:]
+        var draftTokens: [String: [Int]] = [:]
         var latest: String?
 
         mutating func append(_ rate: Double, to key: String) {
@@ -54,6 +57,24 @@ enum ModelThroughputLedger {
         state.withLock { state in
             guard let key = model.map(key) ?? state.latest, !key.isEmpty else { return }
             state.append(rate, to: key)
+        }
+    }
+
+    /// A draft by `model` (nil: the resident one) finished in `tokens`
+    /// output tokens.
+    static func recordDraftTokens(model: String?, tokens: Int) {
+        guard tokens > 0 else { return }
+        state.withLock { state in
+            guard let key = model.map(key) ?? state.latest, !key.isEmpty else { return }
+            state.draftTokens[key] = Array(((state.draftTokens[key] ?? []) + [tokens]).suffix(window))
+        }
+    }
+
+    /// The largest of the last `window` finished drafts for `model`.
+    static func largestRecentDraftTokens(for model: String?) -> Int? {
+        state.withLock { state in
+            guard let key = model.map(key) ?? state.latest else { return nil }
+            return state.draftTokens[key]?.max()
         }
     }
 

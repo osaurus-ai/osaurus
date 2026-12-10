@@ -9339,12 +9339,8 @@ final class ChatSession: ObservableObject {
                                 // skip without executing, but pair the call
                                 // with a result envelope so the assistant
                                 // `tool_use` never dangles.
-                                let envelope = ToolEnvelope.failure(
-                                    kind: .rejected,
-                                    message:
-                                        "Skipped: an earlier tool call in this batch was rejected, so this call did not run.",
-                                    tool: call.invocation.toolName
-                                )
+                                let envelope = ToolEnvelope.skippedAfterBatchRejection(
+                                    tool: call.invocation.toolName)
                                                     executions[slot] = AgentLoopToolExecution(
                                                         result: envelope,
                                                         isError: false

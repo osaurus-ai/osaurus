@@ -1912,6 +1912,63 @@ struct AgentToolLoopTests {
         #expect(AgentToolLoop.shouldStopAfterToolOutcome(outcome))
     }
 
+    /// Qwen 3.8 27B as Planner batched `reminders_fetch` + `calendar_events`;
+    /// the first failed its gate (a correctable failure), the second was
+    /// skipped, and the skip's `rejected` kind ended the run, so the parent
+    /// was told "an earlier tool call in this batch was rejected" instead
+    /// of the cause. The earlier failure decides; the model gets its step.
+    @Test func batchSkipAfterCorrectableFailureDoesNotEndTheRun() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("reminders_fetch"), inv("calendar_events")]),
+            .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        hooks.executeBatch = { calls in
+            [
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.failure(
+                        kind: .executionError, message: "Reminders access is off.", tool: calls[0].invocation.toolName),
+                    isError: true),
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: calls[1].invocation.toolName),
+                    isError: false),
+            ]
+        }
+        let result = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .finalResponse)
+        #expect(
+            !AgentToolLoop.shouldStopAfterToolOutcome(
+                AgentLoopToolOutcome(
+                    invocation: inv("calendar_events"), callId: "skip",
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: "calendar_events"),
+                    wasDeduped: false, wasError: false)))
+    }
+
+    /// A denial still ends the run; the skips after it don't change that.
+    @Test func batchDenialStillEndsTheRunWithTheDenialAsCause() async throws {
+        let surface = ScriptedLoopSurface(steps: [
+            .toolCalls([inv("reminders_fetch"), inv("calendar_events")]),
+            .finalResponse,
+        ])
+        var hooks = surface.makeHooks()
+        var recorded: [String] = []
+        hooks.recordTerminalToolRejection = { recorded.append($0) }
+        hooks.executeBatch = { calls in
+            [
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.failure(
+                        kind: .userDenied, message: "Denied by the user.", tool: calls[0].invocation.toolName),
+                    isError: true),
+                AgentLoopToolExecution(
+                    result: ToolEnvelope.skippedAfterBatchRejection(tool: calls[1].invocation.toolName),
+                    isError: false),
+            ]
+        }
+        let result = try await AgentToolLoop.run(policy: chatPolicy(), state: AgentTaskState(), hooks: hooks)
+        #expect(result.exit == .toolRejected)
+        #expect(recorded.count == 1 && ToolEnvelope.failureMessage(recorded[0]) == "Denied by the user.")
+    }
+
     /// Reading a failed workflow test run succeeds; the run's own `error`
     /// and `retryable` fields must not end the Architect's turn.
     @Test func successDescribingAFailedRunDoesNotEndTheTurn() {

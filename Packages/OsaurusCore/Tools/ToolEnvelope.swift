@@ -103,6 +103,29 @@ public enum ToolEnvelope {
         return encodeOrFallbackFailure(dict, kind: kind, message: message)
     }
 
+    /// The paired result for a batch call that never ran because an earlier
+    /// call in the same batch failed its permission gate. Marked, so the
+    /// earlier failure decides whether the run stops: when it alone would
+    /// have let the model correct course, a skip must not end the run with
+    /// itself as the cause.
+    public static func skippedAfterBatchRejection(tool: String) -> String {
+        failure(
+            kind: .rejected,
+            message: "Skipped: an earlier tool call in this batch was rejected, so this call did not run.",
+            tool: tool,
+            metadata: [skippedAfterBatchRejectionKey: true]
+        )
+    }
+
+    static let skippedAfterBatchRejectionKey = "skipped_after_rejection"
+
+    public static func isSkippedAfterBatchRejection(_ result: String) -> Bool {
+        guard let data = result.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return object[skippedAfterBatchRejectionKey] as? Bool == true
+    }
+
     /// Build a success envelope around a structured `result` payload.
     /// `result` should be a JSON-serialisable value (`String`, `Int`, `Bool`,
     /// `[String: Any]`, `[Any]`, `NSNumber`, `NSNull`). `nil` is encoded as

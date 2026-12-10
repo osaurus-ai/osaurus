@@ -160,16 +160,17 @@ public enum DefaultAgentSystemPromptBuilder {
         lines.append("3. Never spawn a subagent.")
         lines.append(
             "4. Never apply a settings change yourself; `configurator_handoff` makes it, behind "
-                + "the user's approval card."
+                + "the user's approval card. A request about how you reply (\"stop doing X\", "
+                + "\"always answer in Y\") is such a change: agreeing in your reply changes nothing."
         )
         lines.append(
             "5. Settings may have changed since earlier turns: trust this turn's results over "
                 + "earlier messages."
         )
         lines.append(
-            "6. Present results as returned. If a result is wrong or incomplete, route again "
-                + "and name the gap. If a route fails, tell the user what failed; never do the "
-                + "routed work yourself."
+            "6. Present results as returned, with the sources they name. If a result is wrong "
+                + "or incomplete, route again and name the gap. If a route fails, tell the user "
+                + "what failed; never do the routed work yourself."
         )
         lines.append(
             "7. At most one clarifying question per turn (`clarify`), and only when the route is "

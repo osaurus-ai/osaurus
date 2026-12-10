@@ -286,15 +286,54 @@ struct ArchitectInlineHandoffTests {
         #expect(DraftBudget.wallClock(model: model) == 40)
         DraftBudget.missed(model: model, seconds: 40)
         #expect(DraftBudget.wallClock(model: model) == 80)
-        DraftBudget.missed(model: model, seconds: 80)
-        #expect(DraftBudget.wallClock(model: model) == 80, "a miss stops at what an unmeasured model gets")
-        #expect(ModelThroughputLedger.tokensPerSecond(for: model) == 15)
+        #expect(ModelThroughputLedger.tokensPerSecond(for: model) == 15, "a slower rate stops at what an unmeasured model gets")
 
-        // A model measured slower than that keeps its own, longer budget.
+        // At that rate a miss means a longer draft: half again the tokens, up to the cap.
+        DraftBudget.missed(model: model, seconds: 80)
+        #expect(DraftBudget.tokens(model: model) == 1_800)
+        #expect(DraftBudget.wallClock(model: model) == 120)
+        #expect(ModelThroughputLedger.tokensPerSecond(for: model) == 15)
+        DraftBudget.missed(model: model, seconds: 120)
+        DraftBudget.missed(model: model, seconds: 180)
+        #expect(DraftBudget.tokens(model: model) == DraftBudget.maxTokenBudget)
+        #expect(DraftBudget.wallClock(model: model) == 240)
+
+        // A model measured slower than that keeps its own rate and grows its tokens.
         let slow = "eval-ledger/Slow-Model-\(UUID().uuidString)"
         ModelThroughputLedger.record(model: slow, tokensPerSecond: 6, tokens: 800)
-        DraftBudget.missed(model: slow, seconds: 200)
         #expect(DraftBudget.wallClock(model: slow) == 200)
+        DraftBudget.missed(model: slow, seconds: 200)
+        #expect(DraftBudget.wallClock(model: slow) == 300)
+    }
+
+    @Test
+    func theDraftBudgetGrowsToTheLargestRecentDraftTheModelFinished() {
+        let model = "eval-ledger/Wordy-Model-\(UUID().uuidString)"
+        ModelThroughputLedger.record(model: model, tokensPerSecond: 30, tokens: 800)
+        #expect(DraftBudget.tokens(model: model) == DraftBudget.tokenBudget)
+        #expect(DraftBudget.wallClock(model: model) == 40)
+
+        DraftBudget.finished(model: model, completionTokens: 1_800)
+        #expect(DraftBudget.tokens(model: model) == 1_800)
+        #expect(DraftBudget.wallClock(model: model) == 60, "1,800 tokens at 30 tok/s")
+        DraftBudget.finished(model: model, completionTokens: 600)
+        #expect(DraftBudget.tokens(model: model) == 1_800, "one short draft does not shrink the budget")
+
+        DraftBudget.finished(model: model, completionTokens: 9_000)
+        #expect(DraftBudget.tokens(model: model) == DraftBudget.maxTokenBudget)
+        for _ in 1 ... ModelThroughputLedger.window {
+            DraftBudget.finished(model: model, completionTokens: 500)
+        }
+        #expect(DraftBudget.tokens(model: model) == DraftBudget.tokenBudget, "large drafts age out, never below the start")
+
+        // A miss is capped at the learned size at the default rate.
+        let missing = "eval-ledger/Missing-Model-\(UUID().uuidString)"
+        ModelThroughputLedger.record(model: missing, tokensPerSecond: 90, tokens: 800)
+        DraftBudget.finished(model: missing, completionTokens: 1_500)
+        DraftBudget.missed(model: missing, seconds: 20)
+        DraftBudget.missed(model: missing, seconds: 40)
+        DraftBudget.missed(model: missing, seconds: 80)
+        #expect(DraftBudget.wallClock(model: missing) == 100, "1,500 tokens at the default 15 tok/s")
     }
 
     @Test

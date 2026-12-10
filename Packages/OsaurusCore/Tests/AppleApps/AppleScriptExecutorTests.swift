@@ -154,6 +154,21 @@ struct AppleScriptExecutorMappingTests {
         #expect(AppleScriptExecutor.isHeartbeatActiveForTesting == false)
     }
 
+    // A Mail tool's post-script `MainActor.run` (permission-state update)
+    // was observed stranded on a sleeping main loop in the eval host: the
+    // worker had already dropped its ref, so nothing woke main for the hop.
+    @Test("heartbeat: stays armed through a caller's main-actor hop after the script")
+    func heartbeatSpansCallerMainActorHop() async {
+        await Self.waitForHeartbeatDisarm()
+        let armedDuringHop = await AppleScriptExecutor.withMainRunLoopHeartbeat {
+            _ = await AppleScriptExecutor.run(source: "return 1", timeout: 15)
+            return await MainActor.run { AppleScriptExecutor.isHeartbeatActiveForTesting }
+        }
+        #expect(armedDuringHop)
+        await Self.waitForHeartbeatDisarm()
+        #expect(AppleScriptExecutor.isHeartbeatActiveForTesting == false)
+    }
+
     @Test("assistive-access errors map to an Accessibility denial, not Automation")
     func accessibilityDenialMapping() {
         #expect(AppleScriptExecutor.isAccessibilityDenial(errorNumber: -25211, errorMessage: nil))

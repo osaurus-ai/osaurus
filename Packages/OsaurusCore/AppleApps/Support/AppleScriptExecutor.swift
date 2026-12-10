@@ -195,6 +195,16 @@ enum AppleScriptExecutor {
         }
     }
 
+    /// Runs `body` with the heartbeat armed. For callers that hop to the main
+    /// actor right after a script returns: that hop is enqueued once the
+    /// worker has released its own ref, and on a sleeping main loop it
+    /// strands exactly like an Apple event reply.
+    static func withMainRunLoopHeartbeat<T>(_ body: () async throws -> T) async rethrows -> T {
+        beginMainRunLoopHeartbeat()
+        defer { endMainRunLoopHeartbeat() }
+        return try await body()
+    }
+
     /// Test seam: whether the main-runloop heartbeat timer is currently
     /// armed. The begin/end pairing (including the abandoned-worker and
     /// skipped-worker paths) is what regression tests pin — a leaked ref
