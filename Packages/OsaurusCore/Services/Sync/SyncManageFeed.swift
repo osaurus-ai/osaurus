@@ -1144,19 +1144,17 @@ final class SyncManageFeed {
         }
     }
 
-    /// Ops that start, stop, save or send out work, or list what is on this Mac: taken only from a request this
-    /// user's own device signed.
+    /// Whether `op` is taken only from a request this user's own device signed. Deny by default: every op needs a
+    /// signature except the few a phone from before signed requests (0.1.0-beta.6) could send, listed here, so a
+    /// new op is never taken unsigned because it was left off a list.
     nonisolated static func needsSignedRequest(_ op: SyncDeviceFeedContract.ManageRequest.Op) -> Bool {
         switch op {
-        case .runWorkflow, .workflowOutput, .workflowFile, .saveWorkflowDraft, .dismissWorkflowSave, .editWorkflow,
-            .listMacFolder, .deleteWorkflowDraft, .undoWorkflowDraft, .tryWorkflowDraft, .stopWorkflowDraftTry,
-            .workflowDraftStepForm, .editWorkflowDraftStep, .setWorkflowDraftStepModel, .setWorkflowDraftStepBypassed,
-            .deleteWorkflowDraftStep, .testWorkflowDraftFromStep, .workflowModelChoices, .setWorkflowModel,
-            .workflowSecretSealKey, .setWorkflowSecret, .retryWorkflowRun, .setWorkflowFolder,
-            .workflowDraftSetup, .cancelWorkflowRun, .workflowPublishForm, .publishWorkflow, .setWorkflowVisibility,
-            .editWorkflowListing, .unpublishWorkflow:
-            return true
-        default: return false
+        case .createAgent, .updateAgent, .deleteAgent, .setModel, .setToolPreset, .setTool, .setFavorite,
+            .getModelOptions, .setModelOption, .contextUsage, .warm, .cancelCallback,
+            // Answered `unsupported_op` whatever it is, as before.
+            .unsupported:
+            return false
+        default: return true
         }
     }
 
