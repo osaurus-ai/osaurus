@@ -1,6 +1,102 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "1 domain" : {
+
+    },
+    "Almost ready…" : {
+
+    },
+    "Already on this Mac" : {
+
+    },
+    "Commands can reach the internet." : {
+
+    },
+    "Commands have no network." : {
+
+    },
+    "Connecting to Osaurus" : {
+
+    },
+    "Copy Linux User" : {
+
+    },
+    "Downloading startup files" : {
+
+    },
+    "Downloading the Linux system" : {
+
+    },
+    "Downloading the sandbox…" : {
+
+    },
+    "Each agent sets its own network in its Sandbox settings. When agents with different settings share the sandbox, it filters each one's web traffic separately and blocks other connections." : {
+
+    },
+    "Every agent in the sandbox can reach the internet. Each agent sets this in its own Sandbox settings." : {
+
+    },
+    "Finishing setup" : {
+
+    },
+    "Network filtered" : {
+
+    },
+    "Network open" : {
+
+    },
+    "No agent in the sandbox can reach the network. Each agent sets this in its own Sandbox settings." : {
+
+    },
+    "Not set up" : {
+
+    },
+    "Reset Environment…" : {
+
+    },
+    "Resetting…" : {
+
+    },
+    "Set per agent" : {
+
+    },
+    "Setting up" : {
+
+    },
+    "Setup didn't finish" : {
+
+    },
+    "Some domains" : {
+
+    },
+    "Starting the sandbox" : {
+
+    },
+    "Starts when an agent needs it" : {
+
+    },
+    "Unpacking the kernel" : {
+
+    },
+    "Web traffic only to the allowed domains; other connections are blocked." : {
+
+    },
+    "%lld CPUs · %lld GB" : {
+
+    },
+    "%lld limited" : {
+
+    },
+    "%lld off" : {
+
+    },
+    "%lld open" : {
+
+    },
+    "%lld domains" : {
+
+    },
     "Could Not Open File" : {
       "localizations" : {
         "de" : {
