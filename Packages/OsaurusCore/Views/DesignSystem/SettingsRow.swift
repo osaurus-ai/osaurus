@@ -692,29 +692,38 @@ struct SettingsValueRow: View {
     var copyable: Bool
     var anchorId: String?
     var verbatimTitle: Bool
+    var description: String
+    var verbatimDescription: Bool
 
     @State private var copied = false
 
     init(
         title: String,
         value: String,
+        description: String = "",
         monospaced: Bool = false,
         dot: Color? = nil,
         copyable: Bool = false,
         anchorId: String? = nil,
-        verbatimTitle: Bool = false
+        verbatimTitle: Bool = false,
+        verbatimDescription: Bool = false
     ) {
         self.verbatimTitle = verbatimTitle
         self.title = title
         self.value = value
+        self.description = description
         self.monospaced = monospaced
         self.dot = dot
         self.copyable = copyable
         self.anchorId = anchorId
+        self.verbatimDescription = verbatimDescription
     }
 
     var body: some View {
-        SettingsRow(title: title, description: "", anchorId: anchorId, verbatimTitle: verbatimTitle) {
+        SettingsRow(
+            title: title, description: description, anchorId: anchorId, verbatimTitle: verbatimTitle,
+            verbatimDescription: verbatimDescription
+        ) {
             HStack(spacing: theme.space.s6) {
                 if let dot {
                     Circle()

@@ -11557,12 +11557,16 @@ struct ChatView: View {
             .themedAlertScope(.chat(windowState.windowId))
             .overlay(ThemedAlertHost(scope: .chat(windowState.windowId)))
             // osaurus_config plan-review approvals: the dedicated diff
-            // dialog every apply awaits (same process-wide queue pattern as
-            // the Computer Use card). A presenter, not a surface — it routes
-            // the request into this window's ThemedAlertHost, and takes the
-            // scope explicitly because the environment doesn't reach
-            // overlay level.
-            .overlay { ConfigApprovalModal(scope: .chat(windowState.windowId)) }
+            // dialog every apply awaits. A presenter, not a surface — it
+            // routes the request into this window's ThemedAlertHost, only
+            // for the chat that asked, and takes the window explicitly
+            // because the environment doesn't reach overlay level. An
+            // embedded chat (New Agent) leaves it to its host window.
+            .overlay {
+                if !isEmbedded {
+                    ConfigApprovalModal(windowId: windowState.windowId, activeSessionId: windowState.session.sessionId)
+                }
+            }
             .sheet(isPresented: $showTopUpSheet) {
                 CreditsTopUpSheet()
                     .environment(\.theme, theme)
@@ -12561,8 +12565,16 @@ struct ChatView: View {
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
-                // other prompt cards, inside the content column.
-                .overlay { ComputerUseConfirmOverlay() }
+                // other prompt cards, inside the content column, only in the
+                // window of the chat that asked.
+                .overlay {
+                    if !isEmbedded {
+                        ComputerUseConfirmOverlay(
+                            hostWindowId: windowState.windowId,
+                            activeSessionId: windowState.session.sessionId
+                        )
+                    }
+                }
                 // Compact windows: the sidebar floats over the content
                 // instead of squeezing it.
                 .overlay { compactSidebarOverlay(layout: layout) }

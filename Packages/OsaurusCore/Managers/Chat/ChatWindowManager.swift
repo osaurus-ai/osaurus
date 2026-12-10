@@ -852,6 +852,17 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         }
     #endif
 
+    /// Every open window's active chat and held chats, for `PromptHostRouting`.
+    var promptRoutingWindows: [PromptHostRouting.Window] {
+        windowStates.map { id, state in
+            PromptHostRouting.Window(
+                id: id,
+                activeSessionId: state.session.sessionId,
+                heldSessionIds: Set(state.tabSessions.compactMap(\.sessionId))
+            )
+        }
+    }
+
     /// The live `ChatSession` currently showing the given persisted session
     /// id in any open window. Used by `SessionActivityMonitor.stop` to route
     /// a sidebar Stop to the owning window's run when it isn't a detached

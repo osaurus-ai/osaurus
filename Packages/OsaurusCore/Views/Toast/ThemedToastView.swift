@@ -40,8 +40,6 @@ struct ThemedToastView: View {
     let message: String
     let type: SimpleToastType
 
-    @State private var isHovering = false
-
     init(_ message: String, type: SimpleToastType = .success) {
         self.message = message
         self.type = type
@@ -59,13 +57,7 @@ struct ThemedToastView: View {
         .padding(.horizontal, theme.catalogLayoutMetric("component.library.18.elements.layout.themedToastView.body.paddingX", inheriting: theme.catalogMetric("padding", fallback: theme.space.s14))).catalogLayoutTarget("component.library.18.elements.layout.themedToastView.body.paddingX")
         .padding(.vertical, theme.catalogLayoutMetric("component.library.18.elements.layout.themedToastView.body.paddingY", inheriting: theme.catalogMetric("padding", fallback: theme.space.s10))).catalogLayoutTarget("component.library.18.elements.layout.themedToastView.body.paddingY")
         .frame(minHeight: theme.catalogMetric("height", fallback: 0))
-        .assignedBaseChrome(18)
-        .toastShadow(theme: theme, isHovering: isHovering)
-        .onHover { hovering in
-            withAnimation(theme.motion.quick) {
-                isHovering = hovering
-            }
-        }
+        .assignedBaseChrome(18, fallback: .overlay)
     }
 
     private var tone: ThemeStatusSet<Color> {

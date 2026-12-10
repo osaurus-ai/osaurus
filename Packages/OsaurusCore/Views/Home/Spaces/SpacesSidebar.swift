@@ -242,9 +242,9 @@ private struct SpacesSidebarRow: View {
 
     @ViewBuilder
     private var menuItems: some View {
-        Button(action: onRename) { Text(verbatim: L("Rename Space")) }
-        Button(action: onChangeIcon) { Text(verbatim: L("Change Icon…")) }
+        Button(action: onRename) { Label(L("Rename Space"), systemImage: "pencil") }
+        Button(action: onChangeIcon) { Label(L("Change Icon…"), systemImage: "square.grid.2x2") }
         Divider()
-        Button(role: .destructive, action: onDelete) { Text(verbatim: L("Delete Space")) }
+        Button(role: .destructive, action: onDelete) { Label(L("Delete Space"), systemImage: "trash") }
     }
 }

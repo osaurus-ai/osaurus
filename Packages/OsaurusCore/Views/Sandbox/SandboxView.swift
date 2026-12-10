@@ -118,20 +118,77 @@ private extension SandboxView {
     var headerBar: some View {
         SettingsPageHeader(
             title: "Sandbox",
-            subtitle: sandboxSubtitle
+            subtitle: sandboxSubtitle,
+            status: { headerStatus }
         )
     }
 
     var sandboxSubtitle: String {
-        if !sandboxState.availability.isAvailable {
-            return L("Unavailable")
+        isSeatbelt
+            ? "Where agents run commands and code, confined to one workspace folder on this Mac. Check its status, choose how it behaves, and fix problems here."
+            : "A Linux computer inside your Mac where agents run commands and code, each in its own container. Check its status, size it, and fix problems here."
+    }
+
+    /// The state at a glance, with the one or two facts that matter in it.
+    var headerStatus: some View {
+        HStack(spacing: theme.space.s8) {
+            if let details = headerDetails {
+                Text(verbatim: details)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.secondary)
+                    .lineLimit(1)
+                    .monospacedDigit()
+            }
+            StatusChip(headerStatusTitle, tone: headerStatusTone, showsDot: true, pulses: isStarting)
+        }
+    }
+
+    var headerStatusTitle: String {
+        guard sandboxState.availability.isAvailable else { return L("Unavailable") }
+        if showsFullPageJourney, provisionError == nil { return L("Setting up") }
+        if provisionError != nil { return L("Setup didn't finish") }
+        if sandboxState.status == .notProvisioned { return L("Not set up") }
+        return statusTitle
+    }
+
+    var headerStatusTone: StatusChip.Tone {
+        guard sandboxState.availability.isAvailable else { return .neutral }
+        if provisionError != nil { return .error }
+        if isStarting { return .info }
+        return statusTone
+    }
+
+    var headerDetails: String? {
+        guard sandboxState.availability.isAvailable, provisionError == nil else { return nil }
+        if isStarting {
+            guard let fraction = sandboxState.journey?.overallFraction ?? sandboxState.provisioningProgress else {
+                return nil
+            }
+            var parts = ["\(Int((fraction * 100).rounded()))%"]
+            if let remaining = sandboxState.journey?.remainingTotalSeconds, remaining >= 5 {
+                parts.append(L("about \(ProvisioningJourney.formatEta(remaining)) left"))
+            }
+            return parts.joined(separator: " · ")
         }
         switch sandboxState.status {
-        case .running: return L("Sandbox running")
-        case .stopped: return L("Sandbox stopped")
-        case .starting: return L("Sandbox starting...")
-        case .notProvisioned: return L("Not provisioned")
-        case .error: return L("Sandbox stopped with an error")
+        case .running:
+            var parts: [String] = []
+            if !isSeatbelt { parts.append(L("\(config.cpus) CPUs · \(config.memoryGB) GB")) }
+            if let network = headerNetworkLabel { parts.append(network) }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        case .stopped:
+            return config.autoStart ? nil : L("Starts when an agent needs it")
+        case .starting, .notProvisioned, .error:
+            return nil
+        }
+    }
+
+    var headerNetworkLabel: String? {
+        switch sandboxState.podNetwork {
+        case .nat?: return L("Network open")
+        case .filtered?: return L("Network filtered")
+        case .some(.none): return L("Network off")
+        case nil: return nil
         }
     }
 }
@@ -387,33 +444,24 @@ private extension SandboxView {
         ]
         let rows = ids.compactMap { id in report.locations.first { $0.id == id } }
 
-        return VStack(spacing: theme.space.s0) {
+        return VStack(alignment: .leading, spacing: theme.space.s8) {
             ForEach(rows) { location in
-                HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
-                    Image(systemName: preflightLocationIcon(location.status))
-                        .glyphSize(.micro, weight: .semibold)
-                        .foregroundColor(preflightLocationColor(location.status))
-                        .frame(width: 14)
-                    Text(location.title)
-                        .font(SettingsFont.chip)
-                        .foregroundColor(theme.text.tertiary)
-                        .frame(width: 130, alignment: .leading)
-                    Text(location.path)
-                        .font(SettingsFont.monoSmall)
-                        .foregroundColor(theme.text.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                    Spacer(minLength: 8)
-                    Text(location.status.rawValue)
-                        .font(SettingsFont.monoSmall)
-                        .foregroundColor(preflightLocationColor(location.status))
-                }
-                .padding(.horizontal, theme.space.s8)
-                .padding(.vertical, theme.space.s6)
+                SettingsFindingRow(
+                    severity: preflightLocationSeverity(location.status),
+                    title: location.title,
+                    code: location.status.rawValue,
+                    detail: location.path
+                )
             }
         }
-        .settingsChrome(.control)
+    }
+
+    func preflightLocationSeverity(_ status: SandboxProvisioningLocationStatus) -> SettingsFindingRow.Severity {
+        switch status {
+        case .ready: .ok
+        case .missing, .unproven: .warning
+        case .wrongType, .notWritable, .notReadable, .emptyFile: .blocked
+        }
     }
 
     func preflightFindingsList(_ report: SandboxProvisioningReport) -> some View {
@@ -496,22 +544,6 @@ private extension SandboxView {
         }
     }
 
-    func preflightLocationColor(_ status: SandboxProvisioningLocationStatus) -> Color {
-        switch status {
-        case .ready: theme.status.success.foreground
-        case .missing, .unproven: theme.status.warning.foreground
-        case .wrongType, .notWritable, .notReadable, .emptyFile: theme.status.error.foreground
-        }
-    }
-
-    func preflightLocationIcon(_ status: SandboxProvisioningLocationStatus) -> String {
-        switch status {
-        case .ready: "checkmark.circle.fill"
-        case .missing, .unproven: "exclamationmark.triangle.fill"
-        case .wrongType, .notWritable, .notReadable, .emptyFile: "xmark.octagon.fill"
-        }
-    }
-
 }
 
 // MARK: - Status Dashboard
@@ -525,7 +557,8 @@ private extension SandboxView {
                     valueLabel: "Runs on",
                     value: backendSummary,
                     copyable: false,
-                    status: { StatusChip(statusTitle, tone: statusTone, showsDot: true) },
+                    statusLabel: nil,
+                    status: { EmptyView() },
                     actions: { statusActions }
                 )
 
@@ -539,49 +572,40 @@ private extension SandboxView {
                     }
                 }
 
-                if case .error(let message) = sandboxState.status {
-                    Text(message)
-                        .font(SettingsFont.rowDescription)
-                        .foregroundColor(theme.text.secondary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                // A background start (launch, agent switch) that lost the VM
-                // lease leaves the status at Stopped; say why. The lease
-                // watcher starts the sandbox here once the owner lets go.
-                if !sandboxState.status.isRunning, !isStarting,
-                    let owner = sandboxState.activeAgentUnavailability?.leaseOwner
-                {
-                    Text(SandboxLeaseConflictResolver.explanation(for: owner))
-                        .font(SettingsFont.rowDescription)
-                        .foregroundColor(theme.status.warning.foreground)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                if let notice = overviewNotice {
+                    SettingsCallout(
+                        icon: notice.tone == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
+                        title: notice.title,
+                        message: notice.message,
+                        verbatimMessage: true,
+                        tone: notice.tone
+                    )
                 }
 
                 if let info = sandboxState.containerInfo {
                     SettingsStatStrip(stats: metricStats(info), style: .tiles(columns: 3))
                 }
-
-                // Boot-phase timings are a VM concept; the Seatbelt
-                // backend "starts" instantly and records no samples.
-                if !isSeatbelt, let boot = SandboxStartupMetricsStore.load().last {
-                    Text(lastBootSummary(boot))
-                        .font(SettingsFont.monoSmall)
-                        .foregroundColor(theme.text.tertiary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let error = actionError {
-                    Text(error)
-                        .font(SettingsFont.rowDescription)
-                        .foregroundColor(theme.status.warning.foreground)
-                        .textSelection(.enabled)
-                }
             }
         }
+    }
+
+    /// The one problem the Overview names, most urgent first: a failed
+    /// start, a failed button action, then a start that lost the VM lease
+    /// (a background start leaves the status at Stopped; the lease watcher
+    /// starts the sandbox here once the owner lets go).
+    var overviewNotice: (title: String, message: String, tone: ThemeStatusKind)? {
+        if case .error(let message) = sandboxState.status {
+            return ("The sandbox couldn't start", message, .error)
+        }
+        if let error = actionError {
+            return ("That didn't work", error, .warning)
+        }
+        if !sandboxState.status.isRunning, !isStarting,
+            let owner = sandboxState.activeAgentUnavailability?.leaseOwner
+        {
+            return ("Waiting for the sandbox", SandboxLeaseConflictResolver.explanation(for: owner), .warning)
+        }
+        return nil
     }
 
     var backendSummary: String {
@@ -603,7 +627,7 @@ private extension SandboxView {
             return String(format: "%.1fs", v)
         }
         return
-            "Last boot: \(boot.kind.rawValue) · assets \(fmt(boot.assetResolution)) · "
+            "\(boot.kind.rawValue) · assets \(fmt(boot.assetResolution)) · "
             + "create \(fmt(boot.containerCreate)) · vm \(fmt(boot.vmBoot)) · "
             + "total \(fmt(boot.totalToRunning))"
     }
@@ -877,6 +901,7 @@ private extension SandboxView {
         ) {
             VStack(alignment: .leading, spacing: theme.space.s20) {
                 lastFailureBlock
+                lastBootBlock
                 preflightBlock
                 if sandboxState.status == .running {
                     diagnosticsBlock
@@ -911,6 +936,23 @@ private extension SandboxView {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .help(L("From ~/.osaurus/container/startup-failures.json"))
+            }
+        }
+    }
+
+    /// Boot-phase timings are a VM concept; the Seatbelt backend "starts"
+    /// instantly and records no samples.
+    @ViewBuilder
+    var lastBootBlock: some View {
+        if !isSeatbelt, let boot = SandboxStartupMetricsStore.load().last {
+            VStack(alignment: .leading, spacing: theme.space.s6) {
+                troubleshootingHeading("Last Boot")
+                Text(lastBootSummary(boot))
+                    .font(SettingsFont.monoSmall)
+                    .foregroundColor(theme.text.tertiary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
     }
@@ -971,99 +1013,139 @@ private extension SandboxView {
 
 private extension SandboxView {
 
+    /// Resources (VM only), then Behavior, then one apply notice for the
+    /// settings that wait for Save or a restart.
+    @ViewBuilder
     var settingsSection: some View {
-        SettingsSection(title: "Settings") {
-            VStack(alignment: .leading, spacing: theme.space.s12) {
-                // CPU/memory budgets and per-agent CoW rootfs clones are
-                // VM constructs — the Seatbelt backend runs host processes
-                // with no resource caps to configure.
-                if !isSeatbelt {
-                    SettingsStepperRow(
-                        label: "CPUs",
-                        help: "Cores the sandbox VM can use.",
-                        value: $pendingConfig.cpus,
-                        range: 1 ... 8,
-                        anchorId: "sandbox.cpus"
-                    )
-                    if let warning = SandboxHostResourceWarning.cpu(cpus: pendingConfig.cpus, hostCores: ProcessInfo.processInfo.activeProcessorCount) {
-                        hostWarning(warning)
-                    }
-                    SettingsStepperRow(
-                        label: "Memory",
-                        help: "Memory the sandbox VM can use, shared by every agent's container.",
-                        value: $pendingConfig.memoryGB,
-                        range: 1 ... 8,
-                        unit: "GB",
-                        anchorId: "sandbox.memory"
-                    )
-                    if let warning = SandboxHostResourceWarning.memory(vmGB: pendingConfig.memoryGB, hostBytes: ProcessInfo.processInfo.physicalMemory) {
-                        hostWarning(warning)
-                    }
-                    SettingsStepperRow(
-                        label: "Agents Kept Warm",
-                        help: "Agents and workflows that each keep their own container running in the sandbox.",
-                        value: $pendingConfig.maxAgentEnvironments,
-                        range: 1 ... 8,
-                        anchorId: "sandbox.agentsKeptWarm"
-                    )
-                    SettingsStepperRow(
-                        label: "Environments Kept on Disk",
-                        help: "Agent and workflow environments, with their installed packages, kept between runs. Never fewer than Agents Kept Warm.",
-                        value: $pendingConfig.maxRetainedEnvironments,
-                        range: SandboxConfiguration.retainedEnvironmentsRange,
-                        anchorId: "sandbox.environmentsKeptOnDisk"
-                    )
-                    SettingsStepperRow(
-                        label: "Stop When Idle",
-                        help: "Stop the sandbox after this many minutes with nothing running, to free its memory. A connected sandboxed MCP server counts as running. 0 keeps it running.",
-                        value: $pendingConfig.idleShutdownMinutes,
-                        range: 0 ... 240,
-                        unit: "min",
-                        anchorId: "sandbox.stopWhenIdle"
-                    )
-                }
+        // CPU/memory budgets and per-agent CoW rootfs clones are VM
+        // constructs — the Seatbelt backend runs host processes with no
+        // resource caps to configure.
+        if !isSeatbelt {
+            resourcesSection
+        }
+        behaviorSection
+        if configIsDirty {
+            applyChangesCallout
+        }
+    }
 
-                networkRow
+    var resourcesSection: some View {
+        SettingsSection(title: "Resources") {
+            stepperWithWarning(
+                SettingsStepperRow(
+                    label: "CPUs",
+                    help: "Cores the sandbox VM can use.",
+                    value: $pendingConfig.cpus,
+                    range: 1 ... 8,
+                    anchorId: "sandbox.cpus"
+                ),
+                warning: SandboxHostResourceWarning.cpu(
+                    cpus: pendingConfig.cpus, hostCores: ProcessInfo.processInfo.activeProcessorCount)
+            )
+            stepperWithWarning(
+                SettingsStepperRow(
+                    label: "Memory",
+                    help: "Memory the sandbox VM can use, shared by every agent's container.",
+                    value: $pendingConfig.memoryGB,
+                    range: 1 ... 8,
+                    unit: "GB",
+                    anchorId: "sandbox.memory"
+                ),
+                warning: SandboxHostResourceWarning.memory(
+                    vmGB: pendingConfig.memoryGB, hostBytes: ProcessInfo.processInfo.physicalMemory)
+            )
+            SettingsStepperRow(
+                label: "Agents Kept Warm",
+                help: "Agents and workflows that each keep their own container running in the sandbox.",
+                value: $pendingConfig.maxAgentEnvironments,
+                range: 1 ... 8,
+                anchorId: "sandbox.agentsKeptWarm"
+            )
+            SettingsStepperRow(
+                label: "Environments Kept on Disk",
+                help: "Agent and workflow environments, with their installed packages, kept between runs. Never fewer than Agents Kept Warm.",
+                value: $pendingConfig.maxRetainedEnvironments,
+                range: SandboxConfiguration.retainedEnvironmentsRange,
+                anchorId: "sandbox.environmentsKeptOnDisk"
+            )
+            SettingsStepperRow(
+                label: "Stop When Idle",
+                help: "Stop the sandbox after this many minutes with nothing running, to free its memory. A connected sandboxed MCP server counts as running. 0 keeps it running.",
+                value: $pendingConfig.idleShutdownMinutes,
+                range: 0 ... 240,
+                unit: "min",
+                anchorId: "sandbox.stopWhenIdle"
+            )
+        }
+    }
 
-                if !isSeatbelt {
-                    subnetRow
-                }
+    var behaviorSection: some View {
+        SettingsSection(title: "Behavior") {
+            // Read-only: network is each agent's own setting (Agent → Sandbox).
+            networkRow
+            if !agentNetworkCounts.isEmpty {
+                perAgentNetworkRow
+            }
 
-                SettingsToggle(
-                    title: "Auto-Start",
-                    description: "Start the sandbox when Osaurus launches. When off, it starts the first time an agent runs a command.",
-                    anchorId: "sandbox.autoStart",
-                    isOn: $pendingConfig.autoStart
-                )
-                .onChange(of: pendingConfig.autoStart) { _, _ in
-                    saveConfigIfClean()
-                }
+            if !isSeatbelt {
+                subnetRow
+            }
 
-                SettingsRow(
-                    title: "Workspace",
-                    description: isSeatbelt
-                        ? "Sandboxed commands see ~/.osaurus/container/workspace/ as /workspace, the only folder they can write to."
-                        : "Every agent's home folder and the shared folder, on this Mac at ~/.osaurus/container/workspace/. Agents see it as /workspace.",
-                    anchorId: "sandbox.workspace"
-                ) {
-                    SettingsButton(.secondary, "Open in Finder", icon: "folder", size: .compact) {
-                        OsaurusPaths.revealInFinder(OsaurusPaths.containerWorkspace())
-                    }
-                }
+            SettingsToggle(
+                title: "Auto-Start",
+                description: "Start the sandbox when Osaurus launches. When off, it starts the first time an agent runs a command.",
+                anchorId: "sandbox.autoStart",
+                isOn: $pendingConfig.autoStart
+            )
+            .onChange(of: pendingConfig.autoStart) { _, _ in
+                saveConfigIfClean()
+            }
 
-                if configIsDirty {
-                    HStack {
-                        Spacer()
-                        SettingsButton(
-                            .primary,
-                            sandboxState.status.isRunning ? "Restart to Apply" : "Save",
-                            icon: sandboxState.status.isRunning ? "arrow.clockwise" : nil,
-                            size: .compact,
-                            action: applyResourceChanges
-                        )
-                        .disabled(subnetError != nil)
-                    }
+            SettingsRow(
+                title: "Workspace",
+                description: isSeatbelt
+                    ? "Sandboxed commands see ~/.osaurus/container/workspace/ as /workspace, the only folder they can write to."
+                    : "Every agent's home folder and the shared folder, on this Mac at ~/.osaurus/container/workspace/. Agents see it as /workspace.",
+                anchorId: "sandbox.workspace"
+            ) {
+                SettingsButton(.secondary, "Open in Finder", icon: "folder", size: .compact) {
+                    OsaurusPaths.revealInFinder(OsaurusPaths.containerWorkspace())
                 }
+            }
+        }
+    }
+
+    var applyChangesCallout: some View {
+        let restarts = sandboxState.status.isRunning
+        return SettingsCallout(
+            icon: restarts ? "arrow.clockwise.circle" : "square.and.arrow.down",
+            title: "Unsaved sandbox settings",
+            message: restarts
+                ? "Applying them restarts the sandbox."
+                : "Saved settings take effect the next time the sandbox starts.",
+            tone: .info
+        ) {
+            SettingsButton(
+                .primary,
+                restarts ? "Restart to Apply" : "Save",
+                icon: restarts ? "arrow.clockwise" : nil,
+                size: .compact,
+                action: applyResourceChanges
+            )
+            .disabled(subnetError != nil)
+            SettingsButton(.secondary, "Discard", size: .compact) {
+                pendingConfig = config
+            }
+        }
+    }
+
+    /// A stepper and, when the value is risky for this Mac, its warning,
+    /// kept in one row so the warning sits under the value it is about.
+    func stepperWithWarning(_ stepper: SettingsStepperRow, warning: String?) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            stepper
+            if let warning {
+                hostWarning(warning)
             }
         }
     }
@@ -1079,29 +1161,56 @@ private extension SandboxView {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-
-    /// Read-only: network is each agent's own setting (Agent → Sandbox).
+    /// What the running sandbox's network is, as a pill, with the address
+    /// range it took beside it.
     var networkRow: some View {
-        VStack(alignment: .leading, spacing: theme.space.s4) {
-            SettingsValueRow(title: "Network", value: networkValue, anchorId: "sandbox.network")
-            Text(networkCaption)
-                .font(SettingsFont.rowDescription)
-                .foregroundColor(theme.text.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
+        SettingsRow(
+            title: "Network", description: networkCaption, anchorId: "sandbox.network", verbatimDescription: true
+        ) {
+            HStack(spacing: theme.space.s8) {
+                if !isSeatbelt, let subnet = sandboxState.podSubnet {
+                    Text(verbatim: subnet.description)
+                        .font(SettingsFont.monoSmall)
+                        .foregroundColor(theme.text.secondary)
+                        .textSelection(.enabled)
+                }
+                networkModeChip
+            }
         }
     }
 
-    var networkValue: String {
-        if isSeatbelt { return L("Per agent") }
-        let mode: String
+    var networkModeChip: StatusChip {
+        if isSeatbelt { return StatusChip(L("Per agent"), tone: .neutral, icon: "person.2") }
         switch sandboxState.podNetwork {
-        case .nat?: mode = L("Open")
-        case .filtered?: mode = L("Filtered per agent")
-        case .some(.none): return L("Off")
-        case nil: return L("Per agent")
+        case .nat?: return StatusChip(L("Open"), tone: .accent, icon: "network")
+        case .filtered?: return StatusChip(L("Filtered per agent"), tone: .info, icon: "network.badge.shield.half.filled")
+        case .some(.none): return StatusChip(L("Off"), tone: .neutral, icon: "network.slash")
+        case nil: return StatusChip(L("Set per agent"), tone: .neutral, icon: "person.2")
         }
-        guard let subnet = sandboxState.podSubnet else { return mode }
-        return "\(mode) · \(subnet.description)"
+    }
+
+    /// How the agents that use the sandbox set their own network, so the
+    /// pod's mode above has its reason next to it.
+    var perAgentNetworkRow: some View {
+        SettingsRow(
+            title: "Per-Agent Network",
+            description: "Agents with the sandbox on, by their own Sandbox Network setting. Change one on the agent's Sandbox tab."
+        ) {
+            HStack(spacing: theme.space.s6) {
+                ForEach(agentNetworkCounts, id: \.kind) { entry in
+                    SandboxNetworkPill(kind: entry.kind, count: entry.count)
+                }
+            }
+        }
+    }
+
+    var agentNetworkCounts: [(kind: SandboxNetworkPill.Kind, count: Int)] {
+        var counts: [SandboxNetworkPill.Kind: Int] = [:]
+        for agent in AgentManager.shared.agents
+        where AgentManager.shared.effectiveAutonomousExec(for: agent.id)?.enabled == true {
+            counts[SandboxNetworkPill.Kind(SandboxManager.egressMode(forAgentId: agent.id)), default: 0] += 1
+        }
+        return SandboxNetworkPill.Kind.allCases.compactMap { kind in counts[kind].map { (kind, $0) } }
     }
 
     var subnetText: Binding<String> {
@@ -1157,10 +1266,16 @@ private extension SandboxView {
         if isSeatbelt {
             return L("Each agent's Sandbox Network setting applies to its own commands. Domain allowlists need the VM sandbox, so an agent with one has no network here.")
         }
-        if sandboxState.podNetwork == .filtered {
+        switch sandboxState.podNetwork {
+        case .filtered?:
             return L("Agents in the sandbox have different network settings, so each one's web traffic goes through a filter that applies its own setting. Other connections, such as SSH, are blocked.")
+        case .nat?:
+            return L("Every agent in the sandbox can reach the internet. Each agent sets this in its own Sandbox settings.")
+        case .some(.none):
+            return L("No agent in the sandbox can reach the network. Each agent sets this in its own Sandbox settings.")
+        case nil:
+            return L("Each agent sets its own network in its Sandbox settings. When agents with different settings share the sandbox, it filters each one's web traffic separately and blocks other connections.")
         }
-        return L("Set per agent in the agent's Sandbox settings. When agents with different settings share the sandbox, it filters each one's web traffic separately and blocks other connections.")
     }
 }
 
@@ -1332,7 +1447,7 @@ private extension SandboxView {
             "Osaurus \(SandboxBridgeMigrationFlag.currentAppVersion), backend \(SandboxBackend.current)",
         ]
         if !isSeatbelt, let boot = SandboxStartupMetricsStore.load().last {
-            lines.append(lastBootSummary(boot))
+            lines.append("Last boot: " + lastBootSummary(boot))
         }
         if let report = provisioningReport {
             lines.append(report.plainTextReport)

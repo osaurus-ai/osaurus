@@ -58,7 +58,7 @@ struct SpaceBoardPage: View {
         VStack(alignment: .leading, spacing: theme.space.s4) {
             HStack(spacing: theme.space.s8) {
                 SettingsSymbolPicker(
-                    symbols: SpaceBoardStore.iconChoices,
+                    source: .catalog(.shared, allowsCustom: false),
                     selection: Binding(
                         get: { store.space(spaceID)?.displayIcon ?? Space.defaultIcon },
                         set: { store.setIcon(spaceID, to: $0) }),

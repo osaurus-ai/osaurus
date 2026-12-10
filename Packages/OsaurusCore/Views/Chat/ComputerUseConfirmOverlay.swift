@@ -21,6 +21,7 @@ import SwiftUI
 struct ComputerUseConfirmOverlay: View {
     @Environment(\.theme) private var environmentTheme
     @ObservedObject private var queue = ComputerUsePromptQueue.shared
+    @ObservedObject private var windows = ChatWindowManager.shared
     /// Expand the full typed payload (>1 line) for the current confirm card.
     @State private var payloadExpanded = false
     /// When set, Approve also auto-approves similar actions in this app for the run.
@@ -33,13 +34,31 @@ struct ComputerUseConfirmOverlay: View {
     var inspectionAction: ((String) -> Void)?
     private var isInspectionDisplay: Bool { inspectionAction != nil }
 
+    /// The mounting chat window and its active chat: only the window of the
+    /// chat that asked shows a card. Nil shows every pending card.
+    var hostWindowId: UUID?
+    var activeSessionId: UUID?
+
+    init(hostWindowId: UUID? = nil, activeSessionId: UUID? = nil) {
+        self.hostWindowId = hostWindowId
+        self.activeSessionId = activeSessionId
+    }
+
+    private func isHosted(_ owner: UUID?) -> Bool {
+        guard let hostWindowId else { return true }
+        return ChatWindowManager.shared.promptHostWindowId(forSessionId: owner) == hostWindowId
+    }
+
+    private var hostedRequest: ConfirmRequest? { queue.pending.first { isHosted($0.sessionId) } }
+    private var hostedConsent: CloudVisionConsentRequest? { queue.pendingConsent.first { isHosted($0.sessionId) } }
+
     var body: some View {
         ZStack {
             if let request = inspectionRequest { confirmCard(for: request) }
             else if let consent = inspectionConsent { consentCard(for: consent) }
             else { queuedCard }
         }
-        .onChange(of: queue.pending.first?.id) { _, _ in
+        .onChange(of: hostedRequest?.id) { _, _ in
             payloadExpanded = false
             approveRemaining = false
         }
@@ -54,18 +73,18 @@ struct ComputerUseConfirmOverlay: View {
             if isInspectionDisplay { return }
             queue.unregisterPresenter()
         }
-        .animation(theme.motion.springAnimation, value: queue.pending.first?.id)
+        .animation(theme.motion.springAnimation, value: hostedRequest?.id)
         .animation(
             theme.motion.springAnimation,
-            value: queue.pendingConsent.first?.id
+            value: hostedConsent?.id
         )
     }
 
     @ViewBuilder
     private var queuedCard: some View {
-        if let request = queue.pending.first {
+        if let request = hostedRequest {
             bottomCard { confirmCard(for: request) }
-        } else if let consent = queue.pendingConsent.first {
+        } else if let consent = hostedConsent {
             bottomCard { consentCard(for: consent) }
         }
     }

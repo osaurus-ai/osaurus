@@ -7704,35 +7704,35 @@
         }
       }
     },
-    "The sandbox subnet %@ couldn't be used: %@ Change Subnet in Developer Tools → Sandbox → Settings, or clear it to let the sandbox pick a range." : {
+    "The sandbox subnet %@ couldn't be used: %@ Change Subnet in Developer Tools → Sandbox → Behavior, or clear it to let the sandbox pick a range." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Das Sandbox-Subnetz %1$@ konnte nicht verwendet werden: %2$@ Ändere „Subnetz“ unter Entwicklerwerkzeuge → Sandbox → Einstellungen oder leere das Feld, damit die Sandbox einen Bereich wählt."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "샌드박스 서브넷 %1$@을(를) 사용할 수 없습니다: %2$@ 개발자 도구 → 샌드박스 → 설정에서 서브넷을 변경하거나, 비워 두어 샌드박스가 범위를 고르게 하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Не удалось использовать подсеть песочницы %1$@: %2$@ Измените «Подсеть» в разделе Инструменты разработчика → Песочница → Настройки или очистите поле, чтобы песочница выбрала диапазон сама."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "无法使用沙盒子网 %1$@：%2$@ 请在开发者工具 → 沙盒 → 设置中更改子网，或将其清空，让沙盒自动选择范围。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "無法使用沙盒子網路 %1$@：%2$@ 請在開發者工具 → 沙盒 → 設定中更改子網路，或將其清空，讓沙盒自動選擇範圍。"
           }
         }
