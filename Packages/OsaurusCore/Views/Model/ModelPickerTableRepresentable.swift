@@ -1201,6 +1201,9 @@ extension ModelPickerTableRepresentable {
         }
 
         private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+            if event.window?.hasActiveIMEComposition == true {
+                return event
+            }
             switch event.keyCode {
             case 125: moveHighlight(by: 1); return nil
             case 126: moveHighlight(by: -1); return nil

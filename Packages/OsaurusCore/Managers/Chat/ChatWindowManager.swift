@@ -1909,21 +1909,36 @@ extension ChatWindowManager {
     }
 }
 
-private final class ChatPanel: NSPanel {
+final class ChatPanel: NSPanel {
     /// Keep toolbar delegate alive (NSToolbar's delegate is weak).
-    var chatToolbarDelegate: ChatToolbarDelegate?
+    fileprivate var chatToolbarDelegate: ChatToolbarDelegate?
     /// The window's state container, for browser-style tab shortcuts
     /// (⌘T / ⌘W / ⇧⌘[ / ⇧⌘]).
     weak var chatWindowState: ChatWindowState?
+    /// True while dispatching an Esc keyDown that began with active IME
+    /// composition, so a trailing `cancelOperation(_:)` cannot close the panel.
+    private var suppressCancelOperationDuringIMEKeyDown = false
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53, hasActiveIMEComposition {
+            suppressCancelOperationDuringIMEKeyDown = true
+            defer { suppressCancelOperationDuringIMEKeyDown = false }
+            super.sendEvent(event)
+            return
+        }
+        super.sendEvent(event)
+    }
+
     /// NSPanel closes on an Esc nothing else took. On Settings and Insights
     /// the pages' own Esc shortcuts and fields have had it by now, and the
-    /// window must stay open.
+    /// window must stay open. Never close while an IME composition is active
+    /// (or on the Esc keyDown that cancelled it).
     override func cancelOperation(_ sender: Any?) {
         if chatWindowState?.showsPageSurface == true { return }
+        if suppressCancelOperationDuringIMEKeyDown || hasActiveIMEComposition { return }
         super.cancelOperation(sender)
     }
 
@@ -2011,6 +2026,16 @@ private final class ChatPanel: NSPanel {
     /// wins: ⌘1…⌘9 pick a tab, and the hidden aliases ⌘B (sidebar) and
     /// ⇧⌘] / ⇧⌘[ (tabs).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // While an IME composition is active, unmodified Esc belongs to the
+        // input method (e.g. reverting a kanji conversion), not to a
+        // `.keyboardShortcut(.cancelAction)` button in the window (#3689).
+        if event.type == .keyDown,
+            event.keyCode == 53,
+            event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+            hasActiveIMEComposition
+        {
+            return false
+        }
         guard let state = chatWindowState else { return super.performKeyEquivalent(with: event) }
         if handleShortcutBeforeViews(event, state: state) { return true }
         if super.performKeyEquivalent(with: event) { return true }

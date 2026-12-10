@@ -109,6 +109,21 @@ struct InspectorAssignedTextEditor: NSViewRepresentable {
 final class InspectorMultilineTextView: NSTextView {
     var focusChanged: ((Bool) -> Void)?
     var compositionChanged: ((Bool) -> Void)?
+    private var suppressCancelOperationDuringKeyDown = false
+    override func keyDown(with event: NSEvent) {
+        let wasComposing = hasMarkedText()
+        suppressCancelOperationDuringKeyDown = wasComposing
+        defer { suppressCancelOperationDuringKeyDown = false }
+        super.keyDown(with: event)
+    }
+    override func doCommand(by selector: Selector) {
+        if suppressCancelOperationDuringKeyDown,
+            selector == #selector(NSResponder.cancelOperation(_:))
+        {
+            return
+        }
+        super.doCommand(by: selector)
+    }
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         compositionChanged?(hasMarkedText())

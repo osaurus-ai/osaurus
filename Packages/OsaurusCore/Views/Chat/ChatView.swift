@@ -14074,6 +14074,14 @@ extension ChatView {
                 // Session deallocated means the window is gone — pass through
                 guard let session else { return event }
 
+                // Active IME composition (e.g. Japanese kanji conversion) owns Esc:
+                // pass the event through to the responder chain so NSTextInputContext
+                // can revert or clear the marked text instead of dismissing overlays
+                // or closing the window (#3689).
+                if ourWindow.hasActiveIMEComposition {
+                    return event
+                }
+
                 // Stage 0: Slash command popup is open — let the text view delegate handle it
                 if SlashCommandRegistry.shared.isPopupVisible {
                     return event
@@ -14096,6 +14104,9 @@ extension ChatView {
                 // view controller's responder chain — performClose keeps
                 // SwiftUI's isPresented binding in sync via the delegate.
                 for child in ourWindow.childWindows ?? [] {
+                    if child.hasActiveIMEComposition {
+                        return event
+                    }
                     if let popover = child.contentViewController?.nextResponder as? NSPopover {
                         popover.performClose(nil)
                         return nil
