@@ -105,8 +105,17 @@ public final class PromptQueue: ObservableObject {
     @Published public private(set) var current: PromptItem?
 
     /// Pending prompts, oldest first. Hidden behind the queue's API so
-    /// callers can't accidentally bypass `current`.
-    private var pending: [PromptItem] = []
+    /// callers can't accidentally bypass `current`. Published so the card
+    /// on screen can say how many more are waiting.
+    @Published private var pending: [PromptItem] = []
+
+    /// Clarify questions waiting behind the one on screen.
+    public var pendingClarifyCount: Int {
+        pending.reduce(0) { count, item in
+            if case .clarify = item { return count + 1 }
+            return count
+        }
+    }
 
     public init() {}
 

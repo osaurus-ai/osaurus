@@ -2216,7 +2216,7 @@ private struct ChatToolbarSidebarView: View {
 
     @ViewBuilder
     private var sidebarControl: some View {
-        if windowState.mainSurface == .chat {
+        if windowState.mainSurface == .chat || windowState.newAgentHasSidebar {
         HeaderActionButton(
             icon: "sidebar.left",
             help: windowState.isSidebarVisible ? "Hide sidebar" : "Show sidebar"

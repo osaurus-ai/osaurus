@@ -464,6 +464,23 @@ final class ChatWindowState: ObservableObject {
         mainSurface == .home || mainSurface == .insights || mainSurface == .help || mainSurface == .newAgent
             || mainSurface == .settings
     }
+    /// A New Agent chat whose card was opened to fill in by hand.
+    @Published var agentCreatorFillingIn = false
+    /// The New Agent page on screen is showing its intro (reported by the
+    /// page, whose chat is not this window's).
+    @Published var newAgentShowsIntro = false
+    /// New Agent keeps the chat sidebar while its intro shows, the way New
+    /// Workflow keeps the Workflows one, and gives it up for the split.
+    var newAgentHasSidebar: Bool { mainSurface == .newAgent && newAgentShowsIntro }
+
+    /// A New Agent chat before anything is said or drafted: its intro
+    /// stands alone, without the page header or the agent card, until the
+    /// person describes the agent or fills it in.
+    var agentCreatorShowsIntro: Bool {
+        !agentCreatorFillingIn && !session.isStreaming && !session.turns.contains { $0.role == .user }
+            && (AgentDraftStore.shared.draft(forSession: session.sessionId?.uuidString)?.isEmpty ?? true)
+    }
+
     @Published var showsWorkflowLibrary = true
     /// Retain the unsent workflow brief when switching between main destinations.
     /// This is the same chat-session model used by the shared composer, and is

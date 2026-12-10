@@ -10668,7 +10668,6 @@ struct ChatView: View {
     /// Transient creation chat width while that divider's drag is in flight.
     @State private var liveCreationChatWidth: Double?
     /// The New Agent intro's "Fill it in yourself" was chosen.
-    @State private var agentCreatorFillingIn = false
     /// Measured height of the find bar, reserved above the thread while the
     /// bar is open so it never covers the first message.
     @State private var findBarHeight: CGFloat = 0
@@ -11493,13 +11492,19 @@ struct ChatView: View {
     private var isEmbedded = false
     /// Embedded only: the draft panel's Create hands the new agent's id here.
     private var onAgentCreated: ((UUID) -> Void)?
+    /// Embedded only: the draft panel's Discard Draft lands here.
+    private var onAgentDiscarded: (() -> Void)?
 
     /// Multi-window initializer with window state
-    init(windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil) {
+    init(
+        windowState: ChatWindowState, embedded: Bool = false, onAgentCreated: ((UUID) -> Void)? = nil,
+        onAgentDiscarded: (() -> Void)? = nil
+    ) {
         _windowState = ObservedObject(wrappedValue: windowState)
         _observedSession = ObservedObject(wrappedValue: windowState.session)
         isEmbedded = embedded
         self.onAgentCreated = onAgentCreated
+        self.onAgentDiscarded = onAgentDiscarded
     }
 
     /// Convenience initializer with window ID and optional initial state
@@ -11629,7 +11634,7 @@ struct ChatView: View {
                         session.promptQueue.advance()
                     }
                 case .clarify(let c):
-                    ClarifyPromptOverlay(state: c) {
+                    ClarifyPromptOverlay(state: c, questionsAfter: session.promptQueue.pendingClarifyCount) {
                         session.promptQueue.advance()
                     }
                 case .workflowDialog(let w):
@@ -11764,7 +11769,7 @@ struct ChatView: View {
         let isChat = windowState.mainSurface == .chat && !isEmbedded
         let railWidth = isEmbedded ? 0 : ChatShellLayout.railWidth
         let breakpoint = ChatShellLayout.breakpoint(forAvailableWidth: windowWidth - railWidth)
-        let sidebarRequested = isChat
+        let sidebarRequested = (isChat || (windowState.newAgentHasSidebar && !isEmbedded))
             && (breakpoint == .compact ? windowState.isCompactSidebarPresented : windowState.showSidebar)
         return ChatShellLayout(
             windowWidth: windowWidth,
@@ -11909,12 +11914,14 @@ struct ChatView: View {
     /// handoff it needs. Kept out of `chatModeContent` so the layout
     /// expression stays type-checkable.
     private func navigatorRail(width sidebarWidth: CGFloat) -> some View {
-        ChatSessionSidebar(
+        // New Agent covers the window's chat: no chat row is on screen.
+        let showsChat = windowState.mainSurface != .newAgent
+        return ChatSessionSidebar(
             sessions: windowState.filteredSessions,
             agentId: windowState.agentId,
             width: sidebarWidth,
-            activeSessionId: session.sessionId,
-            activeOpenTabId: windowState.activeTabId,
+            activeSessionId: showsChat ? session.sessionId : nil,
+            activeOpenTabId: showsChat ? windowState.activeTabId : nil,
             openChats: windowState.tabs,
             onSelectOpenChat: { windowState.selectTab(id: $0); closeCompactDrawer() },
             onCloseOpenChat: { windowState.closeTab(id: $0) },
@@ -11988,19 +11995,12 @@ struct ChatView: View {
             let workflowSplit = (isWorkflowCreation && !architectBlank) || (isAgentCreation && !agentBlank)
             let creationContentWidth = layout.contentWidth - 2 * theme.space.s16
             let workflowChatWidth = !workflowSplit ? nil
-                : isAgentCreation
-                ? ChatShellLayout.agentCreationChatWidth(
-                    contentWidth: creationContentWidth, spacing: theme.space.s24, embedded: isEmbedded,
-                    preferred: preferredCreationChatWidth)
                 : ChatShellLayout.workflowCreationChatWidth(
                     contentWidth: creationContentWidth, spacing: theme.space.s24,
                     preferred: preferredCreationChatWidth)
             let workflowStacked = workflowSplit && workflowChatWidth == nil
             let promptPlacement = PromptOverlayPlacement.forLayout(isSplit: workflowSplit, isStacked: workflowStacked)
             let workflowChatRange = !workflowSplit ? nil
-                : isAgentCreation
-                ? ChatShellLayout.agentCreationChatRange(
-                    contentWidth: creationContentWidth, spacing: theme.space.s24, embedded: isEmbedded)
                 : ChatShellLayout.workflowCreationChatRange(contentWidth: creationContentWidth, spacing: theme.space.s24)
             let effectiveContentWidth = isCreationLayout
                 ? (workflowChatWidth ?? layout.contentWidth - 2 * theme.space.s16) - 2 * theme.space.s16
@@ -12017,7 +12017,7 @@ struct ChatView: View {
                 // closing only animates the clipped column it slides through,
                 // so the rail is neither rebuilt nor re-laid out per frame.
                 let keepsSidebarMounted = layout.breakpoint != .compact
-                    && windowState.mainSurface == .chat && !isEmbedded
+                    && (windowState.mainSurface == .chat || windowState.mainSurface == .newAgent) && !isEmbedded
                 let railWidth = sidebarDocked ? sidebarWidth : clampedSidebarWidth
                 VStack(alignment: .leading, spacing: theme.space.s0) {
                     if sidebarDocked || keepsSidebarMounted {
@@ -12044,7 +12044,7 @@ struct ChatView: View {
                     // A docked File Changes pane gets the same rounded
                     // corner the canvas shows the sidebar.
                     Group {
-                        if windowState.workflowsShowsGrid { WorkflowCanvasGrid() }
+                        if windowState.workflowsShowsGrid || isAgentCreation { WorkflowCanvasGrid() }
                         else {
                             UnevenRoundedRectangle(
                                 topTrailingRadius: min(theme.radius.xlarge, inspectorWidth), style: .continuous
@@ -12088,9 +12088,16 @@ struct ChatView: View {
                             .clipped()
                         } else if isCreationLayout || session.hasAnyModel || session.isDiscoveringModels || session.isHarnessAgentActive {
                             // Content area (show immediately, model discovery is async)
+                            // New Agent opens like New Workflow (the shared
+                            // CreationLanding parts): the question, the
+                            // message box, then ideas under it, centered on
+                            // the page together. The box settles at the foot
+                            // once the chat starts.
                             if agentBlank {
-                                agentCreatorIntro
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                Spacer(minLength: theme.space.s0)
+                                agentCreatorIntroLead
+                                    .creationLandingColumn(theme, within: theme.space.s16)
+                                    .padding(.bottom, CreationLandingLayout.titleGap(theme))
                                     .transition(.opacity)
                             } else if !session.hasVisibleThreadMessages {
                                 if session.isHydratingTranscript {
@@ -12310,6 +12317,7 @@ struct ChatView: View {
                                     },
                                     warmupController: observedSession.warmupController,
                                     folderState: observedSession.folderState,
+                                    placeholderIdeas: composerPlaceholderIdeas,
                                     minimumEditorHeight: isCreationLayout ? 48 : 52,
                                     minimumCardHeight: 104
                                 )
@@ -12320,11 +12328,19 @@ struct ChatView: View {
                                 .environment(\.composerAllowsWorkflowSelection, windowState.mainSurface != .workflows)
                                 .environment(\.privacyComposerContext, observedSession.privacyComposerContext)
                                 .modifier(WorkflowCreationComposerFrame(isActive: isCreationLayout))
-                                .frame(maxWidth: layout.composerFrameWidth)
+                                .frame(maxWidth: landingComposerWidth ?? layout.composerFrameWidth)
+                                .padding(.horizontal, landingComposerInset)
                                 .frame(maxWidth: .infinity)
                                 .opacity(isPromptOverlayActive ? 0.55 : 1.0)
                                 .allowsHitTesting(!isPromptOverlayActive)
                                 .animation(theme.motion.springAnimation, value: isPromptOverlayActive)
+                            }
+                            if agentBlank {
+                                agentCreatorIntroTrail
+                                    .creationLandingColumn(theme, within: theme.space.s16)
+                                    .padding(.top, CreationLandingLayout.rowGap(theme))
+                                    .transition(.opacity)
+                                Spacer(minLength: theme.space.s0)
                             }
                         } else {
                             // No models empty state
@@ -12374,7 +12390,8 @@ struct ChatView: View {
                         theme.motion.springAnimation(responseMultiplier: 0.9),
                         value: session.hasVisibleThreadMessages
                     )
-                    .modifier(WorkflowCreationChatFrame(isActive: isCreationLayout, width: workflowChatWidth))
+                    .modifier(
+                        WorkflowCreationChatFrame(isActive: isCreationLayout && !agentBlank, width: workflowChatWidth))
                     // Prompt cards belong to the conversation they ask about:
                     // scoped to this column, never over the sidebar. Beside a
                     // draft they cover the whole split instead (below).
@@ -12400,7 +12417,9 @@ struct ChatView: View {
                                 userMessageCount: session.turns.filter { $0.role == .user && $0.origin != .authored }.count,
                                 onStartChat: { windowState.startNewChat(with: $0) },
                                 onCreated: onAgentCreated,
-                                startsEditing: agentCreatorFillingIn)
+                                startsEditing: windowState.agentCreatorFillingIn,
+                                isAsking: session.promptQueue.current != nil,
+                                onDiscard: onAgentDiscarded)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))
                         } else {
@@ -13087,25 +13106,45 @@ struct ChatView: View {
             && (architectDraft?.definition.nodes.isEmpty ?? true)
     }
 
-    /// A New Agent chat before anything is said or drafted: the intro
-    /// stands alone until the person describes the agent or fills it in.
+    /// A New Agent chat before anything is said or drafted.
     private var agentCreatorStartsBlank: Bool {
-        isAgentCreation && !agentCreatorFillingIn && !session.isStreaming
-            && !session.turns.contains { $0.role == .user }
-            && (AgentDraftStore.shared.draft(forSession: session.sessionId?.uuidString)?.isEmpty ?? true)
+        isAgentCreation && windowState.agentCreatorShowsIntro
     }
 
-    private var agentCreatorIntro: some View {
-        AgentCreatorIntro(
+    /// Example agents the New Agent message box cycles through while empty.
+    private var composerPlaceholderIdeas: [String] {
+        agentCreatorStartsBlank ? AgentCreatorIntroLead.placeholderIdeas : []
+    }
+
+    /// The New Agent message box is as wide as New Workflow's while the
+    /// intro shows, then narrows to the chat's.
+    private var landingComposerWidth: CGFloat? {
+        agentCreatorStartsBlank ? MainPageLayout.contentWidth : nil
+    }
+
+    private var landingComposerInset: CGFloat {
+        agentCreatorStartsBlank ? max(0, MainPageLayout.horizontalInset(theme) - theme.space.s16) : 0
+    }
+
+    private var agentCreatorIntroLead: some View {
+        AgentCreatorIntroLead(
             canDraft: session.hasAnyModel || session.isDiscoveringModels,
-            onStarter: { session.send(AgentCreatorLauncher.starterBrief($0)) },
+            onChooseModel: { AppDelegate.shared?.showManagementWindow(initialTab: .models) })
+    }
+
+    private var agentCreatorIntroTrail: some View {
+        AgentCreatorIntroTrail(
+            canDraft: session.hasAnyModel || session.isDiscoveringModels,
+            onIdea: { brief in
+                session.input = brief
+                focusTrigger &+= 1
+            },
             onFillIn: {
                 withAnimation(theme.motion.springAnimation) {
-                    agentCreatorFillingIn = true
+                    windowState.agentCreatorFillingIn = true
                     workflowCreationPane = .workflow
                 }
-            },
-            onChooseModel: { AppDelegate.shared?.showManagementWindow(initialTab: .models) })
+            })
     }
 
     private var architectChatEmptyState: some View {

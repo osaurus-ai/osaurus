@@ -2,14 +2,15 @@
 //  AgentCreatorIntro.swift
 //  osaurus
 //
-//  What a New Agent chat shows before anything is drafted: one question,
-//  a few starting points, and a way to fill the agent in by hand. The
-//  agent card stays hidden until there is something to put on it.
+//  What a New Agent chat shows before anything is drafted: one question
+//  above the message box, and a few starting points and a way to fill the
+//  agent in by hand below it. The agent card stays hidden until there is
+//  something to put on it.
 //
 
 import SwiftUI
 
-/// The three stages of making an agent, shown above the intro and the card.
+/// The three stages of making an agent, shown above the agent card.
 enum AgentCreationStage: Int, CaseIterable, Comparable, Identifiable {
     case describe, shape, create
 
@@ -24,176 +25,114 @@ enum AgentCreationStage: Int, CaseIterable, Comparable, Identifiable {
     }
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
-}
 
-struct AgentCreationStepper: View {
-    @Environment(\.theme) private var theme
-    let stage: AgentCreationStage
-
-    var body: some View {
-        HStack(spacing: theme.space.s6) {
-            ForEach(AgentCreationStage.allCases) { item in
-                if item != .describe {
-                    Rectangle()
-                        .fill(item <= stage ? theme.statusInk(.success) : theme.border.default)
-                        .frame(width: theme.space.s16, height: theme.stroke.default)
-                }
-                HStack(spacing: theme.space.s4) {
-                    marker(item)
-                    Text(verbatim: item.title)
-                        .textStyle(.caption, weight: item == stage ? 600 : 400)
-                        .foregroundStyle(item == stage ? theme.text.primary : theme.text.tertiary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-        }
-        .animation(theme.motion.standard, value: stage)
-        .accessibilityElement()
-        .accessibilityLabel(Text("Progress", bundle: .module))
-        .accessibilityValue(
-            Text(verbatim: L("Step \(stage.rawValue + 1) of \(AgentCreationStage.allCases.count): \(stage.title)")))
-    }
-
-    @ViewBuilder
-    private func marker(_ item: AgentCreationStage) -> some View {
-        if item < stage {
-            Image(systemName: "checkmark.circle.fill")
-                .glyphSize(.micro, weight: .semibold)
-                .foregroundStyle(theme.statusInk(.success))
-        } else if item == stage {
-            Image(systemName: "circle.inset.filled")
-                .glyphSize(.micro, weight: .semibold)
-                .foregroundStyle(theme.statusInk(.info))
-        } else {
-            Image(systemName: "circle")
-                .glyphSize(.micro)
-                .foregroundStyle(theme.text.tertiary)
-        }
+    /// Describe until the person has said something or the draft has
+    /// something in it; Shape while Osaurus is still working or the draft
+    /// can't be created yet; Create once it is idle and ready.
+    static func current(isDrafted: Bool, hasStarted: Bool, isBusy: Bool, canCreate: Bool) -> Self {
+        if !isDrafted, !hasStarted { return .describe }
+        return canCreate && !isBusy ? .create : .shape
     }
 }
 
-struct AgentCreatorIntro: View {
-    /// A model can answer, so the Configurator can draft.
+/// Above the message box: the question, and what's missing when no model
+/// can draft.
+struct AgentCreatorIntroLead: View {
+    /// A model can answer, so Osaurus can draft.
     let canDraft: Bool
-    /// Sends a starting point to the Configurator.
-    let onStarter: (AgentStarterTemplate) -> Void
-    /// Shows the agent card to fill in by hand.
-    let onFillIn: () -> Void
     let onChooseModel: () -> Void
 
     @Environment(\.theme) private var theme
 
+    /// What the message box suggests while it is empty.
+    static var placeholderIdeas: [String] {
+        [
+            L("An agent that plans my week and keeps my to-do list tidy…"),
+            L("A helper that sorts my receipts and tracks what I spend each month…"),
+            L("A cooking helper that plans meals from what's in my fridge…"),
+            L("A travel planner that builds trips around my budget…"),
+        ]
+    }
+
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: theme.space.s32) {
-                    hero
-                    if canDraft { starters } else { noModelNotice }
-                    WorkflowTextLink(title: L("Fill it in yourself instead"), icon: "square.and.pencil", action: onFillIn)
-                }
-                .frame(maxWidth: .infinity)
-                .mainPageColumn(theme)
-                .frame(minHeight: geometry.size.height, alignment: .center)
+        VStack(spacing: CreationLandingLayout.rowGap(theme)) {
+            CreationLandingTitle(title: L("What should your new agent do?"))
+            if !canDraft {
+                noModelNotice
+                    .padding(.top, CreationLandingLayout.titleGap(theme) - CreationLandingLayout.rowGap(theme))
             }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-    }
-
-    private var hero: some View {
-        VStack(spacing: theme.space.s12) {
-            SettingsIconTile(icon: "person.crop.circle.badge.plus", size: theme.space.s40, tint: theme.status.info.foreground)
-                .accessibilityHidden(true)
-            Text("What should your new agent do?", bundle: .module)
-                .assignedTypography("type.subheading", fallback: SettingsFont.rowTitle)
-                .foregroundStyle(theme.text.primary)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Text(
-                canDraft
-                    ? L(
-                        "Describe it below in your own words. The Configurator asks only what it needs and builds the agent beside the chat. Nothing is saved until you click Create Agent."
-                    )
-                    : L("Fill in a name and a few details, and click Create Agent. Nothing is saved until then.")
-            )
-            .textStyle(.body)
-            .foregroundStyle(theme.text.secondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            AgentCreationStepper(stage: .describe)
-                .padding(.top, theme.space.s8)
-        }
-    }
-
-    private var starters: some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            WorkflowSectionHeader(title: L("Or start from an idea"))
-            VStack(spacing: theme.space.s0) {
-                let templates = AgentStarterTemplate.allCases.filter { $0 != .blank }
-                ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
-                    if index > 0 { ThemeHairlineDivider(color: theme.border.subtle) }
-                    AgentStarterRow(template: template) { onStarter(template) }
-                }
-            }
-            .settingsChrome(.card)
         }
     }
 
     private var noModelNotice: some View {
-        HStack(alignment: .top, spacing: theme.space.s12) {
+        ComposerNoticeRow(tone: theme.status.warning, alignment: .firstTextBaseline) {
             Image(systemName: "cpu")
-                .glyphSize(.body, weight: .medium)
-                .foregroundStyle(theme.status.warning.foreground)
+                .glyphSize(.caption, weight: .semibold)
+                .foregroundColor(theme.status.warning.foreground)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: theme.space.s8) {
-                Text("No model is set up yet, so the Configurator can't draft with you.", bundle: .module)
-                    .font(SettingsFont.rowDescription)
-                    .foregroundStyle(theme.text.primary)
+            VStack(alignment: .leading, spacing: theme.space.s6) {
+                Text("No model is set up yet, so Osaurus can't draft with you.", bundle: .module)
+                    .textStyle(.caption, weight: 600)
+                    .foregroundColor(theme.text.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Choose one, or fill the agent in yourself below.", bundle: .module)
+                    .textStyle(.caption)
+                    .foregroundColor(theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 SettingsButton(.secondary, L("Choose a Model"), icon: "cpu", size: .small, verbatim: true, action: onChooseModel)
             }
-            Spacer(minLength: 0)
         }
-        .padding(theme.space.s16)
-        .settingsChrome(.status(.warning))
     }
 }
 
-/// One starting point: its icon, name and one-line job. Picking it sends it.
-private struct AgentStarterRow: View {
-    let template: AgentStarterTemplate
-    let onPick: () -> Void
+/// Below the message box: ideas to start from with How it works, then
+/// filling it in by hand.
+struct AgentCreatorIntroTrail: View {
+    /// A model can answer, so Osaurus can draft.
+    let canDraft: Bool
+    /// Puts an idea's sentence in the message box to finish and send.
+    let onIdea: (String) -> Void
+    /// Shows the agent card to fill in by hand.
+    let onFillIn: () -> Void
 
     @Environment(\.theme) private var theme
-    @State private var isHovered = false
 
     var body: some View {
-        Button(action: onPick) {
-            HStack(spacing: theme.space.s12) {
-                SettingsIconTile(icon: template.icon)
-                    .accessibilityHidden(true)
-                SettingsRowText {
-                    Text(verbatim: template.label)
-                } description: {
-                    Text(verbatim: template.tagline)
-                        .foregroundStyle(theme.text.secondary)
-                        .lineLimit(2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "arrow.right")
-                    .glyphSize(.micro, weight: .semibold)
-                    .foregroundStyle(isHovered ? theme.text.secondary : theme.text.tertiary)
-                    .accessibilityHidden(true)
+        VStack(spacing: CreationLandingLayout.sectionGap(theme)) {
+            CreationLandingIdeas(ideas: canDraft ? ideas : []) {
+                CreationHowItWorks(
+                    summary: L(
+                        "Say what the agent should do in your own words. Osaurus asks only what it needs and fills in the agent's card beside the chat: its name, instructions, tools and model."
+                    ),
+                    footnote: L(
+                        "Change any part of the card yourself. Nothing is saved until you click Create Agent, and you can change anything later in the agent's settings."
+                    ))
             }
-            .padding(.horizontal, theme.space.s16)
-            .padding(.vertical, theme.space.s12)
-            .contentShape(Rectangle())
-            .settingsChrome(isHovered ? .hover : nil, radius: theme.radius.medium)
+            CreationLandingFooter {
+                WorkflowTextLink(title: L("Fill it in yourself instead"), icon: "square.and.pencil", action: onFillIn)
+            }
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .animation(theme.motion.quick, value: isHovered)
-        .pointingHandCursor()
-        .accessibilityHint(Text("Starts the agent from this idea.", bundle: .module))
+    }
+
+    /// Jobs people give an agent, each a sentence to finish, like New
+    /// Workflow's ideas.
+    private var ideas: [CreationLandingIdea] {
+        [
+            idea(L("Plan my week"), icon: "calendar", brief: L("An agent that plans my week and keeps my to-do list tidy")),
+            idea(
+                L("Write friendly emails"), icon: "envelope",
+                brief: L("A writing partner that turns my notes into friendly, clear emails")),
+            idea(
+                L("Research a topic"), icon: "magnifyingglass",
+                brief: L("A researcher that digs into a topic, weighs the sources, and sums up what it finds")),
+            idea(
+                L("Help with code"), icon: "chevron.left.forwardslash.chevron.right",
+                brief: L("A coding helper that explains code and fixes bugs in my projects")),
+            idea(L("Quiz me"), icon: "graduationcap", brief: L("A study buddy that quizzes me on what I'm learning")),
+        ]
+    }
+
+    private func idea(_ label: String, icon: String, brief: String) -> CreationLandingIdea {
+        CreationLandingIdea(label: label, icon: icon, help: brief) { onIdea(brief) }
     }
 }

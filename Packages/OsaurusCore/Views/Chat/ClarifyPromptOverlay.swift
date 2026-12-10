@@ -5,18 +5,18 @@
 //  Inline prompt for the agent's `clarify` tool. Renders bottom-pinned
 //  through `PromptOverlayHost` + `PromptCard` so visual chrome stays
 //  identical to `SecretPromptOverlay`. The clarify-specific bits live
-//  here: the option chip strip and the optional free-form text field
+//  here: the list of answer rows and the optional free-form text field
 //  shown beneath it (or instead of it, when no options are provided).
 //
 //  Three answer shapes, modeled by `ClarifyMode`:
 //
 //    - `.freeForm`     — no options; user types into a single text
 //                        field and submits with the arrow / Return.
-//    - `.singleSelect` — chips above + text field below. Tapping a chip
+//    - `.singleSelect` — answer rows above + text field below. Clicking a row
 //                        submits immediately; typing + Return submits
 //                        the typed value (escape hatch for "my answer
 //                        isn't on the menu").
-//    - `.multiSelect`  — chips become checkboxes; user picks any
+//    - `.multiSelect`  — rows become checkboxes; user picks any
 //                        number then taps the explicit Submit button.
 //                        No free-form input here — it would muddy the
 //                        structured answer ("did the typed value win
@@ -30,11 +30,14 @@ import SwiftUI
 
 struct ClarifyPromptOverlay: View {
     let state: ClarifyPromptState
+    /// Questions waiting behind this one.
+    var questionsAfter = 0
     let onDismiss: () -> Void
 
     var body: some View {
         PromptOverlayHost(onCancelDismiss: cancelAndDismiss) {
-            ClarifyPromptCard(state: state, onCancel: cancelAndDismiss, onSubmitted: onDismiss)
+            ClarifyPromptCard(
+                state: state, questionsAfter: questionsAfter, onCancel: cancelAndDismiss, onSubmitted: onDismiss)
         }
         .onDisappear {
             // Safety net: matches `SecretPromptOverlay` so the queue
@@ -94,6 +97,7 @@ private enum ClarifyMode {
 
 private struct ClarifyPromptCard: View {
     let state: ClarifyPromptState
+    var questionsAfter = 0
     let onCancel: () -> Void
     let onSubmitted: () -> Void
 
@@ -124,12 +128,22 @@ private struct ClarifyPromptCard: View {
                 descriptionMarkdown: state.question,
                 footnote: expiryFootnote(now: context.date),
                 onCancel: onCancel,
-                bodyContent: { chipStrip },
+                emphasizesDescription: true,
+                headerNote: queueNote,
+                bodyContent: { optionList },
                 inputRow: { inputRow }
             )
         }
         .environment(\.theme, theme)
         .onAppear { autoFocusIfNeeded() }
+    }
+
+    private var queueNote: String? {
+        switch questionsAfter {
+        case 0: return nil
+        case 1: return L("1 more question after this")
+        default: return L("\(questionsAfter) more questions after this")
+        }
     }
 
     private func expiryFootnote(now: Date) -> PromptCardFootnote? {
@@ -146,21 +160,23 @@ private struct ClarifyPromptCard: View {
         isInputFocused = true
     }
 
-    // MARK: - Body slot: chips
+    // MARK: - Body slot: options
 
+    /// One full-width row per answer, so long answers read whole and each
+    /// is an easy target. ⌘1–⌘9 pick the first nine.
     @ViewBuilder
-    private var chipStrip: some View {
+    private var optionList: some View {
         if mode.hasChips {
-            FlowChips(
-                options: state.options,
-                selected: selectedOptions,
-                allowMultiple: mode.isMultiSelect,
-                onTap: handleOptionTap
-            )
-            // Stretch the strip to the card's full width so chips
-            // anchor to the leading edge instead of centering as a
-            // self-sized cluster (PromptCard's outer VStack defaults
-            // to center alignment).
+            VStack(spacing: PromptInspectionStyle.metric("gap", theme.space.s6, theme)) {
+                ForEach(Array(state.options.enumerated()), id: \.offset) { index, option in
+                    ClarifyOptionRow(
+                        index: index,
+                        title: option,
+                        allowMultiple: mode.isMultiSelect,
+                        isSelected: selectedOptions.contains(option)
+                    ) { handleOptionTap(option) }
+                }
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -179,7 +195,7 @@ private struct ClarifyPromptCard: View {
             state.submit(option)
             onSubmitted()
         case .freeForm:
-            // No chips in this mode — `chipStrip` doesn't render any.
+            // No rows in this mode — `optionList` doesn't render any.
             break
         }
     }
@@ -217,7 +233,7 @@ private struct ClarifyPromptCard: View {
     }
 
     private var freeFormInputRow: some View {
-        // Different placeholder when chips exist: signals the input is an
+        // Different placeholder when answer rows exist: signals the input is an
         // alternate path ("type instead") rather than the only path.
         PromptReplyField(
             text: $freeFormAnswer,
@@ -248,32 +264,70 @@ private struct ClarifyPromptCard: View {
     }
 }
 
-// MARK: - Chip strip
+// MARK: - Option row
 
-/// Wrapping chip strip — each chip sizes to its own label (no
-/// truncation), wraps to a new row when the line is full. `LazyVGrid`
-/// was tried first but its adaptive columns force equal-width cells
-/// per row, which truncated mid-length labels like "Business landing
-/// page" into ellipses. A real flow layout gives every label the room
-/// it needs.
-private struct FlowChips: View {
+/// One answer: a checkbox when several can be picked, the answer in full,
+/// and its ⌘-number. Single-select rows send on click.
+private struct ClarifyOptionRow: View {
     @Environment(\.theme) private var environmentTheme
     private var theme: any ThemeProtocol { environmentTheme.catalogFamily(36) }
-    let options: [String]
-    let selected: Set<String>
+    let index: Int
+    let title: String
     let allowMultiple: Bool
-    let onTap: (String) -> Void
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    @State private var isHovered = false
+
+    private var shortcut: KeyboardShortcut? {
+        guard index < 9 else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+    }
 
     var body: some View {
-        ChipFlowLayout(spacing: PromptInspectionStyle.metric("gap", theme.space.s8, theme), lineSpacing: PromptInspectionStyle.metric("gap", theme.space.s8, theme)) {
-            ForEach(options, id: \.self) { option in
-                FilterChip(
-                    option,
-                    icon: allowMultiple ? (selected.contains(option) ? "checkmark.circle.fill" : "circle") : nil,
-                    isSelected: selected.contains(option)
-                ) { onTap(option) }
+        Button(action: onTap) {
+            HStack(spacing: theme.space.s10) {
+                if allowMultiple {
+                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                        .glyphSize(.body, weight: .medium)
+                        .foregroundStyle(isSelected ? theme.action.primary.default.background : theme.text.tertiary)
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: title)
+                    .promptText(.body, fallback: .body, theme: theme)
+                    .foregroundColor(theme.text.primary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if shortcut != nil {
+                    Text(verbatim: "⌘\(index + 1)")
+                        .promptText(.caption, fallback: .caption, theme: theme)
+                        .monospacedDigit()
+                        .foregroundColor(theme.text.tertiary)
+                        .accessibilityHidden(true)
+                } else if !allowMultiple {
+                    Image(systemName: "arrow.right")
+                        .glyphSize(.micro, weight: .semibold)
+                        .foregroundStyle(theme.text.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
+            .padding(.horizontal, theme.space.s12)
+            .padding(.vertical, theme.space.s10)
+            .contentShape(Rectangle())
+            .settingsChrome(isSelected ? .selected : isHovered ? .cardHover : .surface)
         }
+        .buttonStyle(.plain)
+        .keyboardShortcut(shortcut)
+        .onHover { isHovered = $0 }
+        .animation(theme.motion.quick, value: isHovered)
+        .animation(theme.motion.quick, value: isSelected)
+        .pointingHandCursor()
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(
+            allowMultiple
+                ? Text("Adds or removes this answer.", bundle: .module)
+                : Text("Sends this answer.", bundle: .module))
     }
 }
 

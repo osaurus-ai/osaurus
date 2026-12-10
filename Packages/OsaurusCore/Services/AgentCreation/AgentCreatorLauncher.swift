@@ -78,9 +78,4 @@ enum AgentCreatorLauncher {
         else { return }
         FeatureTelemetry.agentCreationAbandoned(touchedFields: draft.touched.count)
     }
-
-    /// What a starter sends: the template's name and one-line job.
-    static func starterBrief(_ template: AgentStarterTemplate) -> String {
-        "\(template.label): \(template.tagline)"
-    }
 }

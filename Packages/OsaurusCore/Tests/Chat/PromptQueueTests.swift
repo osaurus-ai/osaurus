@@ -100,6 +100,24 @@ struct PromptQueueTests {
     }
 
     @Test
+    func pendingClarifyCountCountsOnlyWaitingQuestions() {
+        let queue = PromptQueue()
+        #expect(queue.pendingClarifyCount == 0)
+
+        queue.enqueue(.clarify(makeClarify("first")))
+        #expect(queue.pendingClarifyCount == 0, "the question on screen is not waiting")
+
+        queue.enqueue(.secret(makeSecret("KEY")))
+        queue.enqueue(.clarify(makeClarify("second")))
+        #expect(queue.pendingClarifyCount == 1, "a waiting secret is not a question")
+
+        queue.advance()
+        #expect(queue.pendingClarifyCount == 1)
+        queue.advance()
+        #expect(queue.pendingClarifyCount == 0)
+    }
+
+    @Test
     func advanceOnEmptyIsNoOp() {
         // Defensive: the .overlay closure may call advance() after
         // SwiftUI has already drained the queue (e.g. session reset

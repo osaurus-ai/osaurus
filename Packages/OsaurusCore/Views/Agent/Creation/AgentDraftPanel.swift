@@ -27,6 +27,10 @@ struct AgentDraftPanel: View {
     var onCreated: ((UUID) -> Void)?
     /// Opened to fill in by hand: starts on the name.
     var startsEditing = false
+    /// The Configurator is waiting on an answer to its question.
+    var isAsking = false
+    /// Drops the draft and its chat, once the person confirms.
+    var onDiscard: (() -> Void)?
 
     /// The card's parts, in the order they join it.
     enum Section: String, CaseIterable, Identifiable {
@@ -79,6 +83,10 @@ struct AgentDraftPanel: View {
     /// Create is installing queued imports.
     @State private var creating = false
     @State private var createError: String?
+    @State private var confirmingDiscard = false
+    /// The model an agent without its own answers with, read from settings
+    /// once rather than on every redraw of a streaming chat.
+    @State private var defaultModelName: String?
     @Environment(\.theme) private var theme
 
     private var draft: AgentDraft? { store.draft(forSession: sessionId?.uuidString) }
@@ -99,6 +107,10 @@ struct AgentDraftPanel: View {
             }
         }
         .onReceive(ModelPickerItemCache.shared.$items) { pickerItems = $0 }
+        .task(id: draft?.agent.defaultModel == nil) {
+            guard let agent = draft?.agent, agent.defaultModel == nil else { return }
+            defaultModelName = agentManager.effectiveModel(for: agent)
+        }
         .onAppear {
             if let agent = draft?.agent { signatures = Self.signatures(agent) }
             if startsEditing, draft?.isEmpty == true { editing = .identity }
@@ -116,6 +128,15 @@ struct AgentDraftPanel: View {
         .sheet(isPresented: $editingGeneration) {
             if let draft { generationSheet(draft) }
         }
+        .themedAlert(
+            L("Discard this draft?"),
+            isPresented: $confirmingDiscard,
+            message: L("The draft and its chat are removed. Nothing was created yet."),
+            buttons: [
+                .cancel(L("Cancel")),
+                .destructive(L("Discard")) { onDiscard?() },
+            ]
+        )
     }
 
     // MARK: - Builder
@@ -123,27 +144,28 @@ struct AgentDraftPanel: View {
     private func builder(_ draft: AgentDraft) -> some View {
         let shown = shownSections(draft)
         let upcoming = Section.allCases.filter { !shown.contains($0) }
-        return VStack(spacing: theme.space.s0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: theme.space.s16) {
-                        AgentCreationStepper(stage: stage(draft))
-                        card(draft, shown: shown)
-                        if !draft.queuedImports.isEmpty { importsSection(draft) }
-                        if !upcoming.isEmpty { upNext(upcoming) }
-                    }
-                    .padding(.vertical, theme.space.s4)
-                    .animation(theme.motion.springAnimation, value: shown)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: highlighted) { _, section in
-                    guard let section else { return }
-                    withAnimation(theme.motion.standard) { proxy.scrollTo(section, anchor: .center) }
-                }
+        return ScrollViewReader { proxy in
+            CreationDraftColumn {
+                CreationStepper(
+                    steps: AgentCreationStage.allCases.map(\.title), current: stage(draft).rawValue,
+                    isActive: isGenerating || isAsking)
+            } content: {
+                card(draft, shown: shown, upcoming: upcoming)
+                if !draft.queuedImports.isEmpty { importsSection(draft) }
             }
-            footer(draft)
-                .padding(.top, theme.space.s12)
+            .animation(theme.motion.springAnimation, value: shown)
+            .onChange(of: highlighted) { _, section in
+                guard let section else { return }
+                withAnimation(theme.motion.standard) { proxy.scrollTo(section, anchor: .center) }
+            }
         }
+    }
+
+    private func stage(_ draft: AgentDraft) -> AgentCreationStage {
+        let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .current(
+            isDrafted: !draft.isEmpty, hasStarted: userMessageCount > 0, isBusy: isGenerating || isAsking,
+            canCreate: !name.isEmpty && !nameTaken(name))
     }
 
     private func shownSections(_ draft: AgentDraft) -> [Section] {
@@ -163,13 +185,8 @@ struct AgentDraftPanel: View {
         }
     }
 
-    private func stage(_ draft: AgentDraft) -> AgentCreationStage {
-        if draft.isEmpty, editing == nil { return .describe }
-        return blocker(draft) == nil ? .create : .shape
-    }
-
-    private func card(_ draft: AgentDraft, shown: [Section]) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s0) {
+    private func card(_ draft: AgentDraft, shown: [Section], upcoming: [Section]) -> some View {
+        CreationDraftCard {
             identity(draft)
                 .id(Section.identity)
             ForEach(shown.filter { $0 != .identity }) { section in
@@ -178,30 +195,36 @@ struct AgentDraftPanel: View {
                     .id(section)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            if !upcoming.isEmpty {
+                ThemeHairlineDivider(color: theme.border.subtle)
+                upNext(upcoming)
+                    .padding(.horizontal, theme.space.s20)
+                    .padding(.vertical, theme.space.s12)
+            }
+        } footer: {
+            footer(draft)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsChrome(.card)
     }
 
+    /// Parts not on the card yet. Osaurus adds them as the chat goes on;
+    /// each button adds one now.
     private func upNext(_ sections: [Section]) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            WorkflowSectionHeader(title: L("Still to come"))
-            Text("The Configurator adds these as you talk, or add them yourself.", bundle: .module)
-                .font(SettingsFont.rowDescription)
-                .foregroundColor(theme.text.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-            FlowLayout(spacing: theme.space.s6) {
-                ForEach(sections) { section in
-                    SettingsButton(.secondary, section.title, icon: "plus", size: .small, verbatim: true) {
-                        withAnimation(theme.motion.springAnimation) {
-                            added.insert(section)
-                            if section == .tools { customizingTools = true } else { editing = section }
-                        }
+        FlowLayout(spacing: theme.space.s6) {
+            Text("Still to come", bundle: .module)
+                .textStyle(.caption, weight: 500)
+                .foregroundStyle(theme.text.tertiary)
+                .frame(minHeight: theme.space.s24)
+                .help(Text("Osaurus adds these as you talk, or add them yourself.", bundle: .module))
+                .accessibilityAddTraits(.isHeader)
+            ForEach(sections) { section in
+                SettingsButton(.tertiary, section.title, icon: "plus", size: .extraSmall, verbatim: true) {
+                    withAnimation(theme.motion.springAnimation) {
+                        added.insert(section)
+                        if section == .tools { customizingTools = true } else { editing = section }
                     }
                 }
             }
         }
-        .padding(.horizontal, theme.space.s4)
     }
 
     // MARK: - Imports
@@ -327,21 +350,46 @@ struct AgentDraftPanel: View {
         let name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let description = agent.description.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: theme.space.s16) {
-            HStack(alignment: .top, spacing: theme.space.s12) {
+            HStack(alignment: .top, spacing: theme.space.s16) {
                 avatar(agent, name: name)
-                VStack(alignment: .leading, spacing: theme.space.s2) {
-                    Text(verbatim: name.isEmpty ? (isGenerating ? L("Naming…") : L("Unnamed agent")) : name)
-                        .font(SettingsFont.cardTitle)
-                        .foregroundColor(name.isEmpty ? theme.text.tertiary : theme.text.primary)
-                        .lineLimit(1)
-                    Text(verbatim: description.isEmpty ? L("What it does shows here.") : description)
-                        .font(SettingsFont.rowDescription)
-                        .foregroundColor(description.isEmpty ? theme.text.tertiary : theme.text.secondary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: theme.space.s4) {
+                    if name.isEmpty, isGenerating {
+                        SettingsSkeletonBar(height: theme.space.s12)
+                            .frame(maxWidth: theme.space.s64 * 2, alignment: .leading)
+                            .padding(.vertical, theme.space.s4)
+                            .settingsShimmer()
+                            .accessibilityElement()
+                            .accessibilityLabel(Text("Naming…", bundle: .module))
+                    } else {
+                        Text(verbatim: name.isEmpty ? L("Unnamed agent") : name)
+                            .font(SettingsFont.cardTitle)
+                            .foregroundColor(name.isEmpty ? theme.text.tertiary : theme.text.primary)
+                            .lineLimit(1)
+                    }
+                    if description.isEmpty, isGenerating {
+                        skeletonLines(2)
+                    } else {
+                        Text(verbatim: description.isEmpty ? L("What it does shows here.") : description)
+                            .font(SettingsFont.rowDescription)
+                            .foregroundColor(description.isEmpty ? theme.text.tertiary : theme.text.secondary)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(description)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                editButton(.identity)
+                HStack(spacing: theme.space.s4) {
+                    editButton(.identity)
+                    if onDiscard != nil {
+                        SettingsOverflowMenu(help: "More", size: .small) {
+                            Button(role: .destructive) {
+                                confirmingDiscard = true
+                            } label: {
+                                Text("Discard Draft…", bundle: .module)
+                            }
+                        }
+                    }
+                }
             }
             if editing != .identity, nameTaken(name) {
                 nameTakenNote
@@ -352,9 +400,23 @@ struct AgentDraftPanel: View {
                     .transition(.opacity)
             }
         }
-        .padding(theme.space.s16)
+        .padding(theme.space.s20)
         .background(highlighted == .identity ? theme.surface.selected : Color.clear)
         .overlay(Rectangle().strokeBorder(highlighted == .identity ? theme.selectionBorder : .clear, lineWidth: theme.selectionStroke).allowsHitTesting(false))
+    }
+
+    /// Lines of text Osaurus is still writing, the last one shorter.
+    private func skeletonLines(_ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            ForEach(0..<count, id: \.self) { index in
+                SettingsSkeletonBar()
+                    .frame(maxWidth: index == count - 1 ? theme.space.s64 * 2 : .infinity, alignment: .leading)
+            }
+        }
+        .padding(.vertical, theme.space.s2)
+        .settingsShimmer(delay: 0.15)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Being written…", bundle: .module))
     }
 
     @ViewBuilder
@@ -368,6 +430,7 @@ struct AgentDraftPanel: View {
                         .glyphSize(.medium, weight: .medium)
                         .foregroundStyle(theme.text.tertiary)
                 }
+                .modifier(ShimmersWhile(isActive: isGenerating))
                 .accessibilityHidden(true)
         } else {
             AgentAvatarView(mascotId: agent.avatar, name: name, tint: theme.dataInk(seed: name), diameter: Self.avatarSize)
@@ -465,7 +528,7 @@ struct AgentDraftPanel: View {
                 sectionSummary(section, draft)
             }
         }
-        .padding(theme.space.s16)
+        .padding(theme.space.s20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(highlighted == section ? theme.surface.selected : Color.clear)
         .overlay(Rectangle().strokeBorder(highlighted == section ? theme.selectionBorder : .clear, lineWidth: theme.selectionStroke).allowsHitTesting(false))
@@ -494,40 +557,42 @@ struct AgentDraftPanel: View {
             EmptyView()
         case .instructions:
             let prompt = agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-            Text(verbatim: prompt.isEmpty ? (isGenerating ? L("Being written…") : L("How the agent should work.")) : prompt)
-                .font(SettingsFont.rowDescription)
-                .foregroundColor(prompt.isEmpty ? theme.text.tertiary : theme.text.secondary)
-                .lineLimit(5)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if prompt.isEmpty, isGenerating {
+                skeletonLines(3)
+            } else {
+                Text(verbatim: prompt.isEmpty ? L("How the agent should work.") : prompt)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(prompt.isEmpty ? theme.text.tertiary : theme.text.secondary)
+                    .lineLimit(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         case .tools:
             toolsSummary(draft)
         case .model:
             VStack(alignment: .leading, spacing: theme.space.s4) {
-                Text(verbatim: agent.defaultModel.map(Self.shortModelName) ?? L("Default (from global settings)"))
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(theme.text.secondary)
-                    .lineLimit(1)
-                if (agent.runtime ?? .builtIn) == .builtIn {
-                    let hasOverrides =
-                        agent.temperature != nil || agent.maxTokens != nil
-                        || (agent.generationSettings?.isEmpty == false)
-                    HStack(spacing: theme.space.s8) {
-                        SettingsButton(
-                            .secondary,
-                            "Generation Overrides",
-                            icon: "slider.horizontal.3",
-                            size: .compact
-                        ) {
-                            editingGeneration = true
-                        }
-                        if hasOverrides {
-                            StatusChip(L("Custom"), tone: .accent)
-                        }
+                HStack(spacing: theme.space.s8) {
+                    Text(verbatim: modelSummary(agent))
+                        .font(SettingsFont.rowDescription)
+                        .foregroundColor(theme.text.secondary)
+                        .lineLimit(1)
+                    if (agent.runtime ?? .builtIn) == .builtIn, Self.hasGenerationOverrides(agent) {
+                        StatusChip(L("Custom"), tone: .accent, help: L("Has its own generation settings."))
                     }
                 }
                 reason(AgentDraft.Field.model.rawValue, in: draft)
             }
         }
+    }
+
+    /// The model it will answer with, in plain words.
+    private func modelSummary(_ agent: Agent) -> String {
+        if let model = agent.defaultModel { return Self.shortModelName(model) }
+        if let defaultModelName { return L("\(Self.shortModelName(defaultModelName)) (your default model)") }
+        return L("Your default model")
+    }
+
+    private static func hasGenerationOverrides(_ agent: Agent) -> Bool {
+        agent.temperature != nil || agent.maxTokens != nil || (agent.generationSettings?.isEmpty == false)
     }
 
     @ViewBuilder
@@ -547,7 +612,7 @@ struct AgentDraftPanel: View {
                         get: { store.draft(id: draft.id)?.agent.defaultModel },
                         set: { value in store.applyUserEdit(draft.id, .model) { $0.defaultModel = value } }
                     ),
-                    noneTitle: L("Default (from global settings)"),
+                    noneTitle: L("Your default model"),
                     actions: [
                         .init(id: "add-model", title: L("Add Model"), icon: "plus") {
                             AppDelegate.shared?.showManagementWindow(initialTab: .models)
@@ -604,7 +669,8 @@ struct AgentDraftPanel: View {
         return VStack(alignment: .leading, spacing: theme.space.s8) {
             Text(
                 isAuto
-                    ? L("Picks from \(count) installed tools as it needs them.")
+                    ? (count > 0
+                        ? L("Uses what it needs from your \(count) tools.") : L("Uses what it needs from your tools."))
                     : L("Uses the \(count) tools picked for it.")
             )
             .font(SettingsFont.rowDescription)
@@ -733,7 +799,7 @@ struct AgentDraftPanel: View {
 
     private func blocker(_ draft: AgentDraft) -> String? {
         let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { return isGenerating ? L("Wait for the Configurator to finish.") : L("Give it a name to create it.") }
+        if name.isEmpty { return isGenerating ? L("Osaurus is still naming it.") : L("Give it a name to create it.") }
         if nameTaken(name) { return L("Pick a name no other agent uses.") }
         if creating { return L("Installing what it needs…") }
         return nil
@@ -757,25 +823,32 @@ struct AgentDraftPanel: View {
         // opposed to waiting for a reply or an install.
         let needsFix = nameTaken(draft.agent.name)
         let ink: Color = blocker == nil ? theme.text.secondary : needsFix ? theme.status.error.foreground : theme.text.tertiary
-        return HStack(spacing: theme.space.s12) {
-            HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
-                Image(systemName: blocker == nil ? "checkmark.circle.fill" : needsFix ? "exclamationmark.circle.fill" : "info.circle")
-                    .glyphSize(.footnote, weight: .semibold)
-                    .foregroundStyle(blocker == nil ? theme.statusInk(.success) : ink)
-                    .accessibilityHidden(true)
-                Text(
-                    verbatim: blocker
-                        ?? (isGenerating
-                            ? L("Still drafting. You can create it as it is now.")
-                            : L("Ready. Keep refining, or create it now.")))
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(ink)
-                    .fixedSize(horizontal: false, vertical: true)
+        return HStack(spacing: theme.space.s8) {
+            if isGenerating, !needsFix {
+                CreationLiveLine(text: blocker ?? L("Still drafting. You can create it as it is now."), spins: true)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: theme.space.s6) {
+                    Image(systemName: blocker == nil ? "checkmark.circle.fill" : needsFix ? "exclamationmark.circle.fill" : "info.circle")
+                        .glyphSize(.footnote, weight: .semibold)
+                        .foregroundStyle(blocker == nil ? theme.statusInk(.success) : ink)
+                        .accessibilityHidden(true)
+                    Text(verbatim: blocker ?? L("Ready. Keep refining, or create it now."))
+                        .textStyle(.caption)
+                        .foregroundColor(ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Spacer(minLength: theme.space.s8)
-            SettingsButton(.primary, L("Create Agent"), icon: "checkmark", verbatim: true) { create(draft) }
-                .disabled(blocker != nil)
-                .lessonAnchor("lessons.agentCreate")
+            Spacer(minLength: theme.space.s0)
+            Button(action: { create(draft) }) {
+                Label {
+                    Text("Create Agent", bundle: .module)
+                } icon: {
+                    Image(systemName: "checkmark").font(SettingsFont.glyph)
+                }
+            }
+            .buttonStyle(.settings(.primary, isLoading: creating))
+            .disabled(blocker != nil)
+            .lessonAnchor("lessons.agentCreate")
         }
         .animation(theme.motion.quick, value: blocker)
     }
@@ -930,5 +1003,14 @@ struct AgentDraftPanel: View {
         case "redaction_tools_enabled": return L("Redaction")
         default: return key
         }
+    }
+}
+
+/// Pulses a placeholder while Osaurus is still drafting.
+private struct ShimmersWhile: ViewModifier {
+    let isActive: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isActive { content.settingsShimmer() } else { content }
     }
 }

@@ -116,6 +116,12 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
     let descriptionMarkdown: String?
     let footnote: PromptCardFootnote?
     let onCancel: () -> Void
+    /// The description is the question itself: it reads as the card's
+    /// headline instead of secondary body text.
+    var emphasizesDescription = false
+    /// Already localized. A quiet line beside the pill ("1 more question
+    /// after this").
+    var headerNote: String? = nil
     // Slot names intentionally distinct from the `View.body` requirement
     // (`bodyContent` / `inputRow`) so they don't collide with SwiftUI's
     // protocol-required `body` property below.
@@ -174,6 +180,12 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
     private var header: some View {
         HStack(alignment: .center, spacing: theme.catalogLayoutMetric("component.library.36.elements.layout.promptCard.header.horizontalGap", inheriting: PromptInspectionStyle.metric("gap", theme.space.s12, theme))) {
             pill
+            if let headerNote {
+                Text(verbatim: headerNote)
+                    .promptText(.caption, fallback: .footnote, theme: theme)
+                    .foregroundColor(theme.text.tertiary)
+                    .lineLimit(1)
+            }
             Spacer()
             cancelButton
         }.catalogLayoutTarget("component.library.36.elements.layout.promptCard.header.horizontalGap")
@@ -234,12 +246,16 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
             }
 
             if let descriptionMarkdown {
-                Text(parsedMarkdown(descriptionMarkdown))
-                    .promptText(.body, fallback: .body, theme: theme)
-                    .foregroundColor(theme.text.secondary)
-                    .tint(theme.text.link)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                if emphasizesDescription {
+                    question(descriptionMarkdown)
+                } else {
+                    Text(parsedMarkdown(descriptionMarkdown, color: theme.text.secondary))
+                        .promptText(.body, fallback: .body, theme: theme)
+                        .foregroundColor(theme.text.secondary)
+                        .tint(theme.text.link)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
             }
 
             if let footnote {
@@ -260,6 +276,56 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The question as the card's headline. One that lists several parts
+    /// reads as a list: its lead-in as the headline, each part on its own
+    /// row with its number or bullet.
+    @ViewBuilder
+    private func question(_ raw: String) -> some View {
+        let lines = PromptQuestionText.lines(raw)
+        if !lines.contains(where: { $0.marker != nil }) {
+            headline(raw)
+        } else {
+            VStack(alignment: .leading, spacing: theme.space.s8) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    if let marker = line.marker {
+                        HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+                            Text(verbatim: marker)
+                                .promptText(.body, fallback: .body, weight: 500, theme: theme)
+                                .monospacedDigit()
+                                .foregroundColor(theme.text.tertiary)
+                                .frame(minWidth: theme.space.s16, alignment: .trailing)
+                            Text(parsedMarkdown(line.text, color: theme.text.primary))
+                                .promptText(.body, fallback: .body, weight: 500, theme: theme)
+                                .foregroundColor(theme.text.primary)
+                                .tint(theme.text.link)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    } else if !lines[..<index].contains(where: { $0.marker != nil }) {
+                        headline(line.text)
+                    } else {
+                        Text(parsedMarkdown(line.text, color: theme.text.secondary))
+                            .promptText(.body, fallback: .body, theme: theme)
+                            .foregroundColor(theme.text.secondary)
+                            .tint(theme.text.link)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+    }
+
+    private func headline(_ text: String) -> some View {
+        Text(parsedMarkdown(text, color: theme.text.primary))
+            .promptText(.heading, fallback: .body, weight: 500, theme: theme)
+            .foregroundColor(theme.text.primary)
+            .tint(theme.text.link)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     /// Parse markdown inline (`**bold**`, `_italic_`, `[link](url)`,
     /// inline `code`) while preserving whitespace and newlines. We stay
     /// on `.inlineOnlyPreservingWhitespace` because SwiftUI `Text` won't
@@ -268,12 +334,12 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
     /// `1.` / `-` markers without giving us bullets in return, leaving
     /// numbered menus unreadable. Inline-only keeps the literal markers
     /// and the line breaks so the menu still reads naturally.
-    private func parsedMarkdown(_ raw: String) -> AttributedString {
+    private func parsedMarkdown(_ raw: String, color: Color) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
         if var attributed = try? AttributedString(markdown: raw, options: options) {
-            attributed.foregroundColor = theme.text.secondary
+            attributed.foregroundColor = color
             return attributed
         }
         return AttributedString(raw)
@@ -291,6 +357,32 @@ struct PromptCard<BodyContent: View, InputRow: View>: View {
     private var borderOverlay: some View {
         RoundedRectangle(cornerRadius: theme.radius.xlarge, style: .continuous)
             .strokeBorder(theme.border.default, lineWidth: theme.stroke.default)
+    }
+}
+
+// MARK: - Question text
+
+/// A question's lines, with the numbers and bullets of a list split off
+/// so the card can lay the list out (inline markdown keeps them as text).
+enum PromptQuestionText {
+    struct Line: Equatable {
+        /// "1." for a numbered line, "•" for a bulleted one.
+        var marker: String?
+        var text: String
+    }
+
+    nonisolated static func lines(_ raw: String) -> [Line] {
+        raw.split(whereSeparator: \.isNewline).compactMap { piece in
+            let line = piece.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { return nil }
+            if let match = line.firstMatch(of: /^(\d{1,2})[.)]\s+(.+)$/) {
+                return Line(marker: "\(match.1).", text: String(match.2))
+            }
+            if let match = line.firstMatch(of: /^[-*•]\s+(.+)$/) {
+                return Line(marker: "•", text: String(match.1))
+            }
+            return Line(marker: nil, text: line)
+        }
     }
 }
 

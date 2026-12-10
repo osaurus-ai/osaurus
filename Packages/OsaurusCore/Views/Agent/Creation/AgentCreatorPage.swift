@@ -18,7 +18,11 @@ struct AgentCreatorMainDestination: View {
     var body: some View {
         Group {
             if let chat = creator.chat {
-                AgentCreatorPage(chat: chat, onDiscard: discard, onCreated: landOnCreatedAgent)
+                AgentCreatorPage(
+                    chat: chat, onDiscard: discard, onCreated: landOnCreatedAgent,
+                    onShowsIntro: { showsIntro in
+                        withAnimation(windowState.theme.motion.standard) { windowState.newAgentShowsIntro = showsIntro }
+                    })
                     .id(ObjectIdentifier(chat))
             } else {
                 Color.clear.onAppear(perform: leave)
@@ -52,41 +56,28 @@ struct AgentCreatorMainDestination: View {
 }
 
 struct AgentCreatorPage: View {
-    @Environment(\.theme) private var theme
     @ObservedObject var chat: ChatWindowState
     let onDiscard: () -> Void
     let onCreated: (UUID) -> Void
-
-    @ObservedObject private var store = AgentDraftStore.shared
-    @State private var confirmingDiscard = false
-
-    private var draftName: String {
-        store.draft(forSession: chat.session.sessionId?.uuidString)?.agent.name
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    }
+    /// Whether the intro is showing, for the window's sidebar.
+    let onShowsIntro: (Bool) -> Void
 
     var body: some View {
-        VStack(spacing: theme.space.s0) {
-            SettingsPageHeader(
-                title: draftName.isEmpty ? L("New Agent") : draftName,
-                verbatimTitle: true,
-                overflow: {
-                    Button(role: .destructive, action: { confirmingDiscard = true }) {
-                        Label(L("Discard Draft"), systemImage: "trash")
-                    }
-                }
-            )
+        ChatView(windowState: chat, embedded: true, onAgentCreated: onCreated, onAgentDiscarded: onDiscard)
+            .background { AgentCreatorIntroWatcher(chat: chat, session: chat.session, onChange: onShowsIntro) }
+    }
+}
 
-            ChatView(windowState: chat, embedded: true, onAgentCreated: onCreated)
-        }
-        .themedAlert(
-            L("Discard this draft?"),
-            isPresented: $confirmingDiscard,
-            message: L("The draft and its chat are removed. Nothing was created yet."),
-            buttons: [
-                .cancel(L("Cancel")),
-                .destructive(L("Discard")) { onDiscard() },
-            ]
-        )
+/// Reports when the intro comes and goes: it follows the chat and its
+/// draft, which the window around the page doesn't observe.
+private struct AgentCreatorIntroWatcher: View {
+    @ObservedObject var chat: ChatWindowState
+    @ObservedObject var session: ChatSession
+    @ObservedObject private var store = AgentDraftStore.shared
+    let onChange: (Bool) -> Void
+
+    var body: some View {
+        Color.clear
+            .onChange(of: chat.agentCreatorShowsIntro, initial: true) { _, showsIntro in onChange(showsIntro) }
     }
 }

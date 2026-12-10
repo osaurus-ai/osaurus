@@ -27,9 +27,6 @@ struct ArchitectPreviewPanel: View {
 
     enum MoreSection: Hashable { case files, uses, changes }
 
-    /// The preview's reading column.
-    static let columnWidth: CGFloat = 560
-
     @ObservedObject private var drafts = WorkflowDraftStore.shared
     @ObservedObject private var runs = WorkflowRunStore.shared
     @ObservedObject private var registry = WorkflowRegistryRecordStore.shared
@@ -64,25 +61,21 @@ struct ArchitectPreviewPanel: View {
         let phase =
             draft.flatMap { d in status.map { ArchitectPreviewPhase.derive(draft: d, status: $0, isGenerating: isGenerating) } }
             ?? .imagining
-        ScrollView {
-            VStack(spacing: theme.space.s20) {
-                WorkflowStageStepper(stage: phase.stage, isActive: phase.isActive, isComplete: phase == .live)
-                // Once a try passes, the widget it feeds leads: that is what
-                // the person will see every day.
-                if let draft, Self.widgetLeads(draft, phase: phase) {
-                    homeWidget(draft, phase: phase)
-                    card(draft, phase: phase, status: status, latest: latest)
-                } else {
-                    card(draft, phase: phase, status: status, latest: latest)
-                    if let draft { homeWidget(draft, phase: phase) }
-                }
+        CreationDraftColumn {
+            CreationStepper(
+                steps: WorkflowMakeStage.allCases.map(\.title), current: phase.stage.rawValue,
+                isActive: phase.isActive, isComplete: phase == .live)
+        } content: {
+            // Once a try passes, the widget it feeds leads: that is what
+            // the person will see every day.
+            if let draft, Self.widgetLeads(draft, phase: phase) {
+                homeWidget(draft, phase: phase)
+                card(draft, phase: phase, status: status, latest: latest)
+            } else {
+                card(draft, phase: phase, status: status, latest: latest)
+                if let draft { homeWidget(draft, phase: phase) }
             }
-            .frame(maxWidth: Self.columnWidth)
-            .padding(.horizontal, theme.space.s8)
-            .padding(.vertical, theme.space.s16)
-            .frame(maxWidth: .infinity)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .overlay { ArchitectCelebrationBurst(trigger: celebrates) }
         .animation(reduceMotion ? nil : theme.motion.springAnimation, value: phase)
         .onAppear {
@@ -125,7 +118,7 @@ struct ArchitectPreviewPanel: View {
     private func card(_ draft: WorkflowDraft?, phase: ArchitectPreviewPhase, status: DraftStatus?, latest: WorkflowRun?)
         -> some View
     {
-        VStack(alignment: .leading, spacing: theme.space.s0) {
+        CreationDraftCard {
             VStack(alignment: .leading, spacing: theme.space.s20) {
                 header(draft, phase: phase)
                 if let draft, let status {
@@ -140,13 +133,9 @@ struct ArchitectPreviewPanel: View {
                 ThemeHairlineDivider()
                 moreAboutIt(draft)
             }
-            ThemeHairlineDivider()
+        } footer: {
             footer(draft, phase: phase, status: status, latest: latest)
-                .padding(.horizontal, theme.space.s20)
-                .padding(.vertical, theme.space.s12)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .settingsChrome(.canvas)
         .architectTracing(isActive: phase == .imagining && isGenerating || phase == .building)
         .allowsHitTesting(phase != .building)
         .accessibilityElement(children: .contain)
@@ -277,12 +266,14 @@ struct ArchitectPreviewPanel: View {
         HStack(spacing: theme.space.s8) {
             switch phase {
             case .imagining:
-                liveLineView(
-                    isGenerating ? L("Sketching your workflow…") : L("Describe it in the chat and it takes shape here."),
+                CreationLiveLine(
+                    text: isGenerating
+                        ? L("Sketching your workflow…") : L("Describe it in the chat and it takes shape here."),
                     spins: isGenerating)
                 Spacer(minLength: theme.space.s0)
             case .building:
-                liveLineView(draft.map { Self.liveLine($0, latest: latest) } ?? L("Planning the steps…"), spins: true)
+                CreationLiveLine(
+                    text: draft.map { Self.liveLine($0, latest: latest) } ?? L("Planning the steps…"), spins: true)
                 Spacer(minLength: theme.space.s0)
             default:
                 Spacer(minLength: theme.space.s0)
@@ -291,7 +282,6 @@ struct ArchitectPreviewPanel: View {
                 }
             }
         }
-        .frame(minHeight: theme.space.s32)
     }
 
     @ViewBuilder
@@ -872,21 +862,6 @@ struct ArchitectPreviewPanel: View {
             .textStyle(.caption)
             .foregroundStyle(theme.text.secondary)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func liveLineView(_ text: String, spins: Bool) -> some View {
-        HStack(spacing: theme.space.s8) {
-            if spins { SettingsSpinner(size: .mini) }
-            Text(verbatim: text)
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.secondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .id(text)
-                .transition(.opacity)
-        }
-        .animation(reduceMotion ? nil : theme.motion.quick, value: text)
-        .accessibilityElement(children: .combine)
     }
 
     /// What the Architect is doing, in one line: the try it is running,
