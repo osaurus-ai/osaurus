@@ -52,7 +52,7 @@ struct SettingsSectionHeaderFitTests {
                 leading: { RoundedRectangle(cornerRadius: 12).frame(width: 48, height: 48) },
                 status: { StatusChip("From the Planner template") },
                 utilities: { SettingsIconButton("square.and.arrow.up", help: "Share Agent") {} },
-                overflow: { Button("Delete Agent…") {} }
+                overflow: { Button(action: {}) { Text(verbatim: "Delete Agent…") } }
             )
         }
     }
