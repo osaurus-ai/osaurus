@@ -44,8 +44,13 @@ struct SyncNetworkDirectoryTests {
     func bundledDefaultIsTheOsaurusServersAndValid() {
         let bundled = SyncNetworkDirectory.bundledDefault
         #expect(bundled.isValid)
-        #expect(bundled.relays.count == 3)
-        #expect(bundled.relays.allSatisfy { URL(string: $0)?.host?.hasSuffix(".sync.osaurus.ai") == true })
+        #expect(bundled.relays.count == 4)
+        #expect(
+            bundled.relays.allSatisfy {
+                guard let host = URL(string: $0)?.host else { return false }
+                return host.hasPrefix("edag1kfpk3whvwgcf.") && host.hasSuffix(".relay.iroh-svc.com")
+            }
+        )
         #expect(bundled.discoveryServer == "https://dns.sync.osaurus.ai/pkarr")
         #expect(bundled.discoveryOrigin == "dns.sync.osaurus.ai")
         #expect(bundled.relays != n0PublicNetworkConfig().relays)
