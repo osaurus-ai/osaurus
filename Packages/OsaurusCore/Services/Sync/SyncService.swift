@@ -39,6 +39,7 @@ final class SyncService: @unchecked Sendable {
     private let openLock = NSLock()
     private var _core: SyncCore?
     private var _openDirectory: String?
+    private var _openWithMetrics = false
     private var _lastOpenError: Error?
     private var _opening = false
     private var lifecycle: Lifecycle?
@@ -106,15 +107,31 @@ final class SyncService: @unchecked Sendable {
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let core = try SyncCore.open(
-                dataDirectory: directory,
-                deviceName: Self.deviceName,
-                network: Self.networkConfig(for: SyncConfigurationStore.load()),
-                keyStore: SyncKeyStores.make(dataDirectory: directory)
-            )
+            var network = Self.networkConfig(for: SyncConfigurationStore.load())
+            let core: SyncCore
+            do {
+                core = try SyncCore.open(
+                    dataDirectory: directory,
+                    deviceName: Self.deviceName,
+                    network: network,
+                    keyStore: SyncKeyStores.make(dataDirectory: directory)
+                )
+            } catch let error as SyncError where error.code == SyncErrorCode.invalidInput && network.irohServicesApiKey != nil {
+                // A bad published metrics key mustn't stop sync.
+                Self.log.error("sync core rejected the metrics settings; opening without them")
+                network.irohServicesApiKey = nil
+                network.metricsIntervalSecs = nil
+                core = try SyncCore.open(
+                    dataDirectory: directory,
+                    deviceName: Self.deviceName,
+                    network: network,
+                    keyStore: SyncKeyStores.make(dataDirectory: directory)
+                )
+            }
             stateLock.lock()
             _core = core
             _openDirectory = directory.path
+            _openWithMetrics = network.irohServicesApiKey != nil
             _lastOpenError = nil
             stateLock.unlock()
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
@@ -228,6 +245,18 @@ final class SyncService: @unchecked Sendable {
         }
     }
 
+    /// Reopens when the usage-analytics choice turns metrics reporting on or
+    /// off, so declining stops reports now rather than at the next launch.
+    func usageConsentChanged() {
+        stateLock.lock()
+        let open = _core != nil
+        let reporting = _openWithMetrics
+        stateLock.unlock()
+        guard open else { return }
+        let wanted = Self.networkConfig(for: SyncConfigurationStore.load()).irohServicesApiKey != nil
+        if wanted != reporting { reopen() }
+    }
+
     // MARK: - Settings
 
     static func networkConfig(for configuration: SyncConfiguration) -> NetworkConfig {
@@ -242,7 +271,7 @@ final class SyncService: @unchecked Sendable {
             net = defaultNetworkConfig()
         case .anywhere:
             net = defaultNetworkConfig()
-            SyncNetworkDirectoryStore.current().apply(to: &net)
+            SyncNetworkDirectoryStore.current().apply(to: &net, metrics: TelemetryService.usageConsentGranted())
         }
         net.enabled = configuration.networkEnabled
         return net

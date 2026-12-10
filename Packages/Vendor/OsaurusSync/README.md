@@ -100,7 +100,8 @@ let sub = try core.subscribe(scope: conversationId) { changes in /* message diff
 
 With the default `network`, devices sync only on the same network. To sync over the internet,
 set the Osaurus relay and discovery servers from remote configuration (the URLs are in
-[deployment](https://github.com/osaurus-ai/osaurus-sync/blob/main/docs/deployment.md#running-on-flyio)).
+[deployment](https://github.com/osaurus-ai/osaurus-sync/blob/main/docs/deployment.md#the-osaurus-deployment)).
+`irohServicesApiKey` turns on metrics reporting to Iroh Services; it's off by default.
 
 Callbacks arrive on the core's `osaurus-sync-callbacks` thread in commit order; hop to the main
 actor before touching UI. Keep `Subscription` objects alive; dropping one cancels it.

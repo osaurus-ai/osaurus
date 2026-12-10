@@ -17,10 +17,17 @@ struct SyncNetworkDirectory: Codable, Equatable, Sendable {
     static let supportedVersion = 1
     static let maxRelays = 8
 
+    /// Least seconds between metrics reports the core accepts.
+    static let minMetricsIntervalSecs: UInt32 = 60
+
     var version: Int
     var relays: [String]
     var discoveryServer: String?
     var discoveryOrigin: String?
+    /// The Iroh Services key devices report connection metrics with. Public:
+    /// it ships in every app either way.
+    var irohServicesApiKey: String?
+    var metricsIntervalSecs: UInt32?
 
     /// The Osaurus relays and discovery server. Every device must use the
     /// same discovery server to find the others over the internet, so the
@@ -38,11 +45,14 @@ struct SyncNetworkDirectory: Codable, Equatable, Sendable {
     )
 
     /// A list this build can use: a known version, 1 to `maxRelays` HTTPS
-    /// relays, and a discovery server and origin given together.
+    /// relays, a discovery server and origin given together, and a metrics
+    /// interval of at least a minute.
     var isValid: Bool {
         guard version == Self.supportedVersion,
             !relays.isEmpty, relays.count <= Self.maxRelays,
-            relays.allSatisfy(Self.isHTTPSURL)
+            relays.allSatisfy(Self.isHTTPSURL),
+            irohServicesApiKey?.isEmpty != true,
+            (metricsIntervalSecs ?? Self.minMetricsIntervalSecs) >= Self.minMetricsIntervalSecs
         else { return false }
         switch (discoveryServer, discoveryOrigin) {
         case (nil, nil):
@@ -54,10 +64,13 @@ struct SyncNetworkDirectory: Codable, Equatable, Sendable {
         }
     }
 
-    func apply(to net: inout NetworkConfig) {
+    /// Metrics go out only with `metrics`: the user's usage-analytics consent.
+    func apply(to net: inout NetworkConfig, metrics: Bool) {
         net.relays = relays
         net.discoveryServer = discoveryServer
         net.discoveryOrigin = discoveryOrigin
+        net.irohServicesApiKey = metrics ? irohServicesApiKey : nil
+        net.metricsIntervalSecs = metrics ? metricsIntervalSecs : nil
     }
 
     private static func isHTTPSURL(_ string: String) -> Bool {

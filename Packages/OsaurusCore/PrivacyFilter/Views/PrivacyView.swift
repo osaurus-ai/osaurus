@@ -699,6 +699,7 @@ private struct PrivacyOverviewTab: View {
             )
             .onChange(of: telemetryEnabled) { _, newValue in
                 TelemetryService.shared.setEnabled(newValue)
+                SyncService.shared.usageConsentChanged()
             }
 
             SettingsToggle(

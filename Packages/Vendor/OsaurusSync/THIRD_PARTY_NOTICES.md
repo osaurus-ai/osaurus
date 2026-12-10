@@ -10,8 +10,8 @@ versions listed.
 
 ## Licenses used
 
-- Apache License 2.0: 292 components
-- MIT License: 81 components
+- Apache License 2.0: 303 components
+- MIT License: 86 components
 - ISC License: 23 components
 - Unicode License v3: 20 components
 - Mozilla Public License 2.0: 10 components
@@ -2469,11 +2469,11 @@ Used by:
 
 Used by:
 
-- [serde_spanned 1.1.2](https://github.com/toml-rs/toml)
-- [toml_datetime 1.1.2+spec-1.1.0](https://github.com/toml-rs/toml)
+- [serde_spanned 1.1.3](https://github.com/toml-rs/toml)
+- [toml_datetime 1.1.3+spec-1.1.0](https://github.com/toml-rs/toml)
 - [toml_edit 0.25.17+spec-1.1.0](https://github.com/toml-rs/toml)
-- [toml_parser 1.1.5+spec-1.1.0](https://github.com/toml-rs/toml)
-- [toml_writer 1.1.3+spec-1.1.0](https://github.com/toml-rs/toml)
+- [toml_parser 1.1.7+spec-1.1.0](https://github.com/toml-rs/toml)
+- [toml_writer 1.2.0+spec-1.1.0](https://github.com/toml-rs/toml)
 
 ```
                                  Apache License
@@ -5872,8 +5872,12 @@ limitations under the License.
 Used by:
 
 - [iroh-metrics 1.0.2](https://github.com/n0-computer/iroh-metrics)
+- [iroh-services 2.0.0](https://github.com/n0-computer/iroh-services)
+- [iroh-tickets 1.0.0](https://github.com/n0-computer/iroh-tickets)
+- [irpc 0.17.0](https://github.com/n0-computer/irpc)
 - [n0-error 1.0.1](https://github.com/n0-computer/n0-error)
 - [n0-watcher 1.0.1](https://github.com/n0-computer/n0-watcher)
+- [rcan 0.4.1](https://github.com/n0-computer/rcan)
 
 ```
                               Apache License
@@ -6148,6 +6152,8 @@ Used by:
 - [postcard-derive 0.2.2](https://github.com/jamesmunns/postcard)
 - [postcard 1.1.3](https://github.com/jamesmunns/postcard)
 - [rand_xoshiro 0.6.0](https://github.com/rust-random/rngs)
+- [regex-automata 0.4.18](https://github.com/rust-lang/regex)
+- [regex-syntax 0.8.11](https://github.com/rust-lang/regex)
 - [ring 0.17.14](https://github.com/briansmith/ring)
 - [rustix 1.1.5](https://github.com/bytecodealliance/rustix)
 - [rustls 0.23.46](https://github.com/rustls/rustls)
@@ -6170,6 +6176,7 @@ Used by:
 - [unicode-xid 0.2.6](https://github.com/unicode-rs/unicode-xid)
 - [url 2.5.9](https://github.com/servo/rust-url)
 - [uuid 1.29.0](https://github.com/uuid-rs/uuid)
+- [yasna 0.6.0](https://github.com/qnighy/yasna.rs)
 
 ```
                               Apache License
@@ -9172,7 +9179,10 @@ Used by:
 - [iroh-mdns-address-lookup 0.6.1](https://github.com/n0-computer/iroh-address-lookups)
 - [iroh-metrics-derive 1.0.1](https://github.com/n0-computer/iroh-metrics)
 - [iroh-relay 1.4.1](https://github.com/n0-computer/iroh)
+- [iroh-services-proto 0.1.0](https://github.com/n0-computer/iroh-services)
 - [iroh 1.4.1](https://github.com/n0-computer/iroh)
+- [irpc-derive 0.17.0](https://github.com/n0-computer/irpc)
+- [irpc-iroh 0.17.0](https://github.com/n0-computer/irpc)
 - [itoa 1.0.18](https://github.com/dtolnay/itoa)
 - [libc 0.2.186](https://github.com/rust-lang/libc)
 - [md5 0.7.0](https://github.com/stainless-steel/md5)
@@ -9187,7 +9197,7 @@ Used by:
 - [objc2-security 0.3.2](https://github.com/madsmtm/objc2)
 - [objc2-system-configuration 0.3.2](https://github.com/madsmtm/objc2)
 - [pin-project-internal 1.1.13](https://github.com/taiki-e/pin-project)
-- [pin-project-lite 0.2.17](https://github.com/taiki-e/pin-project-lite)
+- [pin-project-lite 0.2.19](https://github.com/taiki-e/pin-project-lite)
 - [pin-project 1.1.13](https://github.com/taiki-e/pin-project)
 - [portable-atomic 1.15.0](https://github.com/taiki-e/portable-atomic)
 - [portmapper 0.19.3](https://github.com/n0-computer/net-tools)
@@ -9195,6 +9205,7 @@ Used by:
 - [quote 1.0.47](https://github.com/dtolnay/quote)
 - [rand 0.10.3](https://github.com/rust-random/rand)
 - [rand 0.8.8](https://github.com/rust-random/rand)
+- [rcgen 0.14.12](https://github.com/rustls/rcgen)
 - [rustc-hash 2.1.3](https://github.com/rust-lang/rustc-hash)
 - [rustversion 1.0.23](https://github.com/dtolnay/rustversion)
 - [ryu 1.0.23](https://github.com/dtolnay/ryu)
@@ -9205,7 +9216,7 @@ Used by:
 - [serde_columnar_derive 0.3.7](https://crates.io/crates/serde_columnar_derive)
 - [serde_core 1.0.229](https://github.com/serde-rs/serde)
 - [serde_derive 1.0.229](https://github.com/serde-rs/serde)
-- [serde_json 1.0.154](https://github.com/serde-rs/json)
+- [serde_json 1.0.157](https://github.com/serde-rs/json)
 - [simdutf8 0.1.5](https://github.com/rusticstuff/simdutf8)
 - [swarm-discovery 0.6.5](https://github.com/rkuhn/swarm-discovery)
 - [syn 2.0.119](https://github.com/dtolnay/syn)
@@ -11483,8 +11494,39 @@ THE SOFTWARE.
 
 Used by:
 
+- [matchers 0.2.0](https://github.com/hawkw/matchers)
+
+```
+Copyright (c) 2019 Eliza Weisman
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## MIT License
+
+Used by:
+
 - [tracing-attributes 0.1.31](https://github.com/tokio-rs/tracing)
 - [tracing-core 0.1.36](https://github.com/tokio-rs/tracing)
+- [tracing-log 0.2.0](https://github.com/tokio-rs/tracing)
+- [tracing-serde 0.2.0](https://github.com/tokio-rs/tracing)
 - [tracing-subscriber 0.3.23](https://github.com/tokio-rs/tracing)
 - [tracing 0.1.44](https://github.com/tokio-rs/tracing)
 
@@ -12671,6 +12713,37 @@ THE SOFTWARE.
 
 Used by:
 
+- [pem 4.0.0](https://github.com/jcreekmore/pem-rs.git)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2016 Jonathan Creekmore
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## MIT License
+
+Used by:
+
 - [lz4_flex 0.11.6](https://github.com/pseitz/lz4_flex)
 
 ```
@@ -12725,6 +12798,38 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+```
+
+## MIT License
+
+Used by:
+
+- [nu-ansi-term 0.50.3](https://github.com/nushell/nu-ansi-term)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014 Benjamin Sago
+Copyright (c) 2021-2022 The Nushell Project Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ```
 
