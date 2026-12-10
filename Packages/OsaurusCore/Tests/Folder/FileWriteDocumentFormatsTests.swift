@@ -344,6 +344,25 @@ struct FileWriteDocumentFormatsTests {
         #expect(MarkdownRichTextRenderer.normalizingBulletGlyphs("no glyphs") == "no glyphs")
     }
 
+    /// Task-list items print a ballot box, not a literal "[ ]" (Qwen 3.8
+    /// 27B `write-docx-by-extension` saw "[ ]" on read-back and rewrote the
+    /// brief, running out of steps).
+    @Test func docxTaskListItemsGetBallotBoxes() async throws {
+        DocumentAdaptersBootstrap.registerBuiltIns()
+        let root = tmpRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let content = "## Next Steps\n\n- [ ] Confirm collection points\n- [x] Draft the sorting guide\n- [link](https://example.com) stays a bullet\n"
+        let result = try await write(root, ["path": "steps.docx", "content": content])
+        #expect(ToolEnvelope.isSuccess(result), "\(result)")
+        let editor = try DOCXEditor(package: OOXMLPackage(data: Data(contentsOf: root.appendingPathComponent("steps.docx"))))
+        let texts = try editor.paragraphs().map { OOXMLText.text(of: $0) }
+        #expect(texts.contains("☐\tConfirm collection points"), "\(texts)")
+        #expect(texts.contains("☑\tDraft the sorting guide"), "\(texts)")
+        #expect(texts.contains("•\tlink stays a bullet"), "\(texts)")
+        #expect(!texts.contains { $0.contains("[ ]") || $0.contains("[x]") }, "\(texts)")
+    }
+
     /// A `file_edit` operations array typed into `file_write` on a document
     /// path is refused (it would replace the document with JSON text) and
     /// the rejection carries the exact `file_edit` call to make instead.
@@ -609,8 +628,12 @@ struct FileWriteDocumentFormatsTests {
         try "# Launch Plan\n\nShip the beta on Friday.\n".write(
             to: root.appendingPathComponent("plan.md"), atomically: true, encoding: .utf8)
 
-        let result = try await write(root, ["path": "out/plan.pdf", "source_path": "plan.md"])
+        // Preflight keeps an empty `content`, so a `content: ""` filler next
+        // to `source_path` has to read as no content.
+        let result = try await write(root, ["path": "out/plan.pdf", "source_path": "plan.md", "content": ""])
         #expect(ToolEnvelope.isSuccess(result), "pdf from source_path failed: \(result)")
+        let both = try await write(root, ["path": "out/plan2.pdf", "source_path": "plan.md", "content": "# x"])
+        #expect(both.contains("not both"), "\(both)")
         let bytes = try Data(contentsOf: root.appendingPathComponent("out/plan.pdf"))
         #expect(bytes.prefix(4) == Data("%PDF".utf8))
         let readBack = try await read(root, "out/plan.pdf")

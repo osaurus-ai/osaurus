@@ -244,7 +244,10 @@ struct PromptSurfaceMatrixTests {
                     #expect(rows[3].toolNames.contains(expected), "missing enabled tool \(expected)")
                 }
                 #expect(!rows[3].sectionIds.contains("computerUse"))
-                #expect(!rows[3].sectionIds.contains("spawn"))
+                // `run_workflow` lists agent names only; the Subagents section
+                // carries the descriptions the model routes by.
+                #expect(rows[3].sectionIds.contains("spawn"))
+                #expect(rows[3].context.prompt.contains("A deterministic runnable worker."))
 
                 #expect(rows[4].sectionIds.contains("sandbox"))
                 #expect(rows[4].toolNames.isSuperset(of: ToolRegistry.coreWorkspaceToolNames))
@@ -256,7 +259,7 @@ struct PromptSurfaceMatrixTests {
                 #expect((rows[5].context.enabledManifest ?? "").isEmpty)
                 #expect(!rows[5].sectionIds.contains("skillsGovern"))
 
-                #expect(!rows[6].sectionIds.contains("spawn"))
+                #expect(rows[6].sectionIds.contains("spawn"))
                 #expect(rows[6].toolNames.contains(RunWorkflowTool.toolName))
                 #expect(!rows[6].toolNames.contains("spawn_agent"))
                 #expect(!rows[6].toolNames.contains("spawn_batch"))

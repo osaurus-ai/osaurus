@@ -1062,6 +1062,31 @@ public struct SystemPromptComposer: Sendable {
                 }
             }
 
+            // Delegation guidance enumerates a custom agent's request-local
+            // ACTUAL agents, the names its `run_workflow` schema accepts, so
+            // the prompt and the callable tool can never disagree. The schema
+            // carries names only; this block is where the model reads each
+            // agent's description to pick one. It joins the cached prefix
+            // until a list edit re-renders it (a one-time bust, like the
+            // other config-driven sections). HTTP parity is automatic: both
+            // surfaces compose through here. The Orchestrator's roster is its
+            // Team section.
+            if snapshot.agentId != Agent.defaultId, !effectiveToolsOff,
+                resolvedNames.contains(RunWorkflowTool.toolName)
+            {
+                composer.append(
+                    .static(
+                        id: "spawn",
+                        label: L("Subagents"),
+                        content: SystemPromptTemplates.delegationGuidance(
+                            agents: toolset.spawnTargets.agents.filter { $0.id != snapshot.agentId },
+                            workspaceAgents: toolset.spawnTargets.workspaceAgents,
+                            launcherHasFolder: executionMode.usesHostFolderTools
+                        )
+                    )
+                )
+            }
+
             appendPluginCreatorSection(
                 composer: &composer,
                 snapshot: snapshot,
@@ -1334,29 +1359,6 @@ public struct SystemPromptComposer: Sendable {
                     )
                 )
             }
-        }
-
-        // Delegation guidance enumerates a custom agent's request-local
-        // ACTUAL agents, the names its `run_workflow` schema accepts, so the
-        // prompt and the callable tool can never disagree. It joins the
-        // cached prefix until a list edit re-renders it (a one-time bust,
-        // like the other config-driven sections). HTTP parity is automatic:
-        // both surfaces compose through here. The Orchestrator's roster is
-        // its Team section.
-        if !effectiveToolsOff, snapshot.agentId != Agent.defaultId,
-            resolvedNames.contains(RunWorkflowTool.toolName)
-        {
-            composer.append(
-                .static(
-                    id: "spawn",
-                    label: L("Subagents"),
-                    content: SystemPromptTemplates.delegationGuidance(
-                        agents: toolset.spawnTargets.agents.filter { $0.id != snapshot.agentId },
-                        workspaceAgents: toolset.spawnTargets.workspaceAgents,
-                        launcherHasFolder: executionMode.usesHostFolderTools
-                    )
-                )
-            )
         }
 
         // Knowledge grant manifest: schema-gated like `spawn` above. The

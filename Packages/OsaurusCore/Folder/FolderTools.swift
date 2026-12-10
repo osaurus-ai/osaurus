@@ -2749,6 +2749,9 @@ struct FileWriteTool: OsaurusTool, PermissionedTool {
     var defaultPermissionPolicy: ToolPermissionPolicy { .auto }
     var mutatesHostFolder: Bool { true }
     var parameterOrder: [String]? { ["path", "content", "source_path", "mode", "dry_run"] }
+    /// `content` is optional (`source_path` can replace it), but `""` is an
+    /// empty file, not an omitted argument.
+    var preservedEmptyStringArguments: Set<String> { ["content"] }
 
     func declaredMutationTargets(argumentsJSON: String) -> [String]? {
         FileChangeCapture.declaredPaths(argumentsJSON, keys: ["path"])
@@ -2796,7 +2799,7 @@ struct FileWriteTool: OsaurusTool, PermissionedTool {
             }
             sourcePath = value
         }
-        if sourcePath != nil, args["content"] != nil {
+        if sourcePath != nil, let content = args["content"], (content as? String)?.isEmpty != true {
             return ToolEnvelope.failure(
                 kind: .invalidArgs,
                 message: "Pass either `content` or `source_path`, not both.",

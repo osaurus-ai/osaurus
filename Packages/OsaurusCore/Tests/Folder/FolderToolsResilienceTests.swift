@@ -325,6 +325,28 @@ struct FolderToolsResilienceTests {
         #expect(FileManager.default.fileExists(atPath: path))
     }
 
+    /// `content` is optional in the schema, so the empty-optional drop in
+    /// preflight used to remove `""` and the tool answered "Provide `content`
+    /// (use `""` for an empty file)" to a call that did exactly that.
+    @Test func fileWrite_emptyContentSurvivesPreflight() async throws {
+        let root = tmpRoot()
+        let tool = FileWriteTool(rootPath: root)
+        let outcome = ToolRegistry.preflight(
+            argumentsJSON: #"{"path": "ready.flag", "content": ""}"#,
+            schema: tool.parameters,
+            toolName: tool.name,
+            preservingEmpty: tool.preservedEmptyStringArguments
+        )
+        guard case .ready(let argumentsJSON) = outcome else {
+            Issue.record("preflight rejected an explicit empty content")
+            return
+        }
+        let result = try await tool.execute(argumentsJSON: argumentsJSON)
+        #expect(ToolEnvelope.isSuccess(result), "\(result)")
+        let path = root.appendingPathComponent("ready.flag").path
+        #expect((try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) == 0)
+    }
+
     @Test func fileWrite_rejectsLegacyWorkbookFormatsWithoutTouchingExistingFile() async throws {
         // `.xlsx` is generated natively (see FileWriteDocumentFormatsTests);
         // legacy binary spreadsheet formats have no writer and must refuse

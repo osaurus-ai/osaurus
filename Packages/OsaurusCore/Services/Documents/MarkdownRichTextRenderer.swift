@@ -367,9 +367,13 @@ enum MarkdownRichTextRenderer {
             style.firstLineHeadIndent = indent - 14
             style.tabStops = [NSTextTab(textAlignment: .left, location: indent, options: [:])]
             style.paragraphSpacing = 3
+            var text: NSAttributedString = block.text
             let marker: String
             if block.isOrdered, let ordinal = block.ordinal {
                 marker = "\(ordinal).\t"
+            } else if let box = taskBox(text.string) {
+                marker = "\(box.glyph)\t"
+                text = text.attributedSubstring(from: NSRange(location: box.length, length: text.length - box.length))
             } else {
                 marker = "•\t"
             }
@@ -379,7 +383,7 @@ enum MarkdownRichTextRenderer {
                     attributes: [.font: theme.bodyFont, .foregroundColor: theme.bodyColor]
                 )
             )
-            body.append(block.text)
+            body.append(text)
         case .codeBlock:
             style.headIndent = 12
             style.firstLineHeadIndent = 12
@@ -407,6 +411,19 @@ enum MarkdownRichTextRenderer {
         body.append(NSAttributedString(string: "\n", attributes: [.font: theme.bodyFont]))
         body.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: body.length))
         return body
+    }
+
+    /// GitHub task-list item (`- [ ] todo`, `- [x] done`). Foundation's
+    /// parser keeps the brackets as text, which would print a literal
+    /// "[ ]" in the document; the item gets a ballot-box marker instead.
+    static func taskBox(_ item: String) -> (glyph: String, length: Int)? {
+        let prefix = item.prefix(4)
+        guard prefix.count == 4, prefix.hasPrefix("["), prefix.dropFirst(2).hasPrefix("] ") else { return nil }
+        switch prefix.dropFirst().first {
+        case " ": return ("☐", 4)
+        case "x", "X": return ("☑", 4)
+        default: return nil
+        }
     }
 
     private static func tableParagraphs(_ cells: [Block], theme: Theme) -> NSAttributedString {
