@@ -5056,6 +5056,16 @@ public struct NetworkConfig: Equatable, Hashable {
      * looked up again and again. Empty (the default) dials every device in the account.
      */
     public var skipDialing: [Platform]
+    /**
+     * An Iroh Services project API key. When set, the core reports network and sync metrics
+     * (counts only) to that project; None reports to no one. Ship it through remote
+     * configuration so it can be rotated without an app update.
+     */
+    public var irohServicesApiKey: String?
+    /**
+     * Seconds between metrics reports, at least 60. None uses one hour. Ignored without a key.
+     */
+    public var metricsIntervalSecs: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5082,7 +5092,15 @@ public struct NetworkConfig: Equatable, Hashable {
          * Platforms this device never dials; it still accepts their connections. An iPhone that syncs
          * only with Macs passes `[Ios]`, so a phone left in the account after it was deleted isn't
          * looked up again and again. Empty (the default) dials every device in the account.
-         */skipDialing: [Platform] = []) {
+         */skipDialing: [Platform] = [], 
+        /**
+         * An Iroh Services project API key. When set, the core reports network and sync metrics
+         * (counts only) to that project; None reports to no one. Ship it through remote
+         * configuration so it can be rotated without an app update.
+         */irohServicesApiKey: String? = nil, 
+        /**
+         * Seconds between metrics reports, at least 60. None uses one hour. Ignored without a key.
+         */metricsIntervalSecs: UInt32? = nil) {
         self.enabled = enabled
         self.relays = relays
         self.discoveryServer = discoveryServer
@@ -5091,6 +5109,8 @@ public struct NetworkConfig: Equatable, Hashable {
         self.mdns = mdns
         self.bindPort = bindPort
         self.skipDialing = skipDialing
+        self.irohServicesApiKey = irohServicesApiKey
+        self.metricsIntervalSecs = metricsIntervalSecs
     }
 
     
@@ -5116,7 +5136,9 @@ public struct FfiConverterTypeNetworkConfig: FfiConverterRustBuffer {
                 publish: FfiConverterTypeAddressPublishing.read(from: &buf), 
                 mdns: FfiConverterBool.read(from: &buf), 
                 bindPort: FfiConverterUInt16.read(from: &buf), 
-                skipDialing: FfiConverterSequenceTypePlatform.read(from: &buf)
+                skipDialing: FfiConverterSequenceTypePlatform.read(from: &buf), 
+                irohServicesApiKey: FfiConverterOptionString.read(from: &buf), 
+                metricsIntervalSecs: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -5129,6 +5151,8 @@ public struct FfiConverterTypeNetworkConfig: FfiConverterRustBuffer {
         FfiConverterBool.write(value.mdns, into: &buf)
         FfiConverterUInt16.write(value.bindPort, into: &buf)
         FfiConverterSequenceTypePlatform.write(value.skipDialing, into: &buf)
+        FfiConverterOptionString.write(value.irohServicesApiKey, into: &buf)
+        FfiConverterOptionUInt32.write(value.metricsIntervalSecs, into: &buf)
     }
 }
 
