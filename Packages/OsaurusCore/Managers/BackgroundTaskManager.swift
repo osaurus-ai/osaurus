@@ -351,6 +351,9 @@ public final class BackgroundTaskManager: ObservableObject {
             let session = state.chatSession, session.awaitingClarify != nil,
             session.awaitingWorkflowRuns.isEmpty
         else { return false }
+        // The queue holds cards the agent raised in this turn (the clarify question, and any key request, approval or
+        // review behind it), never messages the person typed. The turn ends here, so they are cancelled: each one's
+        // waiting continuation resolves rather than hanging on a card nobody can answer any more.
         if session.promptQueue.current != nil { session.promptQueue.drainAll() }
         session.awaitingClarify = nil
         // Not saved: the other device has already changed the conversation
