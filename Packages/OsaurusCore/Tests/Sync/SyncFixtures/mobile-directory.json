@@ -65,7 +65,8 @@
           "workflow_setup",
           "workflow_recovery",
           "mac_paths",
-          "workflow_cancel"
+          "workflow_cancel",
+          "workflow_publish"
         ],
         "build": "0.25.31 (1234)",
         "presence": {
