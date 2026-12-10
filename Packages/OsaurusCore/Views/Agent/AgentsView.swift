@@ -1376,7 +1376,9 @@ struct AgentDetailView: View {
     @State private var agentRuntime: AgentRuntime = .builtIn
     @ObservedObject private var harnessRuntimeStore = HarnessRuntimeStore.shared
     @State private var chatQuickActions: [AgentQuickAction]?
+    @State private var chatQuickActionsHidden: Bool?
     @State private var editingQuickActionId: UUID?
+    @State private var showResetQuickActionsConfirm = false
     @State private var pluginInstructionsMap: [String: String] = [:]
     /// Positive-polarity local mirrors of `Agent.toolsEnabled` /
     /// `Agent.memoryEnabled` (default true). The Abilities overview cards
@@ -2082,6 +2084,15 @@ struct AgentDetailView: View {
                 isPresented: $showDeleteConfirm,
                 message: deleteAgentMessage,
                 primaryButton: .destructive(L("Delete")) { onDelete(currentAgent) },
+                secondaryButton: .cancel(L("Cancel"))
+            )
+            .themedAlert(
+                L("Reset Action Bar?"),
+                isPresented: $showResetQuickActionsConfirm,
+                message: L(
+                    "This removes this agent's \(chatQuickActions?.count ?? 0) actions and shows the built-in prompts instead. It can't be undone."
+                ),
+                primaryButton: .destructive(L("Reset")) { resetQuickActions() },
                 secondaryButton: .cancel(L("Cancel"))
             )
             .themedAlert(
@@ -5465,14 +5476,14 @@ struct AgentDetailView: View {
     }
 
     /// General → Action Bar: the quick prompts under a new chat's
-    /// composer. `nil` is the defaults, an empty list hides the bar, and
-    /// anything else is the agent's own list.
+    /// composer. `nil` is the defaults, anything else is the agent's own
+    /// list. Hiding only sets the flag, so the list survives.
     private var actionBarSection: some View {
         let actions = $chatQuickActions
         let defaults = AgentQuickAction.defaultChatQuickActions
-        let enabled = chatQuickActions.map { !$0.isEmpty } ?? true
+        let enabled = chatQuickActionsHidden != true && chatQuickActions?.isEmpty != true
         let resolved = chatQuickActions ?? defaults
-        let isCustomized = chatQuickActions != nil
+        let isCustomized = chatQuickActions?.isEmpty == false
 
         return SettingsSection(
             title: "Action Bar",
@@ -5484,9 +5495,7 @@ struct AgentDetailView: View {
                 HStack(spacing: theme.space.s8) {
                     if isCustomized {
                         SettingsButton(.tertiary, "Reset to Defaults", icon: "arrow.uturn.backward", size: .compact) {
-                            actions.wrappedValue = nil
-                            editingQuickActionId = nil
-                            debouncedSave()
+                            showResetQuickActionsConfirm = true
                         }
                     }
                     SettingsButton(.secondary, "Add Action", icon: "plus", size: .compact) {
@@ -5507,7 +5516,10 @@ struct AgentDetailView: View {
                 isOn: Binding(
                     get: { enabled },
                     set: { newEnabled in
-                        actions.wrappedValue = newEnabled ? nil : []
+                        chatQuickActionsHidden = newEnabled ? nil : true
+                        // A list saved empty by an older build has nothing to
+                        // restore; showing the bar again shows the defaults.
+                        if newEnabled, actions.wrappedValue?.isEmpty == true { actions.wrappedValue = nil }
                         editingQuickActionId = nil
                         debouncedSave()
                     }
@@ -5624,6 +5636,12 @@ struct AgentDetailView: View {
                 }
             }
         )
+    }
+
+    private func resetQuickActions() {
+        chatQuickActions = nil
+        editingQuickActionId = nil
+        debouncedSave()
     }
 
     private func moveQuickAction(in actions: Binding<[AgentQuickAction]?>, from index: Int, direction: Int) {
@@ -5912,6 +5930,7 @@ struct AgentDetailView: View {
         claudeCodeConfig = agentManager.effectiveClaudeCodeConfig(for: agent.id)
         agentRuntime = agentManager.effectiveRuntime(for: agent)
         chatQuickActions = agent.chatQuickActions
+        chatQuickActionsHidden = agent.chatQuickActionsHidden
         chatGreetingDraft = agent.chatGreeting ?? ""
         chatSubtitleDraft = agent.chatSubtitle ?? ""
         toolsEnabled = agent.toolsEnabled
@@ -6088,6 +6107,7 @@ struct AgentDetailView: View {
             maxTokens: Int(maxTokens),
             generationSettings: generationSettings,
             chatQuickActions: chatQuickActions,
+            chatQuickActionsHidden: chatQuickActionsHidden,
             chatGreeting: {
                 let trimmed = chatGreetingDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.isEmpty ? nil : trimmed

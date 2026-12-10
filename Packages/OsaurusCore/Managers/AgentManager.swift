@@ -550,6 +550,7 @@ public final class AgentManager: ObservableObject {
             maxTokens: agent.maxTokens,
             generationSettings: agent.generationSettings,
             chatQuickActions: agent.chatQuickActions,
+            chatQuickActionsHidden: agent.chatQuickActionsHidden,
             chatGreeting: agent.chatGreeting,
             chatSubtitle: agent.chatSubtitle,
             isBuiltIn: false,

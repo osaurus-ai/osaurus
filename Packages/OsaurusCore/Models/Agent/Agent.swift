@@ -22,6 +22,24 @@ public struct AgentQuickAction: Codable, Identifiable, Sendable, Equatable {
         self.prompt = prompt
     }
 
+    /// Whether `other` has the same label and prompt, ignoring case and
+    /// surrounding whitespace. Icons and ids don't count.
+    func duplicates(_ other: AgentQuickAction) -> Bool {
+        func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        return key(text) == key(other.text) && key(prompt) == key(other.prompt)
+    }
+
+    /// `existing` unchanged (order and ids kept), followed by each of
+    /// `incoming` it doesn't already have. `nil` existing (the built-in
+    /// defaults) has no entries of its own.
+    public static func appending(_ incoming: [AgentQuickAction], to existing: [AgentQuickAction]?) -> [AgentQuickAction] {
+        var merged = existing ?? []
+        for action in incoming where !merged.contains(where: { $0.duplicates(action) }) {
+            merged.append(action)
+        }
+        return merged
+    }
+
     /// Built-in chat quick actions. Localized at access time: defaults only
     /// appear in the UI as a read-only fallback when an agent has
     /// `chatQuickActions == nil`; they are never persisted unless the user
@@ -293,8 +311,14 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
 
     /// Optional advanced generation defaults for this custom agent.
     public var generationSettings: AgentGenerationSettings?
-    /// Per-agent chat quick actions. nil = use defaults, empty = hidden, non-empty = custom list
+    /// Per-agent chat quick actions (the Action Bar). nil = use defaults,
+    /// non-empty = custom list. Empty is how builds before
+    /// `chatQuickActionsHidden` stored a hidden bar. Read through
+    /// `actionBarQuickActions(defaults:)`.
     public var chatQuickActions: [AgentQuickAction]?
+    /// The Action Bar is switched off. Hiding keeps `chatQuickActions`, so
+    /// switching it back on restores the agent's own list.
+    public var chatQuickActionsHidden: Bool?
     /// User-authored override for the chat empty-state greeting line.
     /// `nil` (or empty after trim) renders the existing time-of-day
     /// default ("Good morning" / "Hello"). Only applied when generative
@@ -419,6 +443,7 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
         maxTokens: Int? = nil,
         generationSettings: AgentGenerationSettings? = nil,
         chatQuickActions: [AgentQuickAction]? = nil,
+        chatQuickActionsHidden: Bool? = nil,
         chatGreeting: String? = nil,
         chatSubtitle: String? = nil,
         isBuiltIn: Bool = false,
@@ -461,6 +486,7 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
         self.maxTokens = maxTokens
         self.generationSettings = generationSettings
         self.chatQuickActions = chatQuickActions
+        self.chatQuickActionsHidden = chatQuickActionsHidden
         self.chatGreeting = chatGreeting
         self.chatSubtitle = chatSubtitle
         self.isBuiltIn = isBuiltIn
@@ -490,6 +516,41 @@ public struct Agent: Codable, Identifiable, Sendable, Equatable {
         self.sourceTemplateName = sourceTemplateName
         self.sourceTemplateID = sourceTemplateID
         self.pluginId = pluginId
+    }
+
+    // MARK: - Action Bar
+
+    /// The Action Bar is switched off, by the flag or by a list saved empty
+    /// before the flag existed.
+    public var isActionBarHidden: Bool {
+        chatQuickActionsHidden == true || chatQuickActions?.isEmpty == true
+    }
+
+    /// The agent's own Action Bar entries; nil while it shows the defaults.
+    public var ownQuickActions: [AgentQuickAction]? {
+        guard let chatQuickActions, !chatQuickActions.isEmpty else { return nil }
+        return chatQuickActions
+    }
+
+    /// What the Action Bar shows: nothing when hidden, else the agent's own
+    /// list, else `defaults`.
+    public func actionBarQuickActions(defaults: [AgentQuickAction]) -> [AgentQuickAction] {
+        isActionBarHidden ? [] : (chatQuickActions ?? defaults)
+    }
+
+    /// Adds `incoming` after the agent's own actions, skipping any it
+    /// already has. Never removes, reorders, or changes an existing one, and
+    /// keeps a hidden bar hidden. Returns how many were added.
+    @discardableResult
+    public mutating func appendQuickActions(_ incoming: [AgentQuickAction]) -> Int {
+        let hidden = isActionBarHidden
+        let before = ownQuickActions
+        let merged = AgentQuickAction.appending(incoming, to: before)
+        let added = merged.count - (before?.count ?? 0)
+        guard added > 0 else { return 0 }
+        chatQuickActions = merged
+        if hidden { chatQuickActionsHidden = true }
+        return added
     }
 
     // MARK: - Cryptographic identity
@@ -722,6 +783,7 @@ extension Agent {
         maxTokens = try c.decodeIfPresent(Int.self, forKey: .maxTokens)
         generationSettings = try c.decodeIfPresent(AgentGenerationSettings.self, forKey: .generationSettings)
         chatQuickActions = try c.decodeIfPresent([AgentQuickAction].self, forKey: .chatQuickActions)
+        chatQuickActionsHidden = try c.decodeIfPresent(Bool.self, forKey: .chatQuickActionsHidden)
         chatGreeting = try c.decodeIfPresent(String.self, forKey: .chatGreeting)
         chatSubtitle = try c.decodeIfPresent(String.self, forKey: .chatSubtitle)
         isBuiltIn = try c.decode(Bool.self, forKey: .isBuiltIn)

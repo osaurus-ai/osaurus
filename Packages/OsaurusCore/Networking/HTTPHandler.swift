@@ -5266,8 +5266,10 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
 
     /// The Action Bar a client shows for `agent`: its own, else for the
     /// Orchestrator the configure-oriented defaults its Mac chat shows (a
-    /// client only knows the chat defaults). nil = the chat defaults.
+    /// client only knows the chat defaults). nil = the chat defaults, `[]` =
+    /// hidden.
     static func clientQuickActions(for agent: Agent) -> [AgentQuickAction]? {
+        if agent.isActionBarHidden { return [] }
         if let own = agent.chatQuickActions { return own }
         return agent.id == Agent.defaultId ? AgentQuickAction.defaultConfigurationQuickActions : nil
     }

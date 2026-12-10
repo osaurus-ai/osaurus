@@ -636,6 +636,11 @@ struct HTTPHandlerEndpointTests {
         var hidden = Agent.default
         hidden.chatQuickActions = []
         #expect(HTTPHandler.clientQuickActions(for: hidden)?.isEmpty == true)
+
+        var hiddenWithOwn = plain
+        hiddenWithOwn.chatQuickActions = [AgentQuickAction(icon: "star", text: "Kept", prompt: "Kept")]
+        hiddenWithOwn.chatQuickActionsHidden = true
+        #expect(HTTPHandler.clientQuickActions(for: hiddenWithOwn)?.isEmpty == true)
     }
 
     // MARK: - Test Server Bootstrap
