@@ -606,9 +606,10 @@ struct WidgetFrame: View {
     private func perform(_ remedy: WorkflowActivityRemedy, for run: WorkflowRun) {
         switch remedy {
         case .fix(let fix): fix.perform(over: NSApp.keyWindow) { retry(run) }
-        case .signInAgain:
-            ManagementStateManager.shared.pendingSetupSubject = .workflow(.setup(workflow))
-            windowState.showWorkflowsHome()
+        case .signInAgain, .setUp, .addKeys:
+            HomeWidgetRunner.openSetup(workflow, in: windowState)
+        case .fixAutomation:
+            windowState.pushWorkflowsPage(.workflow(workflow.id))
         }
     }
 

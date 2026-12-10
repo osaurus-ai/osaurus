@@ -25,6 +25,8 @@ struct WorkflowDetailPage<Actions: View>: View {
     @ObservedObject private var registryRecords = WorkflowRegistryRecordStore.shared
     @ObservedObject private var highlight = SettingsHighlightCoordinator.shared
     @StateObject private var model: WorkflowDetailModel
+    /// Whether it needs attention, and its automations' refused fires.
+    @ObservedObject private var overview: WorkflowsOverviewModel
 
     let windowState: ChatWindowState
     let workflowID: UUID
@@ -72,6 +74,7 @@ struct WorkflowDetailPage<Actions: View>: View {
         self.takeIntent = takeIntent
         self.actionMenu = actionMenu
         _model = StateObject(wrappedValue: WorkflowDetailModel(workflowID: workflowID))
+        overview = windowState.workflowsOverview
     }
 
     private static var runsColumnWidth: CGFloat { 300 }
@@ -86,16 +89,23 @@ struct WorkflowDetailPage<Actions: View>: View {
         VStack(spacing: theme.space.s0) {
             if let workflow = store.workflow(id: workflowID) {
                 let needsSetup = model.report?.hasBlockers ?? workflow.needsSetup
+                let attention = overview.attention([workflow]).first
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: theme.space.s32) {
-                            header(workflow, needsSetup: needsSetup)
+                            header(workflow, needsSetup: needsSetup, needsAttention: attention != nil)
+                            if let attention {
+                                WorkflowAttentionCard(
+                                    item: attention, actions: WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp))
+                            }
                             nameNotice(workflow)
                             HStack(alignment: .top, spacing: theme.space.s32) {
                                 VStack(alignment: .leading, spacing: theme.space.s32) {
                                     latestResult(workflow)
                                     if !isWide { recentRuns(workflow, needsSetup: needsSetup) }
-                                    WorkflowAutomationsSection(workflow: workflow, needsSetup: needsSetup, takeIntent: takeIntent)
+                                    WorkflowAutomationsSection(
+                                        workflow: workflow, needsSetup: needsSetup, takeIntent: takeIntent,
+                                        overview: overview)
                                     whatItDoes(workflow)
                                     moreOptions(workflow)
                                 }
@@ -139,7 +149,7 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     /// Name, one-line summary, and the one thing to do: Run now, or Set Up…
     /// while something blocks the run. Everything else is in ⋯.
-    private func header(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
+    private func header(_ workflow: InstalledWorkflow, needsSetup: Bool, needsAttention: Bool) -> some View {
         WorkflowPageHeader(title: workflow.name, subtitle: workflow.summary) {
             if let published = registryRecords.record(for: workflow.templateID) {
                 publishedChip(published, workflow: workflow)
@@ -161,7 +171,9 @@ struct WorkflowDetailPage<Actions: View>: View {
             }
             .settingsLandingAnchor("workflows.rename")
         } status: {
-            WorkflowDetailStatusLine(workflow: workflow, needsSetup: needsSetup, lastRun: model.recordedRuns.first)
+            WorkflowDetailStatusLine(
+                workflow: workflow, needsSetup: needsSetup, needsAttention: needsAttention,
+                lastRun: model.recordedRuns.first)
         }
     }
 
@@ -249,8 +261,10 @@ struct WorkflowDetailPage<Actions: View>: View {
 
     private func recentRuns(_ workflow: InstalledWorkflow, needsSetup: Bool) -> some View {
         WorkflowRecentRuns(
-            workflow: workflow, recorded: model.recordedRuns, needsSetup: needsSetup, onRun: { onRun(workflow) },
+            workflow: workflow, recorded: model.recordedRuns, refused: overview.refusedFires(ofWorkflow: workflow.id),
+            needsSetup: needsSetup, onRun: { onRun(workflow) },
             onOpenRun: onOpenRun,
+            onOpenRefused: { windowState.showWorkflowsActivity(.init(focusItemID: WorkflowActivityItem.id(refused: $0))) },
             onSeeAll: { onSeeAllRuns(workflow) })
     }
 
@@ -651,13 +665,15 @@ private struct WorkflowDetailStatusLine: View {
     @ObservedObject private var live = WorkflowLiveRuns.shared
     let workflow: InstalledWorkflow
     let needsSetup: Bool
+    let needsAttention: Bool
     let lastRun: WorkflowRun?
 
     var body: some View {
         let going = live.going(of: workflow.id).first
         let line = WorkflowStatusLine.line(
             needsSetup: needsSetup, liveRun: going, liveStepName: going?.stepName(in: workflow.definition),
-            automations: EventManager.shared.events(forWorkflowID: workflow.id), lastRun: lastRun)
+            needsAttention: needsAttention, automations: EventManager.shared.events(forWorkflowID: workflow.id),
+            lastRun: lastRun)
         HStack(spacing: theme.space.s6) {
             Group {
                 if let going, !going.isWaitingOnYou {
@@ -691,9 +707,13 @@ private struct WorkflowRecentRuns: View {
     let workflow: InstalledWorkflow
     /// Settled, newest first.
     let recorded: [WorkflowRun]
+    /// Its automations' fires that could not start it, newest first.
+    let refused: [EventRun]
     let needsSetup: Bool
     let onRun: () -> Void
     let onOpenRun: (UUID) -> Void
+    /// A refused fire's row in Activity.
+    let onOpenRefused: (UUID) -> Void
     let onSeeAll: () -> Void
 
     private static var shownRunCount: Int { 5 }
@@ -702,11 +722,22 @@ private struct WorkflowRecentRuns: View {
     private enum Item: Identifiable {
         case going(WorkflowLiveRuns.Summary)
         case settled(WorkflowRun)
+        /// An automation fired and could not start it.
+        case refused(EventRun)
 
         var id: UUID {
             switch self {
             case .going(let summary): return summary.id
             case .settled(let run): return run.id
+            case .refused(let fire): return fire.id
+            }
+        }
+
+        var date: Date {
+            switch self {
+            case .going(let summary): return summary.startedAt
+            case .settled(let run): return run.startedAt
+            case .refused(let fire): return fire.firedAt
             }
         }
     }
@@ -715,8 +746,10 @@ private struct WorkflowRecentRuns: View {
         let going = live.going(of: workflow.id)
         let goingIDs = Set(going.map(\.id))
         let settled = recorded.filter { !goingIDs.contains($0.id) }
-        let items = going.map(Item.going) + settled.prefix(Self.shownRunCount).map(Item.settled)
-        let bars = WorkflowHealth.bars(newestFirst: WorkflowHealth.outcomes(settled), count: Self.summaryRunCount)
+        let past = (settled.map(Item.settled) + refused.map(Item.refused)).sorted { $0.date > $1.date }
+        let items = going.map(Item.going) + past.prefix(Self.shownRunCount)
+        let bars = WorkflowHealth.bars(
+            newestFirst: WorkflowHealth.outcomes(settled, refused: refused), count: Self.summaryRunCount)
         SettingsSection(title: "Recent Runs", layout: .plain) {
             if !items.isEmpty {
                 WorkflowTextLink(title: L("See all"), action: onSeeAll)
@@ -747,6 +780,14 @@ private struct WorkflowRecentRuns: View {
                             line: WorkflowRunWords.detail(run, event: event) { agents.agent(for: $0)?.displayName },
                             lineIsProblem: run.status == .failed || run.status == .needsSetup
                         ) { onOpenRun(run.id) }
+                    case .refused(let fire):
+                        let item = WorkflowActivityItem(
+                            source: .refused(fire), workflowID: workflow.id, workflowName: workflow.name)
+                        WorkflowRunRow(
+                            status: .failed, title: WorkflowRunWords.when(fire.firedAt),
+                            line: WorkflowActivityFeed.line(item, event: EventManager.shared.event(for: fire.eventId)),
+                            lineIsProblem: true
+                        ) { onOpenRefused(fire.id) }
                     }
                 }
                 .animation(theme.motion.quick, value: items.map(\.id))

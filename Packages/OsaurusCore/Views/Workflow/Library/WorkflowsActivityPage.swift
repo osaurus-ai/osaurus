@@ -4,9 +4,10 @@
 //
 //  Activity: everything workflows did, newest first, by day. All or what
 //  needs attention up front; what ran on its own, what you ran, and one
-//  workflow in ⋯. A failure the workflow has not finished a run since opens
-//  with what happened, its steps, and what to do: the fix, Run again, Ask
-//  Osaurus to fix it, and Technical details (the run page).
+//  workflow in ⋯. A failure that still needs attention opens with what
+//  happened, its steps, and what to do: the fix, Run Again, Ask Osaurus to
+//  Fix It, Dismiss, and Technical details (the run page). A problem with no
+//  row here (a broken target, an older failure) shows as a card on top.
 //
 
 import AppKit
@@ -22,7 +23,6 @@ struct WorkflowsActivityPage: View {
     @ObservedObject private var agents = AgentManager.shared
     private var runs: WorkflowRunStore { .shared }
 
-    let onRun: (InstalledWorkflow) -> Void
     let onSetUp: (InstalledWorkflow) -> Void
 
     @State private var filter: WorkflowActivityFilter?
@@ -31,26 +31,38 @@ struct WorkflowsActivityPage: View {
     @State private var expanded: Set<String> = []
     @State private var collapsed: Set<String> = []
     @State private var focusItemID: String?
+    /// The item a link asked for, until it has loaded.
+    @State private var pendingFocus: String?
     /// Bumps once the recorded runs load.
     @State private var recordedCount = -1
-    @State private var accessRequest: WorkflowAccessRequest?
+
+    private var actions: WorkflowAttentionActions {
+        WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp)
+    }
 
     var body: some View {
         let _ = recordedCount
         let all = items
-        let unresolved = WorkflowActivityFeed.unresolved(all)
-        let shown = WorkflowActivityFeed.filter(all, by: filter, workflowID: workflowFilter, unresolved: unresolved)
+        let attention = overview.attention(installed.workflows)
+        let unresolved = WorkflowActivityFeed.attentionItemIDs(attention)
+        let shown = WorkflowActivityFeed.filter(all, by: filter, workflowID: workflowFilter, attention: unresolved)
         let page = WorkflowActivityFeed.page(shown, pages: pages)
+        let cards = filter == nil || filter == .needsAttention
+            ? WorkflowActivityFeed.unlisted(attention, in: all).filter { workflowFilter == nil || $0.workflowID == workflowFilter }
+            : []
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: theme.space.s20) {
                     header
-                    filters(all: all, unresolved: unresolved)
+                    filters(all: all, attentionCount: attention.count)
+                    ForEach(cards) { item in
+                        WorkflowAttentionCard(item: item, actions: actions, showsSeeWhatHappened: false)
+                    }
                     if page.isEmpty {
-                        empty
+                        if cards.isEmpty { empty }
                     } else {
                         ForEach(WorkflowActivityFeed.days(page)) { day in
-                            dayGroup(day, unresolved: unresolved)
+                            dayGroup(day, unresolved: unresolved, attention: attention)
                         }
                         if shown.count > page.count {
                             SettingsButton(.secondary, "Show More", size: .small) { pages += 1 }
@@ -76,10 +88,11 @@ struct WorkflowsActivityPage: View {
         .task { await runs.loadRecentRunsIfNeeded() }
         .onReceive(WorkflowRunStore.shared.$recentPersisted.map { $0?.count ?? -1 }.removeDuplicates()) {
             recordedCount = $0
+            DispatchQueue.main.async { revealFocus() }
         }
+        .onReceive(overview.$recentRuns) { _ in DispatchQueue.main.async { revealFocus() } }
         .background(theme.surface.canvas)
         .settingsLandingAnchor("workflows.activity")
-        .workflowAccessSheet($accessRequest)
     }
 
     private var items: [WorkflowActivityItem] {
@@ -101,9 +114,22 @@ struct WorkflowsActivityPage: View {
         if let id = request.focusItemID {
             expanded.insert(id)
             collapsed.remove(id)
-            focusItemID = nil
-            focusItemID = id
+            pendingFocus = id
+            revealFocus()
         }
+    }
+
+    /// Once the focused item has loaded: enough pages to reach it, then
+    /// scrolls to it.
+    private func revealFocus() {
+        guard let id = pendingFocus else { return }
+        let attention = WorkflowActivityFeed.attentionItemIDs(overview.attention(installed.workflows))
+        let shown = WorkflowActivityFeed.filter(items, by: filter, workflowID: workflowFilter, attention: attention)
+        guard let index = shown.firstIndex(where: { $0.id == id }) else { return }
+        pendingFocus = nil
+        pages = max(pages, index / WorkflowActivityFeed.pageSize + 1)
+        focusItemID = nil
+        DispatchQueue.main.async { focusItemID = id }
     }
 
     // MARK: Header and filters
@@ -122,14 +148,14 @@ struct WorkflowsActivityPage: View {
 
     /// All and Needs attention; the rarer cuts in ⋯, shown as a chip
     /// while chosen.
-    private func filters(all: [WorkflowActivityItem], unresolved: Set<String>) -> some View {
+    private func filters(all: [WorkflowActivityItem], attentionCount: Int) -> some View {
         let chips: [WorkflowActivityFilter] = [.needsAttention] + (filter.map { $0 == .needsAttention ? [] : [$0] } ?? [])
         return VStack(alignment: .leading, spacing: theme.space.s8) {
             HStack(spacing: theme.space.s12) {
                 FilterChipRow(
                     chips, selection: $filter, title: \.title,
-                    icon: { $0 == .needsAttention && !unresolved.isEmpty ? "circle.fill" : nil },
-                    count: { $0 == .needsAttention && !unresolved.isEmpty ? unresolved.count : nil },
+                    icon: { $0 == .needsAttention && attentionCount > 0 ? "circle.fill" : nil },
+                    count: { $0 == .needsAttention && attentionCount > 0 ? attentionCount : nil },
                     tint: { $0 == .needsAttention ? theme.statusInk(.error) : nil })
                 Spacer(minLength: theme.space.s8)
                 moreFilters(all)
@@ -187,7 +213,9 @@ struct WorkflowsActivityPage: View {
 
     // MARK: Days and rows
 
-    private func dayGroup(_ day: WorkflowActivityDay, unresolved: Set<String>) -> some View {
+    private func dayGroup(
+        _ day: WorkflowActivityDay, unresolved: Set<String>, attention: [WorkflowAttention]
+    ) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s8) {
             Text(verbatim: day.title.uppercased(with: .current))
                 .textStyle(.caption, weight: 600)
@@ -196,14 +224,17 @@ struct WorkflowsActivityPage: View {
             VStack(spacing: theme.space.s8) {
                 ForEach(groups(day.items, unresolved: unresolved), id: \.first!.id) { group in
                     if group.count == 1, let item = group.first, isExpanded(item, unresolved: unresolved) {
+                        let workflow = item.workflowID.flatMap(installed.workflow(id:))
+                        let listed = attention.first { $0.itemID == item.id }
+                        let subject = listed ?? Self.attention(for: item, workflow: workflow)
                         WorkflowActivityExpandedRow(
-                            item: item, line: line(item),
-                            workflow: item.workflowID.flatMap(installed.workflow(id:)),
+                            item: item, line: line(item), explanation: subject.explanation, workflow: workflow,
                             onCollapse: { toggle(item, unresolved: unresolved) },
                             onOpen: { open(item) },
-                            onRemedy: { perform($0, for: item) },
-                            onRunAgain: { runAgain(item) },
-                            onAskToFix: { askToFix(item) })
+                            onRemedy: { actions.perform($0, for: subject) },
+                            onRunAgain: { actions.runAgain(subject) },
+                            onAskToFix: { askToFix(item) },
+                            onDismiss: listed.map { listed in { actions.dismiss(listed) } })
                         .id(item.id)
                     } else {
                         VStack(spacing: theme.space.s0) {
@@ -272,35 +303,23 @@ struct WorkflowsActivityPage: View {
         }
     }
 
-    private func perform(_ remedy: WorkflowActivityRemedy, for item: WorkflowActivityItem) {
-        switch remedy {
-        case .fix(let fix): fix.perform(over: NSApp.keyWindow) { runAgain(item) }
-        case .signInAgain:
-            if let workflow = item.workflowID.flatMap(installed.workflow(id:)) { onSetUp(workflow) }
+    /// An older failure as the card would show it, so its fix and Run Again
+    /// act the same way (for the same widget, with its inputs).
+    static func attention(for item: WorkflowActivityItem, workflow: InstalledWorkflow?) -> WorkflowAttention {
+        let event = item.eventID.flatMap { EventManager.shared.event(for: $0) }
+        let explanation: WorkflowFailureExplanation
+        switch item.source {
+        case .run(let run): explanation = WorkflowFailureSentence.explain(run, definition: workflow?.definition)
+        case .refused(let fire):
+            explanation = WorkflowFailureSentence.explain(
+                refused: fire, workflowName: item.workflowName, needsSetup: workflow?.needsSetup ?? false,
+                inputSchema: workflow?.definition.inputSchema)
         }
-    }
-
-    private func runAgain(_ item: WorkflowActivityItem) {
-        guard item.run != nil, let workflow = item.workflowID.flatMap(installed.workflow(id:)) else {
-            retryNow(item)
-            return
-        }
-        let request = WorkflowAccessRequest.make(workflow) { start in
-            accessRequest = nil
-            if start { DispatchQueue.main.async { retryNow(item) } }
-        }
-        accessRequest = request
-        if request == nil { retryNow(item) }
-    }
-
-    private func retryNow(_ item: WorkflowActivityItem) {
-        if let run = item.run, WorkflowRunService.reasonNotToRetry(run) == nil,
-            let newID = WorkflowRunService.shared.retry(runID: run.id)
-        {
-            windowState.showWorkflowRun(workflowID: run.workflowID, runID: newID, agentId: windowState.agentId)
-        } else if let workflow = item.workflowID.flatMap(installed.workflow(id:)) {
-            onRun(workflow)
-        }
+        return WorkflowAttention(
+            workflowID: item.workflowID ?? UUID(), workflowName: item.workflowName, date: item.date,
+            explanation: explanation, runID: item.run?.id, itemID: item.id, eventID: item.eventID,
+            widgetInstanceID: event?.action.workflow?.widgetInstanceID ?? item.run?.caller.widgetInstanceID,
+            started: item.run != nil)
     }
 
     private func askToFix(_ item: WorkflowActivityItem) {
@@ -315,22 +334,17 @@ private struct WorkflowActivityExpandedRow: View {
     @Environment(\.theme) private var theme
     let item: WorkflowActivityItem
     let line: String
+    let explanation: WorkflowFailureExplanation
     let workflow: InstalledWorkflow?
     let onCollapse: () -> Void
     let onOpen: () -> Void
     let onRemedy: (WorkflowActivityRemedy) -> Void
     let onRunAgain: () -> Void
     let onAskToFix: () -> Void
-
-    private var explanation: WorkflowFailureExplanation {
-        switch item.source {
-        case .run(let run): return WorkflowFailureSentence.explain(run, definition: workflow?.definition)
-        case .refused(let fire): return WorkflowFailureSentence.explain(refused: fire, workflowName: item.workflowName)
-        }
-    }
+    /// The failure still needs attention: Dismiss hides it.
+    let onDismiss: (() -> Void)?
 
     var body: some View {
-        let explanation = explanation
         VStack(alignment: .leading, spacing: theme.space.s12) {
             HStack(alignment: .center, spacing: theme.space.s12) {
                 WorkflowRunStatusIcon(status: item.run?.status ?? .failed, size: 12)
@@ -428,10 +442,14 @@ private struct WorkflowActivityExpandedRow: View {
                 SettingsButton(.primary, remedy.title, size: .small, verbatim: true) { onRemedy(remedy) }
             }
             if workflow != nil {
-                SettingsButton(.secondary, "Run Again", size: .small, action: onRunAgain)
+                SettingsButton(
+                    explanation.remedy == nil ? .primary : .secondary, "Run Again", size: .small, action: onRunAgain)
             }
             if item.run != nil, workflow != nil {
                 SettingsButton(.secondary, "Ask Osaurus to Fix It", size: .small, action: onAskToFix)
+            }
+            if let onDismiss {
+                SettingsButton(.tertiary, "Dismiss", size: .small, action: onDismiss)
             }
             if item.run != nil {
                 WorkflowTextLink(title: L("Technical details"), action: onOpen)

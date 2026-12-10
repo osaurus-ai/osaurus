@@ -40,6 +40,8 @@ struct WorkflowAutomationsSection: View {
     let needsSetup: Bool
     /// What the page was opened to do; taken on appear.
     var takeIntent: () -> WorkflowAutomationIntent? = { nil }
+    /// How each automation last went; the page watches it.
+    var overview: WorkflowsOverviewModel? = nil
 
     /// An automation just added or asked for, marked for a moment.
     @State private var highlighted: UUID?
@@ -65,6 +67,8 @@ struct WorkflowAutomationsSection: View {
                         WorkflowAutomationCard(
                             event: event, workflow: workflow,
                             isHighlighted: highlighted == event.id, needsSetup: needsSetup,
+                            latestSettled: overview?.latestSettled(event.id),
+                            hasTargetProblem: overview?.hasTargetProblem(event),
                             onChange: { editorRequest = EventEditorRequest(existing: $0) },
                             onRemove: { removing = $0 })
                     }
@@ -292,6 +296,11 @@ struct WorkflowAutomationCard: View {
     let workflow: InstalledWorkflow
     let isHighlighted: Bool
     var needsSetup = false
+    /// Its latest fire that settled and still counts (see
+    /// `WorkflowsOverviewModel.latestSettled`).
+    var latestSettled: EventRun? = nil
+    /// Its target is broken and not dismissed; nil reads the target here.
+    var hasTargetProblem: Bool? = nil
     let onChange: (OsaurusEvent) -> Void
     let onRemove: (OsaurusEvent) -> Void
 
@@ -333,8 +342,8 @@ struct WorkflowAutomationCard: View {
                             .help(L("Click a word to change it."))
                     }
                     let state = WorkflowAutomationState.line(
-                        event, needsSetup: needsSetup, inputsMissing: !missing.isEmpty,
-                        hasTargetProblem: EventInspection.targetProblem(event) != nil)
+                        event, latestSettled: latestSettled, needsSetup: needsSetup, inputsMissing: !missing.isEmpty,
+                        hasTargetProblem: hasTargetProblem ?? (EventInspection.targetProblem(event) != nil))
                     Text(verbatim: state.text)
                         .font(SettingsFont.footnote)
                         .foregroundStyle(state.tone.map(theme.statusInk) ?? theme.text.secondary)

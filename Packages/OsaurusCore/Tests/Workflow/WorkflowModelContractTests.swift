@@ -111,6 +111,13 @@ struct WorkflowModelContractTests {
         #expect(item?.detail == "No default model is set. Choose a model for this slot.")
         #expect(item?.hasNoModel == true)
         #expect(item?.title == "Model for Classify")
+
+        var notYetListed = Self.env()
+        notYetListed.defaultModel = "openai/gpt-5"
+        let unavailable = Self.modelItems(
+            SetupChecker.check(template, bindings: InstallBindings(), subjectId: UUID(), environment: notYetListed)
+        ).first
+        #expect(unavailable?.detail == "The default model, openai/gpt-5, is not available here. Choose a model for this slot.")
     }
 
     @Test

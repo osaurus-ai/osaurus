@@ -49,13 +49,38 @@ enum WorkflowRunWorker: TaskWorker {
         let issues = JSONSchemaValidator.validate(input, against: schema)
         guard issues.isEmpty else {
             return .failure(
-                TaskOutcome(
-                    status: .failed,
-                    error: L("The automation's input does not fit the workflow: ")
-                        + issues.map(\.description).joined(separator: "; "),
-                    reason: "invalid_input"))
+                TaskOutcome(status: .failed, error: inputProblem(issues, schema: schema), reason: "invalid_input"))
         }
         return .success((workflow, input))
+    }
+
+    /// What is wrong with the automation's input, by the names its inputs
+    /// show under on the automation.
+    nonisolated static func inputProblem(_ issues: [SchemaIssue], schema: JSONValue) -> String {
+        let labels = Dictionary(
+            WorkflowFormFields.fields(fromInputSchema: schema).map { ($0.key, $0.label) }, uniquingKeysWith: { a, _ in a })
+        func names(_ issues: [SchemaIssue]) -> [String] {
+            var names: [String] = []
+            for issue in issues {
+                let parts = issue.path.split(separator: ".", maxSplits: 2)
+                guard parts.count > 1, parts[0] == "$" else { continue }
+                let key = String(parts[1])
+                let name = labels[key] ?? key
+                if !names.contains(name) { names.append(name) }
+            }
+            return names
+        }
+        let missing = names(issues.filter { $0.message == "is required" })
+        let wrong = names(issues.filter { $0.message != "is required" }).filter { !missing.contains($0) }
+        var sentences: [String] = []
+        if !missing.isEmpty {
+            sentences.append(L("The automation leaves out \(ListFormatter.localizedString(byJoining: missing))."))
+        }
+        if !wrong.isEmpty {
+            sentences.append(
+                L("The automation gives \(ListFormatter.localizedString(byJoining: wrong)) a value the workflow does not accept."))
+        }
+        return sentences.isEmpty ? L("The automation's input does not fit the workflow.") : sentences.joined(separator: " ")
     }
 
     /// The inputs of the placed widget `id` on this Mac's boards.
@@ -96,6 +121,9 @@ enum WorkflowRunWorker: TaskWorker {
         guard case .workflow(let action) = event.action else {
             return TaskOutcome(status: .suppressed, reason: "not_a_workflow_action")
         }
+        if let installed = InstalledWorkflowStore.shared.workflow(id: action.workflowID) {
+            await awaitModelProviders(of: installed)
+        }
         let workflow: InstalledWorkflow
         let workflowInput: JSONValue
         switch self.workflowInput(action, payload: occurrence.payload, agentId: action.runAsAgentId) {
@@ -122,6 +150,32 @@ enum WorkflowRunWorker: TaskWorker {
         onStarted(nil, runID)
         let run = await WorkflowRunService.shared.settledOrParked(runID)
         return outcome(of: run, runID: runID)
+    }
+
+    /// A fire right after launch can come before the providers its models
+    /// live on have connected, and the setup check would then find no
+    /// model. Waits for those still connecting, as a chat request does.
+    static func awaitModelProviders(
+        of workflow: InstalledWorkflow,
+        defaultModel: String? = ChatConfigurationStore.load().defaultModel
+            ?? DefaultAgentConfigurationStore.load().defaultModel,
+        awaitService: (String) async -> Void = { _ = await RemoteProviderManager.shared.awaitService(forModel: $0) }
+    ) async {
+        for model in candidateModels(of: workflow, defaultModel: defaultModel) { await awaitService(model) }
+    }
+
+    /// The models the setup check may resolve the workflow's slots to.
+    static func candidateModels(of workflow: InstalledWorkflow, defaultModel: String?) -> [String] {
+        let slots = workflow.template.requirements.models
+        guard !slots.isEmpty else { return [] }
+        var models: [String] = []
+        for raw in slots.flatMap({ [$0.preferred, workflow.bindings.models[$0.slot]] }) + [defaultModel] {
+            guard let model = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty,
+                !models.contains(model)
+            else { continue }
+            models.append(model)
+        }
+        return models
     }
 
     static func outcome(of run: WorkflowRun?, runID: UUID) -> TaskOutcome {

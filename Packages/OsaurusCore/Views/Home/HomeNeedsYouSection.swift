@@ -3,7 +3,8 @@
 //  osaurus
 //
 //  Home ▸ Needs you. Each row takes the person to where the item already
-//  shows in full; Home never approves or denies anything itself.
+//  shows in full; Home never approves or denies anything itself. A
+//  workflow's row has the buttons its card has on Workflows, and ⋯ Dismiss.
 //
 
 import SwiftUI
@@ -82,6 +83,13 @@ struct HomeNeedsYouRowView: View {
                     SettingsButton(
                         index == 0 ? .primary : .secondary, button.title, size: .compact, verbatim: true
                     ) { perform(button.action) }
+                }
+                if !content.menu.isEmpty {
+                    SettingsOverflowMenu(help: "More", size: .compact) {
+                        ForEach(Array(content.menu.enumerated()), id: \.offset) { _, button in
+                            Button(button.title) { perform(button.action) }
+                        }
+                    }
                 }
             }
             .fixedSize()

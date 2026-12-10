@@ -162,16 +162,33 @@ struct HomeNeedsYouTests {
         let attention = failure("Morning Brief", age: 60, remedy: .signInAgain)
         let content = HomeNeedsYouModel.content(
             HomeNeedsYouRow(source: .workflow(attention)), now: now, lookup: .init())
-        #expect(content.title == "Morning Brief could not run today")
+        #expect(content.title == "Morning Brief could not start today")
         #expect(content.detail == "It could not read your mail.")
-        #expect(content.buttons.map(\.title) == ["Sign in again", "See what happened"])
-        #expect(content.buttons.last?.action == .seeWhatHappened(workflowID: attention.workflowID, itemID: "run.1"))
+        #expect(content.buttons.map(\.title) == ["Sign In Again", "See What Happened"])
+        #expect(content.buttons.last?.action == .workflow(.seeWhatHappened, attention))
+        #expect(content.menu.map(\.title) == ["Run Again", "Dismiss"])
+        #expect(content.menu.last?.action == .workflow(.dismiss, attention))
     }
 
-    @Test func failedWorkflowWithoutAFixOnlyExplains() {
+    @Test func failedWorkflowWithoutAFixOffersRunAgain() {
         let content = HomeNeedsYouModel.content(
             HomeNeedsYouRow(source: .workflow(failure("Triage", age: 60))), now: now, lookup: .init())
-        #expect(content.buttons.map(\.title) == ["See what happened"])
+        #expect(content.buttons.map(\.title) == ["Run Again", "See What Happened"])
+        #expect(content.menu.map(\.title) == ["Dismiss"])
+    }
+
+    @Test func requestsOfferDismissOnlyWhenTheyAllowIt() {
+        var message = item(.clarification, body: "Which folder?")
+        message.actions = [.reply, .dismiss, .open]
+        let dismissable = HomeNeedsYouModel.content(
+            HomeNeedsYouRow(source: .attention(message)), now: now, lookup: .init())
+        #expect(dismissable.menu.map(\.title) == ["Dismiss"])
+        #expect(dismissable.menu.first?.action == .dismissRequest(message))
+        var approval = item(.toolApproval, toolName: "send_email")
+        approval.actions = [.approve, .deny, .open]
+        let required = HomeNeedsYouModel.content(
+            HomeNeedsYouRow(source: .attention(approval)), now: now, lookup: .init())
+        #expect(required.menu.isEmpty)
     }
 
     @Test func lowercasesOnlyAPlainFirstWord() {

@@ -5543,10 +5543,10 @@ public enum SettingsSearchIndex {
             keywords: [
                 "everything your workflows did", "workflow history", "run history", "all runs", "failed runs", "what happened",
                 "needs attention", "ran on their own", "run by me", "run again", "ask osaurus to fix it", "technical details",
-                "one workflow", "more filters", "issues",
+                "one workflow", "more filters", "issues", "dismiss", "clear warning",
             ],
             subTab: "workflows.activity",
-            disambiguation: "Main window ▸ Workflows ▸ Activity in the sidebar (also osaurus://workflows/activity): every run of your workflows, newest first, by day, with All and Needs attention up front, and Ran on their own, Run by me and One Workflow in the filter menu beside them. Click a run to open it. A failure the workflow hasn't finished a run since opens with What happened, its steps, the fix when there is one, Run Again (from the failed step), Ask Osaurus to Fix It, and Technical details (the run page). The sidebar row shows how many workflows have an issue. Settings → Automations → History still lists every automation run."
+            disambiguation: "Main window ▸ Workflows ▸ Activity in the sidebar (also osaurus://workflows/activity): every run of your workflows, newest first, by day, with All and Needs attention up front, and Ran on their own, Run by me and One Workflow in the filter menu beside them. Click a run to open it. A failure that still needs attention opens with What happened, its steps, the fix when there is one, Run Again (from the failed step when it can, else a new run for the same widget), Ask Osaurus to Fix It, Dismiss, and Technical details (the run page). A problem with no row of its own (an automation whose folder or feed is gone) shows as a card on top. Needs attention counts the same workflows as the sidebar's mark and Home's Needs you. Settings → Automations → History still lists every automation run."
         ),
         .init(
             id: "workflows.needsAttention",
@@ -5554,11 +5554,13 @@ public enum SettingsSearchIndex {
             section: "Workflows",
             title: "Needs Attention",
             keywords: [
-                "could not run", "workflow failed", "broken workflow", "see what happened", "show all in activity",
-                "sign in again", "choose folder", "choose a model", "open system settings",
+                "could not run", "could not start", "did not finish", "workflow failed", "broken workflow",
+                "see what happened", "show all in activity", "sign in again", "choose folder", "choose a model",
+                "open system settings", "set up", "add keys", "open automation", "run again", "dismiss",
+                "clear warning", "needs you",
             ],
             subTab: "workflows",
-            disambiguation: "On Workflows Home while a workflow's automation failed or can't start it: one card per workflow (at most three, then See all opens Activity on Needs attention) saying what happened, with the fix when there is one and See what happened. It clears once the workflow finishes a run."
+            disambiguation: "On Workflows Home while a workflow's automation failed or can't start it: one card per workflow (at most three, then See all opens Activity on Needs attention) saying whether it could not start or did not finish and why, with the fix when there is one (else Run Again) and See What Happened; ⋯ has Run Again and Dismiss. The same card sits under the workflow's name on its page, and Home's Needs you lists the same workflows with the same buttons. It clears once the workflow finishes a run (for a widget's own schedule, a run of that widget or one tied to no widget), or on Dismiss until the automation fails again."
         ),
         .init(
             id: "workflows.runningOnTheirOwn",
@@ -6307,7 +6309,7 @@ public enum SettingsSearchIndex {
                 "welcome", "osaurus://home", "spaces", "default space", "start here", "lessons",
             ],
             disambiguation:
-                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions and workflows that could not run), Start here (Get a Learning Plan and Set Up an Agent, a Workflow and a Space, or Go to Your Agents, Workflows and Spaces once you have them), Lessons (how many you've finished and the next lessons to take), Widgets (the workflow widgets you pick, each with its latest result) and From the Osaurus team. Customize in its header picks the sections. Osaurus always opens to Home at launch. Setup ends on Home with a welcome in place of the status line; while you work through the lessons, a line under the status says how many you've finished; a notice above Needs you says when no model is ready or setup moved you to Osaurus Cloud."
+                "Main window ▸ Spaces (the grid at the top of the window's left rail) ▸ Home is not in Settings. Home is the default Space, first in the Spaces sidebar, and can't be renamed or deleted. Under a greeting and one status line it shows Needs you (pending decisions, and workflows that need attention with the same buttons as their card on Workflows, plus Dismiss in ⋯), Start here (Get a Learning Plan and Set Up an Agent, a Workflow and a Space, or Go to Your Agents, Workflows and Spaces once you have them), Lessons (how many you've finished and the next lessons to take), Widgets (the workflow widgets you pick, each with its latest result) and From the Osaurus team. Customize in its header picks the sections. Osaurus always opens to Home at launch. Setup ends on Home with a welcome in place of the status line; while you work through the lessons, a line under the status says how many you've finished; a notice above Needs you says when no model is ready or setup moved you to Osaurus Cloud."
         ),
         .init(
             id: "home.customize",
