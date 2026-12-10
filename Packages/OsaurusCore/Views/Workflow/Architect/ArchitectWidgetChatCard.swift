@@ -72,7 +72,7 @@ struct ArchitectWidgetChatCard: View {
                 EmptyView()
             }
         }
-        .frame(maxWidth: ArchitectPreviewPanel.columnWidth, alignment: .leading)
+        .frame(maxWidth: CreationDraftLayout.columnWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(theme.motion.standard, value: mode)
     }

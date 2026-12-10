@@ -66,19 +66,14 @@ struct WorkflowCreationLanding<StarterCard: View>: View {
     var onImport: (() -> Void)? = nil
     @Environment(\.theme) private var theme
     @State private var composerFocus = 0
-    @State private var showsHowItWorks = false
 
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: theme.space.s40) {
-                    VStack(spacing: theme.space.s16) {
-                        Text(verbatim: title)
-                            .textStyle(.title)
-                            .foregroundStyle(theme.text.primary)
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.bottom, theme.space.s8)
+                VStack(spacing: CreationLandingLayout.sectionGap(theme)) {
+                    VStack(spacing: CreationLandingLayout.rowGap(theme)) {
+                        CreationLandingTitle(title: title)
+                            .padding(.bottom, CreationLandingLayout.titleGap(theme) - CreationLandingLayout.rowGap(theme))
                         ArchitectModelGuidanceNotice(session: draft)
                         WorkflowArchitectComposer(
                             windowState: windowState, draft: draft, focusesOnAppear: true, focusRequest: composerFocus)
@@ -104,44 +99,26 @@ struct WorkflowCreationLanding<StarterCard: View>: View {
     /// A few things to automate, each putting its sentence in the box to
     /// finish; How it works says what a workflow can touch.
     private var ideas: some View {
-        FlowLayout(spacing: theme.space.s8, alignment: .center) {
-            ForEach(WorkflowArchitectComposer.starterIdeas) { idea in
-                FilterChip(idea.label, icon: idea.icon, isSelected: false, help: idea.brief) {
+        CreationLandingIdeas(
+            ideas: WorkflowArchitectComposer.starterIdeas.map { idea in
+                CreationLandingIdea(label: idea.label, icon: idea.icon, help: idea.brief) {
                     draft.input = idea.brief
                     composerFocus += 1
                 }
+            },
+            howItWorksAnchor: "workflows.newHowItWorks"
+        ) {
+            CreationHowItWorks(
+                summary: L(
+                    "Say what you want done in your own words. Osaurus builds the workflow, tries it with you, and adds it to your workflows when you're happy."
+                ),
+                footnote: L(
+                    "A workflow reads only the folders you choose, does its work in the sandbox, and saves results where it says. Each one lists what it reads and saves before you run it."
+                )
+            ) {
+                WorkflowAccessStrip()
             }
-            SettingsButton(.tertiary, "How it works", icon: "info.circle", size: .extraSmall) {
-                showsHowItWorks.toggle()
-            }
-            .popover(isPresented: $showsHowItWorks, arrowEdge: .bottom) { howItWorks }
-            .settingsLandingAnchor("workflows.newHowItWorks")
         }
-    }
-
-    private var howItWorks: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            Text("How it works", bundle: .module)
-                .font(SettingsFont.sectionTitle)
-                .foregroundStyle(theme.text.primary)
-            Text(
-                "Say what you want done in your own words. Osaurus builds the workflow, tries it with you, and adds it to your workflows when you're happy.",
-                bundle: .module
-            )
-            .font(SettingsFont.rowDescription)
-            .foregroundStyle(theme.text.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            WorkflowAccessStrip()
-            Text(
-                "A workflow reads only the folders you choose, does its work in the sandbox, and saves results where it says. Each one lists what it reads and saves before you run it.",
-                bundle: .module
-            )
-            .font(SettingsFont.footnote)
-            .foregroundStyle(theme.text.tertiary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(theme.space.s16)
-        .frame(width: WorkflowAutomatePopover.width + theme.space.s64)
     }
 
     private var suggestions: some View {
@@ -154,7 +131,7 @@ struct WorkflowCreationLanding<StarterCard: View>: View {
     }
 
     private var footer: some View {
-        HStack(spacing: theme.space.s16) {
+        CreationLandingFooter {
             SettingsButton(.tertiary, "Browse more in the Osaurus Store", icon: "arrow.up.right", size: .extraSmall) {
                 WorkflowsSidebar.openStore()
             }

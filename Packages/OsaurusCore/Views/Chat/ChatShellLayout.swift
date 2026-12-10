@@ -270,44 +270,6 @@ struct ChatShellLayout: Equatable, Sendable {
             readableColumnWidth)
         return min(max(preferred ?? automatic, range.lowerBound), range.upperBound)
     }
-
-    /// The conversation leads; the agent card beside it stays a column.
-    static let agentDraftWidthRange: ClosedRange<CGFloat> = 320...400
-    static let agentDraftFraction: CGFloat = 0.34
-    /// Settings hosts the New Agent chat in its content pane (its sidebar
-    /// collapsed), so the card gives up some width to keep the two side by
-    /// side there.
-    static let embeddedAgentDraftWidthRange: ClosedRange<CGFloat> = 300...360
-    static let embeddedAgentSplitMinimumWidth: CGFloat = 680
-    /// The widest the agent card is dragged to; past it the card stretches.
-    static let agentDraftMaximumWidth: CGFloat = 640
-
-    /// Widths the New Agent chat can be dragged to: the card stays between
-    /// its floor and `agentDraftMaximumWidth`. Nil when the two stack.
-    static func agentCreationChatRange(
-        contentWidth: CGFloat, spacing: CGFloat, embedded: Bool = false
-    ) -> ClosedRange<CGFloat>? {
-        guard contentWidth >= (embedded ? embeddedAgentSplitMinimumWidth : workflowSplitMinimumWidth) else {
-            return nil
-        }
-        let panelFloor = (embedded ? embeddedAgentDraftWidthRange : agentDraftWidthRange).lowerBound
-        let upper = max(creationChatMinimumWidth, contentWidth - spacing - panelFloor)
-        let lower = max(creationChatMinimumWidth, contentWidth - spacing - agentDraftMaximumWidth)
-        return min(lower, upper)...upper
-    }
-
-    /// Outer width of the New Agent chat beside its draft panel, or nil when
-    /// the two should stack. Unless the user dragged it to `preferred`, the
-    /// chat takes what the panel leaves.
-    static func agentCreationChatWidth(
-        contentWidth: CGFloat, spacing: CGFloat, embedded: Bool = false, preferred: CGFloat? = nil
-    ) -> CGFloat? {
-        guard let bounds = agentCreationChatRange(contentWidth: contentWidth, spacing: spacing, embedded: embedded)
-        else { return nil }
-        let range = embedded ? embeddedAgentDraftWidthRange : agentDraftWidthRange
-        let panel = min(max(contentWidth * agentDraftFraction, range.lowerBound), range.upperBound)
-        return min(max(preferred ?? contentWidth - panel - spacing, bounds.lowerBound), bounds.upperBound)
-    }
 }
 
 extension View {
