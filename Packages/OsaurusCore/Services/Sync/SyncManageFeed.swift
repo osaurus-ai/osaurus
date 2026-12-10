@@ -991,7 +991,12 @@ final class SyncManageFeed {
             }
         case .listMacFolder:
             switch SyncMacFolders.list(path: request.path, device: device) {
-            case .success(let listing): return answered(listing)
+            case .success(let listing):
+                // To lay beside a refused start (`start-refused`): which folder was listed, to which device.
+                ArchitectParityLog.write(
+                    "folder-listed",
+                    [("path", listing.path ?? "places"), ("entries", listing.entries.count), ("device", device)])
+                return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
             case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
             }
@@ -1022,7 +1027,9 @@ final class SyncManageFeed {
         case .runWorkflow:
             // Checked before any attached file is fetched and saved: a start that would fail costs nothing.
             let attached = Set((request.files ?? [:]).keys)
-            switch SyncWorkflowLibrary.precheck(workflowId: request.workflowId, attached: attached) {
+            switch SyncWorkflowLibrary.precheck(
+                workflowId: request.workflowId, attached: attached, values: request.input, device: device)
+            {
             case nil: break
             case .notFound: return failed("workflow_not_found", "That workflow isn't on this Mac.")
             case .blocked(let reason):

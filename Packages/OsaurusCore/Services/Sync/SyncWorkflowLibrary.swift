@@ -398,18 +398,24 @@ enum SyncWorkflowLibrary {
     }
 
     /// What would stop a phone's start before any file it attached is fetched: the workflow gone, not set up, or
-    /// a required field the phone can't fill with nothing attached or reused for it. `start` checks again.
-    static func precheck(workflowId raw: String?, attached: Set<String>) -> StartFailure? {
+    /// a required field the phone can't fill with nothing attached, picked from this Mac's folders (`mac_paths`) or
+    /// reused for it. `start` checks again, the same way (`phoneValues`).
+    static func precheck(
+        workflowId raw: String?, attached: Set<String>, values: JSONValue? = nil, device: String? = nil
+    ) -> StartFailure? {
         guard let raw, let id = UUID(uuidString: raw), let workflow = InstalledWorkflowStore.shared.workflow(id: id)
         else { return .notFound }
         let report = setupReport(workflow)
         if report.hasBlockers { return .blocked(report.summary) }
         let fields = WorkflowFormFields.fields(fromInputSchema: workflow.definition.inputSchema)
         let lastRun = SyncWorkflowInputs.lastRun(workflowId: id)
+        // A path this Mac listed to that phone counts, as it does when the run starts.
+        let given = WorkflowDialogAttention.phoneValues(
+            values?.objectValue ?? [:], fields: fields, prefill: [:], device: device)
         let fillable = fields.allSatisfy { field in
             !field.required || phoneTypes.contains(field.type)
                 || (field.type == .file && attached.contains(field.key))
-                || SyncWorkflowInputs.lastPath(field, lastRun: lastRun) != nil
+                || SyncWorkflowInputs.lastPath(field, lastRun: lastRun) != nil || given[field.key] != nil
         }
         return fillable ? nil : .invalidInput("This workflow needs a file, folder or secret, filled in on the Mac.")
     }
@@ -431,16 +437,17 @@ enum SyncWorkflowLibrary {
         let schema = workflow.definition.inputSchema
         let fields = WorkflowFormFields.fields(fromInputSchema: schema)
         // Enforced here, not left to the phone: the phone's values count only for the fields it fills in, and
-        // a file or folder field gets only a path this Mac made (a path from the phone would widen what the run
-        // reaches on this Mac). A secret, or a file or folder with none, is filled in on the Mac.
+        // a file or folder field gets only a path this Mac made from a file attached there, or one it listed to
+        // that phone (`mac_paths`, as a form's answer and Try It take): a path typed on the phone would widen what
+        // the run reaches on this Mac. A secret, or a file or folder with none, is filled in on the Mac.
         let made = paths.filter { key, _ in
             fields.contains { $0.key == key && ($0.type == .file || $0.type == .folder) }
         }
-        guard fields.allSatisfy({ !$0.required || phoneTypes.contains($0.type) || made[$0.key] != nil }) else {
-            return .failure(.invalidInput("This workflow needs a file, folder or secret, filled in on the Mac."))
-        }
         let given = WorkflowDialogAttention.phoneValues(
             values?.objectValue ?? [:], fields: fields, prefill: made.mapValues { .string($0) }, device: device)
+        guard fields.allSatisfy({ !$0.required || phoneTypes.contains($0.type) || given[$0.key] != nil }) else {
+            return .failure(.invalidInput("This workflow needs a file, folder or secret, filled in on the Mac."))
+        }
         let input = WorkflowFormFields.inputValue(
             WorkflowFormFields.initialValues(fields, prefill: given), fields: fields, schema: schema)
         let problems = JSONSchemaValidator.validate(input, against: schema)

@@ -348,7 +348,9 @@ final class SyncWorkflowDrafts {
         let shownRun: WorkflowRun? =
             switch phase {
             case .building: latest.flatMap { $0.status.isTerminal ? nil : $0 }
-            case .trying, .didntWork, .worked: latest
+            // A saved workflow's Run in the builder tests it in place: its phase stays Added (or Live) before and
+            // after, so its latest try is shown there too, or a quick one left nothing to see on the phone.
+            case .trying, .didntWork, .worked, .added, .live: latest
             default: nil
             }
         var record = SyncDeviceFeedContract.WorkflowDraftRecord(
