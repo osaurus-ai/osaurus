@@ -42,6 +42,14 @@ public enum InstalledVisionEvaluation {
         }.value
     }
 
+    /// Whether a hosted model's provider declared `modality` (`image`,
+    /// `video`) among its input modalities. Nil when the provider made no
+    /// claim, so an unknown route is never treated as unsupported.
+    @MainActor
+    public static func providerDeclares(_ modality: String, modelID: String) -> Bool? {
+        RemoteProviderManager.shared.declaredInputModalities(forModel: modelID)?.contains(modality)
+    }
+
     public static func inspect(modelID: String) -> Bundle? {
         guard let directory = VLMDetection.localDirectory(forModelId: modelID) else { return nil }
         return inspect(directory: directory, modelID: modelID)

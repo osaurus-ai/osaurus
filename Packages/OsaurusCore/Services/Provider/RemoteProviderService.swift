@@ -1683,6 +1683,33 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         var providerUsage: Usage?
         var providerCachedInputTokens: Int?
 
+        /// Arrival of the first and latest SSE payload, the window a
+        /// provider that reports no `tokens_per_second` is measured over.
+        var firstEventAt: Date?
+        var lastEventAt: Date?
+        var eventCount = 0
+
+        mutating func markEvent(at now: Date = Date()) {
+            if firstEventAt == nil { firstEventAt = now }
+            lastEventAt = now
+            eventCount += 1
+        }
+
+        /// Provider-reported decode rate, else completion tokens over the
+        /// streamed window. Nil when neither is available (a single event
+        /// or a zero-length window measures nothing).
+        func decodeTokensPerSecond(completionTokens: Int) -> Double? {
+            if let reported = providerUsage?.tokens_per_second, reported.isFinite, reported > 0 {
+                return reported
+            }
+            guard completionTokens > 0, eventCount > 1,
+                let first = firstEventAt, let last = lastEventAt
+            else { return nil }
+            let window = last.timeIntervalSince(first)
+            guard window > 0 else { return nil }
+            return Double(completionTokens) / window
+        }
+
         let stopSequences: [String]
         let trackContent: Bool
 
@@ -1827,7 +1854,9 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             }
         }
 
-        if dataContent.trimmingCharacters(in: .whitespaces) == "[DONE]" {
+        let isDone = dataContent.trimmingCharacters(in: .whitespaces) == "[DONE]"
+        if !isDone { state.markEvent() }
+        if isDone {
             routerStreamFinalDebug(providerType: providerType, marker: "[DONE]", state: state)
             state.routerDiagnostics?.recordTerminal(
                 marker: "[DONE]",
@@ -2978,17 +3007,18 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         // real remote completion tokens (previously remote runs reported 0).
         // Yield BEFORE resolving the tool/text outcome so the hint reaches the
         // consumer even when the stream finishes-by-throw with a tool call. The
-        // tok/s field is provider-supplied when present, else 0 — the chat UI
-        // derives its visible tok/s from a rolling observer (it only reads this
-        // hint's token count + stop reason), and the eval skips a 0 tps for its
-        // decode-speed average while still counting the tokens. `stopReason`
+        // tok/s field is provider-supplied when present, else measured over the
+        // streamed window, else 0 — the chat UI derives its visible tok/s from
+        // a rolling observer (it only reads this hint's token count + stop
+        // reason), and the eval skips a 0 tps for its decode-speed average
+        // while still counting the tokens. `stopReason`
         // carries the provider's real `finish_reason` (`stop`/`length`/
         // `tool_calls`) for HTTP writers that map it back to a `usage` frame.
         if let usage = state.providerUsage {
             continuation.yield(
                 StreamingStatsHint.encode(
                     tokenCount: usage.completion_tokens,
-                    tokensPerSecond: usage.tokens_per_second ?? 0,
+                    tokensPerSecond: state.decodeTokensPerSecond(completionTokens: usage.completion_tokens) ?? 0,
                     stopReason: state.lastFinishReason,
                     inputTokenCount: usage.prompt_tokens,
                     cachedInputTokenCount: state.providerCachedInputTokens

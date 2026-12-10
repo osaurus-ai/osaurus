@@ -173,6 +173,43 @@ struct RemoteCompletionUsageTests {
         #expect(stats.first?.tokensPerSecond == 73.5)
     }
 
+    @Test func dispatchFinal_measuresTokensPerSecond_whenProviderOmitsIt() async {
+        var state = RemoteProviderService.StreamingState(stopSequences: [], trackContent: false)
+        let start = Date(timeIntervalSince1970: 1_000)
+        state.markEvent(at: start)
+        state.markEvent(at: start.addingTimeInterval(1))
+        state.markEvent(at: start.addingTimeInterval(2))
+        state.captureProviderUsage(Usage(prompt_tokens: 100, completion_tokens: 50, total_tokens: 150))
+        state.lastFinishReason = "stop"
+
+        let (deltas, _) = await Self.drainDispatchFinal(state: state)
+        let stats = deltas.compactMap { StreamingStatsHint.decode($0) }
+        #expect(stats.first?.tokensPerSecond == 25)
+    }
+
+    @Test func dispatchFinal_singleEvent_measuresNothing() async {
+        var state = RemoteProviderService.StreamingState(stopSequences: [], trackContent: false)
+        state.markEvent()
+        state.captureProviderUsage(Usage(prompt_tokens: 100, completion_tokens: 50, total_tokens: 150))
+        let (deltas, _) = await Self.drainDispatchFinal(state: state)
+        #expect(deltas.compactMap { StreamingStatsHint.decode($0) }.first?.tokensPerSecond == 0)
+    }
+
+    @Test func processEventPayload_marksEveryEventButDone() {
+        let (_, continuation) = AsyncThrowingStream<String, Error>.makeStream()
+        var state = RemoteProviderService.StreamingState(stopSequences: [], trackContent: false)
+        for payload in [
+            #"{\#(Self.env),"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}"#,
+            #"{\#(Self.env),"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":2,"total_tokens":10}}"#,
+            "[DONE]",
+        ] {
+            _ = RemoteProviderService.processEventPayload(
+                payload, state: &state, providerType: .openaiLegacy, tools: [], continuation: continuation)
+        }
+        #expect(state.eventCount == 2)
+        #expect(state.firstEventAt != nil)
+    }
+
     @Test func dispatchFinal_deferredToolTurn_emitsHintThenThrowsInvocation() async {
         var state = RemoteProviderService.StreamingState(stopSequences: [], trackContent: false)
         state.accumulatedToolCalls[0] = (
