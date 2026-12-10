@@ -1405,7 +1405,9 @@ final class NativeMarkdownView: NSView {
     /// loads image data off the main thread; ignores stale completions when URL or layout changes
     private func scheduleImageLoad(segmentId: String, urlString: String, imageView: NSImageView) {
         cancelImageLoadTask(forSegmentId: segmentId)
-        guard let url = URL(string: urlString) else {
+        let isDataImageURI = urlString.hasPrefix("data:image/")
+        let parsedURL = isDataImageURI ? nil : URL(string: urlString)
+        guard isDataImageURI || parsedURL != nil else {
             imageView.image = nil
             return
         }
@@ -1413,18 +1415,27 @@ final class NativeMarkdownView: NSView {
         let token = UUID()
         let task = Task { [weak self, weak imageView] in
             let data: Data?
-            if url.isFileURL {
+            if isDataImageURI {
+                let raw = urlString
+                data = await Task.detached(priority: .userInitiated) {
+                    guard let commaIndex = raw.firstIndex(of: ",") else { return nil }
+                    let base64 = String(raw[raw.index(after: commaIndex)...])
+                    return Data(base64Encoded: base64, options: .ignoreUnknownCharacters)
+                }.value
+            } else if let url = parsedURL, url.isFileURL {
                 let fileURL = url
                 data = try? await Task.detached(priority: .userInitiated) {
                     try Data(contentsOf: fileURL)
                 }.value
-            } else {
+            } else if let url = parsedURL {
                 do {
                     let (d, _) = try await Self.makeRemoteImageSession().data(from: url)
                     data = d
                 } catch {
                     data = nil
                 }
+            } else {
+                data = nil
             }
             guard !Task.isCancelled else { return }
             guard let data, let img = NSImage(data: data) else {

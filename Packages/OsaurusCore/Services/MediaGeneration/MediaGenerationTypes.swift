@@ -161,6 +161,7 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
     var audioConfigurable: Bool
     var supportsImageEdit: Bool
     var supportsUpscale: Bool
+    var supportsNegativePrompt: Bool
     var maxSourceImages: Int?
 
     init(
@@ -184,6 +185,7 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         audioConfigurable: Bool = false,
         supportsImageEdit: Bool = false,
         supportsUpscale: Bool = false,
+        supportsNegativePrompt: Bool = true,
         maxSourceImages: Int? = nil
     ) {
         self.aspectRatios = aspectRatios
@@ -206,6 +208,7 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         self.audioConfigurable = audioConfigurable
         self.supportsImageEdit = supportsImageEdit
         self.supportsUpscale = supportsUpscale
+        self.supportsNegativePrompt = supportsNegativePrompt
         self.maxSourceImages = maxSourceImages
     }
 
@@ -250,6 +253,8 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         case snakeSupportsImageEdit = "supports_image_edit"
         case supportsUpscale
         case snakeSupportsUpscale = "supports_upscale"
+        case supportsNegativePrompt
+        case snakeSupportsNegativePrompt = "supports_negative_prompt"
         case maxSourceImages
         case snakeMaxSourceImages = "max_source_images"
     }
@@ -327,6 +332,10 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
             (try? container.decodeIfPresent(Bool.self, forKey: .supportsUpscale))
             ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeSupportsUpscale))
             ?? false
+        supportsNegativePrompt =
+            (try? container.decodeIfPresent(Bool.self, forKey: .supportsNegativePrompt))
+            ?? (try? container.decodeIfPresent(Bool.self, forKey: .snakeSupportsNegativePrompt))
+            ?? true
         maxSourceImages =
             (try? container.decodeIfPresent(Int.self, forKey: .maxSourceImages))
             ?? (try? container.decodeIfPresent(Int.self, forKey: .snakeMaxSourceImages))
@@ -354,6 +363,9 @@ struct MediaModelConstraints: Codable, Sendable, Hashable {
         try container.encode(audioConfigurable, forKey: .audioConfigurable)
         if supportsImageEdit { try container.encode(supportsImageEdit, forKey: .supportsImageEdit) }
         if supportsUpscale { try container.encode(supportsUpscale, forKey: .supportsUpscale) }
+        if !supportsNegativePrompt {
+            try container.encode(supportsNegativePrompt, forKey: .supportsNegativePrompt)
+        }
         try container.encodeIfPresent(maxSourceImages, forKey: .maxSourceImages)
     }
 

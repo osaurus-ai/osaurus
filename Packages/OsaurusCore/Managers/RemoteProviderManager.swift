@@ -483,14 +483,19 @@ public final class RemoteProviderManager: ObservableObject {
                     throw error
                 }
             }
-            let models = provider.mergedModelIds(discovered: discoveredModels)
+            let mergedModels = provider.mergedModelIds(discovered: discoveredModels)
+            let models: [String]
             if provider.providerType == .gemini {
-                let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: models)
+                let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: mergedModels)
                 if geminiMedia.isEmpty {
                     mediaModelCatalogs.removeValue(forKey: provider.id)
+                    models = mergedModels
                 } else {
                     mediaModelCatalogs[provider.id] = geminiMedia
+                    models = GeminiMediaCatalog.chatModelIds(from: mergedModels)
                 }
+            } else {
+                models = mergedModels
             }
             let resolvedHeaders = await provider.resolvedHeadersOffMainActor()
             let cachedOAuthTokens =
@@ -1200,15 +1205,20 @@ public final class RemoteProviderManager: ObservableObject {
             return false
         }
 
-        let merged = provider.mergedModelIds(discovered: discovered)
+        let mergedModels = provider.mergedModelIds(discovered: discovered)
+        let merged: [String]
         if provider.providerType == .gemini {
-            let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: merged)
+            let geminiMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: mergedModels)
             mediaCatalogChanged = (mediaModelCatalogs[providerId] ?? []) != geminiMedia
             if geminiMedia.isEmpty {
                 mediaModelCatalogs.removeValue(forKey: providerId)
+                merged = mergedModels
             } else {
                 mediaModelCatalogs[providerId] = geminiMedia
+                merged = GeminiMediaCatalog.chatModelIds(from: mergedModels)
             }
+        } else {
+            merged = mergedModels
         }
         lastModelRefetchAt[providerId] = Date()
         guard mediaCatalogChanged || contextLengthsChanged || merged != state.discoveredModels

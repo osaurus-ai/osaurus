@@ -218,18 +218,26 @@ struct GeminiSafetySetting: Codable, Sendable {
 
 // MARK: - Generation Config
 
-/// Gemini image output format options (`imageConfig.imageOutputOptions`).
-struct GeminiImageOutputOptions: Codable, Sendable, Equatable {
+/// Gemini `generationConfig.responseFormat.image` output format configuration (`v1beta`).
+struct GeminiImageResponseFormat: Codable, Sendable, Equatable {
+    /// Official `v1beta` enum values: `"IMAGE_PNG"`, `"IMAGE_JPEG"`.
     let mimeType: String?
-    let compressionQuality: Int?
 
-    init(mimeType: String? = nil, compressionQuality: Int? = nil) {
+    init(mimeType: String? = nil) {
         self.mimeType = mimeType
-        self.compressionQuality = compressionQuality
     }
 }
 
-/// Gemini image generation configuration (aspect ratio, resolution, background, task, output options)
+/// Gemini `generationConfig.responseFormat` (`v1beta` `ResponseFormatConfig`).
+struct GeminiResponseFormatConfig: Codable, Sendable, Equatable {
+    let image: GeminiImageResponseFormat?
+
+    init(image: GeminiImageResponseFormat? = nil) {
+        self.image = image
+    }
+}
+
+/// Gemini image generation configuration (`v1beta` `ImageConfig`: aspect ratio, resolution, background, task).
 struct GeminiImageConfig: Codable, Sendable, Equatable {
     let aspectRatio: String?  // "1:1","1:4","1:8","2:3","3:2","3:4","4:1","4:3","4:5","5:4","8:1","9:16","16:9","21:9"
     // "1K"/"2K"/"4K"/"8K" are confirmed wire literals (uppercase K required),
@@ -243,21 +251,17 @@ struct GeminiImageConfig: Codable, Sendable, Equatable {
     let background: String?
     /// Specialized workflow task for Nano Banana 3 (`"UPSCALE"`, `"SVG_LAYERING"`).
     let task: String?
-    /// Output format options (e.g. `image/png`, `image/jpeg`).
-    let imageOutputOptions: GeminiImageOutputOptions?
 
     init(
         aspectRatio: String? = nil,
         imageSize: String? = nil,
         background: String? = nil,
-        task: String? = nil,
-        imageOutputOptions: GeminiImageOutputOptions? = nil
+        task: String? = nil
     ) {
         self.aspectRatio = aspectRatio
         self.imageSize = imageSize
         self.background = background
         self.task = task
-        self.imageOutputOptions = imageOutputOptions
     }
 }
 
@@ -285,6 +289,8 @@ struct GeminiGenerationConfig: Codable, Sendable {
     /// JSON Schema the response must satisfy (maps OpenAI
     /// `response_format: {type: json_schema}`).
     var responseJsonSchema: JSONValue? = nil
+    /// Per-modality output format (`v1beta` `ResponseFormatConfig`).
+    var responseFormat: GeminiResponseFormatConfig? = nil
     /// Thinking control. Gemini 3 models take `thinkingLevel`; Gemini 2.5
     /// models take a `thinkingBudget` token count. See
     /// `GeminiReasoningContract`.

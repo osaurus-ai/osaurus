@@ -479,9 +479,19 @@ struct MediaGenerationContractTests {
         #expect(nb3.constraints.thinkingLevels == ["minimal", "medium", "high"])
         #expect(nb3.constraints.supportsImageEdit)
         #expect(nb3.constraints.supportsUpscale)
+        #expect(!nb3.constraints.supportsNegativePrompt)
         #expect(nb3.constraints.maxSourceImages == 14)
         #expect(nb3.pricing?.minimumUSD == 0.0336)
         #expect(MediaFileValidation.maximumImageBytes >= 150 * 1_024 * 1_024)
+
+        // Chat model list must filter out Nano Banana 3 so the picker never shows
+        // a duplicate plain-chat row alongside the Image Composer media item.
+        let discovered = ["models/gemini-nano-banana-3", "gemini-2.5-pro", "gemini-4-neon"]
+        let chatOnly = GeminiMediaCatalog.chatModelIds(from: discovered)
+        #expect(chatOnly == ["gemini-2.5-pro", "gemini-4-neon"])
+        let prefixedMedia = GeminiMediaCatalog.mediaModels(for: provider, discoveredModelIds: discovered)
+        #expect(prefixedMedia.count == 1)
+        #expect(prefixedMedia[0].target.modelID == "gemini-nano-banana-3")
     }
 
     @Test
@@ -511,9 +521,27 @@ struct MediaGenerationContractTests {
         #expect(builtEdit.generationConfig?.imageConfig?.aspectRatio == "16:9")
         #expect(builtEdit.generationConfig?.imageConfig?.imageSize == "4K")
         #expect(builtEdit.generationConfig?.imageConfig?.background == "TRANSPARENT")
-        #expect(builtEdit.generationConfig?.imageConfig?.imageOutputOptions?.mimeType == "image/png")
+        #expect(builtEdit.generationConfig?.responseFormat == nil)
         #expect(builtEdit.generationConfig?.thinkingConfig?.thinkingLevel == "HIGH")
         #expect(builtEdit.contents.first?.parts.count == 2)  // inlineData + text
+
+        // Encoded JSON must never contain `imageOutputOptions` (rejected by Gemini v1beta).
+        let encodedEditData = try JSONEncoder.osaurusCanonical(prettyPrinted: false).encode(builtEdit)
+        let encodedEditString = String(decoding: encodedEditData, as: UTF8.self)
+        #expect(!encodedEditString.contains("imageOutputOptions"))
+
+        // Explicit JPEG on opaque image encodes `v1beta` `responseFormat.image.mimeType = "IMAGE_JPEG"`.
+        let jpegReq = MediaImageGenerationRequest(
+            target: target,
+            prompt: "A red apple",
+            aspectRatio: "1:1",
+            resolution: "1K",
+            background: "opaque",
+            count: 1,
+            format: .jpeg
+        )
+        let builtJpeg = try GeminiMediaClient.buildGenerateContentRequest(for: jpegReq)
+        #expect(builtJpeg.generationConfig?.responseFormat?.image?.mimeType == "IMAGE_JPEG")
 
         // Upscale omits thinkingLevel and sends task = "UPSCALE"
         let upscaleReq = MediaImageGenerationRequest(
@@ -531,7 +559,7 @@ struct MediaGenerationContractTests {
         #expect(builtUpscale.generationConfig?.imageConfig?.imageSize == "8K")
         #expect(builtUpscale.generationConfig?.thinkingConfig == nil)
 
-        // SVG_LAYERING decoding persists both .svg and .png artifacts
+        // SVG_LAYERING decoding persists both .png preview (first) and .svg layers (second)
         let svgData = Data("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"10\" height=\"10\"/></svg>".utf8)
         let responseJSON = Data(
             """
@@ -561,10 +589,10 @@ struct MediaGenerationContractTests {
             outputDirectory: tempDir
         )
         #expect(outputs.count == 2)
-        #expect(outputs[0].mimeType == "image/svg+xml")
-        #expect(outputs[0].url.pathExtension == "svg")
-        #expect(outputs[1].mimeType == "image/png")
-        #expect(outputs[1].url.pathExtension == "png")
+        #expect(outputs[0].mimeType == "image/png")
+        #expect(outputs[0].url.pathExtension == "png")
+        #expect(outputs[1].mimeType == "image/svg+xml")
+        #expect(outputs[1].url.pathExtension == "svg")
     }
 
     private static func veniceProvider() -> RemoteProvider {
