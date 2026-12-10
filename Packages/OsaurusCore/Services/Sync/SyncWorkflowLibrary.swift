@@ -102,6 +102,9 @@ extension SyncDeviceFeedContract {
         var secret: String?
         /// A folder row: its key, for the phone to choose the folder (`setWorkflowFolder`). Nil for any other row.
         var folder: String?
+        /// A model row whose slot runs only on this Mac's own models: the phone offers only local ones, and this Mac
+        /// refuses any other (`WorkflowModelChoices.refusal`).
+        var localOnly: Bool?
     }
 
     struct WorkflowAccess: Codable, Equatable, Sendable {
@@ -309,7 +312,8 @@ enum SyncWorkflowLibrary {
             needs.append(
                 Row(
                     icon: "cube", title: label, detail: model.map(WorkflowModelChoices.runsOn) ?? L("Not chosen yet"),
-                    problem: model == nil ? true : nil, slot: slot.requiredModel == nil ? slot.slot : nil))
+                    problem: model == nil ? true : nil, slot: slot.requiredModel == nil ? slot.slot : nil,
+                    localOnly: slot.locality == .localOnly ? true : nil))
         }
         // Keys as the Set Up sheet checks them: a key bound to a connection counts. The phone can enter one only
         // when it's a typed key of the workflow's own, never over a connection.

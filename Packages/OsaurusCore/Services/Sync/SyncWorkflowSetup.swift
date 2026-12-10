@@ -30,6 +30,9 @@ enum SyncWorkflowSetup {
         case folderNotFound
         /// A path this Mac didn't list to the phone, or one outside what it lists (hidden, ~/Library, past home).
         case folderNotAllowed
+        /// A model the slot can't run, in this Mac's words (`WorkflowModelChoices.refusal`): a local-only slot, tools,
+        /// typed results, or a model this Mac doesn't have.
+        case modelRefused(String)
     }
 
     // MARK: What is set up
@@ -139,6 +142,7 @@ enum SyncWorkflowSetup {
                         detail: item?.detail ?? model.map(WorkflowModelChoices.runsOn) ?? L("Not chosen yet"),
                         problem: item == nil ? nil : true)
                     if slot.requiredModel == nil { row.slot = slot.slot }
+                    if slot.locality == .localOnly { row.localOnly = true }
                     rows.append(row)
                 }
                 // A media model this Mac lacks: told, set up on the Mac.
@@ -229,6 +233,11 @@ enum SyncWorkflowSetup {
         }
         switch Self.slot(subject, slot) {
         case .success(let requirement):
+            if let why = SyncWorkflowDrafts.modelRefusal(
+                model, for: requirement, bound: subject.bindings.models[requirement.slot])
+            {
+                return .failure(.modelRefused(why))
+            }
             var bindings = subject.bindings
             bindings.models[requirement.slot] = model.flatMap { $0.isEmpty ? nil : $0 }
             guard subject.keep(bindings) else { return .failure(.notSaved) }

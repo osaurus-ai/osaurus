@@ -656,6 +656,15 @@ extension WorkflowModelChoices {
         return nil
     }
 
+    /// Why the model `id` can't run `slot`, chosen from another device's full model list: not on this Mac, or
+    /// `unusableReason` (a local-only slot, tools, typed results). Nil when it can.
+    static func refusal(_ id: String, for slot: ModelRequirement) -> String? {
+        guard let item = items(toolCapableOnly: false).first(where: { $0.id == id }) else {
+            return L("That model isn't available on this Mac.")
+        }
+        return unusableReason(item, for: slot)
+    }
+
     /// Models a slot can't use, grouped by why, in first-seen order.
     static func unusable(for slot: ModelRequirement) -> [(reason: String, items: [ModelPickerItem])] {
         var groups: [(reason: String, items: [ModelPickerItem])] = []

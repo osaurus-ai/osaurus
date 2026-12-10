@@ -1220,6 +1220,7 @@ final class SyncManageFeed {
         case .folderNotAllowed: return failed("folder_not_allowed", "That folder can't be chosen from your phone.")
         case .fixedModel: return failed("fixed_model", "This workflow only runs on the model it names.")
         case .notSaved: return failed("not_saved", "The change couldn't be saved on this Mac. Try again.")
+        case .modelRefused(let why): return failed("model_refused", why)
         }
     }
 

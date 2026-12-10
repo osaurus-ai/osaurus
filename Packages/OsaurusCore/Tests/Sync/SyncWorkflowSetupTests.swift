@@ -45,6 +45,19 @@ struct SyncWorkflowSetupTests {
                 == .workflowNotFound)
     }
 
+    @Test("a model picked on the phone is checked as this Mac's menu would: kept, reset, or refused")
+    func modelRefusal() {
+        let local = ModelRequirement(slot: "main", locality: .localOnly)
+        // The workflow's choice, and the model it's already bound to, are always taken.
+        #expect(SyncWorkflowDrafts.modelRefusal(nil, for: local, bound: nil) == nil)
+        #expect(SyncWorkflowDrafts.modelRefusal("", for: local, bound: "cloud/x") == nil)
+        #expect(SyncWorkflowDrafts.modelRefusal("cloud/x", for: local, bound: "cloud/x") == nil)
+        // A model this Mac doesn't have is refused, in its words.
+        #expect(
+            SyncWorkflowDrafts.modelRefusal("no-such/model-\(UUID())", for: local, bound: nil)
+                == L("That model isn't available on this Mac."))
+    }
+
     @Test("a key is refused without its workflow, or with no one-use key to open it")
     func secretRefusals() async {
         #expect(

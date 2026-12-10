@@ -40,6 +40,8 @@ extension SyncDeviceFeedContract {
         /// Changing it changes which fields there are (a media step's Makes, its model): the phone asks for the
         /// form again with its unsaved values (`workflowDraftStepForm`'s `values`).
         var reloads: Bool?
+        /// A `model` field whose slot runs only on this Mac's own models: the phone offers only local ones.
+        var localOnly: Bool?
     }
 
     struct DraftStepOption: Codable, Equatable, Sendable {
@@ -106,6 +108,14 @@ extension SyncWorkflowDrafts {
         switch Self.edits(of: node, with: values) {
         case .success(let found): (edits, model) = found
         case .failure(let failure): return .failure(failure)
+        }
+        // A model the slot can't run (local only, tools, typed results), refused as this Mac's menu leaves it out.
+        if let model, case .inference(let spec) = node.kind,
+            let why = Self.modelRefusal(
+                model, for: Self.requirement(slot: spec.modelSlot, in: draft),
+                bound: draft.bindings.models[spec.modelSlot])
+        {
+            return .failure(.invalidInput(why))
         }
         let edited: WorkflowNode
         do {
@@ -205,6 +215,12 @@ extension SyncWorkflowDrafts {
         switch step(sessionId: sessionId, draftId: draftId, stepId: stepId) {
         case .success(let (draft, node)):
             guard case .inference(let spec) = node.kind else { return .failure(.badRequest("Not a model step")) }
+            if let why = Self.modelRefusal(
+                model, for: Self.requirement(slot: spec.modelSlot, in: draft),
+                bound: draft.bindings.models[spec.modelSlot])
+            {
+                return .failure(.invalidInput(why))
+            }
             setModel(model.flatMap { $0.isEmpty ? nil : $0 }, slot: spec.modelSlot, in: draft.id)
             return .success(())
         case .failure(let failure):
@@ -295,10 +311,15 @@ extension SyncWorkflowDrafts {
         }
         switch node.kind {
         case .inference(let spec):
+            // The model is picked on the phone from its own model list (the chat's picker): the whole list here
+            // was more than an answer may carry. The workflow's choice is the placeholder, and a local-only slot
+            // says so, for the phone to offer only local models (this Mac refuses any other: `modelRefusal`).
+            let requirement = Self.requirement(slot: spec.modelSlot, in: draft)
             add(
-                "model", L("Runs on"), "menu", (model ?? draft.bindings.models[spec.modelSlot]) ?? "",
-                options: modelOptions(slot: spec.modelSlot, in: draft),
+                "model", L("Runs on"), "model", (model ?? draft.bindings.models[spec.modelSlot]) ?? "",
+                placeholder: Self.unboundTitle(requirement),
                 note: sharedModelNote(node, slot: spec.modelSlot, in: draft))
+            if requirement.locality == .localOnly { fields[fields.count - 1].localOnly = true }
             add("instructions", L("Instructions"), "longText", edits.instructions, placeholder: L("Instructions"))
             if case .decide = spec.mode {
                 add("options", L("Paths to pick from"), "text", edits.options, placeholder: L("Comma-separated"))
@@ -385,14 +406,27 @@ extension SyncWorkflowDrafts {
                     : L("Skips the step. It has no input to hand on, so later steps get an empty value."))
     }
 
-    /// The "Runs on" menu: the workflow's choice first (id ""), then the models that can run the slot.
+    /// The slot's requirement in the draft as it stands: local only, tools, a preferred model.
     @MainActor
-    private static func modelOptions(
-        slot: String, in draft: WorkflowDraft
-    ) -> [SyncDeviceFeedContract.DraftStepOption] {
+    static func requirement(slot: String, in draft: WorkflowDraft) -> ModelRequirement {
         let template = DraftRevisionCache.template(draft)
-        let requirement = template.requirements.models.first { $0.slot == slot } ?? ModelRequirement(slot: slot)
-        return modelOptions(for: requirement, bound: draft.bindings.models[slot])
+        return template.requirements.models.first { $0.slot == slot } ?? ModelRequirement(slot: slot)
+    }
+
+    /// Why `model` can't run the slot, as this Mac's Set Up menu would leave it out; nil when it can, for the
+    /// workflow's choice (nil or empty), or for the model it's already bound to.
+    @MainActor
+    static func modelRefusal(_ model: String?, for requirement: ModelRequirement, bound: String?) -> String? {
+        guard let model, !model.isEmpty, model != bound else { return nil }
+        return WorkflowModelChoices.refusal(model, for: requirement)
+    }
+
+    /// What "no model chosen" means for the slot: the workflow's own choice, else the default model.
+    @MainActor
+    static func unboundTitle(_ requirement: ModelRequirement) -> String {
+        WorkflowModelChoices.suggested(requirement).map {
+            L("Workflow's choice (\(WorkflowModelChoices.displayName($0)))")
+        } ?? L("Default model")
     }
 
     /// The Runs On menu for a model slot, a draft's or a saved workflow's: the workflow's choice first (id ""),
@@ -401,11 +435,7 @@ extension SyncWorkflowDrafts {
     static func modelOptions(
         for requirement: ModelRequirement, bound: String?
     ) -> [SyncDeviceFeedContract.DraftStepOption] {
-        let unbound =
-            WorkflowModelChoices.suggested(requirement).map {
-                L("Workflow's choice (\(WorkflowModelChoices.displayName($0)))")
-            } ?? L("Default model")
-        var options: [SyncDeviceFeedContract.DraftStepOption] = [.init(id: "", title: unbound)]
+        var options: [SyncDeviceFeedContract.DraftStepOption] = [.init(id: "", title: unboundTitle(requirement))]
         options += WorkflowModelChoices.choices(for: requirement).usable.map { .init(id: $0.id, title: $0.displayName) }
         if let bound, !options.contains(where: { $0.id == bound }) {
             options.append(.init(id: bound, title: WorkflowModelChoices.runsOn(bound)))
