@@ -169,6 +169,7 @@ final class IMETrackingTextView: NSTextView {
     var onFocusChange: ((Bool) -> Void)?
     var focusOnAppear = false
     var joinsKeyLoop = true
+    private var suppressCancelOperationDuringKeyDown = false
 
     override var canBecomeKeyView: Bool { joinsKeyLoop && super.canBecomeKeyView }
 
@@ -193,6 +194,22 @@ final class IMETrackingTextView: NSTextView {
         return resigned
     }
 
+    override func keyDown(with event: NSEvent) {
+        let wasComposing = hasMarkedText()
+        suppressCancelOperationDuringKeyDown = wasComposing
+        defer { suppressCancelOperationDuringKeyDown = false }
+        super.keyDown(with: event)
+    }
+
+    override func doCommand(by selector: Selector) {
+        if suppressCancelOperationDuringKeyDown,
+            selector == #selector(NSResponder.cancelOperation(_:))
+        {
+            return
+        }
+        super.doCommand(by: selector)
+    }
+
     override func setMarkedText(
         _ string: Any, selectedRange: NSRange, replacementRange: NSRange
     ) {
@@ -203,5 +220,19 @@ final class IMETrackingTextView: NSTextView {
     override func unmarkText() {
         super.unmarkText()
         onMarkedTextChanged?(false)
+    }
+}
+
+extension NSWindow {
+    /// True while the window's first responder has active IME marked text
+    /// (e.g. Japanese/Chinese/Korean composition or kanji conversion).
+    /// Key monitors and panel-level Esc handlers must pass Esc through so
+    /// `NSTextInputContext` can revert or clear the conversion instead of
+    /// dismissing UI or closing the window.
+    var hasActiveIMEComposition: Bool {
+        if let client = firstResponder as? NSTextInputClient, client.hasMarkedText() {
+            return true
+        }
+        return false
     }
 }

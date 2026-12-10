@@ -245,6 +245,7 @@ enum MCPElicitationPromptService {
         weak let weakPanel = panel
         let keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.keyCode == 53, weakPanel?.isKeyWindow == true else { return event }
+            if event.window?.hasActiveIMEComposition == true { return event }
             onAction(.respond(.cancel))
             return nil
         }

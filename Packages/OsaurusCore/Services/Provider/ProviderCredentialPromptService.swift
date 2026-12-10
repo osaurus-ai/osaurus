@@ -348,6 +348,7 @@ public enum ProviderCredentialPromptService {
         nonisolated(unsafe) let onEsc = resolve
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 {  // Escape
+                if event.window?.hasActiveIMEComposition == true { return event }
                 onEsc(.cancelled)
                 return nil
             }

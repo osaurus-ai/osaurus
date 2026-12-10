@@ -569,6 +569,11 @@ private final class AnchoredCardCoordinator {
             return event
         }
         if event.type == .keyDown {
+            // While an IME composition is active (e.g. Japanese conversion),
+            // let the input method handle Esc instead of dismissing the card.
+            if event.window?.hasActiveIMEComposition == true {
+                return event
+            }
             // Parent chat windows have their own Escape-to-close shortcut.
             // Keep focus here and consume Escape before it can reach that.
             if event.keyCode == 53,

@@ -396,6 +396,12 @@ final class CustomNSTextView: NSTextView {
     /// main composer keeps the window-level Esc cascade.
     var handlesEscapeLocally: Bool = false
 
+    /// True while handling a `keyDown` that began with active IME marked text.
+    /// Prevents a `cancelOperation(_:)` emitted during the same Esc keystroke
+    /// from firing `onEscape` or bubbling up to `NSPanel.cancelOperation(_:)`
+    /// and closing the window (#3689).
+    private var suppressCancelOperationDuringKeyDown = false
+
     // MARK: First-responder
 
     override func becomeFirstResponder() -> Bool {
@@ -412,6 +418,22 @@ final class CustomNSTextView: NSTextView {
     }
 
     // MARK: IME composition
+
+    override func keyDown(with event: NSEvent) {
+        let wasComposing = hasMarkedText()
+        suppressCancelOperationDuringKeyDown = wasComposing
+        defer { suppressCancelOperationDuringKeyDown = false }
+        super.keyDown(with: event)
+    }
+
+    override func doCommand(by selector: Selector) {
+        if suppressCancelOperationDuringKeyDown,
+            selector == #selector(NSResponder.cancelOperation(_:))
+        {
+            return
+        }
+        super.doCommand(by: selector)
+    }
 
     override func setMarkedText(
         _ string: Any,
