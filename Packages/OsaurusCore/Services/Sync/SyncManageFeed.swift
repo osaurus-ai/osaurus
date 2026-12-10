@@ -880,7 +880,7 @@ final class SyncManageFeed {
             }
         case .tryWorkflowDraft:
             switch SyncWorkflowDrafts.tryDraft(
-                sessionId: request.sessionId, draftId: request.draftId, input: request.input)
+                sessionId: request.sessionId, draftId: request.draftId, input: request.input, device: device)
             {
             case .success(let runId): return answered(["runId": runId.uuidString.lowercased()])
             case .failure(let failure): return draftFailure(failure)
@@ -968,7 +968,7 @@ final class SyncManageFeed {
         case .setWorkflowFolder:
             switch SyncWorkflowSetup.setFolder(
                 workflowId: request.workflowId, sessionId: request.sessionId, draftId: request.draftId,
-                key: request.key, path: request.path)
+                key: request.key, path: request.path, device: device)
             {
             case .success: return done()
             case .failure(let failure): return setupFailure(failure)
@@ -990,7 +990,7 @@ final class SyncManageFeed {
             case .failure(let failure): return setupFailure(failure)
             }
         case .listMacFolder:
-            switch SyncMacFolders.list(path: request.path) {
+            switch SyncMacFolders.list(path: request.path, device: device) {
             case .success(let listing): return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
             case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
@@ -1041,7 +1041,9 @@ final class SyncManageFeed {
                 case .failure(.invalidInput(let reason)): return failed("invalid_input", reason)
                 }
             }
-            switch SyncWorkflowLibrary.start(workflowId: request.workflowId, values: request.input, paths: paths) {
+            switch SyncWorkflowLibrary.start(
+                workflowId: request.workflowId, values: request.input, paths: paths, device: device)
+            {
             case .success(let runId):
                 return answered(["runId": runId.uuidString.lowercased()])
             case .failure(.notFound):

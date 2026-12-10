@@ -8,7 +8,8 @@
 //  only with a path this Mac listed to it: `listMacFolder` (a request the
 //  user's own device signed) lists one folder of the home folder at a time,
 //  never hidden items or ~/Library, and `WorkflowDialogAttention` takes a
-//  path back only when it was listed in the last half hour.
+//  path back only when it was listed to that same device in the last half
+//  hour.
 //
 
 import Foundation
@@ -41,19 +42,20 @@ enum SyncMacFolders {
     static let listedFor: TimeInterval = 30 * 60
 
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var listed: [String: Date] = [:]
+    /// By device (its key; "" for none), then path: what was listed to each, until when.
+    nonisolated(unsafe) private static var listed: [String: [String: Date]] = [:]
 
     static var home: URL { FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath() }
 
-    /// `path`'s folder, or the starting places for nil.
-    static func list(path: String?, now: Date = Date()) -> Result<Listing, Failure> {
+    /// `path`'s folder, or the starting places for nil, listed to `device`.
+    static func list(path: String?, device: String? = nil, now: Date = Date()) -> Result<Listing, Failure> {
         let home = Self.home
         guard let raw = path?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             let places = ["Desktop", "Documents", "Downloads"].map { home.appendingPathComponent($0) }
                 .filter { isDirectory($0) }
             let entries = [Entry(name: L("Home"), path: home.path, folder: true)]
                 + places.map { Entry(name: $0.lastPathComponent, path: $0.path, folder: true) }
-            remember(entries.map(\.path), now: now)
+            remember(entries.map(\.path), device: device, now: now)
             return .success(Listing(path: nil, name: L("Your Mac"), parent: nil, entries: entries))
         }
         guard let folder = allowed(raw, home: home) else { return .failure(.notAllowed) }
@@ -74,7 +76,7 @@ enum SyncMacFolders {
         }
         let truncated = entries.count > entryLimit
         entries = Array(entries.prefix(entryLimit))
-        remember([folder.path] + entries.map(\.path), now: now)
+        remember([folder.path] + entries.map(\.path), device: device, now: now)
         let up = folder.deletingLastPathComponent()
         return .success(
             Listing(
@@ -85,11 +87,12 @@ enum SyncMacFolders {
                 truncated: truncated ? true : nil))
     }
 
-    /// Whether the phone may answer with `path`: listed to it lately, and still allowed.
-    static func wasListed(_ path: String, now: Date = Date()) -> Bool {
+    /// Whether `device` may answer with `path`: listed to that device lately, and still allowed. A path listed to
+    /// one phone is not an answer another can give.
+    static func wasListed(_ path: String, device: String? = nil, now: Date = Date()) -> Bool {
         guard let folder = allowed(path, home: home) else { return false }
         return lock.withLock {
-            guard let until = listed[folder.path] else { return false }
+            guard let until = listed[device ?? ""]?[folder.path] else { return false }
             return until > now
         }
     }
@@ -111,14 +114,14 @@ enum SyncMacFolders {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue
     }
 
-    private static func remember(_ paths: [String], now: Date) {
+    private static func remember(_ paths: [String], device: String?, now: Date) {
         let until = now.addingTimeInterval(listedFor)
         // Kept by the path `wasListed` looks up: after symlinks, so a linked folder or file can be picked.
         let home = home
         let resolved = paths.map { allowed($0, home: home)?.path ?? $0 }
         lock.withLock {
-            listed = listed.filter { $0.value > now }
-            for path in resolved { listed[path] = until }
+            listed = listed.mapValues { $0.filter { $0.value > now } }.filter { !$0.value.isEmpty }
+            for path in resolved { listed[device ?? "", default: [:]][path] = until }
         }
     }
 

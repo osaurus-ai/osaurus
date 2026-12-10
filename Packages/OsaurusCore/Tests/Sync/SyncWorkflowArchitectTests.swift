@@ -255,6 +255,25 @@ struct SyncWorkflowArchitectTests {
         #expect(!SyncMacFolders.wasListed(home, now: Date().addingTimeInterval(SyncMacFolders.listedFor + 60)))
     }
 
+    @Test("a path listed to one phone is an answer only that phone can give")
+    func listedPerDevice() throws {
+        SyncMacFolders._resetForTesting()
+        defer { SyncMacFolders._resetForTesting() }
+        let home = SyncMacFolders.home.path
+        _ = try SyncMacFolders.list(path: nil, device: "phone-a").get()
+        #expect(SyncMacFolders.wasListed(home, device: "phone-a"))
+        #expect(!SyncMacFolders.wasListed(home, device: "phone-b"))
+        #expect(!SyncMacFolders.wasListed(home))
+
+        let fields = [DialogField(key: "dir", label: "Folder", type: .folder)]
+        let fromB = WorkflowDialogAttention.phoneValues(
+            ["dir": .string(home)], fields: fields, prefill: [:], device: "phone-b")
+        #expect(fromB["dir"] == nil)
+        let fromA = WorkflowDialogAttention.phoneValues(
+            ["dir": .string(home)], fields: fields, prefill: [:], device: "phone-a")
+        #expect(fromA["dir"] == .string(home))
+    }
+
     @Test("asking for a folder outside the home folder is refused")
     func listOutsideHome() {
         #expect(SyncMacFolders.list(path: "/etc") == .failure(.notAllowed))

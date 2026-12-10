@@ -417,7 +417,8 @@ enum SyncWorkflowLibrary {
     static func start(
         workflowId raw: String?,
         values: JSONValue?,
-        paths: [String: String] = [:]
+        paths: [String: String] = [:],
+        device: String? = nil
     ) -> Result<UUID, StartFailure> {
         guard let raw, let id = UUID(uuidString: raw), let workflow = InstalledWorkflowStore.shared.workflow(id: id)
         else { return .failure(.notFound) }
@@ -435,7 +436,7 @@ enum SyncWorkflowLibrary {
             return .failure(.invalidInput("This workflow needs a file, folder or secret, filled in on the Mac."))
         }
         let given = WorkflowDialogAttention.phoneValues(
-            values?.objectValue ?? [:], fields: fields, prefill: made.mapValues { .string($0) })
+            values?.objectValue ?? [:], fields: fields, prefill: made.mapValues { .string($0) }, device: device)
         let input = WorkflowFormFields.inputValue(
             WorkflowFormFields.initialValues(fields, prefill: given), fields: fields, schema: schema)
         let problems = JSONSchemaValidator.validate(input, against: schema)

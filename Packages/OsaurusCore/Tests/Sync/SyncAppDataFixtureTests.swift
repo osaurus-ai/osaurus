@@ -490,13 +490,13 @@ struct SyncAppDataFixtureTests {
             var refused: Set<String> = []
             SyncAttentionFeed.apply(
                 [entry], applied: &refused, center: center, nowMs: now,
-                answerForm: { _, _ in .failure(.invalid(["x"])) })
+                answerForm: { _, _, _ in .failure(.invalid(["x"])) })
             #expect(refused.isEmpty, "a refused answer stays unapplied")
             var sent: [String: JSONValue]?
             var applied: Set<String> = []
             SyncAttentionFeed.apply(
                 [entry], applied: &applied, center: center, nowMs: now,
-                answerForm: { formId, values in
+                answerForm: { formId, values, _ in
                     #expect(formId == id)
                     sent = values
                     return .success(())

@@ -351,7 +351,8 @@ enum SyncWorkflowSetup {
     /// The folder a folder `key` uses, as the Set Up wizard's Choose… binds it: only a path this Mac listed to the
     /// phone lately (`SyncMacFolders.wasListed`), as a form's folder answer is taken.
     static func setFolder(
-        workflowId: String?, sessionId: String? = nil, draftId: String? = nil, key: String?, path: String?
+        workflowId: String?, sessionId: String? = nil, draftId: String? = nil, key: String?, path: String?,
+        device: String? = nil
     ) -> Result<Void, Failure> {
         guard let key, !key.isEmpty, let path, !path.isEmpty else {
             return .failure(.badRequest("Expected key and path"))
@@ -364,7 +365,8 @@ enum SyncWorkflowSetup {
         guard subject.requirements.folders.contains(where: { $0.key == key }) else {
             return .failure(.folderNotFound)
         }
-        guard SyncMacFolders.wasListed(path), let folder = SyncMacFolders.allowed(path, home: SyncMacFolders.home)
+        guard SyncMacFolders.wasListed(path, device: device),
+            let folder = SyncMacFolders.allowed(path, home: SyncMacFolders.home)
         else { return .failure(.folderNotAllowed) }
         var bindings = subject.bindings
         bindings.folders[key] = folder.path
