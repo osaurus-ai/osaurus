@@ -98,6 +98,7 @@ struct PromptTokenTableTests {
                 full: SystemPromptTemplates.riskAwareGuidance,
                 compact: SystemPromptTemplates.riskAwareGuidanceCompact
             ),
+            Row("untrustedContent", full: SystemPromptTemplates.untrustedContentGuidance),
             Row("computerUse", full: SystemPromptTemplates.computerUseGuidance),
             Row(
                 "imageGeneration",

@@ -144,7 +144,7 @@ struct PromptSectionOrderingTests {
                 executionMode: .sandbox(hostRead: nil),
                 model: "gpt-5"
             )
-            #expect(sectionIds(ctx) == ["platform", "persona", "sandbox", "pluginCreator"])
+            #expect(sectionIds(ctx) == ["platform", "persona", "sandbox", "pluginCreator", "untrustedContent"])
 
             ToolRegistry.shared.unregisterAllSandboxTools()
             _ = await AgentManager.shared.delete(id: agent.id)
@@ -178,7 +178,7 @@ struct PromptSectionOrderingTests {
                 model: "gpt-5"
             )
             let ids = sectionIds(ctx)
-            #expect(ids == ["platform", "persona", "sandbox", "pluginCreator"])
+            #expect(ids == ["platform", "persona", "sandbox", "pluginCreator", "untrustedContent"])
             #expect(!ctx.prompt.contains("Build or update a sandbox plugin"))
             #expect(ctx.prompt.contains("## Building new tools"))
             #expect(ctx.prompt.contains("sandbox_plugin_register"))
@@ -214,7 +214,7 @@ struct PromptSectionOrderingTests {
                 model: "gpt-5"
             )
             let ids = sectionIds(ctx)
-            #expect(ids == ["platform", "persona", "sandbox"])
+            #expect(ids == ["platform", "persona", "sandbox", "untrustedContent"])
             #expect(!ctx.prompt.contains("Build or update a sandbox plugin"))
             #expect(!ctx.prompt.contains("build a sandbox plugin (see Building"))
             #expect(!ids.contains("pluginCreator"))
@@ -285,7 +285,7 @@ struct PromptSectionOrderingTests {
                 executionMode: .hostFolder(folderCtx),
                 model: "gpt-5"
             )
-            #expect(sectionIds(ctx) == ["platform", "persona", "folderContext"])
+            #expect(sectionIds(ctx) == ["platform", "persona", "folderContext", "untrustedContent"])
 
             _ = await AgentManager.shared.delete(id: agent.id)
         }

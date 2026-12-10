@@ -1095,6 +1095,8 @@ public struct SystemPromptComposer: Sendable {
                 prefersCompactPrompt: toolset.prefersCompactPrompt,
                 trace: trace
             )
+            appendUntrustedContentSection(
+                composer: &composer, effectiveToolsOff: effectiveToolsOff, resolvedNames: resolvedNames)
 
             // Dynamics follow every static section so the frozen manifest
             // remains inside the reusable KV prefix.
@@ -1292,6 +1294,8 @@ public struct SystemPromptComposer: Sendable {
                 )
             )
         }
+        appendUntrustedContentSection(
+            composer: &composer, effectiveToolsOff: effectiveToolsOff, resolvedNames: resolvedNames)
 
         // Secret handling: route secret collection through the out-of-band
         // `sandbox_secret_set` prompt instead of chat (which is persisted to
@@ -2224,6 +2228,31 @@ public struct SystemPromptComposer: Sendable {
         "sandbox_install",
         // folder tools
         "file_write", "file_edit", "shell_run",
+    ]
+
+    private static func appendUntrustedContentSection(
+        composer: inout SystemPromptComposer,
+        effectiveToolsOff: Bool,
+        resolvedNames: Set<String>
+    ) {
+        guard !effectiveToolsOff, !resolvedNames.isDisjoint(with: externalContentToolNames) else { return }
+        composer.append(
+            .static(
+                id: "untrustedContent",
+                label: L("Content You Read"),
+                content: SystemPromptTemplates.untrustedContentGuidance
+            )
+        )
+    }
+
+    /// Tools whose results carry text someone other than the user wrote.
+    /// `web_search` / `search_and_extract` are left out: they load in plain
+    /// chat and mark their own results `web_content_untrusted`.
+    static let externalContentToolNames: Set<String> = [
+        "file_read", "file_search", "shell_run",
+        "sandbox_read_file", "sandbox_exec",
+        "mail_list", "mail_read", "mail_search", "mail_thread",
+        "messages_conversations", "messages_read", "messages_search", "messages_unread",
     ]
 
     /// Subset of `mutationToolNames` that actually authors/edits files.
