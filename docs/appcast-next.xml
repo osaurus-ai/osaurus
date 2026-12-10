@@ -3,6 +3,46 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.20</title>
+            <pubDate>Thu, 10 Dec 2026 11:54:29 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.20</sparkle:version>
+            <sparkle:shortVersionString>1.0.20</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.20/Osaurus-1.0.20.dmg" length="136550056" type="application/octet-stream" sparkle:edSignature="JmcYGJiaKYzv+7i7AzTd2ynSuNSjGvKxLfqTFnyII8DwqJCe1+lEKL9RvGAENfgCpxgRQMTaqMTIZe7dI47zDw=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* Sheets: stop the full-screen crash by keeping restyled sheets as sheets by @tpae in https://github.com/osaurus-ai/osaurus/pull/3687
+* Nightly: gate on required checks, not the CI run's conclusion by @tpae in https://github.com/osaurus-ai/osaurus/pull/3686
+* Settings polish: Browser/Computer Use pages, unified empty states, title-bar back fix by @tpae in https://github.com/osaurus-ai/osaurus/pull/3690
+* Channels: easier setup and dependable receiving by @tpae in https://github.com/osaurus-ai/osaurus/pull/3691
+* perf(runtime): pin vmlx-swift 35e89b314 (Wave 15 GPU.deviceInfo IPC fix + Qwen4 verify roofline) by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3692
+* Memory: pluggable provider, fused recall, fact supersession and remember tool by @tpae in https://github.com/osaurus-ai/osaurus/pull/3693
+* Computer Use and Browser Use: adjustable step limit and resumable partial results by @tpae in https://github.com/osaurus-ai/osaurus/pull/3704
+* feat: Gemini Nano Banana 3 support across chat, media, workflows, and image tool by @tpae in https://github.com/osaurus-ai/osaurus/pull/3703
+* Agent creation: create while drafting, model-paced handoff, clearer lesson by @tpae in https://github.com/osaurus-ai/osaurus/pull/3705
+* Publish: say when the store is behind on agent fields; round sheet frame views by @universenz in https://github.com/osaurus-ai/osaurus/pull/3696
+* perf(sidebar): defer context menu construction and cache interpolated chat action labels by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3683
+* fix(storage): resolve storage path off main thread to prevent startup hang by @sentry[bot] in https://github.com/osaurus-ai/osaurus/pull/3682
+* Settings: add icons to command menus by @universenz in https://github.com/osaurus-ai/osaurus/pull/3688
+* i18n(ja): continue Japanese localization (Chat views, batch 13) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3681
+* i18n(ja): continue Japanese localization (Configuration models, batch 14) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3694
+* Reasoning: sticky defaults, portable options across local, Osaurus Cloud and NEAR by @tpae in https://github.com/osaurus-ai/osaurus/pull/3707
+* Sync: bundle the Iroh Services relays by @tpae in https://github.com/osaurus-ai/osaurus/pull/3715
+* i18n(ja): continue Japanese localization (Workspaces views, batch 15) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3714
+* Sync: osaurus-sync 0.1.0-beta.10, and connection metrics with usage-analytics consent by @tpae in https://github.com/osaurus-ai/osaurus/pull/3716
+* the architect over sync: build, test, edit and fix workflows from the iphone by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3706
+* perf(runtime): skip duplicate DFlash2 load warmup & pin vmlx-swift e18dfa28b by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3702
+* fix(gemini): align Nano Banana 3 v1beta wire schema, image persistence, and composer UI by @tpae in https://github.com/osaurus-ai/osaurus/pull/3718
+* New Agent and New Workflow: one creation interface, polished question card by @tpae in https://github.com/osaurus-ai/osaurus/pull/3720
+* fix: ignore Esc during active IME composition instead of closing window (#3689) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3719
+
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.19...1.0.20
+]]></description>
+        </item>
+        <item>
             <title>1.0.19</title>
             <pubDate>Tue, 08 Dec 2026 00:01:45 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>
