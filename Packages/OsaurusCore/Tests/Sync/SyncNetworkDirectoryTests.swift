@@ -51,8 +51,37 @@ struct SyncNetworkDirectoryTests {
         #expect(bundled.relays != n0PublicNetworkConfig().relays)
 
         var net = defaultNetworkConfig()
-        bundled.apply(to: &net)
+        bundled.apply(to: &net, metrics: true)
         #expect(net.publish == .relayOnly, "a user device's record mustn't reveal its addresses")
+        #expect(net.irohServicesApiKey == nil, "metrics come from the published list only")
+    }
+
+    @Test
+    func metricsNeedConsentAndAMinuteBetweenReports() throws {
+        let json = #"""
+            {"version":1,"relays":["https://relay.example.com"],"irohServicesApiKey":"key","metricsIntervalSecs":3600}
+            """#
+        let list = try JSONDecoder().decode(SyncNetworkDirectory.self, from: Data(json.utf8))
+        #expect(list.isValid)
+
+        var net = defaultNetworkConfig()
+        list.apply(to: &net, metrics: true)
+        #expect(net.irohServicesApiKey == "key")
+        #expect(net.metricsIntervalSecs == 3600)
+        list.apply(to: &net, metrics: false)
+        #expect(net.irohServicesApiKey == nil, "no usage-analytics consent, no reports")
+        #expect(net.metricsIntervalSecs == nil)
+
+        var bad = list
+        bad.metricsIntervalSecs = 59
+        #expect(!bad.isValid, "the core refuses intervals under a minute")
+        bad = list
+        bad.irohServicesApiKey = ""
+        #expect(!bad.isValid)
+        bad = list
+        bad.irohServicesApiKey = nil
+        bad.metricsIntervalSecs = nil
+        #expect(bad.isValid, "metrics are optional")
     }
 
     @Test
@@ -88,7 +117,7 @@ struct SyncNetworkDirectoryTests {
             #expect(!(await SyncNetworkDirectoryStore.refresh(fetch: Self.fetching(Self.published))), "unchanged")
 
             var net = defaultNetworkConfig()
-            SyncNetworkDirectoryStore.current().apply(to: &net)
+            SyncNetworkDirectoryStore.current().apply(to: &net, metrics: false)
             #expect(net.relays == Self.published.relays)
             #expect(net.discoveryServer == Self.published.discoveryServer)
             #expect(net.discoveryOrigin == Self.published.discoveryOrigin)

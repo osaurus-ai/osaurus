@@ -85,7 +85,13 @@ public final class TelemetryService {
     /// `UserDefaults` flag the onboarding consent screen toggles. Three
     /// states, keyed off presence/value (see `consent`): absent = the user
     /// hasn't decided yet, `true` = granted, `false` = declined.
-    private static let consentKey = "telemetryEnabled"
+    nonisolated private static let consentKey = "telemetryEnabled"
+
+    /// The persisted consent, readable off the main actor: sync reads it at
+    /// open to decide whether the core reports connection metrics.
+    nonisolated static func usageConsentGranted(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: consentKey) as? Bool == true
+    }
 
     /// Whether `configure()` successfully initialized the SDK with a key.
     private var started = false

@@ -223,6 +223,16 @@ From osaurus-sync 0.1.0-beta.6:
   iPhone app reads it unchanged. Moving progress to live state needs the iPhone app to read it
   first, since devices before beta.6 neither send nor receive it.
 
+From osaurus-sync 0.1.0-beta.10:
+
+- **Metrics.** The published list may carry `irohServicesApiKey` and `metricsIntervalSecs`
+  (at least 60). With Anywhere on and **Share Anonymous Usage Data** granted, the core reports
+  connection counts (direct or relayed, dial times, sync counters; no names, scope ids or
+  content) to Osaurus's Iroh Services project; upstream `docs/deployment.md`, "Metrics".
+  Changing the consent reopens the core. A key the core rejects (`invalidInput`) opens it again
+  without metrics, so a bad published value can't stop sync. The iPhone and Windows apps read
+  the same fields under their own usage-analytics consent, applied at their next open.
+
 ## Recovery phrase
 
 The sync identity's 24-word phrase can come from the Osaurus wallet, so the Osaurus recovery
