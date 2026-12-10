@@ -5177,13 +5177,17 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
 
     /// Build markdown for an inline image, embedding the thought-signature in the alt text.
     ///
-    /// For `image/svg+xml` parts (returned by Nano Banana 3 `SVG_LAYERING` alongside a
-    /// flattened PNG preview), macOS `NSImage(data:)` cannot decode SVG data URIs and
-    /// `MarkdownImageView` would render a broken-image error card. Persist the SVG to
-    /// `OsaurusPaths.generatedImages()` and emit a clickable file link instead (falling
-    /// back to a fenced `svg` block if persistence fails).
+    /// Both SVG and raster inline parts are persisted to `OsaurusPaths.generatedImages()`
+    /// so Chat never streams or stores multi-megabyte base64 strings inside `turn.content`:
+    /// - For `image/svg+xml` (returned by Nano Banana 3 `SVG_LAYERING` alongside a flattened
+    ///   PNG preview), macOS `NSImage(data:)` cannot decode SVG data URIs, so emit a clickable
+    ///   file link (falling back to a fenced `svg` block if persistence fails).
+    /// - For raster images (`image/png`, `image/jpeg`, `image/webp`), persist to disk and emit
+    ///   a compact `![image|ts:...](file:///...)` image line that `NativeMarkdownView` loads off
+    ///   the main thread and `extractInlineImages` round-trips back into `GeminiInlineData`.
     static func imageMarkdown(_ data: GeminiInlineData, thoughtSignature: String?) -> String {
-        if data.mimeType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("image/svg+xml") {
+        let lowerMime = data.mimeType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lowerMime.hasPrefix("image/svg+xml") {
             let prefix = thoughtSignature.map { "\u{200B}ts:\($0)\u{200B}" } ?? ""
             if let svgBytes = Data(base64Encoded: data.data, options: .ignoreUnknownCharacters), !svgBytes.isEmpty {
                 let directory = OsaurusPaths.generatedImages()
@@ -5202,6 +5206,26 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
             return ""
         }
         let alt = thoughtSignature.map { "image|ts:\($0)" } ?? "image"
+        if let imageBytes = Data(base64Encoded: data.data, options: .ignoreUnknownCharacters), !imageBytes.isEmpty {
+            let fileExtension: String = {
+                if let detected = try? MediaFileValidation.detectImageFormat(imageBytes) {
+                    return detected.rawValue
+                }
+                if lowerMime.contains("jpeg") || lowerMime.contains("jpg") { return "jpg" }
+                if lowerMime.contains("webp") { return "webp" }
+                return "png"
+            }()
+            let directory = OsaurusPaths.generatedImages()
+            let filename = "gemini-\(UUID().uuidString.lowercased()).\(fileExtension)"
+            let fileURL = directory.appendingPathComponent(filename)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try imageBytes.write(to: fileURL, options: .atomic)
+                return "\n\n![\(alt)](\(fileURL.absoluteString))\n\n"
+            } catch {
+                // Fall back to inline data URI only if disk persistence fails.
+            }
+        }
         return "\n\n![\(alt)](data:\(data.mimeType);base64,\(data.data))\n\n"
     }
 
@@ -5214,26 +5238,80 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
         return (String(rest[rest.index(after: end)...]), String(rest[rest.startIndex ..< end]))
     }
 
-    /// Split assistant text into `GeminiPart` array, converting data-URI images to
-    /// `inlineData` parts and recovering thought-signatures from both image alt-text
-    /// markers (`image|ts:SIG`) and text ZWS markers.
+    /// Infer an image MIME type for a local persisted file when re-encoding into `GeminiInlineData`.
+    private static func inferImageMimeType(for fileURL: URL, bytes: Data) -> String {
+        if let detected = try? MediaFileValidation.detectImageFormat(bytes) {
+            return "image/\(detected.rawValue)"
+        }
+        switch fileURL.pathExtension.lowercased() {
+        case "jpg", "jpeg": return "image/jpeg"
+        case "webp": return "image/webp"
+        case "svg": return "image/svg+xml"
+        default: return "image/png"
+        }
+    }
+
+    /// Split assistant text into `GeminiPart` array, converting both persisted local
+    /// `file://` images and legacy `data:` URI images to `inlineData` parts and
+    /// recovering thought-signatures from both image alt-text markers (`image|ts:SIG`)
+    /// and text ZWS markers.
     static func extractInlineImages(from text: String) -> [GeminiPart] {
-        let pattern = #"!\[([^\]]*)\]\(data:([^;]+);base64,([^)]+)\)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []),
-            !regex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).isEmpty
-        else {
+        let pattern = #"!\[([^\]]*)\]\(([^)]+)\)"#
+        let nsText = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
             let (cleaned, sig) = stripTextSignature(text)
             return [GeminiPart(content: .text(cleaned), thoughtSignature: sig)]
         }
 
-        let nsText = text as NSString
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        let allMatches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        var resolvedMatches: [(range: NSRange, inlineData: GeminiInlineData, sig: String?)] = []
+        for match in allMatches {
+            guard let altRange = Range(match.range(at: 1), in: text),
+                let urlRange = Range(match.range(at: 2), in: text)
+            else { continue }
+
+            let altText = String(text[altRange])
+            let urlString = String(text[urlRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let sig: String? =
+                altText.hasPrefix("image|ts:")
+                ? String(altText.dropFirst("image|ts:".count)) : nil
+
+            if urlString.hasPrefix("data:"),
+                let markerRange = urlString.range(of: ";base64,")
+            {
+                let mimeType = String(urlString[urlString.index(urlString.startIndex, offsetBy: 5) ..< markerRange.lowerBound])
+                let b64 = String(urlString[markerRange.upperBound...])
+                guard !mimeType.isEmpty, !b64.isEmpty else { continue }
+                resolvedMatches.append((
+                    range: match.range,
+                    inlineData: GeminiInlineData(mimeType: mimeType, data: b64),
+                    sig: sig
+                ))
+            } else if urlString.hasPrefix("file://"),
+                let fileURL = URL(string: urlString),
+                fileURL.isFileURL,
+                let bytes = try? Data(contentsOf: fileURL),
+                !bytes.isEmpty
+            {
+                let mimeType = inferImageMimeType(for: fileURL, bytes: bytes)
+                resolvedMatches.append((
+                    range: match.range,
+                    inlineData: GeminiInlineData(mimeType: mimeType, data: bytes.base64EncodedString()),
+                    sig: sig
+                ))
+            }
+        }
+
+        guard !resolvedMatches.isEmpty else {
+            let (cleaned, sig) = stripTextSignature(text)
+            return [GeminiPart(content: .text(cleaned), thoughtSignature: sig)]
+        }
+
         var parts: [GeminiPart] = []
         var lastEnd = 0
 
-        for match in matches {
-            let matchRange = match.range
-
+        for entry in resolvedMatches {
+            let matchRange = entry.range
             if matchRange.location > lastEnd {
                 let before = nsText.substring(with: NSRange(location: lastEnd, length: matchRange.location - lastEnd))
                 let (cleaned, sig) = stripTextSignature(before)
@@ -5242,34 +5320,20 @@ public actor RemoteProviderService: ToolCapableService, ResponsesGenerationServi
                 }
             }
 
-            if let altRange = Range(match.range(at: 1), in: text),
-                let mimeRange = Range(match.range(at: 2), in: text),
-                let dataRange = Range(match.range(at: 3), in: text)
-            {
-                let altText = String(text[altRange])
-                let sig: String? =
-                    altText.hasPrefix("image|ts:")
-                    ? String(altText.dropFirst("image|ts:".count)) : nil
-                parts.append(
-                    GeminiPart(
-                        content: .inlineData(
-                            GeminiInlineData(
-                                mimeType: String(text[mimeRange]),
-                                data: String(text[dataRange])
-                            )
-                        ),
-                        thoughtSignature: sig
-                    )
+            parts.append(
+                GeminiPart(
+                    content: .inlineData(entry.inlineData),
+                    thoughtSignature: entry.sig
                 )
-            }
-
+            )
             lastEnd = matchRange.location + matchRange.length
         }
 
         if lastEnd < nsText.length {
             let after = nsText.substring(from: lastEnd)
-            if !after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                parts.append(.text(after))
+            let (cleaned, sig) = stripTextSignature(after)
+            if !cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parts.append(GeminiPart(content: .text(cleaned), thoughtSignature: sig))
             }
         }
 
@@ -6030,24 +6094,21 @@ struct RemoteChatRequest: Encodable {
                 : nil
             // Documented Nano Banana 3 constraint: `background: "TRANSPARENT"`
             // cannot be combined with `task: "SVG_LAYERING"`.
+            // Note: Gemini Developer API `v1beta` `ImageConfig` does not have
+            // `imageOutputOptions`; leaving output MIME unset returns `image/png`
+            // automatically when `background == "TRANSPARENT"`.
             let effectiveBackground =
                 (effectiveTask == "SVG_LAYERING" && rawBackground == "TRANSPARENT")
                 ? nil : rawBackground
-            let outputOptions: GeminiImageOutputOptions? =
-                effectiveBackground == "TRANSPARENT"
-                ? GeminiImageOutputOptions(mimeType: "image/png")
-                : nil
             guard
                 effectiveRatio != nil || effectiveSize != nil
                     || effectiveBackground != nil || effectiveTask != nil
-                    || outputOptions != nil
             else { return nil }
             return GeminiImageConfig(
                 aspectRatio: effectiveRatio,
                 imageSize: effectiveSize,
                 background: effectiveBackground,
-                task: effectiveTask,
-                imageOutputOptions: outputOptions
+                task: effectiveTask
             )
         }()
 

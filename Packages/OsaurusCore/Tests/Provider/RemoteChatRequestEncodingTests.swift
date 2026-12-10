@@ -246,9 +246,9 @@ struct RemoteChatRequestEncodingTests {
 
     /// Nano Banana 3 rejects sampler parameters (`temperature`, `topP`, `topK`, `seed`),
     /// `maxOutputTokens`, structured outputs, and custom `tools`/`toolConfig` with HTTP 400.
-    /// It encodes `imageConfig` (`aspectRatio`, `imageSize`, `background`, `task`,
-    /// `imageOutputOptions`) and `thinkingConfig.thinkingLevel`, and drops `TRANSPARENT`
-    /// when `task == "SVG_LAYERING"`.
+    /// It encodes only valid Gemini `v1beta` `imageConfig` fields (`aspectRatio`, `imageSize`,
+    /// `background`, `task` — never `imageOutputOptions`) and `thinkingConfig.thinkingLevel`,
+    /// and drops `TRANSPARENT` when `task == "SVG_LAYERING"`.
     @Test func geminiRequest_nanoBanana3_stripsUnsupportedFieldsAndEncodesImageConfig() throws {
         func makeNB3Request(modelOptions: [String: ModelOptionValue]) -> RemoteChatRequest {
             var request = RemoteChatRequest(
@@ -309,8 +309,8 @@ struct RemoteChatRequestEncodingTests {
         #expect(imageConfig["imageSize"] as? String == "8K")
         #expect(imageConfig["background"] as? String == "TRANSPARENT")
         #expect(imageConfig["task"] == nil)
-        let outputOptions = try #require(imageConfig["imageOutputOptions"] as? [String: Any])
-        #expect(outputOptions["mimeType"] as? String == "image/png")
+        #expect(imageConfig["imageOutputOptions"] == nil)
+        #expect(Set(imageConfig.keys).isSubset(of: ["aspectRatio", "imageSize", "background", "task"]))
 
         // Guard documented incompatibility: SVG_LAYERING cannot combine with TRANSPARENT.
         let svgRequest = makeNB3Request(modelOptions: [
@@ -338,6 +338,43 @@ struct RemoteChatRequestEncodingTests {
         let markdown = RemoteProviderService.imageMarkdown(inline, thoughtSignature: nil)
         #expect(!markdown.contains("data:image/svg+xml"))
         #expect(markdown.contains(".svg"))
+    }
+
+    /// Raster Gemini inline images must persist to local `file://` URLs so Chat never
+    /// streams multi-megabyte raw base64 into `NSTextView`, and `extractInlineImages`
+    /// must round-trip both `file://` and legacy `data:` markdown back into `inlineData`.
+    @Test func geminiImageMarkdown_persistsRasterAsFileURLAndRoundTripsWithThoughtSignature() throws {
+        let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D])
+        let expectedB64 = pngBytes.base64EncodedString()
+        let inline = GeminiInlineData(mimeType: "image/png", data: expectedB64)
+
+        let markdown = RemoteProviderService.imageMarkdown(inline, thoughtSignature: "sig123456")
+        #expect(!markdown.contains("data:image/png;base64,"))
+        #expect(markdown.contains("![image|ts:sig123456](file://"))
+        #expect(markdown.contains(".png)"))
+
+        let extracted = RemoteProviderService.extractInlineImages(from: "Here it is:" + markdown)
+        #expect(extracted.count == 2)
+        if case .inlineData(let roundTripped) = extracted[1].content {
+            #expect(roundTripped.mimeType == "image/png")
+            #expect(roundTripped.data == expectedB64)
+            #expect(extracted[1].thoughtSignature == "sig123456")
+        } else {
+            Issue.record("Expected inlineData part from file:// markdown")
+        }
+
+        // Legacy data: URI extraction remains supported for saved transcripts.
+        let legacy = RemoteProviderService.extractInlineImages(
+            from: "\n\n![image|ts:legacySig](data:image/png;base64,\(expectedB64))\n\n"
+        )
+        #expect(legacy.count == 1)
+        if case .inlineData(let legacyInline) = legacy[0].content {
+            #expect(legacyInline.mimeType == "image/png")
+            #expect(legacyInline.data == expectedB64)
+            #expect(legacy[0].thoughtSignature == "legacySig")
+        } else {
+            Issue.record("Expected inlineData part from legacy data: markdown")
+        }
     }
 
     // MARK: - Dropped-media rejection (Anthropic/Gemini wire)

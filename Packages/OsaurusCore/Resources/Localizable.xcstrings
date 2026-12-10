@@ -156,6 +156,9 @@
         }
       }
     },
+    "Aspect ratio" : {
+
+    },
     "Check" : {
       "localizations" : {
         "de" : {
@@ -313,6 +316,9 @@
         }
       }
     },
+    "Guidance (CFG)" : {
+
+    },
     "If the server is slow or fails, the turn continues with built-in memory" : {
       "localizations" : {
         "de" : {
@@ -346,6 +352,12 @@
           }
         }
       }
+    },
+    "Image Options" : {
+
+    },
+    "Image options" : {
+
     },
     "It couldn't be published. Try again." : {
 
@@ -869,10 +881,19 @@
         }
       }
     },
+    "Returns a PNG preview alongside a layered SVG file." : {
+
+    },
     "Runs its step once per item, %lld at a time. Edit the step on your Desktop." : {
 
     },
+    "SVG Layers" : {
+
+    },
     "Set up your Osaurus ID on your Mac to publish." : {
+
+    },
+    "Terms to avoid" : {
 
     },
     "That isn't valid JSON. Check the brackets and quotes." : {
@@ -890,7 +911,16 @@
     "This workflow's file changed outside Osaurus. Review it in setup on your Mac first." : {
 
     },
+    "Transparent backgrounds always save as PNG." : {
+
+    },
     "Use a number, or a {{…}} value from the run." : {
+
+    },
+    "Video Options" : {
+
+    },
+    "Video options" : {
 
     },
     "With a file only." : {

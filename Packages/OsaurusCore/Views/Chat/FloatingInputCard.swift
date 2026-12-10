@@ -544,6 +544,8 @@ struct FloatingInputCard: View {
     @State private var showCloudModelBrowser = false
     @ObservedObject private var chatModelFavorites = FavoriteModelsStore.shared
     @State private var showImageSizePicker = false
+    @State private var showMediaOptionsPopover = false
+    @State private var buttonBarWidth: CGFloat = 0
     /// Width available to the toggle-chip region (the space between the model
     /// chip and the meta cluster). Measured cheaply via `onGeometryChange` and
     /// used to decide whether the chips collapse to icon-only — see
@@ -822,7 +824,10 @@ struct FloatingInputCard: View {
         // remote agent is still connecting — the chat isn't usable yet — then
         // ease it back in on connect with the resolved pinned-model chip.
         guard !remoteConnectionPending, composerLock == nil else { return false }
-        return selectedImagePickerItem != nil || visibleToggleChipCount > 0 || workspacePoolLabel != nil
+        if isMediaComposerActive && !isHarnessAgent {
+            return workspacePoolLabel != nil
+        }
+        return visibleToggleChipCount > 0 || workspacePoolLabel != nil
     }
 
     /// Whether the credits chip (and its wallet panel) is available at all:
@@ -2875,29 +2880,12 @@ extension FloatingInputCard {
 
     private var selectorRow: some View {
         HStack(spacing: theme.space.s6) {
-            // Image-generation models have no thinking, sandbox, folder or
-            // token-budget semantics — those chips would all be inert. Swap
-            // the whole row for the image config controls instead so they sit
-            // right beside the model that owns them.
+            // Image/video models keep their compact controls inside `buttonBar`
+            // on the composer card surface; above the card, only the passive
+            // right-aligned meta cluster (if any) needs to appear.
             if isMediaComposerActive && !isHarnessAgent {
-                // Scroll the config chips horizontally so a narrow (minimum-size)
-                // window can't compress them below their ideal width — that
-                // compression is what made the labels wrap character-by-character.
-                // The negative prompt rides at the end of the same row: pinned
-                // outside, its free-length label squeezed the chips instead.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: theme.space.s6) {
-                        imageComposerChips
-                        // A compact button that opens a themed editor on tap.
-                        if selectedMediaPickerItem?.mediaModel != nil
-                            || imageComposerControls.negativePrompt
-                        {
-                            negativePromptButton
-                        }
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.vertical, theme.space.s2)
-                }
+                Spacer(minLength: 0)
+                metaCluster
             } else {
                 // The interactive toggle chips collapse to icon-only when the
                 // chat area is too narrow to show every label (e.g. the sidebar
@@ -5715,197 +5703,146 @@ extension FloatingInputCard {
         )
     }
 
-    /// Inline image config chips that ride in the selector row beside the model
-    /// chip (the model owns these settings, and the row's normal chips are inert
-    /// for image models).
+    private var buttonBarShowsPrimaryChip: Bool {
+        buttonBarWidth == 0 || buttonBarWidth >= 480
+    }
+
+    private var buttonBarShowsSecondaryChip: Bool {
+        buttonBarWidth == 0 || buttonBarWidth >= 560
+    }
+
+    private var buttonBarShowsOptionsLabel: Bool {
+        buttonBarWidth == 0 || buttonBarWidth >= 440
+    }
+
+    /// Compact media controls embedded in `buttonBar` alongside the model chip
+    /// and privacy chip so they share the composer card surface and chip tokens.
     private var imageComposerChips: some View {
         Group {
             if let media = selectedMediaPickerItem?.mediaModel {
                 catalogMediaComposerChips(media)
             } else {
-                HStack(spacing: theme.space.s6) {
-                    sizeSelector
-                    stepsChip
-                    if ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).supportsGuidance {
-                        cfgChip
-                    }
-                    seedChip
-                    if imageComposerControls.strength {
-                        strengthChip
-                    }
-                    if ImageComposerRequestBuilder.hasUnsupportedEditOverrides(
-                        controls: imageComposerControls, settings: imageComposerSettings,
-                        canonical: selectedImagePickerItem?.imageCanonicalName
-                    ) {
-                        Button {
-                            if !imageComposerControls.strength {
-                                imageComposerSettings.strengthWasExplicitlySet = false
-                            }
-                            if !imageComposerControls.negativePrompt {
-                                imageComposerSettings.negativePrompt = ""
-                            }
-                        } label: {
-                            Text(localized: "Clear unsupported edit settings")
-                        }.buttonStyle(.plain)
-                    }
-                }
+                localImageComposerChips
             }
+        }
+    }
+
+    private var localImageComposerChips: some View {
+        HStack(spacing: theme.space.s6) {
+            if buttonBarShowsPrimaryChip {
+                sizeSelector
+            }
+            let customizedCount = localImageCustomizedCount
+            SelectorChip(isActive: showMediaOptionsPopover) {
+                showMediaOptionsPopover.toggle()
+            } content: {
+                mediaOptionsChipContent(customizedCount: customizedCount)
+            }
+            .assignedPopover(
+                isPresented: $showMediaOptionsPopover,
+                width: 320,
+                accessibilityLabel: L("Image options"),
+                arrowEdge: .top
+            ) {
+                localImageOptionsPopover
+            }
+            .localizedHelp("Image options")
         }
     }
 
     @ViewBuilder
     private func catalogMediaComposerChips(_ media: MediaModelInfo) -> some View {
         HStack(spacing: theme.space.s6) {
-            if media.kind == .image,
-                media.constraints.aspectRatios.isEmpty,
-                media.constraints.resolutions.isEmpty
-            {
-                sizeSelector
-            }
-            if !media.constraints.aspectRatios.isEmpty {
-                mediaChoiceChip(
-                    title: L("Aspect"),
-                    icon: "aspectratio",
-                    options: media.constraints.aspectRatios,
-                    selection: Binding(
-                        get: { imageComposerSettings.aspectRatio },
-                        set: { imageComposerSettings.aspectRatio = $0 }
-                    )
-                )
-            }
-            if !media.constraints.resolutions.isEmpty {
-                mediaChoiceChip(
-                    title: L("Resolution"),
-                    icon: "rectangle.inset.filled",
-                    options: media.constraints.resolutions,
-                    selection: Binding(
-                        get: { imageComposerSettings.resolution },
-                        set: { imageComposerSettings.resolution = $0 }
-                    )
-                )
-            }
-            if !media.constraints.qualities.isEmpty {
-                mediaChoiceChip(
-                    title: L("Quality"),
-                    icon: "sparkles",
-                    options: media.constraints.qualities,
-                    selection: Binding(
-                        get: { imageComposerSettings.quality },
-                        set: { imageComposerSettings.quality = $0 }
-                    )
-                )
-            }
-            if !media.constraints.backgrounds.isEmpty {
-                mediaChoiceChip(
-                    title: L("Background"),
-                    icon: "checkerboard.rectangle",
-                    options: media.constraints.backgrounds,
-                    selection: Binding(
-                        get: { imageComposerSettings.background },
-                        set: { imageComposerSettings.background = $0 }
-                    )
-                )
-            }
-            if !media.constraints.tasks.isEmpty {
-                mediaChoiceChip(
-                    title: L("Mode"),
-                    icon: "square.3.layers.3d",
-                    options: media.constraints.tasks,
-                    selection: Binding(
-                        get: { imageComposerSettings.task },
-                        set: { imageComposerSettings.task = $0 }
-                    )
-                )
-            }
-            if !media.constraints.thinkingLevels.isEmpty {
-                mediaChoiceChip(
-                    title: L("Thinking"),
-                    icon: "brain",
-                    options: media.constraints.thinkingLevels,
-                    selection: Binding(
-                        get: { imageComposerSettings.thinkingLevel },
-                        set: { imageComposerSettings.thinkingLevel = $0 }
-                    )
-                )
-            }
-            if media.kind.isVideo, !media.constraints.durations.isEmpty {
-                mediaChoiceChip(
-                    title: L("Duration"),
-                    icon: "clock",
-                    options: media.constraints.durations,
-                    selection: Binding(
-                        get: { imageComposerSettings.duration },
-                        set: { imageComposerSettings.duration = $0 }
-                    )
-                )
-            }
-            if media.kind.isVideo, media.constraints.audioConfigurable {
-                Button {
-                    imageComposerSettings.audio =
-                        !(imageComposerSettings.audio ?? media.constraints.supportsAudio)
-                } label: {
-                    HStack(spacing: theme.space.s4) {
-                        Image(
-                            systemName: imageComposerSettings.audio == true
-                                ? "speaker.wave.2.fill" : "speaker.slash.fill"
+            if buttonBarShowsPrimaryChip {
+                if !media.constraints.aspectRatios.isEmpty {
+                    mediaChoiceChip(
+                        title: L("Aspect ratio"),
+                        icon: "aspectratio",
+                        options: media.constraints.aspectRatios,
+                        selection: Binding(
+                            get: { imageComposerSettings.aspectRatio ?? media.constraints.defaultAspectRatio ?? media.constraints.aspectRatios.first },
+                            set: { imageComposerSettings.aspectRatio = $0 }
                         )
-                        Text(imageComposerSettings.audio == true ? L("Audio") : L("Muted"))
-                    }
-                    .textStyle(.caption, weight: 500)
-                    .foregroundColor(theme.text.secondary)
-                    .modifier(ImageOptionChipSurface())
-                }
-                .buttonStyle(.plain)
-                .pointingHandCursor()
-            }
-            if media.kind == .image {
-                let usesSamplerControls =
-                    media.constraints.defaultSteps != nil || media.constraints.maxSteps != nil
-                    || (media.constraints.backgrounds.isEmpty && media.constraints.tasks.isEmpty)
-                if media.constraints.defaultSteps != nil || media.constraints.maxSteps != nil {
-                    stepsChip
-                }
-                if usesSamplerControls {
-                    cfgChip
-                    seedChip
-                }
-                mediaChoiceChip(
-                    title: L("Format"),
-                    icon: "doc",
-                    options: ImageOutputFormat.allCases.map(\.rawValue),
-                    selection: Binding(
-                        get: { Optional(imageComposerSettings.effectiveOutputFormat.rawValue) },
-                        set: {
-                            imageComposerSettings.outputFormat = $0.flatMap {
-                                ImageOutputFormat(rawValue: $0)
-                            }
-                        }
                     )
+                } else if media.kind == .image, media.constraints.resolutions.isEmpty {
+                    sizeSelector
+                }
+            }
+
+            if buttonBarShowsSecondaryChip {
+                if !media.constraints.resolutions.isEmpty {
+                    mediaChoiceChip(
+                        title: L("Resolution"),
+                        icon: "rectangle.inset.filled",
+                        options: media.constraints.resolutions,
+                        selection: Binding(
+                            get: { imageComposerSettings.resolution ?? media.constraints.defaultResolution ?? media.constraints.resolutions.first },
+                            set: { imageComposerSettings.resolution = $0 }
+                        )
+                    )
+                } else if !media.constraints.qualities.isEmpty {
+                    mediaChoiceChip(
+                        title: L("Quality"),
+                        icon: "sparkles",
+                        options: media.constraints.qualities,
+                        selection: Binding(
+                            get: { imageComposerSettings.quality ?? media.constraints.defaultQuality ?? media.constraints.qualities.first },
+                            set: { imageComposerSettings.quality = $0 }
+                        )
+                    )
+                } else if media.kind.isVideo, !media.constraints.durations.isEmpty {
+                    mediaChoiceChip(
+                        title: L("Duration"),
+                        icon: "clock",
+                        options: media.constraints.durations,
+                        selection: Binding(
+                            get: { imageComposerSettings.duration ?? media.constraints.durations.first },
+                            set: { imageComposerSettings.duration = $0 }
+                        )
+                    )
+                }
+            }
+
+            let customizedCount = catalogMediaCustomizedCount(for: media)
+            SelectorChip(isActive: showMediaOptionsPopover) {
+                showMediaOptionsPopover.toggle()
+            } content: {
+                mediaOptionsChipContent(customizedCount: customizedCount)
+            }
+            .assignedPopover(
+                isPresented: $showMediaOptionsPopover,
+                width: 336,
+                accessibilityLabel: media.kind.isVideo ? L("Video options") : L("Image options"),
+                arrowEdge: .top
+            ) {
+                catalogMediaOptionsPopover(for: media)
+            }
+            .help(Text(verbatim: media.kind.isVideo ? L("Video options") : L("Image options")))
+
+            if media.kind == .imageToVideo, pendingAttachments.loadImages().count != 1 {
+                StatusChip(L("1 source image"), tone: .warning, icon: "photo")
+            }
+        }
+    }
+
+    private func mediaOptionsChipContent(customizedCount: Int) -> some View {
+        SharedChipContent(spacing: theme.space.s4) {
+            Image(systemName: "slider.horizontal.3")
+                .composerChipTextStyle(.caption, property: "caption")
+                .composerChipInk(
+                    customizedCount > 0 ? "accent" : "secondary",
+                    fallback: customizedCount > 0 ? theme.border.focus : theme.text.secondary
                 )
-                mediaChoiceChip(
-                    title: L("Count"),
-                    icon: "square.stack.3d.up",
-                    options: (1 ... 4).map(String.init),
-                    selection: Binding(
-                        get: { Optional(String(imageComposerSettings.clampedImageCount)) },
-                        set: { imageComposerSettings.imageCount = $0.flatMap { Int($0) } }
-                    )
-                )
+            if buttonBarShowsOptionsLabel {
+                Text(localized: "Options")
+                    .composerChipTextStyle(.caption, weight: 500)
+                    .composerChipInk("foreground", fallback: theme.text.secondary)
+                    .lineLimit(1)
             }
-            if let minimum = media.pricing?.minimumUSD {
-                Text("From \(OsaurusRouter.formatUSDAsCredits(minimum))", bundle: .module)
-                    .textStyle(.caption, weight: 500)
-                    .foregroundColor(theme.text.secondary)
-                    .modifier(ImageOptionChipSurface())
-            }
-            if media.kind == .imageToVideo {
-                Label("1 source image", systemImage: "photo")
-                    .textStyle(.caption, weight: 500)
-                    .foregroundColor(
-                        pendingAttachments.loadImages().count == 1
-                            ? theme.text.secondary : theme.status.warning.foreground
-                    )
-                    .modifier(ImageOptionChipSurface())
+            if customizedCount > 0 {
+                Text(verbatim: "· \(customizedCount)")
+                    .composerChipTextStyle(.caption, monospacedDigit: true, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.tertiary)
             }
         }
     }
@@ -5918,32 +5855,554 @@ extension FloatingInputCard {
     ) -> some View {
         SettingsActionMenu(accessibilityLabel: title) {
             ForEach(options, id: \.self) { option in
+                let display = mediaOptionDisplayLabel(option)
                 Button {
                     selection.wrappedValue = option
                 } label: {
                     if selection.wrappedValue == option {
-                        Label(option, systemImage: "checkmark")
+                        Label(display, systemImage: "checkmark")
                     } else {
-                        Text(option)
+                        Text(verbatim: display)
                     }
                 }
             }
         } label: {
-            HStack(spacing: theme.space.s4) {
+            SharedChipContent(spacing: theme.space.s4) {
                 Image(systemName: icon)
-                    .foregroundColor(theme.text.tertiary)
-                Text(selection.wrappedValue ?? title)
-                    .foregroundColor(theme.text.secondary)
+                    .composerChipTextStyle(.caption, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.secondary)
+                Text(verbatim: selection.wrappedValue.map(mediaOptionDisplayLabel) ?? title)
+                    .composerChipTextStyle(.caption, weight: 500)
+                    .composerChipInk("foreground", fallback: theme.text.secondary)
+                    .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .glyphSize(.tiny, weight: .semibold)
-                    .foregroundColor(theme.text.tertiary)
+                    .composerChipTextStyle(.caption, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.tertiary)
             }
-            .textStyle(.caption, weight: 500)
-            .modifier(ImageOptionChipSurface())
+            .composerChipSurface()
         }
-        .menuStyle(.borderlessButton)
+        .composerChipButtonStyle()
+        .composerChipFocus()
         .fixedSize()
         .help(Text(verbatim: title))
+    }
+
+    private func mediaOptionDisplayLabel(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "auto": return L("Auto")
+        case "transparent": return L("Transparent")
+        case "opaque": return L("Opaque")
+        case "generate": return L("Generate")
+        case "upscale": return L("Upscale")
+        case "svg_layering": return L("SVG Layers")
+        case "minimal": return L("Minimal")
+        case "low": return L("Low")
+        case "medium": return L("Medium")
+        case "high": return L("High")
+        case "png": return "PNG"
+        case "jpeg", "jpg": return "JPEG"
+        case "webp": return "WebP"
+        case "hd": return "HD"
+        case "standard": return L("Standard")
+        default:
+            if raw.contains(":") || raw.contains(where: \.isNumber) || raw.contains(where: \.isUppercase) {
+                return raw
+            }
+            return raw.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    private func catalogMediaCustomizedCount(for media: MediaModelInfo) -> Int {
+        let c = media.constraints
+        var count = 0
+        if !buttonBarShowsPrimaryChip, !c.aspectRatios.isEmpty {
+            let def = c.defaultAspectRatio ?? c.aspectRatios.first
+            if let cur = imageComposerSettings.aspectRatio, cur != def { count += 1 }
+        }
+        if !buttonBarShowsSecondaryChip {
+            if !c.resolutions.isEmpty {
+                let def = c.defaultResolution ?? c.resolutions.first
+                if let cur = imageComposerSettings.resolution, cur != def { count += 1 }
+            } else if !c.qualities.isEmpty {
+                let def = c.defaultQuality ?? c.qualities.first
+                if let cur = imageComposerSettings.quality, cur != def { count += 1 }
+            } else if media.kind.isVideo, !c.durations.isEmpty {
+                let def = c.durations.first
+                if let cur = imageComposerSettings.duration, cur != def { count += 1 }
+            }
+        }
+        if !c.tasks.isEmpty, let cur = imageComposerSettings.task, cur != c.tasks.first {
+            count += 1
+        }
+        if !c.backgrounds.isEmpty {
+            let def = c.defaultBackground ?? c.backgrounds.first
+            if let cur = imageComposerSettings.background, cur != def { count += 1 }
+        }
+        if !c.thinkingLevels.isEmpty {
+            let def = c.defaultThinkingLevel ?? c.thinkingLevels.first
+            if let cur = imageComposerSettings.thinkingLevel, cur != def { count += 1 }
+        }
+        if media.kind == .image {
+            if imageComposerSettings.effectiveOutputFormat != .png { count += 1 }
+            if imageComposerSettings.clampedImageCount != 1 { count += 1 }
+            let usesSamplerControls =
+                c.defaultSteps != nil || c.maxSteps != nil || (c.backgrounds.isEmpty && c.tasks.isEmpty)
+            if usesSamplerControls, !imageComposerSettings.seed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                count += 1
+            }
+        }
+        if media.kind.isVideo, c.audioConfigurable, let cur = imageComposerSettings.audio, cur != c.supportsAudio {
+            count += 1
+        }
+        if c.supportsNegativePrompt, imageComposerSettings.normalizedNegativePrompt != nil {
+            count += 1
+        }
+        return count
+    }
+
+    private func hasAnyNonDefaultCatalogMediaOption(for media: MediaModelInfo) -> Bool {
+        let c = media.constraints
+        if !c.aspectRatios.isEmpty, let cur = imageComposerSettings.aspectRatio,
+            cur != (c.defaultAspectRatio ?? c.aspectRatios.first)
+        {
+            return true
+        }
+        if !c.resolutions.isEmpty, let cur = imageComposerSettings.resolution,
+            cur != (c.defaultResolution ?? c.resolutions.first)
+        {
+            return true
+        }
+        if !c.qualities.isEmpty, let cur = imageComposerSettings.quality,
+            cur != (c.defaultQuality ?? c.qualities.first)
+        {
+            return true
+        }
+        if media.kind.isVideo, !c.durations.isEmpty, let cur = imageComposerSettings.duration,
+            cur != c.durations.first
+        {
+            return true
+        }
+        return catalogMediaCustomizedCount(for: media) > 0
+    }
+
+    private func resetCatalogMediaOptions(for media: MediaModelInfo) {
+        imageComposerSettings.applyMediaDefaults(media.constraints)
+        imageComposerSettings.outputFormat = .png
+        imageComposerSettings.imageCount = 1
+        imageComposerSettings.seed = ""
+        imageComposerSettings.negativePrompt = ""
+    }
+
+    private var localImageCustomizedCount: Int {
+        var count = 0
+        if imageComposerSettings.hasExplicitSteps { count += 1 }
+        if ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).supportsGuidance,
+            imageComposerSettings.hasExplicitGuidance
+        {
+            count += 1
+        }
+        if !imageComposerSettings.seed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { count += 1 }
+        if imageComposerControls.strength, imageComposerSettings.hasExplicitStrength { count += 1 }
+        if imageComposerControls.negativePrompt, imageComposerSettings.normalizedNegativePrompt != nil { count += 1 }
+        return count
+    }
+
+    private func mediaOptionRow<Control: View>(_ label: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack(alignment: .center, spacing: theme.space.s12) {
+            Text(verbatim: label)
+                .font(SettingsFont.rowTitle)
+                .foregroundStyle(theme.text.secondary)
+                .lineLimit(1)
+            Spacer(minLength: theme.space.s8)
+            control()
+        }
+    }
+
+    private func mediaOptionStackedSection<Control: View>(
+        _ label: String,
+        footnote: String? = nil,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        VStack(alignment: .leading, spacing: theme.space.s6) {
+            Text(verbatim: label)
+                .font(SettingsFont.smallLabel)
+                .foregroundStyle(theme.text.secondary)
+            control()
+            if let footnote {
+                Text(verbatim: footnote)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundStyle(theme.text.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func catalogMediaOptionsPopover(for media: MediaModelInfo) -> some View {
+        let c = media.constraints
+        let isTransparent = imageComposerSettings.background?.lowercased() == "transparent"
+        let isSVGLayering = imageComposerSettings.task?.lowercased() == "svg_layering"
+        let usesSamplerControls =
+            media.kind == .image
+            && (c.defaultSteps != nil || c.maxSteps != nil || (c.backgrounds.isEmpty && c.tasks.isEmpty))
+
+        VStack(alignment: .leading, spacing: theme.space.s12) {
+            PickerCardHeading(title: media.kind.isVideo ? L("Video Options") : L("Image Options")) {
+                if hasAnyNonDefaultCatalogMediaOption(for: media) {
+                    SettingsButton(.tertiary, "Reset", size: .small) {
+                        resetCatalogMediaOptions(for: media)
+                    }
+                }
+            }
+
+            if !c.tasks.isEmpty {
+                let taskBinding = Binding<String>(
+                    get: { imageComposerSettings.task ?? c.tasks.first ?? "generate" },
+                    set: { newValue in
+                        imageComposerSettings.task = newValue
+                        if newValue.lowercased() == "svg_layering",
+                            imageComposerSettings.background?.lowercased() == "transparent"
+                        {
+                            imageComposerSettings.background = c.defaultBackground ?? "auto"
+                        }
+                    }
+                )
+                mediaOptionStackedSection(
+                    L("Mode"),
+                    footnote: isSVGLayering ? L("Returns a PNG preview alongside a layered SVG file.") : nil
+                ) {
+                    AssignedBaseSegmentedPicker(
+                        selection: taskBinding,
+                        options: c.tasks.map { .init($0, mediaOptionDisplayLabel($0), verbatim: true) },
+                        size: .compact
+                    )
+                    .accessibilityLabel(Text("Mode", bundle: .module))
+                }
+            }
+
+            if !c.aspectRatios.isEmpty {
+                let aspectBinding = Binding<String>(
+                    get: { imageComposerSettings.aspectRatio ?? c.defaultAspectRatio ?? c.aspectRatios.first ?? "1:1" },
+                    set: { imageComposerSettings.aspectRatio = $0 }
+                )
+                mediaOptionRow(L("Aspect Ratio")) {
+                    SettingsMenuPicker(selection: aspectBinding) {
+                        ForEach(c.aspectRatios, id: \.self) { ratio in
+                            Text(verbatim: ratio).tag(ratio)
+                        }
+                    }
+                }
+            }
+
+            if !c.resolutions.isEmpty {
+                let resolutionBinding = Binding<String>(
+                    get: { imageComposerSettings.resolution ?? c.defaultResolution ?? c.resolutions.first ?? "1K" },
+                    set: { imageComposerSettings.resolution = $0 }
+                )
+                mediaOptionRow(L("Resolution")) {
+                    if c.resolutions.count <= 4 {
+                        AssignedBaseSegmentedPicker(
+                            selection: resolutionBinding,
+                            options: c.resolutions.map { .init($0, mediaOptionDisplayLabel($0), verbatim: true) },
+                            size: .compact
+                        )
+                        .fixedSize()
+                        .accessibilityLabel(Text("Resolution", bundle: .module))
+                    } else {
+                        SettingsMenuPicker(selection: resolutionBinding) {
+                            ForEach(c.resolutions, id: \.self) { res in
+                                Text(verbatim: mediaOptionDisplayLabel(res)).tag(res)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !c.qualities.isEmpty {
+                let qualityBinding = Binding<String>(
+                    get: { imageComposerSettings.quality ?? c.defaultQuality ?? c.qualities.first ?? "" },
+                    set: { imageComposerSettings.quality = $0 }
+                )
+                mediaOptionRow(L("Quality")) {
+                    if c.qualities.count <= 3 {
+                        AssignedBaseSegmentedPicker(
+                            selection: qualityBinding,
+                            options: c.qualities.map { .init($0, mediaOptionDisplayLabel($0), verbatim: true) },
+                            size: .compact
+                        )
+                        .fixedSize()
+                        .accessibilityLabel(Text("Quality", bundle: .module))
+                    } else {
+                        SettingsMenuPicker(selection: qualityBinding) {
+                            ForEach(c.qualities, id: \.self) { q in
+                                Text(verbatim: mediaOptionDisplayLabel(q)).tag(q)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if media.kind.isVideo, !c.durations.isEmpty {
+                let durationBinding = Binding<String>(
+                    get: { imageComposerSettings.duration ?? c.durations.first ?? "" },
+                    set: { imageComposerSettings.duration = $0 }
+                )
+                mediaOptionRow(L("Duration")) {
+                    if c.durations.count <= 4 {
+                        AssignedBaseSegmentedPicker(
+                            selection: durationBinding,
+                            options: c.durations.map { .init($0, mediaOptionDisplayLabel($0), verbatim: true) },
+                            size: .compact
+                        )
+                        .fixedSize()
+                        .accessibilityLabel(Text("Duration", bundle: .module))
+                    } else {
+                        SettingsMenuPicker(selection: durationBinding) {
+                            ForEach(c.durations, id: \.self) { d in
+                                Text(verbatim: mediaOptionDisplayLabel(d)).tag(d)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if media.kind.isVideo, c.audioConfigurable {
+                let audioBinding = Binding<Bool>(
+                    get: { imageComposerSettings.audio ?? c.supportsAudio },
+                    set: { imageComposerSettings.audio = $0 }
+                )
+                mediaOptionRow(L("Audio")) {
+                    Toggle("", isOn: audioBinding)
+                        .labelsHidden()
+                        .settingsSwitch()
+                }
+            }
+
+            if !c.backgrounds.isEmpty {
+                let backgroundBinding = Binding<String>(
+                    get: { imageComposerSettings.background ?? c.defaultBackground ?? c.backgrounds.first ?? "auto" },
+                    set: { newValue in
+                        imageComposerSettings.background = newValue
+                        if newValue.lowercased() == "transparent" {
+                            imageComposerSettings.outputFormat = .png
+                            if imageComposerSettings.task?.lowercased() == "svg_layering" {
+                                imageComposerSettings.task = c.tasks.first ?? "generate"
+                            }
+                        }
+                    }
+                )
+                mediaOptionStackedSection(
+                    L("Background"),
+                    footnote: isTransparent ? L("Transparent backgrounds always save as PNG.") : nil
+                ) {
+                    AssignedBaseSegmentedPicker(
+                        selection: backgroundBinding,
+                        options: c.backgrounds.map { .init($0, mediaOptionDisplayLabel($0), verbatim: true) },
+                        size: .compact
+                    )
+                    .accessibilityLabel(Text("Background", bundle: .module))
+                }
+            }
+
+            if !c.thinkingLevels.isEmpty {
+                let thinkingBinding = Binding<String>(
+                    get: { imageComposerSettings.thinkingLevel ?? c.defaultThinkingLevel ?? c.thinkingLevels.first ?? "medium" },
+                    set: { imageComposerSettings.thinkingLevel = $0 }
+                )
+                mediaOptionStackedSection(L("Thinking")) {
+                    AssignedBaseSegmentedPicker(
+                        selection: thinkingBinding,
+                        options: c.thinkingLevels.map { .init($0, mediaOptionDisplayLabel($0), verbatim: true) },
+                        size: .compact
+                    )
+                    .accessibilityLabel(Text("Thinking", bundle: .module))
+                }
+            }
+
+            if media.kind == .image {
+                let formatBinding = Binding<ImageOutputFormat>(
+                    get: { isTransparent ? .png : imageComposerSettings.effectiveOutputFormat },
+                    set: { imageComposerSettings.outputFormat = $0 }
+                )
+                let formats: [ImageOutputFormat] =
+                    c.backgrounds.isEmpty ? ImageOutputFormat.allCases : [.png, .jpeg]
+                mediaOptionRow(L("Format")) {
+                    AssignedBaseSegmentedPicker(
+                        selection: formatBinding,
+                        options: formats.map { .init($0, mediaOptionDisplayLabel($0.rawValue), verbatim: true) },
+                        size: .compact
+                    )
+                    .fixedSize()
+                    .disabled(isTransparent)
+                    .accessibilityLabel(Text("Format", bundle: .module))
+                }
+
+                let countBinding = Binding<Int>(
+                    get: { imageComposerSettings.clampedImageCount },
+                    set: { imageComposerSettings.imageCount = $0 }
+                )
+                mediaOptionRow(L("Images")) {
+                    AssignedBaseSegmentedPicker(
+                        selection: countBinding,
+                        options: (1 ... 4).map { .init($0, "\($0)", verbatim: true) },
+                        size: .compact
+                    )
+                    .fixedSize()
+                    .accessibilityLabel(Text("Images", bundle: .module))
+                }
+            }
+
+            if usesSamplerControls {
+                ThemeHairlineDivider()
+                if c.defaultSteps != nil || c.maxSteps != nil {
+                    mediaOptionRow(L("Steps")) {
+                        SettingsStepper(
+                            value: $imageComposerSettings.steps,
+                            range: 1 ... (c.maxSteps ?? 50)
+                        )
+                    }
+                }
+                mediaOptionRow(L("Guidance")) {
+                    SettingsTextField(
+                        placeholder: "3.5",
+                        text: Binding(
+                            get: { String(format: "%.1f", imageComposerSettings.guidance) },
+                            set: { if let v = Double($0) { imageComposerSettings.guidance = v } }
+                        ),
+                        monospaced: true
+                    )
+                    .frame(width: 72)
+                }
+                mediaOptionRow(L("Seed")) {
+                    SettingsTextField(placeholder: L("Random"), text: seedText, monospaced: true)
+                        .frame(width: 120)
+                }
+            }
+
+            if c.supportsNegativePrompt {
+                mediaOptionStackedSection(L("Negative Prompt")) {
+                    SettingsTextField(
+                        placeholder: L("Terms to avoid"),
+                        text: $imageComposerSettings.negativePrompt,
+                        axis: .vertical,
+                        lineLimit: 3,
+                        minLines: 2
+                    )
+                }
+            }
+
+            if media.target.backend == .osaurusCloud, let minimum = media.pricing?.minimumUSD {
+                ThemeHairlineDivider()
+                HStack(spacing: theme.space.s6) {
+                    Text("Estimated cost", bundle: .module)
+                        .font(SettingsFont.rowDescription)
+                        .foregroundStyle(theme.text.tertiary)
+                    Spacer(minLength: 0)
+                    Text("From \(OsaurusRouter.formatUSDAsCredits(minimum))", bundle: .module)
+                        .font(SettingsFont.rowDescription)
+                        .monospacedDigit()
+                        .foregroundStyle(theme.text.secondary)
+                }
+            }
+        }
+        .padding(PickerCardMetrics.padding)
+        .frame(width: 336)
+        .pickerCardSurface()
+    }
+
+    private var localImageOptionsPopover: some View {
+        let isTurbo = selectedImagePickerItem?.imageCanonicalName == "qwen-image-2.1-turbo"
+        let isFlux3Klein = selectedImagePickerItem?.imageCanonicalName == "flux3-image-klein"
+        let supportsGuidance = ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).supportsGuidance
+
+        return VStack(alignment: .leading, spacing: theme.space.s12) {
+            PickerCardHeading(title: L("Image Options")) {
+                if localImageCustomizedCount > 0 {
+                    SettingsButton(.tertiary, "Reset", size: .small) {
+                        imageComposerSettings.stepsWereExplicitlySet = false
+                        imageComposerSettings.guidanceWasExplicitlySet = false
+                        imageComposerSettings.strengthWasExplicitlySet = false
+                        imageComposerSettings.seed = ""
+                        imageComposerSettings.negativePrompt = ""
+                    }
+                }
+            }
+
+            mediaOptionRow(L("Steps")) {
+                if isTurbo {
+                    StatusChip(L("Fixed schedule"), tone: .neutral)
+                } else {
+                    SettingsStepper(
+                        value: $imageComposerSettings.steps,
+                        range: 1 ... (isFlux3Klein ? 100 : 50)
+                    )
+                    .settingsLandingAnchor("imageGeneration.steps")
+                }
+            }
+
+            if supportsGuidance {
+                mediaOptionRow(L("Guidance (CFG)")) {
+                    SettingsTextField(
+                        placeholder: "3.5",
+                        text: Binding(
+                            get: { String(format: "%.1f", imageComposerSettings.guidance) },
+                            set: { if let v = Double($0) { imageComposerSettings.guidance = v } }
+                        ),
+                        monospaced: true
+                    )
+                    .frame(width: 72)
+                }
+            }
+
+            mediaOptionRow(L("Seed")) {
+                SettingsTextField(placeholder: L("Random"), text: seedText, monospaced: true)
+                    .frame(width: 120)
+            }
+
+            if imageComposerControls.strength {
+                mediaOptionRow(L("Strength")) {
+                    SettingsTextField(
+                        placeholder: "0.75",
+                        text: Binding(
+                            get: { String(format: "%.2f", imageComposerSettings.strength) },
+                            set: { if let v = Double($0) { imageComposerSettings.strength = v } }
+                        ),
+                        monospaced: true
+                    )
+                    .frame(width: 72)
+                }
+            }
+
+            if imageComposerControls.negativePrompt {
+                mediaOptionStackedSection(L("Negative Prompt")) {
+                    SettingsTextField(
+                        placeholder: L("Terms to avoid"),
+                        text: $imageComposerSettings.negativePrompt,
+                        axis: .vertical,
+                        lineLimit: 3,
+                        minLines: 2
+                    )
+                }
+            }
+
+            if ImageComposerRequestBuilder.hasUnsupportedEditOverrides(
+                controls: imageComposerControls, settings: imageComposerSettings,
+                canonical: selectedImagePickerItem?.imageCanonicalName
+            ) {
+                ThemeHairlineDivider()
+                SettingsButton(.tertiary, "Clear unsupported edit settings", size: .small) {
+                    if !imageComposerControls.strength {
+                        imageComposerSettings.strengthWasExplicitlySet = false
+                    }
+                    if !imageComposerControls.negativePrompt {
+                        imageComposerSettings.negativePrompt = ""
+                    }
+                }
+            }
+        }
+        .padding(PickerCardMetrics.padding)
+        .frame(width: 320)
+        .pickerCardSurface()
     }
 
 
@@ -6017,19 +6476,18 @@ extension FloatingInputCard {
         SelectorChip(isActive: showImageSizePicker) {
             showImageSizePicker.toggle()
         } content: {
-            HStack(spacing: theme.space.s4) {
+            SharedChipContent(spacing: theme.space.s4) {
                 Image(systemName: "aspectratio")
-                    .glyphSize(.micro, weight: .medium)
-                    .foregroundColor(theme.text.tertiary)
-                Text(selectedSizeLabel)
-                    .textStyle(.caption, weight: 500)
-                    .foregroundColor(theme.text.secondary)
-                    .monospacedDigit()
+                    .composerChipTextStyle(.caption, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.secondary)
+                Text(verbatim: selectedSizeLabel)
+                    .composerChipTextStyle(.caption, monospacedDigit: true, weight: 500)
+                    .composerChipInk("foreground", fallback: theme.text.secondary)
+                    .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .glyphSize(.tiny, weight: .semibold)
-                    .foregroundColor(theme.text.tertiary)
+                    .composerChipTextStyle(.caption, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.tertiary)
             }
-            .frame(height: ImageOptionChipSurface.contentHeight)
         }
         .assignedPopover(isPresented: $showImageSizePicker, width: 252, accessibilityLabel: L("Output image size"), arrowEdge: .top) {
             imageSizePopover
@@ -6474,6 +6932,9 @@ extension FloatingInputCard {
                         .lessonAnchor("lessons.encryptedChip", radius: .infinity)
                 }
                 PrivacyComposerChip()
+                if isMediaComposerActive && !isHarnessAgent {
+                    imageComposerChips
+                }
             }.catalogLayoutTarget("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap2")
 
             Spacer()
@@ -6501,6 +6962,11 @@ extension FloatingInputCard {
                 }
             }.catalogLayoutTarget("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap3")
         }.catalogLayoutTarget("component.library.22.elements.layout.floatingInputCard.buttonBar.horizontalGap")
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { width in
+            buttonBarWidth = width
+        }
     }
 
     // MARK: - Action Buttons

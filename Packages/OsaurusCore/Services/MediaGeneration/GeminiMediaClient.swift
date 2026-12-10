@@ -26,7 +26,7 @@ enum GeminiMediaCatalog {
             else { continue }
             models.append(
                 MediaModelInfo(
-                    target: MediaModelTarget(backend: .remoteProvider(provider.id), modelID: rawId),
+                    target: MediaModelTarget(backend: .remoteProvider(provider.id), modelID: bare),
                     displayName: "Nano Banana 3",
                     providerName: provider.name,
                     kind: .image,
@@ -42,6 +42,7 @@ enum GeminiMediaCatalog {
                         defaultThinkingLevel: "medium",
                         supportsImageEdit: true,
                         supportsUpscale: true,
+                        supportsNegativePrompt: false,
                         maxSourceImages: GeminiNanoBanana3ImageProfile.maxSourceImages
                     ),
                     pricing: MediaModelPricing(
@@ -60,6 +61,16 @@ enum GeminiMediaCatalog {
             )
         }
         return models
+    }
+
+    /// Filter out Gemini media-cataloged image models from chat/spawn model lists so
+    /// the model picker exposes a single Image Composer entry rather than a duplicate
+    /// plain-chat row (matching Venice's chat vs media separation).
+    static func chatModelIds(from discoveredModelIds: [String]) -> [String] {
+        discoveredModelIds.filter { rawId in
+            let bare = GeminiReasoningContract.bareModelId(rawId)
+            return !GeminiNanoBanana3ImageProfile.matches(modelId: bare)
+        }
     }
 }
 
@@ -153,34 +164,32 @@ actor GeminiMediaClient {
             return nil
         }()
 
-        // `imageOutputOptions.mimeType` accepts `image/png` and `image/jpeg`.
-        // Transparent backgrounds require PNG (JPEG returns HTTP 400 INVALID_ARGUMENT).
-        let outputOptions: GeminiImageOutputOptions? = {
-            if rawBackground == "TRANSPARENT" {
-                return GeminiImageOutputOptions(mimeType: "image/png")
-            }
-            switch request.format {
-            case .png:
-                return GeminiImageOutputOptions(mimeType: "image/png")
-            case .jpeg:
-                return GeminiImageOutputOptions(mimeType: "image/jpeg")
-            case .webp:
-                return nil
-            }
-        }()
-
+        // Gemini Developer API `v1beta` `ImageConfig` defines only:
+        // `aspectRatio`, `imageSize`, `background`, `task` (never `imageOutputOptions`).
         let imageConfig: GeminiImageConfig? = {
             guard
                 effectiveAspectRatio != nil || effectiveImageSize != nil
-                    || rawBackground != nil || wireTask != nil || outputOptions != nil
+                    || rawBackground != nil || wireTask != nil
             else { return nil }
             return GeminiImageConfig(
                 aspectRatio: effectiveAspectRatio,
                 imageSize: effectiveImageSize,
                 background: rawBackground,
-                task: wireTask,
-                imageOutputOptions: outputOptions
+                task: wireTask
             )
+        }()
+
+        // Per Google's `v1beta` schema, leaving `responseFormat` unset returns
+        // `image/png` automatically for `TRANSPARENT` and chooses the model default
+        // otherwise. Only send `responseFormat.image.mimeType` when JPEG is explicitly
+        // requested and compatible with the background mode.
+        let responseFormat: GeminiResponseFormatConfig? = {
+            if request.format == .jpeg && rawBackground != "TRANSPARENT" {
+                return GeminiResponseFormatConfig(
+                    image: GeminiImageResponseFormat(mimeType: "IMAGE_JPEG")
+                )
+            }
+            return nil
         }()
 
         let thinkingConfig: GeminiThinkingConfig? = {
@@ -203,6 +212,7 @@ actor GeminiMediaClient {
             seed: nil,
             responseMimeType: nil,
             responseJsonSchema: nil,
+            responseFormat: responseFormat,
             thinkingConfig: thinkingConfig
         )
 
@@ -245,7 +255,8 @@ actor GeminiMediaClient {
         let directory = outputDirectory ?? OsaurusPaths.generatedImages()
         let stemPrefix = "gemini-\(UUID().uuidString.lowercased())-\(batchIndex + 1)"
 
-        var results: [GeneratedMedia] = []
+        var rasterResults: [GeneratedMedia] = []
+        var svgResults: [GeneratedMedia] = []
         var partIndex = 0
         for part in parts {
             if part.thought == true { continue }
@@ -267,7 +278,7 @@ actor GeminiMediaClient {
                     extension: "svg",
                     stem: "\(stemPrefix)-\(partIndex)"
                 )
-                results.append(
+                svgResults.append(
                     GeneratedMedia(
                         url: url,
                         mimeType: "image/svg+xml",
@@ -283,7 +294,7 @@ actor GeminiMediaClient {
                     extension: detectedFormat.rawValue,
                     stem: "\(stemPrefix)-\(partIndex)"
                 )
-                results.append(
+                rasterResults.append(
                     GeneratedMedia(
                         url: url,
                         mimeType: "image/\(detectedFormat.rawValue)",
@@ -293,6 +304,10 @@ actor GeminiMediaClient {
                 )
             }
         }
+        // Order raster previews ahead of SVG layers so consumers inspecting
+        // `results.first` render the flattened PNG preview while still keeping
+        // the layered `.svg` artifact attached.
+        let results = rasterResults + svgResults
 
         guard !results.isEmpty else {
             // Surface any explanatory text the model returned instead of an image.
@@ -315,11 +330,13 @@ actor GeminiMediaClient {
         model: String,
         body: GeminiGenerateContentRequest
     ) async throws -> (Data, HTTPURLResponse) {
-        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedModel.isEmpty else {
+        let bareModel = GeminiReasoningContract.bareModelId(
+            model.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        guard !bareModel.isEmpty else {
             throw MediaGenerationError.invalidTarget
         }
-        let endpoint = "/models/\(trimmedModel):generateContent"
+        let endpoint = "/models/\(bareModel):generateContent"
         guard let url = provider.url(for: endpoint) else {
             throw MediaGenerationError.providerUnavailable
         }
