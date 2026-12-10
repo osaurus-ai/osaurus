@@ -151,6 +151,52 @@ struct StatusChip: View {
     }
 }
 
+// MARK: - Status Chip Button
+
+/// A `StatusChip` that opens something (Shared → the Sharing tab). Kept as a
+/// separate component so the many read-only chips can never become clickable.
+struct StatusChipButton: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    /// Already-localized text (rendered verbatim).
+    let text: String
+    var tone: StatusChip.Tone
+    var icon: String?
+    /// Already-localized tooltip.
+    var help: String?
+    let action: () -> Void
+
+    init(
+        _ text: String,
+        tone: StatusChip.Tone = .neutral,
+        icon: String? = nil,
+        help: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.text = text
+        self.tone = tone
+        self.icon = icon
+        self.help = help
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            StatusChip(text, tone: tone, icon: icon)
+                .opacity(isHovered ? 0.75 : 1)
+                .contentShape(Capsule())
+        }
+        .assignedBasePlainButtonStyle()
+        .assignedBaseKeyboardButton(10, action: action)
+        .onHover { isHovered = $0 }
+        .animation(reduceMotion ? nil : theme.motion.quick, value: isHovered)
+        .accessibilityAddTraits(.isButton)
+        .help(help ?? "")
+    }
+}
+
 // MARK: - Count Badge
 
 /// Neutral count pill next to page titles, section titles, tabs, and
