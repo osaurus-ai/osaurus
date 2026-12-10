@@ -10103,6 +10103,9 @@ final class ChatSession: ObservableObject {
                         "[Osaurus][Loop] exit=\(runResult.exit) iterations=\(runResult.iterations) "
                             + "elapsedMs=\(Int(Date().timeIntervalSince(loopStartedAt) * 1000))"
                     )
+                    if let outcome = ChatRunOutcome.classify(exit: runResult.exit) {
+                        delegatedToolFailure.recordCause(outcome.nodeFailure, runID: runId)
+                    }
                     if runResult.exit == .toolRejected {
                         // A rejected/failed tool row is already recorded in
                         // history for the user and for the model-visible
@@ -10286,6 +10289,7 @@ final class ChatSession: ObservableObject {
                                 }
                         } catch {
                             let message = failurePrefix + error.localizedDescription
+                            delegatedToolFailure.recordCause(WorkflowFailure.classify(error), runID: runId)
                             debugLog("send: final wrap-up call failed: \(error.localizedDescription)")
                             assistantTurn.content = message
                             lastStreamError = message
@@ -10394,10 +10398,15 @@ final class ChatSession: ObservableObject {
                     // download…") instead of a generic "Error:" prefix.
                     let privacyFilterMessage: String = pfError.localizedDescription
                     debugLog("send: privacy filter blocked send — " + privacyFilterMessage)
+                    delegatedToolFailure.recordCause(WorkflowFailure.classify(pfError), runID: runId)
                     assistantTurn.content = privacyFilterMessage
                     lastStreamError = privacyFilterMessage
                 } catch {
-                    if let outcome = ChatRunOutcome.classify(error: error) {
+                    let failure = WorkflowFailure.classify(error)
+                    let runOutcome = ChatRunOutcome.classify(error: error)
+                    delegatedToolFailure.recordCause(
+                        failure.kind == "error" ? runOutcome?.nodeFailure ?? failure : failure, runID: runId)
+                    if let outcome = runOutcome {
                         await close(assistantTurn, on: outcome, model: turnModelId, isRemote: isRemoteAgentTarget)
                         lastStreamError = error.localizedDescription
                         return

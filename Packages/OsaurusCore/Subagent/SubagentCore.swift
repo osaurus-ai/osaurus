@@ -287,24 +287,33 @@ public enum SubagentError: Error, Sendable, LocalizedError {
     case overBudget(String)
     /// Returned empty output after tool execution.
     case emptyExhausted(String)
-    /// Generic runtime failure; `retryable` chosen by the kind.
-    case executionFailed(message: String, retryable: Bool = true, reason: SubagentFailureReason? = nil)
+    /// Generic runtime failure; `retryable` chosen by the kind. `cause` is
+    /// the failure as classified where it happened (a delegated chat's
+    /// provider or model error), when one is known.
+    case executionFailed(
+        message: String, retryable: Bool = true, reason: SubagentFailureReason? = nil, cause: NodeRunFailure? = nil)
 
     public var message: String {
         switch self {
         case .denied(let m), .userDenied(let m, _), .unavailable(let m), .timedOut(let m, _, _), .iterationCap(let m),
             .toolRejected(let m), .overBudget(let m), .emptyExhausted(let m):
             return m
-        case .invalidArgs(let m, _, _), .executionFailed(let m, _, _):
+        case .invalidArgs(let m, _, _), .executionFailed(let m, _, _, _):
             return m
         }
+    }
+
+    /// The classified failure an `executionFailed` carries, if any.
+    public var cause: NodeRunFailure? {
+        if case .executionFailed(_, _, _, let cause) = self { return cause }
+        return nil
     }
 
     /// The closed reason the envelope carries: the one the throw site named,
     /// else the one the case itself implies.
     public var reason: SubagentFailureReason? {
         switch self {
-        case .userDenied(_, let reason), .executionFailed(_, _, let reason): return reason
+        case .userDenied(_, let reason), .executionFailed(_, _, let reason, _): return reason
         case .timedOut(_, let reason, _): return reason ?? .timeout
         case .iterationCap: return .iterationCap
         case .toolRejected: return .toolRejected
@@ -337,7 +346,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
         switch self {
         case .denied, .userDenied, .unavailable, .invalidArgs, .toolRejected: return false
         case .iterationCap, .overBudget, .emptyExhausted: return true
-        case .timedOut(_, _, let retryable), .executionFailed(_, let retryable, _): return retryable
+        case .timedOut(_, _, let retryable), .executionFailed(_, let retryable, _, _): return retryable
         }
     }
 
@@ -370,7 +379,7 @@ public enum SubagentError: Error, Sendable, LocalizedError {
         case .toolRejected(let m):
             return ToolEnvelope.failure(
                 kind: .rejected, message: m, tool: tool, retryable: retryable, metadata: metadata)
-        case .executionFailed(let m, _, _):
+        case .executionFailed(let m, _, _, _):
             return ToolEnvelope.failure(
                 kind: .executionError,
                 message: m,

@@ -1414,7 +1414,11 @@ public enum SubagentSession {
     /// (`cause_*`), which the step records in place of the envelope's
     /// generic kind.
     static func envelope(for error: Error, tool: String) -> String {
-        if let se = error as? SubagentError { return se.envelope(tool: tool) }
+        if let se = error as? SubagentError {
+            let envelope = se.envelope(tool: tool)
+            guard ChatExecutionContext.currentWorkflowRunId != nil, let cause = se.cause else { return envelope }
+            return WorkflowFailure.attachingCause(cause, to: envelope)
+        }
         let envelope: String
         if let metadata = ChatRunOutcome.envelopeMetadata(for: error) {
             envelope = ToolEnvelope.failure(

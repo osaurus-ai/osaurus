@@ -169,6 +169,8 @@ public final class BackgroundTaskManager: ObservableObject {
     struct CompletionWithToolFailure: Sendable {
         let result: DispatchResult
         let terminalToolFailure: DelegatedToolFailure?
+        /// How the run's last turn failed, classified where it failed.
+        let terminalCause: NodeRunFailure?
     }
     private var completionContinuations: [UUID: CheckedContinuation<CompletionWithToolFailure, Never>] = [:]
 
@@ -1579,21 +1581,34 @@ public final class BackgroundTaskManager: ObservableObject {
         await awaitCompletionWithToolFailure(id, timeoutSeconds: timeoutSeconds).result
     }
 
-    func awaitCompletionWithToolFailure(_ id: UUID, timeoutSeconds: UInt64 = 1800) async -> CompletionWithToolFailure {
+    /// `pausedBy` is a clock whose paused time (the task waiting on a person)
+    /// the timeout does not count.
+    func awaitCompletionWithToolFailure(
+        _ id: UUID, timeoutSeconds: UInt64 = 1800, pausedBy pauses: DeadlineClock? = nil
+    ) async -> CompletionWithToolFailure {
         if let state = backgroundTasks[id], !state.status.isActive {
             return completionSnapshot(for: id, result: resultFromState(state))
         }
         guard backgroundTasks[id] != nil else {
-            return CompletionWithToolFailure(result: .failed("Background task not found"), terminalToolFailure: nil)
+            return CompletionWithToolFailure(
+                result: .failed("Background task not found"), terminalToolFailure: nil, terminalCause: nil)
         }
 
         // Start a watchdog that will resume the continuation with a timeout error
         // if the task doesn't complete within the deadline.
+        let started = Date()
         let timeoutTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: timeoutSeconds * 1_000_000_000)
-            guard !Task.isCancelled else { return }
+            let budget = TimeInterval(timeoutSeconds)
+            var wait = budget
+            while true {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                guard let pauses, !pauses.hasElapsed(budget, since: started) else { break }
+                wait = max(1, pauses.remaining(budget, since: started))
+            }
             completionContinuations.removeValue(forKey: id)?.resume(returning:
-                CompletionWithToolFailure(result: .failed("Background task timed out"), terminalToolFailure: nil))
+                CompletionWithToolFailure(
+                    result: .failed("Background task timed out"), terminalToolFailure: nil, terminalCause: nil))
         }
 
         let result = await withCheckedContinuation { continuation in
@@ -2143,13 +2158,15 @@ public final class BackgroundTaskManager: ObservableObject {
 
     private func completionSnapshot(for id: UUID, result: DispatchResult) -> CompletionWithToolFailure {
         var failure: DelegatedToolFailure?
+        var cause: NodeRunFailure?
         if case .failed = result,
             let session = backgroundTasks[id]?.executionContext?.chatSession,
             session.sessionId == id
         {
             failure = session.delegatedToolFailure.current
+            cause = session.delegatedToolFailure.currentCause
         }
-        return CompletionWithToolFailure(result: result, terminalToolFailure: failure)
+        return CompletionWithToolFailure(result: result, terminalToolFailure: failure, terminalCause: cause)
     }
 
     private func resumeCompletion(for id: UUID, result: DispatchResult) {

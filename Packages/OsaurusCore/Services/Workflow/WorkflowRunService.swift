@@ -84,6 +84,17 @@ public final class WorkflowRunService {
         return CallerFolder(url: URL(fileURLWithPath: path, isDirectory: true), isScoped: false)
     }
 
+    /// Whether `callerFolder` would find a folder for `caller`, without
+    /// opening it.
+    static func hasCallerFolder(
+        _ caller: WorkflowCaller,
+        agentFolder: (UUID) -> (bookmark: Data?, path: String?)? = { AgentManager.shared.workingFolder(for: $0) }
+    ) -> Bool {
+        if let path = caller.folderPath, !path.isEmpty { return true }
+        guard let agentID = caller.agentID, let folder = agentFolder(agentID) else { return false }
+        return folder.bookmark != nil || folder.path?.isEmpty == false
+    }
+
     @discardableResult
     public func start(
         _ workflow: InstalledWorkflow, input: JSONValue, caller: WorkflowCaller, runID: UUID = UUID()

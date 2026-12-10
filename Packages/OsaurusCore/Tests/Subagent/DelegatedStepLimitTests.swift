@@ -113,7 +113,7 @@ struct DelegatedStepLimitTests {
                 maxSteps: 50
             )
             Issue.record("gaveUp must stay a failure")
-        } catch let SubagentError.executionFailed(message, retryable, _) {
+        } catch let SubagentError.executionFailed(message, retryable, _, _) {
             #expect(!retryable)
             #expect(message.hasPrefix("Gave up: No To field"))
             #expect(message.contains("Progress before stopping:\nActions taken:\n- Step 1: Open Mail"))
