@@ -5,10 +5,11 @@
 //  How a model points at a screenshot: the coordinate frame its `target.point`
 //  and zoom `region` are written in. It pairs with `VisionContext.frameBudget`
 //  (the image size and patch multiple frames are fitted to), and both are
-//  resolved per installed bundle. The frame comes from what the bundle states
-//  — its own declared metadata first, then a convention its config files
-//  state — and otherwise from a one-time calibration against synthetic
-//  screens with known targets (`GroundingCalibration`). When nothing
+//  resolved per installed bundle or hosted model id. The frame comes from what
+//  a bundle states — its own declared metadata first, then a convention its
+//  config files state — and otherwise (always, for a hosted model) from a
+//  one-time calibration against synthetic screens with known targets
+//  (`GroundingCalibration`). When nothing
 //  resolves, the model addresses elements by mark and `describe` only; its
 //  coordinates are never guessed.
 //
@@ -191,6 +192,28 @@ enum GroundingProfileResolver {
             return .needsCalibration(key)
         }
     }
+
+    /// The frame for a hosted model, which has no bundle to state one: what
+    /// calibration measured for its id (which carries the provider prefix),
+    /// else a calibration to run. Hosted APIs differ (pixels for some, 0–1000
+    /// for Qwen and Gemini), so none is assumed.
+    static func resolveHosted(
+        modelId: String,
+        budget: FrameBudget,
+        store: GroundingCalibrationStore = .shared
+    ) -> GroundingResolution {
+        let key = GroundingCalibrationKey(modelId: modelId, fingerprint: hostedFingerprint, budget: budget)
+        switch store.outcome(for: key) {
+        case .frame(let frame)?:
+            return .resolved(GroundingProfile(frame: frame, source: .calibrated))
+        case .marksOnly?:
+            return .marksOnly
+        case nil:
+            return .needsCalibration(key)
+        }
+    }
+
+    static let hostedFingerprint = "hosted"
 
     /// A grounding statement in one config object:
     /// `{"grounding": {"coordinate_frame": "…"}}`,

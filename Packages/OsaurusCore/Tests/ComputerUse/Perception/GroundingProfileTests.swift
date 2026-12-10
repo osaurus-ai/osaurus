@@ -92,6 +92,30 @@ final class GroundingProfileTests: XCTestCase {
         )
     }
 
+    func testHostedModelCalibratesOnceInsteadOfAssumingPixels() {
+        let cache = store()
+        guard
+            case .needsCalibration(let key) = GroundingProfileResolver.resolveHosted(
+                modelId: "nearai/Qwen/Qwen3.8-27B", budget: .standard, store: cache
+            )
+        else { return XCTFail("a hosted model with no calibration must calibrate") }
+        XCTAssertEqual(key.fingerprint, GroundingProfileResolver.hostedFingerprint)
+
+        cache.record(
+            GroundingCalibration.Result(outcome: .frame(.normalized1000), hits: [.normalized1000: 5], trials: 5),
+            for: key
+        )
+        XCTAssertEqual(
+            GroundingProfileResolver.resolveHosted(modelId: "nearai/Qwen/Qwen3.8-27B", budget: .standard, store: store()),
+            .resolved(GroundingProfile(frame: .normalized1000, source: .calibrated))
+        )
+        guard
+            case .needsCalibration = GroundingProfileResolver.resolveHosted(
+                modelId: "openrouter/qwen/qwen3.8-27b", budget: .standard, store: cache
+            )
+        else { return XCTFail("another provider's id calibrates on its own") }
+    }
+
     func testUnstatedBundleNeedsCalibrationThenUsesTheCache() throws {
         try write("config.json", ["model_type": "qwen3_vl"])
         try write("preprocessor_config.json", ["patch_size": 16, "merge_size": 2])

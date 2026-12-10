@@ -305,6 +305,35 @@ struct RemoteProviderModelDiscoveryTests {
         #expect(discovery.contextLengths == ["DeepSeek4-Flash": 524288])
     }
 
+    @Test func openAICompatibleDiscovery_readsDeclaredInputModalities() throws {
+        let body = Data(
+            """
+            {
+              "data": [
+                {"id": "Qwen/Qwen3.8-27B", "input_modalities": ["text", "image"],
+                 "architecture": {"inputModalities": ["text", "image"]}},
+                {"id": "openrouter-style", "architecture": {"input_modalities": ["Text", "Image", "Video"]}},
+                {"id": "camel-only", "architecture": {"inputModalities": ["text"]}},
+                {"id": "no-claim"},
+                {"id": "empty-claim", "input_modalities": []},
+                {"id": "off-spec", "input_modalities": "text", "architecture": "transformer"}
+              ]
+            }
+            """.utf8
+        )
+
+        let discovery = try RemoteProviderService.decodeOpenAICompatibleModelsDiscovery(
+            data: body, statusCode: 200, provider: makeProvider())
+
+        #expect(discovery.models.count == 6)
+        #expect(
+            discovery.inputModalities == [
+                "Qwen/Qwen3.8-27B": ["text", "image"],
+                "openrouter-style": ["text", "image", "video"],
+                "camel-only": ["text"],
+            ])
+    }
+
     @Test func openAICompatibleDiscovery_prefersVendorContextKeysInOrder() throws {
         let provider = makeProvider()
         let body = Data(

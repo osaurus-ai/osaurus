@@ -93,7 +93,8 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
     /// Whether the active model can accept image input — gates whether the loop
     /// may ever escalate to attaching a screenshot. Local bundles are checked via
     /// the media-capability heuristic + VLM bundle detection; remote models trust
-    /// the router's advertised vision capability.
+    /// the router's advertised vision capability, or the input modalities their
+    /// provider's `/v1/models` declares.
     @MainActor
     static func modelAcceptsImages(_ modelId: String) -> Bool {
         let id = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,7 +107,7 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
         if let meta = RemoteProviderManager.shared.osaurusRouterMetadata(for: unprefixed) {
             return meta.supportsVision
         }
-        return false
+        return RemoteProviderManager.shared.declaredInputModalities(forModel: id)?.contains("image") ?? false
     }
 
     /// A short, model-facing description of the active autonomy stance, injected
@@ -247,18 +248,31 @@ final class ComputerUseTool: OsaurusTool, PermissionedTool, @unchecked Sendable 
 
 extension VisionContext {
     /// The vision posture of a run on `modelId`: image support, local vs
-    /// remote, the user's cloud-vision consent and scrub mode, and for a
-    /// local bundle the frame budget from its preprocessor config plus its
-    /// grounding profile (or the calibration it still needs).
+    /// remote, the user's cloud-vision consent and scrub mode, and the
+    /// grounding profile (or the calibration it still needs). A local bundle
+    /// also gets the frame budget from its preprocessor config.
     @MainActor
     public static func resolved(for modelId: String) -> VisionContext {
         let acceptsImages = ComputerUseTool.modelAcceptsImages(modelId)
         guard let localModel = ModelManager.findInstalledMLXModel(named: modelId) else {
+            var grounding: GroundingProfile? = .providerPixels
+            var pending: GroundingCalibrationKey? = nil
+            if acceptsImages {
+                switch GroundingProfileResolver.resolveHosted(modelId: modelId, budget: .standard) {
+                case .resolved(let profile): grounding = profile
+                case .marksOnly: grounding = nil
+                case .needsCalibration(let key):
+                    grounding = nil
+                    pending = key
+                }
+            }
             return VisionContext(
                 modelAcceptsImages: acceptsImages,
                 modelIsLocal: false,
                 cloudConsent: CloudVisionConsent.shared.isGranted,
-                cloudScrubMode: CloudVisionConsent.shared.scrubMode
+                cloudScrubMode: CloudVisionConsent.shared.scrubMode,
+                grounding: grounding,
+                pendingCalibration: pending
             )
         }
         let budget = FrameBudget.resolve(modelDirectory: localModel.localDirectory)
