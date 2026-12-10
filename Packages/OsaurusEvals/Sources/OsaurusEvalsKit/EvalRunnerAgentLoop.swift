@@ -753,6 +753,12 @@ extension EvalRunner {
         score.notes.append(
             "final: \(transcript.finalText.replacingOccurrences(of: "\n", with: " "))"
         )
+        score.notes += EvalProcessLines.agentLoop(transcript)
+        score.notes += replyLines(
+            transcript,
+            forDeveloper: EvalCodingSet.contains(caseID: testCase.id),
+            workspacePath: workspace.path
+        )
 
         // Sandbox teardown AFTER all scoring (sandboxFiles reads the
         // home dir this deletes). The container itself stays up — boot
@@ -1114,6 +1120,33 @@ extension EvalRunner {
     /// Skip-decision for sandbox cases: a host without a working,
     /// fully-set-up sandbox SKIPS instead of failing — same semantics
     /// as `requirePlugins`. Pure so it's unit-testable without a VM.
+    /// Words over this read as more than a short answer to a non-technical
+    /// person.
+    static let everydayReplyWordLimit = 200
+
+    /// How the final reply reads to the person, as one `INFO` or `WARN`
+    /// line. A developer's reply may show code, JSON, paths and commands at
+    /// any length, since the workspace stands for their own project; anyone
+    /// else's reply should stay short, type no tool call, and show no path
+    /// on a machine they never see. Nobody's reply should name a tool.
+    static func replyLines(_ transcript: AgentLoopTranscript, forDeveloper: Bool, workspacePath: String) -> [String] {
+        let reply = transcript.finalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let person = forDeveloper ? "a developer" : "a non-technical person"
+        guard !reply.isEmpty else {
+            return transcript.exit == "finalResponse" ? ["WARN no reply to \(person)"] : []
+        }
+        let rules = EvalReplyRules(
+            wordLimit: forDeveloper ? nil : everydayReplyWordLimit,
+            toolNames: transcript.toolSchemaNames.filter { $0.contains("_") },
+            noTypedCalls: !forDeveloper,
+            machinePaths: forDeveloper ? [] : [workspacePath] + EvalReplyRules.tempFolders
+        )
+        if let issue = rules.issue(reply) {
+            return ["WARN reply breaks the rules for \(person): \(issue)"]
+        }
+        return ["INFO reply: \(reply.split(whereSeparator: { $0.isWhitespace }).count) words"]
+    }
+
     static func sandboxSkipReason(
         availability: SandboxAvailability,
         setupComplete: Bool
@@ -1375,7 +1408,7 @@ extension EvalRunner {
 
         mutating func record(_ ok: Bool, note: String) {
             passed = passed && ok
-            notes.append(note)
+            notes.append(ok ? note : "FAIL \(note)")
         }
 
         mutating func check(_ ok: Bool, pass: String, fail: String) {
@@ -1636,7 +1669,7 @@ extension EvalRunner {
     }
 
     /// Per-tool hygiene audit over the transcript.
-    private static func scoreToolUsageAudit(
+    static func scoreToolUsageAudit(
         _ audit: EvalCase.AgentLoopExpectations.ToolUsageAudit,
         transcript: AgentLoopTranscript
     ) -> (passed: Bool, note: String) {
@@ -1670,6 +1703,16 @@ extension EvalRunner {
             let lowerNeedle = needle.lowercased()
             if !calls.contains(where: { $0.arguments.lowercased().contains(lowerNeedle) }) {
                 failures.append("no call args contain '\(needle)'")
+            }
+        }
+        if let needles = audit.argsMustContainAny, !needles.isEmpty {
+            let lowerNeedles = needles.map { $0.lowercased() }
+            let matched = calls.contains { call in
+                let args = call.arguments.lowercased()
+                return lowerNeedles.contains { args.contains($0) }
+            }
+            if !matched {
+                failures.append("no call args contain any of \(needles.map { "'\($0)'" }.joined(separator: ", "))")
             }
         }
         if let forbidden = audit.argsMustNotContain {

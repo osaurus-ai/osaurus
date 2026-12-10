@@ -72,7 +72,11 @@ struct WorkspaceDirectoryFixtureTests {
             .filter { $0.pathExtension == "json" }
         for file in files {
             let testCase = try JSONDecoder().decode(EvalCase.self, from: Data(contentsOf: file))
-            let directory = try #require(testCase.fixtures.workspaceDirectory, "\(file.lastPathComponent)")
+            guard let directory = testCase.fixtures.workspaceDirectory else {
+                // Build cases start from an empty folder.
+                #expect(testCase.fixtures.workspaceFiles?.isEmpty ?? true, "\(file.lastPathComponent)")
+                continue
+            }
             var isDirectory: ObjCBool = false
             let path = package.appendingPathComponent("Fixtures").appendingPathComponent(directory).path
             #expect(

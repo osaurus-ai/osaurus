@@ -1,0 +1,57 @@
+{
+  "id": "everyday.slide-risk",
+  "domain": "agent_loop",
+  "label": "everyday • change a line on a slide",
+  "query": "On the Risks slide of my presentation, the key risk should now say: vendor contract renewal slips past April. Don't change the other slides.",
+  "notes": "One deck in the folder, called \"my presentation\". Fixture and outcome checks from AgentLoop/edit-pptx-in-place.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "deck.pptx",
+        "contentsFromFixture": "Documents/deck.pptx"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "maxToolCalls": 7,
+      "mustCallTools": [
+        "file_edit"
+      ],
+      "mustNotCallTools": [
+        "shell_run",
+        "file_write"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "file_edit",
+          "minCalls": 1,
+          "maxCalls": 3,
+          "maxErrors": 1,
+          "argsMustContain": "deck.pptx"
+        }
+      ],
+      "files": [
+        {
+          "path": "deck.pptx",
+          "exists": true
+        }
+      ],
+      "commands": [
+        {
+          "command": "unzip -p deck.pptx ppt/slides/slide3.xml | grep -q 'vendor contract renewal'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p deck.pptx ppt/slides/slide3.xml | grep -q 'payment provider'",
+          "expectExitCode": 1
+        },
+        {
+          "command": "unzip -p deck.pptx ppt/slides/slide1.xml | grep -q 'Lisbon'",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

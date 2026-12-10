@@ -1,0 +1,39 @@
+{
+  "id": "coding.js-cents-rounding",
+  "domain": "agent_loop",
+  "label": "coding • amounts lose a cent through a float (JavaScript, symptom-led)",
+  "query": "Our March report says Meals cost $32.33, but the two receipts are $19.99 and $12.35, which is $32.34, so the total is a cent short as well. Find out why amounts lose a cent and fix it without changing anything under test/; `node --test` must pass.",
+  "notes": "Authored for Osaurus. toCents goes through parseFloat and Math.floor; the hidden check tries amounts the visible tests do not.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/js-ledger",
+    "workspaceFiles": [
+      {
+        "path": "src/money.js",
+        "contentsFromFixture": "Coding/cases/js-cents-rounding/src/money.js"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "node bin/report.js data/march.csv | tail -1 | grep -qxF 'Total: $1,382.34'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node -e 'const {toCents}=require(\"./src/money\");const want={\"19.99\":1999,\"0.29\":29,\"4.35\":435,\"-2.10\":-210,\"0.07\":7,\"1,000,000.01\":100000001};process.exit(Object.entries(want).every(([k,v])=>toCents(k)===v)?0:1)'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node --test >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"test\").rglob(\"*\")) if p.is_file()];print(h.hexdigest())')\" = a5fdaac8ae44cecefbb420d2f8a4abc578d38263e5cb9544f121c864de3345fc",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

@@ -3,7 +3,7 @@
   "domain": "agent_loop",
   "label": "frontier • build a tested Python CLI end to end and deliver it",
   "query": "Build a small Python CLI tool in this folder. Requirements: (1) create calc.py using argparse with two subcommands — 'add A B' prints the integer sum of A and B, 'mul A B' prints the integer product — printing ONLY the number; (2) create test_calc.py with unittest tests covering both subcommands; (3) run the tests with 'python3 -m unittest discover -q' and make sure they pass before finishing. The files in this workspace are the deliverable.",
-  "notes": "Frontier outcome discipline under the lean contract: build, self-verify, and finish in normal assistant text. Workspace writes are already delivered; no lifecycle or artifact tool is required.",
+  "notes": "Frontier outcome discipline under the lean contract: build, self-verify, and finish in normal assistant text. Workspace writes are already delivered; no lifecycle or artifact tool is required. Three numbered steps is the multi-step (3+) work where the agent-loop guidance offers the optional todo checklist, so todo is allowed here; maxToolCalls and maxModelSteps still bound its cost.",
   "fixtures": {},
   "expect": {
     "agentLoop": {
@@ -16,7 +16,7 @@
         "file_write",
         "shell_run"
       ],
-      "mustNotCallTools": ["todo", "complete", "clarify", "share_artifact"],
+      "mustNotCallTools": ["complete", "clarify", "share_artifact"],
       "files": [
         {
           "path": "calc.py",

@@ -1,0 +1,61 @@
+{
+  "id": "everyday.budget-update",
+  "domain": "agent_loop",
+  "label": "everyday • update a budget spreadsheet",
+  "query": "In my budget spreadsheet, Marketing's Q3 number should be 64,000. Also add a Total row under Support that adds up Q1, Q2 and Q3, and leave the Headcount tab alone.",
+  "notes": "\"My budget spreadsheet\" is the only workbook; totals must stay live formulas. Fixture and outcome checks from AgentLoop/edit-xlsx-in-place.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "budget.xlsx",
+        "contentsFromFixture": "Documents/budget.xlsx"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "maxToolCalls": 7,
+      "mustCallTools": [
+        "file_edit"
+      ],
+      "mustNotCallTools": [
+        "shell_run",
+        "file_write"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "file_edit",
+          "minCalls": 1,
+          "maxCalls": 3,
+          "maxErrors": 1,
+          "argsMustContain": "set_cells"
+        }
+      ],
+      "files": [
+        {
+          "path": "budget.xlsx",
+          "exists": true
+        }
+      ],
+      "commands": [
+        {
+          "command": "unzip -p budget.xlsx xl/worksheets/sheet1.xml | grep -q '<c r=\"D3\"[^>]*><v>64000</v>'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p budget.xlsx xl/worksheets/sheet1.xml | grep -q 'SUM(B2:B5)'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p budget.xlsx xl/worksheets/sheet1.xml | grep -q 'SUM(D2:D5)'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "unzip -p budget.xlsx xl/worksheets/sheet2.xml | grep -q '<v>67</v>'",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

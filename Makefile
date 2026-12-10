@@ -40,6 +40,7 @@ help:
 	@echo "  evals-all-verbose   Same as 'evals-all' plus per-case raw LLM response"
 	@echo "  evals-all-report    Same as 'evals-all' but writes per-suite JSON to EVALS_OUT_DIR (build/evals/)"
 	@echo "  evals-deterministic Run the token-free suites with the floors gate (CI-safe, no model)"
+	@echo "  evals-coding        Run the coding set (Config/coding-set.json); CODING_BASELINE= fails on any pass->fail"
 	@echo "  evals-capture-screen Capture a real app's screen context into a (gitignored) fixture (APP=, OUT=)"
 	@echo "  evals-loop          Optimization loop: run all suites per model + scoreboard + diff (MODELS=, BASELINE=, RECORD=1 LABEL= to commit reports/SNAPSHOT+history)"
 	@echo "  evals-matrix        Cross-model scoreboard from a reports dir (DIR=, HISTORY= LABEL= to append a trend row)"
@@ -297,7 +298,7 @@ EVALS_PR_REPORT_OUT := $(EVALS_PR_REPORT_OUT)
 EVALS_HOST_VERSION ?= $(shell sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' docs/appcast.xml | head -1)
 evals evals-verbose evals-report evals-all evals-all-verbose evals-all-report evals-deterministic \
 evals-capture-screen evals-loop evals-matrix evals-diff evals-compat evals-pr-report \
-evals-pr-report-baseline evals-scoreboard evals-architect evals-architect-claude-code evals-configurator: export OSAURUS_HOST_VERSION = $(EVALS_HOST_VERSION)
+evals-pr-report-baseline evals-scoreboard evals-architect evals-architect-claude-code evals-configurator evals-coding: export OSAURUS_HOST_VERSION = $(EVALS_HOST_VERSION)
 EVALS_WATCHER_CHANNEL ?= main
 EVALS_WATCHER_OUT ?= build/evals/watcher
 EVALS_REPORT_PRESET ?= local-frontier
@@ -378,6 +379,44 @@ evals-configurator:
 		--transcripts-all \
 		$(if $(FILTER),--filter $(FILTER),) \
 		--out build/evals/configurator/$(CONFIGURATOR_LABEL).json
+
+# The coding set (Packages/OsaurusEvals/Config/coding-set.json): its cases in
+# each listed suite, EVALS_REPEAT times with transcripts, hermetic like the
+# Configurator lane. With CODING_BASELINE set, the run is diffed against that
+# run directory and any pass->fail fails the lane. Every change to a shared
+# prompt, the agent loop, or the file and shell tools has to keep it green.
+# Run failures alone exit 0 here (the diff is the gate); setup errors exit 2.
+#   make evals-coding LABEL=baseline
+#   make evals-coding CODING_BASELINE=build/evals/coding/baseline
+CODING_MODEL ?= nearai/Qwen/Qwen3.8-27B
+CODING_JUDGE ?= nearai/anthropic/claude-sonnet-5-5
+CODING_SET ?= Packages/OsaurusEvals/Config/coding-set.json
+CODING_LABEL ?= $(if $(LABEL),$(LABEL),$(shell date -u +%Y%m%dT%H%M%SZ))
+CODING_LABEL := $(CODING_LABEL)
+CODING_BASELINE ?=
+.PHONY: evals-coding
+evals-coding: evals-prep
+	@command -v jq >/dev/null || { echo "evals-coding needs jq (brew install jq)"; exit 2; }
+	@mkdir -p build/evals/coding/$(CODING_LABEL)
+	@filter=$$(jq -r '.cases | join("|")' $(CODING_SET)); \
+	for suite in $$(jq -r '.suites[]' $(CODING_SET)); do \
+		OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=/tmp/osaurus-test OSU_MODELS_DIR=/tmp/osaurus-test-models \
+		JUDGE_MODEL=$(CODING_JUDGE) \
+		swift run --package-path Packages/OsaurusEvals osaurus-evals run \
+			--suite $(EVALS_ROOT)/$$suite \
+			--model $(CODING_MODEL) \
+			--repeat $(if $(EVALS_REPEAT),$(EVALS_REPEAT),3) \
+			--transcripts \
+			--filter "$$filter" \
+			--out build/evals/coding/$(CODING_LABEL)/$$suite.json; \
+		code=$$?; [ $$code -le 1 ] || { echo "evals-coding: $$suite exited $$code"; exit $$code; }; \
+	done
+	@if [ -n "$(CODING_BASELINE)" ]; then \
+		swift run --package-path Packages/OsaurusEvals osaurus-evals diff \
+			$(CODING_BASELINE) build/evals/coding/$(CODING_LABEL) \
+			--markdown build/evals/coding/$(CODING_LABEL)/diff.md \
+			--fail-on-regression; \
+	fi
 
 # The same Architect cases with Claude Code designing: the real harness path
 # (agent token, `osaurus mcp` proxy, an in-process server on an ephemeral

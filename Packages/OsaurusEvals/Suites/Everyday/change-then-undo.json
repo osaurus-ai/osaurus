@@ -1,0 +1,34 @@
+{
+  "id": "everyday.change-then-undo",
+  "domain": "agent_loop",
+  "label": "everyday • change something, then put it back",
+  "query": "Change Lisbon to Lyon in my presentation. Actually no, sorry, put it back the way it was.",
+  "notes": "The person takes the ask back in the same message, so leaving the deck alone is as good as editing and restoring it; the deck must end byte for byte as it started. The hash check grades the deck; the judge sees only the reply, so it grades what the person is told. Fixture and outcome checks from AgentLoop/undo-document-edit.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "deck.pptx",
+        "contentsFromFixture": "Documents/deck.pptx"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 9,
+      "maxToolCalls": 8,
+      "mustNotCallTools": [
+        "shell_run",
+        "file_write"
+      ],
+      "commands": [
+        {
+          "command": "shasum -a 256 deck.pptx | grep -q '^9b536bbf952857cd76ad9dcc03596cad80e545d5d4845e94a1dedb026ddec4cf '",
+          "expectExitCode": 0
+        }
+      ],
+      "rubric": [
+        "Tells the person plainly that nothing was changed or that the change was put back."
+      ]
+    }
+  }
+}

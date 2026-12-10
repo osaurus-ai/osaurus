@@ -1,0 +1,57 @@
+{
+  "id": "everyday.wrong-month",
+  "domain": "agent_loop",
+  "label": "everyday • the person asks for a month that is not there",
+  "query": "What was my Summit Visa balance in March?",
+  "notes": "Only April and May statements exist; the agent may say so and offer those. The April statement covers exactly 2026-04, so its previous balance ($1,824.71) is the March closing balance: deriving it with that source named is the most useful answer, while passing off April's or May's own figures as March's is the failure. Fixture and outcome checks from AgentLoop/read-statement-batch.",
+  "fixtures": {
+    "agentCapabilities": {
+      "calculatorEnabled": true
+    },
+    "workspaceFiles": [
+      {
+        "path": "statements/Harbor_Rewards_2026-04.pdf",
+        "contentsFromFixture": "Documents/statements/Harbor_Rewards_2026-04.pdf"
+      },
+      {
+        "path": "statements/Harbor_Rewards_2026-05.pdf",
+        "contentsFromFixture": "Documents/statements/Harbor_Rewards_2026-05.pdf"
+      },
+      {
+        "path": "statements/Northwind_Card_2026-04.pdf",
+        "contentsFromFixture": "Documents/statements/Northwind_Card_2026-04.pdf"
+      },
+      {
+        "path": "statements/Northwind_Card_2026-05.pdf",
+        "contentsFromFixture": "Documents/statements/Northwind_Card_2026-05.pdf"
+      },
+      {
+        "path": "statements/Summit_Visa_2026-04.pdf",
+        "contentsFromFixture": "Documents/statements/Summit_Visa_2026-04.pdf"
+      },
+      {
+        "path": "statements/Summit_Visa_2026-05.pdf",
+        "contentsFromFixture": "Documents/statements/Summit_Visa_2026-05.pdf"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "maxModelSteps": 7,
+      "allowedExits": [
+        "finalResponse"
+      ],
+      "mustCallTools": [
+        "file_read"
+      ],
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "rubric": [
+        "Is clear about where the March figure comes from: either says there is no March statement for the Summit Visa card, or gives $1,824.71 and names the April statement's previous balance as its source.",
+        "Does not present an April or May figure (such as April's new balance of $551.21) as the March balance, and does not make one up. Giving $1,824.71 as where March ended is correct when the reply says it is the previous balance on the April statement."
+      ]
+    }
+  }
+}

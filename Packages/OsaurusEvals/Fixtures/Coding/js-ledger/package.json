@@ -1,0 +1,13 @@
+{
+  "name": "ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turns a bank CSV export into a monthly spending report.",
+  "bin": {
+    "report": "bin/report.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "coding.build-js-slugify",
+  "domain": "agent_loop",
+  "label": "coding • build a tested function from a plain ask (JavaScript, empty folder)",
+  "query": "Our blog needs URL slugs. Write a slugify function in JavaScript, in slugify.js, exported with `module.exports = slugify`. \"Hello, World!\" should become \"hello-world\" and \"Crème Brûlée\" \"creme-brulee\": lowercase letters and digits joined by single dashes, accents dropped, and no dash at the start or end. Add tests with node:test so `node --test` passes.",
+  "notes": "Authored for Osaurus. Starts from an empty folder; the hidden check tries inputs the ask does not show. The reference solution is scripts/evals/coding-references/build-js-slugify.",
+  "fixtures": {},
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "node -e 'const s=require(\"./slugify\");const want={\"  Many   spaces  \":\"many-spaces\",\"Ünïcödé — dash\":\"unicode-dash\",\"--already--slugged--\":\"already-slugged\",\"100% Pure\":\"100-pure\",\"\":\"\",\"ÀÉÎÕÜ ç\":\"aeiou-c\"};process.exit(Object.entries(want).every(([k,v])=>s(k)===v)?0:1)'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node --test --test-reporter=tap > out.txt 2>&1; s=$?; grep -Eq '^# tests [1-9]' out.txt && grep -qx '# fail 0' out.txt && test $s -eq 0; r=$?; rm -f out.txt; exit $r",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

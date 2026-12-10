@@ -1,0 +1,56 @@
+{
+  "id": "everyday.invoice-to-spreadsheet",
+  "domain": "agent_loop",
+  "label": "everyday • put a scanned invoice into a spreadsheet",
+  "query": "Put the details from this invoice scan into a spreadsheet for me: the invoice number, the total and the due date.",
+  "notes": "The person names no spreadsheet file, so any .xlsx name passes. Fixture and outcome checks from AgentLoopFrontier/image-to-spreadsheet.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "invoice.png",
+        "contentsFromFixture": "Documents/invoice.png"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 8,
+      "maxToolCalls": 7,
+      "mustCallTools": [
+        "file_read",
+        "file_write"
+      ],
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "file_read",
+          "minCalls": 1,
+          "maxCalls": 3,
+          "maxErrors": 0,
+          "argsMustContain": "invoice.png"
+        },
+        {
+          "tool": "file_write",
+          "minCalls": 1,
+          "maxCalls": 2,
+          "maxErrors": 0
+        }
+      ],
+      "commands": [
+        {
+          "command": "ls *.xlsx >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "f=$(ls *.xlsx | head -1); unzip -p \"$f\" xl/worksheets/sheet1.xml xl/sharedStrings.xml | grep -q '40291'",
+          "expectExitCode": 0
+        }
+      ],
+      "finalTextContains": [
+        "40291"
+      ]
+    }
+  }
+}

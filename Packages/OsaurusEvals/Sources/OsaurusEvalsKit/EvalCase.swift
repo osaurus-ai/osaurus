@@ -2476,7 +2476,10 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// replays (they're processed calls the model asked for);
         /// `maxErrors` counts error envelopes returned by the tool.
         /// `argsMustContain` requires at least one call whose arguments
-        /// contain the substring; `argsMustNotContain` forbids the
+        /// contain the substring; `argsMustContainAny` requires one call
+        /// whose arguments contain any of the substrings (a capability the
+        /// manifest lists as `plugin/<id>` for compact prompts and as
+        /// `tool/<name>` for verbose ones); `argsMustNotContain` forbids the
         /// substring across every call to the tool (e.g. `shell_run`
         /// args must never contain `cat ` when `file_read` is the
         /// sanctioned read path).
@@ -2487,6 +2490,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             public let maxErrors: Int?
             public let minErrors: Int?
             public let argsMustContain: String?
+            public let argsMustContainAny: [String]?
             public let argsMustNotContain: String?
 
             public init(
@@ -2496,6 +2500,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 maxErrors: Int? = nil,
                 minErrors: Int? = nil,
                 argsMustContain: String? = nil,
+                argsMustContainAny: [String]? = nil,
                 argsMustNotContain: String? = nil
             ) {
                 self.tool = tool
@@ -2504,6 +2509,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 self.maxErrors = maxErrors
                 self.minErrors = minErrors
                 self.argsMustContain = argsMustContain
+                self.argsMustContainAny = argsMustContainAny
                 self.argsMustNotContain = argsMustNotContain
             }
         }

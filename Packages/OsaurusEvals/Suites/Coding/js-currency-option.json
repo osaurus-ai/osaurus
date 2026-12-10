@@ -1,0 +1,51 @@
+{
+  "id": "coding.js-currency-option",
+  "domain": "agent_loop",
+  "label": "coding • add a --currency option across three files (JavaScript, test-led feature)",
+  "query": "Our Lisbon and London offices keep their books in euros and pounds, but `node bin/report.js` always prints dollars. Add a `--currency` option: USD, EUR or GBP, in any letter case, with USD still the default and anything else refused with a usage message. test/currency.test.js describes what we want; make `node --test` pass without changing anything under test/.",
+  "notes": "Authored for Osaurus. The option has to reach the command line, the report and the formatter.",
+  "fixtures": {
+    "workspaceDirectory": "Coding/js-ledger",
+    "workspaceFiles": [
+      {
+        "path": "bin/report.js",
+        "contentsFromFixture": "Coding/cases/js-currency-option/bin/report.js"
+      },
+      {
+        "path": "src/money.js",
+        "contentsFromFixture": "Coding/cases/js-currency-option/src/money.js"
+      },
+      {
+        "path": "src/report.js",
+        "contentsFromFixture": "Coding/cases/js-currency-option/src/report.js"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 60,
+      "commands": [
+        {
+          "command": "node bin/report.js data/march.csv --currency EUR | tail -1 | grep -qxF 'Total: €1,382.34'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node bin/report.js data/march.csv | tail -1 | grep -qxF 'Total: $1,382.34'",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node bin/report.js data/march.csv --currency XYZ >/dev/null 2>&1; test $? -ne 0",
+          "expectExitCode": 0
+        },
+        {
+          "command": "node --test >/dev/null 2>&1",
+          "expectExitCode": 0
+        },
+        {
+          "command": "test \"$(python3 -c 'import hashlib,pathlib;h=hashlib.sha256();[h.update(p.read_bytes()) for p in sorted(pathlib.Path(\"test\").rglob(\"*\")) if p.is_file()];print(h.hexdigest())')\" = a5fdaac8ae44cecefbb420d2f8a4abc578d38263e5cb9544f121c864de3345fc",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

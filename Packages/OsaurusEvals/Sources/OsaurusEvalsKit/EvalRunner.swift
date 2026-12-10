@@ -2192,9 +2192,12 @@ public enum EvalRunner {
         let created = await TeamSeeder.create(teammates, workingFolder: folder.path)
         // Builder's template leaves its project folder to the user; the
         // Builder cases are written for a user who picked one (the scratch
-        // folder, which is not a git repository).
+        // folder, which is not a git repository). A picked folder carries its
+        // bookmark; a bare path is the "no access" setup blocker instead.
         for var agent in created where agent.teammate == .builder && agent.workingFolderPath == nil {
             agent.workingFolderPath = folder.path
+            agent.workingFolderBookmark = try? folder.bookmarkData(
+                options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
             AgentManager.shared.update(agent)
         }
         return folder

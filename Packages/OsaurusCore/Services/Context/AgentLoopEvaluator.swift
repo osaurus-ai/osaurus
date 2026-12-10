@@ -1544,34 +1544,21 @@ public enum AgentLoopEvaluator {
                     }
                 }
             }
-            var runResult = try await runTurn()
-            var earlierIterations = 0
-            while case .finalResponse = runResult.exit, !pendingFollowUps.isEmpty {
-                commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
-                earlierIterations += runResult.iterations
-                turnFinalTexts.append(finalText)
-                let next = pendingFollowUps.removeFirst()
-                history.append(ChatMessage(role: "assistant", content: finalText))
-                history.append(ChatMessage(role: "user", content: next))
-                turnText.set(next)
-                finalText = ""
-                runResult = try await runTurn()
-            }
-            commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
-            // Production parity (ChatView): when the iteration budget is
-            // exhausted mid-task, chat sends ONE final tool-free request over
-            // the same trimmed history and streams that as the visible
-            // answer. Without this, a cap-hitting eval run scores an empty
-            // finalText that no production user would ever see. The exit
-            // label stays `iterationCapReached` — cases can still assert the
-            // cap — but the transcript carries the wrap-up text.
-            if case .iterationCapReached = runResult.exit {
+            // Production parity (ChatView `streamToolFreeWrapUp`): ONE
+            // tool-free request over the same trimmed history with the
+            // surface's notice appended, streamed as the visible answer. The
+            // exit label is unchanged — cases can still assert the cap — but
+            // the transcript carries the text a chat user would see.
+            func toolFreeWrapUp(notice: String, emptyText: String) async {
                 var msgs: [ChatMessage] = [ChatMessage(role: "system", content: systemPrompt)]
                 msgs.append(contentsOf: history)
-                let trimmed = AgentLoopBudget.trimPreservingSystemPrefix(
-                    msgs,
-                    with: budgetManager,
-                    watermark: watermark
+                let trimmed = AgentLoopBudget.appendingTransientNotices(
+                    [notice],
+                    to: AgentLoopBudget.trimPreservingSystemPrefix(
+                        msgs,
+                        with: budgetManager,
+                        watermark: watermark
+                    )
                 )
                 // No tool schema on the wrap-up call (mirrors chat's
                 // `tools: nil`), so the token estimate excludes toolTokens.
@@ -1601,13 +1588,55 @@ public enum AgentLoopEvaluator {
                         }
                     } else { completionUsageComplete = false }
                     finalText = response.text
-                    try ResponsesEvaluationStep.requireNaturalFinal(response)
+                    if response.completion.status == .completed,
+                        finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    {
+                        finalText = emptyText
+                    } else {
+                        try ResponsesEvaluationStep.requireNaturalFinal(response)
+                    }
                 } catch {
                     completionUsageComplete = false
                     providerInputUsageComplete = false
                     noticesSeen.append("[post-cap wrap-up failed: \(error)]")
                 }
             }
+            // What ChatView shows after the loop returns: the step-limit
+            // fallback (no wrap-up call while a to-do is unfinished), the
+            // capped-run wrap-up, or the truthful-status step after a
+            // promise or a replayed failure.
+            func finishTurn(_ result: AgentToolLoop.RunResult) async {
+                if case .iterationCapReached = result.exit {
+                    if let pending = result.unfinishedTodoCount, pending > 0 {
+                        finalText = AgentToolLoop.unfinishedTodoCapFallback(pending: pending)
+                        noticesSeen.append("[post-cap: \(pending) unfinished to-do item(s), no wrap-up call]")
+                    } else {
+                        await toolFreeWrapUp(
+                            notice: AgentToolLoop.iterationCapWrapUpNotice,
+                            emptyText: AgentToolLoop.iterationCapEmptyWrapUpText
+                        )
+                    }
+                }
+                if let notice = result.wrapUpNotice {
+                    await toolFreeWrapUp(notice: notice, emptyText: AgentToolLoop.incompleteWorkEmptyWrapUpText)
+                }
+            }
+            var runResult = try await runTurn()
+            await finishTurn(runResult)
+            var earlierIterations = 0
+            while case .finalResponse = runResult.exit, !pendingFollowUps.isEmpty {
+                commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
+                earlierIterations += runResult.iterations
+                turnFinalTexts.append(finalText)
+                let next = pendingFollowUps.removeFirst()
+                history.append(ChatMessage(role: "assistant", content: finalText))
+                history.append(ChatMessage(role: "user", content: next))
+                turnText.set(next)
+                finalText = ""
+                runResult = try await runTurn()
+                await finishTurn(runResult)
+            }
+            commitBatch(pendingBatch.finish(runExit: Self.describe(runResult.exit)))
             // A run ended by a successful `complete` intercept IS the
             // model's final response (the summary), not a surface
             // interruption — report it as the happy-path exit so cases

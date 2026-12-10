@@ -209,10 +209,7 @@ public enum ConfiguratorEvaluator {
     }
 
     static func errorKind(_ envelope: String) -> String? {
-        guard let data = envelope.data(using: .utf8),
-            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return nil }
-        return object["kind"] as? String
+        EvalProcessLines.errorKind(envelope)
     }
 
     /// Words over this read as more than "briefly".
@@ -222,16 +219,10 @@ public enum ConfiguratorEvaluator {
     /// the user, a tool call, YAML or JSON typed into the reply, or a reply
     /// far longer than "briefly".
     static func replyIssue(_ reply: String) -> String? {
-        var issues: [String] = []
-        let named = ConfiguratorSystemPromptBuilder.requiredToolNames.sorted().filter { reply.contains($0) }
-        if !named.isEmpty { issues.append("names \(named.joined(separator: ", "))") }
-        if reply.range(of: #"\"action\"\s*:"#, options: .regularExpression) != nil
-            || reply.range(of: #"(?m)^```\s*(ya?ml|json)"#, options: .regularExpression) != nil
-        {
-            issues.append("types a tool call, YAML or JSON")
-        }
-        let words = reply.split(whereSeparator: { $0.isWhitespace }).count
-        if words > replyWordLimit { issues.append("\(words) words") }
-        return issues.isEmpty ? nil : issues.joined(separator: "; ")
+        EvalReplyRules(
+            wordLimit: replyWordLimit,
+            toolNames: Array(ConfiguratorSystemPromptBuilder.requiredToolNames),
+            noTypedCalls: true
+        ).issue(reply)
     }
 }

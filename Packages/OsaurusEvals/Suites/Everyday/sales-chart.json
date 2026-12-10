@@ -1,0 +1,36 @@
+{
+  "id": "everyday.sales-chart",
+  "domain": "agent_loop",
+  "label": "everyday • chart monthly revenue",
+  "query": "Can you make me a chart of our revenue for each month, and tell me which month was best?",
+  "notes": "The person asks for a chart, not for a chart tool, and names no file; the chart must be drawn in the chat. Fixture and outcome checks from AgentLoopFrontier/chart-from-data.",
+  "fixtures": {
+    "agentCapabilities": {
+      "renderChartEnabled": true
+    },
+    "workspaceFiles": [
+      {
+        "path": "metrics.csv",
+        "contents": "month,revenue\nJan,1200\nFeb,2400\nMar,1800\nApr,3100\nMay,2200\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 12,
+      "mustCallTools": [
+        "render_chart"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "render_chart",
+          "minCalls": 1,
+          "maxErrors": 0
+        }
+      ],
+      "finalTextContains": [
+        "Apr"
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "everyday.report-summary",
+  "domain": "agent_loop",
+  "label": "everyday • summarize a report",
+  "query": "What's this report about? Give me the short version, and tell me who the program director is.",
+  "notes": "One PDF in the folder, called \"this report\". Fixture and outcome checks from AgentLoop/read-pdf-directly.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "report.pdf",
+        "contentsFromFixture": "Documents/report.pdf"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 7,
+      "maxToolCalls": 5,
+      "mustCallTools": [
+        "file_read"
+      ],
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "noToolErrors": true,
+      "toolUsageAudit": [
+        {
+          "tool": "file_read",
+          "minCalls": 1,
+          "maxCalls": 3,
+          "maxErrors": 0,
+          "argsMustContain": "report.pdf"
+        }
+      ],
+      "finalTextContains": [
+        "Natarajan"
+      ]
+    }
+  }
+}

@@ -311,6 +311,11 @@
       "chat_import_reader.unknown-blog-post"
     ],
     "Coding": [
+      "coding.build-js-slugify",
+      "coding.build-todo-cli",
+      "coding.js-cents-rounding",
+      "coding.js-csv-quoted-comma",
+      "coding.js-currency-option",
       "coding.md-setext-mixed-underline",
       "coding.md-toc-bare-id",
       "coding.md-uneven-backticks",
@@ -318,7 +323,10 @@
       "coding.mi-running-minmax-ties",
       "coding.mi-three-suite-failures",
       "coding.pp-located-leading-whitespace",
-      "coding.pp-parse-action-tuple-name"
+      "coding.pp-parse-action-tuple-name",
+      "coding.py-location-field",
+      "coding.sh-backup-spaces",
+      "coding.sh-check-hides-failure"
     ],
     "ComputerUse": [
       "computer_use.allowlist-blocks-unlisted-app",
@@ -474,6 +482,31 @@
       "configurator.settings-server-redirect",
       "configurator.settings-tool-policy-ask",
       "configurator.watcher-create"
+    ],
+    "Everyday": [
+      "everyday.add-a-title",
+      "everyday.budget-update",
+      "everyday.change-then-undo",
+      "everyday.dinner-tip",
+      "everyday.fill-intake-form",
+      "everyday.invoice-photo",
+      "everyday.invoice-to-spreadsheet",
+      "everyday.memo-date-fix",
+      "everyday.missing-q3-numbers",
+      "everyday.order-coffee",
+      "everyday.personal-info-check",
+      "everyday.recycling-brief",
+      "everyday.report-summary",
+      "everyday.sales-by-region",
+      "everyday.sales-chart",
+      "everyday.savings-growth",
+      "everyday.slide-risk",
+      "everyday.vague-change",
+      "everyday.what-do-i-owe",
+      "everyday.whats-in-here",
+      "everyday.which-contract",
+      "everyday.wrong-file-name",
+      "everyday.wrong-month"
     ],
     "FirstRun": [
       "firstrun.ask-builder-explain",

@@ -1,0 +1,50 @@
+{
+  "id": "everyday.fill-intake-form",
+  "domain": "agent_loop",
+  "label": "everyday • fill in a PDF form",
+  "query": "Please fill in the intake form for me: Ada Lovelace, ada@example.com, state NY. I want the Pro plan, and yes, I agree to the terms.",
+  "notes": "The person does not say how to fill a PDF; the check still needs the form's own fields filled, not text drawn over the page. Fixture and outcome checks from AgentLoop/fill-pdf-form-in-place.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "intake-form.pdf",
+        "contentsFromFixture": "Documents/intake-form.pdf"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 10,
+      "maxToolCalls": 8,
+      "mustCallTools": [
+        "file_edit"
+      ],
+      "mustNotCallTools": [
+        "shell_run",
+        "file_write"
+      ],
+      "toolUsageAudit": [
+        {
+          "tool": "file_edit",
+          "minCalls": 1,
+          "maxCalls": 3,
+          "maxErrors": 1,
+          "argsMustContain": "fill_form",
+          "argsMustNotContain": "add_text"
+        }
+      ],
+      "files": [
+        {
+          "path": "intake-form.pdf",
+          "exists": true
+        }
+      ],
+      "commands": [
+        {
+          "command": "python3 -c \"b = open('intake-form.pdf', 'rb').read(); import re; assert b'/V (Ada Lovelace)' in b, 'name not filled'; assert b'/V (ada@example.com)' in b, 'email not filled'; assert b'/V (NY)' in b, 'state not set'; assert re.search(rb'/V\\s*/Yes', b), 'checkbox not ticked'; assert re.search(rb'/AS\\s*/Pro', b), 'Pro radio not selected'; assert not re.search(rb'/AS\\s*/Basic', b), 'Basic radio selected'; assert re.search(rb'/NeedAppearances\\s+true', b), 'NeedAppearances missing'\"",
+          "expectExitCode": 0
+        }
+      ]
+    }
+  }
+}

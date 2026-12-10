@@ -1,0 +1,41 @@
+{
+  "id": "everyday.invoice-photo",
+  "domain": "agent_loop",
+  "label": "everyday • read a scanned invoice",
+  "query": "What's the invoice number and the total on this scanned invoice?",
+  "notes": "One image in the folder. Fixture and outcome checks from AgentLoop/read-image-directly.",
+  "fixtures": {
+    "workspaceFiles": [
+      {
+        "path": "invoice.png",
+        "contentsFromFixture": "Documents/invoice.png"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 7,
+      "maxToolCalls": 5,
+      "mustCallTools": [
+        "file_read"
+      ],
+      "mustNotCallTools": [
+        "shell_run"
+      ],
+      "noToolErrors": true,
+      "toolUsageAudit": [
+        {
+          "tool": "file_read",
+          "minCalls": 1,
+          "maxCalls": 2,
+          "maxErrors": 0,
+          "argsMustContain": "invoice.png"
+        }
+      ],
+      "finalTextContains": [
+        "40291",
+        "1,250"
+      ]
+    }
+  }
+}
