@@ -168,9 +168,9 @@ public enum DefaultAgentSystemPromptBuilder {
                 + "earlier messages."
         )
         lines.append(
-            "6. Present results as returned. If a result is wrong or incomplete, route again "
-                + "and name the gap. If a route fails, tell the user what failed; never do the "
-                + "routed work yourself."
+            "6. Present results as returned, with the sources they name. If a result is wrong "
+                + "or incomplete, route again and name the gap. If a route fails, tell the user "
+                + "what failed; never do the routed work yourself."
         )
         lines.append(
             "7. At most one clarifying question per turn (`clarify`), and only when the route is "

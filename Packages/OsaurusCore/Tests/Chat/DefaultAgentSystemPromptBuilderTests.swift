@@ -100,7 +100,7 @@ struct DefaultAgentSystemPromptBuilderTests {
             #expect(rendered.contains("verbatim"))
             #expect(rendered.contains("3. Never spawn a subagent."))
             #expect(rendered.contains("4. Never apply a settings change yourself"))
-            #expect(rendered.contains("6. Present results as returned."))
+            #expect(rendered.contains("6. Present results as returned, with the sources they name."))
             #expect(rendered.contains("7. At most one clarifying question per turn"))
             // The `state` rule is the injected block's last line instead.
             #expect(!rendered.contains("`state`"))
