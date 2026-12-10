@@ -170,10 +170,13 @@ final class WorkflowsOverviewModel: ObservableObject {
     /// The fires of the workflow's automations that failed before the
     /// workflow started, newest first.
     func refusedFires(ofWorkflow id: UUID) -> [EventRun] {
-        automations(forWorkflowID: id)
-            .flatMap { recentRuns[$0.id] ?? [] }
-            .filter { $0.status == .failed && $0.workflowRunId == nil }
-            .sorted { $0.firedAt > $1.firedAt }
+        let fires: [EventRun] = automations(forWorkflowID: id).flatMap { (event: OsaurusEvent) -> [EventRun] in
+            recentRuns[event.id] ?? []
+        }
+        let refused = fires.filter { (run: EventRun) -> Bool in
+            run.status == .failed && run.workflowRunId == nil
+        }
+        return refused.sorted { (a: EventRun, b: EventRun) -> Bool in a.firedAt > b.firedAt }
     }
 
     // MARK: Watching
