@@ -344,10 +344,10 @@ struct WorkflowDetailStatusLineTests {
     }
 }
 
-private func fire(_ status: EventRunStatus, for event: OsaurusEvent, at date: Date) -> EventRun {
+private func fire(_ status: EventRunStatus, for event: OsaurusEvent, at date: Date, started: Bool = true) -> EventRun {
     EventRun(
         eventId: event.id, eventName: event.name, sourceKind: event.sourceKind, actionKind: .workflow,
-        firedAt: date, status: status)
+        firedAt: date, status: status, workflowRunId: started ? UUID() : nil)
 }
 
 struct WorkflowAutomationStateTests {
@@ -374,6 +374,8 @@ struct WorkflowAutomationStateTests {
         let line = WorkflowAutomationState.line(on, latestSettled: failed, now: wednesday, style: us)
         #expect(line.text == "Last run failed yesterday")
         #expect(line.tone == .error)
+        let refused = fire(.failed, for: on, at: wednesday.addingTimeInterval(-86_400), started: false)
+        #expect(WorkflowAutomationState.line(on, latestSettled: refused, now: wednesday, style: us).text == "Could not start yesterday")
     }
 
     @Test func watchingAndOn() {

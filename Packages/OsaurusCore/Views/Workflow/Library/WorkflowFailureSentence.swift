@@ -16,11 +16,20 @@ enum WorkflowActivityRemedy: Equatable {
     case fix(WorkflowFailureRemedy)
     /// A connection asked to sign in again: Set Up has Sign In Again.
     case signInAgain
+    /// The workflow still needs setup before it can run.
+    case setUp
+    /// A key the run needed is not in the Vault.
+    case addKeys
+    /// The automation's target is gone: its row on the workflow's page.
+    case fixAutomation
 
     var title: String {
         switch self {
         case .fix(let remedy): return remedy.title
-        case .signInAgain: return L("Sign in again")
+        case .signInAgain: return L("Sign In Again")
+        case .setUp: return L("Set Up")
+        case .addKeys: return L("Add Keys")
+        case .fixAutomation: return L("Open Automation")
         }
     }
 }
@@ -46,7 +55,7 @@ enum WorkflowFailureSentence {
         if run.status == .needsSetup {
             return WorkflowFailureExplanation(
                 sentence: L("\(run.workflowName) needs to be set up before it can run."),
-                failedStep: step, shortReason: L("needs setup"), remedy: nil)
+                failedStep: step, shortReason: L("needs setup"), remedy: .setUp)
         }
         guard let failure else {
             let sentence = step.map { L("“\($0)” did not finish.") } ?? L("\(run.workflowName) did not finish.")
@@ -59,11 +68,42 @@ enum WorkflowFailureSentence {
             failedStep: step, shortReason: shortReason(failure.kind), remedy: remedy)
     }
 
-    /// An automation that could not start its workflow at all.
-    static func explain(refused eventRun: EventRun, workflowName: String) -> WorkflowFailureExplanation {
-        WorkflowFailureExplanation(
-            sentence: append(eventRun.error, to: L("Osaurus could not start \(workflowName).")),
-            failedStep: nil, shortReason: nil, remedy: nil)
+    /// An automation that could not start its workflow at all. `needsSetup`:
+    /// the workflow still needs setup now, so Set Up is the fix; a setup
+    /// problem since cleared leaves Run Again.
+    static func explain(
+        refused eventRun: EventRun, workflowName: String, needsSetup: Bool = false, inputSchema: JSONValue? = nil
+    ) -> WorkflowFailureExplanation {
+        var detail = eventRun.error
+        if eventRun.reason == "invalid_input", let error = detail, let issues = legacyInputIssues(error) {
+            detail = WorkflowRunWorker.inputProblem(issues, schema: inputSchema ?? .null)
+        }
+        return WorkflowFailureExplanation(
+            sentence: append(detail, to: L("Osaurus could not start \(workflowName).")),
+            failedStep: nil, shortReason: nil, remedy: remedy(refusedFor: eventRun.reason, needsSetup: needsSetup))
+    }
+
+    /// Fires recorded before input problems were written in plain words
+    /// kept the validator's "$.email: is required; …" text.
+    static func legacyInputIssues(_ error: String) -> [SchemaIssue]? {
+        guard let start = error.range(of: ": $") else { return nil }
+        let issues = error[error.index(before: start.upperBound)...]
+            .components(separatedBy: "; ")
+            .compactMap { part -> SchemaIssue? in
+                guard part.hasPrefix("$"), let colon = part.range(of: ": ") else { return nil }
+                return SchemaIssue(
+                    path: String(part[..<colon.lowerBound]).trimmingCharacters(in: .whitespaces),
+                    message: String(part[colon.upperBound...]))
+            }
+        return issues.isEmpty ? nil : issues
+    }
+
+    /// The fix for a fire refused before its workflow started, from the
+    /// reason the automation recorded.
+    static func remedy(refusedFor reason: String?, needsSetup: Bool) -> WorkflowActivityRemedy? {
+        if reason == "workflow_missing_keys" { return .addKeys }
+        if reason == "invalid_input" { return .fixAutomation }
+        return needsSetup ? .setUp : nil
     }
 
     static func remedy(for failure: NodeRunFailure, reason: String?) -> WorkflowActivityRemedy? {

@@ -320,7 +320,6 @@ struct WorkflowsView: View {
         case .activity?:
             WorkflowsActivityPage(
                 windowState: windowState, overview: windowState.workflowsOverview,
-                onRun: runOrSetUp,
                 onSetUp: { setupSubject = .setup($0) })
             .id("activity")
             .transition(.opacity)

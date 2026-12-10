@@ -391,7 +391,8 @@ public final class ToastManager {
             }
 
         case .openChatSession(let sessionId, let agentId):
-            // Check if there's already a window with this session open
+            // The session's own tab, on Chat, when a window already has it
+            if ChatWindowManager.shared.revealOpenSession(sessionId) != nil { return }
             if let existingWindow = ChatWindowManager.shared.findWindow(bySessionId: sessionId) {
                 ChatWindowManager.shared.showWindow(id: existingWindow.id)
                 return

@@ -477,6 +477,8 @@ public enum SetupChecker {
                 let wanted = slot.requiredModel ?? bindings.models[slot.slot] ?? slot.preferred
                 let waitsForDownload =
                     slot.requiredModel == nil && bindings.models[slot.slot] == nil && env.defaultModelDownloading
+                let trimmedDefault = env.defaultModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let defaultModel = trimmedDefault.isEmpty ? nil : trimmedDefault
                 let detail: String
                 if let required = slot.requiredModel {
                     detail = L("This workflow requires \(required). Install it or connect its provider.")
@@ -486,7 +488,12 @@ public enum SetupChecker {
                         ? L("This slot is local only, so it waits for \(model) to finish downloading.")
                         : L("This slot waits for \(model) to finish downloading.")
                 } else if let wanted, wanted.caseInsensitiveCompare("default") != .orderedSame {
-                    detail = L("\(wanted) is not available here and no default model is set. Choose a model for this slot.")
+                    detail =
+                        defaultModel.map {
+                            L("Neither \(wanted) nor the default model, \($0), is available here. Choose a model for this slot.")
+                        } ?? L("\(wanted) is not available here and no default model is set. Choose a model for this slot.")
+                } else if let defaultModel {
+                    detail = L("The default model, \(defaultModel), is not available here. Choose a model for this slot.")
                 } else {
                     detail = L("No default model is set. Choose a model for this slot.")
                 }

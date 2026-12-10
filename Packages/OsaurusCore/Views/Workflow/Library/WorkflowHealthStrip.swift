@@ -35,12 +35,23 @@ enum WorkflowHealth {
 
     /// Architect tests never count; a run stopped by the person neither.
     static func outcomes(_ runs: [WorkflowRun]) -> [Bool] {
-        runs.filter { !$0.isTest }.compactMap { run in
-            switch run.status {
-            case .completed: return true
-            case .failed, .needsSetup: return false
-            case .running, .awaitingUser, .cancelled: return nil
-            }
+        runs.compactMap(outcome)
+    }
+
+    /// The runs, newest first, with the automations' fires that could not
+    /// start the workflow as failures in their place.
+    static func outcomes(_ runs: [WorkflowRun], refused: [EventRun]) -> [Bool] {
+        let ran = runs.compactMap { run in outcome(run).map { (date: run.startedAt, worked: $0) } }
+        let failed = refused.map { (date: $0.firedAt, worked: false) }
+        return (ran + failed).sorted { $0.date > $1.date }.map(\.worked)
+    }
+
+    private static func outcome(_ run: WorkflowRun) -> Bool? {
+        guard !run.isTest else { return nil }
+        switch run.status {
+        case .completed: return true
+        case .failed, .needsSetup: return false
+        case .running, .awaitingUser, .cancelled: return nil
         }
     }
 

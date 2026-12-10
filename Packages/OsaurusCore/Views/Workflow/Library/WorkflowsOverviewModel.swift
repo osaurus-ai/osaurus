@@ -4,9 +4,10 @@
 //
 //  What the Workflows sidebar, Home and Activity know about automations,
 //  joined once per window so they never disagree: every automation that
-//  runs a workflow, its recent fires, and whether its target has a problem.
-//  It watches only the event list, the run ledger's revision and the
-//  installed workflows, so chat activity never re-renders Workflows. Fires
+//  runs a workflow, its recent fires, whether its target has a problem, and
+//  which problems the person dismissed. It watches only the event list, the
+//  run ledger's revision, the installed workflows and the dismissals, so
+//  chat activity never re-renders Workflows. Fires
 //  load off the main thread and are cached per automation.
 //
 
@@ -31,22 +32,47 @@ final class WorkflowsOverviewModel: ObservableObject {
     @Published private(set) var otherAutomationCount = 0
     /// When each workflow last started a run that finished, from the recent
     /// runs. A failure before it is resolved.
-    @Published private(set) var lastFinishedRun: [UUID: Date] = [:]
-    /// The same, per placed widget: a widget's own schedule is resolved only
-    /// by a run of that widget, never by another copy's.
-    @Published private(set) var lastFinishedWidgetRun: [UUID: Date] = [:]
+    @Published private(set) var finished = FinishedRuns()
     /// When each workflow last started a run of any outcome, for the
     /// sidebar's Last Run order. Test runs and steps of another workflow
     /// don't count.
     @Published private(set) var lastRunAt: [UUID: Date] = [:]
+    /// Automation id → when the person dismissed its problem.
+    @Published private(set) var dismissedAt: [UUID: Date] = [:]
+
+    /// When runs that finished started: any run of the workflow, one tied
+    /// to no widget, and one per placed widget.
+    struct FinishedRuns: Equatable {
+        var byWorkflow: [UUID: Date] = [:]
+        var unbound: [UUID: Date] = [:]
+        var byWidget: [UUID: Date] = [:]
+
+        /// The latest finished run that settles a failure of `action`. A
+        /// widget's own schedule is settled by a run of that widget or one
+        /// tied to no widget (Run Now, Run Again), never by another copy's.
+        func resolving(_ action: WorkflowEventAction) -> Date? {
+            guard let widget = action.widgetInstanceID else { return byWorkflow[action.workflowID] }
+            return [byWidget[widget], unbound[action.workflowID]].compactMap { $0 }.max()
+        }
+    }
 
     private let events: EventManager
+    private let dismissals: WorkflowAttentionDismissals
     private var cancellables: Set<AnyCancellable> = []
     private var loadTask: Task<Void, Never>?
     private var loadedRevision: Int?
 
-    init(events: EventManager = .shared, installed: InstalledWorkflowStore = .shared) {
+    init(
+        events: EventManager = .shared, installed: InstalledWorkflowStore = .shared,
+        dismissals: WorkflowAttentionDismissals = .shared
+    ) {
         self.events = events
+        self.dismissals = dismissals
+        dismissedAt = dismissals.dismissed
+        dismissals.$dismissed
+            .dropFirst()
+            .sink { [weak self] in if self?.dismissedAt != $0 { self?.dismissedAt = $0 } }
+            .store(in: &cancellables)
         observeEvents()
         installed.$workflows
             .dropFirst()
@@ -82,25 +108,50 @@ final class WorkflowsOverviewModel: ObservableObject {
     }
 
     /// The latest fire that settled (succeeded or failed). A failure the
-    /// workflow has since finished a run after is resolved: nil.
+    /// workflow has since finished a run after, or that the person
+    /// dismissed, is resolved: nil.
     func latestSettled(_ eventID: UUID) -> EventRun? {
         guard let fire = recentRuns[eventID]?.first(where: { $0.status == .succeeded || $0.status == .failed }) else {
             return nil
         }
-        if fire.status == .failed, let action = workflowEvents.first(where: { $0.id == eventID })?.action.workflow,
-            Self.isResolved(
-                fire,
-                lastFinishedRun: action.widgetInstanceID.map { lastFinishedWidgetRun[$0] }
-                    ?? lastFinishedRun[action.workflowID])
-        {
+        let action = workflowEvents.first(where: { $0.id == eventID })?.action.workflow
+        if Self.isSettledByLater(fire, action: action, finished: finished, dismissedAt: dismissedAt[eventID]) {
             return nil
         }
         return fire
     }
 
+    /// A failed fire a later finished run, or a dismissal since, settles.
+    static func isSettledByLater(
+        _ fire: EventRun, action: WorkflowEventAction?, finished: FinishedRuns, dismissedAt: Date?
+    ) -> Bool {
+        guard fire.status == .failed else { return false }
+        if WorkflowAttentionDismissals.hides(dismissedAt: dismissedAt, problemAt: fire.firedAt) { return true }
+        return isResolved(fire, lastFinishedRun: action.flatMap(finished.resolving))
+    }
+
     static func isResolved(_ fire: EventRun, lastFinishedRun: Date?) -> Bool {
         guard fire.status == .failed, let lastFinishedRun else { return false }
         return lastFinishedRun > fire.firedAt
+    }
+
+    /// The automation's target is broken and the person has not dismissed
+    /// it since it last fired.
+    func hasTargetProblem(_ event: OsaurusEvent) -> Bool {
+        targetProblems.contains(event.id)
+            && !WorkflowAttentionDismissals.hides(dismissedAt: dismissedAt[event.id], problemAt: event.lastFiredAt)
+    }
+
+    /// The workflows among `workflows` that need attention, newest first.
+    func attention(_ workflows: [InstalledWorkflow]) -> [WorkflowAttention] {
+        let runs = WorkflowRunStore.shared
+        return WorkflowActivityFeed.attention(
+            workflows: workflows, automations: automationFacts, latestSettled: latestSettled,
+            run: { runs.run(id: $0) }, targetProblem: { EventInspection.targetProblem($0)?.message })
+    }
+
+    func dismiss(_ eventID: UUID) {
+        dismissals.dismiss(eventID)
     }
 
     /// What the sidebar model needs, by workflow.
@@ -111,9 +162,21 @@ final class WorkflowsOverviewModel: ObservableObject {
             byWorkflow[workflowID, default: []].append(
                 .init(
                     event: event, latestSettled: latestSettled(event.id)?.status,
-                    hasTargetProblem: targetProblems.contains(event.id)))
+                    hasTargetProblem: hasTargetProblem(event)))
         }
         return byWorkflow
+    }
+
+    /// The fires of the workflow's automations that failed before the
+    /// workflow started, newest first.
+    func refusedFires(ofWorkflow id: UUID) -> [EventRun] {
+        let fires: [EventRun] = automations(forWorkflowID: id).flatMap { (event: OsaurusEvent) -> [EventRun] in
+            recentRuns[event.id] ?? []
+        }
+        let refused = fires.filter { (run: EventRun) -> Bool in
+            run.status == .failed && run.workflowRunId == nil
+        }
+        return refused.sorted { (a: EventRun, b: EventRun) -> Bool in a.firedAt > b.firedAt }
     }
 
     // MARK: Watching
@@ -135,6 +198,7 @@ final class WorkflowsOverviewModel: ObservableObject {
         let all = events.events
         let workflow = all.filter { $0.action.workflow != nil }
         if workflow != workflowEvents { workflowEvents = workflow }
+        if events.hasLoadedEvents { dismissals.prune(keeping: Set(all.map(\.id))) }
         let others = all.filter { $0.action.workflow == nil && $0.sourceKind != .channelMessage }.count
         if others != otherAutomationCount { otherAutomationCount = others }
         refreshTargets()
@@ -142,22 +206,31 @@ final class WorkflowsOverviewModel: ObservableObject {
     }
 
     private func refreshFinishedRuns() {
-        var latest: [UUID: Date] = [:]
-        var byWidget: [UUID: Date] = [:]
+        let runs = WorkflowRunStore.shared.recentRuns()
+        let latest = Self.finishedRuns(runs)
         var anyLatest: [UUID: Date] = [:]
-        for run in WorkflowRunStore.shared.recentRuns() where run.caller.kind != .workflow {
-            if !run.isTest, run.startedAt > anyLatest[run.workflowID] ?? .distantPast {
-                anyLatest[run.workflowID] = run.startedAt
+        for run in runs where run.caller.kind != .workflow && !run.isTest {
+            if run.startedAt > anyLatest[run.workflowID] ?? .distantPast { anyLatest[run.workflowID] = run.startedAt }
+        }
+        if latest != finished { finished = latest }
+        if anyLatest != lastRunAt { lastRunAt = anyLatest }
+    }
+
+    /// The finished runs among `runs`; steps of another workflow don't count.
+    static func finishedRuns(_ runs: [WorkflowRun]) -> FinishedRuns {
+        var finished = FinishedRuns()
+        func later(_ date: Date, than other: Date?) -> Bool { date > other ?? .distantPast }
+        for run in runs where run.caller.kind != .workflow && run.status == .completed {
+            if later(run.startedAt, than: finished.byWorkflow[run.workflowID]) {
+                finished.byWorkflow[run.workflowID] = run.startedAt
             }
-            guard run.status == .completed else { continue }
-            if run.startedAt > latest[run.workflowID] ?? .distantPast { latest[run.workflowID] = run.startedAt }
-            if let widget = run.caller.widgetInstanceID, run.startedAt > byWidget[widget] ?? .distantPast {
-                byWidget[widget] = run.startedAt
+            if let widget = run.caller.widgetInstanceID {
+                if later(run.startedAt, than: finished.byWidget[widget]) { finished.byWidget[widget] = run.startedAt }
+            } else if later(run.startedAt, than: finished.unbound[run.workflowID]) {
+                finished.unbound[run.workflowID] = run.startedAt
             }
         }
-        if latest != lastFinishedRun { lastFinishedRun = latest }
-        if byWidget != lastFinishedWidgetRun { lastFinishedWidgetRun = byWidget }
-        if anyLatest != lastRunAt { lastRunAt = anyLatest }
+        return finished
     }
 
     private func refreshTargets() {

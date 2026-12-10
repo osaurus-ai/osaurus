@@ -42,6 +42,8 @@ public final class EventManager {
     /// Bumped whenever a ledger row changes, so views reload.
     public private(set) var ledgerRevision = 0
     public private(set) var isStarted = false
+    /// `start()` has read the saved events from disk.
+    @ObservationIgnored private(set) var hasLoadedEvents = false
 
     /// Folder events' convergence phase, for the list.
     public var folderPhases: [UUID: WatcherPhase] {
@@ -165,6 +167,7 @@ public final class EventManager {
             guard let self else { return }
             if persists, !ledgerOpen { self.reopenLedgerWhenTheKeyArrives() }
             self.events = loaded
+            self.hasLoadedEvents = true
             self.recomputeCounts()
             if persists {
                 self.publishChannelListeners()

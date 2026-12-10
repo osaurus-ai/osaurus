@@ -59,10 +59,7 @@ struct WorkflowsHomeSections: View {
             workflows: installed.workflows, automations: overview.automationFacts,
             eventRuns: overview.recentRuns, workflowRuns: runs.recentRuns(),
             otherAutomationCount: overview.otherAutomationCount)
-        let attention = WorkflowActivityFeed.attention(
-            workflows: installed.workflows, automations: overview.automationFacts,
-            latestSettled: overview.latestSettled, run: { runs.run(id: $0) },
-            targetProblem: { EventInspection.targetProblem($0)?.message })
+        let attention = overview.attention(installed.workflows)
         VStack(alignment: .leading, spacing: theme.space.s32) {
             if !attention.isEmpty { needsAttention(attention) }
             if !model.pinned.isEmpty { pinned(model.pinned) }
@@ -99,17 +96,7 @@ struct WorkflowsHomeSections: View {
             }
         } content: {
             ForEach(all.prefix(WorkflowActivityFeed.attentionLimit)) { item in
-                WorkflowsAttentionBanner(
-                    item: item,
-                    onRemedy: { remedy in
-                        switch remedy {
-                        case .fix(let fix): fix.perform(over: NSApp.keyWindow)
-                        case .signInAgain: if let workflow = installed.workflow(id: item.workflowID) { onSetUp(workflow) }
-                        }
-                    },
-                    onSeeWhatHappened: {
-                        windowState.showWorkflowsActivity(.init(workflowID: item.itemID == nil ? item.workflowID : nil, focusItemID: item.itemID))
-                    })
+                WorkflowAttentionCard(item: item, actions: WorkflowAttentionActions(windowState: windowState, onSetUp: onSetUp))
             }
         }
         .settingsLandingAnchor("workflows.needsAttention")
@@ -240,43 +227,6 @@ struct WorkflowsHomeSections: View {
 }
 
 // MARK: - Tiles and rows
-
-/// "Mail Triage could not run yesterday", what happened, and what to do.
-private struct WorkflowsAttentionBanner: View {
-    @Environment(\.theme) private var theme
-    let item: WorkflowAttention
-    let onRemedy: (WorkflowActivityRemedy) -> Void
-    let onSeeWhatHappened: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: theme.space.s12) {
-            Image(systemName: "exclamationmark.triangle")
-                .glyphSize(.body, weight: .semibold)
-                .foregroundStyle(theme.statusInk(.error))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: theme.space.s8) {
-                Text(verbatim: L("\(item.workflowName) could not run \(WorkflowRunWords.day(item.date))"))
-                    .textStyle(.body, weight: 600)
-                    .foregroundStyle(theme.text.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: item.explanation.sentence)
-                    .font(SettingsFont.footnote)
-                    .foregroundStyle(theme.text.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: theme.space.s8) {
-                    if let remedy = item.explanation.remedy {
-                        SettingsButton(.primary, remedy.title, size: .small, verbatim: true) { onRemedy(remedy) }
-                    }
-                    SettingsButton(.secondary, "See What Happened", size: .small, action: onSeeWhatHappened)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(theme.space.s16)
-        .settingsChrome(.status(.error))
-        .accessibilityElement(children: .contain)
-    }
-}
 
 /// A workflow on Home: its name, what it does, how it last went, and Run.
 private struct WorkflowsHomeTile: View {

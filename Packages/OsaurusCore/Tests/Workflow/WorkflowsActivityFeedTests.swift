@@ -3,7 +3,7 @@
 //  osaurusTests
 //
 //  Activity: what the feed merges and leaves out, its filters, pages and
-//  day groups, which failures are unresolved, the plain-language failure
+//  day groups, which failures need attention, the plain-language failure
 //  sentences, Home's Needs attention list, the sidebar's issue count, and
 //  the routes that land on it.
 //
@@ -80,30 +80,39 @@ struct WorkflowActivityFeedTests {
     @Test func newestFirstAndFilters() {
         let brief = UUID()
         let triage = UUID()
+        let failed = run(.failed, workflowID: triage, kind: .event, started: wednesday - day)
         let items = WorkflowActivityFeed.items(
             runs: [
                 run(.completed, workflowID: brief, started: wednesday - 2 * day),
-                run(.failed, workflowID: triage, kind: .event, started: wednesday - day),
+                failed,
                 run(.completed, workflowID: brief, kind: .event, started: wednesday),
             ],
             eventRuns: [], eventWorkflows: [:], names: [brief: "Brief", triage: "Triage"])
         #expect(items.map(\.date) == [wednesday, wednesday - day, wednesday - 2 * day])
-        let unresolved = WorkflowActivityFeed.unresolved(items)
-        #expect(WorkflowActivityFeed.filter(items, by: .ranOnTheirOwn, workflowID: nil, unresolved: unresolved).count == 2)
-        #expect(WorkflowActivityFeed.filter(items, by: .runByMe, workflowID: nil, unresolved: unresolved).count == 1)
-        #expect(WorkflowActivityFeed.filter(items, by: .needsAttention, workflowID: nil, unresolved: unresolved).count == 1)
-        #expect(WorkflowActivityFeed.filter(items, by: nil, workflowID: brief, unresolved: unresolved).count == 2)
+        let attention: Set = [WorkflowActivityItem.id(run: failed.id)]
+        #expect(WorkflowActivityFeed.filter(items, by: .ranOnTheirOwn, workflowID: nil, attention: attention).count == 2)
+        #expect(WorkflowActivityFeed.filter(items, by: .runByMe, workflowID: nil, attention: attention).count == 1)
+        #expect(WorkflowActivityFeed.filter(items, by: .needsAttention, workflowID: nil, attention: attention).count == 1)
+        #expect(WorkflowActivityFeed.filter(items, by: nil, workflowID: brief, attention: attention).count == 2)
     }
 
-    @Test func aLaterFinishedRunResolvesAFailure() {
+    @Test func needsAttentionShowsOnlyWhatTheCardsPointAt() {
         let id = UUID()
         let failed = run(.failed, workflowID: id, started: wednesday - day)
-        let stopped = run(.cancelled, workflowID: id, started: wednesday - day / 2)
-        let before = WorkflowActivityFeed.items(runs: [failed, stopped], eventRuns: [], eventWorkflows: [:], names: [id: "Brief"])
-        #expect(WorkflowActivityFeed.unresolved(before) == [WorkflowActivityItem.id(run: failed.id)])
-        let fixed = run(.completed, workflowID: id, started: wednesday)
-        let after = WorkflowActivityFeed.items(runs: [failed, stopped, fixed], eventRuns: [], eventWorkflows: [:], names: [id: "Brief"])
-        #expect(WorkflowActivityFeed.unresolved(after).isEmpty)
+        let manual = run(.failed, workflowID: id, started: wednesday)
+        let items = WorkflowActivityFeed.items(runs: [failed, manual], eventRuns: [], eventWorkflows: [:], names: [id: "Brief"])
+        let listed = WorkflowAttention(
+            workflowID: id, workflowName: "Brief", date: failed.startedAt,
+            explanation: WorkflowFailureSentence.explain(failed, definition: nil), runID: failed.id,
+            itemID: WorkflowActivityItem.id(run: failed.id))
+        let broken = WorkflowAttention(
+            workflowID: UUID(), workflowName: "Triage", date: wednesday,
+            explanation: WorkflowFailureExplanation(sentence: "Gone.", failedStep: nil, shortReason: nil, remedy: .fixAutomation),
+            runID: nil, itemID: nil)
+        let ids = WorkflowActivityFeed.attentionItemIDs([listed, broken])
+        #expect(WorkflowActivityFeed.filter(items, by: .needsAttention, workflowID: nil, attention: ids).map(\.id) == [listed.itemID])
+        #expect(WorkflowActivityFeed.unlisted([listed, broken], in: items).map(\.workflowName) == ["Triage"])
+        #expect(WorkflowActivityFeed.unlisted([listed, broken], in: []).count == 2)
     }
 
     @Test func pagesOfFifty() {
@@ -153,7 +162,7 @@ struct WorkflowFailureSentenceTests {
         #expect(explanation.failedStep == "read")
         #expect(explanation.shortReason == "sign-in expired")
         #expect(explanation.remedy == .signInAgain)
-        #expect(explanation.remedy?.title == "Sign in again")
+        #expect(explanation.remedy?.title == "Sign In Again")
     }
 
     @Test func remediesComeFromTheFailureRemedy() {

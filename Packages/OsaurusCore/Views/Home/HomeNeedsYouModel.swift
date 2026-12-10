@@ -35,8 +35,10 @@ struct HomeNeedsYouContent: Equatable {
     enum Action: Equatable {
         /// Review / Answer / Open: where the item already shows in full.
         case open(AttentionItem)
-        case remedy(WorkflowActivityRemedy, workflowID: UUID)
-        case seeWhatHappened(workflowID: UUID, itemID: String?)
+        /// Dismiss, on a request that offers it.
+        case dismissRequest(AttentionItem)
+        /// What the same card does on Workflows.
+        case workflow(WorkflowAttentionButton, WorkflowAttention)
     }
 
     struct Button: Equatable {
@@ -60,6 +62,8 @@ struct HomeNeedsYouContent: Equatable {
     var detailIsProblem = false
     /// Primary first.
     let buttons: [Button]
+    /// In the row's ⋯.
+    var menu: [Button] = []
 }
 
 @MainActor
@@ -112,12 +116,7 @@ final class HomeNeedsYouModel: ObservableObject {
     }
 
     private func recompute() {
-        let runs = WorkflowRunStore.shared
-        let failures = WorkflowActivityFeed.attention(
-            workflows: installed.workflows, automations: overview.automationFacts,
-            latestSettled: overview.latestSettled, run: { runs.run(id: $0) },
-            targetProblem: { EventInspection.targetProblem($0)?.message })
-        let next = Self.rows(pending: attention.pending, failures: failures, now: Date())
+        let next = Self.rows(pending: attention.pending, failures: overview.attention(installed.workflows), now: Date())
         if next != rows { rows = next }
     }
 
@@ -183,23 +182,23 @@ final class HomeNeedsYouModel: ObservableObject {
     private static func workflowContent(
         _ attention: WorkflowAttention, now: Date, style: AutomationSentence.Style
     ) -> HomeNeedsYouContent {
-        var buttons: [HomeNeedsYouContent.Button] = []
-        if let remedy = attention.explanation.remedy {
-            buttons.append(.init(title: remedy.title, action: .remedy(remedy, workflowID: attention.workflowID)))
+        func row(_ button: WorkflowAttentionButton) -> HomeNeedsYouContent.Button {
+            .init(title: button.title, action: .workflow(button, attention))
         }
-        buttons.append(
-            .init(
-                title: L("See what happened"),
-                action: .seeWhatHappened(workflowID: attention.workflowID, itemID: attention.itemID)))
-        let day = WorkflowRunWords.day(attention.date, now: now, style: style)
         return HomeNeedsYouContent(
             icon: .symbol("exclamationmark.triangle", tone: .warning),
-            title: L("\(attention.workflowName) could not run \(day)"),
+            title: attention.title(now: now, style: style),
             detail: attention.explanation.sentence,
-            buttons: buttons)
+            buttons: attention.buttons.map(row), menu: attention.menu.map(row))
     }
 
     private static func attentionContent(_ item: AttentionItem, now: Date, lookup: Lookup) -> HomeNeedsYouContent {
+        var content = requestContent(item, now: now, lookup: lookup)
+        if item.actions.contains(.dismiss) { content.menu = [.init(title: L("Dismiss"), action: .dismissRequest(item))] }
+        return content
+    }
+
+    private static func requestContent(_ item: AttentionItem, now: Date, lookup: Lookup) -> HomeNeedsYouContent {
         let agentName =
             item.agent?.agentName ?? item.agent?.displayName ?? item.agentId.flatMap(lookup.agentName)
             ?? L("Your agent")
@@ -302,14 +301,10 @@ enum HomeNeedsYouActions {
         switch action {
         case .open(let item):
             AttentionOpener.open(item)
-        case .remedy(.fix(let fix), _):
-            fix.perform(over: NSApp.keyWindow)
-        case .remedy(.signInAgain, let workflowID):
-            if let workflow = InstalledWorkflowStore.shared.workflow(id: workflowID) {
-                WorkflowRunLauncher.openSetup(workflow)
-            }
-        case .seeWhatHappened(let workflowID, let itemID):
-            windowState.showWorkflowsActivity(.init(workflowID: itemID == nil ? workflowID : nil, focusItemID: itemID))
+        case .dismissRequest(let item):
+            AttentionCenter.shared.resolve(id: item.id, with: AttentionProducers.inline(.dismissed))
+        case .workflow(let button, let attention):
+            WorkflowAttentionActions(windowState: windowState).perform(button, for: attention)
         }
     }
 }

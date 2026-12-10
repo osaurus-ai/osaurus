@@ -4,9 +4,9 @@
 //
 //  What Activity lists: every run of an installed workflow (test runs and
 //  steps nested in another workflow left out), plus automations that could
-//  not start their workflow at all, newest first. Filters, day groups,
-//  which failures are still unresolved (the workflow has not finished a
-//  run since), and Home's Needs attention list come from the same facts.
+//  not start their workflow at all, newest first. Filters, day groups, and
+//  the one list of workflows that need attention, which Home's Needs you,
+//  Workflows Home, the sidebar, a workflow's page and Activity all show.
 //
 
 import Foundation
@@ -109,7 +109,9 @@ struct WorkflowActivityDay: Identifiable, Equatable {
     let items: [WorkflowActivityItem]
 }
 
-/// A workflow in the problem state, for Home's banners.
+/// A workflow in the problem state: what every surface that says "needs
+/// attention" shows (Home's Needs you, Workflows Home, the sidebar, the
+/// workflow's page and Activity).
 struct WorkflowAttention: Identifiable, Equatable {
     var id: UUID { workflowID }
     let workflowID: UUID
@@ -120,6 +122,19 @@ struct WorkflowAttention: Identifiable, Equatable {
     let runID: UUID?
     /// Where Activity scrolls to for it.
     let itemID: String?
+    /// The automation whose fire failed or whose target is broken; what
+    /// Dismiss hides.
+    var eventID: UUID? = nil
+    /// The placed widget that automation refreshes; Run Again runs for it.
+    var widgetInstanceID: UUID? = nil
+    /// The workflow started and stopped partway, rather than not starting.
+    var started = false
+
+    /// "Mail Triage could not start today", "Mail Triage did not finish yesterday".
+    func title(now: Date = Date(), style: AutomationSentence.Style = .current) -> String {
+        let day = WorkflowRunWords.day(date, now: now, style: style)
+        return started ? L("\(workflowName) did not finish \(day)") : L("\(workflowName) could not start \(day)")
+    }
 }
 
 enum WorkflowActivityFeed {
@@ -147,27 +162,27 @@ enum WorkflowActivityFeed {
             .sorted { $0.date != $1.date ? $0.date > $1.date : $0.id < $1.id }
     }
 
-    /// For each workflow, its newest settled item when that one failed: a
-    /// later finished run resolves it.
-    static func unresolved(_ items: [WorkflowActivityItem]) -> Set<String> {
-        var decided = Set<String>()
-        var failures = Set<String>()
-        for item in items where item.isSettled {
-            let key = item.workflowID?.uuidString ?? item.workflowName
-            guard decided.insert(key).inserted else { continue }
-            if item.isFailed { failures.insert(item.id) }
-        }
-        return failures
+    /// The Activity items the workflows needing attention point at.
+    static func attentionItemIDs(_ attention: [WorkflowAttention]) -> Set<String> {
+        Set(attention.compactMap(\.itemID))
+    }
+
+    /// The problems with no row of their own in `items`: a broken target
+    /// that never fired, or a failure older than the runs loaded. Activity
+    /// shows them as cards above the days.
+    static func unlisted(_ attention: [WorkflowAttention], in items: [WorkflowActivityItem]) -> [WorkflowAttention] {
+        let ids = Set(items.map(\.id))
+        return attention.filter { $0.itemID.map { !ids.contains($0) } ?? true }
     }
 
     static func filter(
-        _ items: [WorkflowActivityItem], by filter: WorkflowActivityFilter?, workflowID: UUID?, unresolved: Set<String>
+        _ items: [WorkflowActivityItem], by filter: WorkflowActivityFilter?, workflowID: UUID?, attention: Set<String>
     ) -> [WorkflowActivityItem] {
         items.filter { item in
             if let workflowID, item.workflowID != workflowID { return false }
             switch filter {
             case nil: return true
-            case .needsAttention?: return unresolved.contains(item.id)
+            case .needsAttention?: return attention.contains(item.id)
             case .ranOnTheirOwn?: return item.ranOnItsOwn
             case .runByMe?: return item.ranByMe
             }
@@ -255,33 +270,41 @@ enum WorkflowActivityFeed {
             let facts = automations[workflow.id] ?? []
             guard WorkflowsSidebarModel.status(workflow, automations: facts) == .problem else { continue }
             let on = facts.filter(\.event.isEnabled)
-            let failed = on.compactMap { fact -> EventRun? in
+            let latest = on.compactMap { fact -> (event: OsaurusEvent, fire: EventRun)? in
                 guard fact.latestSettled == .failed, let fire = latestSettled(fact.event.id), fire.status == .failed else {
                     return nil
                 }
-                return fire
-            }.max { $0.firedAt < $1.firedAt }
-            if let failed {
+                return (fact.event, fire)
+            }.max { $0.fire.firedAt < $1.fire.firedAt }
+            if let latest {
+                let event = latest.event, failed = latest.fire
+                let widget = event.action.workflow?.widgetInstanceID
                 if let runID = failed.workflowRunId, let recorded = run(runID) {
                     found.append(
                         WorkflowAttention(
                             workflowID: workflow.id, workflowName: workflow.name, date: failed.firedAt,
                             explanation: WorkflowFailureSentence.explain(recorded, definition: workflow.definition),
-                            runID: runID, itemID: WorkflowActivityItem.id(run: runID)))
+                            runID: runID, itemID: WorkflowActivityItem.id(run: runID), eventID: event.id,
+                            widgetInstanceID: widget, started: true))
                 } else {
                     found.append(
                         WorkflowAttention(
                             workflowID: workflow.id, workflowName: workflow.name, date: failed.firedAt,
-                            explanation: WorkflowFailureSentence.explain(refused: failed, workflowName: workflow.name),
-                            runID: nil, itemID: failed.workflowRunId == nil ? WorkflowActivityItem.id(refused: failed.id) : nil))
+                            explanation: WorkflowFailureSentence.explain(
+                                refused: failed, workflowName: workflow.name, needsSetup: workflow.needsSetup,
+                                inputSchema: workflow.definition.inputSchema),
+                            runID: nil, itemID: failed.workflowRunId == nil ? WorkflowActivityItem.id(refused: failed.id) : nil,
+                            eventID: event.id, widgetInstanceID: widget, started: failed.workflowRunId != nil))
                 }
             } else if let blocked = on.first(where: \.hasTargetProblem) {
                 let sentence = targetProblem(blocked.event) ?? L("Osaurus could not start \(workflow.name).")
                 found.append(
                     WorkflowAttention(
                         workflowID: workflow.id, workflowName: workflow.name, date: blocked.event.lastFiredAt ?? now,
-                        explanation: WorkflowFailureExplanation(sentence: sentence, failedStep: nil, shortReason: nil, remedy: nil),
-                        runID: nil, itemID: nil))
+                        explanation: WorkflowFailureExplanation(
+                            sentence: sentence, failedStep: nil, shortReason: nil, remedy: .fixAutomation),
+                        runID: nil, itemID: nil, eventID: blocked.event.id,
+                        widgetInstanceID: blocked.event.action.workflow?.widgetInstanceID))
             }
         }
         return found.sorted { $0.date != $1.date ? $0.date > $1.date : $0.workflowName < $1.workflowName }

@@ -144,7 +144,7 @@ struct EventWorkflowActionTests {
         }
         #expect(outcome.status == .failed)
         #expect(outcome.reason == "invalid_input")
-        #expect(outcome.error?.contains("client") == true)
+        #expect(outcome.error == "The automation leaves out Client.")
     }
 
     @Test func aWidgetsOwnScheduleRunsWithTheWidgetsInputsUntilItIsRemoved() throws {

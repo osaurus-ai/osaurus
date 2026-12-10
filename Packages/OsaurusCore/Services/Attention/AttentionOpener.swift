@@ -38,9 +38,13 @@ enum AttentionOpener {
         }
     }
 
-    private static func openSession(_ sessionId: UUID, item: AttentionItem) {
-        if let window = ChatWindowManager.shared.findWindow(bySessionId: sessionId) {
-            ChatWindowManager.shared.showWindow(id: window.id)
+    /// The chat's own tab, brought forward on Chat; a window showing Home
+    /// or another tab is not enough.
+    static func openSession(_ sessionId: UUID, item: AttentionItem) {
+        let windows = ChatWindowManager.shared
+        if windows.revealOpenSession(sessionId) != nil { return }
+        if let window = windows.findWindow(bySessionId: sessionId) {
+            windows.showWindow(id: window.id)
         } else if let data = ChatSessionStore.load(id: sessionId) {
             ChatWindowManager.shared.createWindow(agentId: item.agentId ?? data.agentId, sessionData: data)
         } else {
