@@ -834,6 +834,7 @@ struct SettingsSearchSelfFindProbe {
             ("Show Follow-Up Suggestions", "agents.followUpSuggestions"),
             ("Empty State", "agents.emptyState"),
             ("Show Action Bar", "agents.actionBar"),
+            ("starter prompts", "agents.actionBar"),
             ("Auto Speak Responses", "agents.autoSpeak"),
             ("Delete All Data", "agents.deleteData"),
             ("Delete Agent", "agents.delete"),

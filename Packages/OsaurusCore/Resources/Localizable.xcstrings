@@ -974,6 +974,7 @@
     "Research a topic" : {
 
     },
+    "Reset Action Bar?" : {},
     "Response Metrics" : {
       "comment" : "Section title on an agent's Advanced tab holding the Show Response Metrics switch.",
       "localizations" : {
@@ -1062,6 +1063,7 @@
         }
       }
     },
+    "Starter prompt (e.g. 'Help me plan my meals for the next 7 days.')" : {},
     "Terms to avoid" : {
 
     },
@@ -1089,6 +1091,7 @@
     "The store refused it." : {
 
     },
+    "This removes this agent's %lld actions and shows the built-in prompts instead. It can't be undone." : {},
     "This workflow's file changed outside Osaurus. Review it in setup on your Mac first." : {
 
     },
