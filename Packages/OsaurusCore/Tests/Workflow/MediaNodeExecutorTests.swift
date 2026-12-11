@@ -513,7 +513,7 @@ struct MediaNodeExecutorTests {
     func limits_driveTheArchitectSummaryAndTheEditor() {
         let summary = Self.turbo.constraintsSummary
         #expect(summary["fixed_steps"] == .number(8))
-        #expect(summary["max_dimension"] == .number(2048))
+        #expect(summary["max_dimension"] == .number(4096))
         #expect(summary["max_steps"] == .number(50))
         #expect(summary["max_sources"] == .number(Double(MediaSpec.maximumSources)))
         #expect(summary["formats"] == .array([.string("png")]))
@@ -522,7 +522,8 @@ struct MediaNodeExecutorTests {
         #expect(Self.seedvr2.constraintsSummary["max_dimension"] == nil)
 
         #expect(Self.turbo.sizeFix(1000) == 992)
-        #expect(Self.turbo.sizeFix(4096) == 2048)
+        #expect(Self.turbo.sizeFix(2752) == nil)
+        #expect(Self.turbo.sizeFix(5000) == 4096)
         #expect(Self.turbo.sizeFix(1024) == nil)
         let warning = MediaStepEditor.sizeWarning(width: 1000, height: 1024, model: Self.turbo, selectsQwen21: false)
         #expect(warning?.contains("Try 992") == true)

@@ -6418,6 +6418,16 @@ extension FloatingInputCard {
     }
 
     private var imageSizeOptions: [ImageSizeOption] {
+        if ImageModelRequestPolicy.isQwen21Family(selectedImagePickerItem?.imageCanonicalName) {
+            return ImageModelRequestPolicy.qwen21ResolutionPresets.map { preset in
+                ImageSizeOption(
+                    width: preset.width,
+                    height: preset.height,
+                    title: preset.dimensionsLabel,
+                    detail: preset.subtitle
+                )
+            }
+        }
         var options = [
             ImageSizeOption(
                 width: 512,
@@ -6512,65 +6522,75 @@ extension FloatingInputCard {
                     Text(localized: "Default")
                 }.buttonStyle(.plain).padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s8)
             }
-            if ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).isCFGFreeDual {
+            if ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).supportsCustomDimensions {
                 HStack {
                     Text(localized: "Width")
                     TextField("", value: $imageComposerSettings.width, format: .number.grouping(.never))
-                        .onSubmit { snapCFGFreeDualComposerSize() }
+                        .onSubmit { snapCustomComposerSize() }
                 }
                 .settingsLandingAnchor("imageGeneration.width")
                 .padding(.horizontal, theme.space.s12)
                 HStack {
                     Text(localized: "Height")
                     TextField("", value: $imageComposerSettings.height, format: .number.grouping(.never))
-                        .onSubmit { snapCFGFreeDualComposerSize() }
+                        .onSubmit { snapCustomComposerSize() }
                 }
                 .settingsLandingAnchor("imageGeneration.height")
                 .padding(.horizontal, theme.space.s12)
             }
-            ForEach(imageSizeOptions) { option in
-                let isSelected =
-                    (!ImageModelRequestPolicy.usesBundleParameters(selectedImagePickerItem?.imageCanonicalName)
-                        || imageComposerSettings.hasExplicitImageSize)
-                    && imageComposerSettings.width == option.width
-                    && imageComposerSettings.height == option.height
-                Button {
-                    imageComposerSettings.width = option.width
-                    imageComposerSettings.height = option.height
-                    showImageSizePicker = false
-                } label: {
-                    HStack(alignment: .top, spacing: theme.space.s8) {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .glyphSize(.caption, weight: .medium)
-                            .foregroundColor(isSelected ? theme.text.primary : theme.text.tertiary)
-                            .padding(.top, theme.space.s2)
-                        VStack(alignment: .leading, spacing: theme.space.s2) {
-                            Text(option.title)
-                                .font(
-                                    theme.font(
-                                        size: theme.pointSize(.caption),
-                                        weight: .semibold
+            let presetList = VStack(alignment: .leading, spacing: theme.space.s2) {
+                ForEach(imageSizeOptions) { option in
+                    let isSelected =
+                        (!ImageModelRequestPolicy.usesBundleParameters(selectedImagePickerItem?.imageCanonicalName)
+                            || imageComposerSettings.hasExplicitImageSize)
+                        && imageComposerSettings.width == option.width
+                        && imageComposerSettings.height == option.height
+                    Button {
+                        imageComposerSettings.width = option.width
+                        imageComposerSettings.height = option.height
+                        showImageSizePicker = false
+                    } label: {
+                        HStack(alignment: .top, spacing: theme.space.s8) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .glyphSize(.caption, weight: .medium)
+                                .foregroundColor(isSelected ? theme.text.primary : theme.text.tertiary)
+                                .padding(.top, theme.space.s2)
+                            VStack(alignment: .leading, spacing: theme.space.s2) {
+                                Text(verbatim: option.title)
+                                    .font(
+                                        theme.font(
+                                            size: theme.pointSize(.caption),
+                                            weight: .semibold
+                                        )
                                     )
-                                )
-                                .foregroundColor(theme.text.primary)
-                            Text(option.detail)
-                                .textStyle(.micro)
-                                .foregroundColor(theme.text.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                    .foregroundColor(theme.text.primary)
+                                Text(verbatim: option.detail)
+                                    .textStyle(.micro)
+                                    .foregroundColor(theme.text.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .padding(.horizontal, theme.space.s10)
+                        .padding(.vertical, theme.space.s8)
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
+                                .fill(isSelected ? theme.surface.selected : .clear)
+                        )
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, theme.space.s10)
-                    .padding(.vertical, theme.space.s8)
-                    .background(
-                        RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
-                            .fill(isSelected ? theme.surface.selected : .clear)
-                    )
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .pointingHandCursor()
+                    .padding(.horizontal, theme.space.s6)
                 }
-                .buttonStyle(.plain)
-                .pointingHandCursor()
-                .padding(.horizontal, theme.space.s6)
+            }
+            if imageSizeOptions.count > 5 {
+                ScrollView {
+                    presetList
+                }
+                .frame(maxHeight: 320)
+            } else {
+                presetList
             }
         }
         .padding(.bottom, theme.space.s8)
@@ -6590,7 +6610,7 @@ extension FloatingInputCard {
         .pointingHandCursor()
     }
 
-    private func snapCFGFreeDualComposerSize() {
+    private func snapCustomComposerSize() {
         let policy = ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName)
         let limits = selectedImagePickerItem?.imageRequestLimits
         imageComposerSettings.width = policy.snappedDimension(imageComposerSettings.width, limits: limits)

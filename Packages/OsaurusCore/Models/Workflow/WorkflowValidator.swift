@@ -979,7 +979,7 @@ public enum WorkflowValidator {
         if spec.model.selectsQwen21 {
             for (name, value) in [("width", spec.width?.staticValue), ("height", spec.height?.staticValue)] {
                 if let value, let fix = MediaSpec.qwen21SizeFix(value) {
-                    out.append("media `\(name)` \(value) won't run on Qwen-Image 2.1, which takes steps of 32 up to 2048; use \(fix)")
+                    out.append("media `\(name)` \(value) won't run on Qwen-Image 2.1, which takes steps of 32 up to \(ImageModelRequestPolicy.q21MaximumDimension); use \(fix)")
                 }
             }
         }
