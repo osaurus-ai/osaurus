@@ -10,15 +10,18 @@ struct ImageModelRequestPolicy: Sendable {
         canonical == "qwen-image-2.1" || canonical == "qwen-image-2.1-turbo"
     }
     var isFlux3: Bool { canonical == "flux3-image-klein" }
+    var isIdeogram46: Bool { canonical == "ideogram-4.6" }
+    var isCFGFreeDual: Bool { isFlux3 || isIdeogram46 }
+    var isDual: Bool { isQwen21 || isCFGFreeDual }
     var isZImageTurbo: Bool { canonical == "z-image-turbo" }
-    var usesBundleParameters: Bool { isQwen21 || isFlux3 }
+    var usesBundleParameters: Bool { isQwen21 || isCFGFreeDual }
     static func usesBundleParameters(_ canonical: String?) -> Bool {
         Self(canonical: canonical).usesBundleParameters
     }
-    var estimatesAreAdvisory: Bool { isFlux3 }
-    var supportsGuidance: Bool { !isFlux3 && !isZImageTurbo }
-    var supportsEditNegativePrompt: Bool { !isQwen21 && !isFlux3 }
-    var supportsEditStrength: Bool { !isQwen21 && !isFlux3 }
+    var estimatesAreAdvisory: Bool { isCFGFreeDual }
+    var supportsGuidance: Bool { !isCFGFreeDual && !isZImageTurbo }
+    var supportsEditNegativePrompt: Bool { !isQwen21 && !isCFGFreeDual }
+    var supportsEditStrength: Bool { !isQwen21 && !isCFGFreeDual }
     var dimensionMultiple: Int { isQwen21 ? 32 : 16 }
     // App capacity policy: prior REST limits protected against OOM/watchdog.
     // Q21 evidence covers 2048², so admit that envelope explicitly, never round.
@@ -27,14 +30,14 @@ struct ImageModelRequestPolicy: Sendable {
     static func capabilities(kind: String, canonical: String?, supportsLoRA: Bool = false)
         -> ImageModelCapabilities
     {
-        let flux3 = canonical == "flux3-image-klein"
+        let cfgFreeDual = canonical == "flux3-image-klein" || canonical == "ideogram-4.6"
         let turbo = canonical == "z-image-turbo"
-        let dual = isQwen21Family(canonical) || flux3
+        let dual = isQwen21Family(canonical) || cfgFreeDual
         return ImageModelCapabilities(
             textToImage: kind == "imageGen" || dual,
             imageEdit: kind == "imageEdit" || dual,
             upscale: kind == "imageUpscale",
-            negativePrompt: !flux3 && !turbo && (kind == "imageGen" || kind == "imageEdit"),
+            negativePrompt: !cfgFreeDual && !turbo && (kind == "imageGen" || kind == "imageEdit"),
             editNegativePrompt: !dual && !turbo && (kind == "imageGen" || kind == "imageEdit"),
             editStrength: !dual,
             dimensionMultiple: isQwen21Family(canonical) ? 32 : 16,
@@ -60,19 +63,20 @@ struct ImageModelRequestPolicy: Sendable {
     ) throws {
         // Older families keep their existing adapter contract. The Q21 rules
         // describe this port's actual support, rather than coercing requests.
-        if isFlux3 {
+        if isCFGFreeDual {
+            let label = isIdeogram46 ? "Ideogram 4.6" : "FLUX 3"
             // Fallback when a bundle's runtime metadata is unavailable. These are
             // the stamped architecture limits, with no RAM estimate refusal.
             if let steps, steps < 1 { throw ImageGenerationError.invalidRequest("steps must be positive") }
             for side in [width, height].compactMap({ $0 }) {
                 guard (64...4096).contains(side), side % 16 == 0 else {
-                    throw ImageGenerationError.invalidRequest("FLUX 3 dimensions must be multiples of 16 from 64 through 4096")
+                    throw ImageGenerationError.invalidRequest("\(label) dimensions must be multiples of 16 from 64 through 4096")
                 }
             }
-            if let outputFormat, outputFormat != .png { throw ImageGenerationError.invalidRequest("FLUX 3 supports PNG output only") }
+            if let outputFormat, outputFormat != .png { throw ImageGenerationError.invalidRequest("\(label) supports PNG output only") }
             if isEdit {
                 guard (1...10).contains(sourceCount), !hasMask, strength == nil || strength == 1 else {
-                    throw ImageGenerationError.invalidRequest("FLUX 3 edits require 1...10 ordered references, no mask, and omitted strength or 1")
+                    throw ImageGenerationError.invalidRequest("\(label) edits require 1...10 ordered references, no mask, and omitted strength or 1")
                 }
             }
             // No unconditional branch exists; negative prompts are accepted.
@@ -126,8 +130,8 @@ struct ImageModelRequestPolicy: Sendable {
     /// UI snapping uses declared runtime bounds; it never adds a pixel/RAM cap.
     func snappedDimension(_ value: Int, limits: ImageRequestLimits?) -> Int {
         let multiple = limits?.dimensionMultiple ?? dimensionMultiple
-        let minimum = limits?.minimumDimension ?? (isFlux3 ? 64 : multiple)
-        let maximum = limits?.maximumDimension ?? (isFlux3 ? 4096 : Int.max)
+        let minimum = limits?.minimumDimension ?? (isCFGFreeDual ? 64 : multiple)
+        let maximum = limits?.maximumDimension ?? (isCFGFreeDual ? 4096 : Int.max)
         let bounded = min(maximum, max(minimum, value))
         let lower = bounded / multiple * multiple
         let rounded = bounded - lower >= (multiple + 1) / 2 && lower <= maximum - multiple ? lower + multiple : lower
@@ -138,7 +142,7 @@ struct ImageModelRequestPolicy: Sendable {
         switch canonical {
         case "qwen-image-2.1", "qwen-image-2.1-turbo": return L("Research / non-commercial license")
         case "flux3-image-klein": return L("FLUX Kommunity (non-commercial)")
-        case "ideogram": return L("Non-commercial license")
+        case "ideogram", "ideogram-4.6": return L("Non-commercial license")
         default: return nil
         }
     }
@@ -157,6 +161,9 @@ struct ImageModelRequestPolicy: Sendable {
         }
         if name.contains("flux3") || name.contains("flux-3") {
             return name.split(separator: "-").contains("base") ? nil : "flux3-image-klein"
+        }
+        if name.contains("ideogram-4-6") || name.contains("ideogram46") || name.contains("ideogram-46") {
+            return "ideogram-4.6"
         }
         if name.contains("ideogram") { return "ideogram" }
         return nil

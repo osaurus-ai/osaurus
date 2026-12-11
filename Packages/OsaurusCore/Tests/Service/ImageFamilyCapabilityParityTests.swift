@@ -83,5 +83,10 @@ struct ImageFamilyCapabilityParityTests {
         #expect(dual.negativePrompt)
         #expect(!dual.editNegativePrompt)
         #expect(!ImageModelRequestPolicy(canonical: "flux3-image-klein").supportsGuidance)
+        #expect(!ImageModelRequestPolicy(canonical: "ideogram-4.6").supportsGuidance)
+        let ig46 = ImageGenerationService.capabilities(kind: .imageGen,
+            canonical: "ideogram-4.6", entry: nil, limits: limits(negative: false, ignored: true))
+        #expect(ig46.textToImage && ig46.imageEdit && ig46.multipleSourceImages)
+        #expect(!ig46.negativePrompt && !ig46.editNegativePrompt)
     }
 }

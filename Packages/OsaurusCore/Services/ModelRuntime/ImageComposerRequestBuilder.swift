@@ -65,8 +65,9 @@ enum ImageComposerRequestBuilder {
 
     static func hasUnsupportedEditOverrides(controls: Controls, settings: ImageComposerSettings, canonical: String? = nil) -> Bool {
         guard controls.operation == .edit else { return false }
+        let isCFGFreeDual = ImageModelRequestPolicy(canonical: canonical).isCFGFreeDual
         return (!controls.strength && settings.hasExplicitStrength && settings.strength != 1)
-            || (!controls.negativePrompt && canonical != "flux3-image-klein" && settings.normalizedNegativePrompt != nil)
+            || (!controls.negativePrompt && !isCFGFreeDual && settings.normalizedNegativePrompt != nil)
     }
 
     // Picker adapter: the pure builder below owns all request semantics.
@@ -94,29 +95,31 @@ enum ImageComposerRequestBuilder {
         let seedText = settings.seed.trimmingCharacters(in: .whitespacesAndNewlines)
         let seed = UInt64(seedText)
         if !seedText.isEmpty, seed == nil { throw RequestError.invalidSeed }
-        let bundleParameters = ImageModelRequestPolicy.usesBundleParameters(canonical)
+        let policy = ImageModelRequestPolicy(canonical: canonical)
+        let bundleParameters = policy.usesBundleParameters
+        let isCFGFreeDual = policy.isCFGFreeDual
         let width: Int? = bundleParameters && !settings.hasExplicitImageSize ? nil
             : bundleParameters ? settings.width : settings.clampedWidth
         let height: Int? = bundleParameters && !settings.hasExplicitImageSize ? nil
             : bundleParameters ? settings.height : settings.clampedHeight
         let steps: Int? = bundleParameters && !settings.hasExplicitSteps ? nil
             : bundleParameters ? settings.steps : settings.clampedSteps
-        let guidance: Float? = canonical == "flux3-image-klein" ? nil : bundleParameters && !settings.hasExplicitGuidance ? nil
+        let guidance: Float? = isCFGFreeDual ? nil : bundleParameters && !settings.hasExplicitGuidance ? nil
             : bundleParameters ? Float(settings.guidance) : settings.clampedGuidance
         switch operation {
         case .generate:
             return .generate(.init(model: modelID, prompt: prompt,
-                negativePrompt: canonical == "flux3-image-klein" ? nil : settings.normalizedNegativePrompt,
+                negativePrompt: isCFGFreeDual ? nil : settings.normalizedNegativePrompt,
                 width: width, height: height, steps: steps, guidance: guidance, seed: seed,
                 numImages: 1, outputFormat: .png))
         case .edit:
             guard !sourceImages.isEmpty else { throw RequestError.sourceRequired }
             let strength: Float? = !controls.strength && !settings.hasExplicitStrength ? nil
                 : bundleParameters ? Float(settings.strength) : settings.clampedStrength
-            // Preserve explicit strength for runtime validation. Distilled FLUX 3
-            // ignores stale negative conditioning; other families keep their policy.
+            // Preserve explicit strength for runtime validation. CFG-free dual families
+            // ignore stale negative conditioning; other families keep their policy.
             return .edit(.init(model: modelID, prompt: prompt, sourceImages: sourceImages,
-                negativePrompt: canonical == "flux3-image-klein" ? nil : settings.normalizedNegativePrompt, strength: strength,
+                negativePrompt: isCFGFreeDual ? nil : settings.normalizedNegativePrompt, strength: strength,
                 width: width, height: height, steps: steps, guidance: guidance, seed: seed))
         }
     }

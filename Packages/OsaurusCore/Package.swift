@@ -417,10 +417,11 @@ let package = Package(
         // vmlx-swift#853 (Wave 10D) adds 1M O(budget) chunked sparse QSA prefill, M1-M4 Metal 3 vectorized staging, and persistent BatchKVCache reuse.
         // vmlx-swift#854 (Wave 10E) adds In-RAM-cache-gated FP8 (.mxfp8) & TurboQuant KV for all models with compact exact-boundary RAM storage and zero upfront preallocation (native FP16 remains strict default).
         // vmlx-swift#863 (Wave 15) caches GPU.deviceInfo()/hardwareBackend to eliminate ~200x/step WindowServer IPC across all models, upgrades Qwen4Exp mHC/QSA/Metal 3 kernels, adds grid.y row-tiled Q8 SwiGLU (M=2..16), disables narrowLinear split on M5 NAX, and aligns DFlash2Prewarm tracksClock default.
-        // vmlx-swift (Nanbeige 4.3): adds `nanbeige` XML tool/reasoning parser fallbacks, LoopCD cacheComputationIdentity isolation, and zero-copy Metal 3 full-layer fused decode kernels (RMSNorm+QKV+RoPE, QMV+Residual, RMSNorm+GateUpSwiGLU) for affine 6/8-bit g32 layers.
+        // vmlx-swift#867 adds Nanbeige 4.3-3B runtime perfection (xmlFunction tool fallback, think_xml reasoning parser, pure Metal 3 zero-copy fused decode kernels, LoopCD cache identity).
+        // vmlx-swift#869 adds native Ideogram 4.6 dev runtime (CFG-free 34-layer DiT with fused QKV/W13 projections, staged Qwen3-VL-8B text encoder, full-float32 AutoencoderKLFlux2, multi-reference M-RoPE editing, pure-Swift diff snapback).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "c485e3bb90bae9d3c9a6bd15988ac58f7cb2e698"
+            revision: "710c12de8a78794f6f396e006c3f4daf7ca82525"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
