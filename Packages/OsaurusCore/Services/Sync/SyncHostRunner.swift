@@ -350,17 +350,20 @@ final class SyncHostRunner: ObservableObject {
         }.value
         guard let snapshot else { return }
         let devices = SyncService.shared.devices
-        let control = SyncHostedRunContract.readFromOwnDevice(
+        let allowed = SyncControlStore.current(seedingFrom: devices)
+        let control = SyncHostedRunContract.readFromAllowedDevice(
             SyncHostedRunContract.RunControl.self,
             SyncHostedRunContract.runNamespace,
             from: snapshot.conversation,
             me: snapshot.me,
-            devices: devices
+            devices: devices,
+            allowed: allowed
         )
 
         if let run = active[scope] {
             controlActiveRun(
-                scope: scope, control: control, conversation: snapshot.conversation, me: snapshot.me, devices: devices)
+                scope: scope, control: control, conversation: snapshot.conversation, me: snapshot.me, devices: devices,
+                allowed: allowed)
             // A run that ended on `clarify` isn't over to the task manager: it
             // waits for the answer in its Mac session, and held this chat so
             // the phone's answer, or a retry, never ran. A newer request ends
@@ -415,6 +418,17 @@ final class SyncHostRunner: ObservableObject {
                 scope: scope,
                 turnId: turnId,
                 text: L("This Mac got your message more than an hour after you sent it, so it didn't start it. Send it again to run it now.")
+            )
+            return
+        }
+        guard Self.mayControl(snapshot.requester, me: snapshot.me, devices: devices, allowed: allowed) else {
+            decline(
+                session: session,
+                scope: scope,
+                turnId: turnId,
+                text: L(
+                    "This Mac doesn't take requests from this device yet. On this Mac, open Devices and turn on Can Use This Mac in this device's ⋯ menu."
+                )
             )
             return
         }
@@ -669,6 +683,17 @@ final class SyncHostRunner: ObservableObject {
         return key == me.lowercased() || devices.contains { $0.id.lowercased() == key && !$0.revoked }
     }
 
+    /// Whether `requester` may steer this Mac: this Mac, or a current device
+    /// on its own list (`SyncControlList`).
+    nonisolated static func mayControl(
+        _ requester: String?,
+        me: String,
+        devices: [Device],
+        allowed: SyncControlList
+    ) -> Bool {
+        isOwnDevice(requester, me: me, devices: devices) && allowed.allows(requester, me: me)
+    }
+
     /// Whether a request is too old to start. Its age is the later of the
     /// requester's clock and the message's HLC, which moves past anything
     /// the requester has heard from other devices, so a clock running
@@ -732,7 +757,8 @@ final class SyncHostRunner: ObservableObject {
         control: SyncHostedRunContract.RunControl?,
         conversation: Conversation,
         me: String,
-        devices: [Device]
+        devices: [Device],
+        allowed: SyncControlList
     ) {
         guard var run = active[scope] else { return }
         if control?.stop?.lowercased() == run.turnId, !run.stopRequested, let taskId = run.taskId {
@@ -742,24 +768,26 @@ final class SyncHostRunner: ObservableObject {
             BackgroundTaskManager.shared.cancelTask(taskId)
         }
         let answers =
-            SyncHostedRunContract.readFromOwnDevice(
+            SyncHostedRunContract.readFromAllowedDevice(
                 SyncHostedRunContract.ApprovalAnswers.self,
                 SyncHostedRunContract.approvalAnswerNamespace,
                 from: conversation,
                 me: me,
-                devices: devices
+                devices: devices,
+                allowed: allowed
             )?.answers ?? [:]
         for (id, answer) in answers {
             guard let uuid = UUID(uuidString: id) else { continue }
             _ = ToolPermissionPromptService.resolveFromSyncedDevice(id: uuid, scope: scope, outcome: answer.resolution)
         }
         let promptAnswers =
-            SyncHostedRunContract.readFromOwnDevice(
+            SyncHostedRunContract.readFromAllowedDevice(
                 SyncHostedRunContract.PromptAnswers.self,
                 SyncHostedRunContract.promptAnswerNamespace,
                 from: conversation,
                 me: me,
-                devices: devices
+                devices: devices,
+                allowed: allowed
             )?.answers ?? [:]
         if !promptAnswers.isEmpty {
             let label = Self.deviceLabel(run.requester)

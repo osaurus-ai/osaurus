@@ -227,33 +227,76 @@ enum SyncHostedRunContract {
         return try? JSONDecoder().decode(type, from: bytes)
     }
 
+    /// How an app data value is signed, as the checks below read it.
+    enum SignatureState: Equatable, Sendable {
+        /// No signature: written before 0.1.0-beta.6.
+        case unsigned
+        /// A signature that doesn't verify. Never trusted.
+        case invalid
+        case signed(by: String)
+
+        var signer: String? {
+            guard case .signed(let device) = self else { return nil }
+            return device
+        }
+    }
+
+    /// The vendored binding (0.1.0-beta.11) reports only the signer, so a
+    /// signature that doesn't verify reads as unsigned until it reports
+    /// `AppDataEntry.signature`; then `invalid` becomes
+    /// `entry.signature == .invalid`.
+    nonisolated static func signatureState(of entry: AppDataEntry) -> SignatureState {
+        signatureState(invalid: false, author: entry.authorDevice)
+    }
+
+    /// The core names an author only for a signature that verifies, and
+    /// leaves `signature` nil on entries an app builds itself.
+    nonisolated static func signatureState(invalid: Bool, author: String?) -> SignatureState {
+        if invalid { return .invalid }
+        return author.map(SignatureState.signed(by:)) ?? .unsigned
+    }
+
     /// `read` for a value that steers a run on this Mac: it counts only when
-    /// signed by this Mac or another of the user's current devices.
-    static func readFromOwnDevice<T: Decodable>(
+    /// signed by this Mac or a current device on its list (`SyncControlList`).
+    static func readFromAllowedDevice<T: Decodable>(
         _ type: T.Type,
         _ namespace: String,
         from conversation: Conversation,
         me: String,
-        devices: [Device]
+        devices: [Device],
+        allowed: SyncControlList
     ) -> T? {
         guard let entry = conversation.appDataEntry(namespace),
-            isTrustedSigner(entry.authorDevice, me: me, devices: devices)
+            isTrustedSigner(signatureState(of: entry), me: me, devices: devices, allowed: allowed)
         else { return nil }
         return read(type, namespace, from: conversation)
     }
 
     /// Values written before 0.1.0-beta.6 carry no signer, so an unsigned
-    /// value still counts until every client signs.
-    nonisolated static func isTrustedSigner(_ signer: String?, me: String, devices: [Device]) -> Bool {
-        guard let signer else { return true }
-        return SyncHostRunner.isOwnDevice(signer, me: me, devices: devices)
+    /// value still counts until every client signs. One that names no
+    /// signer can't be checked against the list either; it reaches only a
+    /// run an allowed device asked for.
+    nonisolated static func isTrustedSigner(
+        _ signature: SignatureState,
+        me: String,
+        devices: [Device],
+        allowed: SyncControlList
+    ) -> Bool {
+        switch signature {
+        case .unsigned: return true
+        case .invalid: return false
+        case .signed(let signer): return SyncHostRunner.mayControl(signer, me: me, devices: devices, allowed: allowed)
+        }
     }
 
     /// A per-device namespace names its writer; a signed value from any
     /// other device is someone writing in that device's name.
     nonisolated static func isSigned(_ entry: AppDataEntry, byNamespaceDevice device: String) -> Bool {
-        guard let signer = entry.authorDevice else { return true }
-        return signer.lowercased() == device.lowercased()
+        switch signatureState(of: entry) {
+        case .unsigned: return true
+        case .invalid: return false
+        case .signed(let signer): return signer.lowercased() == device.lowercased()
+        }
     }
 
     static func encode<T: Encodable>(_ value: T) throws -> Data {

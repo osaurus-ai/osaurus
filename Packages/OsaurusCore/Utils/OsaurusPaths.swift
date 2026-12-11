@@ -715,6 +715,8 @@ public enum OsaurusPaths {
     public static func serverConfigFile() -> URL { config().appendingPathComponent("server.json") }
     public static func toolConfigFile() -> URL { config().appendingPathComponent("tools.json") }
     public static func syncConfigFile() -> URL { config().appendingPathComponent("sync.json") }
+    /// The devices allowed to steer this Mac (`SyncControlStore`). Never synced.
+    public static func syncControlFile() -> URL { config().appendingPathComponent("sync-control.json") }
     /// Last fetched relay and discovery server list (`SyncNetworkDirectory`).
     public static func syncNetworkFile() -> URL { config().appendingPathComponent("sync-network.json") }
     public static func modelSharingConfigFile() -> URL { config().appendingPathComponent("model-sharing.json") }

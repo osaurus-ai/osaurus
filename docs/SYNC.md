@@ -172,6 +172,29 @@ Showing the recovery phrase or a pairing code, restoring from a phrase, switchin
 recovery phrase and signing out ask for Touch ID or the login password too
 (`CredentialReveal.confirmOwner`). A Mac with no login password skips the prompt.
 
+## Devices that can use this Mac
+
+Syncing chats and steering a Mac are different rights. Each Mac keeps its own list of the devices
+that may ask it to run an agent (hosted runs), answer its tool approvals and answer its secret
+prompts (`SyncControlList`, `SyncControlStore`, in `config/sync-control.json`). The list never
+syncs. This Mac itself is always allowed.
+
+- **Hosted runs.** `SyncHostRunner` declines a request from a device off the list with the usual
+  `host_declined` reply, which tells the user to turn on **Can Use This Mac** for that device.
+- **Answers.** Run control (Stop), approval answers and secret prompt answers
+  (`SyncHostedRunContract.readFromAllowedDevice`), served-chat owner approval answers and
+  attention answers count only from a device on the list.
+- **Seeding.** The first device list a build with the list sees (`SyncService.refreshDevices`)
+  seeds it with every current device, so nothing that worked stops. A Mac that hasn't loaded
+  its device list yet saves nothing.
+- **New devices.** A device this Mac pairs is added once the pairing number is confirmed (the
+  core's `paired` event). A device that joined through another Mac stays off here until the
+  user turns on **Can Use This Mac** in its ⋯ menu on the Devices page, where a device off the
+  list reads **Can't use this Mac**. Asking on this Mac the first time such a device makes a
+  request isn't built yet.
+- **Not covered.** Management requests (`SyncManageFeed`) and owner turns in served chats still
+  take any current device of the account.
+
 ## What the core guarantees
 
 The app relies on these properties of osaurus-sync 0.1.0-beta.6 (upstream
@@ -219,12 +242,20 @@ From osaurus-sync 0.1.0-beta.6:
   older core, so the iPhone and Windows apps must ship beta.6 before pairing with this build.
   Links are `osaurus-pair:2:`; a `:1:` link from an older Mac still pairs, without the number.
 - **Signed app data.** Conversation app data reports the device that signed each value.
-  `SyncHostedRunContract.readFromOwnDevice` reads run control (Stop), tool approval answers and
-  secret prompt answers only when the signer is this Mac or another current device of the
-  account. Per-device namespaces (attention answers, manage requests, served-chat answers) drop
-  a value signed by any device other than the one the namespace names. A value with no signer
-  still counts: older builds don't sign, and the core also reports no signer when a signature
-  doesn't match, so refusing unsigned values has to wait until every client is on beta.6.
+  `SyncHostedRunContract.readFromAllowedDevice` reads run control (Stop), tool approval answers
+  and secret prompt answers only when the signer is this Mac or a current device on this Mac's
+  list (see Devices that can use this Mac). Per-device namespaces (attention answers, manage
+  requests, served-chat answers) drop a value signed by any device other than the one the
+  namespace names. The checks read a `SignatureState` (`unsigned`, `invalid`, `signed`):
+  `invalid` never counts, and `unsigned` still does, since older builds don't sign. The bundled
+  binding (0.1.0-beta.11) reports only the signer, and no signer when a signature doesn't match,
+  so an invalid signature reads as unsigned until the binding reports the state itself
+  (`AppDataEntry.signature`, nil on entries an app builds, which also reads as unsigned);
+  `SyncHostedRunContract.signatureState(of:)` is the one place that maps it, and the change is
+  passing `invalid: entry.signature == .invalid`. After that, a value a beta.5-or-older device
+  writes over a signed one keeps the old signature and is ignored as invalid. Unsigned doesn't
+  prove an old writer, since any member device can delete a signature. Refusing unsigned values
+  has to wait until every client is on beta.6.
 - **Live state** (`setLiveState`) isn't used yet. Run progress is still stored app data, so the
   iPhone app reads it unchanged. Moving progress to live state needs the iPhone app to read it
   first, since devices before beta.6 neither send nor receive it.
@@ -292,8 +323,9 @@ A's models, tools, memory and files. The contract is "Hosted runs" in upstream
   (`ExecutionContext.followsAgentModel`). It assigns the agent to the conversation with the key
   from `AgentKey` (30 days, renewed in the last 7) and sends and streams the reply as the agent;
   if that fails the reply goes out as A. A writes `ai.osaurus.host-run/1` (`running`, then `done`).
-  It declines with a short reply (`terminalStopReason` `host_declined`) when the setting is off,
-  the agent isn't on A, or the chat is busy there. A request first seen more than an hour after
+  It declines with a short reply (`terminalStopReason` `host_declined`) when the asking device
+  isn't on A's list (see Devices that can use this Mac), the setting is off, the agent isn't on
+  A, or the chat is busy there. A request first seen more than an hour after
   it was made (the later of `requestedMs` and the message's HLC) is declined the same way. A run a quit or crash cut off gets an `interrupted` reply at the
   next launch; it isn't retried.
 - **Stop.** B writes `ai.osaurus.run/1 {stop: <turn>}`; A cancels the task when it names the
@@ -360,7 +392,7 @@ caller. The contract is "Served chats" in upstream `docs/app-data.md`; fixture `
   a notification and, when the chat is open, the inline card. Its answer goes to
   `ai.osaurus.owner-approval-answer/1/<its device key>`, one namespace per device, so answers
   never overwrite each other. The serving Mac resolves the item with the earliest answer from a
-  known device, `decidedBy: .ownerDevice(<name>)`, which Insights and the audit record; the first
+  current device on its list, `decidedBy: .ownerDevice(<name>)`, which Insights and the audit record; the first
   answer anywhere wins and later ones are ignored. Timeouts and cancellation happen on the
   serving Mac only; the other devices withdraw their mirror when the approval leaves `pending`.
 - **Streaming.** The serving Mac streams the reply to its other devices with `SyncTurnStreamer`
@@ -461,6 +493,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncRecoveryTests` | Store issue, reset and reopen. |
 | `SyncWalletLinkTests` | The wallet-derived phrase, BIP39 vectors and core compatibility, one identity across Macs, unlink on rotation and handoff. |
 | `SyncHostedRunTests` | Directory over loopback, the host's run, declines and stop, held approvals, the caller's waiting state, edit and resend. |
+| `SyncControlListTests` | Devices that can use this Mac: an invalid signature counts for nothing, values and attention answers only from devices on the list, seeding from the account's devices, a device off the list declined over loopback. |
 | `SyncServedChatsTests` | The `servedBy` tag and promotion, authors, which owner turns are delivered, delivery once across a restart and approvals answered from another device over loopback, mirrors on the other device. |
 
 Run them with the targeted filter from `.cursor/rules/testing-workflow.mdc`.
