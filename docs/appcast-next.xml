@@ -3,6 +3,42 @@
   <channel>
     <title>Osaurus</title>
         <item>
+            <title>1.0.21</title>
+            <pubDate>Fri, 11 Dec 2026 18:22:54 +0000</pubDate>
+            <sparkle:channel>release</sparkle:channel>
+            <sparkle:version>1.0.21</sparkle:version>
+            <sparkle:shortVersionString>1.0.21</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/osaurus-ai/osaurus/releases/download/1.0.21/Osaurus-1.0.21.dmg" length="136895788" type="application/octet-stream" sparkle:edSignature="nir5Tr1Uznm2xuxYR7AmHvrzzUzRzO84MUU3sLQhU1e4M/iXX11LKcV5ZmGE1+eDtrViprLBRxBQaP1Pn2zQAQ=="/>
+            <description sparkle:format="markdown"><![CDATA[
+## What's Changed
+* Agents: reorganise the agent page into General, Abilities and Advanced by @universenz in https://github.com/osaurus-ai/osaurus/pull/3697
+* Sync: osaurus-sync 0.1.0-beta.11 (fixes the Loro launch abort) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3724
+* Workflows: one Needs You / Needs Attention flow (Dismiss, Run Again clears it, Answer works) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3723
+* Evals: Everyday suite, wider Coding set, reply-quality lines, and eval fidelity fixes by @tpae in https://github.com/osaurus-ai/osaurus/pull/3708
+* Stage 1: everyday files, documents and math for Qwen 3.8 27B by @tpae in https://github.com/osaurus-ai/osaurus/pull/3709
+* Stage 2: treat what the agent reads as information, not instructions by @tpae in https://github.com/osaurus-ai/osaurus/pull/3710
+* Stage 3: Computer Use calibration for hosted models by @tpae in https://github.com/osaurus-ai/osaurus/pull/3711
+* Stage 4: Architect draft budget, routing for how-you-reply changes, batch skips, AppleScript hop, sourced web answers by @tpae in https://github.com/osaurus-ai/osaurus/pull/3712
+* HTTP API typed errors and hosted-model modalities and throughput by @tpae in https://github.com/osaurus-ai/osaurus/pull/3713
+* Action Bar: keep an agent's starters, searchable icon picker, narrow-page fixes by @universenz in https://github.com/osaurus-ai/osaurus/pull/3695
+* feat(nanbeige): Nanbeige 4.3 JANG_6M/8M catalog & pin vmlx-swift c485e3bb9 by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3728
+* New Agent opens as a Chat tab instead of a separate surface by @tpae in https://github.com/osaurus-ai/osaurus/pull/3727
+* Workflows: fix top December failure buckets (approval-wait timeouts, lost child causes, doomed hand-offs, memory refusals) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3729
+* feat(images): Ideogram 4.6 dev runtime, catalog & vmlx-swift 710c12de pin by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3730
+* i18n(ja): continue Japanese localization (Router services, batch 16) by @eightman999 in https://github.com/osaurus-ai/osaurus/pull/3726
+* Devices: pair an iPhone with Sync, a rail card for device status, Settings ▸ Devices by @tpae in https://github.com/osaurus-ai/osaurus/pull/3733
+* fix(runtime,compaction): pin vmlx-swift ba0ed6a98 (Sentry 3FJ/4JB/48K) & fix compaction truncation by @jjang-ai in https://github.com/osaurus-ai/osaurus/pull/3738
+* Browser Use: keep the window open (#3722) and close the surrounding gaps by @tpae in https://github.com/osaurus-ai/osaurus/pull/3737
+* Add Device opens in a popup after Touch ID, with Active and Removed device tabs by @RaajeevChandran in https://github.com/osaurus-ai/osaurus/pull/3739
+* Sandbox: reuse a pinned Subnet after Stop (#3732) by @tpae in https://github.com/osaurus-ai/osaurus/pull/3736
+
+
+**Full Changelog**: https://github.com/osaurus-ai/osaurus/compare/1.0.20...1.0.21
+]]></description>
+        </item>
+        <item>
             <title>1.0.20</title>
             <pubDate>Thu, 10 Dec 2026 11:54:29 +0000</pubDate>
             <sparkle:channel>release</sparkle:channel>
