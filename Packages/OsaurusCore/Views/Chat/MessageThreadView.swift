@@ -80,6 +80,8 @@ struct MessageThreadView: View {
     /// Occurrence the pending `scrollToTurnId` request targets; nil for
     /// turn-level scrolls (minimap).
     var scrollToFindOccurrence: Int? = nil
+    /// Per-chat filesystem context used when resolving clicked file links.
+    var linkContext: ChatLinkContext = ChatLinkContext()
 
     @Environment(\.theme) private var theme
 
@@ -147,7 +149,8 @@ struct MessageThreadView: View {
             searchHighlightQuery: searchHighlightQuery,
             searchCurrentTurnId: searchCurrentTurnId,
             searchCurrentOccurrence: searchCurrentOccurrence,
-            scrollToFindOccurrence: scrollToFindOccurrence
+            scrollToFindOccurrence: scrollToFindOccurrence,
+            linkContext: linkContext
         )
     }
 }

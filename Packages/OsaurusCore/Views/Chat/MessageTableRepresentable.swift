@@ -261,6 +261,8 @@ struct MessageTableRepresentable: NSViewRepresentable {
     /// coordinator scrolls to the block that renders that occurrence instead
     /// of the top of the turn.
     var scrollToFindOccurrence: Int? = nil
+    /// Per-chat filesystem context used when resolving clicked file links.
+    var linkContext: ChatLinkContext = ChatLinkContext()
 
     // MARK: - NSViewRepresentable Lifecycle
 
@@ -298,6 +300,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
         coordinator.lastScrollToTurnTrigger = scrollToTurnTrigger
         coordinator.scrollPositionStore = scrollPositionStore
         coordinator.pendingScrollRestore = scrollPositionStore.position
+        coordinator.linkContext = linkContext
 
         coordinator.applyBlocks(
             blocks,
@@ -332,6 +335,7 @@ struct MessageTableRepresentable: NSViewRepresentable {
         coordinator.sessionExpandedStore = expandedBlocksStore
 
         coordinator.onVisibleTopUserTurnChanged = onVisibleTopUserTurnChanged
+        coordinator.linkContext = linkContext
 
         // Detect scroll-to-bottom button tap.
         if scrollToBottomTrigger != coordinator.lastScrollToBottomTrigger {
@@ -467,6 +471,9 @@ struct MessageTableRepresentable: NSViewRepresentable {
             hasMeasuredHeight: { [weak coordinator] id in
                 coordinator?.heightCache.isMeasured(id) ?? false
             },
+            linkContextProvider: { [weak coordinator] in
+                coordinator?.linkContext ?? ChatLinkContext()
+            },
             fullWidthMessages: workflowFullWidth
         )
     }
@@ -561,6 +568,8 @@ extension MessageTableRepresentable {
         weak var tableView: NSTableView?
         weak var scrollView: NSScrollView?
         private(set) var dataSource: NSTableViewDiffableDataSource<MessageSection, String>?
+        /// Live per-chat link resolution context (working folder, sandbox mount, artifacts root).
+        var linkContext: ChatLinkContext = ChatLinkContext()
 
         // MARK: Scroll State
 

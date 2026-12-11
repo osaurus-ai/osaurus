@@ -119,6 +119,8 @@ struct CellRenderingContext {
     /// width. Hosted SwiftUI rows that don't measure themselves up front
     /// on first mount, so they never show a frame at the estimated height.
     var hasMeasuredHeight: ((String) -> Bool)? = nil
+    /// Live per-chat link context provider (working folder, sandbox mount, artifacts root).
+    var linkContextProvider: (() -> ChatLinkContext)? = nil
     /// Workflows supplies outer padding at the panel, so user bubbles fill
     /// the available width.
     var fullWidthMessages: Bool = false
@@ -2812,6 +2814,7 @@ final class NativeMessageCellView: NSTableCellView {
             context.onHeightMeasured?(max(minimumHeight, h + topInset + verticalInset), id)
         }
         mv.onImagePreview = { img in context.onImagePreviewImage?(img) }
+        mv.linkContextProvider = context.linkContextProvider
         mv.configure(
             text: text,
             width: contentWidth,
@@ -2943,6 +2946,7 @@ final class NativeMessageCellView: NSTableCellView {
         if case .thinking = block.kind { thinkingLen = text.count } else { thinkingLen = nil }
 
         let isExpanded = context.expandedIds.contains(block.id)
+        tv.linkContextProvider = context.linkContextProvider
         tv.configure(
             thinking: text,
             thinkingLength: thinkingLen,
@@ -2985,6 +2989,7 @@ final class NativeMessageCellView: NSTableCellView {
             nativeCompactionMarkerView = mv
         }
         let isExpanded = context.expandedIds.contains(block.id)
+        nativeCompactionMarkerView?.linkContextProvider = context.linkContextProvider
         nativeCompactionMarkerView?.configure(
             savedTokens: savedTokens,
             modelName: modelName,
@@ -3053,6 +3058,7 @@ final class NativeMessageCellView: NSTableCellView {
             ])
             nativeToolCallGroupView = gv
         }
+        nativeToolCallGroupView?.linkContextProvider = context.linkContextProvider
         nativeToolCallGroupView?.configure(
             calls: calls,
             expandedIds: context.expandedIds,
@@ -3298,6 +3304,7 @@ final class NativeMessageCellView: NSTableCellView {
 
                     let mv = NativeMarkdownView()
                     mv.includesVerticalPadding = false
+                    mv.linkContextProvider = context.linkContextProvider
                     mv.translatesAutoresizingMaskIntoConstraints = false
                     container.addSubview(mv)
                     NSLayoutConstraint.activate([
@@ -3384,6 +3391,7 @@ final class NativeMessageCellView: NSTableCellView {
                 }
             )
         } else if let mv = userTextView, !text.isEmpty {
+            mv.linkContextProvider = context.linkContextProvider
             mv.onHeightChanged = { [weak self] in
                 guard let self, let id = self.currentBlockId else { return }
                 let totalH = self.measureFittedRowHeight()

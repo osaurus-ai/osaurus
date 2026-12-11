@@ -953,6 +953,16 @@ struct SelectableTextView: NSViewRepresentable {
 final class SelectableNSTextView: NSTextView, CrossSelectableTextView {
     private let knowledgeMenuPresenter = AssignedMenuPanelPresenter()
 
+    /// Static fallback link context (used when rendered outside a chat table).
+    var linkContext: ChatLinkContext = ChatLinkContext()
+    /// Live per-chat link context provider (reads working folder / sandbox mount
+    /// dynamically without re-rendering cells on folder changes).
+    var linkContextProvider: (() -> ChatLinkContext)?
+
+    private var effectiveLinkContext: ChatLinkContext {
+        linkContextProvider?() ?? linkContext
+    }
+
     /// Slice of the thread-wide cross-block selection (see ChatCrossSelection).
     /// Painted at the top of `draw(_:)` — drawsBackground is false here, so
     /// AppKit's own background/selection pass never runs.
@@ -1022,17 +1032,8 @@ final class SelectableNSTextView: NSTextView, CrossSelectableTextView {
         if charIndex < textStorage?.length ?? 0,
             let link = textStorage?.attribute(.link, at: charIndex, effectiveRange: nil)
         {
-            let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
-            if let url {
-                if url.scheme == "artifact" {
-                    handleArtifactLink(url)
-                } else if url.scheme == KnowledgeLinkResolver.scheme {
-                    handleKnowledgeLink(url)
-                } else {
-                    Self.openAsync(url)
-                }
-                return
-            }
+            ChatLinkHandler.handle(rawLink: link, context: effectiveLinkContext)
+            return
         }
 
         // Single-click drags route to the cross-block selection controller
@@ -1047,36 +1048,10 @@ final class SelectableNSTextView: NSTextView, CrossSelectableTextView {
         super.mouseDown(with: event)
     }
 
-    /// Open the knowledge document a link points at. Falls back to
-    /// revealing it in Finder if no app claims the file type.
-    private func handleKnowledgeLink(_ url: URL) {
-        guard let fileURL = KnowledgeLinkResolver.fileURL(from: url) else {
-            // The link resolved at render time but the document is gone now
-            // (deleted, collection removed or disabled). A silent no-op on an
-            // underlined link reads as a broken app, so say what happened.
-            ToastManager.shared.warningLocalized(
-                "Document Not Found",
-                message: "This knowledge document no longer exists in its collection."
-            )
-            return
-        }
-        Self.openAsync(fileURL) {
-            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-        }
-    }
-
-    /// Open a URL without blocking the main thread. The synchronous
-    /// `NSWorkspace.open(_:)` waits on a Launch Services round-trip until the
-    /// handler app finishes launching, which can hang the UI for seconds
-    /// when called from `mouseDown`. The completion-handler variant returns
-    /// immediately; `onFailure` (if any) runs on the main queue.
-    private static func openAsync(_ url: URL, onFailure: (@MainActor @Sendable () -> Void)? = nil) {
-        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            guard error != nil, let onFailure else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { onFailure() }
-            }
-        }
+    /// Route AppKit's accessibility / context-menu "Open Link" through the same
+    /// resolver so it can never call NSWorkspace.open with an unvalidated URL.
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        ChatLinkHandler.handle(rawLink: link, context: effectiveLinkContext)
     }
 
     // MARK: Knowledge link context menu
@@ -1177,14 +1152,24 @@ final class SelectableNSTextView: NSTextView, CrossSelectableTextView {
 
     @objc private func openKnowledgeDocument(_ sender: NSMenuItem) {
         guard let fileURL = sender.representedObject as? URL else { return }
-        Self.openAsync(fileURL) {
-            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-        }
+        ChatLinkHandler.openFile(fileURL)
     }
 
     @objc private func openKnowledgeDocumentWith(_ sender: NSMenuItem) {
         guard let urls = sender.representedObject as? [URL], urls.count == 2 else { return }
-        NSWorkspace.shared.open([urls[0]], withApplicationAt: urls[1], configuration: NSWorkspace.OpenConfiguration())
+        let fileURL = urls[0]
+        let appURL = urls[1]
+        let config = NSWorkspace.OpenConfiguration()
+        config.promptsUserIfNeeded = false
+        NSWorkspace.shared.open([fileURL], withApplicationAt: appURL, configuration: config) { _, error in
+            guard error != nil else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                    _ = ToastManager.shared.warning(L("Could Not Open File"), message: fileURL.lastPathComponent)
+                }
+            }
+        }
     }
 
     @objc private func showKnowledgeDocumentInFinder(_ sender: NSMenuItem) {
@@ -1196,28 +1181,6 @@ final class SelectableNSTextView: NSTextView, CrossSelectableTextView {
         guard let fileURL = sender.representedObject as? URL else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(fileURL.path, forType: .string)
-    }
-
-    private func handleArtifactLink(_ url: URL) {
-        let filename = url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !filename.isEmpty else { return }
-
-        let artifactsRoot = OsaurusPaths.artifactsDir()
-        let fm = FileManager.default
-        guard
-            let contextDirs = try? fm.contentsOfDirectory(
-                at: artifactsRoot,
-                includingPropertiesForKeys: nil
-            )
-        else { return }
-
-        for dir in contextDirs {
-            let candidate = dir.appendingPathComponent(filename)
-            if fm.fileExists(atPath: candidate.path) {
-                NSWorkspace.shared.activateFileViewerSelecting([candidate])
-                return
-            }
-        }
     }
 
     /// Theme colors for custom drawing (set by SelectableTextView on update).

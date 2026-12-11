@@ -37,6 +37,10 @@ final class NativeThinkingView: NSView {
     private let contentContainer = NSView()
     private var markdownView: NativeMarkdownView?
 
+    var linkContextProvider: (() -> ChatLinkContext)? {
+        didSet { markdownView?.linkContextProvider = linkContextProvider }
+    }
+
     // MARK: Self-sizing height constraint
 
     private var selfHeight: NSLayoutConstraint?
@@ -417,6 +421,7 @@ final class NativeThinkingView: NSView {
         if let mdv = markdownView { return mdv }
         let mdv = NativeMarkdownView()
         mdv.translatesAutoresizingMaskIntoConstraints = false
+        mdv.linkContextProvider = linkContextProvider
         contentContainer.addSubview(mdv)
         NSLayoutConstraint.activate([
             mdv.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
