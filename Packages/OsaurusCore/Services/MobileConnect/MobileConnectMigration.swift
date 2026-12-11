@@ -72,15 +72,11 @@ enum MobileConnectMigration {
     struct Outcome: Equatable {
         var tunnelsDisabled: [UUID] = []
         var keysRevoked: [UUID] = []
-        /// Left on by Move to Sync, so the old app hears it was unpaired.
-        var tunnelsKept: [UUID] = []
     }
 
-    /// Move to Sync leaves the old pairing's tunnels on until the relay itself is retired. A Classic iPhone app away
-    /// from home reaches this Mac only through them, and learns it was unpaired only from this Mac's 401 for the
-    /// revoked key: with the tunnels off it gets the relay's "offline" instead and thinks the Mac is asleep. The key
-    /// is revoked at once, so nothing gets through them. No time limit, so nothing for the user to know about.
-    /// Recorded here for whoever retires the relay.
+    /// Tunnels a Move to Sync left on, so a Classic iPhone app away from home heard this Mac's 401 for its revoked
+    /// key rather than the relay's "offline". Nothing gets through them (the key is revoked); recorded for whoever
+    /// retires the relay.
     static let keptTunnelsKey = "mobileConnectKeptTunnels"
 
     @MainActor private static var phoneWatch: AnyCancellable?
@@ -150,38 +146,15 @@ enum MobileConnectMigration {
         return outcome
     }
 
-    /// Move to Sync (Devices → Upgrading from Classic?): unpairs every device paired through the relay, as an iPhone
-    /// joining Sync would. Chats stay on this Mac; the 6-digit pairing stays open.
-    @MainActor
-    static func unpairForSync(defaults: UserDefaults = .standard, environment: Environment? = nil) async {
-        // A turn first, so the button's spinner shows before the work.
-        await Task.yield()
-        let outcome = undoLegacyPairing(
-            defaults: defaults, environment: environment ?? .live, keepTunnels: true)
-        MobileConnectLog.write(
-            "mobile: moved to Sync from Devices; \(outcome.keysRevoked.count) key(s) revoked, "
-                + "\(outcome.tunnelsKept.count) tunnel(s) kept on to tell the old app it was unpaired"
-        )
-    }
-
     /// What the 6-digit pairing left: the tunnels it turned on, its phone's key, its defaults, the paired phone.
     @MainActor
-    private static func undoLegacyPairing(
-        defaults: UserDefaults, environment env: Environment, keepTunnels: Bool = false
-    ) -> Outcome {
+    private static func undoLegacyPairing(defaults: UserDefaults, environment env: Environment) -> Outcome {
         var outcome = Outcome()
         let managed = (defaults.stringArray(forKey: relayManagedAgentsKey) ?? []).compactMap(UUID.init(uuidString:))
-        var kept = Set(defaults.stringArray(forKey: keptTunnelsKey) ?? [])
         for agentId in managed.sorted(by: { $0.uuidString < $1.uuidString }) where env.isTunnelEnabled(agentId) {
-            if keepTunnels {
-                kept.insert(agentId.uuidString)
-                outcome.tunnelsKept.append(agentId)
-            } else {
-                env.disableTunnel(agentId)
-                outcome.tunnelsDisabled.append(agentId)
-            }
+            env.disableTunnel(agentId)
+            outcome.tunnelsDisabled.append(agentId)
         }
-        if !outcome.tunnelsKept.isEmpty { defaults.set(kept.sorted(), forKey: keptTunnelsKey) }
         for key in env.accessKeys() where legacyKeyLabels.contains(key.label) && !key.revoked {
             env.revokeKey(key.id)
             outcome.keysRevoked.append(key.id)

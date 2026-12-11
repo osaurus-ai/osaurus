@@ -388,7 +388,7 @@ lower activation. No setting names or values are ever attached.
 
 | Property | Type | Values / meaning |
 |----------|------|------------------|
-| `tab` | string | Stable token for the settings tab (closed enum): `general`, `chat`, `voice`, `orchestrator`, `architect`, `configurator`, `delegation`, `models`, `providers`, `image_generation`, `agents`, `agent_channels`, `agent_runtimes`, `memory`, `projects`, `knowledge`, `tools`, `search`, `skills`, `commands`, `workflows`, `automations`, `approvals`, `tasks`, `sandbox`, `computer_use`, `browser`, `server`, `privacy`, `permissions`, `identity`, `credits`, `workspaces`, `access`, `devices`, `connect`, `insights`, `model_defaults`, `keys`. Opening `workflows` redirects to the Workflows surface, which reports `workflows_opened` instead. |
+| `tab` | string | Stable token for the settings tab (closed enum): `general`, `chat`, `voice`, `orchestrator`, `architect`, `configurator`, `delegation`, `models`, `providers`, `image_generation`, `agents`, `agent_channels`, `agent_runtimes`, `memory`, `projects`, `knowledge`, `tools`, `search`, `skills`, `commands`, `workflows`, `automations`, `approvals`, `tasks`, `sandbox`, `computer_use`, `browser`, `server`, `privacy`, `permissions`, `identity`, `credits`, `workspaces`, `access`, `devices`, `sync_advanced`, `insights`, `model_defaults`, `keys`. Opening `workflows` redirects to the Workflows surface, which reports `workflows_opened` instead. |
 | `before_first_message` | bool | Whether this install has never sent a chat-UI message yet — separates pre-activation settings visits from post-activation ones |
 
 ### Workflows
@@ -493,7 +493,8 @@ name/index and a completion reason. They are defined in
 **Note on `step_index` (1.0).** The 1.0 onboarding window has two steps,
 `welcome` (index 0) and `configure_ai` (index 1); the rest of setup happens
 on Home, with Start here, Lessons and the Lessons window (earlier 1.0 builds used the first-run chat, then a Start card). An install updated from Classic opens on
-`classic_upgrade` (index 2) instead of `welcome`. Earlier versions had more steps, so the same index
+`classic_upgrade` (index 2) instead of `welcome`. When no iPhone is added yet, setup ends on
+`pair_phone` (index 3), which shows the code for the iPhone app; Not now records it as skipped. Earlier versions had more steps, so the same index
 named a different step. Key funnels on `step`, which is stable across
 versions, not on `step_index`.
 

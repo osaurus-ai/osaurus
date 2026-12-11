@@ -3,9 +3,10 @@
 //  osaurus
 //
 //  The onboarding window: a stage over the brand landscape where the dino
-//  stands across two chapters. Welcome greets the person and pitches
+//  stands across its chapters. Welcome greets the person and pitches
 //  Osaurus; Model sets up where Osaurus runs (Raptor on this Mac, a
-//  provider key, or Osaurus Cloud). Home's Start card follows, in the main
+//  provider key, or Osaurus Cloud); iPhone, last, adds the phone with one
+//  QR code when none is added yet. Home's Start card follows, in the main
 //  window this one morphs into (`OnboardingHandoff`). The overlay
 //  controls, chapter indicator, and modal hosts live here so they stay
 //  stable across chapter transitions, and each chapter's mutable state
@@ -22,6 +23,8 @@ public enum OnboardingStep: Int, CaseIterable {
     case configureAI
     /// In place of Welcome for an install that came from Classic.
     case classicUpgrade
+    /// Adding the iPhone, after setup has finished and before the farewell.
+    case pairPhone
 }
 
 // MARK: - Navigation Direction
@@ -78,8 +81,11 @@ public struct OnboardingView: View {
     /// An installed bundle asked to skip the intro: the window opens on
     /// Configure AI, and Home opens without its Start card.
     private let skipsIntro: Bool
-    /// Welcome and Model; what follows happens on Home.
+    /// Welcome, Model and iPhone; what follows happens on Home.
     private let chapters: [OnboardingChapter]
+    /// The iPhone step closes the window: no iPhone is added yet, and the
+    /// person didn't skip setup.
+    private let offersPhoneStep: Bool
     /// The install came from Classic: the window opens on the upgrade
     /// screen, which offers the starter team or keeps the setup as it is.
     private let classicUpgrade: Bool
@@ -100,7 +106,8 @@ public struct OnboardingView: View {
         self.onComplete = onComplete
         self.skipsIntro = skipsIntro
         self.classicUpgrade = false
-        self.chapters = [.welcome, .model]
+        self.offersPhoneStep = !skipsIntro && Self.noPhoneYet
+        self.chapters = [.welcome, .model] + (offersPhoneStep ? [.phone] : [])
         _currentStep = State(initialValue: skipsIntro ? .configureAI : .welcome)
         _stage = StateObject(wrappedValue: OnboardingStage())
         _classicUpgradeState = StateObject(
@@ -113,13 +120,25 @@ public struct OnboardingView: View {
         self.onComplete = onComplete
         self.skipsIntro = false
         self.classicUpgrade = true
-        self.chapters = needsModel ? [.welcome, .model] : [.welcome]
+        self.offersPhoneStep = Self.noPhoneYet
+        self.chapters = (needsModel ? [.welcome, .model] : [.welcome]) + (offersPhoneStep ? [.phone] : [])
         _currentStep = State(initialValue: .classicUpgrade)
         _stage = StateObject(wrappedValue: OnboardingStage(classicUpgrade: true))
         _classicUpgradeState = StateObject(wrappedValue: state)
     }
 
-    private var chapter: OnboardingChapter { currentStep == .configureAI ? .model : .welcome }
+    private var chapter: OnboardingChapter {
+        switch currentStep {
+        case .configureAI: .model
+        case .pairPhone: .phone
+        case .welcome, .classicUpgrade: .welcome
+        }
+    }
+
+    /// Neither a Sync iPhone nor one paired the old way.
+    private static var noPhoneYet: Bool {
+        !SyncPhoneDevices.shared.hasPhone && !MobilePairingService.isLegacyPhonePaired()
+    }
 
     public var body: some View {
         Group {
@@ -257,6 +276,11 @@ public struct OnboardingView: View {
                 onAddTeam: addStarterTeam,
                 onKeep: { finishClassicKeep(skipped: false) }
             )
+        case .pairPhone:
+            OnboardingPairPhoneView(
+                onDone: { leavePhoneStep(skipped: false) },
+                onNotNow: { leavePhoneStep(skipped: true) }
+            )
         }
     }
 
@@ -272,6 +296,7 @@ public struct OnboardingView: View {
             case .keys, .byok, .claudeCode: return .ownAccount
             }
         case .classicUpgrade: return .classicUpgrade(offersRaptor: classicUpgradeState.raptor != nil)
+        case .pairPhone: return .pairPhone
         }
     }
 
@@ -282,7 +307,7 @@ public struct OnboardingView: View {
         case .welcome, .classicUpgrade:
             return OnboardingMetrics.windowWidth - OnboardingLayout.contentPadding
                 - OnboardingLayout.helloCardWidth - OnboardingLayout.columnGap
-        case .configureAI:
+        case .configureAI, .pairPhone:
             return OnboardingLayout.contentPadding + OnboardingLayout.brainColumnWidth
         }
     }
@@ -321,14 +346,16 @@ public struct OnboardingView: View {
                     }
                     Spacer(minLength: 0)
                     OnboardingGlassTextButton(title: "Skip setup") {
-                        if classicUpgrade {
+                        if currentStep == .pairPhone {
+                            leavePhoneStep(skipped: true)
+                        } else if classicUpgrade {
                             finishClassicKeep(skipped: true)
                         } else {
                             finishOnboarding(via: .skipButton)
                         }
                     }
                     .help(
-                        !classicUpgrade && skipStartsOnCloud
+                        currentStep != .pairPhone && !classicUpgrade && skipStartsOnCloud
                             ? L("Starts you on Osaurus Cloud, with free credit. You can switch to this Mac any time.") : "")
                 }
             }
@@ -393,6 +420,9 @@ public struct OnboardingView: View {
             configureAIState.ensureLocalSelection()
             configureAIState.refreshFreeDiskSpace()
             stage.enterBrain()
+        } else if step == .pairPhone {
+            // The same layout as Model: the dino is already aside when coming from there.
+            if currentStep != .configureAI { stage.enterBrain() }
         } else {
             stage.returnToHello()
         }
@@ -519,7 +549,7 @@ public struct OnboardingView: View {
                 let team = await TeamSeeder.seedFreshInstall(options)
                 OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId] + team.map(\.id))
                 OnboardingService.shared.completeOnboarding()
-                playFarewell()
+                farewellOrPairPhone(skipped: via == .skipButton)
             }
             return
         }
@@ -529,7 +559,7 @@ public struct OnboardingView: View {
         OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId])
 
         OnboardingService.shared.completeOnboarding()
-        playFarewell()
+        farewellOrPairPhone(skipped: via == .skipButton)
     }
 
     // MARK: - Classic upgrade
@@ -573,7 +603,7 @@ public struct OnboardingView: View {
             // already runs on the Orchestrator's model.
             OnboardingBrainPin.pin(configureAIState, forAgents: [Agent.defaultId] + team.map(\.id))
             OnboardingService.shared.recordClassicUpgradeChoice(.installed)
-            playFarewell()
+            farewellOrPairPhone(skipped: false)
         }
     }
 
@@ -590,7 +620,7 @@ public struct OnboardingView: View {
             lastStep: currentStep, via: .classicKeep,
             raptorDownload: classicUpgradeState.startedRaptorDownload)
         OnboardingService.shared.recordClassicUpgradeChoice(.kept)
-        playFarewell()
+        farewellOrPairPhone(skipped: skipped)
     }
 
     /// The usage switch shows only while consent is undecided; Skip setup
@@ -603,6 +633,23 @@ public struct OnboardingView: View {
     private static func orchestratorRunsLocally() -> Bool {
         guard let model = AgentManager.shared.effectiveModel(for: Agent.defaultId) else { return false }
         return SetupChecker.isLocalModel(model, catalog: ConfigModelReference.liveCatalog())
+    }
+
+    /// Setup is done and recorded: the iPhone step when it is offered, else
+    /// the farewell. Skip setup skips the iPhone step too.
+    private func farewellOrPairPhone(skipped: Bool) {
+        guard offersPhoneStep, !skipped, currentStep != .pairPhone else {
+            playFarewell()
+            return
+        }
+        advance(to: .pairPhone)
+    }
+
+    /// Not now and Skip setup leave without a phone; Continue, with one.
+    private func leavePhoneStep(skipped: Bool) {
+        guard !isFinishing else { return }
+        if skipped { OnboardingTelemetry.stepSkipped(.pairPhone) }
+        playFarewell()
     }
 
     /// The chapter content dissolves, then the window becomes the chat

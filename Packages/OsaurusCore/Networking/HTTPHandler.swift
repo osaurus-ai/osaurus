@@ -750,8 +750,8 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
             // Access key authentication gate (all data snapshotted at server start, zero locks)
             // Plugin routes handle their own auth per-route, so skip the global gate.
             // Loopback connections (CLI / local tools) are trusted without a token.
-            // The 6-digit pairing routes stay public beside Sync; they answer 410
-            // only when pairing is closed (`pairingRetiredProvider`, open by default).
+            // The 6-digit pairing routes stay public while an iPhone is still paired
+            // that way; otherwise they answer 410 (`pairingRetiredProvider`).
             // `/cli/access` is how a CLI without a token asks for one; the
             // handler admits only physical loopback with no `Origin`.
             let publicPaths =
@@ -8011,12 +8011,12 @@ final class HTTPHandler: ChannelInboundHandler, Sendable {
         }
     }
 
-    /// The 6-digit phone pairing routes. When pairing is closed
-    /// (`pairingRetiredProvider`; open by default, kept beside Sync), an older
-    /// iPhone app that still calls them is told to update instead of getting a bare 404.
+    /// The 6-digit phone pairing routes. Closed (`pairingRetiredProvider`) once no
+    /// iPhone is paired that way: an older iPhone app that still calls them is told
+    /// to update and pair with Sync instead of getting a bare 404.
     static let retiredPhonePairingPaths: Set<String> = ["/pair/hello", "/pair/code", "/pair/confirm", "/pair/unpair"]
     static let retiredPhonePairingBody =
-        #"{"error":"update_required","message":"Update Osaurus for iPhone, then add your iPhone in Sharing → Devices on your Mac."}"#
+        #"{"error":"update_required","message":"Update Osaurus for iPhone, then scan the code on the Devices page of Osaurus on your Mac."}"#
 
     private func sendJSONBody(
         _ status: HTTPResponseStatus,

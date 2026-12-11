@@ -145,7 +145,7 @@ struct ChatSessionAsyncHydrationTests {
 
                 // Switching to Settings and back to Conversation must keep zero nested
                 // menu hosting views and not crash constraint passes.
-                state.showSettings(tab: .devices)
+                state.showSettings(tab: .syncAdvanced)
                 panel.contentView?.layoutSubtreeIfNeeded()
                 try await Task.sleep(for: .milliseconds(100))
                 state.showConversation()

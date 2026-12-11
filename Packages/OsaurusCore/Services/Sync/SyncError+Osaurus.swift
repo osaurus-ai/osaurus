@@ -38,9 +38,9 @@ extension SyncError {
         case SyncErrorCode.keyStore:
             return String(localized: "Osaurus couldn't read its sync keys from the Keychain.", bundle: .module)
         case SyncErrorCode.corrupt:
-            return String(localized: "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again in Sharing → Devices to download your conversations from your other devices.", bundle: .module)
+            return String(localized: "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again on the Devices page to download your conversations from your other devices.", bundle: .module)
         default:
-            return String(localized: "Something went wrong with sync. Save a support report from Sharing → Devices → Support and send it to us.", bundle: .module)
+            return String(localized: "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us.", bundle: .module)
         }
     }
 

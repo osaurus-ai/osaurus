@@ -11323,7 +11323,7 @@ struct ChatView: View {
             .padding(.bottom, theme.space.s6)
             .help(
                 L(
-                    "Nothing is lost. Your other devices are offline or asleep, so this chat syncs to them the next time one is reachable. Sharing → Devices shows what is waiting to send."
+                    "Nothing is lost. Your other devices are offline or asleep, so this chat syncs to them the next time one is reachable. Developer Tools → Sync shows what is waiting to send."
                 )
             )
         }
@@ -14286,6 +14286,7 @@ private struct MainNavigationRail: View {
             destination(.workflows, symbol: "point.forward.to.point.capsulepath", label: "Workflows")
             Spacer(minLength: 8)
             LessonsRailButton()
+            DevicesRailButton()
             NavigationUsageButton()
             destination(.insights, symbol: "chart.bar.doc.horizontal", label: "Insights")
             destination(.settings, symbol: "gearshape", label: "Settings")

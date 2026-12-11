@@ -1,12 +1,15 @@
 # Osaurus Mobile Protocol
 
-> **Kept for one release.** This is the HTTP and Secure Channel contract the App Store iPhone
-> 1.0(11) speaks, with its 6-digit pairing. The iPhone is moving to Sync: it joins the user's
+> **Deprecated.** This is the HTTP and Secure Channel contract the App Store iPhone
+> 1.0(11) speaks, with its 6-digit pairing. The Mac no longer starts a 6-digit pairing: it adds
+> an iPhone only with Sync's QR code (`https://osaurus.ai/pair#…`, `SYNC_MOBILE_CONTRACT.md` §1).
+> A phone already paired this way keeps working until it joins Sync; while none is, `/pair/*`
+> answers `410 update_required` and `_osaurus-mobile._tcp` isn't advertised. The iPhone is moving to Sync: it joins the user's
 > account and works through synced conversations ([`SYNC_MOBILE_CONTRACT.md`](SYNC_MOBILE_CONTRACT.md),
 > v2, which maps every route below to its Sync replacement in §6).
 >
-> - This release keeps the routes below, at parity with upstream `main` `eb0e968c3`
->   (`PhoneLegacyRouteParityTests`).
+> - The routes below stay for a phone already paired, at parity with upstream `main`
+>   `eb0e968c3` (`PhoneLegacyRouteParityTests`).
 > - Once an iPhone joins over Sync, the Mac retires the pairing: `/pair/*` answers
 >   `410 update_required` and the phone's key is revoked (`SYNC_MOBILE_CONTRACT.md` §8).
 > - The owner HTTP routes other clients use stay.
@@ -842,16 +845,17 @@ sequenceDiagram
 
 ## 11. Mobile pairing (6-digit code)
 
-The Osaurus iPhone app pairs with **one** Mac by typing a 6-digit code shown in
-Sharing → Devices → **Add Device** → **Add iPhone or iPad** → **A 6-Digit Code to Enter**. It needs no master key on the phone and yields a
+The Osaurus iPhone app paired with **one** Mac by typing a 6-digit code the Mac
+showed. Deprecated: current Macs no longer show one (see the note at the top). It needs no master key on the phone and yields a
 master-scoped `osk-v1` key covering every agent on that Mac, plus each agent's
 crypto address for the Secure Channel (§6.2). One phone per Mac: a new
 pairing revokes the previous phone's key.
 
 ### 11.1 Discovery
 
-While the server is exposed to the network the Mac advertises itself (not an
-agent) as `_osaurus-mobile._tcp` with TXT `name=<computer name>`, `v=1`.
+While the server is exposed to the network and a phone is still paired this
+way, the Mac advertises itself (not an agent) as `_osaurus-mobile._tcp` with
+TXT `name=<computer name>`, `v=1`.
 
 Where Bonjour does not reach the phone (office and guest Wi-Fi that block
 mDNS between clients), the phone probes the hosts on its own subnet on the
@@ -863,7 +867,7 @@ the phone accepts a typed host and port.
 
 ### 11.2 Generating the code (Mac)
 
-Generating the code (**Add Device** → **Add iPhone or iPad** → **A 6-Digit Code to Enter**) mints the master-scoped key immediately (biometric
+Generating the code (no longer offered on the Mac) minted the master-scoped key immediately (biometric
 prompt — the user is at the Mac) and shows a uniformly random 6-digit code.
 The code is single-use, valid for 5 minutes, and discarded after 5 wrong
 guesses from any source; an unused code's key is deleted.
@@ -893,7 +897,7 @@ plaintext = {"apiKey":"osk-v1.…","keyExpiresAt":<unix s>|null,
 | `429` | — | Per-IP rate limit (shared with `/pair/confirm` and `/pair-invite`) |
 
 `isSimulator` (optional) only drives a "Simulator" badge next to the paired
-device on the Mobile page (reachable from Settings search).
+device on the Devices page.
 
 The phone pins every returned `address` against its agent `id` and uses the
 key as the Bearer inside the Secure Channel. `GET /agents` and
@@ -986,14 +990,14 @@ version (v2 sends it in step one), and the sealed plaintext gains one field:
 ```
 
 - The phone passes it to `pairWithOffer` on its own sync core. The offer
-  lasts 10 minutes and pairs one device, like one shown in Sharing → Devices.
+  lasts 10 minutes and pairs one device, like one shown on the Devices page.
 - Additive. The field is absent when the phone didn't ask, when sync isn't
   open on the Mac, or when the core can't make an offer; the rest of the
   payload is unchanged. A phone that doesn't send `wantsSync` gets exactly
   the payload above, and the Mac opens no offer for it.
 - The offer is made only after the code is proven (v1 code match, v2 cA),
   and travels only inside the sealed payload. The sync core holds one offer
-  at a time, so this replaces any offer showing in Sharing → Devices.
+  at a time, so this replaces any offer showing on the Devices page.
 - Unknown request fields are ignored, so a phone can send `wantsSync` to a
   Mac that predates it and simply gets no offer.
 
@@ -1027,7 +1031,7 @@ into the transcript, so they can't be relabelled either.
 
 ### 11.6 Reaching the Mac away from the LAN
 
-**Remote Access for This iPhone** (Sharing → Devices → Mobile; formerly "Reach From Anywhere", default on) turns on the
+**Remote Access for This iPhone** (formerly "Reach From Anywhere", default on; no longer shown, its stored value still applies to a phone paired this way) turns on the
 relay tunnel (§6.1) for every remote agent while a phone is paired, and off
 again — only for tunnels it turned on — when disabled or unpaired. Agents
 created later are added automatically.

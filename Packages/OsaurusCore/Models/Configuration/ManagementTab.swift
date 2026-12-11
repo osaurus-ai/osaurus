@@ -53,7 +53,7 @@ public enum ManagementSection: String, CaseIterable, Identifiable, Sendable {
         case .capabilities:
             [.browser, .computerUse, .tools, .agentChannels, .agentRuntimes, .search, .voice, .imageGeneration]
         case .context: [.memory, .projects, .knowledge, .skills]
-        case .developers: [.server, .sandbox, .tasks]
+        case .developers: [.server, .sandbox, .tasks, .syncAdvanced]
         }
     }
 }
@@ -101,7 +101,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
     case workspaces
     case access
     case devices
-    case connect
+    case syncAdvanced
     case insights
     case keys
     case home
@@ -135,7 +135,6 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .commands: .chat
         case .credits: .identity
         case .permissions: .privacy
-        case .connect: .devices
         default: nil
         }
     }
@@ -147,7 +146,6 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .chat: [.commands]
         case .identity: [.credits]
         case .privacy: [.permissions]
-        case .devices: [.connect]
         default: []
         }
     }
@@ -166,8 +164,8 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
     /// → Privacy & Security, whose Data & Storage page hosts encryption and
     /// file history (see `legacySubTab(from:)`), `"themes"` → General →
     /// Themes, `"schedules"` / `"watchers"` / `"events"` → Automations,
-    /// `"teams"` → Workspaces, `"sync"` → Devices, `"mobile"` → Devices →
-    /// Mobile, `"relays"` → Access).
+    /// `"teams"` → Workspaces, `"sync"` / `"connect"` / `"mobile"` →
+    /// Devices, `"relays"` → Access).
     /// The inner page a legacy tab id opens when it became a drill-in inside
     /// another tab. Pair with `resolved(from:)`.
     public static func legacySubTab(from rawValue: String) -> String? {
@@ -186,8 +184,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case "storage": .privacy
         case "themes": .settings
         case "teams": .workspaces
-        case "sync": .devices
-        case "mobile": .connect
+        case "sync", "connect", "mobile": .devices
         case "relays", "relay", "remote-access": .access
         case "events", "schedules", "watchers": .automations
         case "defaults", "model-defaults": .modelDefaults
@@ -202,7 +199,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .workspaces: "rectangle.3.group.fill"
         case .access: "person.badge.key.fill"
         case .devices: "laptopcomputer.and.iphone"
-        case .connect: "iphone.radiowaves.left.and.right"
+        case .syncAdvanced: "arrow.triangle.2.circlepath"
         case .models: "cube.box.fill"
         case .providers: "cloud.fill"
         case .modelDefaults: "slider.horizontal.3"
@@ -250,7 +247,7 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .workspaces: LCached("Workspaces")
         case .access: LCached("Access")
         case .devices: LCached("Devices")
-        case .connect: LCached("Mobile")
+        case .syncAdvanced: LCached("Sync")
         case .models: LCached("Local Models")
         case .providers: LCached("Providers")
         case .modelDefaults: LCached("Model Defaults")
@@ -299,7 +296,6 @@ public enum ManagementTab: String, CaseIterable, Identifiable, Sendable {
         case .commands: LCached("Your / commands: reusable prompts you type in the composer.")
         case .credits: LCached("Osaurus Router, balance, top-ups and search credits.")
         case .permissions: LCached("macOS access Osaurus has been granted: Accessibility, Microphone, Calendar and more.")
-        case .connect: LCached("The iPhone paired with a 6-digit code, and keeping this Mac reachable for it.")
         default: ""
         }
     }

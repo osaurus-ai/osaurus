@@ -252,12 +252,15 @@ final class ServerController: ObservableObject {
                     + "idleResidency=\(idleResidency)"
             )
 
-            // The 6-digit pairing, kept beside Sync (also once an iPhone uses it) for iPhones still on Classic.
-            if configuration.exposeToNetwork {
-                MobileConnectAdvertiser.shared.startAdvertising(port: configuration.port)
-            } else {
+            // Only for an iPhone still paired with a 6-digit code: it finds this Mac this way until it joins Sync.
+            if !configuration.exposeToNetwork {
                 MobileConnectLog.write("server: not exposed to the network, nothing advertised")
                 MobileConnectAdvertiser.shared.stopAdvertising()
+            } else if !MobilePairingService.isLegacyPhonePaired() {
+                MobileConnectLog.write("server: no iPhone on the 6-digit pairing, nothing advertised")
+                MobileConnectAdvertiser.shared.stopAdvertising()
+            } else {
+                MobileConnectAdvertiser.shared.startAdvertising(port: configuration.port)
             }
             RelayTunnelManager.shared.reconnectIfNeeded(port: configuration.port)
         } catch {
