@@ -419,9 +419,10 @@ let package = Package(
         // vmlx-swift#863 (Wave 15) caches GPU.deviceInfo()/hardwareBackend to eliminate ~200x/step WindowServer IPC across all models, upgrades Qwen4Exp mHC/QSA/Metal 3 kernels, adds grid.y row-tiled Q8 SwiGLU (M=2..16), disables narrowLinear split on M5 NAX, and aligns DFlash2Prewarm tracksClock default.
         // vmlx-swift#867 adds Nanbeige 4.3-3B runtime perfection (xmlFunction tool fallback, think_xml reasoning parser, pure Metal 3 zero-copy fused decode kernels, LoopCD cache identity).
         // vmlx-swift#869 adds native Ideogram 4.6 dev runtime (CFG-free 34-layer DiT with fused QKV/W13 projections, staged Qwen3-VL-8B text encoder, full-float32 AutoencoderKLFlux2, multi-reference M-RoPE editing, pure-Swift diff snapback).
+        // vmlx-swift#872 fixes Sentry APPLE-MACOS-3FJ (AdaptivePrefillChunker + Spark25 last-row logits + Metal 3 deep Qwen35 eval cadence + DFlash2 prefill withError), APPLE-MACOS-4JB (Qwen4Exp language_model.model.* per-layer quant alias + config PLE shard specs + QSA indexer empty-tensor guard), and APPLE-MACOS-48K (Inkling2 NonQuantizableKVCacheSimple TQ/QKV disk restore & compilable promotion guards).
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "710c12de8a78794f6f396e006c3f4daf7ca82525"
+            revision: "ba0ed6a98f481d2dfd7dfa428e9713036313e51c"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
