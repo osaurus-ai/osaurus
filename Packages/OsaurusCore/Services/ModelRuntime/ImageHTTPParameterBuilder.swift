@@ -59,6 +59,11 @@ enum ImageHTTPParameterBuilder {
                 supported_sizes: [], min_dimension: 64, max_dimension: 4096,
                 max_source_images: 10, formats: ["png"], samplers: ["euler"], schedulers: ["flow-map"])
         }
+        if canonicalName == "ideogram-4.6" {
+            return ImageLimitsDTO(min_steps: 1, max_steps: nil, size_multiple: 16, max_pixels: nil,
+                supported_sizes: [], min_dimension: 64, max_dimension: 4096,
+                max_source_images: 10, formats: ["png"], samplers: ["euler"], schedulers: ["ideogram-logit-normal"])
+        }
         let q21 = ImageModelRequestPolicy.isQwen21Family(canonicalName)
         return ImageLimitsDTO(min_steps: q21 ? 2 : 1, max_steps: 50,
             size_multiple: capabilities.dimensionMultiple,
@@ -71,14 +76,15 @@ enum ImageHTTPParameterBuilder {
     static func generation(_ request: ImageGenerationRequestDTO, info: ImageModelInfo) throws
         -> ImageGenerationParameters
     {
-        let q21 = ImageModelRequestPolicy.isQwen21Family(info.canonicalName)
+        let policy = ImageModelRequestPolicy(canonical: info.canonicalName)
+        let q21 = policy.isQwen21
         let (width, height) = try dimensions(size: request.size, width: request.width,
             height: request.height, isQwen21: q21)
         return ImageGenerationParameters(model: info.id, prompt: request.prompt,
             negativePrompt: request.negative_prompt, width: width, height: height,
             steps: request.steps,
             guidance: request.guidance.map(Float.init), seed: request.seed,
-            numImages: request.n ?? 1, seeds: request.seeds, batchSize: request.batch_size ?? 1, outputFormat: try outputFormat(request.output_format, isQwen21: q21 || info.canonicalName == "flux3-image-klein"),
+            numImages: request.n ?? 1, seeds: request.seeds, batchSize: request.batch_size ?? 1, outputFormat: try outputFormat(request.output_format, isQwen21: policy.isDual),
             sampler: request.sampler, scheduler: request.scheduler, shift: request.shift,
             previewInterval: request.preview_interval, previewMaxPixel: request.preview_max_pixel ?? 256, adapters: request.adapters ?? [])
     }
@@ -86,10 +92,11 @@ enum ImageHTTPParameterBuilder {
     static func edit(_ request: ImageEditRequestDTO, info: ImageModelInfo, decodedSources: [Data?]) throws
         -> ImageEditParameters
     {
-        let q21 = ImageModelRequestPolicy.isQwen21Family(info.canonicalName)
+        let policy = ImageModelRequestPolicy(canonical: info.canonicalName)
+        let q21 = policy.isQwen21
         let rawCount = (request.images ?? [request.image].compactMap { $0 }).count
         let sources: [Data]
-        if q21 || info.canonicalName == "flux3-image-klein" {
+        if policy.isDual {
             guard request.mask == nil else {
                 throw ImageGenerationError.invalidRequest("mask editing is not supported by this model")
             }
@@ -97,13 +104,13 @@ enum ImageHTTPParameterBuilder {
                 rawCount > 0, decodedSources.allSatisfy({ $0 != nil })
             else { throw ImageGenerationError.invalidRequest("edit requires valid ordered source images") }
             sources = decodedSources.compactMap { $0 }
-            try validateSourceImages(sources, maximumBytes: info.canonicalName == "flux3-image-klein" ? nil : 80 * 1024 * 1024)
+            try validateSourceImages(sources, maximumBytes: policy.isCFGFreeDual ? nil : 80 * 1024 * 1024)
         } else {
             guard decodedSources.count == rawCount, rawCount > 0, decodedSources.allSatisfy({ $0 != nil }) else {
                 throw ImageGenerationError.invalidRequest("edit requires valid ordered source images")
             }
             sources = decodedSources.compactMap { $0 }
-            try validateSourceImages(sources, maximumBytes: info.canonicalName == "flux3-image-klein" ? nil : 80 * 1024 * 1024)
+            try validateSourceImages(sources, maximumBytes: 80 * 1024 * 1024)
         }
         let (width, height) = try dimensions(size: request.size, width: request.width,
             height: request.height, isQwen21: q21)
@@ -112,7 +119,7 @@ enum ImageHTTPParameterBuilder {
             width: width, height: height,
             steps: request.steps,
             guidance: request.guidance.map(Float.init), seed: request.seed,
-            outputFormat: try outputFormat(request.output_format, isQwen21: q21 || info.canonicalName == "flux3-image-klein"),
+            outputFormat: try outputFormat(request.output_format, isQwen21: policy.isDual),
             sampler: request.sampler, scheduler: request.scheduler, shift: request.shift,
             previewInterval: request.preview_interval, previewMaxPixel: request.preview_max_pixel ?? 256, adapters: request.adapters ?? [])
     }

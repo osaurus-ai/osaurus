@@ -461,8 +461,9 @@ public actor ImageGenerationService {
         let kind = local.kind ?? .imageGen
         let entry = local.canonicalName.flatMap { ModelRegistry.lookup(name: $0) }
         let flux3 = local.canonicalName == "flux3-image-klein" ? try? Flux3Bundle(modelPath: local.directory) : nil
-        // FLUX 3's registered limits closure parses the same bundle again.
-        let limits = flux3?.limits ?? (try? entry?.limits?(local.directory))
+        let ideogram46 = local.canonicalName == "ideogram-4.6" ? try? Ideogram46Bundle(modelPath: local.directory) : nil
+        // FLUX 3 and Ideogram 4.6 registered limits closures parse the same bundle again.
+        let limits = flux3?.limits ?? ideogram46?.limits ?? (try? entry?.limits?(local.directory))
         return ImageModelInfo(
             id: local.directoryName,
             canonicalName: local.canonicalName,
@@ -470,14 +471,14 @@ public actor ImageGenerationService {
             kind: kind.rawValue,
             ready: local.canEnterNativeLoadPath,
             quantizationBits: local.quantizationBits,
-            defaultSteps: flux3?.stamp.defaults.steps ?? entry?.defaultSteps,
+            defaultSteps: flux3?.stamp.defaults.steps ?? ideogram46?.stamp.defaults.steps ?? entry?.defaultSteps,
             defaultGuidance: entry?.defaultGuidance,
             capabilities: capabilities(kind: kind, canonical: local.canonicalName, entry: entry, limits: limits),
             blockedReasons: local.blockedReasons,
             totalBytes: local.totalBytes,
             requestLimits: local.canEnterNativeLoadPath ? limits.map(ImageRequestLimits.init) : nil,
-            defaultWidth: flux3?.stamp.defaults.width,
-            defaultHeight: flux3?.stamp.defaults.height
+            defaultWidth: flux3?.stamp.defaults.width ?? ideogram46?.stamp.defaults.width,
+            defaultHeight: flux3?.stamp.defaults.height ?? ideogram46?.stamp.defaults.height
         )
     }
 
@@ -704,11 +705,12 @@ public actor ImageGenerationService {
 
     private static func validateEdit(_ params: ImageEditParameters, info: ImageModelInfo,
         limits: FluxModelLimits?) throws {
-        if info.canonicalName == "flux3-image-klein", let negative = params.negativePrompt, !negative.isEmpty {
-            print("[Flux3] edit negative_prompt ignored: no unconditional branch")
+        let policy = ImageModelRequestPolicy(canonical: info.canonicalName)
+        if policy.isCFGFreeDual, let negative = params.negativePrompt, !negative.isEmpty {
+            print("[\(info.canonicalName ?? "Image")] edit negative_prompt ignored: no unconditional branch")
         }
         if limits == nil {
-            try ImageModelRequestPolicy(canonical: info.canonicalName).validate(
+            try policy.validate(
                 width: params.width, height: params.height, isEdit: true,
                 guidance: params.guidance ?? info.defaultGuidance ?? 3.5,
                 negativePrompt: params.negativePrompt, strength: params.strength,
@@ -718,11 +720,11 @@ public actor ImageGenerationService {
         }
         try limits?.validatePreview(interval: params.previewInterval, maxPixel: params.previewMaxPixel)
         try limits?.validateSampling(sampler: params.sampler, scheduler: params.scheduler, shift: params.shift)
-        // A single-reference crop replay may have non-16-aligned fitted dimensions.
-        // The engine's EXIF-aware estimate/edit path validates the padded sampling canvas.
+        // A single-reference crop replay or snapped reference may have non-16-aligned dimensions.
+        // The engine's EXIF-aware estimate/edit path validates the sampling canvas.
         try limits?.validateEdit(
-            width: info.canonicalName == "flux3-image-klein" ? nil : params.width,
-            height: info.canonicalName == "flux3-image-klein" ? nil : params.height,
+            width: policy.isCFGFreeDual ? nil : params.width,
+            height: policy.isCFGFreeDual ? nil : params.height,
             steps: params.steps ?? info.defaultSteps ?? Self.defaultSteps(for: params.model),
             guidance: params.guidance ?? info.defaultGuidance ?? Self.defaultGuidance(for: params.model),
             format: Self.engineFormat(params.outputFormat), sourceCount: params.sourceImages.count,

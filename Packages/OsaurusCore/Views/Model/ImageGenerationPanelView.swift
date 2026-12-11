@@ -443,7 +443,7 @@ struct ImageGenerationPanelView: View {
                     }
                     seedField
                 } else {
-                    if requestPolicy.isFlux3 {
+                    if requestPolicy.isCFGFreeDual {
                         dimensionField("Width", value: $customWidth, anchor: "imageGeneration.width")
                         dimensionField("Height", value: $customHeight, anchor: "imageGeneration.height")
                     } else {
@@ -652,7 +652,7 @@ struct ImageGenerationPanelView: View {
             }
             if let parameters = model.resultParameters {
                 Group {
-                    if requestPolicy.isFlux3 {
+                    if requestPolicy.isCFGFreeDual {
                         Text("\(parameters.width) × \(parameters.height) · \(parameters.steps) steps")
                     } else {
                         Text("\(parameters.width) × \(parameters.height) · \(parameters.steps) steps · CFG \(parameters.guidance, specifier: "%g")")
@@ -729,8 +729,8 @@ struct ImageGenerationPanelView: View {
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canRun, let input = parsedInput else { return }
         let size = sizes[sizeIndex]
-        let width = requestPolicy.isFlux3 ? requestPolicy.snappedDimension(customWidth, limits: modelInfo.requestLimits) : size
-        let height = requestPolicy.isFlux3 ? requestPolicy.snappedDimension(customHeight, limits: modelInfo.requestLimits) : size
+        let width = requestPolicy.isCFGFreeDual ? requestPolicy.snappedDimension(customWidth, limits: modelInfo.requestLimits) : size
+        let height = requestPolicy.isCFGFreeDual ? requestPolicy.snappedDimension(customHeight, limits: modelInfo.requestLimits) : size
         let seed = input.seed
         let negative = negativePrompt.trimmingCharacters(in: .whitespacesAndNewlines)
 

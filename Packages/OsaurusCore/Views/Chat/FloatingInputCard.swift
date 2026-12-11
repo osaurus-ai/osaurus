@@ -6312,7 +6312,7 @@ extension FloatingInputCard {
 
     private var localImageOptionsPopover: some View {
         let isTurbo = selectedImagePickerItem?.imageCanonicalName == "qwen-image-2.1-turbo"
-        let isFlux3Klein = selectedImagePickerItem?.imageCanonicalName == "flux3-image-klein"
+        let isCFGFreeDual = ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).isCFGFreeDual
         let supportsGuidance = ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).supportsGuidance
 
         return VStack(alignment: .leading, spacing: theme.space.s12) {
@@ -6334,7 +6334,7 @@ extension FloatingInputCard {
                 } else {
                     SettingsStepper(
                         value: $imageComposerSettings.steps,
-                        range: 1 ... (isFlux3Klein ? 100 : 50)
+                        range: 1 ... (isCFGFreeDual ? 100 : 50)
                     )
                     .settingsLandingAnchor("imageGeneration.steps")
                 }
@@ -6512,18 +6512,18 @@ extension FloatingInputCard {
                     Text(localized: "Default")
                 }.buttonStyle(.plain).padding(.horizontal, theme.space.s12).padding(.vertical, theme.space.s8)
             }
-            if selectedImagePickerItem?.imageCanonicalName == "flux3-image-klein" {
+            if ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).isCFGFreeDual {
                 HStack {
                     Text(localized: "Width")
                     TextField("", value: $imageComposerSettings.width, format: .number.grouping(.never))
-                        .onSubmit { snapFlux3ComposerSize() }
+                        .onSubmit { snapCFGFreeDualComposerSize() }
                 }
                 .settingsLandingAnchor("imageGeneration.width")
                 .padding(.horizontal, theme.space.s12)
                 HStack {
                     Text(localized: "Height")
                     TextField("", value: $imageComposerSettings.height, format: .number.grouping(.never))
-                        .onSubmit { snapFlux3ComposerSize() }
+                        .onSubmit { snapCFGFreeDualComposerSize() }
                 }
                 .settingsLandingAnchor("imageGeneration.height")
                 .padding(.horizontal, theme.space.s12)
@@ -6590,8 +6590,8 @@ extension FloatingInputCard {
         .pointingHandCursor()
     }
 
-    private func snapFlux3ComposerSize() {
-        let policy = ImageModelRequestPolicy(canonical: "flux3-image-klein")
+    private func snapCFGFreeDualComposerSize() {
+        let policy = ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName)
         let limits = selectedImagePickerItem?.imageRequestLimits
         imageComposerSettings.width = policy.snappedDimension(imageComposerSettings.width, limits: limits)
         imageComposerSettings.height = policy.snappedDimension(imageComposerSettings.height, limits: limits)
@@ -6616,7 +6616,7 @@ extension FloatingInputCard {
                 imageComposerSettings.steps = max(1, imageComposerSettings.steps - 1)
             }
             HStack(spacing: theme.space.s2) {
-                if selectedImagePickerItem?.imageCanonicalName == "flux3-image-klein" {
+                if ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).isCFGFreeDual {
                     TextField("", value: $imageComposerSettings.steps, format: .number.grouping(.never))
                         .textFieldStyle(.plain)
                         .multilineTextAlignment(.center)
@@ -6637,7 +6637,7 @@ extension FloatingInputCard {
                     .foregroundColor(theme.text.tertiary)
             }
             stepperButton("plus") {
-                imageComposerSettings.steps = selectedImagePickerItem?.imageCanonicalName == "flux3-image-klein"
+                imageComposerSettings.steps = ImageModelRequestPolicy(canonical: selectedImagePickerItem?.imageCanonicalName).isCFGFreeDual
                     ? imageComposerSettings.steps + 1 : min(50, imageComposerSettings.steps + 1)
             }
         }

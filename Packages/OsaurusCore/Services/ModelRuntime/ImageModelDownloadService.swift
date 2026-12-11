@@ -76,6 +76,18 @@ final class ImageModelDownloadService: ObservableObject {
     /// added to this public curated mirror list.
     static let curatedCatalog: [ImageModelDownload] = [
         ImageModelDownload(
+            repoId: "OsaurusAI/Ideogram-4.6-dev-mflux-8bit",
+            displayName: "Ideogram 4.6 Dev (8-bit)"
+        ),
+        ImageModelDownload(
+            repoId: "OsaurusAI/Ideogram-4.6-dev-mflux-6bit",
+            displayName: "Ideogram 4.6 Dev (6-bit)"
+        ),
+        ImageModelDownload(
+            repoId: "OsaurusAI/Ideogram-4.6-dev-mflux-4bit",
+            displayName: "Ideogram 4.6 Dev (4-bit)"
+        ),
+        ImageModelDownload(
             repoId: "cocktailpeanut/ideogram-4-fp8",
             displayName: "Ideogram 4 (fp8)"
         ),
@@ -277,7 +289,9 @@ final class ImageModelDownloadService: ObservableObject {
     private static func makeCatalogEntry(
         from row: HuggingFaceService.OrgModelListing
     ) -> ImageModelDownload {
-        let isEdit = (row.pipelineTag ?? "").lowercased() == "image-to-image"
+        let canonical = ImageModelRequestPolicy.catalogCanonical(row.id)
+        let isDual = ImageModelRequestPolicy(canonical: canonical).isDual
+        let isEdit = (row.pipelineTag ?? "").lowercased() == "image-to-image" && !isDual
         let tail = row.id.split(separator: "/").last.map(String.init) ?? row.id
         return ImageModelDownload(
             repoId: row.id,
