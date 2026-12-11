@@ -63,7 +63,7 @@ final class SyncReachabilityPrompt {
 
     static var message: String {
         L(
-            "Your iPhone joined this Mac's sync. With Same Network it reaches this Mac only on the same Wi-Fi. Anywhere (Beta) also connects through Osaurus relay and discovery servers, so your iPhone can use this Mac's agents from any network, cellular included. Chats stay end-to-end encrypted. You can change this in Settings → Sharing → Devices → Find Devices."
+            "Your iPhone joined this Mac's sync. With Same Network it reaches this Mac only on the same Wi-Fi. Anywhere (Beta) also connects through Osaurus relay and discovery servers, so your iPhone can use this Mac's agents from any network, cellular included. Chats stay end-to-end encrypted. You can change this in Settings → Developer Tools → Sync → Find Devices."
         )
     }
 

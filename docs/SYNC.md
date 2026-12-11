@@ -6,7 +6,8 @@ between a user's devices. It is the only conversation store: there is no second 
 be kept in step.
 
 User-facing operation is in the in-app guide
-(`Packages/OsaurusCore/Resources/Guide/guide-sync.md`, Settings → Sharing → Devices). This
+(`Packages/OsaurusCore/Resources/Guide/guide-sync.md`; Settings → Sharing → Devices, the rail's Devices card, and
+Settings → Developer Tools → Sync for the advanced settings). This
 document is for developers changing the integration.
 
 ## Layout
@@ -152,7 +153,7 @@ Mac being revoked, and a restored backup waiting for its recovery phrase.
 
 ## Removing a device
 
-Sharing → Devices has one **Remove Device…** in each other device's … menu. It asks for Touch ID
+The Devices page has one **Remove Device…** in each other device's ⋯ menu. It asks for Touch ID
 or the login password, and its confirmation offers two choices:
 
 - **Remove and Change Phrase**, the default (`revokeAndRotate`). It replaces the account
@@ -378,10 +379,13 @@ builds, and to be removed once those are gone:
 - Resumable owner runs (`osaurus_run_id`, `GET /runs/{id}/events`, `POST /runs/{id}/stop`,
   `DetachedPhoneRuns`). They were built for the iPhone's HTTP client, which Sync replaced; they
   stay while other owner HTTP clients may name runs.
-- The iPhone's 6-digit pairing and its HTTP routes (**Add Device** → **Add iPhone or iPad** → **A 6-Digit Code to Enter**,
-  `docs/MOBILE_PROTOCOL.md`), for the App Store iPhone 1.0(11). They are kept for one release
-  at parity with upstream `main` (`PhoneLegacyRouteParityTests`). `MobileConnectMigration`
-  retires them once an iPhone joins over Sync (`SYNC_MOBILE_CONTRACT.md` §8).
+- The iPhone's 6-digit pairing and its HTTP routes (`docs/MOBILE_PROTOCOL.md`), for the App
+  Store iPhone 1.0(11). Deprecated: the Mac can no longer make a 6-digit code, and while no
+  phone is paired that way `/pair/*` answers `410 update_required` and the Bonjour advertiser
+  stays off. A phone already paired that way keeps working at parity with upstream `main`
+  (`PhoneLegacyRouteParityTests`) until it joins over Sync, when `MobileConnectMigration`
+  retires its pairing (`SYNC_MOBILE_CONTRACT.md` §8). `MobilePairingService` and the routes
+  go once no such phones remain.
 
 ## FAQ
 

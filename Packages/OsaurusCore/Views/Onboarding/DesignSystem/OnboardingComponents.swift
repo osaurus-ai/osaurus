@@ -622,19 +622,24 @@ struct OnboardingGlass: View {
 
 // MARK: - Chapter indicator
 
-/// The chapters of the first run. The onboarding window holds the first
-/// two; the walkthrough in chat holds Team: picking a teammate and its
-/// first task.
+/// The chapters of the first run. The onboarding window holds Welcome,
+/// Model and, when it is offered, iPhone; the walkthrough in chat holds
+/// Team: picking a teammate and its first task.
 enum OnboardingChapter: Int, CaseIterable {
-    case welcome, model, team
+    case welcome, model, phone, team
 
     var title: LocalizedStringKey {
         switch self {
         case .welcome: return "Welcome"
         case .model: return "Model"
+        case .phone: return "iPhone"
         case .team: return "Team"
         }
     }
+
+    /// The chapters the walkthrough in chat steps through. iPhone is left
+    /// out: it is optional, and adding the phone later doesn't change it.
+    static let walkthroughCases: [OnboardingChapter] = [.welcome, .model, .team]
 
     /// The walkthrough step's chapter.
     static func of(_ step: OnboardingPanel.Step?) -> OnboardingChapter {

@@ -640,6 +640,7 @@ struct OnboardingProgressTests {
         #expect(OnboardingChapter.of(.brain) == .model)
         #expect(OnboardingChapter.of(.team) == .team)
         #expect(OnboardingChapter.of(.firstTask) == .team)
-        #expect(OnboardingChapter.allCases == [.welcome, .model, .team])
+        #expect(OnboardingChapter.allCases == [.welcome, .model, .phone, .team])
+        #expect(OnboardingChapter.walkthroughCases == [.welcome, .model, .team])
     }
 }

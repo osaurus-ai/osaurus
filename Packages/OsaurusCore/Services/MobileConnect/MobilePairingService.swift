@@ -122,7 +122,7 @@ final class MobilePairingService: ObservableObject {
     /// feature off (or unpairing) never disables a tunnel the user enabled.
     private static let relayManagedAgentsKey = "mobileConnectRelayManagedAgents"
     static let wireVersion = 1
-    private static let pairedDeviceDefaultsKey = "mobileConnectPairedDevice"
+    private nonisolated static let pairedDeviceDefaultsKey = "mobileConnectPairedDevice"
     /// Label of every pairing key minted from now on; phone chats keep it as
     /// their caller name and it is the row label under Identity → Access Keys.
     nonisolated static let keyLabel = "Mobile"
@@ -155,8 +155,6 @@ final class MobilePairingService: ObservableObject {
 
     @Published private(set) var activeCode: PairingCode?
     @Published private(set) var pairedDevice: PairedMobileDevice?
-    @Published private(set) var isGeneratingCode = false
-    @Published private(set) var lastError: String?
 
     private var pendingKey: (fullKey: String, info: AccessKeyInfo)?
     /// Read off-main with the key, so `redeem` never touches the Keychain.
@@ -197,40 +195,11 @@ final class MobilePairingService: ObservableObject {
 
     // MARK: Code lifecycle
 
-    /// Mint the device key (biometric prompt) and show a fresh code.
-    func generateCode() async {
-        guard !isGeneratingCode else { return }
-        cancelCode()
-        lastError = nil
-        guard OsaurusIdentity.exists() else {
-            lastError = L("Set up your Osaurus identity first (Settings → Identity).")
-            return
-        }
-        isGeneratingCode = true
-        defer { isGeneratingCode = false }
-        // A code is only worth showing with the server up to take it: the
-        // phone would otherwise search for a Mac that never answers.
-        await ServerController.ensureRunning()
-        if let reason = ServerController.notRunningReason() {
-            MobileConnectLog.write("pairing: no code, the server isn't running: \(reason)")
-            lastError = L("Your Mac can't take a pairing right now. \(reason)")
-            return
-        }
-        do {
-            let label = Self.keyLabel
-            let (minted, connectAddress) = try await Task.detached(priority: .userInitiated) {
-                (try APIKeyManager.shared.generate(label: label, expiration: .days90), MobileConnectIdentity.address())
-            }.value
-            pendingKey = minted
-            pendingConnectAddress = connectAddress
-            let code = PairingCode(code: PairingCode.generate(), issuedAt: Date())
-            activeCode = code
-            scheduleExpiry(of: code)
-            MobileConnectLog.write("pairing: code generated, valid for \(Int(PairingCode.ttl))s")
-        } catch {
-            MobileConnectLog.write("pairing: could not create an access key: \(error.localizedDescription)")
-            lastError = L("Couldn't create an access key: \(error.localizedDescription)")
-        }
+    /// An iPhone paired the old way, with a 6-digit code, is still paired. Read from any thread (the HTTP
+    /// pipeline asks per request): while none is, the `/pair/*` routes answer `update_required` and this Mac
+    /// stops advertising itself for 6-digit pairing.
+    nonisolated static func isLegacyPhonePaired(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.data(forKey: pairedDeviceDefaultsKey) != nil
     }
 
     /// Discard the visible code and delete its unused key.
@@ -254,8 +223,8 @@ final class MobilePairingService: ObservableObject {
         }
     }
 
-    /// Test seam: install a code and an already-minted key, skipping the
-    /// biometric mint in `generateCode()`.
+    /// Test seam: install a code and an already-minted key. This Mac no
+    /// longer makes 6-digit codes; Sync is the only pairing it starts.
     func installPendingCodeForTesting(
         _ code: PairingCode,
         fullKey: String,
@@ -560,6 +529,7 @@ final class MobilePairingService: ObservableObject {
         refreshKeepAwake()
         syncRelay()
         scheduleDeviceExpiry()
+        if device == nil { MobileConnectAdvertiser.shared.stopAdvertising() }
     }
 
     /// The phone's key lasts 90 days (docs/MOBILE_PROTOCOL.md §11.4); after

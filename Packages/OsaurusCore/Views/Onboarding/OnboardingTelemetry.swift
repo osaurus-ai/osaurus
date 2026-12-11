@@ -258,6 +258,7 @@ extension OnboardingStep {
         case .welcome: return "welcome"
         case .configureAI: return "configure_ai"
         case .classicUpgrade: return "classic_upgrade"
+        case .pairPhone: return "pair_phone"
         }
     }
 }

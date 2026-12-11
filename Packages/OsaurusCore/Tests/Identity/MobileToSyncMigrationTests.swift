@@ -209,23 +209,6 @@ struct MobileToSyncMigrationTests {
         #expect(mac.stringArray(forKey: MobileConnectMigration.seenSyncPhonesKey) == ["A"])
     }
 
-    @Test func moveToSyncUnpairsTheRelayDevicesAndKeepsTheirTunnels() async {
-        let mac = defaults()
-        let agent = UUID()
-        let phoneKey = key("Mobile")
-        mac.set(Data("{}".utf8), forKey: MobileConnectMigration.pairedDeviceKey)
-        mac.set([agent.uuidString], forKey: MobileConnectMigration.relayManagedAgentsKey)
-        let recorder = Recorder(enabled: [agent], keys: [phoneKey])
-        await MobileConnectMigration.unpairForSync(defaults: mac, environment: recorder.environment)
-        #expect(recorder.revoked == [phoneKey.id])
-        // The tunnel stays on until the relay is retired: the old app hears the 401 for its revoked key, not the
-        // relay's "offline". Recorded for that retirement.
-        #expect(recorder.disabled.isEmpty)
-        #expect(recorder.pairingEnded == 1)
-        #expect(mac.object(forKey: MobileConnectMigration.pairedDeviceKey) == nil)
-        #expect(mac.stringArray(forKey: MobileConnectMigration.keptTunnelsKey) == [agent.uuidString])
-    }
-
     @Test func ignoresTheV1DoneKey() {
         let earlierBuild = defaults()
         earlierBuild.set(true, forKey: "mobileConnectRetiredToSync.v1")

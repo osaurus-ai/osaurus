@@ -679,18 +679,87 @@ public enum SettingsSearchIndex {
             keywords: ["dock", "menu bar", "menubar", "hide dock"]
         ),
 
-        // MARK: Devices (sidebar Sharing ▸ "Devices"; ManagementTab.devices)
+        // MARK: Devices (sidebar Sharing ▸ "Devices"; ManagementTab.devices; the rail's Devices card links here)
+        .init(
+            id: "devices.rail",
+            tab: .devices,
+            title: "Devices",
+            keywords: [
+                "devices button", "devices card", "devices popover", "devices page", "sync status",
+                "is my iphone connected", "iphone", "phone", "laptop and iphone", "status dot", "pair phone",
+                "osaurus for iphone", "last seen",
+            ],
+            disambiguation:
+                "Main window ▸ the Devices button (a laptop and an iPhone) in the window's left rail, below Lessons, opens a small card: how sync is doing, each other device and when it was last seen, Add Device (opens Sharing ▸ Devices showing the code) and Manage (opens Sharing ▸ Devices). Its dot shows how sync is doing: green when every device is up to date, a pulse while chats are crossing, yellow while waiting for your devices, red when sync needs you. Hover for the status in words."
+        ),
+        .init(
+            id: "devices.advanced",
+            tab: .devices,
+            title: "Advanced Sync Settings",
+            keywords: ["sync settings", "developer sync", "sync advanced", "find devices", "recovery phrase", "support report"],
+            disambiguation:
+                "Sharing ▸ Devices ▸ Advanced Sync Settings opens Developer Tools ▸ Sync, with how this Mac connects, storage, the recovery phrase, support and sign out."
+        ),
+        .init(
+            id: "settings.sync.devices",
+            tab: .devices,
+            section: "Your Devices",
+            title: "Your Devices",
+            keywords: [
+                "my devices", "device list", "remove device", "revoke device", "lost device", "stolen device",
+                "remove and change phrase", "remove only", "last seen", "sync status", "connected devices", "offline",
+            ]
+        ),
+        .init(
+            id: "settings.sync.addDevice",
+            tab: .devices,
+            section: "Add Device",
+            title: "Add Device",
+            keywords: [
+                "pair", "pairing", "pairing code", "show code", "qr code", "link device", "new device",
+                "add iphone", "pair iphone", "iphone", "ipad", "ios", "mobile", "osaurus connect", "iosaurus",
+                "add a device", "add your iphone", "scan", "camera",
+            ],
+            disambiguation: "Shows one QR code: the iPhone's Camera opens the Osaurus app and adds it, or takes the person to the app when it isn't installed. Both devices then show the same number to confirm. Adding a Mac? shows the pairing link to paste on another Mac. The 6-digit code is retired."
+        ),
+        .init(
+            id: "settings.sync.join",
+            tab: .devices,
+            section: "Add Device",
+            title: "Adding a Mac?",
+            keywords: ["pairing link", "join account", "join another device", "paste pairing link", "another mac"]
+        ),
+        .init(
+            id: "settings.devices.iPhoneApp",
+            tab: .devices,
+            section: "Add Device",
+            title: "Get the iPhone App",
+            keywords: ["osaurus for iphone", "iphone app", "testflight", "app store", "ios app", "download iphone", "mobile app", "iosaurus", "get ios app"]
+        ),
+        .init(
+            id: "settings.devices.legacyPhone",
+            tab: .devices,
+            section: "Your Devices",
+            title: "Move to Sync",
+            keywords: [
+                "old pairing", "6-digit code", "classic pairing", "unpair", "revoke phone", "paired device",
+                "remove iphone", "mobile access", "upgrading from classic", "osaurus connect",
+            ],
+            disambiguation: "Shown only for an iPhone paired the old way, with a 6-digit code. Move to Sync shows the QR code; once the iPhone joins Sync the old pairing and the remote access it turned on are retired. Unpair is in its ⋯ menu."
+        ),
+
+        // MARK: Sync (sidebar Developer Tools ▸ "Sync"; ManagementTab.syncAdvanced)
         .init(
             id: "settings.sync.network",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Settings",
             title: "Sync Chats",
             keywords: ["sync", "syncing", "other devices", "multiple macs", "second mac", "cross device", "iphone sync"],
-            disambiguation: "Devices ▸ Sync Chats sends and receives chats with this account's other devices, end-to-end encrypted. Off keeps chats on this Mac until it is turned back on. API, automation, channel, schedule and other headless chats never sync; they stay on this Mac. Not Knowledge git sync or workspace sharing."
+            disambiguation: "Developer Tools ▸ Sync ▸ Sync Chats sends and receives chats with this account's other devices, end-to-end encrypted. Off keeps chats on this Mac until it is turned back on. API, automation, channel, schedule and other headless chats never sync; they stay on this Mac. Not Knowledge git sync or workspace sharing."
         ),
         .init(
             id: "settings.sync.networkMode",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Settings",
             title: "Find Devices",
             keywords: ["same network", "anywhere", "anywhere (beta)", "relay", "relay servers", "osaurus servers", "discovery server", "different networks", "local network", "lan", "iphone can't reach mac", "iphone on cellular", "turn on anywhere"],
@@ -698,7 +767,7 @@ public enum SettingsSearchIndex {
         ),
         .init(
             id: "settings.sync.hostAgents",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Settings",
             title: "Run Agents for My Other Devices",
             keywords: ["host agents", "hosted runs", "run on this mac", "agents on my other mac", "use agents from another mac", "remote agent", "own devices", "on my mac", "iphone agents", "phone uses mac"],
@@ -706,7 +775,7 @@ public enum SettingsSearchIndex {
         ),
         .init(
             id: "settings.sync.status",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Connection",
             title: "Status",
             keywords: [
@@ -715,44 +784,8 @@ public enum SettingsSearchIndex {
             ]
         ),
         .init(
-            id: "settings.sync.devices",
-            tab: .devices,
-            section: "Devices",
-            title: "Devices",
-            keywords: [
-                "my devices", "device list", "remove device", "revoke device", "lost device", "stolen device",
-                "remove and change phrase", "remove only",
-            ]
-        ),
-        .init(
-            id: "settings.sync.addDevice",
-            tab: .devices,
-            section: "Devices",
-            title: "Add Device",
-            keywords: [
-                "pair", "pairing", "pairing code", "show code", "qr code", "link device", "new device",
-                "add iphone", "pair iphone", "iphone", "ios", "mobile", "osaurus connect", "iosaurus",
-                "add a device", "add iphone or ipad", "6-digit code",
-            ],
-            disambiguation: "Add iPhone or iPad asks what the app's Pairing Screen shows: a QR code to scan, or a 6-digit code for an iPhone app that doesn't offer Sync yet. Join Another Device takes another Mac's pairing link."
-        ),
-        .init(
-            id: "settings.sync.join",
-            tab: .devices,
-            section: "Devices",
-            title: "Join Another Device",
-            keywords: ["pairing link", "join account", "enter pairing code"]
-        ),
-        .init(
-            id: "settings.devices.iPhoneApp",
-            tab: .devices,
-            section: "Devices",
-            title: "Get iOS App",
-            keywords: ["osaurus for iphone", "iphone app", "testflight", "ios app", "download iphone", "mobile app", "iosaurus"]
-        ),
-        .init(
             id: "settings.devices.keepAwake",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Settings",
             title: "Keep Mac Awake for iPhone",
             keywords: ["sleep", "awake", "reachable", "phone", "remote", "idle sleep", "paired iphone"],
@@ -760,7 +793,7 @@ public enum SettingsSearchIndex {
         ),
         .init(
             id: "settings.devices.continuePhoneChats",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Settings",
             title: "Continue iPhone Chats on This Mac",
             keywords: [
@@ -769,45 +802,22 @@ public enum SettingsSearchIndex {
             ]
         ),
         .init(
-            id: "settings.connect.pairedDevice",
-            tab: .connect,
-            section: "Your iPhone",
-            title: "Unpair",
-            keywords: ["unpair", "revoke phone", "paired device", "remove iphone", "mobile access"]
-        ),
-        .init(
-            id: "settings.connect.reachAnywhere",
-            tab: .connect,
-            section: "Availability",
-            title: "Remote Access for This iPhone",
-            keywords: ["relay", "remote access", "away from home", "cellular", "tunnel", "outside network"],
-            disambiguation: "Relay for the iPhone paired with the 6-digit code. An iPhone added in Devices reaches this Mac through Sync instead."
-        ),
-        .init(
-            id: "settings.connect.keepAwake",
-            tab: .connect,
-            section: "Availability",
-            title: "Keep Mac Awake for This iPhone",
-            keywords: ["sleep", "awake", "reachable", "phone", "remote", "idle sleep"],
-            disambiguation: "Only for the iPhone paired with the 6-digit code. Not Devices ▸ iPhone ▸ Keep Mac Awake for iPhone, which covers an iPhone added through Sync."
-        ),
-        .init(
             id: "settings.sync.recoveryPhrase",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Recovery",
             title: "Recovery Phrase",
             keywords: ["24 words", "backup phrase", "seed phrase", "recovery words"]
         ),
         .init(
             id: "settings.sync.restorePhrase",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Recovery",
             title: "Restore From Phrase",
             keywords: ["restore sync", "recover chats", "restored backup", "enter recovery phrase"]
         ),
         .init(
             id: "settings.sync.useWalletPhrase",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Recovery",
             title: "Use My Osaurus Recovery Phrase",
             keywords: [
@@ -819,28 +829,28 @@ public enum SettingsSearchIndex {
         ),
         .init(
             id: "settings.sync.storage",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Storage",
             title: "Synced Chats",
             keywords: ["sync storage", "this mac only", "chat storage", "disk usage", "attachments size"]
         ),
         .init(
             id: "settings.sync.supportReport",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Support",
             title: "Support Report",
             keywords: ["sync logs", "sync diagnostics", "bug report", "sync problem"]
         ),
         .init(
             id: "settings.sync.signOutKeep",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Sign Out",
             title: "Sign Out and Keep Chats",
             keywords: ["sign out of sync", "stop syncing", "leave sync", "unpair"]
         ),
         .init(
             id: "settings.sync.signOutRemove",
-            tab: .devices,
+            tab: .syncAdvanced,
             section: "Sign Out",
             title: "Sign Out and Remove Chats",
             keywords: ["reset sync", "delete synced chats", "remove sync data"]
@@ -856,7 +866,7 @@ public enum SettingsSearchIndex {
                 "reach from anywhere", "public url", "relay", "agent url", "remote", "tunnel",
                 "expose agent", "share outside", "internet access", "agent.osaurus.ai",
             ],
-            disambiguation: "Per agent: gives the agent a public address through the Osaurus relay so guests and teammates can reach it when they aren't on your network. Off, only people on your network and your own devices (through Sync) reach it. Not Devices ▸ Find Devices, which is how your own devices sync."
+            disambiguation: "Per agent: gives the agent a public address through the Osaurus relay so guests and teammates can reach it when they aren't on your network. Off, only people on your network and your own devices (through Sync) reach it. Not Developer Tools ▸ Sync ▸ Find Devices, which is how your own devices sync."
         ),
         .init(
             id: "access.guests",
@@ -3423,7 +3433,7 @@ public enum SettingsSearchIndex {
                 "mnemonic", "seed phrase", "recovery phrase", "agent keys", "signing",
                 "cryptographic identity", "keys", "identity & recovery", "agent addresses",
             ],
-            disambiguation: "The Osaurus ID's master address and recovery phrase, plus agent addresses. Not Sharing ▸ Devices ▸ Recovery Phrase, which restores synced chats (unless linked with Use My Osaurus Recovery Phrase)."
+            disambiguation: "The Osaurus ID's master address and recovery phrase, plus agent addresses. Not Developer Tools ▸ Sync ▸ Recovery Phrase, which restores synced chats (unless linked with Use My Osaurus Recovery Phrase)."
         ),
         .init(
             id: "identity.previousIdentities",
@@ -3435,7 +3445,7 @@ public enum SettingsSearchIndex {
                 "wrong identity", "identity replaced", "undo reset", "go back to identity",
             ],
             disambiguation:
-                "Switches back to a master this Mac used before, kept on this Mac only. Not Restore From Recovery Phrase, which needs the 24 words, and not Sharing ▸ Devices ▸ Restore From Phrase, which restores synced chats."
+                "Switches back to a master this Mac used before, kept on this Mac only. Not Restore From Recovery Phrase, which needs the 24 words, and not Developer Tools ▸ Sync ▸ Restore From Phrase, which restores synced chats."
         ),
         .init(
             id: "identity.signInWithOsaurus",
@@ -3577,7 +3587,7 @@ public enum SettingsSearchIndex {
                 "share models", "lan", "local network", "nearby macs", "model sharing", "copy models to another mac",
                 "serve models", "wifi", "ethernet", "share with other macs",
             ],
-            disambiguation: "Models → Local Models → Sources → Nearby Macs. Lets other Osaurus Macs on this local network copy the models picked under Shared Models; nothing is shared until a model is picked. Model files only, no chats or agents. Not Devices ▸ Sync Chats or Run Agents for My Other Devices, and not Remote Access."
+            disambiguation: "Models → Local Models → Sources → Nearby Macs. Lets other Osaurus Macs on this local network copy the models picked under Shared Models; nothing is shared until a model is picked. Model files only, no chats or agents. Not Developer Tools ▸ Sync ▸ Sync Chats or Run Agents for My Other Devices, and not Remote Access."
         ),
         .init(
             id: "models.sharing.sharedModels",
@@ -3599,7 +3609,7 @@ public enum SettingsSearchIndex {
                 "nearby", "download from another mac", "copy from mac", "models from my other mac", "offline download",
                 "skip hugging face", "lan download", "nearby models",
             ],
-            disambiguation: "On (default): Local Models lists models other Osaurus Macs on this network share, with a Nearby chip and an On <Mac> badge, and downloads use a nearby Mac's copy when its files match Hugging Face. Off: downloads always come from the internet. Not Devices ▸ Find Devices, which is for chat sync."
+            disambiguation: "On (default): Local Models lists models other Osaurus Macs on this network share, with a Nearby chip and an On <Mac> badge, and downloads use a nearby Mac's copy when its files match Hugging Face. Off: downloads always come from the internet. Not Developer Tools ▸ Sync ▸ Find Devices, which is for chat sync."
         ),
         .init(
             id: "storage.location",
@@ -4636,7 +4646,7 @@ public enum SettingsSearchIndex {
             ],
             subTab: "abilities",
             disambiguation:
-                "Per-custom-agent card, on by default. On: the agent can call your iPhone when you ask it to in a chat (\"call me when the build finishes\"); its call tools join a chat only once a call is needed. Off: the agent gets no call tools and its arranged calls are cancelled. Needs an iPhone set to ring in Sharing → Devices. Settings only, not osaurus_config."
+                "Per-custom-agent card, on by default. On: the agent can call your iPhone when you ask it to in a chat (\"call me when the build finishes\"); its call tools join a chat only once a call is needed. Off: the agent gets no call tools and its arranged calls are cancelled. Needs your iPhone added on the Devices page. Settings only, not osaurus_config."
         ),
         .init(
             id: "agents.callYou",

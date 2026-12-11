@@ -33,7 +33,7 @@ struct MultiPartyVocabularyLintTests {
         Banned(phrase: "Allow for This Task", use: "Allow for This Conversation"),
         Banned(phrase: "Allow for this task", use: "Allow for This Conversation"),
         Banned(phrase: "Allow Once", use: "Allow"),
-        Banned(phrase: "Identity & Recovery", use: "Osaurus ID, or Sharing → Devices → Recovery"),
+        Banned(phrase: "Identity & Recovery", use: "Osaurus ID, or Developer Tools → Sync → Recovery"),
         Banned(phrase: "Invites & Members", use: "Members"),
         Banned(phrase: "Issued Invites", use: "Guests"),
         Banned(phrase: "Remote Connections", use: "Guests"),
@@ -47,9 +47,9 @@ struct MultiPartyVocabularyLintTests {
     static let bannedInGuides: [Banned] = [
         Banned(
             phrase: "Settings → Mobile",
-            use: "Sharing → Devices (or Add Device → Add iPhone or iPad for the 6-digit code)"
+            use: "Sharing → Devices"
         ),
-        Banned(phrase: "General → Sync", use: "Sharing → Devices"),
+        Banned(phrase: "General → Sync", use: "Developer Tools → Sync"),
         Banned(phrase: "Osaurus ID → Workspaces", use: "Sharing → Workspaces"),
         Banned(phrase: "→ Relays", use: "Sharing → Access → Remote Access"),
         Banned(phrase: "**Approvals** in the sidebar", use: "Inbox → Needs You"),

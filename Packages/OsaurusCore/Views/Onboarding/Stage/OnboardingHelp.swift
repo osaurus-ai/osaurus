@@ -25,6 +25,8 @@ enum OnboardingHelp {
         /// The upgrade screen after updating from Classic, with or without
         /// its Get Raptor 0.7 switch.
         case classicUpgrade(offersRaptor: Bool)
+        /// Adding the iPhone with the QR code, the last step.
+        case pairPhone
     }
 
     /// The local model the step is offering, as the explainers describe it.
@@ -88,6 +90,13 @@ enum OnboardingHelp {
                     L("Raptor 0.7 is the newest local model built for Osaurus agents. It downloads in the background, and agents still on an older Raptor switch to it when it's done."))
             }
             return pages
+        case .pairPhone:
+            return [
+                L("Osaurus has an iPhone app. Your agents keep running here, on this Mac, and your iPhone chats with them from anywhere."),
+                L("Press Show Code, then point your iPhone's camera at it. If the app isn't on your iPhone yet, the same code takes you to it."),
+                L("Your iPhone and this Mac then show the same number. Check they match, so only your own iPhone gets in. Everything between them is end-to-end encrypted."),
+                L("No iPhone with you? Press Not now. Devices, in the bar on the left of the main window, adds it any time."),
+            ]
         }
     }
 

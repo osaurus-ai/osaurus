@@ -2,7 +2,7 @@
 //  PhoneChatHandoff.swift
 //  osaurus
 //
-//  Sharing → Devices → Continue iPhone Chats on This Mac: when the user
+//  Developer Tools → Sync → Continue iPhone Chats on This Mac: when the user
 //  had this Mac answer a chat from their iPhone (a sync hosted run, see
 //  `SyncHostRunner`, or a run from a phone still on the 6-digit pairing)
 //  while away from the Mac,

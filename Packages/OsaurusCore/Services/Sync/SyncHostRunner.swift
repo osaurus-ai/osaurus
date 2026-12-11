@@ -425,7 +425,7 @@ final class SyncHostRunner: ObservableObject {
                 scope: scope,
                 turnId: turnId,
                 text: L(
-                    "This Mac isn't running agents for your other devices. Turn on Run Agents for My Other Devices in Sharing → Devices on this Mac to use its agents here."
+                    "This Mac isn't running agents for your other devices. Turn on Run Agents for My Other Devices in Developer Tools → Sync on this Mac to use its agents here."
                 )
             )
             return

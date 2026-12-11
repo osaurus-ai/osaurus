@@ -5,7 +5,7 @@
 //  The user's iPhones are ordinary sync devices. This names a device's
 //  platform for the Devices list and the hosted-chat notices, and holds the
 //  idle-sleep assertion that keeps this Mac reachable while an iPhone is in
-//  the account (Sharing → Devices → Keep Mac Awake for iPhone).
+//  the account (Developer Tools → Sync → Keep Mac Awake for iPhone).
 //
 
 import Foundation

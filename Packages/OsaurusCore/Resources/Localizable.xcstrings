@@ -1160,6 +1160,40 @@
     "Your default model" : {
 
     },
+    "Your Devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Geräte"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши устройства"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的裝置"
+          }
+        }
+      }
+    },
     "recall" : {
       "localizations" : {
         "de" : {
@@ -5584,6 +5618,40 @@
         }
       }
     },
+    "Open Sync Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync-Einstellungen öffnen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화 설정 열기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки синхронизации"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开同步设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟同步設定"
+          }
+        }
+      }
+    },
     "Open the Mail app; Osaurus checks mail only while it is open." : {
       "localizations" : {
         "de" : {
@@ -8240,6 +8308,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "正在等待你的消息和智能体的回复…"
+          }
+        }
+      }
+    },
+    "Waiting for your other device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warte auf dein anderes Gerät"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 기기를 기다리는 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание другого устройства"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待你的另一台设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待你的另一台裝置"
           }
         }
       }
@@ -15371,6 +15473,40 @@
         }
       }
     },
+    "%lld of %lld connected, up to date" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld verbunden, auf dem neuesten Stand"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld개 중 %1$lld개 연결됨, 최신 상태"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено %1$lld из %2$lld, всё актуально"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接 %1$lld/%2$lld，均为最新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已連線 %1$lld/%2$lld，皆為最新"
+          }
+        }
+      }
+    },
     "%lld providers, none connected" : {
       "localizations" : {
         "de" : {
@@ -17269,12 +17405,6 @@
     "Not Called" : {
 
     },
-    "The iPhone paired with a 6-digit code, and keeping this Mac reachable for it" : {
-
-    },
-    "The iPhone paired with a 6-digit code, and keeping this Mac reachable for it." : {
-
-    },
     "This chat isn't on this Mac anymore" : {
 
     },
@@ -17298,6 +17428,40 @@
     },
     "No iPhone could take it" : {
 
+    },
+    "No iPhone with you? Press Not now. Devices, in the bar on the left of the main window, adds it any time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein iPhone zur Hand? Drücke „Not now“. Unter „Geräte“ in der Leiste links im Hauptfenster kannst du es jederzeit hinzufügen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone이 없나요? 나중에를 누르세요. 메인 창 왼쪽 막대의 기기에서 언제든지 추가할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone нет под рукой? Нажмите «Не сейчас». Добавить его можно в любое время в разделе «Устройства» на панели слева в главном окне."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身边没有 iPhone？请按“暂不”。随时可在主窗口左侧栏的“设备”中添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身邊沒有 iPhone？請按「暫不」。隨時可在主視窗左側欄的「裝置」中加入。"
+          }
+        }
+      }
     },
     "Still running" : {
 
@@ -19318,14 +19482,39 @@
     "1 chat with %@, newest first." : {
 
     },
-    "A 6-Digit Code to Enter" : {
-
-    },
-    "A QR Code to Scan" : {
-
-    },
     "Add Device" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerät hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить устройство"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入裝置"
+          }
+        }
+      }
     },
     "Add Osaurus credits, then retry." : {
       "localizations" : {
@@ -19395,9 +19584,6 @@
         }
       }
     },
-    "Add iPhone or iPad" : {
-
-    },
     "Agent calls" : {
 
     },
@@ -19450,9 +19636,6 @@
     "Archive instead" : {
 
     },
-    "Available offline" : {
-
-    },
     "Change the step's input or settings; the provider names what it can't take." : {
       "localizations" : {
         "de" : {
@@ -19487,33 +19670,15 @@
         }
       }
     },
-    "Chats & agents" : {
-
-    },
-    "Classic" : {
-
-    },
-    "Classic Data" : {
-
-    },
     "Classic Osaurus devices pair using a secure, end-to-end encrypted relay. If the relay goes offline, so does access to your devices." : {
       "comment" : "A paragraph describing how Classic Osaurus devices pair.",
       "isCommentAutoGenerated" : true
-    },
-    "Classic Pairing" : {
-
     },
     "Classic Pairing only lets you access your chat and agent data while your connection is active and your device is turned on." : {
       "comment" : "A caption displayed under the Classic Data stage.",
       "isCommentAutoGenerated" : true
     },
-    "Classic and Osaurus 1.0 compared" : {
-
-    },
     "Classic relay" : {
-
-    },
-    "Classic vs. Sync" : {
 
     },
     "Connect %@ in Settings → Providers, or pick a model that is here." : {
@@ -19553,12 +19718,6 @@
     "Connect iPhone Now" : {
 
     },
-    "Connected through the encrypted relay" : {
-
-    },
-    "Data synced and offline" : {
-
-    },
     "Delete %@?" : {
 
     },
@@ -19578,12 +19737,6 @@
 
     },
     "Deselect %@" : {
-
-    },
-    "Devices aware of each other" : {
-
-    },
-    "Direct via peer-to-peer network" : {
 
     },
     "Encrypted" : {
@@ -19625,9 +19778,6 @@
           }
         }
       }
-    },
-    "Encrypted relay" : {
-
     },
     "Every device" : {
 
@@ -19703,22 +19853,7 @@
         }
       }
     },
-    "Generate a code here and type it in on your iPhone, on the same network as this Mac." : {
-
-    },
-    "Get iOS App" : {
-
-    },
-    "Get the iPhone and iPad app from TestFlight" : {
-
-    },
-    "I'll Do It Later" : {
-
-    },
     "Live Activities" : {
-
-    },
-    "Mac offline: no access to its chats or agents" : {
 
     },
     "Message %@..." : {
@@ -19727,19 +19862,7 @@
     "Move to Sync" : {
 
     },
-    "Move to Sync Now" : {
-
-    },
-    "Move to Sync?" : {
-
-    },
-    "Must stay on" : {
-
-    },
     "New chat with %@" : {
-
-    },
-    "No access" : {
 
     },
     "No devices" : {
@@ -19782,9 +19905,6 @@
         }
       }
     },
-    "Only while connected" : {
-
-    },
     "Open Settings → Providers to see why %@ didn't connect, then retry." : {
       "localizations" : {
         "de" : {
@@ -19819,40 +19939,10 @@
         }
       }
     },
-    "Osaurus (0.25.x)" : {
-
-    },
-    "Osaurus 1.0 and above" : {
-
-    },
-    "Osaurus 1.0 connects your devices in a new way. Here's what changes." : {
-
-    },
     "Osaurus Classic" : {
 
     },
-    "Osaurus Sync" : {
-
-    },
-    "Osaurus Sync Data" : {
-
-    },
-    "Osaurus Sync Pairing" : {
-
-    },
-    "Osaurus Sync is only supported in the new architecture of Osaurus 1.0 and above." : {
-
-    },
-    "Osaurus Sync lets you sync your data across your devices and access it even when they're offline." : {
-
-    },
     "Osaurus servers" : {
-
-    },
-    "Own copy" : {
-
-    },
-    "Pairing link" : {
 
     },
     "Pick a model that is installed or connected, for the step or the agent it asks." : {
@@ -19926,15 +20016,6 @@
         }
       }
     },
-    "Relay offline" : {
-
-    },
-    "Relay offline: no access to your Mac" : {
-
-    },
-    "Relay offline: still connected peer-to-peer" : {
-
-    },
     "Retry once %@ shows as connected in Settings → Providers." : {
       "localizations" : {
         "de" : {
@@ -19968,9 +20049,6 @@
           }
         }
       }
-    },
-    "Scan the code with the Osaurus app on your iPhone or iPad, or paste the link there with Paste Link from Mac. On another Mac, paste it into Join Another Device. It works for 5 minutes." : {
-
     },
     "Search messages for “%@”" : {
 
@@ -20364,28 +20442,13 @@
     "These chats and their messages are removed from this Mac. This cannot be undone." : {
 
     },
-    "This Mac makes a code for you to type in on the app." : {
-
-    },
-    "This Mac shows a code for the app to scan." : {
-
-    },
     "This chat and its messages are removed from this Mac. This cannot be undone." : {
-
-    },
-    "This will unpair all of your existing devices and no data will be lost." : {
 
     },
     "Tick chats to select" : {
 
     },
-    "Upgrading from Classic?" : {
-
-    },
     "Waiting for devices" : {
-
-    },
-    "What does the Pairing Screen in the Osaurus app on your iPhone or iPad show?" : {
 
     },
     "Wipes your signature, every agent address, and every access key, including the backup in your iCloud Keychain. A copy stays in Previous Identities on this Mac. Onboarding will start over." : {
@@ -53964,6 +54027,40 @@
     "Add another" : {
 
     },
+    "Add Another Device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiteres Gerät hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 기기 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ещё устройство"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加另一台设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入另一台裝置"
+          }
+        }
+      }
+    },
     "Add another Slack workspace" : {
       "comment" : "Label for a button that allows the user to add another Slack workspace.",
       "extractionState" : "stale",
@@ -56259,6 +56356,144 @@
         }
       }
     },
+    "Add your iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加你的 iPhone"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入你的 iPhone"
+          }
+        }
+      }
+    },
+    "Add Your iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone hinzufügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加你的 iPhone"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入你的 iPhone"
+          }
+        }
+      }
+    },
+    "Add your iPhone and chat with your agents from anywhere. They keep running here, with this Mac's models, tools and files." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge dein iPhone hinzu und chatte von überall mit deinen Agenten. Sie laufen weiter hier, mit den Modellen, Werkzeugen und Dateien dieses Macs."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone을 추가하고 어디서나 에이전트와 채팅하세요. 에이전트는 이 Mac의 모델, 도구, 파일로 여기서 계속 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте iPhone и общайтесь с агентами откуда угодно. Они продолжают работать здесь, с моделями, инструментами и файлами этого Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加你的 iPhone，随时随地与智能体聊天。它们继续在这里运行，使用此 Mac 的模型、工具和文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入你的 iPhone，隨時隨地與代理聊天。它們繼續在這裡執行，使用此 Mac 的模型、工具和檔案。"
+          }
+        }
+      }
+    },
+    "Add your iPhone to chat with your agents from anywhere." : {
+      "comment" : "A description of the need to add an iPhone to the app.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge dein iPhone hinzu, um überall mit deinen Agenten zu chatten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone을 추가하면 어디서든 에이전트와 대화할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте iPhone, чтобы общаться со своими агентами откуда угодно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加你的 iPhone，随时随地与你的代理聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入你的 iPhone，隨時隨地與你的代理聊天。"
+          }
+        }
+      }
+    },
     "Add, change, and connect the steps of the workflow it is building." : {
 
     },
@@ -57141,6 +57376,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高級設定"
+          }
+        }
+      }
+    },
+    "Advanced Sync Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erweiterte Sync-Einstellungen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고급 동기화 설정"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительные настройки синхронизации"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高级同步设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "進階同步設定"
           }
         }
       }
@@ -60477,6 +60746,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件中的所有對話均已導入。"
+          }
+        }
+      }
+    },
+    "All devices up to date" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Geräte auf dem neuesten Stand"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 기기가 최신 상태입니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все устройства актуальны"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有设备均为最新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有裝置皆為最新"
           }
         }
       }
@@ -88795,6 +89098,40 @@
         }
       }
     },
+    "Chat with your agents from your iPhone. They run on this Mac, with its models, tools and files." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatte von deinem iPhone aus mit deinen Agenten. Sie laufen auf diesem Mac, mit seinen Modellen, Werkzeugen und Dateien."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서 에이전트와 채팅하세요. 에이전트는 이 Mac의 모델, 도구, 파일로 이 Mac에서 실행됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Общайтесь с агентами с iPhone. Они работают на этом Mac, с его моделями, инструментами и файлами."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上与你的智能体聊天。它们在此 Mac 上运行，使用它的模型、工具和文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上與你的代理聊天。它們在此 Mac 上執行，使用它的模型、工具和檔案。"
+          }
+        }
+      }
+    },
     "chat-only slug" : {
       "localizations" : {
         "de" : {
@@ -90079,9 +90416,6 @@
 
     },
     "Check the name and description and try again." : {
-
-    },
-    "Check the Number" : {
 
     },
     "Check the watched mailboxes while the app runs and store mail from allowed senders in the local inbox." : {
@@ -100597,6 +100931,40 @@
         }
       }
     },
+    "Confirm it's you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätige, dass du es bist"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "본인 확인"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтвердите, что это вы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认是你本人"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認是你本人"
+          }
+        }
+      }
+    },
     "Confirm Messages.app is signed in on this Mac." : {
       "localizations" : {
         "de" : {
@@ -103152,6 +103520,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已連接 %@"
+          }
+        }
+      }
+    },
+    "Connected directly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direkt verbunden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "직접 연결됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено напрямую"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接连接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接連線"
           }
         }
       }
@@ -122481,6 +122883,40 @@
         }
       }
     },
+    "Devices: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройства: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "裝置：%@"
+          }
+        }
+      }
+    },
     "DFlash 2 Drafter" : {
       "localizations" : {
         "de" : {
@@ -125843,6 +126279,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件與簽署"
+          }
+        }
+      }
+    },
+    "Does %@ show %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt %1$@ %2$@ an?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@에 %2$@이(가) 표시되나요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На %1$@ показано %2$@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 是否显示 %2$@？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 是否顯示 %2$@？"
           }
         }
       }
@@ -137700,6 +138170,40 @@
         }
       }
     },
+    "Enter your recovery phrase to read your chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib deine Wiederherstellungsphrase ein, um deine Chats zu lesen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅을 읽으려면 복구 구문을 입력하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите фразу восстановления, чтобы читать чаты"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入助记词以阅读你的聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入恢復助記詞以閱讀你的聊天"
+          }
+        }
+      }
+    },
     "Envelopes, agreements, and signing status" : {
       "localizations" : {
         "de" : {
@@ -141860,18 +142364,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "於 %@ 過期"
-          }
-        }
-      }
-    },
-    "Expires in %lld:%@" : {
-      "comment" : "A countdown timer that shows the remaining minutes and seconds until a pairing code expires. The argument is the string “%02d”.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Expires in %1$lld:%2$@"
           }
         }
       }
@@ -152808,10 +153300,6 @@
         }
       }
     },
-    "Generate 6-Digit Code" : {
-      "comment" : "A button to generate a 6-digit code for pairing.",
-      "isCommentAutoGenerated" : true
-    },
     "Generate a channel secret under Advanced and the pairing code appears here." : {
       "localizations" : {
         "de" : {
@@ -154513,6 +155001,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始使用"
+          }
+        }
+      }
+    },
+    "Get the iPhone App" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone-App laden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 앱 받기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать приложение для iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取 iPhone App"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取得 iPhone App"
           }
         }
       }
@@ -162229,6 +162751,40 @@
     },
     "How the agent should work…" : {
 
+    },
+    "How this Mac syncs with your devices: connection, storage, recovery and support" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie dieser Mac mit deinen Geräten synchronisiert: Verbindung, Speicher, Wiederherstellung und Support"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac이 기기와 동기화하는 방식: 연결, 저장 공간, 복구 및 지원"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как этот Mac синхронизируется с вашими устройствами: подключение, хранилище, восстановление и поддержка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 如何与你的设备同步：连接、存储、恢复和支持"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 如何與你的裝置同步：連線、儲存、恢復和支援"
+          }
+        }
+      }
     },
     "How to connect its MCP servers" : {
 
@@ -175199,6 +175755,40 @@
         }
       }
     },
+    "iPhone · Paired the old way, with a 6-digit code. Move it to Sync to keep using it with new versions of Osaurus." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone · Auf die alte Art mit einem 6-stelligen Code gekoppelt. Stelle es auf Sync um, um es mit neuen Osaurus-Versionen weiter zu nutzen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone · 6자리 코드를 사용하는 이전 방식으로 페어링되었습니다. 새 버전의 Osaurus에서 계속 사용하려면 동기화로 옮기세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone · Сопряжено по-старому, 6-значным кодом. Перенесите его в синхронизацию, чтобы пользоваться им с новыми версиями Osaurus."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone · 使用旧方式（6 位代码）配对。请迁移到同步，以便在新版 Osaurus 中继续使用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone · 使用舊方式（6 位代碼）配對。請遷移到同步，以便在新版 Osaurus 中繼續使用。"
+          }
+        }
+      }
+    },
     "Isolated Execution" : {
       "localizations" : {
         "de" : {
@@ -176112,10 +176702,6 @@
     "Its %lld steps are on the right." : {
 
     },
-    "Its access key stops working immediately. You can pair again with a new code." : {
-      "comment" : "A message displayed in an alert when the user revokes",
-      "isCommentAutoGenerated" : true
-    },
     "Its address is already used by your agent “%@”. The imported copy gets a new address on activation; clients paired to the old one must pair again." : {
 
     },
@@ -176186,6 +176772,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它的聊天會保留在這裡，但不再同步。在下方登出即可重新配對此 Mac。"
+          }
+        }
+      }
+    },
+    "Its chats stay here, but they no longer sync. Sign out in Developer Tools → Sync to pair this Mac again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Chats bleiben hier, werden aber nicht mehr synchronisiert. Melde dich unter Entwicklerwerkzeuge → Sync ab, um diesen Mac erneut zu koppeln."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅은 여기에 남지만 더 이상 동기화되지 않습니다. 이 Mac을 다시 페어링하려면 개발자 도구 → 동기화에서 로그아웃하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Его чаты остаются здесь, но больше не синхронизируются. Чтобы снова выполнить сопряжение этого Mac, выйдите в разделе «Инструменты разработчика → Синхронизация»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的聊天仍保留在这里，但不再同步。请在 开发者工具 → 同步 中退出登录以重新配对此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的聊天仍保留在這裡，但不再同步。請在 開發者工具 → 同步 中登出以重新配對此 Mac。"
           }
         }
       }
@@ -176790,7 +177410,38 @@
       }
     },
     "Just now" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerade eben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방금"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только что"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剛剛"
+          }
+        }
+      }
     },
     "Kagi API key" : {
       "localizations" : {
@@ -181565,6 +182216,40 @@
     "Let this agent's sandbox commands reach the internet. Applies to this agent only; if the running sandbox has to change, it restarts once running commands finish." : {
       "comment" : "A description of the sandbox network toggle.",
       "isCommentAutoGenerated" : true
+    },
+    "Let your other devices run agents on this Mac so your iPhone can chat with them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube deinen anderen Geräten, Agenten auf diesem Mac auszuführen, damit dein iPhone mit ihnen chatten kann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 기기가 이 Mac에서 에이전트를 실행할 수 있게 하여 iPhone이 에이전트와 채팅할 수 있도록 하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите другим устройствам запускать агентов на этом Mac, чтобы iPhone мог с ними общаться."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许你的其他设备在此 Mac 上运行智能体，让你的 iPhone 可以与它们聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許你的其他裝置在此 Mac 上執行代理，讓你的 iPhone 可以與它們聊天。"
+          }
+        }
+      }
     },
     "Lets agents read on-screen elements and click, type, and scroll for you." : {
       "comment" : "Subtitle for the \"Accessibility\" computer use permission row.",
@@ -212352,6 +213037,40 @@
     "No other agents yet — create one to make it spawnable." : {
 
     },
+    "No other devices yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine anderen Geräte"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 다른 기기가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Других устройств пока нет"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无其他设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚無其他裝置"
+          }
+        }
+      }
+    },
     "No outstanding file changes" : {
       "comment" : "Text shown in the \"No outstanding file changes\" state of the Chat Changes view.",
       "extractionState" : "stale",
@@ -219402,7 +220121,7 @@
         }
       }
     },
-    "Nothing is lost. Your other devices are offline or asleep, so this chat syncs to them the next time one is reachable. Sharing → Devices shows what is waiting to send." : {
+    "Nothing is lost. Your other devices are offline or asleep, so this chat syncs to them the next time one is reachable. Developer Tools → Sync shows what is waiting to send." : {
       "comment" : "Text describing the sync process for a chat.",
       "isCommentAutoGenerated" : true
     },
@@ -221667,6 +222386,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "好的。需要時可以在「設定 Osaurus」中找到它。"
+          }
+        }
+      }
+    },
+    "Old pairing" : {
+      "comment" : "Text for a row in the Devices rail that says the device is an old pairing.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alte Kopplung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 페어링"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старое сопряжение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧配对"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "舊配對"
+          }
+        }
+      }
+    },
+    "Old Pairing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alte Kopplung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 페어링"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старое сопряжение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧版配对"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "舊版配對"
           }
         }
       }
@@ -224228,6 +225017,40 @@
         }
       }
     },
+    "Only confirm if both show the same number. Anyone who gets past this joins your devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätige nur, wenn beide dieselbe Zahl zeigen. Wer diesen Schritt besteht, gehört zu deinen Geräten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "두 기기에 같은 숫자가 표시될 때만 확인하세요. 이 단계를 통과하면 내 기기에 합류합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтверждайте, только если на обоих одно и то же число. Тот, кто пройдёт этот шаг, присоединится к вашим устройствам."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有两边显示相同数字时才确认。通过这一步的设备会加入你的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有兩邊顯示相同數字時才確認。通過這一步的裝置會加入你的裝置。"
+          }
+        }
+      }
+    },
     "Only consider the K most-likely tokens per step." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -226470,6 +227293,42 @@
         }
       }
     },
+    "Open Devices to fix this" : {
+      "comment" : "Text to display when the user has a sync error and clicks the Devices button.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne „Geräte“, um das zu beheben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기에서 해결하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте «Устройства», чтобы исправить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“设备”来解决"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開「裝置」來解決"
+          }
+        }
+      }
+    },
     "Open Documentation" : {
       "localizations" : {
         "de" : {
@@ -227313,6 +228172,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開啟 Osaurus ID"
+          }
+        }
+      }
+    },
+    "Open Osaurus on your iPhone to chat with this Mac's agents, at home or away." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Osaurus auf deinem iPhone, um mit den Agenten dieses Macs zu chatten, zu Hause oder unterwegs."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서 Osaurus를 열어 집에서든 밖에서든 이 Mac의 에이전트와 채팅하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте Osaurus на iPhone, чтобы общаться с агентами этого Mac дома или в дороге."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上打开 Osaurus，无论在家还是外出，都能与此 Mac 的智能体聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上開啟 Osaurus，無論在家還是外出，都能與此 Mac 的代理聊天。"
           }
         }
       }
@@ -230851,6 +231744,40 @@
         }
       }
     },
+    "Osaurus asks before showing a code, since a device that scans it joins your devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus fragt nach, bevor ein Code angezeigt wird, denn ein Gerät, das ihn scannt, gehört dann zu deinen Geräten."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드를 스캔한 기기는 내 기기에 합류하므로 Osaurus는 코드를 표시하기 전에 확인합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus спрашивает, прежде чем показать код: устройство, которое его отсканирует, присоединится к вашим устройствам."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 会在显示代码前询问你，因为扫描它的设备会加入你的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 會在顯示代碼前詢問你，因為掃描它的裝置會加入你的裝置。"
+          }
+        }
+      }
+    },
     "Osaurus can add events but not read them. In System Settings → Privacy & Security → Calendars, choose Full Access for Osaurus." : {
 
     },
@@ -231650,6 +232577,40 @@
         }
       }
     },
+    "Osaurus for iPhone and iPad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus für iPhone und iPad"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 및 iPad용 Osaurus"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus для iPhone и iPad"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于 iPhone 和 iPad 的 Osaurus"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適用於 iPhone 和 iPad 的 Osaurus"
+          }
+        }
+      }
+    },
     "Osaurus had a problem on its side. Please try again in a moment." : {
       "localizations" : {
         "de" : {
@@ -231680,6 +232641,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus 伺服器端出現問題。請稍後重試。"
+          }
+        }
+      }
+    },
+    "Osaurus has an iPhone app. Your agents keep running here, on this Mac, and your iPhone chats with them from anywhere." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus gibt es als iPhone-App. Deine Agenten laufen weiter hier auf diesem Mac, und dein iPhone chattet von überall mit ihnen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus에는 iPhone 앱이 있습니다. 에이전트는 이 Mac에서 계속 실행되고, iPhone은 어디서나 에이전트와 채팅합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У Osaurus есть приложение для iPhone. Агенты продолжают работать здесь, на этом Mac, а iPhone общается с ними откуда угодно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 有 iPhone App。你的智能体继续在这台 Mac 上运行，你的 iPhone 可随时随地与它们聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 有 iPhone App。你的代理繼續在這台 Mac 上執行，你的 iPhone 可隨時隨地與它們聊天。"
           }
         }
       }
@@ -232323,6 +233318,40 @@
     },
     "Osaurus opened" : {
 
+    },
+    "Osaurus opens on your iPhone and adds it here. No app yet? The same code takes you to it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus öffnet sich auf deinem iPhone und fügt es hier hinzu. Noch keine App? Derselbe Code führt dich zu ihr."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서 Osaurus가 열리고 여기에 추가됩니다. 아직 앱이 없나요? 같은 코드로 앱을 받을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus откроется на iPhone и добавит его сюда. Приложения ещё нет? Этот же код приведёт к нему."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 会在你的 iPhone 上打开并将其添加到这里。还没有 App？同一个代码会带你去下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 會在你的 iPhone 上開啟並將其加入這裡。還沒有 App？同一個代碼會帶你去下載。"
+          }
+        }
+      }
     },
     "Osaurus opens the mailbox read-only: checking never marks mail as read. It reads up to 256 KB of each new message." : {
       "localizations" : {
@@ -233463,9 +234492,6 @@
           }
         }
       }
-    },
-    "osaurus-pair:…" : {
-      "shouldTranslate" : false
     },
     "osaurus, settings" : {
       "localizations" : {
@@ -235226,10 +236252,6 @@
         }
       }
     },
-    "Paired from the iOS Simulator" : {
-      "comment" : "A description of an iPhone that is paired from the iOS Simulator.",
-      "isCommentAutoGenerated" : true
-    },
     "Paired peer" : {
 
     },
@@ -235370,6 +236392,40 @@
         }
       }
     },
+    "Pairing code for your iPhone's camera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplungscode für die Kamera deines iPhones"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 카메라용 페어링 코드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код сопряжения для камеры iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "供 iPhone 相机扫描的配对代码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "供 iPhone 相機掃描的配對代碼"
+          }
+        }
+      }
+    },
     "Pairing code URL: http://127.0.0.1:%lld" : {
       "localizations" : {
         "de" : {
@@ -235434,6 +236490,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "配對碼 URL：http://host.docker.internal:%lld"
+          }
+        }
+      }
+    },
+    "Pairing didn't finish" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung nicht abgeschlossen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페어링이 완료되지 않았습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжение не завершено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对未完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配對未完成"
           }
         }
       }
@@ -235544,9 +236634,6 @@
       }
     },
     "Pairing was cancelled on the other device." : {
-
-    },
-    "Pairing, sync and each device's ID live in Sharing → Devices." : {
 
     },
     "Parakeet v2 (English)" : {
@@ -236594,6 +237681,40 @@
         }
       }
     },
+    "Paste another device's pairing link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplungslink eines anderen Geräts einfügen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 기기의 페어링 링크 붙여넣기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставьте ссылку для сопряжения с другого устройства"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴另一台设备的配对链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "貼上另一台裝置的配對連結"
+          }
+        }
+      }
+    },
     "Paste API token here" : {
       "localizations" : {
         "de" : {
@@ -237496,6 +238617,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将其粘贴到 n8n HTTP Request 节点。conversation_id 与 sender.id 必须匹配“谁可以发言”中的一行。"
+          }
+        }
+      }
+    },
+    "Paste this Mac's pairing link on the other Mac, or join another device's account from here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge den Kopplungslink dieses Macs auf dem anderen Mac ein oder tritt von hier aus dem Konto eines anderen Geräts bei."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 페어링 링크를 다른 Mac에 붙여넣거나, 여기에서 다른 기기의 계정에 참여하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставьте ссылку для сопряжения с этим Mac на другом Mac или присоединитесь отсюда к аккаунту другого устройства."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在另一台 Mac 上粘贴此 Mac 的配对链接，或从这里加入另一台设备的账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在另一台 Mac 上貼上此 Mac 的配對連結，或從這裡加入另一台裝置的帳號。"
           }
         }
       }
@@ -243294,6 +244449,40 @@
         }
       }
     },
+    "Point your iPhone's camera at this code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richte die Kamera deines iPhones auf diesen Code"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 카메라로 이 코드를 비추세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наведите камеру iPhone на этот код"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 iPhone 相机对准这个代码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 iPhone 相機對準這個代碼"
+          }
+        }
+      }
+    },
     "Poll (same header)" : {
       "localizations" : {
         "de" : {
@@ -245797,6 +246986,40 @@
         }
       }
     },
+    "Press Show Code, then point your iPhone's camera at it. If the app isn't on your iPhone yet, the same code takes you to it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke „Code anzeigen“ und richte dann die Kamera deines iPhones darauf. Ist die App noch nicht auf deinem iPhone, führt dich derselbe Code zu ihr."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드 보기를 누른 다음 iPhone 카메라로 비추세요. iPhone에 아직 앱이 없다면 같은 코드로 앱을 받을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите «Показать код» и наведите на него камеру iPhone. Если приложения на iPhone ещё нет, этот же код приведёт к нему."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按“显示代码”，然后用 iPhone 相机对准它。如果 iPhone 上还没有 App，同一个代码会带你去下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按「顯示代碼」，然後用 iPhone 相機對準它。如果 iPhone 上還沒有 App，同一個代碼會帶你去下載。"
+          }
+        }
+      }
+    },
     "Press this shortcut to start/stop transcription" : {
       "localizations" : {
         "de" : {
@@ -245833,10 +247056,6 @@
     },
     "Prevent idle sleep while agents are running or queued so long tasks can finish. The display may still sleep; closing the lid or choosing Sleep always wins." : {
 
-    },
-    "Prevent idle system sleep while an iPhone is paired so your agents stay reachable. The display may still sleep, and closing a MacBook lid or choosing Sleep always takes priority." : {
-      "comment" : "Text describing the effect of keeping the Mac awake while an iPhone is paired.",
-      "isCommentAutoGenerated" : true
     },
     "preview" : {
       "localizations" : {
@@ -307696,6 +308915,40 @@
       "comment" : "A button that shows more details.",
       "isCommentAutoGenerated" : true
     },
+    "Show a code here, then point your iPhone's camera at it. Chats and agents follow, end-to-end encrypted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeige hier einen Code an und richte dann die Kamera deines iPhones darauf. Chats und Agenten folgen, Ende-zu-Ende-verschlüsselt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기에 코드를 표시한 다음 iPhone 카메라로 비추세요. 채팅과 에이전트가 종단 간 암호화되어 따라옵니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покажите здесь код и наведите на него камеру iPhone. Чаты и агенты перейдут следом со сквозным шифрованием."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里显示代码，然后用 iPhone 相机对准它。聊天和智能体会随之同步，端到端加密。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在這裡顯示代碼，然後用 iPhone 相機對準它。聊天和代理會隨之同步，端對端加密。"
+          }
+        }
+      }
+    },
     "Show a code on this Mac, then scan it with the Osaurus app on your iPhone, or paste its link on another Mac." : {
       "localizations" : {
         "de" : {
@@ -308779,6 +310032,40 @@
     },
     "Show on Home" : {
 
+    },
+    "Show Pairing Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplungslink anzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페어링 링크 보기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ссылку для сопряжения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示配对链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示配對連結"
+          }
+        }
+      }
     },
     "Show password" : {
 
@@ -315342,6 +316629,40 @@
         }
       }
     },
+    "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei Sync ist etwas schiefgelaufen. Speichere unter Entwicklerwerkzeuge → Sync → Support einen Supportbericht und sende ihn uns."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화에 문제가 생겼습니다. 개발자 도구 → 동기화 → 지원에서 지원 보고서를 저장해 보내 주세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С синхронизацией что-то пошло не так. Сохраните отчёт для поддержки в разделе «Инструменты разработчика → Синхронизация → Поддержка» и отправьте его нам."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步出现问题。请在 开发者工具 → 同步 → 支持 中保存支持报告并发送给我们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步出現問題。請在 開發者工具 → 同步 → 支援 中儲存支援報告並傳送給我們。"
+          }
+        }
+      }
+    },
     "Something went wrong with sync. Save a support report from Settings and send it to us." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -319160,6 +320481,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在啓動伺服器..."
+          }
+        }
+      }
+    },
+    "Starting sync…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync wird gestartet…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화를 시작하는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуск синхронизации…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动同步…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在啟動同步…"
           }
         }
       }
@@ -324664,6 +326019,40 @@
         }
       }
     },
+    "Sync is off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync ist aus"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화가 꺼져 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация выключена"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步已关闭"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步已關閉"
+          }
+        }
+      }
+    },
     "Sync is shutting down." : {
       "localizations" : {
         "de" : {
@@ -324694,6 +326083,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同步正在關閉。"
+          }
+        }
+      }
+    },
+    "Sync isn't running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync läuft nicht"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화가 실행되고 있지 않습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация не запущена"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步未运行"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步未執行"
           }
         }
       }
@@ -324837,6 +326260,40 @@
         }
       }
     },
+    "Syncing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisiert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步中"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步中"
+          }
+        }
+      }
+    },
     "Syncing billing changes — this updates automatically after you return from the billing portal." : {
       "localizations" : {
         "de" : {
@@ -324871,6 +326328,40 @@
         }
       }
     },
+    "Syncing with %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisiert mit %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@와(과) 동기화 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация с %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在与 %@ 同步"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在與 %@ 同步"
+          }
+        }
+      }
+    },
     "Syncing..." : {
       "localizations" : {
         "de" : {
@@ -324901,6 +326392,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在同步..."
+          }
+        }
+      }
+    },
+    "Syncing…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisiert…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在同步…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在同步…"
           }
         }
       }
@@ -325702,6 +327227,40 @@
         }
       }
     },
+    "Take your agents with you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimm deine Agenten mit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트를 어디서나 함께"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Берите агентов с собой"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随身带上你的智能体"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隨身帶上你的代理"
+          }
+        }
+      }
+    },
     "Taken down" : {
 
     },
@@ -325808,6 +327367,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點擊以測試你的語音"
+          }
+        }
+      }
+    },
+    "Tap Yes on %@ to finish." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf %@ auf „Ja“, um abzuschließen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "완료하려면 %@에서 예를 탭하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите «Да» на %@, чтобы завершить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 上轻点“是”以完成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 上點一下「是」以完成。"
           }
         }
       }
@@ -332838,6 +334431,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "對話資料庫已損壞。請在 通用 → 高階 → 資料與儲存 → 需要處理的儲存 中重置它，然後在 共享 → 裝置 中重新新增此 Mac，以從你的其他裝置下載對話。"
+          }
+        }
+      }
+    },
+    "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again on the Devices page to download your conversations from your other devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Gesprächsdatenbank ist beschädigt. Setze sie unter Allgemein → Erweitert → Daten & Speicher → Speicher mit Handlungsbedarf zurück und füge diesen Mac dann auf der Seite „Geräte“ erneut hinzu, um deine Gespräche von deinen anderen Geräten zu laden."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화 데이터베이스가 손상되었습니다. 일반 → 고급 → 데이터 및 저장 공간 → 주의가 필요한 저장소에서 재설정한 다음, 기기 페이지에서 이 Mac을 다시 추가하여 다른 기기의 대화를 내려받으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "База данных разговоров повреждена. Сбросьте её в разделе «Основные → Дополнительно → Данные и хранилище → Хранилища, требующие внимания», затем снова добавьте этот Mac на странице «Устройства», чтобы загрузить разговоры с других устройств."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话数据库已损坏。请在 通用 → 高级 → 数据与存储 → 需要处理的存储 中重置它，然后在“设备”页面重新添加此 Mac，以从你的其他设备下载对话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "對話資料庫已損壞。請在 通用 → 進階 → 資料與儲存 → 需要處理的儲存 中重置它，然後在「裝置」頁面重新加入此 Mac，以從你的其他裝置下載對話。"
           }
         }
       }
@@ -344147,6 +345774,40 @@
         }
       }
     },
+    "This Mac isn't running agents for your other devices. Turn on Run Agents for My Other Devices in Developer Tools → Sync on this Mac to use its agents here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac führt keine Agenten für deine anderen Geräte aus. Schalte auf diesem Mac unter Entwicklerwerkzeuge → Sync „Agenten für meine anderen Geräte ausführen“ ein, um seine Agenten hier zu nutzen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac은 내 다른 기기를 위해 에이전트를 실행하지 않습니다. 여기서 에이전트를 사용하려면 이 Mac의 개발자 도구 → 동기화에서 내 다른 기기를 위해 에이전트 실행을 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не запускает агентов для ваших других устройств. Включите «Запускать агентов для моих других устройств» в разделе «Инструменты разработчика → Синхронизация» на этом Mac, чтобы пользоваться его агентами здесь."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 未为你的其他设备运行智能体。请在此 Mac 的 开发者工具 → 同步 中开启“为我的其他设备运行智能体”，以在这里使用它的智能体。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 未為你的其他裝置執行代理。請在此 Mac 的 開發者工具 → 同步 中開啟「為我的其他裝置執行代理」，以在這裡使用它的代理。"
+          }
+        }
+      }
+    },
     "This Mac isn't running agents for your other devices. Turn on Run Agents for My Other Devices in Sharing → Devices on this Mac to use its agents here." : {
       "localizations" : {
         "de" : {
@@ -344285,6 +345946,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "僅限此 Mac"
+          }
+        }
+      }
+    },
+    "This Mac only looks for devices on its own Wi-Fi or Ethernet. If yours are somewhere else, find them anywhere, here and on each of them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac sucht nur in seinem eigenen WLAN oder Ethernet nach Geräten. Sind deine woanders, aktiviere „Überall finden“ hier und auf jedem von ihnen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac은 자신의 Wi-Fi나 이더넷에서만 기기를 찾습니다. 기기가 다른 곳에 있다면 여기와 각 기기에서 어디서나 찾기를 켜세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac ищет устройства только в своей сети Wi-Fi или Ethernet. Если ваши устройства в другом месте, включите поиск везде — здесь и на каждом из них."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 只在自己的 Wi-Fi 或以太网中查找设备。如果你的设备在别处，请在这里和每台设备上开启“在任何地方查找”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 只在自己的 Wi-Fi 或乙太網路中尋找裝置。如果你的裝置在別處，請在這裡和每台裝置上開啟「在任何地方尋找」。"
           }
         }
       }
@@ -344562,6 +346257,40 @@
         }
       }
     },
+    "This Mac was restored from a backup. Enter your recovery phrase on the Devices page to read its chats." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac wurde aus einem Backup wiederhergestellt. Gib auf der Seite „Geräte“ deine Wiederherstellungsphrase ein, um seine Chats zu lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac은 백업에서 복원되었습니다. 채팅을 읽으려면 기기 페이지에서 복구 구문을 입력하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac восстановлен из резервной копии. Введите фразу восстановления на странице «Устройства», чтобы читать его чаты."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 是从备份恢复的。请在“设备”页面输入助记词以阅读它的聊天。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 是從備份恢復的。請在「裝置」頁面輸入恢復助記詞以閱讀它的聊天。"
+          }
+        }
+      }
+    },
     "This Mac, confined by a sandbox profile" : {
       "localizations" : {
         "de" : {
@@ -344663,6 +346392,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "此 Mac 的「訊息」App，僅限允許清單中的聊天"
+          }
+        }
+      }
+    },
+    "This Mac's pairing link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplungslink dieses Macs"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 페어링 링크"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка для сопряжения с этим Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 的配对链接"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 的配對連結"
           }
         }
       }
@@ -347108,6 +348871,40 @@
         }
       }
     },
+    "This takes a moment the first time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim ersten Mal dauert das einen Moment."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "처음에는 잠시 시간이 걸립니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В первый раз это занимает немного времени."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一次需要稍等片刻。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第一次需要稍等片刻。"
+          }
+        }
+      }
+    },
     "This task detects personal information (names, addresses) with an on-device model. Installing the recommended model (37 MB) takes a few seconds and runs fully offline. Without it, only pattern-based detection (emails, phone numbers) is available." : {
       "localizations" : {
         "de" : {
@@ -349013,6 +350810,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "話題內回覆"
+          }
+        }
+      }
+    },
+    "Through Osaurus servers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über Osaurus-Server"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaurus 서버를 통해"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через серверы Osaurus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 Osaurus 服务器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過 Osaurus 伺服器"
           }
         }
       }
@@ -358358,6 +360189,40 @@
         }
       }
     },
+    "Unpair %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entkoppeln?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 페어링을 해제할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить сопряжение с %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消与 %@ 的配对？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消與 %@ 的配對？"
+          }
+        }
+      }
+    },
     "Unpair this iPhone?" : {
       "localizations" : {
         "de" : {
@@ -358394,6 +360259,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "要取消配對這台 iPhone 嗎？"
+          }
+        }
+      }
+    },
+    "Unpair…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entkoppeln…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페어링 해제…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить сопряжение…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消配对…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消配對…"
           }
         }
       }
@@ -359952,6 +361851,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每日最多48次運行 · 每5分鐘一次 · 無靜音時段。"
+          }
+        }
+      }
+    },
+    "Up to date" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem neuesten Stand"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 상태"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Актуально"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已是最新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已是最新"
           }
         }
       }
@@ -363172,10 +365105,6 @@
           }
         }
       }
-    },
-    "Use your agents from your paired iPhone away from this network, through the Osaurus relay. Traffic stays end-to-end encrypted between your iPhone and this Mac." : {
-      "comment" : "Description of the \"Remote Access for This iPhone\" toggle.",
-      "isCommentAutoGenerated" : true
     },
     "Use your ChatGPT account with Codex access. Save after signing in." : {
 
@@ -369230,6 +371159,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在等待瀏覽器…"
+          }
+        }
+      }
+    },
+    "Waiting for your devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warte auf deine Geräte"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기를 기다리는 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание ваших устройств"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待你的设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待你的裝置"
           }
         }
       }
@@ -384319,6 +386282,40 @@
     "Your browser opens so you can sign in. It takes about a minute." : {
 
     },
+    "Your chats and agents now reach it, end-to-end encrypted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Chats und Agenten erreichen es jetzt, Ende-zu-Ende-verschlüsselt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이제 채팅과 에이전트가 종단 간 암호화되어 이 기기에 전달됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теперь ваши чаты и агенты доступны на нём со сквозным шифрованием."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的聊天和智能体现在会同步到它，端到端加密。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的聊天和代理現在會同步到它，端對端加密。"
+          }
+        }
+      }
+    },
     "Your chats now sync with %@." : {
       "localizations" : {
         "de" : {
@@ -384349,6 +386346,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的聊天現在會與 %@ 同步。"
+          }
+        }
+      }
+    },
+    "Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Chats bleiben auf diesem Mac, werden aber nicht mehr synchronisiert. Melde dich unter Entwicklerwerkzeuge → Sync ab, um ihn erneut hinzuzufügen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅은 이 Mac에 남지만 더 이상 동기화되지 않습니다. 다시 추가하려면 개발자 도구 → 동기화에서 로그아웃하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чаты остаются на этом Mac, но больше не синхронизируются. Чтобы добавить его снова, выйдите в разделе «Инструменты разработчика → Синхронизация»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的聊天仍保留在此 Mac 上，但不再同步。请在 开发者工具 → 同步 中退出登录以重新添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的聊天仍保留在此 Mac 上，但不再同步。請在 開發者工具 → 同步 中登出以重新加入。"
           }
         }
       }
@@ -385279,6 +387310,40 @@
         }
       }
     },
+    "Your iPhone and this Mac then show the same number. Check they match, so only your own iPhone gets in. Everything between them is end-to-end encrypted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein iPhone und dieser Mac zeigen dann dieselbe Zahl. Prüfe, ob sie übereinstimmen, damit nur dein eigenes iPhone hineinkommt. Alles zwischen ihnen ist Ende-zu-Ende-verschlüsselt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그러면 iPhone과 이 Mac에 같은 숫자가 표시됩니다. 내 iPhone만 들어올 수 있도록 일치하는지 확인하세요. 둘 사이의 모든 것은 종단 간 암호화됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Затем iPhone и этот Mac покажут одно и то же число. Проверьте, что они совпадают, чтобы подключился только ваш iPhone. Всё между ними защищено сквозным шифрованием."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随后你的 iPhone 和此 Mac 会显示相同的数字。确认它们一致，确保只有你自己的 iPhone 能加入。两者之间的一切都经过端到端加密。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隨後你的 iPhone 和此 Mac 會顯示相同的數字。確認它們一致，確保只有你自己的 iPhone 能加入。兩者之間的一切都經過端對端加密。"
+          }
+        }
+      }
+    },
     "Your iPhone Can't Use This Mac's Agents" : {
       "localizations" : {
         "de" : {
@@ -385309,6 +387374,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的 iPhone 無法使用此 Mac 的代理"
+          }
+        }
+      }
+    },
+    "Your iPhone is ready" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein iPhone ist bereit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone이 준비되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш iPhone готов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 iPhone 已就绪"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 iPhone 已就緒"
           }
         }
       }
@@ -385347,8 +387446,8 @@
         }
       }
     },
-    "Your iPhone joined this Mac's sync. With Same Network it reaches this Mac only on the same Wi-Fi. Anywhere (Beta) also connects through Osaurus relay and discovery servers, so your iPhone can use this Mac's agents from any network, cellular included. Chats stay end-to-end encrypted. You can change this in Settings → Sharing → Devices → Find Devices." : {
-      "comment" : "Text displayed in a notification when the user is prompted to turn on \"Anywhere\" for this Mac.",
+    "Your iPhone joined this Mac's sync. With Same Network it reaches this Mac only on the same Wi-Fi. Anywhere (Beta) also connects through Osaurus relay and discovery servers, so your iPhone can use this Mac's agents from any network, cellular included. Chats stay end-to-end encrypted. You can change this in Settings → Developer Tools → Sync → Find Devices." : {
+      "comment" : "Message in the alert that explains the benefits of turning on \"Anywhere\" (Beta).",
       "isCommentAutoGenerated" : true
     },
     "Your iPhone uses Sync now. Add it in Sharing → Devices." : {
@@ -385539,6 +387638,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "你的 Mac 磁碟空間不足，沙盒無法設定該代理。請釋放空間後重試。"
+          }
+        }
+      }
+    },
+    "Your Mac, iPhone and other Macs share chats and agents, end-to-end encrypted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac, dein iPhone und andere Macs teilen Chats und Agenten, Ende-zu-Ende-verschlüsselt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac, iPhone 및 다른 Mac이 채팅과 에이전트를 종단 간 암호화하여 공유합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш Mac, iPhone и другие Mac обмениваются чатами и агентами со сквозным шифрованием"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Mac、iPhone 和其他 Mac 共享聊天和智能体，端到端加密"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Mac、iPhone 和其他 Mac 共享聊天和代理，端對端加密"
           }
         }
       }
@@ -391605,6 +393738,74 @@
       "comment" : "A toast that shows a progress bar and a title and message.",
       "isCommentAutoGenerated" : true
     },
+    "Adding a device, and how each one is syncing, are on the Devices page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte hinzufügen und sehen, wie jedes synchronisiert, kannst du auf der Seite „Geräte“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기 추가와 각 기기의 동기화 상태는 기기 페이지에 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавление устройств и состояние синхронизации каждого из них — на странице «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加设备以及每台设备的同步状态都在“设备”页面上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入裝置以及每台裝置的同步狀態都在「裝置」頁面上。"
+          }
+        }
+      }
+    },
+    "Adding a Mac?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einen Mac hinzufügen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac을 추가하나요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляете Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要添加 Mac？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要加入 Mac？"
+          }
+        }
+      }
+    },
     "Allow access" : {
       "comment" : "Title of a step in the installer, for asking for permissions.",
       "isCommentAutoGenerated" : true
@@ -391719,6 +393920,40 @@
       "comment" : "A title describing the progress of installing a workflow.",
       "isCommentAutoGenerated" : true
     },
+    "Getting a code ready…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code wird vorbereitet…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드를 준비하는 중…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готовим код…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在准备代码…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在準備代碼…"
+          }
+        }
+      }
+    },
     "Getting ready…" : {
       "comment" : "Text displayed in a workflow's progress bar when it is getting ready.",
       "isCommentAutoGenerated" : true
@@ -391745,6 +393980,40 @@
     "It asks you first: %@." : {
       "comment" : "A description of what Osaurus will ask the user to do. The list is a comma-separated list of question titles.",
       "isCommentAutoGenerated" : true
+    },
+    "It can no longer reach this Mac until you add it again with the QR code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es kann diesen Mac erst wieder erreichen, wenn du es mit dem QR-Code erneut hinzufügst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR 코드로 다시 추가할 때까지 이 Mac에 연결할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оно не сможет связаться с этим Mac, пока вы снова не добавите его по QR-коду."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你用二维码重新添加之前，它无法再连接此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你用 QR 碼重新加入之前，它無法再連線此 Mac。"
+          }
+        }
+      }
     },
     "It's in Your Workflows." : {
       "comment" : "Text of a toast message when a workflow is ready.",

@@ -814,7 +814,7 @@ enum FeatureTelemetry {
         case .workspaces: return "workspaces"
         case .access: return "access"
         case .devices: return "devices"
-        case .connect: return "connect"
+        case .syncAdvanced: return "sync_advanced"
         case .insights: return "insights"
         case .modelDefaults: return "model_defaults"
         case .keys: return "keys"
