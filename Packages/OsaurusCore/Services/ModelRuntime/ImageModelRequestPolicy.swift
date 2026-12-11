@@ -13,6 +13,9 @@ struct ImageModelRequestPolicy: Sendable {
     var isIdeogram46: Bool { canonical == "ideogram-4.6" }
     var isCFGFreeDual: Bool { isFlux3 || isIdeogram46 }
     var isDual: Bool { isQwen21 || isCFGFreeDual }
+    /// Families whose UI exposes custom Width × Height inputs (snapped to the
+    /// family's dimension multiple) rather than only fixed square presets.
+    var supportsCustomDimensions: Bool { isDual }
     var isZImageTurbo: Bool { canonical == "z-image-turbo" }
     var usesBundleParameters: Bool { isQwen21 || isCFGFreeDual }
     static func usesBundleParameters(_ canonical: String?) -> Bool {
@@ -23,9 +26,40 @@ struct ImageModelRequestPolicy: Sendable {
     var supportsEditNegativePrompt: Bool { !isQwen21 && !isCFGFreeDual }
     var supportsEditStrength: Bool { !isQwen21 && !isCFGFreeDual }
     var dimensionMultiple: Int { isQwen21 ? 32 : 16 }
-    // App capacity policy: prior REST limits protected against OOM/watchdog.
-    // Q21 evidence covers 2048², so admit that envelope explicitly, never round.
-    static let q21MaximumDimension = 2048
+    // App capacity policy: Qwen-Image 2.1 supports native 2K aspect ratios up to
+    // 2752×1536 / 1536×2752 as well as custom multiples of 32 up to 4096 (matching
+    // FLUX 3 / Ideogram 4.6). Memory Safety admission handles per-Mac RAM limits.
+    static let q21MaximumDimension = 4096
+
+    struct ResolutionPreset: Identifiable, Equatable, Sendable {
+        let aspectRatio: String
+        let width: Int
+        let height: Int
+        let tierLabel: String
+        var id: String { "\(width)x\(height)" }
+        var dimensionsLabel: String { "\(width) × \(height)" }
+        var menuTitle: String { "\(aspectRatio) · \(width) × \(height) (\(tierLabel))" }
+        var subtitle: String { "\(aspectRatio) · \(tierLabel)" }
+    }
+
+    /// Official Qwen-Image-2.1 2K aspect ratios plus standard 512 / 1K square sizes.
+    /// Every dimension is an exact multiple of 32.
+    static let qwen21ResolutionPresets: [ResolutionPreset] = [
+        .init(aspectRatio: "1:1", width: 512, height: 512, tierLabel: "512px"),
+        .init(aspectRatio: "1:1", width: 1024, height: 1024, tierLabel: "1K"),
+        .init(aspectRatio: "1:1", width: 2048, height: 2048, tierLabel: "2K"),
+        .init(aspectRatio: "4:3", width: 2400, height: 1792, tierLabel: "2K"),
+        .init(aspectRatio: "3:4", width: 1792, height: 2400, tierLabel: "2K"),
+        .init(aspectRatio: "3:2", width: 2528, height: 1696, tierLabel: "2K"),
+        .init(aspectRatio: "2:3", width: 1696, height: 2528, tierLabel: "2K"),
+        .init(aspectRatio: "16:9", width: 2752, height: 1536, tierLabel: "2K"),
+        .init(aspectRatio: "9:16", width: 1536, height: 2752, tierLabel: "2K"),
+    ]
+
+    static let qwen21SupportedSizeStrings: [String] = [
+        "512x512", "768x768", "1024x1024", "1248x832",
+        "2048x2048", "2400x1792", "1792x2400", "2528x1696", "1696x2528", "2752x1536", "1536x2752",
+    ]
 
     static func capabilities(kind: String, canonical: String?, supportsLoRA: Bool = false)
         -> ImageModelCapabilities
@@ -89,7 +123,7 @@ struct ImageModelRequestPolicy: Sendable {
         }
         for value in [width, height].compactMap({ $0 }) {
             guard (32...Self.q21MaximumDimension).contains(value), value % 32 == 0 else {
-                throw ImageGenerationError.invalidRequest("Qwen-Image-2.1 dimensions must be multiples of 32 from 32 through 2048")
+                throw ImageGenerationError.invalidRequest("Qwen-Image-2.1 dimensions must be multiples of 32 from 32 through \(Self.q21MaximumDimension)")
             }
         }
         guard guidance.isFinite else {
@@ -131,7 +165,7 @@ struct ImageModelRequestPolicy: Sendable {
     func snappedDimension(_ value: Int, limits: ImageRequestLimits?) -> Int {
         let multiple = limits?.dimensionMultiple ?? dimensionMultiple
         let minimum = limits?.minimumDimension ?? (isCFGFreeDual ? 64 : multiple)
-        let maximum = limits?.maximumDimension ?? (isCFGFreeDual ? 4096 : Int.max)
+        let maximum = limits?.maximumDimension ?? (isCFGFreeDual ? 4096 : (isQwen21 ? Self.q21MaximumDimension : Int.max))
         let bounded = min(maximum, max(minimum, value))
         let lower = bounded / multiple * multiple
         let rounded = bounded - lower >= (multiple + 1) / 2 && lower <= maximum - multiple ? lower + multiple : lower

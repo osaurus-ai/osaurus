@@ -65,12 +65,15 @@ enum ImageHTTPParameterBuilder {
                 max_source_images: 10, formats: ["png"], samplers: ["euler"], schedulers: ["ideogram-logit-normal"])
         }
         let q21 = ImageModelRequestPolicy.isQwen21Family(canonicalName)
+        let q21Max = ImageModelRequestPolicy.q21MaximumDimension
         return ImageLimitsDTO(min_steps: q21 ? 2 : 1, max_steps: 50,
             size_multiple: capabilities.dimensionMultiple,
-            max_pixels: q21 ? 2048 * 2048 : 1024 * 1024,
+            max_pixels: q21 ? q21Max * q21Max : 1024 * 1024,
             supported_sizes: q21
-                ? ["512x512", "768x768", "1024x1024", "1248x832", "2048x2048"]
-                : ["512x512", "768x768", "1024x1024"])
+                ? ImageModelRequestPolicy.qwen21SupportedSizeStrings
+                : ["512x512", "768x768", "1024x1024"],
+            min_dimension: q21 ? 32 : nil,
+            max_dimension: q21 ? q21Max : nil)
     }
 
     static func generation(_ request: ImageGenerationRequestDTO, info: ImageModelInfo) throws

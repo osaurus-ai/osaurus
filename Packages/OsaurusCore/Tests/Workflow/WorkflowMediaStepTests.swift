@@ -436,8 +436,10 @@ struct WorkflowMediaStepTests {
     @Test
     func qwen21Sizes_areCheckedWhereTheyWouldBeRefused() {
         #expect(MediaSpec.qwen21SizeFix(1024) == nil)
+        #expect(MediaSpec.qwen21SizeFix(2400) == nil)
+        #expect(MediaSpec.qwen21SizeFix(2752) == nil)
         #expect(MediaSpec.qwen21SizeFix(1000) == 992)
-        #expect(MediaSpec.qwen21SizeFix(3000) == 2048)
+        #expect(MediaSpec.qwen21SizeFix(5000) == 4096)
         #expect(MediaModelSelector(family: "qwen-image-2.1").selectsQwen21)
         #expect(MediaModelSelector(id: "Qwen-Image-2.1-8bit").selectsQwen21)
         #expect(!MediaModelSelector(family: "flux").selectsQwen21)
@@ -593,7 +595,7 @@ struct WorkflowMediaStepTests {
         #expect(local["billable"] == nil)
         let limits = try #require(local["limits"] as? [String: Any])
         #expect(limits["png_only"] as? Bool == true)
-        #expect(limits["max_dimension"] as? Int == 2048 || limits["max_dimension"] as? Double == 2048)
+        #expect(limits["max_dimension"] as? Int == 4096 || limits["max_dimension"] as? Double == 4096)
         let video = try #require(models.first { $0["locality"] as? String == "remote" })
         #expect(video["actions"] as? [String] == ["video"])
         #expect(video["billable"] as? Bool == true)

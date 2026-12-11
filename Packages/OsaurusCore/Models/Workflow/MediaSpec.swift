@@ -526,7 +526,7 @@ public enum NodeMode: String, Codable, Sendable, CaseIterable {
 
 extension MediaSpec {
     /// The nearest size Qwen-Image 2.1 takes when `value` is off its grid
-    /// (steps of 32, 32 through 2048), else nil. Other families take what
+    /// (steps of 32, 32 through `q21MaximumDimension`), else nil. Other families take what
     /// their adapter takes.
     static func qwen21SizeFix(_ value: Int) -> Int? {
         let maximum = ImageModelRequestPolicy.q21MaximumDimension

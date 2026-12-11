@@ -443,7 +443,19 @@ struct ImageGenerationPanelView: View {
                     }
                     seedField
                 } else {
-                    if requestPolicy.isCFGFreeDual {
+                    if requestPolicy.supportsCustomDimensions {
+                        if requestPolicy.isQwen21 {
+                            SettingsFieldRow(label: "Preset") {
+                                SettingsMenuPicker(selection: qwen21PresetSelection) {
+                                    ForEach(ImageModelRequestPolicy.qwen21ResolutionPresets) { preset in
+                                        Text(verbatim: preset.menuTitle).tag(preset.id)
+                                    }
+                                    Text(localized: "Custom").tag("custom")
+                                }
+                                .accessibilityLabel(Text("Preset", bundle: .module))
+                                .disabled(model.isBusy || (isEdit && useSourceSize))
+                            }
+                        }
                         dimensionField("Width", value: $customWidth, anchor: "imageGeneration.width")
                         dimensionField("Height", value: $customHeight, anchor: "imageGeneration.height")
                     } else {
@@ -522,6 +534,21 @@ struct ImageGenerationPanelView: View {
         parameterField(
             "Seed (optional)", value: $seedText, placeholder: L("Random"),
             error: inputError == .seed ? inputError?.localizedMessage : nil
+        )
+    }
+
+    private var qwen21PresetSelection: Binding<String> {
+        Binding(
+            get: {
+                ImageModelRequestPolicy.qwen21ResolutionPresets
+                    .first { $0.width == customWidth && $0.height == customHeight }?.id ?? "custom"
+            },
+            set: { selection in
+                guard let preset = ImageModelRequestPolicy.qwen21ResolutionPresets.first(where: { $0.id == selection })
+                else { return }
+                customWidth = preset.width
+                customHeight = preset.height
+            }
         )
     }
 
@@ -729,8 +756,10 @@ struct ImageGenerationPanelView: View {
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canRun, let input = parsedInput else { return }
         let size = sizes[sizeIndex]
-        let width = requestPolicy.isCFGFreeDual ? requestPolicy.snappedDimension(customWidth, limits: modelInfo.requestLimits) : size
-        let height = requestPolicy.isCFGFreeDual ? requestPolicy.snappedDimension(customHeight, limits: modelInfo.requestLimits) : size
+        let width = requestPolicy.supportsCustomDimensions
+            ? requestPolicy.snappedDimension(customWidth, limits: modelInfo.requestLimits) : size
+        let height = requestPolicy.supportsCustomDimensions
+            ? requestPolicy.snappedDimension(customHeight, limits: modelInfo.requestLimits) : size
         let seed = input.seed
         let negative = negativePrompt.trimmingCharacters(in: .whitespacesAndNewlines)
 

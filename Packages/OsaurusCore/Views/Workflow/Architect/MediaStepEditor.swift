@@ -213,7 +213,10 @@ struct MediaStepEditor: View {
             } else if selectsQwen21 || ImageModelRequestPolicy.isQwen21Family(model?.family),
                 let fix = MediaSpec.qwen21SizeFix(value)
             {
-                return L("Qwen-Image 2.1 takes sizes in steps of 32 up to 2048, so \(value) won't run. Try \(fix).")
+                let name = "Qwen-Image 2.1"
+                let step = 32
+                let max = ImageModelRequestPolicy.q21MaximumDimension
+                return L("\(name) takes sizes in steps of \(step) up to \(max), so \(value) won't run. Try \(fix).")
             }
         }
         return nil
