@@ -1194,7 +1194,8 @@ private extension SandboxView {
     var perAgentNetworkRow: some View {
         SettingsRow(
             title: "Per-Agent Network",
-            description: "Agents with the sandbox on, by their own Sandbox Network setting. Change one on the agent's Sandbox tab."
+            description: "Agents with the sandbox on, by their own Sandbox Network setting. Change one on the agent's Sandbox tab.",
+            anchorId: "sandbox.perAgentNetwork"
         ) {
             HStack(spacing: theme.space.s6) {
                 ForEach(agentNetworkCounts, id: \.kind) { entry in

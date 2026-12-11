@@ -705,7 +705,7 @@ struct SettingsSearchSelfFindProbe {
             ("Stop When Idle", "sandbox.stopWhenIdle"),
             ("sandbox network", "sandbox.network"),
             ("Filtered per agent", "sandbox.network"),
-            ("Per-Agent Network", "sandbox.network"),
+            ("Per-Agent Network", "sandbox.perAgentNetwork"),
             ("Subnet", "sandbox.subnet"),
             ("Overview", "sandbox.status"),
             ("CPUs", "sandbox.cpus"),

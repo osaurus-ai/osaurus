@@ -6175,9 +6175,17 @@ public enum SettingsSearchIndex {
             title: "Network",
             keywords: [
                 "sandbox network", "vm network", "network access", "filtered per agent", "sandbox egress",
-                "sandbox internet", "per-agent network", "agent network",
+                "sandbox internet",
             ],
-            disambiguation: "Developer Tools → Sandbox → Behavior. Read-only: the running sandbox's network as a pill (Open, Filtered per agent, Off) beside its IPv4 range, with a Per-Agent Network row counting agents whose own setting is open, limited or off; composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). There is no sandbox-wide network switch."
+            disambiguation: "Developer Tools → Sandbox → Behavior. Read-only: the running sandbox's network as a pill (Open, Filtered per agent, Off) beside its IPv4 range; composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). The Per-Agent Network row below it counts the agents. There is no sandbox-wide network switch."
+        ),
+        .init(
+            id: "sandbox.perAgentNetwork",
+            tab: .sandbox,
+            section: "Behavior",
+            title: "Per-Agent Network",
+            keywords: ["per-agent network", "agent network", "agents network count", "which agents have internet"],
+            disambiguation: "Developer Tools → Sandbox → Behavior, below Network. Read-only: pills counting the agents with the sandbox on by their own Sandbox Network setting (open, limited, off). Change an agent's setting on Agents → the agent → Sandbox (`agents.sandbox.network`)."
         ),
         .init(
             id: "sandbox.subnet",

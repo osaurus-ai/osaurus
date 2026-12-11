@@ -11560,12 +11560,9 @@ struct ChatView: View {
             // dialog every apply awaits. A presenter, not a surface — it
             // routes the request into this window's ThemedAlertHost, only
             // for the chat that asked, and takes the window explicitly
-            // because the environment doesn't reach overlay level. An
-            // embedded chat (New Agent) leaves it to its host window.
+            // because the environment doesn't reach overlay level.
             .overlay {
-                if !isEmbedded {
-                    ConfigApprovalModal(windowId: windowState.windowId, activeSessionId: windowState.session.sessionId)
-                }
+                ConfigApprovalModal(windowId: windowState.windowId, activeSessionId: windowState.session.sessionId)
             }
             .sheet(isPresented: $showTopUpSheet) {
                 CreditsTopUpSheet()
@@ -12568,12 +12565,10 @@ struct ChatView: View {
                 // other prompt cards, inside the content column, only in the
                 // window of the chat that asked.
                 .overlay {
-                    if !isEmbedded {
-                        ComputerUseConfirmOverlay(
-                            hostWindowId: windowState.windowId,
-                            activeSessionId: windowState.session.sessionId
-                        )
-                    }
+                    ComputerUseConfirmOverlay(
+                        hostWindowId: windowState.windowId,
+                        activeSessionId: windowState.session.sessionId
+                    )
                 }
                 // Compact windows: the sidebar floats over the content
                 // instead of squeezing it.
