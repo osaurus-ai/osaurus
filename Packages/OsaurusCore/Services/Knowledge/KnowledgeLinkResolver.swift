@@ -18,7 +18,7 @@ import Foundation
 public enum KnowledgeLinkResolver {
     /// Custom scheme carried in the `.link` attribute:
     /// `osaurus-knowledge://<collection-uuid>/<rel/path.md>`
-    public static let scheme = "osaurus-knowledge"
+    public nonisolated static let scheme = "osaurus-knowledge"
 
     public struct Match {
         /// The link URL to attach.

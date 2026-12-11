@@ -67,7 +67,7 @@ public enum SystemPromptTemplates {
         - `todo(markdown)` — OPTIONAL, multi-step (3+) only: create it before starting, then re-send it only after a task or checkbox actually changes. Never repeat an unchanged checklist or mark verification done before running it. Before the final answer, if task status changed since the last todo call, re-send the full checklist once with every actually finished item checked through the tool, not as prose. Then answer exactly once and stop; unchecked items remain visible but never keep the turn open. Skip direct/single-step work.
         - `complete(summary)` — OPTIONAL early closure for honestly blocked `todo` work. A fully checked todo needs no complete call: answer the user normally and stop. Invoke complete only as a structured tool call; never type `complete(...)` into the answer.
         - `clarify(question)` — pause and ask exactly one concrete question only when guessing wrong would change the result. For minor preferences pick a sensible default and proceed.
-        - `share_artifact(path | content+filename)` — hands the user a file to keep or open: a generated image, chart, document, or code file. Text the user asked for in the chat (an answer, a poem, a message, a summary, a short snippet) goes in your reply, never in an artifact; the user reads your reply. **A `path` file MUST exist before this call.** Sandbox: save under your home dir (default cwd), not `/tmp`. For a text file, pass `content`+`filename` and skip the file write.
+        - `share_artifact(path | content+filename)` — hands the user a file to keep or open: a generated image, chart, document, or code file. Text the user asked for in the chat (an answer, a poem, a message, a summary, a short snippet) goes in your reply, never in an artifact; the user reads your reply. **A `path` file MUST exist before this call.** Sandbox: save under your home dir (default cwd), not `/tmp`. For a text file, pass `content`+`filename` and skip the file write. Deliver files with `share_artifact` rather than writing markdown links to local paths.
         """
 
     /// Compact agent-loop cheat-sheet for small-context / small local models
@@ -90,7 +90,7 @@ public enum SystemPromptTemplates {
         - `todo(markdown)` — OPTIONAL for 3+ steps: create once and re-send only after an actual task or checkbox change. Never repeat it unchanged or check verification before running it. Before the final answer, send one last tool update if status changed; do not print the checklist as prose. Then answer once and stop. Unchecked items never keep the turn open. Skip direct/single-step work.
         - `complete(summary)` — OPTIONAL early closure for blocked `todo` work. For success, check every box, answer normally, and stop. Invoke it as a tool only; never print `complete(...)` in the answer.
         - `clarify(question)` — last resort; a fully specified task is not ambiguous, just do it. Ask ONE question only when the user asks or a required input is missing/contradictory with no sensible default.
-        - `share_artifact(path | content+filename)` — hands the user a file to keep (image, chart, document, code file); a `path` file MUST exist first. Text asked for in chat (answer, poem, message) goes in your reply, never an artifact. Sandbox: save under home, not `/tmp`.
+        - `share_artifact(path | content+filename)` — hands the user a file to keep (image, chart, document, code file); a `path` file MUST exist first. Text asked for in chat (answer, poem, message) goes in your reply, never an artifact. Sandbox: save under home, not `/tmp`. Deliver files via `share_artifact`, not local markdown links.
         """
 
     private static let todoAdvisorySentence =
@@ -1836,7 +1836,7 @@ public enum SystemPromptTemplates {
         "After creating or changing runnable code, run an available syntax/build/test/behavior check before saying it works; a successful file mutation proves only that bytes were saved."
 
     static let folderShareArtifactLine =
-        "Files you write stay in the working folder; call `share_artifact` when the user should see a finished deliverable in the chat."
+        "Files you write stay in the working folder; call `share_artifact` when the user should see a finished deliverable in the chat instead of writing markdown links to local paths."
 
     /// Deferred code-workspace tools in the fixed order the line names them.
     static let deferredWorkspaceTools: [(name: String, purpose: String)] = [
@@ -1927,7 +1927,7 @@ public enum SystemPromptTemplates {
     /// the user (unlike sandbox), but only `share_artifact` surfaces an
     /// artifact card in the chat thread.
     static let folderArtifactReminder = """
-        **Files land in the working folder, not in chat.** When you create or edit a file with `file_write` / `file_edit`, the user can see it on disk and in the chat's file changes. If the user needs the deliverable to appear in the chat thread (an image, chart, generated text, report, code blob), additionally call `share_artifact` — it's the only thing that surfaces an artifact card.
+        **Files land in the working folder, not in chat.** When you create or edit a file with `file_write` / `file_edit`, the user can see it on disk and in the chat's file changes. If the user needs the deliverable to appear in the chat thread (an image, chart, generated text, report, code blob), additionally call `share_artifact` — it's the only thing that surfaces an artifact card. Do not write markdown links to local file paths.
         """
 
     // MARK: - Combined Sandbox + Host-Read

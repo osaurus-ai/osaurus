@@ -13355,7 +13355,8 @@ struct ChatView: View {
                     ? debouncedFindQuery.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                 searchCurrentTurnId: currentFindMatch?.turnId,
                 searchCurrentOccurrence: currentFindMatch?.occurrence ?? 0,
-                scrollToFindOccurrence: scrollToFindOccurrence
+                scrollToFindOccurrence: scrollToFindOccurrence,
+                linkContext: chatLinkContext
             )
             .environment(\.workflowThreadFullWidth, isCreationLayout)
             // Keep message insets inside the scroll view; its scrollbar belongs
@@ -13605,6 +13606,8 @@ private struct IsolatedThreadView: View {
     /// Occurrence the pending `scrollToTurnId` request targets; nil for
     /// turn-level scrolls (minimap).
     var scrollToFindOccurrence: Int? = nil
+    /// Per-chat filesystem context used when resolving clicked file links.
+    var linkContext: ChatLinkContext = ChatLinkContext()
 
     var body: some View {
         let _ = ChatPerfTrace.shared.count("body.IsolatedThreadView")
@@ -13644,7 +13647,8 @@ private struct IsolatedThreadView: View {
             searchHighlightQuery: searchHighlightQuery,
             searchCurrentTurnId: searchCurrentTurnId,
             searchCurrentOccurrence: searchCurrentOccurrence,
-            scrollToFindOccurrence: scrollToFindOccurrence
+            scrollToFindOccurrence: scrollToFindOccurrence,
+            linkContext: linkContext
         )
     }
 }
@@ -13652,6 +13656,22 @@ private struct IsolatedThreadView: View {
 // Reopen ChatView's declaration for the remaining methods (threadCore was
 // inlined into `messageThread` via `IsolatedThreadView` above)
 extension ChatView {
+
+    private var chatLinkContext: ChatLinkContext {
+        let effectiveAgentId = session.agentId ?? windowState.agentId
+        let sandboxEnabled = AgentManager.shared.effectiveAutonomousExec(for: effectiveAgentId)?.enabled == true
+        let sandboxMount: ChatLinkContext.SandboxMount? =
+            sandboxEnabled
+            ? ChatLinkContext.SandboxMount(
+                agentName: SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString)
+            )
+            : nil
+        return ChatLinkContext(
+            workingFolder: session.folderState.rootPath,
+            sandboxMount: sandboxMount,
+            sessionId: session.sessionId?.uuidString
+        )
+    }
 
     private func openUserAttachmentPreview(attachmentId: String) {
         if let img = ChatImageCache.shared.cachedImage(for: attachmentId) {

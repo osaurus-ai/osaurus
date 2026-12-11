@@ -509,6 +509,9 @@ final class NativeCodeBlockView: NSView {
     // MARK: Callback
 
     var onHeightChanged: (() -> Void)?
+    var linkContextProvider: (() -> ChatLinkContext)? {
+        didSet { codeView?.linkContextProvider = linkContextProvider }
+    }
 
     // MARK: State
 
@@ -847,6 +850,7 @@ final class NativeCodeBlockView: NSView {
         cv.selectedTextAttributes = [.backgroundColor: NSColor(theme.selection.background)]
         cv.insertionPointColor = NSColor(theme.cursor)
         cv.lineNumberColor = NSColor(theme.text.tertiary)
+        cv.linkContextProvider = linkContextProvider
         addSubview(cv)
 
         let hc = cv.heightAnchor.constraint(equalToConstant: 0)
@@ -1116,6 +1120,15 @@ final class CellTextView: NSTextView, CrossSelectableTextView {
     override var acceptsFirstResponder: Bool { isSelectable }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { isSelectable }
 
+    /// Static fallback link context (used when rendered outside a chat table).
+    var linkContext: ChatLinkContext = ChatLinkContext()
+    /// Live per-chat link context provider.
+    var linkContextProvider: (() -> ChatLinkContext)?
+
+    private var effectiveLinkContext: ChatLinkContext {
+        linkContextProvider?() ?? linkContext
+    }
+
     /// Slice of the thread-wide cross-block selection (see ChatCrossSelection).
     var crossSelectionRange: NSRange? {
         didSet {
@@ -1171,15 +1184,30 @@ final class CellTextView: NSTextView, CrossSelectableTextView {
         cursorTrackingArea = area
     }
 
-    /// See SelectableNSTextView.mouseDown — single-click drags go through
-    /// the cross-block selection controller (#2129).
+    /// See SelectableNSTextView.mouseDown — link clicks go through the shared
+    /// chat link resolver; non-link single-click drags go through the
+    /// cross-block selection controller (#2129).
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let charIndex = characterIndexForInsertion(at: point)
+        if charIndex < textStorage?.length ?? 0,
+            let link = textStorage?.attribute(.link, at: charIndex, effectiveRange: nil)
+        {
+            ChatLinkHandler.handle(rawLink: link, context: effectiveLinkContext)
+            return
+        }
         if isSelectable, event.clickCount == 1 {
             ChatCrossSelection.shared.beginDrag(from: self, with: event)
             return
         }
         ChatCrossSelection.shared.clear()
         super.mouseDown(with: event)
+    }
+
+    /// Route AppKit's accessibility / context-menu "Open Link" through the same
+    /// resolver so it can never call NSWorkspace.open with an unvalidated URL.
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        ChatLinkHandler.handle(rawLink: link, context: effectiveLinkContext)
     }
 
 }
@@ -1225,6 +1253,16 @@ final class NativeMarkdownTableView: NSView {
 
     /// Called after the grid re-measures and its height changes.
     var onHeightChanged: (() -> Void)?
+    /// Live per-chat link context provider forwarded to every cell text view.
+    var linkContextProvider: (() -> ChatLinkContext)? {
+        didSet {
+            for row in cellFields {
+                for cell in row {
+                    cell.linkContextProvider = linkContextProvider
+                }
+            }
+        }
+    }
 
     override var isFlipped: Bool { true }
 
@@ -1398,6 +1436,12 @@ final class NativeMarkdownTableView: NSView {
         tv.textContainer?.lineFragmentPadding = 0
         tv.selectedTextAttributes = [.backgroundColor: NSColor(theme.selection.background)]
         tv.insertionPointColor = NSColor(theme.cursor)
+        tv.linkTextAttributes = [
+            .foregroundColor: NSColor(theme.text.link),
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand,
+        ]
+        tv.linkContextProvider = linkContextProvider
         let attr = renderCellAttributedString(
             text: text,
             weight: weight,
