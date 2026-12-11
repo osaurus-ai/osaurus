@@ -52,6 +52,21 @@ struct SubagentRunLogTests {
         #expect(spawn.finishedRunLog() == nil)
     }
 
+    /// A workflow pane that showed a browser run keeps its log, so the
+    /// finished row still offers Open Browser after the live feed is gone.
+    @Test @MainActor func aWorkflowPaneKeepsItsLogOnlyWhenAskedTo() throws {
+        let plain = Self.finishedFeed(kindId: WorkflowCallFeed.kindId)
+        #expect(plain.finishedRunLog() == nil)
+
+        let browsed = SubagentFeed(toolCallId: "c", kindId: WorkflowCallFeed.kindId, title: "Browser")
+        browsed.keepRunLog()
+        browsed.emit(SubagentActivityEvent(step: 1, kind: .act, title: "Browser", success: true))
+        browsed.finish(success: true, summary: "Done")
+        let log = try #require(browsed.finishedRunLog())
+        #expect(log.kindId == WorkflowCallFeed.kindId)
+        #expect(log.events.map(\.title) == ["Browser"])
+    }
+
     @Test func finishedRunLog_keepsTailAndTrimsLongDetail() throws {
         let feed = SubagentFeed(toolCallId: "c", kindId: SubagentCapabilityRegistry.computerUse.id, title: "t")
         let total = SubagentRunLog.maxPersistedEvents + 25

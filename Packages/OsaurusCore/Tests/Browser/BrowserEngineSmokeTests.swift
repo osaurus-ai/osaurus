@@ -421,9 +421,9 @@ struct BrowserEngineSmokeTests {
         }
     }
 
-    /// Popups open from a click and load in place.
+    /// Popups open from a click, on top of the page that opened them.
     @Test(arguments: BrowserSession.InputMode.allCases)
-    func popupsOpenInPlace(mode: BrowserSession.InputMode) async throws {
+    func popupsOpenOnTopOfTheirPage(mode: BrowserSession.InputMode) async throws {
         try await withHarness(mode) { h in
             let state = try await h.open("popup.html")
             let open = try h.control(state, named: "Open the editor")
@@ -431,6 +431,7 @@ struct BrowserEngineSmokeTests {
             await h.session.settle()
             let after = try await h.look()
             #expect(after.title == "Editor", "popup did not open: \(after.title)")
+            #expect(h.session.openPageCount == 2)
         }
     }
 

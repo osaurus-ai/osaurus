@@ -23,6 +23,8 @@ enum BrowserRunHost {
 @MainActor
 final class BrowserRunPresence: ObservableObject, Identifiable {
     enum State: Equatable {
+        /// Waiting for the agent's earlier run to finish with the browser.
+        case queued
         case running
         case waitingForApproval
         case waitingForUser(reason: String)
@@ -41,6 +43,9 @@ final class BrowserRunPresence: ObservableObject, Identifiable {
     /// The chat row that shows this run.
     let hostToolCallId: String
     let agentId: UUID
+    /// The run's task and the tasks above it, so a Tasks row for any of
+    /// them can show the run.
+    let taskIds: [UUID]
     let startedAt = Date()
 
     @Published private(set) var url = ""
@@ -48,13 +53,15 @@ final class BrowserRunPresence: ObservableObject, Identifiable {
     @Published private(set) var thumbnail: NSImage?
     @Published private(set) var step = L("Starting")
     @Published private(set) var stepCount = 0
-    @Published private(set) var state: State = .running
+    @Published private(set) var state: State
     @Published private(set) var visited: [Page] = []
 
-    init(id: String, hostToolCallId: String, agentId: UUID) {
+    init(id: String, hostToolCallId: String, agentId: UUID, taskIds: [UUID] = [], queued: Bool = false) {
         self.id = id
         self.hostToolCallId = hostToolCallId
         self.agentId = agentId
+        self.taskIds = taskIds
+        state = queued ? .queued : .running
     }
 
     var host: String { URL(string: url)?.host ?? "" }
@@ -109,12 +116,40 @@ final class BrowserRunPresenceRegistry: ObservableObject {
 
     init() {}
 
-    func begin(id: String, hostToolCallId: String, agentId: UUID) -> BrowserRunPresence {
-        let presence = BrowserRunPresence(id: id, hostToolCallId: hostToolCallId, agentId: agentId)
+    /// A `queued` run shows on its card but not in the window until
+    /// `activate` says it has the browser.
+    func begin(
+        id: String,
+        hostToolCallId: String,
+        agentId: UUID,
+        taskIds: [UUID] = [],
+        queued: Bool = false
+    ) -> BrowserRunPresence {
+        let presence = BrowserRunPresence(
+            id: id,
+            hostToolCallId: hostToolCallId,
+            agentId: agentId,
+            taskIds: taskIds,
+            queued: queued
+        )
         presences[id] = presence
         finishedOrder.removeAll { $0 == id }
         publish()
         return presence
+    }
+
+    /// The run has to wait for another run of the same agent.
+    func markQueued(_ presence: BrowserRunPresence) {
+        guard presence.isLive, presence.state != .queued else { return }
+        presence.setState(.queued)
+        publish()
+    }
+
+    /// A queued run got the browser.
+    func activate(_ presence: BrowserRunPresence) {
+        guard presence.state == .queued else { return }
+        presence.setState(.running)
+        publish()
     }
 
     func end(_ presence: BrowserRunPresence) {
@@ -134,9 +169,36 @@ final class BrowserRunPresenceRegistry: ObservableObject {
         presences.values.filter { $0.hostToolCallId == toolCallId }.max { $0.startedAt < $1.startedAt }
     }
 
-    /// The agent's run that is still going, if any.
+    /// The agent's run that has the browser, if any. Runs queued behind it
+    /// are left out; with several, the newest wins.
     func livePresence(agentId: UUID) -> BrowserRunPresence? {
-        presences.values.first { $0.agentId == agentId && $0.isLive }
+        presences.values
+            .filter { $0.agentId == agentId && $0.isLive && $0.state != .queued }
+            .max { $0.startedAt < $1.startedAt }
+    }
+
+    /// A live run under this task (its own task or one above it), newest
+    /// first, preferring a run that has the browser.
+    func livePresence(taskId: UUID) -> BrowserRunPresence? {
+        presences.values
+            .filter { $0.isLive && $0.taskIds.contains(taskId) }
+            .max { lhs, rhs in
+                let lhsQueued = lhs.state == .queued
+                let rhsQueued = rhs.state == .queued
+                if lhsQueued != rhsQueued { return lhsQueued }
+                return lhs.startedAt < rhs.startedAt
+            }
+    }
+
+    /// The task and its ancestors, nearest first.
+    static func taskLineage(of taskId: UUID?, in store: TaskStore = .shared) -> [UUID] {
+        var lineage: [UUID] = []
+        var next = taskId
+        while let id = next, !lineage.contains(id), lineage.count < 16 {
+            lineage.append(id)
+            next = store.task(id: id)?.parentId
+        }
+        return lineage
     }
 
     private func publish() {

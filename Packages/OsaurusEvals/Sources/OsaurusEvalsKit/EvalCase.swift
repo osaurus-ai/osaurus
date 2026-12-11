@@ -3702,6 +3702,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// server's address. Scored together with `expectVerbsInOrder` and
         /// the transcript matchers; the fixture-world read-backs don't apply.
         public let probes: [BrowserPageProbe]?
+        /// File names the run must have saved, in any order. The lane saves
+        /// downloads to a throwaway folder.
+        public let expectDownloads: [String]?
 
         // --- expectations (any subset; an empty set just records) ---
         /// Whether the run must end in a success envelope.
@@ -3851,9 +3854,11 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectPostRunCache: Bool? = nil,
             expectReportedSuccess: Bool? = nil,
             expectPartial: Bool? = nil,
-            probes: [BrowserPageProbe]? = nil
+            probes: [BrowserPageProbe]? = nil,
+            expectDownloads: [String]? = nil
         ) {
             self.probes = probes
+            self.expectDownloads = expectDownloads
             self.expectReportedSuccess = expectReportedSuccess
             self.expectPartial = expectPartial
             self.lane = lane

@@ -3,7 +3,8 @@
 //  osaurus
 //
 //  One task as a minimal card: title, what it runs, one status line and,
-//  while it runs, Stop. Shared by the Tasks tab and `RecentTasksList`.
+//  while it runs, Stop (and Watch Live when it drives a browser). Shared by
+//  the Tasks tab and `RecentTasksList`.
 //
 
 import SwiftUI
@@ -83,6 +84,8 @@ enum TaskPresentation {
 }
 
 struct TaskRow: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject private var browserRuns = BrowserRunPresenceRegistry.shared
     let row: OsaurusTask
     let onOpen: () -> Void
 
@@ -115,9 +118,22 @@ struct TaskRow: View {
                 StatusChip(TaskPresentation.stateLabel(task, now: now), tone: TaskPresentation.tone(task, now: now))
             },
             trailing: {
-                if TaskControl.canStop(task) {
-                    SettingsButton(.secondary, "Stop", icon: "stop.fill", size: .compact) {
-                        TaskControl.stop(task)
+                HStack(spacing: theme.space.s6) {
+                    if let browser = browserRuns.livePresence(taskId: task.id) {
+                        SettingsButton(
+                            .secondary,
+                            "Watch Live",
+                            icon: "pip",
+                            size: .compact,
+                            help: "Show the page this task's browser is on"
+                        ) {
+                            BrowserPreviewWindow.show(agentId: browser.agentId)
+                        }
+                    }
+                    if TaskControl.canStop(task) {
+                        SettingsButton(.secondary, "Stop", icon: "stop.fill", size: .compact) {
+                            TaskControl.stop(task)
+                        }
                     }
                 }
             }

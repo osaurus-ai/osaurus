@@ -31935,6 +31935,42 @@
     "%@ needs to be set up before it can run." : {
 
     },
+    "%@ needs you in the browser" : {
+      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ braucht dich im Browser"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs you in the browser"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) 브라우저에서 도움을 요청합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агенту %@ нужна ваша помощь в браузере"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 需要你在浏览器中操作"
+          }
+        }
+      }
+    },
     "%@ needs you to sign in again." : {
       "localizations" : {
         "de" : {
@@ -47460,6 +47496,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一個 Computer Use 步驟"
+          }
+        }
+      }
+    },
+    "a browser handoff" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eine Browser-Übergabe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次浏览器交接"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브라우저 넘겨받기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "передачу браузера"
           }
         }
       }
@@ -81555,6 +81619,34 @@
         }
       }
     },
+    "Browser needs you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser braucht dich"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器需要你"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브라우저에서 도움을 요청합니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Браузеру нужна ваша помощь"
+          }
+        }
+      }
+    },
     "Browser sessions agents drive on your behalf." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -93325,6 +93417,34 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "選擇測試要用的內容"
+          }
+        }
+      }
+    },
+    "Choose what to upload to the page" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle aus, was auf die Seite hochgeladen werden soll"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择要上传到网页的内容"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페이지에 업로드할 항목을 선택하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите, что загрузить на страницу"
           }
         }
       }
@@ -330038,6 +330158,34 @@
     "That theme no longer exists." : {
 
     },
+    "That username or password was not accepted. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Benutzername oder dieses Passwort wurde nicht akzeptiert. Versuche es noch einmal."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该用户名或密码未被接受，请重试。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 이름 또는 암호가 올바르지 않습니다. 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это имя пользователя или пароль не подошли. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
     "That value isn't valid. Check it and try again." : {
       "localizations" : {
         "de" : {
@@ -338628,6 +338776,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "簽名密鑰僅驗證 Slack HTTP（Events API）請求。原生 Slack 接收使用 Socket Mode，永遠不需要它；僅爲將來的 webhook 兼容性保留。"
+          }
+        }
+      }
+    },
+    "The site asks for a username and password (%@)." : {
+      "comment" : "Auto-extracted format-string key (Apple String.LocalizationValue canonical form).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Website fragt nach Benutzername und Passwort (%@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The site asks for a username and password (%@)."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사이트에서 사용자 이름과 암호를 요청합니다(%@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сайт запрашивает имя пользователя и пароль (%@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该网站要求输入用户名和密码（%@）。"
+          }
+        }
+      }
+    },
+    "The site asks for a username and password." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Website fragt nach Benutzername und Passwort."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该网站要求输入用户名和密码。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사이트에서 사용자 이름과 암호를 요청합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сайт запрашивает имя пользователя и пароль."
           }
         }
       }
@@ -360702,6 +360914,34 @@
         }
       }
     },
+    "Upload" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hochladen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上传"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업로드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузить"
+          }
+        }
+      }
+    },
     "Upload custom image" : {
       "localizations" : {
         "de" : {
@@ -368194,6 +368434,34 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "正在等待 n8n 事件…"
+          }
+        }
+      }
+    },
+    "Waiting for another browser run to finish" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet, bis ein anderer Browser-Lauf fertig ist"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待另一个浏览器运行结束"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 브라우저 실행이 끝나기를 기다리는 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание завершения другого запуска браузера"
           }
         }
       }
@@ -389847,6 +390115,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тип модели и её размер на диске."
+          }
+        }
+      }
+    },
+    "The page this task's browser is on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Seite, auf der der Browser dieser Aufgabe gerade ist"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此任务的浏览器当前所在的页面"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 작업의 브라우저가 열고 있는 페이지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страница, открытая в браузере этой задачи"
           }
         }
       }

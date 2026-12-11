@@ -79,7 +79,8 @@ public enum BrowserChildTools {
             ),
             tool(
                 "browser_back",
-                "Go back to the previous page.",
+                "Go back to the previous page. From a popup window's first page, close it and "
+                    + "return to the page that opened it.",
                 properties: [:]
             ),
             tool(
@@ -93,8 +94,9 @@ public enum BrowserChildTools {
             ),
             tool(
                 askUserToolName,
-                "Hand the browser to the user for something only they can do: sign in, solve a "
-                    + "CAPTCHA, or make a choice the goal leaves open. Waits until they are done.",
+                "Hand the browser to the user for something only they can do: sign in, choose a "
+                    + "file to upload, solve a CAPTCHA, or make a choice the goal leaves open. Waits "
+                    + "until they are done.",
                 properties: ["reason": string("What the user should do, like \"Sign in to github.com\"")],
                 required: ["reason"]
             ),

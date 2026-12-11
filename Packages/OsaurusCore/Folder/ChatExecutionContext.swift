@@ -145,6 +145,12 @@ public enum ChatExecutionContext {
         approvalWait?.notify
     }
 
+    /// Like `approvalWait`, but the wait is not on a person: the work is
+    /// queued behind another run of something only one run may use at a
+    /// time (an agent's browser). The workflow step's time budget stands
+    /// still and the step is not shown as waiting for the user.
+    @TaskLocal static var queueWait: ApprovalWaitObserver?
+
     /// The current batch ID for grouped operations (nil for non-batch operations).
     @TaskLocal public static var currentBatchId: UUID?
 

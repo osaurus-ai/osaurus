@@ -12,11 +12,17 @@
 //    full size and the page takes input until the user hands it back.
 //  - Asking: the agent called `browser_ask_user`. The window comes forward
 //    with the reason and Done / Decline.
-//  - Browsing: no run is live (opened from Settings). The user browses as
-//    the agent.
+//  - Browsing: no run is live. The user browses as the agent.
+//
+//  Once open, the window stays open until the user closes it: between runs
+//  it switches to browsing, and after a question it goes back to what it
+//  was. Run start and end keep its size; Take Over and a question grow it
+//  and hand back the frame it had. An agent whose window the user left open
+//  gets it back on its next run, also after a relaunch.
 //
 //  The session keeps the WebView's delegates; this window only observes.
-//  When it closes, the view goes back to the hidden host window.
+//  A popup the page opens shows in place of its page until it closes. When
+//  the window closes, the view goes back to the hidden host window.
 //
 
 import AppKit
@@ -48,6 +54,14 @@ final class BrowserPreviewModel: ObservableObject {
         case userControl
         case asking(reason: String)
         case browsing
+
+        /// The user needs the page at full size.
+        var growsWindow: Bool {
+            switch self {
+            case .userControl, .asking: true
+            case .watching, .browsing: false
+            }
+        }
     }
 
     @Published var mode: Mode = .browsing
@@ -79,10 +93,10 @@ struct BrowserPreviewActions {
 final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
     private static var windows: [UUID: BrowserPreviewWindow] = [:]
 
-    /// Window state, not a setting: whether the panel was open when the last
-    /// run ended, and where the user left it.
+    /// Window state, not a setting: the agents whose window the user left
+    /// open, and where the user left the watching panel.
     static var defaults: UserDefaults = .standard
-    static let reopenKey = "BrowserPreview.reopensOnNextRun"
+    static let reopenAgentsKey = "BrowserPreview.reopenAgents"
     static let watchFrameKey = "BrowserPreview.watchFrame"
 
     static let watchContentSize = NSSize(width: 480, height: 300 + watchBarHeight)
@@ -99,8 +113,8 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         windows[agentId]
     }
 
-    /// Watch Live, the settings tab's Open, and the next run after the user
-    /// left the panel open.
+    /// Watch Live, Open Browser, the settings tab's Open, and the next run
+    /// after the user left the window open.
     @discardableResult
     static func show(agentId: UUID) -> BrowserPreviewWindow? {
         if let existing = windows[agentId] {
@@ -110,6 +124,7 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         guard let webView = BrowserSessionManager.shared.session(for: agentId).liveWebView else { return nil }
         let controller = BrowserPreviewWindow(agentId: agentId, webView: webView)
         windows[agentId] = controller
+        setReopens(true, for: agentId)
         controller.present()
         return controller
     }
@@ -117,24 +132,49 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
     static func runDidBegin(agentId: UUID) {
         if let existing = windows[agentId] {
             existing.refresh()
-        } else if defaults.bool(forKey: reopenKey) {
+        } else if reopens(agentId) {
             show(agentId: agentId)
         }
     }
 
+    /// Closes the window for the app (quit, session closed or reset). The
+    /// agent keeps its window on the next run; only the user's close stops
+    /// that.
     static func close(for agentId: UUID) {
-        windows[agentId]?.panel.close()
+        guard let window = windows[agentId] else { return }
+        window.closedByApp = true
+        window.panel.close()
     }
 
-    static func beginHandoff(agentId: UUID, reason: String) -> BrowserHandoff {
-        let handoff = BrowserHandoff(reason: reason)
-        let wasOpen = isOpen(for: agentId)
-        guard let controller = show(agentId: agentId) else {
-            handoff.resolve(.declined)
-            return handoff
+    /// Whether the agent's next run opens its window.
+    static func reopens(_ agentId: UUID) -> Bool {
+        reopenAgents.contains(agentId.uuidString)
+    }
+
+    private static var reopenAgents: Set<String> {
+        Set(defaults.stringArray(forKey: reopenAgentsKey) ?? [])
+    }
+
+    private static func setReopens(_ reopens: Bool, for agentId: UUID) {
+        var agents = reopenAgents
+        let changed = reopens ? agents.insert(agentId.uuidString).inserted : agents.remove(agentId.uuidString) != nil
+        guard changed else { return }
+        defaults.set(agents.sorted(), forKey: reopenAgentsKey)
+    }
+
+    /// Shows a question in the agent's window. `bringsForward` opens the
+    /// window for it; otherwise an open window shows it in place and a
+    /// closed one picks it up when the user opens it.
+    static func beginHandoff(_ handoff: BrowserHandoff, agentId: UUID, bringsForward: Bool) {
+        if bringsForward {
+            guard let controller = show(agentId: agentId) else {
+                handoff.resolve(.declined)
+                return
+            }
+            controller.begin(handoff, bringsForward: true)
+        } else {
+            windows[agentId]?.begin(handoff, bringsForward: false)
         }
-        controller.begin(handoff, closesAfter: !wasOpen)
-        return handoff
     }
 
     static func endHandoff(_ handoff: BrowserHandoff, agentId: UUID) {
@@ -150,8 +190,9 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
     private var bar: NSHostingView<HostedBrowserPreviewBar>!
     private weak var webView: WKWebView?
     private(set) var handoff: BrowserHandoff?
-    private var closesAfterHandoff = false
-    private var closedByRunEnd = false
+    private var closedByApp = false
+    /// The frame to go back to after Take Over or a question grew the window.
+    private var frameBeforeGrowing: NSRect?
     private var observations: [NSKeyValueObservation] = []
     private var registryCancellable: AnyCancellable?
 
@@ -187,8 +228,26 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         ])
         panel.contentView = content
         panel.pageView = viewport
-        viewport.show(webView)
+        showPage(webView)
 
+        // `$revision` fires before the registry changes; read it a turn later.
+        registryCancellable = BrowserRunPresenceRegistry.shared.$revision
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+    }
+
+    /// Shows the page the agent drives: a popup on top, or the page under
+    /// it once the popup closes. Returns false when the window is closed.
+    @discardableResult
+    static func showPage(_ webView: WKWebView, for agentId: UUID) -> Bool {
+        guard let window = windows[agentId] else { return false }
+        window.showPage(webView)
+        return true
+    }
+
+    private func showPage(_ webView: WKWebView) {
+        self.webView = webView
+        viewport.show(webView)
         observations = [
             webView.observe(\.url, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.updateNavigation() }
@@ -201,11 +260,6 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
             },
         ]
         updateNavigation()
-
-        // `$revision` fires before the registry changes; read it a turn later.
-        registryCancellable = BrowserRunPresenceRegistry.shared.$revision
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
 
     private func makeActions() -> BrowserPreviewActions {
@@ -227,13 +281,16 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         model.presence = live
         setMode(live != nil ? .watching : .browsing, force: true)
         panel.orderFrontRegardless()
+        if let pending = BrowserSessionManager.shared.pendingHandoff(for: agentId) {
+            begin(pending, bringsForward: true)
+        }
     }
 
     // MARK: - Run state
 
     /// Follows the agent's run: a run that starts while the user browses
-    /// turns the window read-only; when the run ends a watching panel closes
-    /// and the next run reopens it.
+    /// turns the window read-only, and when it ends the user can browse
+    /// again. The window stays where it is either way.
     func refresh() {
         let live = BrowserRunPresenceRegistry.shared.livePresence(agentId: agentId)
         if let live {
@@ -242,21 +299,17 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         } else if model.presence != nil {
             model.presence = nil
             model.isStopping = false
-            if model.mode == .watching {
-                Self.defaults.set(true, forKey: Self.reopenKey)
-                closedByRunEnd = true
-                panel.close()
-            } else {
-                setMode(.browsing)
-            }
+            if model.mode == .watching { setMode(.browsing) }
         }
     }
 
-    private func begin(_ handoff: BrowserHandoff, closesAfter: Bool) {
+    private func begin(_ handoff: BrowserHandoff, bringsForward: Bool) {
+        guard self.handoff !== handoff else { return }
         self.handoff?.resolve(.declined)
         self.handoff = handoff
-        closesAfterHandoff = closesAfter
         setMode(.asking(reason: handoff.reason))
+        session?.retryPendingSignIn()
+        guard bringsForward else { return }
         panel.orderFrontRegardless()
         if !NSApplication.shared.isActive {
             NSApplication.shared.requestUserAttention(.informationalRequest)
@@ -267,13 +320,7 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         guard self.handoff === handoff else { return }
         self.handoff = nil
         guard case .asking = model.mode else { return }
-        if closesAfterHandoff {
-            closesAfterHandoff = false
-            closedByRunEnd = true
-            panel.close()
-        } else {
-            setMode(model.presence != nil ? .watching : .browsing)
-        }
+        setMode(model.presence != nil ? .watching : .browsing)
     }
 
     func takeOver() {
@@ -325,6 +372,9 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
 
     // MARK: - Mode and frame
 
+    /// `force` is the first show: a watching panel opens where the user left
+    /// it and anything else at full size. After that only Take Over and a
+    /// question resize the window, and leaving them puts it back.
     private func setMode(_ mode: BrowserPreviewModel.Mode, force: Bool = false) {
         let previous = model.mode
         guard force || previous != mode else { return }
@@ -333,11 +383,78 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
         let watching = mode == .watching
         panel.blocksPageInput = watching
         panel.acceptsKey = !watching
-        if watching {
-            panel.setFrame(watchFrame(), display: true)
-        } else if previous == .watching || force {
+        installPersonPrompts(watching ? nil : session)
+        if force {
+            frameBeforeGrowing = nil
+            panel.setFrame(watching ? watchFrame() : fullFrame(), display: true)
+        } else if mode.growsWindow {
+            guard frameBeforeGrowing == nil else { return }
+            frameBeforeGrowing = panel.frame
             panel.setFrame(fullFrame(), display: true)
+        } else if let frame = frameBeforeGrowing {
+            frameBeforeGrowing = nil
+            panel.setFrame(frame, display: true)
         }
+    }
+
+    private var session: BrowserSession? {
+        BrowserSessionManager.shared.activeSession(for: agentId)
+    }
+
+    /// What only a person answers (an HTTP sign-in, the files to upload),
+    /// asked on this window while the user has the page. Nil while the agent
+    /// drives.
+    private func installPersonPrompts(_ session: BrowserSession?) {
+        guard let session else {
+            self.session?.credentialPrompter = nil
+            self.session?.filePicker = nil
+            return
+        }
+        session.credentialPrompter = { [weak self] host, realm, failedBefore in
+            await self?.askForSignIn(host: host, realm: realm, failedBefore: failedBefore)
+        }
+        session.filePicker = { [weak self] multiple, directories in
+            await self?.chooseFiles(allowsMultiple: multiple, allowsDirectories: directories)
+        }
+    }
+
+    private func chooseFiles(allowsMultiple: Bool, allowsDirectories: Bool) async -> [URL]? {
+        let open = NSOpenPanel()
+        open.message = L("Choose what to upload to the page")
+        open.prompt = L("Upload")
+        open.allowsMultipleSelection = allowsMultiple
+        open.canChooseDirectories = allowsDirectories
+        open.canChooseFiles = true
+        let response = await open.beginSheetModal(for: panel)
+        return response == .OK ? open.urls : nil
+    }
+
+    /// The site's HTTP sign-in, asked on the window while the user has the
+    /// page. The credential lasts for this app session only.
+    private func askForSignIn(host: String, realm: String?, failedBefore: Bool) async -> URLCredential? {
+        let alert = NSAlert()
+        alert.messageText = L("Sign in to \(host)")
+        if failedBefore {
+            alert.informativeText = L("That username or password was not accepted. Try again.")
+        } else if let realm, !realm.isEmpty {
+            alert.informativeText = L("The site asks for a username and password (\(realm)).")
+        } else {
+            alert.informativeText = L("The site asks for a username and password.")
+        }
+        alert.addButton(withTitle: L("Sign In"))
+        alert.addButton(withTitle: L("Cancel"))
+        let user = NSTextField(frame: NSRect(x: 0, y: 32, width: 260, height: 24))
+        user.placeholderString = L("Username")
+        let password = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        password.placeholderString = L("Password")
+        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56))
+        fields.addSubview(user)
+        fields.addSubview(password)
+        alert.accessoryView = fields
+        alert.window.initialFirstResponder = user
+        let response = await alert.beginSheetModal(for: panel)
+        guard response == .alertFirstButtonReturn, !user.stringValue.isEmpty else { return nil }
+        return URLCredential(user: user.stringValue, password: password.stringValue, persistence: .forSession)
     }
 
     private func saveWatchFrame() {
@@ -396,10 +513,9 @@ final class BrowserPreviewWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         let manager = BrowserSessionManager.shared
-        if model.presence != nil, !closedByRunEnd {
-            Self.defaults.set(false, forKey: Self.reopenKey)
-        }
+        if !closedByApp { Self.setReopens(false, for: agentId) }
         handoff?.resolve(.completed)
+        installPersonPrompts(nil)
         if model.mode == .userControl { manager.handBack(agentId: agentId) }
         if model.presence == nil, let url = webView?.url?.absoluteString, url.hasPrefix("http") {
             manager.recordNavigation(agentId: agentId, url: url, title: webView?.title)
@@ -432,7 +548,7 @@ final class BrowserPreviewPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         becomesKeyOnlyIfNeeded = false
-        collectionBehavior = [.fullScreenAuxiliary]
+        collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         contentMinSize = NSSize(width: 320, height: 240)
     }
 
@@ -475,6 +591,7 @@ final class BrowserViewportView: NSView {
     required init?(coder: NSCoder) { nil }
 
     func show(_ webView: WKWebView) {
+        if let shown = self.webView, shown !== webView, shown.superview === self { shown.removeFromSuperview() }
         webView.removeFromSuperview()
         webView.translatesAutoresizingMaskIntoConstraints = true
         webView.autoresizingMask = []

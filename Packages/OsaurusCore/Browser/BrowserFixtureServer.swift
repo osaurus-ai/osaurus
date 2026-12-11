@@ -6,15 +6,20 @@
 //  real-WebKit smoke tests and the BrowserUseWebKit eval lane. Only those
 //  callers start it; nothing in the app does.
 //
-//  Routes: `GET /<file>` from `root`, and
+//  Routes: `GET /<file>` from `root`;
 //  `GET /api/items?start=&count=&label=&delay=` which answers a JSON array
-//  of strings after `delay` ms, so fixtures can exercise in-flight requests.
+//  of strings after `delay` ms, so fixtures can exercise in-flight requests;
+//  `GET /auth/basic`, behind an HTTP Basic sign-in (`basicUser` /
+//  `basicPassword`); and `GET /download/report.csv`, a file download.
 //
 
 import Foundation
 import Network
 
 final class BrowserFixtureServer: @unchecked Sendable {
+    static let basicUser = "ada"
+    static let basicPassword = "lovelace"
+
     let root: URL
     private let listener: NWListener
     private let queue = DispatchQueue(label: "ai.osaurus.browser.fixture-server")
@@ -67,6 +72,39 @@ final class BrowserFixtureServer: @unchecked Sendable {
             let path = components?.path ?? "/"
             let query = Dictionary(
                 (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+            if path == "/auth/basic" {
+                let authorization = request.split(separator: "\r\n").first {
+                    $0.lowercased().hasPrefix("authorization:")
+                }
+                let expected = "Basic " + Data("\(Self.basicUser):\(Self.basicPassword)".utf8).base64EncodedString()
+                if authorization.map({ $0.dropFirst("authorization:".count).trimmingCharacters(in: .whitespaces) })
+                    == expected
+                {
+                    let body = "<!doctype html><title>Members</title><h1>Signed in as \(Self.basicUser)</h1>"
+                    self.respond(connection, status: "200 OK", type: "text/html; charset=utf-8", body: Data(body.utf8))
+                } else {
+                    let body = "<!doctype html><title>Unauthorized</title><h1>401 Unauthorized</h1>"
+                    self.respond(
+                        connection,
+                        status: "401 Unauthorized",
+                        type: "text/html; charset=utf-8",
+                        body: Data(body.utf8),
+                        headers: ["WWW-Authenticate: Basic realm=\"Fixture members\""]
+                    )
+                }
+                return
+            }
+            if path == "/download/report.csv" {
+                let body = Data("name,total\nAda,42\n".utf8)
+                self.respond(
+                    connection,
+                    status: "200 OK",
+                    type: "text/csv",
+                    body: body,
+                    headers: ["Content-Disposition: attachment; filename=\"report.csv\""]
+                )
+                return
+            }
             if path == "/api/items" {
                 let start = Int(query["start"] ?? "") ?? 1
                 let count = min(200, max(0, Int(query["count"] ?? "") ?? 3))
@@ -97,9 +135,16 @@ final class BrowserFixtureServer: @unchecked Sendable {
         }
     }
 
-    private func respond(_ connection: NWConnection, status: String, type: String, body: Data) {
+    private func respond(
+        _ connection: NWConnection,
+        status: String,
+        type: String,
+        body: Data,
+        headers: [String] = []
+    ) {
         let head =
             "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n"
+            + headers.map { $0 + "\r\n" }.joined()
             + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         connection.send(
             content: Data(head.utf8) + body,

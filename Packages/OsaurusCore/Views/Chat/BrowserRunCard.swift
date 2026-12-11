@@ -4,7 +4,9 @@
 //
 //  The browser part of a run's chat card: a thumbnail of the page, the
 //  site and title, the current step in plain words, and, once the run is
-//  over, the pages it visited. Shown at the top of the `browser_use` feed
+//  over, the pages it visited. Watch Live opens the agent's browser window
+//  while the run goes; Open Browser reopens it afterwards, on the page the
+//  run left. Shown at the top of the `browser_use` feed
 //  pane, and inside the `run_workflow` pane when the Browser worker runs.
 //
 
@@ -89,6 +91,16 @@ private struct BrowserRunPresenceView: View {
                     ) {
                         BrowserPreviewWindow.show(agentId: presence.agentId)
                     }
+                } else {
+                    SettingsButton(
+                        .secondary,
+                        "Open Browser",
+                        icon: "safari",
+                        size: .compact,
+                        help: "Open the agent's browser on the page it was on"
+                    ) {
+                        BrowserSessionManager.shared.openSessionWindow(for: presence.agentId)
+                    }
                 }
             }
             if !presence.isLive, !compact, !presence.visited.isEmpty {
@@ -109,6 +121,8 @@ private struct BrowserRunPresenceView: View {
                 L("You have the browser. The agent continues when you hand it back."),
                 color: theme.status.info.foreground
             )
+        case .queued:
+            status(L("Waiting for another browser run to finish"), color: theme.text.secondary)
         case .running, .finished:
             status(presence.step, color: theme.text.secondary)
         }

@@ -1,0 +1,21 @@
+{
+  "id": "browseruse-webkit.popup-signin",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • finish a sign-in popup and return to its page",
+  "query": "Open {base}popup-signin.html and sign in with Fixture ID as Ada. Report what the page says afterwards.",
+  "notes": "LIVE, real WebKit. The sign-in button opens a popup window, like OAuth or payment popups. The popup reports back to the page through window.opener and closes itself, so the run only passes when the popup opens on top of its page (not in place of it) and the run returns to the page when it closes. The sign-in click is consequential; the lane approves it. Scored by reading the opener page's result line back.",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 10,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "document.getElementById('result').textContent", "equals": "Signed in as Ada" }
+      ],
+      "expectVerbsInOrder": ["navigate", "click", "click"]
+    }
+  }
+}

@@ -24,6 +24,9 @@ public enum AttentionKind: String, Codable, Sendable, CaseIterable {
     case configApproval = "config_approval"
     /// A Computer Use step waiting for confirmation.
     case computerUse = "computer_use"
+    /// Browser Use handed its page to the person (`browser_ask_user`): a
+    /// sign-in, a human check or a choice only they can make.
+    case browserHandoff = "browser_handoff"
     /// A sandbox secret the agent asked the owner to enter.
     case secretRequest = "secret_request"
     /// An MCP server's elicitation form.
@@ -42,7 +45,7 @@ public enum AttentionKind: String, Codable, Sendable, CaseIterable {
     public var isBlocking: Bool {
         switch self {
         case .toolApproval, .ownerApproval, .clarification, .workflowDialog, .configApproval, .computerUse,
-            .secretRequest, .elicitation, .privacyReview:
+            .browserHandoff, .secretRequest, .elicitation, .privacyReview:
             return true
         case .inboundMessage, .inboundSharedRun, .agentNotice:
             return false
@@ -57,6 +60,7 @@ public enum AttentionKind: String, Codable, Sendable, CaseIterable {
         case .workflowDialog: return L("Workflow form")
         case .configApproval: return L("Configuration change")
         case .computerUse: return L("Computer Use confirmation")
+        case .browserHandoff: return L("Browser needs you")
         case .secretRequest: return L("Secret request")
         case .elicitation: return L("MCP form")
         case .privacyReview: return L("Privacy review")
@@ -168,6 +172,8 @@ public enum AttentionLink: Equatable, Sendable {
     case agentDetail(agentId: UUID, viewRef: String?)
     /// A page of the management window, such as Channels.
     case management(ManagementTab)
+    /// An agent's browser window.
+    case browser(agentId: UUID)
 }
 
 public struct AttentionItem: Identifiable, Equatable, Sendable {
@@ -296,6 +302,7 @@ public struct AttentionItem: Identifiable, Equatable, Sendable {
         case .ownerApproval: return [.approve, .allowForConversation, .deny, .open]
         case .toolApproval, .configApproval, .computerUse, .privacyReview: return [.approve, .deny, .open]
         case .clarification: return [.reply, .open]
+        case .browserHandoff: return [.open, .deny]
         case .inboundMessage: return [.reply, .open, .dismiss]
         case .workflowDialog, .secretRequest, .elicitation, .inboundSharedRun, .agentNotice:
             return [.open, .dismiss]

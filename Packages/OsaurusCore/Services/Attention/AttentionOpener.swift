@@ -35,6 +35,8 @@ enum AttentionOpener {
             AppDelegate.shared?.showAgentDetail(agentId: agentId, tab: "views", viewRef: viewRef)
         case .management(let tab):
             AppDelegate.shared?.showManagementWindow(initialTab: tab)
+        case .browser(let agentId):
+            BrowserSessionManager.shared.openSessionWindow(for: agentId)
         }
     }
 
