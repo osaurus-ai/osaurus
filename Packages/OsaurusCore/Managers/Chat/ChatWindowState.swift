@@ -399,6 +399,7 @@ final class ChatWindowState: ObservableObject {
             if shellBreakpoint == .compact { isSpacesDrawerPresented.toggle() } else { showSpacesSidebar.toggle() }
             return
         }
+        if agentCreationHidesSidebar { return }
         if shellBreakpoint == .compact {
             isCompactSidebarPresented.toggle()
             if isCompactSidebarPresented { inspectorPane = nil }
@@ -449,29 +450,35 @@ final class ChatWindowState: ObservableObject {
     @Published var isFindBarVisible: Bool = false
 
     /// Main navigation is independent of the live chat/session lifecycle.
-    /// `newAgent` is the New Agent creator: no rail entry, reached from New
-    /// Agent buttons, with the way back in the title bar.
-    enum MainSurface: String { case home, chat, workflows, insights, help, newAgent, settings }
+    enum MainSurface: String { case home, chat, workflows, insights, help, settings }
     @Published var mainSurface: MainSurface = .chat {
         willSet {
             recordSurfaceReturn(to: newValue)
             if mainSurface == .home, newValue != .home { HomeLastVisitStore.record() }
         }
     }
-    /// Home, Insights, Help, New Agent and Settings are full-window pages
-    /// over the window's chat: Cmd+F and Esc belong to the page, not that chat.
+    /// Home, Insights, Help and Settings are full-window pages over the
+    /// window's chat: Cmd+F and Esc belong to the page, not that chat.
     var showsPageSurface: Bool {
-        mainSurface == .home || mainSurface == .insights || mainSurface == .help || mainSurface == .newAgent
-            || mainSurface == .settings
+        mainSurface == .home || mainSurface == .insights || mainSurface == .help || mainSurface == .settings
     }
-    /// A New Agent chat whose card was opened to fill in by hand.
-    @Published var agentCreatorFillingIn = false
-    /// The New Agent page on screen is showing its intro (reported by the
-    /// page, whose chat is not this window's).
-    @Published var newAgentShowsIntro = false
-    /// New Agent keeps the chat sidebar while its intro shows, the way New
-    /// Workflow keeps the Workflows one, and gives it up for the split.
-    var newAgentHasSidebar: Bool { mainSurface == .newAgent && newAgentShowsIntro }
+
+    /// New Agent chats whose card was opened to fill in by hand.
+    @Published private var agentCreatorFillingInSessions: Set<UUID> = []
+    /// The New Agent chat on screen had its card opened to fill in by hand.
+    var agentCreatorFillingIn: Bool {
+        get { session.sessionId.map(agentCreatorFillingInSessions.contains) ?? false }
+        set {
+            guard let id = session.sessionId else { return }
+            if newValue { agentCreatorFillingInSessions.insert(id) } else { agentCreatorFillingInSessions.remove(id) }
+        }
+    }
+
+    /// New Agent is a chat in Chat: the Configurator, in a tab of its own,
+    /// drafting an agent beside the conversation.
+    var isOnAgentCreation: Bool {
+        mainSurface == .chat && agentId == Agent.configuratorId && activeTab?.workflowID == nil
+    }
 
     /// A New Agent chat before anything is said or drafted: its intro
     /// stands alone, without the page header or the agent card, until the
@@ -480,6 +487,10 @@ final class ChatWindowState: ObservableObject {
         !agentCreatorFillingIn && !session.isStreaming && !session.turns.contains { $0.role == .user }
             && (AgentDraftStore.shared.draft(forSession: session.sessionId?.uuidString)?.isEmpty ?? true)
     }
+
+    /// New Agent keeps the chat sidebar while its intro shows, the way New
+    /// Workflow keeps the Workflows one, and gives it up to the agent card.
+    var agentCreationHidesSidebar: Bool { isOnAgentCreation && !agentCreatorShowsIntro }
 
     @Published var showsWorkflowLibrary = true
     /// Retain the unsent workflow brief when switching between main destinations.
@@ -932,7 +943,6 @@ final class ChatWindowState: ObservableObject {
             case .chat: L("Chat")
             case .insights: L("Insights")
             case .help: L("Help")
-            case .newAgent: L("New Agent")
             case .settings: settingsTab.label
             case .workflows: showedWorkflowLibrary ? WorkflowsView.backTitle(to: workflowsPath.last) : L("Workflows")
             }
@@ -1020,7 +1030,7 @@ final class ChatWindowState: ObservableObject {
         switch back.surface {
         case .settings:
             showSettings(tab: back.settingsTab)
-        case .home, .insights, .help, .newAgent:
+        case .home, .insights, .help:
             showMainSurface(back.surface)
         case .workflows:
             workflowsPath = back.workflowsPath
@@ -1039,27 +1049,81 @@ final class ChatWindowState: ObservableObject {
         return true
     }
 
-    /// Leaves New Agent once its draft is gone (created or discarded). Its
-    /// way back moves to where `navigate` lands, so back never reopens the
-    /// emptied creator.
-    func leaveNewAgent(_ navigate: () -> Void) {
-        guard mainSurface == .newAgent else { return }
-        let origin = surfaceBack
-        if origin != nil { surfaceReturns.removeLast() }
-        isReturningToSurface = true
-        navigate()
-        isReturningToSurface = false
-        guard let origin, mainSurface != .newAgent, origin.surface != mainSurface else { return }
-        let landed = landing(on: mainSurface)
-        surfaceReturns.append(
-            SurfaceReturn(
-                surface: origin.surface,
-                settingsTab: origin.settingsTab,
-                workflowsPath: origin.workflowsPath,
-                showedWorkflowLibrary: origin.showedWorkflowLibrary,
-                tabId: origin.tabId,
-                landed: landed
-            ))
+    // MARK: - New Agent
+
+    /// Puts a New Agent chat on screen: `select` opens or picks its tab.
+    /// Chat comes forward first, so a jump from another surface keeps the
+    /// tab the person was on as its way back.
+    func showAgentCreation(_ select: () -> Void) {
+        if mainSurface != .chat { mainSurface = .chat }
+        select()
+    }
+
+    /// The title bar's back on a New Agent chat: to the surface that opened
+    /// it, else to the chat before it. The New Agent chat waits in its tab.
+    func leaveAgentCreation() {
+        guard isOnAgentCreation else { return }
+        if returnToPreviousSurface() { return }
+        showChatBeforeAgentCreation()
+    }
+
+    /// The chat the person was in before New Agent, else a new one.
+    func showChatBeforeAgentCreation() {
+        if let recent = recentChatTab() {
+            selectTab(id: recent.id)
+        } else {
+            startNewChat(with: Agent.defaultId)
+        }
+    }
+
+    /// Create Agent: the window opens a chat with the new agent (showing
+    /// it runs its first-run setup check) and the New Agent chat closes.
+    /// The way back stays on wherever New Agent was opened from.
+    func finishAgentCreation(createdAgentId: UUID) {
+        guard isOnAgentCreation else { return }
+        let creationTab = activeTabId
+        let draft = AgentDraftStore.shared.draft(forSession: session.sessionId?.uuidString)
+        startNewChat(with: createdAgentId)
+        closeTab(id: creationTab)
+        if let draft, draft.isCreated { AgentDraftStore.shared.delete(draft.id) }
+    }
+
+    /// Discard Draft: the draft and its chat go, and the window goes back
+    /// to where New Agent was opened from.
+    func discardAgentCreation() {
+        guard isOnAgentCreation else { return }
+        if let draft = AgentDraftStore.shared.draft(forSession: session.sessionId?.uuidString) {
+            AgentCreatorLauncher.discard(draft, from: self)
+        } else {
+            closeTab(id: activeTabId)
+        }
+        returnToPreviousSurface()
+    }
+
+    /// Closes the New Agent chat on `sessionId`, if this window has it. Its
+    /// reply stops first: a discarded draft must not keep drafting in the
+    /// background.
+    @discardableResult
+    func closeAgentCreation(sessionId: UUID) -> Bool {
+        guard
+            let tab = tabs.first(where: {
+                $0.session.sessionId == sessionId && $0.session.agentId == Agent.configuratorId
+            })
+        else { return false }
+        if tab.session.isStreaming { tab.session.stop() }
+        closeTab(id: tab.id)
+        return true
+    }
+
+    /// The chat the person was in last: not a workflow, Architect or New
+    /// Agent chat.
+    private func recentChatTab(excluding excluded: UUID? = nil) -> ChatTab? {
+        tabs.filter { tab in
+            guard tab.id != excluded, tab.workflowID == nil else { return false }
+            let agent = tab.session.agentId ?? Agent.defaultId
+            return agent != Agent.architectId && agent != Agent.configuratorId
+        }
+        .max { $0.lastActivatedAt < $1.lastActivatedAt }
     }
 
     /// Settings, on `tab` when given. The page on screen is app-wide
@@ -1131,6 +1195,10 @@ final class ChatWindowState: ObservableObject {
         var revealed = false
         if mainSurface != .chat {
             showMainSurface(.chat)
+            revealed = true
+        }
+        if agentCreationHidesSidebar {
+            showChatBeforeAgentCreation()
             revealed = true
         }
         if !isSidebarVisible {
@@ -1625,6 +1693,7 @@ final class ChatWindowState: ObservableObject {
         // (or handed to the background registry / unlinked when shared) —
         // the single-session logic below only covers the active tab.
         teardownInactiveTabSessions()
+        AgentCreatorLauncher.dropEmptyDraft(of: session)
         // A registry-shared session is co-owned by its registering owner:
         // this window closing must only unlink, never shut down the shared
         // instance's warm-up controller or stop its run.
@@ -2605,7 +2674,8 @@ final class ChatWindowState: ObservableObject {
     /// last tab replaces it with a blank chat for that agent (so the agent
     /// stays selected) — unless that tab is already blank, in which case
     /// nothing happens and the caller (⌘W) falls through to closing the
-    /// window. A closing tab's session follows the window-close rules:
+    /// window. A New Agent chat hands over to the chat before it instead.
+    /// A closing tab's session follows the window-close rules:
     /// shared / registry-owned → unlink only; mid-run → detach to the
     /// background registry; idle → save and stop.
     func closeTab(id: UUID) {
@@ -2615,8 +2685,11 @@ final class ChatWindowState: ObservableObject {
         let scoped = tabs(in: scope)
         let scopedIdx = scoped.firstIndex(where: { $0.id == id }) ?? 0
         let siblings = scoped.filter { $0.id != id }
+        let isAgentCreation = scope == .local(Agent.configuratorId)
         // A lone blank tab has nothing to close.
-        if id == activeTabId, siblings.isEmpty, !closing.isHibernated, closing.kind == .chat, isBlank(closing.session) {
+        if id == activeTabId, !isAgentCreation, siblings.isEmpty, !closing.isHibernated, closing.kind == .chat,
+            isBlank(closing.session)
+        {
             return
         }
 
@@ -2634,7 +2707,24 @@ final class ChatWindowState: ObservableObject {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
 
-        if siblings.isEmpty {
+        if isAgentCreation {
+            // A New Agent chat is not an agent the person picked: closing
+            // it lands on the chat before it, never on another New Agent.
+            tabs.remove(at: idx)
+            let next: ChatTab
+            if let recent = recentChatTab(), let recentIdx = tabs.firstIndex(where: { $0.id == recent.id }) {
+                if tabs[recentIdx].isHibernated { wake(tabAt: recentIdx) }
+                tabs[recentIdx].lastActivatedAt = Date()
+                next = tabs[recentIdx]
+            } else {
+                next = makeBlankTab(in: .local(Agent.defaultId))
+                tabs.append(next)
+            }
+            withTransaction(transaction) {
+                activeTabId = next.id
+                adoptTabSession(next.session)
+            }
+        } else if siblings.isEmpty {
             let replacement = makeBlankTab(in: scope)
             withTransaction(transaction) {
                 tabs[idx] = replacement
@@ -2657,15 +2747,18 @@ final class ChatWindowState: ObservableObject {
     }
 
     /// ⌘W: close the active tab when there is something to close — another
-    /// tab of the same agent, or a conversation in the lone tab (which is
-    /// then replaced by a blank chat so the window stays up; the closed
-    /// chat is still in History and ⇧⌘T). Returns false for a lone blank
-    /// tab, the only case where ⌘W falls through to closing the window.
+    /// tab of the same agent, a New Agent chat, or a conversation in the
+    /// lone tab (which is then replaced by a blank chat so the window stays
+    /// up; the closed chat is still in History and ⇧⌘T). Returns false for
+    /// a lone blank tab, the only case where ⌘W falls through to closing
+    /// the window.
     @discardableResult
     func closeActiveTabIfPossible() -> Bool {
         guard let active = tabs.first(where: { $0.id == activeTabId }) else { return false }
         let hasSiblings = scopedTabs.count > 1
-        guard hasSiblings || active.isHibernated || active.kind != .chat || !isBlank(active.session) else { return false }
+        let isAgentCreation = ChatTabScope.of(active.session) == .local(Agent.configuratorId)
+        guard hasSiblings || isAgentCreation || active.isHibernated || active.kind != .chat || !isBlank(active.session)
+        else { return false }
         closeTab(id: activeTabId)
         return true
     }
@@ -2900,6 +2993,8 @@ final class ChatWindowState: ObservableObject {
     /// stop and shared instances are only unlinked).
     private func teardownTabSession(_ closingSession: ChatSession) {
         cancelHydration(for: closingSession)
+        AgentCreatorLauncher.dropEmptyDraft(of: closingSession)
+        if let id = closingSession.sessionId { agentCreatorFillingInSessions.remove(id) }
         if LiveChatSessionRegistry.shared.isShared(closingSession) {
             if !closingSession.turns.isEmpty { closingSession.save() }
             closingSession.windowState = nil

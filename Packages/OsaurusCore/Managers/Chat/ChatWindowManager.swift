@@ -462,7 +462,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
     func isChatWindow(_ window: NSWindow) -> Bool { nsWindows.values.contains { $0 === window } }
 
     /// The window the person is in, else a new one.
-    func lessonWindowState() -> ChatWindowState? {
+    func currentOrNewWindowState() -> ChatWindowState? {
         if let current = shortcutTargetState { return current }
         return windowStates[createWindow()]
     }
@@ -555,21 +555,6 @@ public final class ChatWindowManager: NSObject, ObservableObject {
         showWindow(id: state.windowId)
     }
 
-    /// The New Agent creator in the window the person is in (else a new
-    /// one). `AgentCreatorController` holds the chat and its draft.
-    func showNewAgentSurface() {
-        let state: ChatWindowState
-        if let current = shortcutTargetState {
-            state = current
-        } else {
-            let id = createWindow()
-            guard let created = windowStates[id] else { return }
-            state = created
-        }
-        state.showMainSurface(.newAgent)
-        showWindow(id: state.windowId)
-    }
-
     /// ⌃⌘S (and ⌘B): hide/show the focused chat window's session sidebar, mirroring
     /// the toolbar's sidebar button.
     public func toggleSidebarInFocusedWindow() {
@@ -578,7 +563,7 @@ public final class ChatWindowManager: NSObject, ObservableObject {
             withAnimation(state.theme.motion.springAnimation) { state.isSettingsSidebarCollapsed.toggle() }
             return
         }
-        if state.mainSurface == .insights || state.mainSurface == .help || state.mainSurface == .newAgent {
+        if state.mainSurface == .insights || state.mainSurface == .help {
             return
         }
         withAnimation(state.theme.motion.quick) {
@@ -2223,7 +2208,8 @@ private final class ChatToolbarDelegate: NSObject, NSToolbarDelegate {
 // MARK: - Toolbar Item Views
 
 /// Sidebar toggle button, then the window's one back button: out of the
-/// page pushed on screen, else to the surface a link came from.
+/// page pushed on screen, else to the surface a link came from, else out
+/// of a New Agent chat to the chat before it.
 private struct ChatToolbarSidebarView: View {
     @ObservedObject var windowState: ChatWindowState
 
@@ -2234,6 +2220,8 @@ private struct ChatToolbarSidebarView: View {
                 PageBackButton(windowState: windowState, back: page)
             } else if windowState.mainSurface != .workflows, let back = windowState.surfaceBack {
                 SurfaceBackButton(windowState: windowState, back: back)
+            } else if windowState.isOnAgentCreation {
+                SettingsBackButton(title: L("Chat"), verbatim: true) { windowState.leaveAgentCreation() }
             }
         }
         .environment(\.theme, windowState.theme)
@@ -2241,16 +2229,12 @@ private struct ChatToolbarSidebarView: View {
 
     @ViewBuilder
     private var sidebarControl: some View {
-        if windowState.mainSurface == .chat || windowState.newAgentHasSidebar {
-        HeaderActionButton(
-            icon: "sidebar.left",
-            help: windowState.isSidebarVisible ? "Hide sidebar" : "Show sidebar"
-        ) {
-            withAnimation(windowState.theme.motion.quick) {
-                windowState.toggleSidebar()
-            }
-        }
-        .environment(\.theme, windowState.theme)
+        if windowState.isOnAgentCreation {
+            AgentCreationSidebarToggle(windowState: windowState, session: windowState.session)
+                .environment(\.theme, windowState.theme)
+        } else if windowState.mainSurface == .chat {
+            ChatSidebarToggle(windowState: windowState)
+                .environment(\.theme, windowState.theme)
         } else if windowState.mainSurface == .workflows {
             WorkflowsTitleBarControls(windowState: windowState)
                 .environment(\.theme, windowState.theme)
@@ -2267,6 +2251,37 @@ private struct ChatToolbarSidebarView: View {
                 }
             }
             .environment(\.theme, windowState.theme)
+        }
+    }
+}
+
+/// The chat sidebar's toggle.
+private struct ChatSidebarToggle: View {
+    @ObservedObject var windowState: ChatWindowState
+
+    var body: some View {
+        HeaderActionButton(
+            icon: "sidebar.left",
+            help: windowState.isSidebarVisible ? "Hide sidebar" : "Show sidebar"
+        ) {
+            withAnimation(windowState.theme.motion.quick) {
+                windowState.toggleSidebar()
+            }
+        }
+    }
+}
+
+/// A New Agent chat keeps the sidebar's toggle only while its intro shows:
+/// the agent card takes the sidebar's place after. Follows the chat and
+/// its draft, which the title bar doesn't otherwise observe.
+private struct AgentCreationSidebarToggle: View {
+    @ObservedObject var windowState: ChatWindowState
+    @ObservedObject var session: ChatSession
+    @ObservedObject private var drafts = AgentDraftStore.shared
+
+    var body: some View {
+        if !windowState.agentCreationHidesSidebar {
+            ChatSidebarToggle(windowState: windowState)
         }
     }
 }

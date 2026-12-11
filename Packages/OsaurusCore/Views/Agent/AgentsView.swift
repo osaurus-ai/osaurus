@@ -79,7 +79,6 @@ struct AgentsView: View {
     /// survives a cold window open; matched on id so it only affects the
     /// deep-linked agent, and cleared on back.
     @State private var deeplinkTab: (agentId: UUID, tabRaw: String)?
-    @ObservedObject private var creator = AgentCreatorController.shared
     @ObservedObject private var draftStore = AgentDraftStore.shared
 
     private var customAgents: [Agent] {
@@ -541,7 +540,7 @@ struct AgentsView: View {
     /// "Continue" for a New Agent draft left unfinished, above the list.
     @ViewBuilder
     private var unfinishedDraftRow: some View {
-        if let draft = creator.resumableDraft {
+        if let draft = AgentCreatorLauncher.resumableDraft {
             let name = draft.agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
             HStack(spacing: theme.space.s12) {
                 AgentAvatarView(
@@ -554,7 +553,7 @@ struct AgentsView: View {
                 }
                 Spacer(minLength: theme.space.s8)
                 SettingsButton(.tertiary, L("Discard"), verbatim: true) {
-                    withAnimation(theme.motion.standard) { creator.discard(draft) }
+                    withAnimation(theme.motion.standard) { AgentCreatorLauncher.discard(draft) }
                 }
                 SettingsButton(.secondary, L("Continue"), icon: "arrow.right", verbatim: true) {
                     AgentCreatorLauncher.resume(draft)
