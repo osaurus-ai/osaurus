@@ -537,12 +537,12 @@ struct FloatingInputCard: View {
     }
     @Environment(\.colorScheme) private var colorScheme
     @State private var isDragOver = false
-    @State private var showModelPicker = false
+    /// Held, not observed: only `ModelPickerObservationScope` re-renders when
+    /// the picker opens, resizes or refreshes, never the whole card.
+    @State private var modelPicker = ModelPickerPresentation()
     @State private var showWorkflowPicker = false
     @State private var workflowPickerHeight: CGFloat = 144
-    @State private var modelPickerCardSize = CGSize(width: 532, height: 280)
     @State private var showCloudModelBrowser = false
-    @ObservedObject private var chatModelFavorites = FavoriteModelsStore.shared
     @State private var showImageSizePicker = false
     @State private var showMediaOptionsPopover = false
     @State private var buttonBarWidth: CGFloat = 0
@@ -557,8 +557,6 @@ struct FloatingInputCard: View {
     /// meta cluster (credits CTA + token readout) also sheds its non-essential
     /// bits when the window is tiled narrow — not just when the sidebar is open.
     @State private var selectorRowWidth: CGFloat = 0
-    // Cache picker items to prevent popover refresh during streaming
-    @State private var cachedPickerItems: [ModelPickerItem] = []
     /// Models the engine reports as carrying a native MTP head. The depth row
     /// appears for these only: a model with no head has nothing to switch, and
     /// showing the control there would advertise speculation it cannot do.
@@ -2662,11 +2660,14 @@ extension FloatingInputCard {
         }
     }
 
-    /// Refreshes both the capable-model set and the saved selection.
+    /// Refreshes both the capable-model set and the saved selection. Runs on
+    /// every model picker open, and each `@State` write re-renders the whole
+    /// composer, so every value is written once and only when it changed.
     private func refreshNativeMTPState() {
-        nativeMTPSelection = Self.nativeMTPSegment(
+        let selection = Self.nativeMTPSegment(
             ServerController.runtimeSettingsForConfigureTool().settings.mtp
         )
+        if nativeMTPSelection != selection { nativeMTPSelection = selection }
         let activeSelection = (isSelectedModelLocal && !isRemoteAgentRun) ? selectedModel : nil
         Task { @MainActor in
             let summaries = await ModelRuntime.shared.cachedModelSummaries()
@@ -2674,12 +2675,14 @@ extension FloatingInputCard {
             // the summaries only cover RESIDENT models. Replacing meant the
             // depth row vanished the moment Mode=Off unloaded the model — the
             // exact time a user wants the control to switch back on.
-            nativeMTPCapableModels.formUnion(
+            var capable = nativeMTPCapableModels.union(
                 summaries.filter {
                     Self.statusIndicatesNativeMTPHead($0.nativeMTPStatus)
                 }
                 .map { Self.mtpIdentity($0.name) }
             )
+            var familyDefaultOn = nativeMTPFamilyDefaultOnModels
+            var blocked = nativeMTPManuallyBlockedModels
             // Inspect selected, resident, and loading local bundles by weight/config
             // headers off-main so native MTP AND bundled drafters (DSpark, DFly 2,
             // DFlash 2, Uno) populate capability, family-default-on, and blocked sets
@@ -2707,20 +2710,20 @@ extension FloatingInputCard {
                         return status
                     }
                 }.value
-                nativeMTPCapableModels.formUnion(inspected.map { Self.mtpIdentity($0.name) })
-                nativeMTPFamilyDefaultOnModels.formUnion(
+                capable.formUnion(inspected.map { Self.mtpIdentity($0.name) })
+                familyDefaultOn.formUnion(
                     inspected.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
                 // A blocked tuning artifact must gate the EARLY window too —
                 // the resident-summary blocked set only covers loaded models,
                 // so without this the whole warmup would show depth segments
                 // the engine will refuse.
-                nativeMTPManuallyBlockedModels.formUnion(
+                blocked.formUnion(
                     inspected.filter(\.speculationBlocked).map { Self.mtpIdentity($0.name) }
                 )
             }
             let residentIdentities = Set(summaries.map { Self.mtpIdentity($0.name) })
-            nativeMTPManuallyBlockedModels.subtract(residentIdentities)
-            nativeMTPManuallyBlockedModels.formUnion(
+            blocked.subtract(residentIdentities)
+            blocked.formUnion(
                 summaries.filter {
                     $0.nativeMTPStatus?.contains("manual=blocked") == true
                         && $0.dflash2BlockSize == nil
@@ -2728,6 +2731,9 @@ extension FloatingInputCard {
                 }
                 .map { Self.mtpIdentity($0.name) }
             )
+            if capable != nativeMTPCapableModels { nativeMTPCapableModels = capable }
+            if familyDefaultOn != nativeMTPFamilyDefaultOnModels { nativeMTPFamilyDefaultOnModels = familyDefaultOn }
+            if blocked != nativeMTPManuallyBlockedModels { nativeMTPManuallyBlockedModels = blocked }
         }
     }
 
@@ -3191,7 +3197,9 @@ extension FloatingInputCard {
         if isModelPinned {
             pinnedModelChip
         } else {
-            interactiveModelSelectorChip
+            ModelPickerObservationScope(presentation: modelPicker) {
+                interactiveModelSelectorChip
+            }
         }
     }
 
@@ -3373,16 +3381,17 @@ extension FloatingInputCard {
     }
 
     private func openModelPicker() {
-        guard !showModelPicker else { return }
-        cachedPickerItems = pickerItems
-        modelPickerCardSize = ChatModelPickerCard.initialSize(
+        guard !modelPicker.isPresented else { return }
+        // Snapshot on open so a streaming turn doesn't refresh the open card.
+        modelPicker.snapshot(pickerItems)
+        modelPicker.resize(ChatModelPickerCard.initialSize(
             providers: chatPickerProviders,
             selectedModel: selectedModel,
             optionsControl: modelPickerOptionsControl,
             selectedHarnessID: selectedHarnessPickerID,
             harnessOptionsControl: harnessPickerOptionsControl
-        )
-        showModelPicker = true
+        ))
+        modelPicker.isPresented = true
     }
 
     /// Keep the pill visually simple while retaining the removed badges'
@@ -3413,8 +3422,9 @@ extension FloatingInputCard {
         // Read once per render: it feeds both the VoiceOver value and the
         // hover help below.
         let details = modelSelectorDetails
-        return SelectorChip(isActive: showModelPicker, quiet: true) {
-            if showModelPicker { dismissModelPicker() }
+        let isPickerOpen = modelPicker.isPresented
+        return SelectorChip(isActive: isPickerOpen, quiet: true) {
+            if modelPicker.isPresented { dismissModelPicker() }
             else { openModelPicker() }
         } content: {
             if isHarnessAgent {
@@ -3438,17 +3448,17 @@ extension FloatingInputCard {
                 warmupController: warmupController
             )
         )
-        .anchoredCard(isPresented: $showModelPicker, size: theme.assignedPickerCardSize(modelPickerCardSize),
+        .anchoredCard(isPresented: modelPickerBinding, size: theme.assignedPickerCardSize(modelPicker.cardSize),
                       constrainToWindow: true, accessibilityLabel: L("Model picker")) {
             ChatModelPickerCard(
                 // `anchoredCard` builds this content on every body pass, open
-                // or not, and grouping + sorting every picker item is the
-                // expensive part. A closed card shows nothing, so skip it.
-                providers: showModelPicker ? chatPickerProviders : [],
+                // or not. Grouping every picker item and composing the options
+                // column are the expensive parts; a closed card shows nothing.
+                providers: isPickerOpen ? chatPickerProviders : [],
                 selectedModel: $selectedModel,
-                optionsControl: modelPickerOptionsControl,
+                optionsControl: isPickerOpen ? modelPickerOptionsControl : nil,
                 selectedHarnessID: selectedHarnessPickerID,
-                harnessOptionsControl: harnessPickerOptionsControl,
+                harnessOptionsControl: isPickerOpen ? harnessPickerOptionsControl : nil,
                 runtimeSwitchLocked: isStreaming,
                 onSelectHarness: { selectHarness($0) },
                 onExploreLocal: {
@@ -3459,7 +3469,7 @@ extension FloatingInputCard {
                     dismissModelPicker()
                     DispatchQueue.main.async { showCloudModelBrowser = true }
                 },
-                onSizeChange: { modelPickerCardSize = $0 }
+                onSizeChange: { modelPicker.resize($0) }
             )
         }
         .sheet(item: $pendingHarnessSignIn) { pending in
@@ -3490,10 +3500,8 @@ extension FloatingInputCard {
             )
             .environment(\.theme, theme)
         }
-        .onChange(of: showModelPicker) { _, isShowing in
+        .onChange(of: isPickerOpen) { _, isShowing in
             if isShowing {
-                // Snapshot options when popover opens to prevent refresh during streaming
-                cachedPickerItems = pickerItems
                 harnessAvailability.refresh(pickerHarnessRuntimes)
                 // Residency and the saved MTP mode both change outside this
                 // view; a stale set would hide the depth row on a capable
@@ -3512,10 +3520,17 @@ extension FloatingInputCard {
         }
         .onChange(of: pickerItems) { _, newItems in
             // mirror upstream changes while open so picker triggered refreshes are visible
-            if showModelPicker {
-                cachedPickerItems = newItems
+            if modelPicker.isPresented {
+                modelPicker.snapshot(newItems)
             }
         }
+    }
+
+    private var modelPickerBinding: Binding<Bool> {
+        Binding(
+            get: { modelPicker.isPresented },
+            set: { modelPicker.isPresented = $0 }
+        )
     }
 
     private var builtInModelChipLabel: some View {
@@ -3555,11 +3570,13 @@ extension FloatingInputCard {
     }
 
     private var chatPickerProviders: [ChatModelPickerProvider] {
-        let shortlist = Set(cachedPickerItems.filter {
-            chatModelFavorites.isFavorite($0.favoriteKey) || $0.id == selectedModel
+        let favorites = FavoriteModelsStore.shared
+        let items = modelPicker.items
+        let shortlist = Set(items.filter {
+            favorites.isFavorite($0.favoriteKey) || $0.id == selectedModel
         }.map(\.id))
         return ChatModelPickerProvider.groups(
-            from: cachedPickerItems,
+            from: items,
             cloudModelIDs: shortlist,
             harnesses: pickerHarnessProviders
         )
@@ -3772,7 +3789,7 @@ extension FloatingInputCard {
                 label = L("Make default for \(name)")
                 help = L("New \(name) chats start with \(choice).")
             case .model:
-                let name = cachedPickerItems.first { $0.id == model }?.displayName ?? model
+                let name = modelPicker.items.first { $0.id == model }?.displayName ?? model
                 label = L("Make default for \(name)")
                 help = L("Chats on \(name) start with \(choice) unless their agent sets its own reasoning.")
             }
@@ -5228,7 +5245,7 @@ extension FloatingInputCard {
     }
 
     private func dismissModelPicker() {
-        showModelPicker = false
+        modelPicker.isPresented = false
     }
 
     // MARK: - Input Card
@@ -9926,6 +9943,37 @@ private struct ChipObservationScope<Content: View>: View {
     /// token count that includes what's being typed, so the row re-renders
     /// per keystroke here instead of the whole card observing the text.
     @ObservedObject var textModel: ComposerTextModel
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+    }
+}
+
+/// Chat model picker presentation. Kept out of the card's `@State` so that
+/// opening, measuring and refreshing the picker invalidates only
+/// `ModelPickerObservationScope`.
+final class ModelPickerPresentation: ObservableObject {
+    @Published var isPresented = false
+    @Published private(set) var cardSize = CGSize(width: 532, height: 280)
+    /// The items the open picker shows, frozen between refreshes so a
+    /// streaming turn doesn't rebuild the card.
+    @Published private(set) var items: [ModelPickerItem] = []
+
+    func snapshot(_ newItems: [ModelPickerItem]) {
+        if items != newItems { items = newItems }
+    }
+
+    func resize(_ size: CGSize) {
+        if cardSize != size { cardSize = size }
+    }
+}
+
+/// Observation firewall for the model chip and its picker card. Favorites
+/// are observed here too: they decide the Cloud shortlist.
+private struct ModelPickerObservationScope<Content: View>: View {
+    @ObservedObject var presentation: ModelPickerPresentation
+    @ObservedObject private var favorites = FavoriteModelsStore.shared
     @ViewBuilder let content: () -> Content
 
     var body: some View {

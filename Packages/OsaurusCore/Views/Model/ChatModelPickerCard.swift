@@ -98,7 +98,7 @@ struct ChatPickerOptionsSnapshot: Equatable {
     private static let effortSectionIDs = ["reasoningEffort", "reasoning-unsupported", thinkingSectionID]
 
     static var effortInfo: String {
-        L("How much the model thinks before it answers. Higher effort helps with harder questions but takes longer and uses more tokens.")
+        LCached("How much the model thinks before it answers. Higher effort helps with harder questions but takes longer and uses more tokens.")
     }
 
     /// The section that says how hard the model thinks: its effort levels,
@@ -120,8 +120,8 @@ struct ChatPickerOptionsSnapshot: Equatable {
                 rows.append(
                     Row(
                         id: "thinking:default",
-                        label: L("Default"),
-                        help: L("Use the model's own thinking default"),
+                        label: LCached("Default"),
+                        help: LCached("Use the model's own thinking default"),
                         selected: selectedID == "default",
                         action: .thinking(nil)
                     )
@@ -130,8 +130,8 @@ struct ChatPickerOptionsSnapshot: Equatable {
             rows.append(
                 Row(
                     id: "thinking:on",
-                    label: L("On"),
-                    help: L("Let the model reason before it answers"),
+                    label: LCached("On"),
+                    help: LCached("Let the model reason before it answers"),
                     selected: selectedID == "on",
                     action: .thinking(true)
                 )
@@ -139,8 +139,8 @@ struct ChatPickerOptionsSnapshot: Equatable {
             rows.append(
                 Row(
                     id: "thinking:off",
-                    label: L("Off"),
-                    help: L("Answer directly without a reasoning pass"),
+                    label: LCached("Off"),
+                    help: LCached("Answer directly without a reasoning pass"),
                     selected: selectedID == "off",
                     action: .thinking(false)
                 )
@@ -151,14 +151,14 @@ struct ChatPickerOptionsSnapshot: Equatable {
             sections.append(
                 Section(
                     id: thinkingSectionID,
-                    title: hasEffortOption ? L("thinking.mode.label") : L("Reasoning Effort"),
+                    title: hasEffortOption ? LCached("thinking.mode.label") : LCached("Reasoning Effort"),
                     rows: rows,
                     footnote: control.reasoningValidationMessage,
                     reset: thinking.isExplicit && !thinking.supportsUnspecifiedDefault
                         ? Row(
                             id: "reset:thinking",
-                            label: L("Reset to default"),
-                            help: L("Reset to default"),
+                            label: LCached("Reset to default"),
+                            help: LCached("Reset to default"),
                             selected: false,
                             action: .thinking(nil)
                         )
@@ -174,8 +174,8 @@ struct ChatPickerOptionsSnapshot: Equatable {
                 isExplicit
                 ? Row(
                     id: "reset:\(option.id)",
-                    label: L("Reset to default"),
-                    help: L("Reset to default"),
+                    label: LCached("Reset to default"),
+                    help: LCached("Reset to default"),
                     selected: false,
                     action: .reset(optionID: option.id)
                 )
@@ -229,10 +229,10 @@ struct ChatPickerOptionsSnapshot: Equatable {
             control.thinking == nil,
             !control.options.contains(where: { $0.id == "reasoningEffort" })
         {
-            sections.insert(Section(id: "reasoning-unsupported", title: L("Reasoning Effort"),
+            sections.insert(Section(id: "reasoning-unsupported", title: LCached("Reasoning Effort"),
                 rows: [], footnote: message,
-                reset: Row(id: "reset:reasoningEffort", label: L("Reset to default"),
-                    help: L("Reset to default"), selected: false, action: .reset(optionID: "reasoningEffort"))), at: 0)
+                reset: Row(id: "reset:reasoningEffort", label: LCached("Reset to default"),
+                    help: LCached("Reset to default"), selected: false, action: .reset(optionID: "reasoningEffort"))), at: 0)
         }
 
         guard !sections.isEmpty else { return nil }
@@ -284,11 +284,11 @@ struct ChatPickerOptionsSnapshot: Equatable {
         let rows = section.rows.map { row in
             if row.id == inheritedID {
                 return Row(id: row.id, label: row.label, help: row.help, selected: row.selected, action: clear,
-                           tag: Tag(label: reasoning.inheritedFromAgent ? L("Agent") : L("Default"), outlined: false))
+                           tag: Tag(label: reasoning.inheritedFromAgent ? LCached("Agent") : LCached("Default"), outlined: false))
             }
             guard row.id == builtInID else { return row }
             var builtIn = row
-            builtIn.tag = Tag(label: L("Built-in"), outlined: true)
+            builtIn.tag = Tag(label: LCached("Built-in"), outlined: true)
             return builtIn
         }
         return Section(id: section.id, title: section.title, rows: rows, info: section.info,
@@ -433,8 +433,10 @@ struct ChatModelPickerCard: View {
         2 * columnWidth + ChatPickerLayout.columnSpacing + 2 * ChatPickerLayout.padding
     }
 
-    private var optionsAreRevealed: Bool {
-        currentOptions != nil
+    private var optionsAreRevealed: Bool { isRevealed(currentOptions) }
+
+    private func isRevealed(_ options: ChatPickerOptionsSnapshot?) -> Bool {
+        options != nil
             && visibleOptionsWidth >= optionsColumnWidth + ChatPickerLayout.columnSpacing - 0.5
     }
 
@@ -464,8 +466,8 @@ struct ChatModelPickerCard: View {
                         optionsColumnWidth: ChatPickerLayout.optionsColumnWidth)
     }
 
-    private var preferredSize: CGSize {
-        Self.cardSize(provider: provider, providerCount: providers.count, options: currentOptions,
+    private func preferredSize(options: ChatPickerOptionsSnapshot?) -> CGSize {
+        Self.cardSize(provider: provider, providerCount: providers.count, options: options,
                       columnWidth: columnWidth, optionsColumnWidth: optionsColumnWidth)
     }
 
@@ -491,7 +493,11 @@ struct ChatModelPickerCard: View {
     }
 
     var body: some View {
-        content
+        // Built once per pass: every consumer below reads these values.
+        let options = currentOptions
+        let size = preferredSize(options: options)
+        let revealed = isRevealed(options)
+        return content(options: options, revealed: revealed)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .pickerCardSurface(assignmentFamily: 26)
             // The card is hosted in its own panel, outside the window's environment.
@@ -499,11 +505,11 @@ struct ChatModelPickerCard: View {
             .contentShape(Rectangle())
             .onAppear {
                 keyboardNavigation = NSApp.currentEvent?.type == .keyDown
-                reportSize()
+                reportSize(size)
                 focus = provider.map { "provider:\($0.id)" } ?? providers.first.map { "provider:\($0.id)" }
             }
-            .onChange(of: preferredSize) { _, _ in reportSize() }
-            .onChange(of: currentOptions, initial: true) { previous, current in
+            .onChange(of: size) { _, size in reportSize(size) }
+            .onChange(of: options, initial: true) { previous, current in
                 if let current {
                     retainedOptions = current
                 } else {
@@ -511,7 +517,7 @@ struct ChatModelPickerCard: View {
                 }
                 restoreOptionsFocusIfNeeded(current)
             }
-            .onChange(of: optionsAreRevealed) { _, revealed in
+            .onChange(of: revealed) { _, revealed in
                 if !revealed { restoreOptionsFocusIfNeeded(nil) }
             }
             .onChange(of: providers) { _, updated in
@@ -530,16 +536,16 @@ struct ChatModelPickerCard: View {
             .accessibilityIdentifier("chat-model-picker")
     }
 
-    private var content: some View {
+    private func content(options: ChatPickerOptionsSnapshot?, revealed: Bool) -> some View {
         VStack(spacing: theme.space.s0) {
-            columns
-            if let snapshot = currentOptions, let footer = snapshot.footer {
+            columns(options: options, revealed: revealed)
+            if let snapshot = options, let footer = snapshot.footer {
                 reasoningFooter(footer, in: snapshot)
             }
         }
     }
 
-    private var columns: some View {
+    private func columns(options: ChatPickerOptionsSnapshot?, revealed: Bool) -> some View {
         GeometryReader { geometry in
             let slotWidth = min(optionsColumnWidth + ChatPickerLayout.columnSpacing,
                                 max(0, geometry.size.width - twoColumnWidth))
@@ -547,22 +553,22 @@ struct ChatModelPickerCard: View {
                 providerColumn.frame(width: columnWidth)
                 Color.clear.frame(width: ChatPickerLayout.columnSpacing).nativeCatalogTarget(["component.library.26.elements.layout.columnGap"], "Between picker columns").accessibilityHidden(true)
                 modelColumn.frame(width: columnWidth)
-                optionsSlot(width: slotWidth)
+                optionsSlot(width: slotWidth, options: options, revealed: revealed)
             }
             .padding(ChatPickerLayout.padding)
             .nativeCatalogTarget(["component.library.26.elements.container.padding"], "Picker inner padding")
             .onChange(of: slotWidth, initial: true) { _, width in
                 visibleOptionsWidth = width
-                if width == 0, currentOptions == nil { retainedOptions = nil }
+                if width == 0, options == nil { retainedOptions = nil }
             }
         }
     }
 
-    private func optionsSlot(width: CGFloat) -> some View {
+    private func optionsSlot(width: CGFloat, options: ChatPickerOptionsSnapshot?, revealed: Bool) -> some View {
         HStack(alignment: .top, spacing: theme.space.s0) {
             Color.clear.frame(width: ChatPickerLayout.columnSpacing).nativeCatalogTarget(["component.library.26.elements.layout.columnGap"], "Between picker columns").accessibilityHidden(true)
             Group {
-                if let snapshot = currentOptions ?? retainedOptions {
+                if let snapshot = options ?? retainedOptions {
                     optionsColumn(snapshot)
                 } else {
                     Color.clear.accessibilityHidden(true)
@@ -574,9 +580,9 @@ struct ChatModelPickerCard: View {
         .frame(width: width, alignment: .leading)
         .clipped()
         .contentShape(Rectangle())
-        .disabled(!optionsAreRevealed)
-        .allowsHitTesting(optionsAreRevealed)
-        .accessibilityHidden(!optionsAreRevealed)
+        .disabled(!revealed)
+        .allowsHitTesting(revealed)
+        .accessibilityHidden(!revealed)
     }
 
     private static func isOptionsFocusKey(_ key: String) -> Bool {
@@ -596,8 +602,7 @@ struct ChatModelPickerCard: View {
         }
     }
 
-    private func reportSize() {
-        let size = preferredSize
+    private func reportSize(_ size: CGSize) {
         DispatchQueue.main.async { onSizeChange(size) }
     }
 
@@ -647,7 +652,11 @@ struct ChatModelPickerCard: View {
     }
 
     private var modelColumn: some View {
-        VStack(alignment: .leading, spacing: theme.space.s0) {
+        // Resolved once per pass; each row would otherwise rescan providers.
+        let provider = self.provider
+        let models = self.models
+        let isCloud = provider?.isOsaurusCloud == true
+        return VStack(alignment: .leading, spacing: theme.space.s0) {
             heading(L("Model"), lessonAnchor: "lessons.modelPicker.model")
             if (provider?.models.count ?? 0) > 10 {
                 SearchField(text: $search, placeholder: "Find a model", fillsAvailableWidth: true,
@@ -689,12 +698,12 @@ struct ChatModelPickerCard: View {
                         let others = models.filter { !encryptedIDs.contains($0.id) }
                         if !encrypted.isEmpty {
                             encryptedGroupTitle
-                            ForEach(encrypted) { modelRow($0, encrypted: true) }
+                            ForEach(encrypted) { modelRow($0, encrypted: true, isCloud: isCloud) }
                             if !others.isEmpty {
                                 PickerCardSectionTitle(title: L("Other models"), assignmentFamily: 26) { EmptyView() }
                             }
                         }
-                        ForEach(others) { modelRow($0, encrypted: false) }
+                        ForEach(others) { modelRow($0, encrypted: false, isCloud: isCloud) }
                         if models.isEmpty && harnessOptions.isEmpty {
                             Text(
                                 search.isEmpty
@@ -753,7 +762,7 @@ struct ChatModelPickerCard: View {
         .accessibilityIdentifier("chat-model-picker-encrypted-group")
     }
 
-    private func modelRow(_ model: ModelPickerItem, encrypted: Bool) -> some View {
+    private func modelRow(_ model: ModelPickerItem, encrypted: Bool, isCloud: Bool) -> some View {
         let key = "model:\(model.id)"
         let locked = runtimeSwitchLocked && selectedHarnessID != nil
         return HStack(spacing: theme.space.s0) {
@@ -772,7 +781,7 @@ struct ChatModelPickerCard: View {
             }
             .disabled(locked)
             .focused($focus, equals: key)
-            if provider?.isOsaurusCloud == true {
+            if isCloud {
                 let saved = favorites.isFavorite(model.favoriteKey)
                 Button {
                     favorites.toggle(model.favoriteKey)
@@ -801,8 +810,8 @@ struct ChatModelPickerCard: View {
                     guard inspectorEnabled else { return .ignored }
                     favorites.toggle(model.favoriteKey); return .handled
                 }
-                .accessibilityLabel("\(saved ? L("Remove from favorites") : L("Add to favorites")): \(model.displayName)")
-                .help(saved ? L("Remove from favorites") : L("Add to favorites"))
+                .accessibilityLabel("\(saved ? LCached("Remove from favorites") : LCached("Add to favorites")): \(model.displayName)")
+                .help(saved ? LCached("Remove from favorites") : LCached("Add to favorites"))
             }
         }
         .id(key)
