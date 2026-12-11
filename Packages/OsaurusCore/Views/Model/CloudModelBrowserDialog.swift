@@ -119,10 +119,13 @@ struct CloudModelBrowserDialog: View {
                     .textStyle(.heading)
                     .foregroundStyle(theme.text.primary)
                     .accessibilityAddTraits(.isHeader)
-                Text("Select a model to use it now. Star it to keep it in your list.", bundle: .module)
-                    .textStyle(.caption)
-                    .foregroundStyle(theme.text.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                MarkdownLinkText(
+                    markdown: L("Neither Osaurus nor the model provider can read chats with Encrypted models.") + " "
+                        + OsaurusWebLinks.cloudEncryptionMarkdown,
+                    textColor: theme.text.tertiary
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("cloud-browser-encryption-note")
             }
             Spacer(minLength: 8)
             SettingsIconButton("xmark", help: "Close", action: onDismiss)

@@ -714,7 +714,7 @@ struct ChatModelPickerCard: View {
                             encryptedGroupTitle
                             ForEach(encrypted) { modelRow($0, encrypted: true, isCloud: isCloud) }
                             if !others.isEmpty {
-                                PickerCardSectionTitle(title: L("Other models"), assignmentFamily: 26) { EmptyView() }
+                                otherGroupTitle
                             }
                         }
                         ForEach(others) { modelRow($0, encrypted: false, isCloud: isCloud) }
@@ -760,20 +760,28 @@ struct ChatModelPickerCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// "Encrypted" heading over the encrypted models, with the explainer on hover.
+    /// "Encrypted" heading over the encrypted models, with the explainer.
     private var encryptedGroupTitle: some View {
         PickerCardSectionTitle(
             title: EncryptedChatCopy.badge, assignmentFamily: 26,
             titleAccessory: AnyView(
-                Image(systemName: "info.circle")
-                    .glyphSize(.footnote)
-                    .foregroundStyle(theme.text.tertiary)
-                    .contentShape(Rectangle())
-                    .pickerHoverCard { EncryptedChatExplainerCard() }
-                    .accessibilityLabel(EncryptedChatCopy.title)
-                    .accessibilityHint(EncryptedChatCopy.body))
+                PickerGroupInfoButton(label: EncryptedChatCopy.title, hint: EncryptedChatCopy.body) {
+                    EncryptedChatExplainerCard()
+                })
         ) { EmptyView() }
         .accessibilityIdentifier("chat-model-picker-encrypted-group")
+    }
+
+    /// "Other models" heading under the encrypted ones, saying who can read them.
+    private var otherGroupTitle: some View {
+        PickerCardSectionTitle(
+            title: L("Other models"), assignmentFamily: 26,
+            titleAccessory: AnyView(
+                PickerGroupInfoButton(label: EncryptedChatCopy.standardTitle, hint: EncryptedChatCopy.standardBody) {
+                    StandardCloudExplainerCard()
+                })
+        ) { EmptyView() }
+        .accessibilityIdentifier("chat-model-picker-other-group")
     }
 
     private func modelRow(_ model: ModelPickerItem, encrypted: Bool, isCloud: Bool) -> some View {
@@ -1044,6 +1052,31 @@ struct ChatModelPickerCard: View {
 
 /// A native button supplies activation and accessibility; focus and hover use
 /// the same row shape, with a neutral keyboard underline distinct from selection.
+/// Info icon beside a picker group title. Hovering previews its card; a click
+/// keeps the card open so its link can be reached.
+private struct PickerGroupInfoButton<Card: View>: View {
+    let label: String
+    let hint: String
+    @ViewBuilder let card: () -> Card
+    @Environment(\.theme) private var theme
+    @State private var pinned = false
+
+    var body: some View {
+        Button {
+            pinned.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+                .glyphSize(.footnote)
+                .foregroundStyle(theme.text.tertiary)
+                .contentShape(Rectangle())
+        }
+        .assignedBasePlainButtonStyle()
+        .pickerHoverCard(pinned: $pinned, card: card)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+    }
+}
+
 private struct ChatPickerRow<Icon: View>: View {
     let title: String
     /// Second line under the title (a Cloud model's price).

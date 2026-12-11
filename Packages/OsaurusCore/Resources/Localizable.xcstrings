@@ -30480,6 +30480,21 @@
     "%@ hit a rate limit: %@" : {
 
     },
+    "How encryption works" : {
+      "comment" : "Link to the Osaurus Cloud encryption doc in the encrypted and Standard Cloud explainer cards."
+    },
+    "[How encryption works](%1$@)" : {
+      "comment" : "Markdown link to the Osaurus Cloud encryption doc, appended to encryption descriptions. Keep the brackets and parentheses; %1$@ is the URL."
+    },
+    "Standard Cloud" : {
+      "comment" : "Title of the hover card on Other models in the chat model picker: Osaurus Cloud models that aren't end-to-end encrypted."
+    },
+    "These models aren't end-to-end encrypted. Osaurus and the model provider can read what you send so the model can process it." : {
+      "comment" : "Body of the Standard Cloud hover card on Other models in the chat model picker."
+    },
+    "Neither Osaurus nor the model provider can read chats with Encrypted models." : {
+      "comment" : "Subtitle of the Osaurus Cloud model browser, followed by a How encryption works link."
+    },
     "%@ in" : {
       "comment" : "A Cloud model's input price when it has no output price. %@ is credits per 1M tokens, e.g. 2.9K."
     },
