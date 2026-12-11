@@ -606,6 +606,102 @@ struct AgentWrapperCatalogTests {
                 == nil)
     }
 
+    @MainActor
+    @Test func aHelperThatCannotRunForThisCallerIsRefusedBeforeARunStarts() throws {
+        var config = Self.config(pool: [])
+        config.setWorkerEnabled(true, .files)
+        config.setWorkerEnabled(true, .computer)
+        let wrappers = AgentWrapperCatalog.wrappers(agents: [], config: config)
+        let files = try #require(wrappers.first { $0.worker == .files })
+        let computer = try #require(wrappers.first { $0.worker == .computer })
+        let chat = WorkflowCaller(kind: .orchestrator)
+        @MainActor func preflight(_ wrapper: AgentWrapper, _ caller: WorkflowCaller, folder: Bool)
+            -> (reason: String, envelope: String)?
+        {
+            WorkflowToolCall.wrapperPreflight(
+                wrapper, caller: caller, parentModel: "foundation", tool: "run_workflow",
+                agentModel: { _ in "foundation" }, hasFolder: { _ in folder })
+        }
+
+        let noFolder = try #require(preflight(files, chat, folder: false))
+        #expect(noFolder.reason == "needs_setup")
+        #expect(WorkflowToolCall.setupBlocker(inRefusal: noFolder.envelope) == "working_folder")
+        #expect(noFolder.envelope.contains("Folder chip"))
+        #expect(preflight(files, chat, folder: true) == nil)
+
+        var scheduled = chat
+        scheduled.kind = .event
+        let unattended = try #require(preflight(computer, scheduled, folder: true))
+        #expect(unattended.reason == "agent_unavailable")
+        #expect(unattended.envelope.contains(BuiltInWorkerRunner.computerUnattendedMessage))
+        #expect(preflight(computer, chat, folder: false) == nil)
+    }
+
+    @Test func aContinueNoSessionCanPickUpIsRefusedBeforeARunStarts() async throws {
+        try await SandboxTestLock.runWithStoragePaths {
+            let planner = Agent(
+                name: "Planner \(UUID().uuidString.prefix(6))", description: "", systemPrompt: "")
+            AgentManager.shared.add(planner)
+            SetupStateStore.shared.clear(planner.id)
+            let wrapper = try #require(
+                AgentWrapperCatalog.wrappers(agents: [planner], config: Self.config(pool: [planner.id])).first {
+                    $0.agentID == planner.id
+                })
+            @MainActor func preflight(
+                _ resume: String?, check: (UUID, AgentDispatchTarget, String) throws -> Void = { _, _, _ in }
+            ) -> (reason: String, envelope: String)? {
+                var input: [String: JSONValue] = ["task": .string("Go on")]
+                if let resume { input["continue"] = .string(resume) }
+                return WorkflowToolCall.wrapperPreflight(
+                    wrapper, caller: WorkflowCaller(kind: .orchestrator), parentModel: "foundation",
+                    tool: "run_workflow", input: .object(input), agentModel: { _ in "foundation" },
+                    resumeCheck: check)
+            }
+
+            #expect(preflight(nil) == nil)
+            #expect(preflight("  ") == nil)
+            let malformed = try #require(preflight("not-a-session"))
+            #expect(malformed.reason == "invalid_input")
+            #expect(JSONValue.parse(malformed.envelope)?.objectValue?["kind"]?.stringValue == "invalid_args")
+
+            let session = UUID()
+            var checked: (UUID, AgentDispatchTarget)?
+            #expect(preflight(session.uuidString, check: { id, target, _ in checked = (id, target) }) == nil)
+            #expect(checked?.0 == session)
+            #expect(checked?.1 == .local(planner.id))
+
+            let wrongAgent = try #require(
+                preflight(session.uuidString, check: { _, _, _ in
+                    throw SubagentError.invalidArgs(message: "Session belongs to a different agent.", field: "agent")
+                }))
+            #expect(wrongAgent.reason == "invalid_input")
+            #expect(wrongAgent.envelope.contains("different agent"))
+            _ = await AgentManager.shared.delete(id: planner.id)
+        }
+    }
+
+    @Test func aMemoryRefusedStepPointsAtMemoryNotTheWorkflow() throws {
+        let refused = ToolEnvelope.failure(
+            kind: .rejected, message: "agent did not run: not enough free memory.", tool: "agent", retryable: false,
+            metadata: ["admission": "stable_memory_refusal"])
+        let memory = try #require(
+            AgentNodeExecutor.stepError(from: refused, fallback: "x", keepRetryable: true) as? ClassifiedNodeFailure)
+        #expect(memory.failure.reason == "memory_refusal")
+        #expect(memory.failure.fixIn == .settings)
+        #expect(memory.failure.hint == AgentNodeExecutor.memoryRefusalHint)
+        #expect(!memory.failure.retryable)
+
+        let waited = ToolEnvelope.failure(
+            kind: .unavailable, message: "Local work did not drain.", tool: "agent", retryable: true,
+            metadata: ["admission": "timeout"])
+        let admission = try #require(
+            AgentNodeExecutor.stepError(from: waited, fallback: "x", keepRetryable: true) as? ClassifiedNodeFailure)
+        #expect(admission.failure.reason == "admission_timeout")
+        #expect(admission.failure.fixIn == .retry)
+        #expect(admission.failure.hint == AgentNodeExecutor.admissionWaitHint)
+        #expect(admission.failure.retryable)
+    }
+
     @Test func aLocalAgentStepRunsOnTheAgentsOwnModelEvenBeforeItsProviderConnects() {
         // The step's kind resolves the agent's own model with no
         // availability check, so routing waits for the provider or says why.

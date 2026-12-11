@@ -95,6 +95,14 @@ struct ChatRunOutcome: Equatable, Sendable {
         }
     }
 
+    /// The outcome as a step failure, for the workflow or agent that
+    /// delegated this run.
+    var nodeFailure: NodeRunFailure {
+        NodeRunFailure(
+            kind: kind.rawValue, retryable: retryable, errorType: "ChatRunOutcome." + kind.rawValue, fixIn: fixIn,
+            hint: explanation)
+    }
+
     /// One sentence for the notice, and the neutral line kept in the turn's
     /// model-visible content so a later turn knows this one did not finish.
     var title: String {

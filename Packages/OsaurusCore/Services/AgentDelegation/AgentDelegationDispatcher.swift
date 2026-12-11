@@ -107,11 +107,26 @@ struct DelegatedToolFailureState {
     private(set) var runID: UUID?
     private var accepting = false
     private var failure: DelegatedToolFailure?
+    private var cause: (runID: UUID, failure: NodeRunFailure)?
 
     mutating func begin(runID: UUID) {
         self.runID = runID
         accepting = true
         failure = nil
+        cause = nil
+    }
+
+    /// How the run failed, when it ended on an error or an unfinished loop
+    /// exit rather than a tool rejection. The generic `error` kind says
+    /// nothing a summary string doesn't, so it is not kept.
+    mutating func recordCause(_ failure: NodeRunFailure, runID: UUID) {
+        guard accepting, self.runID == runID, failure.kind != "error" else { return }
+        cause = (runID, failure)
+    }
+
+    var currentCause: NodeRunFailure? {
+        guard let cause, cause.runID == runID else { return nil }
+        return cause.failure
     }
 
     mutating func finish(runID: UUID) {
@@ -700,17 +715,24 @@ enum AgentDelegationDispatcher {
         // are narrated to the parent's spawn card, so a child paused on a
         // secret / permission prompt explains itself instead of dying as a
         // silent timeout.
+        // Time the child spends waiting on a person (an approval card, a
+        // workflow form) is not counted against the budget, and the
+        // enclosing step's deadline stands still with it: a child started
+        // from the queue does not inherit that step's observer itself.
         let runBudget = TimeInterval(max(1, maxElapsedSeconds))
         let queueGrace = queueGraceSeconds(runBudget: runBudget)
+        let personWait = DeadlineClock()
+        let outerWait = ChatExecutionContext.approvalWaitObserver
         let watcher = Task {
             var runStartedAt: Date?
             var observed: ObservedPhase?
             var mirroredActivityIds = Set<UUID>()
             var lastTokensOut = 0
-            while !Task.isCancelled {
+            var pausedForPerson = false
+            watch: while !Task.isCancelled {
                 if interrupt.isInterrupted {
                     cancelChild(.interrupt)
-                    return
+                    break watch
                 }
                 let snapshot = await MainActor.run {
                     () -> (
@@ -750,6 +772,12 @@ enum AgentDelegationDispatcher {
                 }
 
                 let now = Date()
+                let waitingOnPerson = snapshot?.status == .waitingForInput
+                if waitingOnPerson != pausedForPerson {
+                    pausedForPerson = waitingOnPerson
+                    if waitingOnPerson { personWait.pause(now: now) } else { personWait.resume(now: now) }
+                    await outerWait?(waitingOnPerson)
+                }
                 switch snapshot?.status {
                 case .queued:
                     if observed != .queued {
@@ -761,7 +789,7 @@ enum AgentDelegationDispatcher {
                     }
                     if now.timeIntervalSince(started) >= queueGrace {
                         cancelChild(.queueTimeout)
-                        return
+                        break watch
                     }
                 case .waitingForInput:
                     if runStartedAt == nil { runStartedAt = now }
@@ -772,12 +800,6 @@ enum AgentDelegationDispatcher {
                             detail:
                                 "'\(targetAgentName)' needs a user response — open the child chat to answer"
                         )
-                    }
-                    if let runStartedAt,
-                        now.timeIntervalSince(runStartedAt) >= runBudget
-                    {
-                        cancelChild(.deadline)
-                        return
                     }
                 case .running, .completed, .failed, .cancelled, nil:
                     // `nil` (task finalized/removed) and terminal states end
@@ -791,14 +813,16 @@ enum AgentDelegationDispatcher {
                         )
                     }
                     observed = .running
-                    if let runStartedAt,
-                        now.timeIntervalSince(runStartedAt) >= runBudget
-                    {
+                    if let runStartedAt, personWait.hasElapsed(runBudget, since: runStartedAt, now: now) {
                         cancelChild(.deadline)
-                        return
+                        break watch
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(200))
+            }
+            if pausedForPerson {
+                personWait.resume()
+                await outerWait?(false)
             }
         }
         defer { watcher.cancel() }
@@ -810,7 +834,8 @@ enum AgentDelegationDispatcher {
         let completion = await withTaskCancellationHandler {
             await BackgroundTaskManager.shared.awaitCompletionWithToolFailure(
                 taskId,
-                timeoutSeconds: watchdogSeconds
+                timeoutSeconds: watchdogSeconds,
+                pausedBy: personWait
             )
         } onCancel: {
             cancelChild(.parentTask)
@@ -872,22 +897,24 @@ enum AgentDelegationDispatcher {
             }
         case .failed(let message):
             throw failureForChild(message: message, targetAgentName: targetAgentName,
-                terminalFailure: completion.terminalToolFailure)
+                terminalFailure: completion.terminalToolFailure, terminalCause: completion.terminalCause)
         }
     }
 
-    /// Preserve a terminal tool refusal across the child background-task
-    /// boundary, without classifying user-facing summary strings.
+    /// Preserve a terminal tool refusal, or the classified cause of a failed
+    /// turn, across the child background-task boundary, without classifying
+    /// user-facing summary strings.
     static func failureForChild(message: String, targetAgentName: String,
-        terminalFailure: DelegatedToolFailure?) -> SubagentError
+        terminalFailure: DelegatedToolFailure?, terminalCause: NodeRunFailure? = nil) -> SubagentError
     {
         if let terminalFailure, terminalFailure.kind == .userDenied {
             return .userDenied(
                 "Delegated agent '\(targetAgentName)' stopped: \(terminalFailure.message)", reason: .approvalDeclined)
         }
-        let cause = terminalFailure.map(\.message).flatMap { $0.isEmpty ? nil : $0 } ?? message
-        return .executionFailed(message: "Delegated agent '\(targetAgentName)' failed: \(cause)",
-            retryable: terminalFailure?.retryable ?? true, reason: .childFailed)
+        let text = terminalFailure.map(\.message).flatMap { $0.isEmpty ? nil : $0 } ?? message
+        let cause = terminalFailure == nil ? terminalCause : nil
+        return .executionFailed(message: "Delegated agent '\(targetAgentName)' failed: \(text)",
+            retryable: terminalFailure?.retryable ?? cause?.retryable ?? true, reason: .childFailed, cause: cause)
     }
 
     /// Read the persisted child session (saved by `markCompleted` before the

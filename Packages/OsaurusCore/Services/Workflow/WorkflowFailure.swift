@@ -160,7 +160,7 @@ enum WorkflowFailure {
                 return make("timed_out", .retry, L("Retry from the failed step. If it times out again, raise the step's timeout."), type: type)
             case .iterationCap, .overBudget, .emptyExhausted, .toolRejected:
                 return make(subagent.kindName, .workflow, L("Narrow the step's task or its tools so it can finish."), type: type)
-            case .executionFailed(_, let canRetry, _):
+            case .executionFailed(_, let canRetry, _, _):
                 return canRetry
                     ? make("execution_failed", .retry, L("Retry from the failed step."), type: type)
                     : make("execution_failed", .workflow, type: type)
@@ -414,7 +414,11 @@ enum WorkflowFailure {
     /// worker) records what actually failed. Unchanged when the error has
     /// no classification beyond the generic `error`.
     static func attachingCause(of error: Error, to envelope: String) -> String {
-        let failure = classify(error)
+        attachingCause(classify(error), to: envelope)
+    }
+
+    /// `envelope` with an already classified `failure` added as `cause_*` keys.
+    static func attachingCause(_ failure: NodeRunFailure, to envelope: String) -> String {
         guard failure.kind != "error",
             var object = (try? JSONSerialization.jsonObject(with: Data(envelope.utf8))) as? [String: Any]
         else { return envelope }

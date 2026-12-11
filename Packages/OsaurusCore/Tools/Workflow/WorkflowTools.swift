@@ -191,7 +191,7 @@ enum WorkflowToolCall {
         }
         let parentModel = ChatExecutionContext.currentModelName
         let refusal: (reason: String, envelope: String)? = await MainActor.run {
-            wrapperPreflight(wrapper, caller: caller, parentModel: parentModel, tool: tool)
+            wrapperPreflight(wrapper, caller: caller, parentModel: parentModel, tool: tool, input: input)
         }
         if let refusal {
             await MainActor.run {
@@ -208,18 +208,47 @@ enum WorkflowToolCall {
     /// What would stop a wrapper's one step before it does any work, so the
     /// call is refused instead of starting a run that fails at once: the
     /// agent is gone or no longer allowed, a custom agent still needs
-    /// first-run setup or runs on a harness, or nothing names a model for
-    /// it to run on. A model that is named but not reachable yet is left to
-    /// the step, which waits for a provider still connecting. A teammate's
-    /// shared agent runs on their Mac's model.
+    /// first-run setup or runs on a harness, `continue` names no session
+    /// the agent can pick up, a helper can't run for this caller (Files
+    /// with no folder, Computer with nobody at the Mac), or nothing names a
+    /// model for it to run on. A model that is named but not reachable yet
+    /// is left to the step, which waits for a provider still connecting. A
+    /// teammate's shared agent runs on their Mac's model.
     @MainActor
     static func wrapperPreflight(
         _ wrapper: AgentWrapper, caller: WorkflowCaller, parentModel: String?, tool: String,
+        input: JSONValue = .object([:]),
         agentModel: (UUID) -> String? = { AgentManager.shared.effectiveModel(for: $0) },
-        setupCheck: (Agent) -> SetupReport = { SetupChecker.check($0) }
+        setupCheck: (Agent) -> SetupReport = { SetupChecker.check($0) },
+        hasFolder: (WorkflowCaller) -> Bool = { WorkflowRunService.hasCallerFolder($0) },
+        resumeCheck: (UUID, AgentDispatchTarget, String) throws -> Void = {
+            _ = try AgentDelegationDispatcher.validateResumeSession($0, target: $1, targetAgentName: $2)
+        }
     ) -> (reason: String, envelope: String)? {
         let model: String?
-        if wrapper.worker != nil {
+        if let worker = wrapper.worker {
+            if worker == .computer, !BuiltInWorkerRunner.computerCanRun(for: caller) {
+                return (
+                    "agent_unavailable",
+                    ToolEnvelope.failure(
+                        kind: .unavailable, message: BuiltInWorkerRunner.computerUnattendedMessage, tool: tool,
+                        retryable: false)
+                )
+            }
+            if worker == .files, !hasFolder(caller) {
+                return (
+                    "needs_setup",
+                    ToolEnvelope.failure(
+                        kind: .unavailable, message: BuiltInWorkerRunner.filesNeedsFolderMessage, tool: tool,
+                        retryable: false,
+                        metadata: [
+                            "needs_user_action": true,
+                            "blockers": [
+                                ["kind": "working_folder", "detail": BuiltInWorkerRunner.filesNeedsFolderMessage]
+                            ],
+                        ])
+                )
+            }
             model = parentModel ?? agentModel(Agent.defaultId)
         } else {
             let spec = AgentNodeSpec(agent: wrapper.name, workspace: wrapper.workspace, task: "")
@@ -258,6 +287,9 @@ enum WorkflowToolCall {
                         )
                     }
                 }
+                if let refusal = continueRefusal(input, target: target, tool: tool, resumeCheck: resumeCheck) {
+                    return ("invalid_input", refusal)
+                }
             }
             if wrapper.workspace != nil { return nil }
             model = agentModel(wrapper.agentID) ?? parentModel
@@ -271,6 +303,34 @@ enum WorkflowToolCall {
                     noModel: true),
                 workflow: wrapper.name, tool: tool)
         )
+    }
+
+    /// The refusal for a wrapper call whose `continue` names no session
+    /// `target` can pick up: not a session id, or one the step would turn
+    /// down (missing, still running, another agent's). Nil to proceed.
+    @MainActor
+    static func continueRefusal(
+        _ input: JSONValue, target: AgentNodeExecutor.Target, tool: String,
+        resumeCheck: (UUID, AgentDispatchTarget, String) throws -> Void
+    ) -> String? {
+        let raw =
+            input.objectValue?[AgentWrapperCatalog.continueInput]?.stringValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !raw.isEmpty else { return nil }
+        guard let sessionID = UUID(uuidString: raw) else {
+            return ToolEnvelope.failure(
+                kind: .invalidArgs,
+                message: L("`continue` must be a `session_id` an earlier run of “\(target.name)” returned. Omit it to start a new task."),
+                field: AgentWrapperCatalog.continueInput, tool: tool)
+        }
+        do {
+            try resumeCheck(sessionID, target.dispatchTarget, target.name)
+            return nil
+        } catch let error as SubagentError {
+            return error.envelope(tool: tool)
+        } catch {
+            return ToolEnvelope.fromError(error, tool: tool)
+        }
     }
 
     /// Non-nil when `agentID` is still flagged for first-run setup AND the

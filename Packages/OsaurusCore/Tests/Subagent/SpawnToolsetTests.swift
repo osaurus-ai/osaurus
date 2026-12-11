@@ -240,7 +240,7 @@ struct SpawnToolsetTests {
             label: "worker",
             maxElapsedSeconds: 120
         )
-        guard case .executionFailed(let parentMessage, let retryable, let parentReason) = parent else {
+        guard case .executionFailed(let parentMessage, let retryable, let parentReason, _) = parent else {
             Issue.record("parent cancel mapped to \(parent), expected .executionFailed")
             return
         }

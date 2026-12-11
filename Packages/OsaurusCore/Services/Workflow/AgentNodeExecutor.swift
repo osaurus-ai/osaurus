@@ -540,8 +540,28 @@ enum AgentNodeExecutor {
                 message: WorkflowFailure.message(error), failure: WorkflowFailure.classify(error))
         }
         classified.failure.reason = reason?.rawValue
+        switch reason {
+        case .memoryRefusal?:
+            classified.failure.fixIn = .settings
+            classified.failure.hint = memoryRefusalHint
+        case .admissionTimeout?, .admissionCapacity?:
+            classified.failure.fixIn = .retry
+            classified.failure.hint = admissionWaitHint
+        default:
+            break
+        }
         classified.model = model
         return classified
+    }
+
+    /// The memory check refused the run: memory, not the step, has to change.
+    static var memoryRefusalHint: String {
+        L("Free up memory, then retry from the failed step. Agents → Delegation → Local Models & Memory → Check Memory Before Delegating skips this check, at the risk of running out of memory.")
+    }
+
+    /// Other local model work held the GPU until admission gave up waiting.
+    static var admissionWaitHint: String {
+        L("Other local model work was still running. Retry from the failed step once it finishes.")
     }
 
     /// The folder a folder-less local agent inherits for this step: the

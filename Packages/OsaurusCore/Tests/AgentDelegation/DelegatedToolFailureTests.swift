@@ -233,4 +233,163 @@ struct DelegatedToolFailureTests {
         }
     }
 
+    // MARK: - Classified cause of a failed child turn
+
+    private static let authFailure = NodeRunFailure(
+        kind: "provider_auth", retryable: false, errorType: "RemoteProviderServiceError.requestFailed",
+        fixIn: .setup, hint: "Check the provider's key.")
+
+    @Test func causeIsKeptPerRunAndTheGenericKindIsDropped() {
+        var state = DelegatedToolFailureState()
+        let old = UUID(), next = UUID()
+        state.begin(runID: old)
+        state.recordCause(Self.authFailure, runID: old)
+        #expect(state.currentCause == Self.authFailure)
+        state.begin(runID: next)
+        #expect(state.currentCause == nil)
+        state.recordCause(Self.authFailure, runID: old)
+        #expect(state.currentCause == nil, "a late cause from the previous run is ignored")
+        state.recordCause(
+            NodeRunFailure(kind: "error", retryable: true, errorType: "Plain", fixIn: .retry), runID: next)
+        #expect(state.currentCause == nil)
+        state.finish(runID: next)
+        state.recordCause(Self.authFailure, runID: next)
+        #expect(state.currentCause == nil, "a finished run takes no new cause")
+    }
+
+    @Test func childCauseDecidesRetryableButATerminalToolFailureWins() throws {
+        let caused = try object(AgentDelegationDispatcher.failureForChild(message: "HTTP 401: bad key",
+            targetAgentName: "worker", terminalFailure: nil, terminalCause: Self.authFailure))
+        #expect(caused["retryable"] as? Bool == false)
+        #expect(caused[SubagentFailureReason.envelopeKey] as? String == "child_failed")
+
+        var state = DelegatedToolFailureState()
+        let run = UUID()
+        state.begin(runID: run)
+        state.record(ToolEnvelope.failure(kind: .executionError, message: "temporary engine failure",
+            tool: "image", retryable: true), runID: run)
+        let error = AgentDelegationDispatcher.failureForChild(message: "Tool call failed.",
+            targetAgentName: "worker", terminalFailure: state.current, terminalCause: Self.authFailure)
+        #expect(error.cause == nil)
+        #expect(try object(error)["retryable"] as? Bool == true)
+
+        let unknown = AgentDelegationDispatcher.failureForChild(message: "boom",
+            targetAgentName: "worker", terminalFailure: nil, terminalCause: nil)
+        #expect(unknown.retryable)
+    }
+
+    @Test func childCauseReachesTheWorkflowStep() throws {
+        let error = AgentDelegationDispatcher.failureForChild(message: "HTTP 401: bad key",
+            targetAgentName: "Planner", terminalFailure: nil, terminalCause: Self.authFailure)
+        let outside = SubagentSession.envelope(for: error, tool: "agent")
+        #expect(!outside.contains("cause_kind"), "only a workflow step reads the cause keys")
+        let envelope = ChatExecutionContext.$currentWorkflowRunId.withValue(UUID()) {
+            SubagentSession.envelope(for: error, tool: "agent")
+        }
+        let step = try #require(
+            AgentNodeExecutor.stepError(from: envelope, fallback: "x", keepRetryable: true) as? ClassifiedNodeFailure)
+        #expect(step.failure.kind == "provider_auth")
+        #expect(step.failure.errorType == "RemoteProviderServiceError.requestFailed")
+        #expect(step.failure.fixIn == .setup)
+        #expect(!step.failure.retryable)
+        #expect(step.failure.reason == "child_failed")
+        #expect(step.message.contains("Delegated agent 'Planner' failed"))
+    }
+
+    @Test func unfinishedLoopExitBecomesAStepFailure() {
+        let failure = ChatRunOutcome(kind: .outputLimit).nodeFailure
+        #expect(failure.kind == "output_limit")
+        #expect(failure.errorType == "ChatRunOutcome.output_limit")
+        #expect(failure.fixIn == .settings)
+        #expect(failure.retryable)
+        #expect(!ChatRunOutcome(kind: .contextTooLong).nodeFailure.retryable)
+    }
+
+    @Test func completionCarriesTheChildsClassifiedCause() async throws {
+        try await ChatHistoryTestStorage.run {
+            let context = ExecutionContext(agentId: Agent.defaultId)
+            let session = context.chatSession
+            session.chatEngineFactory = { _ in MockChatEngine() }
+            let taskID = UUID(), runID = UUID()
+            session.sessionId = taskID
+            session.delegatedToolFailure.begin(runID: runID)
+            let state = BackgroundTaskState(id: taskID, taskTitle: "classified-cause",
+                agentId: Agent.defaultId, chatSession: session, executionContext: context,
+                status: .running, currentStep: "Running")
+            let manager = BackgroundTaskManager.shared
+            manager.registerTaskForTesting(state)
+            manager.observeChatTask(state, session: session)
+            defer { manager.finalizeTask(taskID) }
+            session.isStreaming = true
+            session.delegatedToolFailure.recordCause(Self.authFailure, runID: runID)
+            session.lastStreamError = "HTTP 401: bad key"
+            session.delegatedToolFailure.finish(runID: runID)
+            session.isStreaming = false
+            let completion = await manager.awaitCompletionWithToolFailure(taskID, timeoutSeconds: 2)
+            guard case .failed = completion.result else {
+                Issue.record("Expected failed background completion")
+                return
+            }
+            #expect(completion.terminalToolFailure == nil)
+            #expect(completion.terminalCause == Self.authFailure)
+        }
+    }
+
+    // MARK: - Waiting on a person
+
+    @Test func completionWatchdogDoesNotCountTimeTheTaskWaitsOnAPerson() async throws {
+        try await ChatHistoryTestStorage.run {
+            let context = ExecutionContext(agentId: Agent.defaultId)
+            let session = context.chatSession
+            session.chatEngineFactory = { _ in MockChatEngine() }
+            let taskID = UUID()
+            session.sessionId = taskID
+            let state = BackgroundTaskState(id: taskID, taskTitle: "paused-watchdog",
+                agentId: Agent.defaultId, chatSession: session, executionContext: context,
+                status: .waitingForInput, currentStep: "Waiting for approval")
+            let manager = BackgroundTaskManager.shared
+            manager.registerTaskForTesting(state)
+            defer { manager.finalizeTask(taskID) }
+            let pauses = DeadlineClock()
+            pauses.pause()
+            let started = ContinuousClock.now
+            let waiter = Task { @MainActor in
+                await manager.awaitCompletionWithToolFailure(taskID, timeoutSeconds: 1, pausedBy: pauses)
+            }
+            try await Task.sleep(for: .milliseconds(2_500))
+            #expect(manager.hasCompletionWaiterForTesting(taskID), "a 1 s watchdog stands still during the wait")
+            pauses.resume()
+            let completion = await waiter.value
+            guard case .failed(let message) = completion.result else {
+                Issue.record("Expected the watchdog to fire once the wait ended")
+                return
+            }
+            #expect(message == "Background task timed out")
+            #expect(ContinuousClock.now - started >= .milliseconds(3_000))
+        }
+    }
+
+    @Test func completionWatchdogStillFiresOnActiveTime() async throws {
+        try await ChatHistoryTestStorage.run {
+            let context = ExecutionContext(agentId: Agent.defaultId)
+            let taskID = UUID()
+            context.chatSession.sessionId = taskID
+            let state = BackgroundTaskState(id: taskID, taskTitle: "active-watchdog",
+                agentId: Agent.defaultId, chatSession: context.chatSession, executionContext: context,
+                status: .running, currentStep: "Running")
+            let manager = BackgroundTaskManager.shared
+            manager.registerTaskForTesting(state)
+            defer { manager.finalizeTask(taskID) }
+            let started = ContinuousClock.now
+            let completion = await manager.awaitCompletionWithToolFailure(
+                taskID, timeoutSeconds: 1, pausedBy: DeadlineClock())
+            guard case .failed(let message) = completion.result else {
+                Issue.record("Expected the watchdog to fire")
+                return
+            }
+            #expect(message == "Background task timed out")
+            #expect(ContinuousClock.now - started < .seconds(3))
+        }
+    }
+
 }
