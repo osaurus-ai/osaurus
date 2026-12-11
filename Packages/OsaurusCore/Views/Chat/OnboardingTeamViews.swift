@@ -79,7 +79,7 @@ struct OnboardingSetupStepper: View {
 
     var body: some View {
         HStack(spacing: theme.space.s6) {
-            ForEach(OnboardingChapter.allCases, id: \.rawValue) { chapter in
+            ForEach(OnboardingChapter.walkthroughCases, id: \.rawValue) { chapter in
                 if chapter.rawValue > 0 {
                     Capsule()
                         .fill(chapter.rawValue <= current.rawValue ? theme.border.strong : theme.border.subtle)
@@ -91,7 +91,7 @@ struct OnboardingSetupStepper: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             Text(
-                "Setup chapter \(current.rawValue + 1) of \(OnboardingChapter.allCases.count): \(Text(current.title, bundle: .module))",
+                "Setup chapter \((OnboardingChapter.walkthroughCases.firstIndex(of: current) ?? 0) + 1) of \(OnboardingChapter.walkthroughCases.count): \(Text(current.title, bundle: .module))",
                 bundle: .module
             )
         )

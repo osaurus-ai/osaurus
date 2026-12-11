@@ -2,9 +2,9 @@
 //  SyncStatusModel.swift
 //  osaurus
 //
-//  What Settings → Sync shows, and the account actions it runs: pairing,
-//  devices, the recovery phrase, network settings and sign-out. Core
-//  events that need the user's attention become toasts here.
+//  What the Devices page and Developer Tools → Sync show, and the account
+//  actions they run: pairing, devices, the recovery phrase, network settings
+//  and sign-out. Core events that need the user's attention become toasts here.
 //
 
 import AppKit
@@ -117,6 +117,33 @@ final class SyncStatusModel: ObservableObject {
         poll = nil
     }
 
+    /// Keeps `devicesStatus` current for the rail's Devices button: devices
+    /// and connections only, on a slow clock. The page's `beginWatching`
+    /// polls everything faster while it is open.
+    func beginSummaryWatching() {
+        summaryWatchers += 1
+        guard summaryPoll == nil else { return }
+        start()
+        summaryPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.summaryInterval)
+                guard let self else { return }
+                if self.poll == nil { self.refresh(includeStorage: false) }
+            }
+        }
+    }
+
+    func endSummaryWatching() {
+        summaryWatchers = max(0, summaryWatchers - 1)
+        guard summaryWatchers == 0 else { return }
+        summaryPoll?.cancel()
+        summaryPoll = nil
+    }
+
+    private var summaryWatchers = 0
+    private var summaryPoll: Task<Void, Never>?
+    static let summaryInterval: Duration = .seconds(15)
+
     // MARK: - Reading
 
     private struct Snapshot: Sendable {
@@ -126,7 +153,9 @@ final class SyncStatusModel: ObservableObject {
         var recoveryAvailable = false
     }
 
-    func refresh() {
+    /// `includeStorage` false skips the storage query, which reads the
+    /// database's size: the rail's summary doesn't show it.
+    func refresh(includeStorage: Bool = true) {
         let service = SyncService.shared
         configuration = SyncConfigurationStore.load()
         guard let core = service.core else {
@@ -147,7 +176,7 @@ final class SyncStatusModel: ObservableObject {
                 Snapshot(
                     devices: (try? core.devices()) ?? [],
                     diagnostics: core.diagnostics(),
-                    storage: try? core.storageUsage(),
+                    storage: includeStorage ? try? core.storageUsage() : nil,
                     recoveryAvailable: (try? core.recoveryAvailable()) ?? false
                 )
             }.value
@@ -160,7 +189,7 @@ final class SyncStatusModel: ObservableObject {
             self.pendingMessages = Int(snapshot.diagnostics?.scopes.reduce(0) { $0 + $1.pendingOutbox } ?? 0)
             self.chatsDownloading = snapshot.diagnostics?.scopes.filter { !$0.backfillComplete }.count ?? 0
             self.historyPaused = snapshot.diagnostics?.backfillPaused ?? false
-            self.storage = snapshot.storage
+            if includeStorage { self.storage = snapshot.storage }
             self.recoveryAvailable = snapshot.recoveryAvailable
             self.revoked = snapshot.devices.contains { $0.isSelf && $0.revoked }
             self.updateAnywhereHint(now: Date())
@@ -229,6 +258,65 @@ final class SyncStatusModel: ObservableObject {
         devices.filter { !$0.isSelf && !$0.revoked }.count
     }
 
+    /// Whether chats are crossing to `device` right now.
+    func isSyncing(_ device: Device) -> Bool {
+        peers.contains { $0.device == device.id && $0.connected && $0.syncing }
+    }
+
+    /// Chats are crossing to a connected device, or waiting to.
+    var isSyncingNow: Bool {
+        guard connectedDeviceCount > 0 else { return false }
+        return peers.contains { $0.connected && $0.syncing } || pendingMessages > 0
+    }
+
+    /// How sync is doing, in one word: the rail's Devices dot and the Devices
+    /// page's status line.
+    enum DevicesStatus: Equatable {
+        /// Sync isn't running, this Mac was removed, or a recovery phrase is needed.
+        case attention
+        /// Sync is still opening.
+        case starting
+        /// Sync Chats is off.
+        case off
+        /// No other device in the account.
+        case noDevices
+        /// Other devices, none connected.
+        case waiting
+        case syncing
+        case upToDate
+    }
+
+    var devicesStatus: DevicesStatus {
+        Self.devicesStatus(
+            isOpen: isOpen,
+            hasOpenError: openError != nil,
+            revoked: revoked,
+            recoveryAvailable: recoveryAvailable,
+            networkEnabled: configuration.networkEnabled,
+            otherDevices: otherDeviceCount,
+            connected: connectedDeviceCount,
+            syncing: isSyncingNow
+        )
+    }
+
+    static func devicesStatus(
+        isOpen: Bool,
+        hasOpenError: Bool,
+        revoked: Bool,
+        recoveryAvailable: Bool,
+        networkEnabled: Bool,
+        otherDevices: Int,
+        connected: Int,
+        syncing: Bool
+    ) -> DevicesStatus {
+        if hasOpenError || revoked || recoveryAvailable { return .attention }
+        if !isOpen { return .starting }
+        if !networkEnabled { return .off }
+        if otherDevices == 0 { return .noDevices }
+        if connected == 0 { return .waiting }
+        return syncing ? .syncing : .upToDate
+    }
+
     // MARK: - Events
 
     private func handle(_ event: CoreEvent) {
@@ -280,13 +368,13 @@ final class SyncStatusModel: ObservableObject {
             revoked = true
             ToastManager.shared.warning(
                 L("This Mac was removed from your devices"),
-                message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Sharing → Devices to add it again.")
+                message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again.")
             )
         case .recoveryAvailable:
             recoveryAvailable = true
             ToastManager.shared.info(
                 L("Enter your recovery phrase"),
-                message: L("This Mac was restored from a backup. Enter your recovery phrase in Sharing → Devices to read its chats.")
+                message: L("This Mac was restored from a backup. Enter your recovery phrase on the Devices page to read its chats.")
             )
         default:
             break
@@ -396,17 +484,19 @@ final class SyncStatusModel: ObservableObject {
         pairing = .failed(L("Pairing stopped, and no device was added. To add your own device, start again with a new code."))
     }
 
-    /// Whether `link` looks like a pairing link at all.
+    nonisolated static let pairingPayloadPrefix = "osaurus-pair:"
+
+    /// Whether `link` looks like a pairing link at all: the payload itself, or
+    /// the https link a QR code shows (`PhonePairingLink`).
     static func isPairingLink(_ link: String) -> Bool {
-        link.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("osaurus-pair:")
+        PhonePairingLink.payload(from: link) != nil
     }
 
     /// Joins the account of the device that showed `link`. The core reports
     /// the result as an event; a host that never answers sends none, so the
     /// join gives up after `joinTimeout`.
     func join(link: String) {
-        let payload = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.isPairingLink(payload) else {
+        guard let payload = PhonePairingLink.payload(from: link) else {
             pairing = .failed(L("Paste the whole pairing link shown on your other device."))
             return
         }

@@ -1115,18 +1115,18 @@ private struct GeneratedAccessKeyBanner: View {
 
 // MARK: - Devices Link
 
-/// This Mac's device record lives with the account's other devices on
-/// Sharing → Devices; Osaurus ID only points there.
+/// This Mac's device record lives with the account's other devices on the
+/// Devices page (Sharing → Devices); Osaurus ID only points there.
 private struct DevicesLinkSection: View {
     var body: some View {
         SettingsSection(title: "Devices") {
             SettingsLinkRow(
                 title: "This Mac and Your Other Devices",
-                description: "Pairing, sync and each device's ID live in Sharing → Devices.",
+                description: "Adding a device, and how each one is syncing, are on the Devices page.",
                 icon: "arrow.right",
                 actionTitle: "Open"
             ) {
-                ManagementStateManager.shared.selectedTab = .devices
+                AppDelegate.shared?.showManagementWindow(initialTab: .devices)
             }
         }
     }

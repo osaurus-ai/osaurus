@@ -100,11 +100,24 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 
 ## 1. Joining the account
 
-- On a Mac, the user opens **Sharing → Devices → Add a Device**. The Mac shows a pairing offer
-  (`SyncCore.pairingOffer(ttlMs:)`) as a QR code and an `osaurus-pair:` link.
-- The iPhone scans or pastes it and calls `SyncCore.pairWithOffer(payload:)`. When pairing
-  finishes, the iPhone is a device of the same user, and the Mac's Devices list shows it as
-  **iPhone**.
+- On a Mac, the user chooses **Add Device** on the Devices card of the main window's rail (or in
+  Settings → Sharing → Devices, or the last onboarding step). The Mac shows a pairing offer (`SyncCore.pairingOffer(ttlMs:)`)
+  as one QR code, renewed while it is on screen.
+- **The pairing link.** The QR code encodes `https://osaurus.ai/pair#<payload>`, where
+  `<payload>` is the offer's `osaurus-pair:2:<device>:<code>` text, percent-encoded only where a
+  URL fragment needs it (`PhonePairingLink` on the Mac). The payload sits in the fragment, so it
+  never reaches a server. `https://osaurus.ai/.well-known/apple-app-site-association` claims
+  `/pair` for `4W8QF9VR2F.com.dinoki.osaurus.ios`, so the iPhone's Camera opens the app with the
+  link; without the app, the `/pair` page offers it and never reads the fragment (a script
+  removes it before analytics load).
+- Every client that reads a pairing offer MUST accept both forms: the raw `osaurus-pair:` text
+  (an older Mac's QR code, or a pasted link) and the https link above, on `osaurus.ai` or
+  `www.osaurus.ai`, path `/pair` or `/pair/`, whose fragment percent-decodes to
+  `osaurus-pair:…`. Anything else is not an offer. The Mac's **Adding a Mac?** → **Join**
+  field accepts both too.
+- The iPhone opens the link (Camera, a universal link, its own scanner or a paste) and calls
+  `SyncCore.pairWithOffer(payload:)` with the payload. When pairing finishes, the iPhone is a
+  device of the same user, and the Mac's Devices page shows it as **iPhone**.
 - Every client MUST use osaurus-sync 0.1.0-beta.6 or later: a current Mac doesn't add a device
   on an older core. Offers are `osaurus-pair:2:`; a client that builds one from a typed code
   MUST use `PairingOffer.payload(device:code:)`.
@@ -1318,28 +1331,26 @@ and what replaces it:
   on and agent calls go through the push service (§5.6–§5.9). Other attention items aren't
   pushed: the iPhone learns about them when Sync delivers them.
 
-## 8. The 6-digit pairing, kept for one release
+## 8. The 6-digit pairing, retired
 
-The App Store iPhone 1.0(11) pairs over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). This
-release keeps that path working beside Sync, at parity with upstream `main` `eb0e968c3`
-(`PhoneLegacyRouteParityTests`, fixtures in `Tests/Networking/PhoneLegacyFixtures/`):
+The App Store iPhone 1.0(11) pairs over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
+no longer starts that pairing: Sync (§1) is the only way it adds a device. A phone already
+paired that way keeps working, at parity with upstream `main` `eb0e968c3`
+(`PhoneLegacyRouteParityTests`, fixtures in `Tests/Networking/PhoneLegacyFixtures/`), until it
+joins Sync:
 
-- **Add Device** → **Add iPhone or iPad** → **A 6-Digit Code to Enter** generates the code. The Mobile page (from Settings search) shows the paired iPhone, with **Remote
-  Access for This iPhone** (the relay tunnels) and **Keep Mac Awake for This iPhone**.
+- There is no way to make a 6-digit code on the Mac. The Devices page lists a phone still paired
+  that way as **Old Pairing**, with **Move to Sync** (the QR code) and **Unpair…**. Its stored
+  **Remote Access** and keep-awake choices keep applying to it.
+- While no phone is paired that way, `/pair/hello`, `/pair/code`, `/pair/confirm` and
+  `/pair/unpair` answer `410 {"error":"update_required","message":"…"}` without a key, so an old
+  build can tell the user to update, and the Mac doesn't advertise `_osaurus-mobile._tcp`.
 - The phone's routes read the same queues as the Mac and the Sync feed. An item answered on
   one surface settles on the others, and the first answer wins.
-- **Retirement.** When the first `ios` device joins over Sync, the Mac runs
-  `MobileConnectMigration` once:
-  - it turns off the relay tunnels **Remote Access** opened, revokes the "Mobile" access keys and
-    clears the old settings;
-  - from then on, `/pair/hello`, `/pair/code`, `/pair/confirm` and `/pair/unpair` answer
-    `410 {"error":"update_required","message":"…"}` without a key, so an old build can tell the
-    user to update;
-  - the Mobile page says **Your iPhone Uses Sync Now**.
-
-  On a Mac that never pairs an iPhone over Sync, nothing is retired.
-- A Mac that ran the earlier, launch-time migration had already revoked the phone's key, so
-  that phone pairs again with a new code.
+- **Retirement.** When an `ios` device joins over Sync while a phone is paired the old way, the
+  Mac runs `MobileConnectMigration`: it turns off the relay tunnels that pairing opened, revokes
+  the "Mobile" access keys and clears the old settings. On a Mac that never pairs an iPhone
+  over Sync, nothing is retired.
 - The owner HTTP API that other clients use (`/agents` list and runs, `/sessions`, `/models`,
   `/config/approvals`, resumable runs with `osaurus_run_id`) is unchanged and still requires the
   Secure Channel from relay origins.

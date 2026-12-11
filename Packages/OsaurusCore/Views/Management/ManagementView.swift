@@ -173,9 +173,9 @@ private extension ManagementView {
         case .access:
             AccessView()
         case .devices:
-            DevicesView()
-        case .connect:
-            OsaurusConnectView()
+            DevicesPage()
+        case .syncAdvanced:
+            SyncAdvancedView()
         case .models:
             LocalModelsView()
         case .imageGeneration:
