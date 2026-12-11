@@ -8,7 +8,6 @@
 import Darwin
 import Foundation
 import Testing
-import vmnet
 
 @testable import OsaurusCore
 
@@ -139,9 +138,8 @@ struct SandboxNetworkSubnetTests {
     // MARK: - Boot
 
     @Test func bootRefusesInvalidSubnetWithoutFallingBack() throws {
-        guard #available(macOS 26, *) else { return }
         do {
-            _ = try SandboxManager.makeVmnet(mode: .VMNET_SHARED_MODE, configuredSubnet: "8.8.8.0/24")
+            _ = try SandboxManager.vmnetRequest(mode: .shared, configuredSubnet: "8.8.8.0/24")
             Issue.record("an invalid subnet must not boot")
         } catch let error as SandboxError {
             guard case .networkSubnet(let value, let reason) = error else {
@@ -153,5 +151,11 @@ struct SandboxNetworkSubnetTests {
             #expect(error.errorDescription?.contains("Developer Tools → Sandbox → Settings") == true)
             #expect(SandboxToolRegistrar.failureErrorClass(for: error) == "sandbox_network_subnet")
         }
+    }
+
+    @Test func requestKeepsModeAndParsedSubnet() throws {
+        let pinned = try SandboxManager.vmnetRequest(mode: .hostOnly, configuredSubnet: " 10.77.0.9/24 ")
+        #expect(pinned == SandboxVmnetRequest(mode: .hostOnly, subnet: try subnet("10.77.0.0/24")))
+        #expect(try SandboxManager.vmnetRequest(mode: .shared, configuredSubnet: nil).subnet == nil)
     }
 }

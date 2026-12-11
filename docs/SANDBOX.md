@@ -174,6 +174,7 @@ Configure the container in Settings… (`⌘,`) → **Developer Tools** → **Sa
 | Agents Kept Warm | 1–8 | 4 under 16 GB of RAM, 6 under 32 GB, 8 otherwise | How many agents and workflows keep their own container in the VM at once (see [Agent environments](#agent-environments-and-pod-membership)) |
 | Environments Kept on Disk | 1–64 | 16 | Agent and workflow environments (each rootfs clone with its apk packages) kept between runs; the least recently used beyond this are removed after a boot and set up again on next use. Never fewer than Agents Kept Warm. Home folders are always kept |
 | Stop When Idle | 0–240 min | 0 (keep running) | Stop the VM after this many minutes with no commands, background jobs or connected sandboxed MCP servers, to free its memory; it starts again when next needed |
+| Subnet | private IPv4 CIDR, /16–/29 | empty (Automatic) | The vmnet range the VM's network uses, such as `10.77.0.0/24`. Empty lets macOS pick a free range when the sandbox starts. A set range that is invalid or that macOS refuses fails the start with a typed `networkSubnet` error instead of moving to another range. See [VM network range](#vm-network-range) |
 | Network | read-only | — | Shows the running sandbox's network: **Open** (NAT), **Filtered per agent** (agents with different settings share the pod, so web traffic goes through a per-agent filter and other connections are blocked), **Off**, or **Per agent** before it starts. Set per agent with the agent's Sandbox Network and Allowed Domains; there is no sandbox-wide switch |
 | Auto-Start | on / off | on | Start the sandbox when Osaurus launches; when off, it starts the first time an agent runs a command |
 
@@ -188,9 +189,12 @@ Changes require a container restart to take effect.
   "memoryGB": 2,
   "maxAgentEnvironments": 6,
   "maxRetainedEnvironments": 16,
-  "idleShutdownMinutes": 0
+  "idleShutdownMinutes": 0,
+  "networkSubnet": "10.77.0.0/24"
 }
 ```
+
+`networkSubnet` is omitted when Subnet is Automatic.
 
 The file still carries a legacy `network` key; it is only echoed in
 diagnostics; the pod's network comes from each agent's own setting.
@@ -714,6 +718,17 @@ Enforcement in the proxy is per-connection and per-agent:
 - An allowlist agent's hostname must match its resolved allowlist — the union of the agent's own Allowed Domains and the domain lists declared by that agent's installed plugins (`permissions.network`). Patterns are `example.com` (exact) or `*.example.com` (subdomains, not the apex).
 - IP literals are rejected outright, and resolved addresses are re-checked on the host before connecting: names that resolve to loopback, RFC1918/ULA, link-local, CGNAT, or multicast/reserved space are refused (DNS-rebinding defense). This applies to open agents in a filtered VM too, so they can't reach the LAN.
 - Root setup commands (package installs) get a system credential limited to the package registries Osaurus uses.
+
+### VM network range
+
+`vmnet_network_create` reserves the network's range for as long as its `vmnet_network_ref` lives, and asking for a range that is still reserved fails with `vmnet_return_t` 1001, even when the holder is this same process. Containerization's `VmnetNetwork` never releases its ref ([apple/containerization#1049](https://github.com/apple/containerization/issues/1049)), so Osaurus creates the network itself (`SandboxVmnet`) and releases it on a fixed rule (`SandboxVmnetSlot` in `SandboxManager`):
+
+- The reservation is held while the VM runs and through an in-place restart (Restart, an agent joining, applied settings, an environment reset), so the restart boots on the same range, Automatic included.
+- It is released whenever the VM ownership lease is: Stop, Stop When Idle, Remove, a failed start, and app quit. The next start, or another Osaurus process, can then reserve the range again.
+- A change of Subnet, or between NAT and host-only (a pod's network composition changing), releases the old reservation before creating the new one, so the same pinned range works in both modes.
+- A pinned range that macOS still refuses is retried for up to 3 seconds, since a VM that just stopped can hold it for a moment. Automatic is not retried. The error names the host network the range overlaps when there is one.
+
+`SandboxVmnetLiveTests` covers this against real vmnet; it is opt-in because it needs the virtualization entitlement (see the test file for the command).
 
 **Known limitation:** in a filtered VM the guest can still reach the vmnet gateway address itself — i.e. the proxy and any host service bound to that interface. Closing that off from inside the guest requires in-guest firewall (nftables) support that upstream Containerization does not yet expose. Traffic to anything beyond the gateway is blocked by the host-only network itself.
 
