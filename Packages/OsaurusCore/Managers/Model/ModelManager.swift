@@ -1144,6 +1144,34 @@ extension ModelManager {
             useCase: .vision
         ),
 
+        // MARK: Nanbeige 4.3 (looped transformer)
+        //
+        // 22 physical layers × 2 loops (44 KV slots), text-only, 512K context,
+        // hybrid thinking on/off (`preserve_thinking` default true), native XML
+        // and JSON tool calls. Group-size 32 affine JANG with BF16 scales/norms;
+        // bootstrap exact Hub weight shard sizes so fit labels reflect the real
+        // 3.84 GiB / 4.37 GiB working set rather than a 3B name heuristic.
+
+        curated(
+            id: "OsaurusAI/Nanbeige4.3-3B-JANG_6M",
+            description:
+                "Nanbeige 4.3 3B looped-transformer coding, tool-use, and reasoning model (en + zh). 6-bit/8-bit affine JANG (3.84 GiB) — 97.7% trace top-1. 512K context.",
+            bootstrapDownloadSizeBytes: 4_118_000_000,
+            modelType: "nanbeige",
+            releasedAt: date("2026-12-10"),
+            useCase: .coding
+        ),
+
+        curated(
+            id: "OsaurusAI/Nanbeige4.3-3B-JANG_8M",
+            description:
+                "Nanbeige 4.3 3B looped-transformer coding, tool-use, and reasoning model (en + zh). Near-lossless 8-bit affine JANG (4.37 GiB) — 98.2% trace top-1. 512K context.",
+            bootstrapDownloadSizeBytes: 4_692_000_000,
+            modelType: "nanbeige",
+            releasedAt: date("2026-12-10"),
+            useCase: .coding
+        ),
+
         // MARK: Nanbeige 4.2 (looped transformer)
         //
         // 22 physical layers × 2 loops (44 KV slots), text-only, 256K, tools

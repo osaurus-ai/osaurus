@@ -2773,7 +2773,7 @@ struct MLXBatchAdapter {
             guard
                 key == "enable_thinking" || key == "reasoning_effort" || key == "tool_choice"
                     || key == "tool_choice_name" || key == "preserve_thinking"
-                    || key == "medium_effort"
+                    || key == "medium_effort" || key == "tool_call_format"
             else {
                 return nil
             }
