@@ -87,6 +87,37 @@ struct OsaurusRouterCreditsFormattingTests {
         #expect(OsaurusRouter.formatUSDAsCredits(.infinity) == "0 credits")
     }
 
+    /// Token rates arrive as micro-USD per million tokens; the picker shows
+    /// credits per million tokens ($0.29/M = 290,000 micro = 2,900 credits).
+    @Test func tokenRatesRenderAsCreditsPerMillionTokens() {
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 290_000) == "2.9K")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 290_000, compact: false) == "2,900")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 15_000_000) == "150K")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 1_150_000) == "11.5K")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 125_000_000) == "1.25M")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 99_995_000) == "1M")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 28_800) == "288")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 2_880) == "29")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 250) == "2.5")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 200) == "2")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 5) == "<0.1")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: 0) == "0")
+        #expect(OsaurusRouter.formatCreditsPerMTok(micro: -10) == "0")
+    }
+
+    @Test func pickerItemsLabelTokenPricingOnlyWhenPriced() {
+        let priced = ModelPickerItem(
+            id: "osaurus/model", displayName: "model",
+            source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+            inputPriceMicroPerMTok: 290_000, outputPriceMicroPerMTok: 1_150_000
+        )
+        #expect(priced.tokenPriceSummary == "2.9K in · 11.5K out")
+        #expect(priced.tokenPriceDetail == "2,900 in · 11,500 out")
+        let local = ModelPickerItem(id: "local/model", displayName: "model", source: .local)
+        #expect(local.tokenPriceSummary == nil)
+        #expect(local.tokenPriceDetail == nil)
+    }
+
     /// The dollar formatter stays byte-for-byte unchanged for the Stripe
     /// top-up flow, the one place real money is displayed.
     @Test func dollarFormatterUnchangedForTopUpFlow() {

@@ -8,6 +8,8 @@ import SwiftUI
     static let optionsColumnWidth: CGFloat = 200
     static var columnSpacing: CGFloat { ModelPickerInspectionStyle.metric("elements.layout.columnGap", ThemeManager.shared.currentTheme.space.s20, ThemeManager.shared.currentTheme) }
     static let providerIconSize: CGFloat = 16
+    /// A Cloud model row with its price line under the name.
+    static var pricedRowHeight: CGFloat { rowHeight + 6 }
     static var padding: CGFloat { ModelPickerInspectionStyle.metric("padding", PickerCardMetrics.padding, ThemeManager.shared.currentTheme) }
     /// Vertical gap between option sections in the third column.
     static var sectionSpacing: CGFloat { ModelPickerInspectionStyle.metric("elements.layout.sectionGap", PickerCardMetrics.sectionSpacing, ThemeManager.shared.currentTheme) }
@@ -482,7 +484,8 @@ struct ChatModelPickerCard: View {
         let count = min(8, max(providerCount, provider?.rowCount ?? 0))
         let modelFooter = provider?.isLocal == true || provider?.isOsaurusCloud == true ? 44 : 0
         let searchHeight = (provider?.models.count ?? 0) > 10 ? 38 : 0
-        let rowsHeight = CGFloat(count) * ChatPickerLayout.rowHeight
+        let rowHeight = provider?.showsPrices == true ? ChatPickerLayout.pricedRowHeight : ChatPickerLayout.rowHeight
+        let rowsHeight = CGFloat(count) * rowHeight
             + CGFloat(max(0, count - 1)) * ChatPickerLayout.rowSpacing
         let groupTitles = CGFloat(provider?.groupTitleCount ?? 0) * PickerCardMetrics.sectionTitleHeight
         let listHeight = rowsHeight + groupTitles + CGFloat(modelFooter + searchHeight)
@@ -606,8 +609,18 @@ struct ChatModelPickerCard: View {
         DispatchQueue.main.async { onSizeChange(size) }
     }
 
-    private func heading(_ title: String, info: String? = nil, lessonAnchor anchor: String? = nil) -> some View {
-        PickerCardHeading(title: title, assignmentFamily: 26, info: info) { EmptyView() }
+    private func heading(_ title: String, info: String? = nil, lessonAnchor anchor: String? = nil,
+                         showsPriceUnit: Bool = false) -> some View {
+        PickerCardHeading(title: title, assignmentFamily: 26, info: info) {
+            if showsPriceUnit {
+                Text(verbatim: LCached("credits per 1M tokens"))
+                    .modelPickerTextStyle(.footnote, property: "elements.row.caption")
+                    .modelPickerInk("secondary", fallback: theme.text.tertiary)
+                    .lineLimit(1)
+                    .help(LCached("Prices are in credits per million tokens, input then output. 10,000 credits = $1."))
+                    .accessibilityIdentifier("chat-model-picker-price-unit")
+            }
+        }
             .lessonAnchor(anchor, radius: theme.radius.small)
             .padding(.bottom, ModelPickerInspectionStyle.metric("elements.layout.headingGap", theme.space.s8, theme))
             .nativeCatalogTarget(["component.library.26.elements.heading.heading", "component.library.26.elements.body.foreground", "component.library.26.elements.layout.headingGap"], "\(title) heading → content")
@@ -657,7 +670,8 @@ struct ChatModelPickerCard: View {
         let models = self.models
         let isCloud = provider?.isOsaurusCloud == true
         return VStack(alignment: .leading, spacing: theme.space.s0) {
-            heading(L("Model"), lessonAnchor: "lessons.modelPicker.model")
+            heading(L("Model"), lessonAnchor: "lessons.modelPicker.model",
+                    showsPriceUnit: provider?.showsPrices == true)
             if (provider?.models.count ?? 0) > 10 {
                 SearchField(text: $search, placeholder: "Find a model", fillsAvailableWidth: true,
                     onFocusChange: { focused in
@@ -765,8 +779,9 @@ struct ChatModelPickerCard: View {
     private func modelRow(_ model: ModelPickerItem, encrypted: Bool, isCloud: Bool) -> some View {
         let key = "model:\(model.id)"
         let locked = runtimeSwitchLocked && selectedHarnessID != nil
+        let price = isCloud ? model.tokenPriceSummary : nil
         return HStack(spacing: theme.space.s0) {
-            ChatPickerRow(title: model.displayName, selected: model.id == builtInSelectedModel,
+            ChatPickerRow(title: model.displayName, subtitle: price, selected: model.id == builtInSelectedModel,
                           muted: locked,
                           focused: keyboardNavigation && focus == key, icon: {
                               if encrypted {
@@ -815,7 +830,9 @@ struct ChatModelPickerCard: View {
             }
         }
         .id(key)
-        .help(encrypted ? "\(model.displayName) · \(EncryptedChatCopy.badge)" : model.displayName)
+        .help([model.displayName, encrypted ? EncryptedChatCopy.badge : nil,
+               price.map { LCachedFormat("%@ credits per 1M tokens", model.tokenPriceDetail ?? $0) }]
+            .compactMap { $0 }.joined(separator: " · "))
         .accessibilityValue(encrypted ? EncryptedChatCopy.badge : "")
     }
 
@@ -1029,6 +1046,8 @@ struct ChatModelPickerCard: View {
 /// the same row shape, with a neutral keyboard underline distinct from selection.
 private struct ChatPickerRow<Icon: View>: View {
     let title: String
+    /// Second line under the title (a Cloud model's price).
+    var subtitle: String? = nil
     let selected: Bool
     var muted = false
     var explore = false
@@ -1047,11 +1066,20 @@ private struct ChatPickerRow<Icon: View>: View {
         Button(action: action) {
             HStack(spacing: ModelPickerInspectionStyle.metric("elements.row.gap", theme.space.s8, theme)) {
                 icon().accessibilityHidden(true)
-                Text(title)
-                    .modelPickerTextStyle(.bodySmall, property: "elements.row.label")
-                    .modelPickerInk("elements.row.foreground", fallback: muted && !hovered && !focused ? subduedTextColor : theme.text.primary, muted: muted && !hovered && !focused)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                VStack(alignment: .leading, spacing: theme.space.s2) {
+                    Text(title)
+                        .modelPickerTextStyle(.bodySmall, property: "elements.row.label")
+                        .modelPickerInk("elements.row.foreground", fallback: muted && !hovered && !focused ? subduedTextColor : theme.text.primary, muted: muted && !hovered && !focused)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let subtitle {
+                        Text(verbatim: subtitle)
+                            .modelPickerTextStyle(.footnote, property: "elements.row.caption")
+                            .modelPickerInk("elements.row.secondary", fallback: subduedTextColor, muted: muted && !hovered && !focused)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
                 Spacer(minLength: 4)
                 if let tag {
                     StatusChip(tag.label, tone: tag.outlined ? .neutral : .accent)
@@ -1070,7 +1098,8 @@ private struct ChatPickerRow<Icon: View>: View {
                 }
             }
             .modelPickerInk("elements.row.accent", fallback: muted && !hovered && !focused ? theme.text.tertiary : theme.text.primary, muted: muted && !hovered && !focused)
-            .modelPickerRowChrome(selected: selected, hovered: hovered, focused: focused)
+            .modelPickerRowChrome(selected: selected, hovered: hovered, focused: focused,
+                                  verticalPadding: subtitle == nil ? nil : theme.space.s6)
             .overlay {
                 if focused {
                     VStack {

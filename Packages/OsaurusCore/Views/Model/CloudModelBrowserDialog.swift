@@ -28,6 +28,7 @@ struct CloudModelBrowserDialog: View {
     @State private var searchText = ""
     @State private var contextFilter: ModelPickerContextFilter = .any
     @State private var categoryFilter: CloudModelCategory = .all
+    @State private var sortOrder: ModelPickerSortOrder = .default
     @State private var isRefreshing = false
     @State private var refreshFailed = false
     @State private var keyboardNavigation = false
@@ -40,12 +41,10 @@ struct CloudModelBrowserDialog: View {
     @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = OsaurusRouter.encryptedChatDefault
 
     private var catalog: [ModelPickerItem] {
-        let routerModels = options.filter { item in
+        options.filter { item in
             guard case .remote(_, let providerID) = item.source else { return false }
             return providerID == RemoteProviderManager.osaurusRouterProviderId && item.isMLXFormat
         }
-        .sorted { $0.displayName < $1.displayName }
-        return ChatModelPickerProvider.encryptedFirst(routerModels, enabled: encryptedChatEnabled)
     }
 
     var body: some View {
@@ -53,10 +52,15 @@ struct CloudModelBrowserDialog: View {
         // Row hover is owned by the leaf row and never invalidates this work.
         let catalog = catalog
         let categories = CloudModelCategory.available(in: catalog)
-        let results = catalog
-            .filter { $0.matches(searchQuery: searchText) }
-            .filteredByContext(contextFilter)
-            .filter(categoryFilter.includes)
+        let groups = ChatModelPickerProvider.cloudGroups(
+            catalog
+                .filter { $0.matches(searchQuery: searchText) }
+                .filteredByContext(contextFilter)
+                .filter(categoryFilter.includes),
+            order: sortOrder,
+            encryptedChatEnabled: encryptedChatEnabled
+        )
+        let results = groups.encrypted + groups.others
         let canBrowse = providerManager.isOsaurusRouterEnabled && !providerManager.isOffline && !catalog.isEmpty
 
         VStack(spacing: theme.space.s0) {
@@ -76,7 +80,7 @@ struct CloudModelBrowserDialog: View {
                 if results.isEmpty {
                     searchEmptyState
                 } else {
-                    modelList(results: results)
+                    modelList(encrypted: groups.encrypted, others: groups.others)
                 }
             } else {
                 catalogStatus
@@ -162,6 +166,13 @@ struct CloudModelBrowserDialog: View {
                         }
                     }
                 }
+                filterPicker("Sort") {
+                    SettingsMenuPicker(selection: $sortOrder) {
+                        Text("Name", bundle: .module).tag(ModelPickerSortOrder.default)
+                        Text("Cheapest first", bundle: .module).tag(ModelPickerSortOrder.priceLowToHigh)
+                        Text("Highest first", bundle: .module).tag(ModelPickerSortOrder.priceHighToLow)
+                    }
+                }
             }
         }
         .padding(.horizontal, theme.space.s16)
@@ -169,25 +180,28 @@ struct CloudModelBrowserDialog: View {
         .padding(.bottom, theme.space.s24)
     }
 
-    private func modelList(results: [ModelPickerItem]) -> some View {
-        ScrollViewReader { proxy in
+    private func modelList(encrypted: [ModelPickerItem], others: [ModelPickerItem]) -> some View {
+        let results = encrypted + others
+        return ScrollViewReader { proxy in
             // Selection is an explicit button action. Native List selection would
             // paint an accent background and conflate arrow navigation with activation.
             List {
-                ForEach(results) { model in
-                    CloudModelBrowserRow(
-                        model: model,
-                        isSelected: selectedModel == model.id,
-                        isFavorite: favoritesStore.isFavorite(model.favoriteKey),
-                        isEncrypted: model.goesEncrypted(enabled: encryptedChatEnabled),
-                        keyboardNavigation: keyboardNavigation,
-                        focusedControl: $focusedControl,
-                        onSelect: { selectModel(model) },
-                        onToggleFavorite: { favoritesStore.toggle(model.favoriteKey) }
-                    )
-                    // ForEach supplies stable identity for scrolling. An extra .id
-                    // forces List to resolve every row up front on macOS.
-                    .listRowBackground(Color.clear)
+                if !encrypted.isEmpty {
+                    Section {
+                        modelRows(encrypted, isEncrypted: true)
+                    } header: {
+                        groupHeader(EncryptedChatCopy.badge, icon: "lock.fill")
+                            .accessibilityIdentifier("cloud-browser-encrypted-group")
+                    }
+                }
+                if !others.isEmpty {
+                    Section {
+                        modelRows(others, isEncrypted: false)
+                    } header: {
+                        if !encrypted.isEmpty {
+                            groupHeader(LCached("Other models"), icon: nil)
+                        }
+                    }
                 }
             }
             .listStyle(.inset)
@@ -197,6 +211,39 @@ struct CloudModelBrowserDialog: View {
                 moveModelFocus(by: press.key == .downArrow ? 1 : -1, results: results, proxy: proxy)
             }
         }
+    }
+
+    private func modelRows(_ models: [ModelPickerItem], isEncrypted: Bool) -> some View {
+        ForEach(models) { model in
+            CloudModelBrowserRow(
+                model: model,
+                isSelected: selectedModel == model.id,
+                isFavorite: favoritesStore.isFavorite(model.favoriteKey),
+                isEncrypted: isEncrypted,
+                keyboardNavigation: keyboardNavigation,
+                focusedControl: $focusedControl,
+                onSelect: { selectModel(model) },
+                onToggleFavorite: { favoritesStore.toggle(model.favoriteKey) }
+            )
+            // ForEach supplies stable identity for scrolling. An extra .id
+            // forces List to resolve every row up front on macOS.
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private func groupHeader(_ title: String, icon: String?) -> some View {
+        HStack(spacing: theme.space.s4) {
+            if let icon {
+                Image(systemName: icon)
+                    .glyphSize(.footnote, weight: .semibold)
+                    .foregroundStyle(theme.status.success.foreground)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: title)
+                .textStyle(.caption, weight: 600)
+                .foregroundStyle(theme.text.secondary)
+        }
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func selectModel(_ model: ModelPickerItem) {
@@ -431,9 +478,10 @@ private struct CloudModelBrowserRow: View {
                     }
                 }
                 if let price = modelPrice(model) {
-                    Text(price)
+                    Text(verbatim: price)
                         .textStyle(.caption)
                         .foregroundStyle(theme.text.tertiary)
+                        .monospacedDigit()
                         .lineLimit(1)
                 }
             }
@@ -443,7 +491,16 @@ private struct CloudModelBrowserRow: View {
         .foregroundStyle(theme.text.primary)
     }
 
+    /// Token-priced models show their rates and context; media models their
+    /// minimum price per run.
     private func modelPrice(_ model: ModelPickerItem) -> String? {
+        if let rates = model.tokenPriceDetail {
+            var parts = [LCachedFormat("%@ credits per 1M tokens", rates)]
+            if let context = model.contextLength.flatMap(OsaurusRouterModel.formatContextLength) {
+                parts.append(LCachedFormat("%@ context", context))
+            }
+            return parts.joined(separator: " · ")
+        }
         guard let minimum = model.mediaModel?.pricing?.minimumUSD,
             minimum.isFinite, minimum >= 0
         else { return nil }

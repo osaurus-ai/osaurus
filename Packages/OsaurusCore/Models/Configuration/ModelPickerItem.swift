@@ -496,6 +496,24 @@ extension ModelPickerItem {
         )
     }
 
+    /// Cloud token pricing for a picker row, in credits per million tokens:
+    /// `"2.9K in · 11.5K out"`. Nil for models without router token pricing
+    /// (local, connected providers, media models).
+    var tokenPriceSummary: String? { tokenPriceLabel(compact: true) }
+
+    /// The same rates spelled out, for the Cloud browser: `"2,900 in · 11,500 out"`.
+    var tokenPriceDetail: String? { tokenPriceLabel(compact: false) }
+
+    private func tokenPriceLabel(compact: Bool) -> String? {
+        guard let input = inputPriceMicroPerMTok else { return nil }
+        let inputLabel = OsaurusRouter.formatCreditsPerMTok(micro: input, compact: compact)
+        guard let output = outputPriceMicroPerMTok else {
+            return LCachedFormat("%@ in", inputLabel)
+        }
+        return LCachedFormat(
+            "%@ in · %@ out", inputLabel, OsaurusRouter.formatCreditsPerMTok(micro: output, compact: compact))
+    }
+
     /// Whether this model's turns go end-to-end encrypted to its attested
     /// enclave: the route serves it and the user has encrypted chat on.
     func goesEncrypted(enabled: Bool = OsaurusRouter.isEncryptedChatEnabled) -> Bool {

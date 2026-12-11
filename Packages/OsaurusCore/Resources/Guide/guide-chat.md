@@ -115,6 +115,8 @@ Open the model pill to browse Provider and Model columns. Installed Local models
 
 An agent with **Lock Model** on shows a fixed lock chip instead of the pill, and `/model` doesn't open the picker. If the locked model or its provider is missing, a warning above the composer says so and nothing sends until you repair it or change the model in Settings… (⌘,) → Agents → *agent* → General → Model.
 
+Each Osaurus Cloud model shows its price under its name: input then output, in credits per 1M tokens (for example 2.9K in · 11.5K out). The unit is written once beside the Model heading; hover it for the conversion, 10,000 credits = $1.
+
 The Cloud shortlist contains favorites plus the current Cloud model. Use the star to add or remove a favorite in either the shortlist or the full browser. More models opens the same Local or Cloud destination. A new install starts with encrypted models plus Claude Opus, GPT-6 Astra and Gemini as favorites, and uses an encrypted DeepSeek V4.1 Flash as its Cloud model.
 
 ### Encrypted models
@@ -127,7 +129,7 @@ Encryption applies wherever the model is used: agents, subagents, workflows, bac
 
 If the sealed computer can't be reached, the message is sent the normal way through the full Privacy Filter, and the pill changes to **Not encrypted** with an open lock until a later message goes encrypted again. To turn encryption off, or to filter encrypted chats, use Settings… (⌘,) → Privacy & Security → Privacy Filter → **End-to-End Encryption**.
 
-In the Cloud browser, search by model name or provider and filter by Category or Context. Category tags identify each model’s task; models with available minimum pricing show From credits beneath their name. Selecting a model closes the browser, while starring a model keeps it open. Manage Credits opens your Cloud account controls.
+In the Cloud browser, search by model name or provider, filter by Category or Context, and use Sort to order models by Name, Cheapest first or Highest first. Encrypted models stay in their own section above Other models, and the sort applies within each section; models without a price come last. Under each name, chat models show their full input and output price in credits per 1M tokens and their context length, and image or video models with available minimum pricing show From credits. Selecting a model closes the browser, while starring a model keeps it open. Manage Credits opens your Cloud account controls.
 
 Selecting a model with options reveals an options column beside Provider and Model. When the model exposes a single option the column is named after it (for example Reasoning Effort, whether that's On/Off or Low through Extra High); otherwise it is titled Model options. Every option the model exposes lives there in the same row style: thinking (Default, On, Off), the reasoning level, speculative decoding (Off or Adaptive), and any toggles, each with the saved choice or model default checked and a Reset to default link when you have overridden it. Selections keep the card open; click outside or press Escape to close it. There is no separate Model options page.
 

@@ -52,6 +52,50 @@ struct ChatModelPickerProviderTests {
         #expect(cloudGroup.groupTitleCount == 1)
     }
 
+    /// The Cloud browser sorts by price inside each group, never across them,
+    /// and an unpriced model stays last in either price order.
+    @Test func cloudBrowserSortsByPriceWithinEachGroup() {
+        func priced(_ id: String, _ input: Int64?, encrypted: Bool = false) -> ModelPickerItem {
+            ModelPickerItem(
+                id: id, displayName: id,
+                source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+                inputPriceMicroPerMTok: input, outputPriceMicroPerMTok: input.map { $0 * 4 },
+                privacyLevel: encrypted ? .e2ee : nil, supportsEncryptedChat: encrypted,
+                encryptedUpstreamModel: encrypted ? "upstream/\(id)" : nil)
+        }
+        let items = [
+            priced("c-cheap", 100_000), priced("a-dear", 3_000_000), priced("b-unpriced", nil),
+            priced("y-sealed-dear", 900_000, encrypted: true), priced("z-sealed-cheap", 50_000, encrypted: true),
+        ]
+        let byName = ChatModelPickerProvider.cloudGroups(items, order: .default, encryptedChatEnabled: true)
+        #expect(byName.encrypted.map(\.id) == ["y-sealed-dear", "z-sealed-cheap"])
+        #expect(byName.others.map(\.id) == ["a-dear", "b-unpriced", "c-cheap"])
+
+        let cheapest = ChatModelPickerProvider.cloudGroups(items, order: .priceLowToHigh, encryptedChatEnabled: true)
+        #expect(cheapest.encrypted.map(\.id) == ["z-sealed-cheap", "y-sealed-dear"])
+        #expect(cheapest.others.map(\.id) == ["c-cheap", "a-dear", "b-unpriced"])
+
+        let dearest = ChatModelPickerProvider.cloudGroups(items, order: .priceHighToLow, encryptedChatEnabled: true)
+        #expect(dearest.others.map(\.id) == ["a-dear", "c-cheap", "b-unpriced"])
+
+        let off = ChatModelPickerProvider.cloudGroups(items, order: .priceLowToHigh, encryptedChatEnabled: false)
+        #expect(off.encrypted.isEmpty)
+        #expect(off.others.first?.id == "z-sealed-cheap")
+    }
+
+    @Test func cloudRowsShowPricesOnlyWhenTheCatalogIsPriced() {
+        let unpriced = ChatModelPickerProvider.groups(from: [cloud("osaurus/a")], encryptedChatEnabled: true)
+            .first { $0.isOsaurusCloud }!
+        #expect(!unpriced.showsPrices)
+        let pricedItem = ModelPickerItem(
+            id: "osaurus/b", displayName: "b",
+            source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+            inputPriceMicroPerMTok: 290_000)
+        let priced = ChatModelPickerProvider.groups(from: [pricedItem], encryptedChatEnabled: true)
+            .first { $0.isOsaurusCloud }!
+        #expect(priced.showsPrices)
+    }
+
     /// The shortlist keeps the encrypted-first order too.
     @Test func cloudShortlistKeepsEncryptedFirst() {
         let items = [cloud("osaurus/a-plain"), encryptedCloud("osaurus/z-sealed")]

@@ -196,6 +196,33 @@ enum OsaurusRouter {
         return "\(sign)\(figure)\(suffix) credits"
     }
 
+    /// A router token rate (micro-USD per million tokens) as credits per
+    /// million tokens, without the unit: one decimal below 10 credits
+    /// (`"0.5"`), whole credits above. `compact` abbreviates from 1,000
+    /// (`"2.9K"`, `"150K"`, `"1.25M"`) for picker rows; otherwise the number
+    /// is grouped in full (`"2,900"`). Rates under 0.1 credit read `"<0.1"`
+    /// so a cheap model never shows as free.
+    static func formatCreditsPerMTok(micro: Int64, compact: Bool = true) -> String {
+        let credits = Double(max(0, micro)) / Double(microPerCredit)
+        if credits == 0 { return "0" }
+        if credits < 0.1 { return "<0.1" }
+        if credits < 10 { return trimmingZeroFraction(String(format: "%.1f", credits)) }
+        let whole = Int64(credits.rounded())
+        if !compact || whole < 1_000 { return groupedThousands(whole) }
+        let useMillions = whole >= 999_950
+        let scaled = useMillions ? Double(whole) / 1_000_000 : Double(whole) / 1_000
+        let figure = trimmingZeroFraction(String(format: useMillions ? "%.2f" : "%.1f", scaled))
+        return figure + (useMillions ? "M" : "K")
+    }
+
+    private static func trimmingZeroFraction(_ figure: String) -> String {
+        guard figure.contains(".") else { return figure }
+        var trimmed = figure
+        while trimmed.hasSuffix("0") { trimmed.removeLast() }
+        if trimmed.hasSuffix(".") { trimmed.removeLast() }
+        return trimmed
+    }
+
     /// Credits formatting for values the app only holds as a USD `Double`
     /// (cloud media quotes/settled costs). Converts to micro-USD and defers
     /// to `formatMicroAsCredits`.
