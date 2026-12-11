@@ -126,7 +126,8 @@ final class PhonePairingFlow: ObservableObject {
 
     /// Asks for the owner, then shows a code once sync is open. Showing a
     /// code adds whoever scans it, so it never appears without the owner.
-    func begin() {
+    /// `onConfirmed` runs once the owner has said yes (a surface that shows the code only then).
+    func begin(onConfirmed: (() -> Void)? = nil) {
         guard !isActive, model.pairing != .joining else { return }
         isActive = true
         ownerDeclined = false
@@ -142,6 +143,7 @@ final class PhonePairingFlow: ObservableObject {
             }
             guard isActive else { return }
             startsWhenOpen = true
+            onConfirmed?()
             startIfWaiting()
         }
     }

@@ -47,6 +47,10 @@ struct DevicesPage: View {
     @AppStorage(visitedDefaultsKey) private var visited = false
 
     @State private var isAdding = false
+    @State private var listTab: DevicesListTab = .active
+    /// The tab the list shows: follows `listTab` without its animation, so the tab's indicator slides but the list
+    /// swaps at once.
+    @State private var shownTab: DevicesListTab = .active
     @State private var showsMacOptions = false
     @State private var joinLink = ""
     @State private var newPhrase: [String]?
@@ -63,22 +67,23 @@ struct DevicesPage: View {
                 title: "Devices",
                 subtitle: "Your Mac, iPhone and other Macs share chats and agents, end-to-end encrypted",
                 primary: {
-                    if hasOtherDevices, !isAdding {
-                        SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                            .disabled(!model.isOpen)
-                    }
+                    // The only way in: the code always opens in a popup (`addSheet`), never on the page.
+                    SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
+                        .disabled(!model.isOpen)
+                        .settingsLandingAnchor("settings.sync.addDevice")
+                        .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
             )
         } content: {
             statusLine
             notices
-            if hasOtherDevices {
-                devicesSection
-                if isAdding { addSection }
-            } else {
-                addSection
-                if !model.devices.isEmpty { devicesSection }
-            }
+            if !listedDevices.isEmpty || showsLegacyPhone { devicesSection }
+        }
+        .sheet(isPresented: $isAdding, onDismiss: stopAdding) { addSheet }
+        .onChange(of: listTab) { _, tab in
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { shownTab = tab }
         }
         .environment(\.theme, theme)
         .animation(theme.motion.standard, value: isAdding)
@@ -279,14 +284,45 @@ struct DevicesPage: View {
 
     // MARK: - Devices
 
+    /// Devices that sync. This Mac stays here even when removed (its own notice says so).
+    private var activeDevices: [Device] {
+        model.devices.filter { !$0.revoked || $0.isSelf }
+    }
+
+    /// Devices removed from the account: Sync keeps them for good so it can keep turning them away.
+    private var removedDevices: [Device] {
+        model.devices.filter { $0.revoked && !$0.isSelf }
+    }
+
+    /// The selected tab's devices (Active when nothing is removed, so the tab bar is hidden).
+    private var listedDevices: [Device] {
+        shownTab == .removed && !removedDevices.isEmpty ? removedDevices : activeDevices
+    }
+
+    /// The old Relay phone, on Active only.
+    private var showsLegacyPhone: Bool {
+        legacy.pairedDevice != nil && !(shownTab == .removed && !removedDevices.isEmpty)
+    }
+
     private var devicesSection: some View {
-        SettingsSection(title: "Your Devices", anchorId: "settings.sync.devices") {
-            ForEach(model.devices, id: \.id) { device in
-                deviceRow(device)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+        // Plain, so the tab bar sits between the title and the list's card, outside it.
+        SettingsSection(title: "Your Devices", anchorId: "settings.sync.devices", layout: .plain) {
+            // Agent detail's tab bar: Active and Removed, once there is a removed device to show.
+            if !removedDevices.isEmpty {
+                SettingsTabsRow(
+                    selection: $listTab,
+                    counts: [.active: activeDevices.count, .removed: removedDevices.count],
+                    showSearch: false
+                )
             }
-            if let phone = legacy.pairedDevice {
-                legacyPhoneRow(phone)
+            SettingsGroup {
+                ForEach(listedDevices, id: \.id) { device in
+                    deviceRow(device)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                if showsLegacyPhone, let phone = legacy.pairedDevice {
+                    legacyPhoneRow(phone)
+                }
             }
         }
     }
@@ -402,24 +438,21 @@ struct DevicesPage: View {
 
     // MARK: - Add Device
 
-    private var addSection: some View {
-        SettingsSection(
-            title: hasOtherDevices ? "Add Device" : "Add Your iPhone",
-            subtitle: hasOtherDevices
-                ? nil : "Chat with your agents from your iPhone. They run on this Mac, with its models, tools and files.",
-            anchorId: "settings.sync.addDevice",
-            accessory: {
-                if hasOtherDevices {
-                    SettingsButton(.tertiary, isDone ? "Done" : "Cancel", size: .compact) { stopAdding() }
-                }
-            }
+    /// The pairing code, its link, and the Mac options, in a popup over the page.
+    private var addSheet: some View {
+        SettingsSheet(
+            icon: "plus",
+            title: "Add Device",
+            width: SettingsSheetWidth.regular,
+            secondary: .init(label: isDone ? "Done" : "Cancel", handler: stopAdding),
+            onClose: stopAdding
         ) {
-            PhonePairingPanel(flow: flow)
-                .padding(theme.space.s16)
+            // Full width, so every state (spinner, code, number) sits centred, not left-aligned while narrower.
+            PhonePairingPanel(flow: flow, layout: .stacked)
+                .frame(maxWidth: .infinity)
             macOptions
         }
-        .transition(.opacity.combined(with: .move(edge: .top)))
-        .settingsLandingAnchor("settings.devices.iPhoneApp")
+        .environment(\.theme, theme)
     }
 
     private var isDone: Bool {
@@ -464,9 +497,9 @@ struct DevicesPage: View {
         }
     }
 
+    /// The popup opens only once Touch ID or the password has said yes; turned down, nothing opens.
     private func startAdding() {
-        isAdding = true
-        flow.begin()
+        flow.begin { isAdding = true }
     }
 
     private func stopAdding() {
@@ -504,6 +537,18 @@ struct DevicesPage: View {
             isRestoring = false
         } catch {
             actionError = error.syncUserMessage
+        }
+    }
+}
+
+/// Devices' list tabs: the devices that sync, and those removed from the account.
+private enum DevicesListTab: String, CaseIterable, AnimatedTabItem {
+    case active, removed
+
+    var title: String {
+        switch self {
+        case .active: return L("Active")
+        case .removed: return L("Removed")
         }
     }
 }
