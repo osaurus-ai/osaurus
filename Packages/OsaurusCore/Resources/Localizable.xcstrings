@@ -44209,6 +44209,12 @@
             "value" : "1 day ago"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1日前"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44648,6 +44654,12 @@
             "value" : "1 hour ago"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1時間前"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44879,6 +44891,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 min ago"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1分前"
           }
         },
         "ko" : {
@@ -47401,6 +47419,12 @@
             "value" : "Ein Anspruch läuft bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "取得手続きがすでに進行中です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49109,6 +49133,12 @@
             "value" : "Ein Speichervorgang läuft bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存がすでに進行中です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -49919,6 +49949,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gespräch eines Teammitglieds"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チームメンバーの会話"
           }
         },
         "ko" : {
@@ -51659,6 +51695,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zugriff widerrufen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アクセス取り消し済み"
           }
         },
         "ko" : {
@@ -58041,6 +58083,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agent-Anzeigenamen haben 1–120 Zeichen."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの表示名は1〜120文字です。"
           }
         },
         "ko" : {
@@ -89961,6 +90009,12 @@
             "value" : "Prüfe den Code und versuche es erneut."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コードを確認してもう一度お試しください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -109531,6 +109585,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Workspaces konnten nicht geladen werden."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペースを読み込めませんでした。"
           }
         },
         "ko" : {
@@ -136543,6 +136603,12 @@
             "value" : "Gib einen Code ein."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "引き換えコードを入力してください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -159047,6 +159113,12 @@
             "value" : "Hilfe & Feedback"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ヘルプとフィードバック"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -172669,6 +172741,12 @@
             "value" : "Wird installiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インストール"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -174182,6 +174260,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ungültiger Workspaces-Link"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無効なワークスペースリンク"
           }
         },
         "ko" : {
@@ -176115,6 +176199,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sein Host"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "そのホスト"
           }
         },
         "ko" : {
@@ -191569,6 +191659,12 @@
             "value" : "Die maximale Aufladung beträgt $500.00"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャージの上限は $500.00 です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -192693,6 +192789,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mitglied"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メンバー"
           }
         },
         "ko" : {
@@ -199085,6 +199187,12 @@
             "value" : "moments ago"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "たった今"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -200596,6 +200704,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mein Workspace"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "自分のワークスペース"
           }
         },
         "ko" : {
@@ -219835,6 +219949,12 @@
             "value" : "Nichts zu speichern."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "保存するものはありません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -231722,6 +231842,12 @@
             "value" : "Die Aktualisierung der Osaurus-ID läuft bereits."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus ID の更新がすでに進行中です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -232653,6 +232779,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Osaurus Router ist ausgeschaltet."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus Router がオフになっています。"
           }
         },
         "ko" : {
@@ -267733,6 +267865,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relay ist aus – Teammitglieder erreichen ihn nicht."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リレーがオフです — チームメンバーはアクセスできません。"
           }
         },
         "ko" : {
@@ -326446,6 +326584,12 @@
             "value" : "Chat eines Teammitglieds"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チームメンバーのチャット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -329537,6 +329681,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das konnte nicht gesendet werden. Bitte versuche es erneut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "送信できませんでした。もう一度お試しください。"
           }
         },
         "ko" : {
@@ -335842,6 +335992,12 @@
             "value" : "Der Eigentümer"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "オーナー"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -336026,6 +336182,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the pairing has no provider record"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ペアリングにプロバイダの記録がありません"
           }
         },
         "ko" : {
@@ -338466,6 +338628,12 @@
             "value" : "Die Adresse des geteilten Agenten ist ungültig."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有エージェントのアドレスが無効です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -340126,6 +340294,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the workspace handshake did not complete"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペースのハンドシェイクが完了しませんでした"
           }
         },
         "ko" : {
@@ -343442,6 +343616,12 @@
             "value" : "Dieser Einladungslink wurde bereits verwendet."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この招待リンクはすでに使用されています。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -345997,6 +346177,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Bericht ist nicht mehr verfügbar."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このレポートはもう利用できません。"
           }
         },
         "ko" : {
@@ -366238,6 +366424,12 @@
             "value" : "Betrachter"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "閲覧者"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -381289,6 +381481,12 @@
             "value" : "Du kannst diese Unterhaltung weiterhin lesen."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "この会話は引き続き読めます。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -382955,6 +383153,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du bist kein Mitglied dieses Workspace."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "あなたはこのワークスペースのメンバーではありません。"
           }
         },
         "ko" : {
@@ -387117,6 +387321,12 @@
             "value" : "Problem mit einem Agenten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの問題"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -387217,6 +387427,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App-Version"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アプリのバージョン"
           }
         },
         "zh-Hans" : {
@@ -387321,6 +387537,12 @@
             "value" : "Fehler"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "バグ"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -387353,6 +387575,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installation nicht möglich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インストールできません"
           }
         },
         "zh-Hans" : {
@@ -387389,6 +387617,12 @@
             "value" : "Kopplung nicht möglich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ペアリングできません"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -387421,6 +387655,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Veröffentlichen nicht möglich"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "公開できません"
           }
         },
         "zh-Hans" : {
@@ -387457,6 +387697,12 @@
             "value" : "Einrichtung nicht möglich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "セットアップできません"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -387489,6 +387735,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chats werden nicht synchronisiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットが同期しない"
           }
         },
         "zh-Hans" : {
@@ -387701,6 +387953,12 @@
             "value" : "Abgestürzt oder beendet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "クラッシュした、または終了した"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -387905,6 +388163,12 @@
             "value" : "Schlägt fehl"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "失敗する"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388045,6 +388309,12 @@
             "value" : "Wirre oder sich wiederholende Ausgabe"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "出力が文字化けする、または繰り返される"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388077,6 +388347,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bleibt hängen oder dreht sich im Kreis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "止まったりループしたりする"
           }
         },
         "zh-Hans" : {
@@ -388187,6 +388463,12 @@
             "value" : "Ignoriert seine Anweisungen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "指示を無視する"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388255,6 +388537,12 @@
             "value" : "Trennt immer wieder die Verbindung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "繰り返し切断される"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388290,6 +388578,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inserat sieht falsch aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リスティングの表示がおかしい"
           }
         },
         "zh-Hans" : {
@@ -388329,6 +388623,12 @@
             "value" : "Inserat wurde entfernt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リスティングが削除された"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388361,6 +388661,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sieht falsch aus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "表示がおかしい"
           }
         },
         "zh-Hans" : {
@@ -388429,6 +388735,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Probleme mit einem Modell"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルの問題"
           }
         },
         "zh-Hans" : {
@@ -388669,6 +388981,12 @@
             "value" : "Problem beim"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "問題の対象"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -388701,6 +389019,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Veröffentlichen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "公開"
           }
         },
         "zh-Hans" : {
@@ -389043,6 +389367,12 @@
             "value" : "Kopplungsstatus teilen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ペアリングの状態を共有"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389075,6 +389405,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Letzte Ausführungsergebnisse teilen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近の実行結果を共有"
           }
         },
         "zh-Hans" : {
@@ -389111,6 +389447,12 @@
             "value" : "Einrichtung des Agenten teilen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントの設定を共有"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389143,6 +389485,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status des Inserats teilen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リスティングの状態を共有"
           }
         },
         "zh-Hans" : {
@@ -389179,6 +389527,12 @@
             "value" : "Details des Modells teilen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルの詳細を共有"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389211,6 +389565,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hat einen Fehler angezeigt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エラーが表示された"
           }
         },
         "zh-Hans" : {
@@ -389271,6 +389631,12 @@
             "value" : "Langsam oder eingefroren"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "遅い、またはフリーズする"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389303,6 +389669,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Etwas funktioniert nicht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何らかの問題が発生しています"
           }
         },
         "zh-Hans" : {
@@ -389414,6 +389786,12 @@
             "value" : "Woanders"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "その他の場所"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389446,6 +389824,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bleibt hängen oder wird nie fertig"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "止まって終わらない"
           }
         },
         "zh-Hans" : {
@@ -389548,6 +389932,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Store-Link"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ストアリンク"
           }
         },
         "zh-Hans" : {
@@ -389723,6 +390113,12 @@
             "value" : "Die iPhone-App stürzt ab"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iPhone アプリがクラッシュする"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389791,6 +390187,12 @@
             "value" : "ID, Version und Sichtbarkeit des Inserats."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リスティングの ID、バージョン、公開範囲。"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -389823,6 +390225,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Typ und Größe des Modells auf dem Datenträger."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルの種類とディスク上のサイズ。"
           }
         },
         "zh-Hans" : {
@@ -390067,6 +390475,12 @@
             "value" : "Zu langsam"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "遅すぎる"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390173,6 +390587,12 @@
             "value" : "Braucht zu viel Speicher"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メモリを使いすぎる"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390205,6 +390625,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nutzt Werkzeuge falsch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ツールの使い方が間違っている"
           }
         },
         "zh-Hans" : {
@@ -390309,6 +390735,12 @@
             "value" : "Was ist schiefgelaufen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "何が起きたか"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390411,6 +390843,12 @@
             "value" : "Lädt nicht herunter"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ダウンロードできません"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390443,6 +390881,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lässt sich nicht laden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "読み込めません"
           }
         },
         "zh-Hans" : {
@@ -390479,6 +390923,12 @@
             "value" : "Problem mit einem Workflow"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークフローの問題"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390513,6 +390963,12 @@
             "value" : "Falsche oder erfundene Antworten"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "誤った、または作り話の回答"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390545,6 +391001,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falsches Ergebnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "結果が間違っている"
           }
         },
         "zh-Hans" : {
@@ -390653,6 +391115,12 @@
             "value" : "iOS-Version"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iOS バージョン"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390687,6 +391155,12 @@
             "value" : "iPhone-App"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iPhone アプリ"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390719,6 +391193,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone-Modell"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "iPhone のモデル"
           }
         },
         "zh-Hans" : {
@@ -390789,6 +391269,12 @@
             "value" : "Verbindet sich nicht"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接続できません"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390821,6 +391307,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anfragen schlagen fehl"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リクエストが失敗する"
           }
         },
         "zh-Hans" : {
@@ -390857,6 +391349,12 @@
             "value" : "Langsam oder Zeitüberschreitung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "遅い、またはタイムアウトする"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390889,6 +391387,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modelle fehlen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "モデルが見つからない"
           }
         },
         "zh-Hans" : {
@@ -390925,6 +391429,12 @@
             "value" : "Credits oder Abrechnung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "クレジットまたは請求"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -390957,6 +391467,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbindungsstatus teilen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "接続状態を共有"
           }
         },
         "zh-Hans" : {
