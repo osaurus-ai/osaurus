@@ -240,7 +240,9 @@
     "BrowserUseWebKit": [
       "browseruse-webkit.cookie-banner",
       "browseruse-webkit.disabled-submit",
+      "browseruse-webkit.download",
       "browseruse-webkit.pointer-menu",
+      "browseruse-webkit.popup-signin",
       "browseruse-webkit.react-input",
       "browseruse-webkit.shadow-dom"
     ],
