@@ -135,4 +135,6 @@ Selecting a model with options reveals an options column beside Provider and Mod
 
 ## Credits in chat
 
-Hover over the Credits button to preview your wallet, or click to keep it open. The arrowless card aligns with the button's trailing edge and stays inside the chat window. If space is limited, scroll to reach the remaining activity and actions. Click outside or press Escape to dismiss it. Add Credits opens the top-up dialog; View all opens Osaurus ID → Wallet & Credits in Settings.
+The composer shows your balance only when it needs attention. In a chat that uses an Osaurus Cloud model, the balance appears in amber beside the composer once it drops below 10,000 credits ($1). Click it to open the wallet card, which also shows what this session has spent. When the balance runs out or the account is paused, it becomes **Add Credits** and opens the top-up dialog directly. While the balance is healthy, or the chat uses a Local or other provider's model, nothing is shown; the Usage button in the window's navigation shows your balance at any time.
+
+The wallet card aligns with the chip's trailing edge and stays inside the chat window. If space is limited, scroll to reach the remaining activity and actions. Click outside or press Escape to dismiss it. Add Credits opens the top-up dialog; View all opens Osaurus ID → Wallet & Credits in Settings.

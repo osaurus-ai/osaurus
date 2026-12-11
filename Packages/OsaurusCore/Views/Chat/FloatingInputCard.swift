@@ -70,9 +70,8 @@ struct FloatingInputCard: View {
     /// (see `OsaurusRouter.formatCachedInputLabel`); nil hides the line.
     var sessionCachedInputLabel: String? = nil
     /// True when this session's spend is billed via the Osaurus Router (the
-    /// managed cloud provider is the selected model). Drives the credits chip's
-    /// low/empty escalation and the wallet panel's session-spend row; the chip
-    /// itself is shown in every session where the router is usable.
+    /// managed cloud provider is the selected model). Only these sessions show
+    /// the credits chip, and only while the balance is low or empty.
     var isRouterBilledSession: Bool = false
     /// Workspace name when this tab chats with a teammate's shared agent. The
     /// run is billed to that workspace's pool (relayed by the host), so the
@@ -823,9 +822,9 @@ struct FloatingInputCard: View {
         // ease it back in on connect with the resolved pinned-model chip.
         guard !remoteConnectionPending, composerLock == nil else { return false }
         if isMediaComposerActive && !isHarnessAgent {
-            return workspacePoolLabel != nil
+            return workspacePoolLabel != nil || composerCreditsLevel != nil
         }
-        return visibleToggleChipCount > 0 || workspacePoolLabel != nil
+        return visibleToggleChipCount > 0 || workspacePoolLabel != nil || composerCreditsLevel != nil
     }
 
     /// Whether the credits chip (and its wallet panel) is available at all:
@@ -840,14 +839,21 @@ struct FloatingInputCard: View {
             && OsaurusIdentity.existsCached()
     }
 
-    /// Visibility gate for the credits chip. On top of availability, a balance
-    /// must have actually been fetched: with no server-confirmed balance
-    /// (offline at fetch time, router outage, auth failure) the chip's $0 /
-    /// "Add Credits" states would be lies, so it stays hidden entirely. Shown
-    /// in every session (not just router-billed ones) because credits are the
-    /// account-level wallet other routed services will draw from too.
-    private var showCreditsChip: Bool {
-        creditsChipAvailable && accountService.balance != nil
+    /// The credits chip's level, or nil while it is hidden. On top of
+    /// availability, a balance must have actually been fetched: with no
+    /// server-confirmed balance (offline at fetch time, router outage, auth
+    /// failure) the chip's "Add Credits" state would be a lie. A healthy
+    /// wallet stays out of the composer; the navigation usage button shows it.
+    /// Pool-billed chats show the workspace pool chip instead.
+    private var composerCreditsLevel: CreditsAttentionLevel? {
+        guard creditsChipAvailable, workspacePoolLabel == nil, !remoteConnectionPending,
+            accountService.balance != nil
+        else { return nil }
+        return CreditsAttentionSnapshot.composerChipLevel(
+            isRouterBilledSession: isRouterBilledSession,
+            balanceMicro: accountService.balanceMicroValue,
+            frozen: accountService.isFrozen
+        )
     }
 
     private var mainContent: some View {
@@ -3008,11 +3014,9 @@ extension FloatingInputCard {
         }
     }
 
-    /// Passive status group for the right edge of the selector row: the Osaurus
-    /// Router balance and the context/token indicator, joined by a hairline only
-    /// when both are present. Rendered as muted text (the balance chip adds its
-    /// own pill only in the low/empty attention states) so it never competes
-    /// with the interactive chips on the left.
+    /// Status group for the right edge of the selector row: the workspace pool
+    /// spend for pool-billed chats, or the Osaurus Cloud balance when a
+    /// Cloud-billed chat is running low or out of credits.
     @ViewBuilder
     private var metaCluster: some View {
         // Hide the balance/credits chip while a remote agent is connecting —
@@ -3031,6 +3035,16 @@ extension FloatingInputCard {
                 metaCompact: metaCompact,
                 metaUltraCompact: metaUltraCompact
             )
+        } else if let level = composerCreditsLevel {
+            FloatingCreditsChip(
+                level: level,
+                sessionSpendMicro: sessionSpendMicro,
+                sessionCachedInputLabel: sessionCachedInputLabel,
+                metaCompact: metaCompact,
+                metaUltraCompact: metaUltraCompact,
+                onAddCredits: onAddCredits
+            )
+            .transition(.opacity)
         }
     }
 
@@ -9258,13 +9272,12 @@ private struct FloatingWorkspacePoolChip: View {
     }
 }
 
-/// account-service updates re-render only this chip, never the whole card.
-/// Clicking opens the wallet panel so its actions
-/// (Add credits → top-up sheet, View all → Credits tab) are reachable.
-/// Quiet plain text normally, escalating to an amber pill / "Add Credits"
-/// CTA as the balance runs low or hits zero — router-billed sessions only.
+/// The Osaurus Cloud balance in a Cloud-billed chat's composer, mounted only
+/// while the balance is low (amber amount) or empty (amber "Add Credits"
+/// pill). Clicking a low balance opens the wallet panel with this chat's
+/// spend; clicking "Add Credits" opens the top-up sheet.
 private struct FloatingCreditsChip: View {
-    let isRouterBilledSession: Bool
+    let level: CreditsAttentionLevel
     /// Total micro-USD spent on the Osaurus Router this session (popover row).
     let sessionSpendMicro: Int
     /// Session prompt-cache hit label for the popover's spend row; nil hides it.
@@ -9285,32 +9298,7 @@ private struct FloatingCreditsChip: View {
     /// Measured before the first presentation, then updated as activity loads.
     @State private var walletPanelHeight: CGFloat = 0
 
-    /// Urgency tiers for the balance indicator. Healthy stays quiet (plain muted
-    /// text that blends into the meta cluster); low and empty escalate to an
-    /// amber pill so a top-up is easy to notice. Empty/frozen reads as an "Add
-    /// credits" call to action — deliberately amber, never error-red, so it
-    /// invites action instead of looking like a failure. The escalation only
-    /// applies to router-billed sessions; see `creditsStyle(for:)`.
-    private enum BalanceLevel {
-        case healthy
-        case low
-        case empty
-    }
-
-    private var balanceLevel: BalanceLevel {
-        let lowMicro = CreditsAttentionState.lowBalanceMicro
-        if let value = inspectionBalance { return value <= 0 ? .empty : Int64(value) < lowMicro ? .low : .healthy }
-        let micro = accountService.balanceMicroValue
-        if micro <= 0 || accountService.isFrozen {
-            return .empty
-        }
-        if micro < lowMicro {
-            return .low
-        }
-        return .healthy
-    }
-
-    /// Resolved visual tokens for one `BalanceLevel` so the body can render
+    /// Resolved visual tokens for one level so the body can render
     /// declaratively instead of re-deriving each property from the level inline.
     private struct CreditsChipStyle {
         let iconName: String
@@ -9325,22 +9313,11 @@ private struct FloatingCreditsChip: View {
         let showsAmount: Bool
     }
 
-    private func creditsStyle(for level: BalanceLevel) -> CreditsChipStyle {
+    /// Empty and frozen read as an "Add Credits" call to action, deliberately
+    /// amber rather than error red so it invites action instead of looking
+    /// like a failure.
+    private func creditsStyle(for level: CreditsAttentionLevel) -> CreditsChipStyle {
         let amber = theme.status.warning.foreground
-        // Outside router-billed sessions the chip never escalates: the balance
-        // doesn't block the current session, so a $0/unknown wallet reads as
-        // quiet muted "Add Credits" text instead of an amber call to action.
-        guard isRouterBilledSession else {
-            return CreditsChipStyle(
-                iconName: "cloud",
-                iconColor: theme.text.tertiary,
-                textColor: theme.text.secondary,
-                weight: .medium,
-                pill: nil,
-                raised: false,
-                showsAmount: level != .empty
-            )
-        }
         switch level {
         case .healthy:
             return CreditsChipStyle(
@@ -9365,7 +9342,7 @@ private struct FloatingCreditsChip: View {
                 raised: false,
                 showsAmount: true
             )
-        case .empty:
+        case .empty, .blocked:
             return CreditsChipStyle(
                 iconName: "plus.circle.fill",
                 iconColor: amber,
@@ -9394,13 +9371,12 @@ private struct FloatingCreditsChip: View {
     }
 
     var body: some View {
-        let level = balanceLevel
         let style = creditsStyle(for: level)
         let caption = theme.pointSize(.caption)
         // Hide the icon in compact mode to save width, except the empty-state
         // plus glyph, which signals the chip is actionable. In the ultra-compact
         // tier we always keep the icon, since it becomes the whole chip.
-        let showIcon = !metaCompact || level == .empty || metaUltraCompact
+        let showIcon = !metaCompact || !style.showsAmount || metaUltraCompact
         // At the tightest width the chip is icon-only (glyph carries the state,
         // click opens the wallet) so the row's toggle chips aren't clipped.
         let showLabel = !metaUltraCompact
@@ -9411,14 +9387,14 @@ private struct FloatingCreditsChip: View {
                 // chip (`SelectorChip`) so the meta cluster's interactive
                 // chips read as one family.
                 SelectorChip(isActive: showWalletPanel && walletPanelPinned) {
-                    handleChipTap(level: level)
+                    handleChipTap(opensTopUp: !style.showsAmount)
                 } content: {
                     chipLabel(style: style, caption: caption, showIcon: showIcon, showLabel: showLabel)
                 }
             } else {
                 // Empty state keeps its own amber "Add Credits" CTA pill.
                 Button {
-                    handleChipTap(level: level)
+                    handleChipTap(opensTopUp: !style.showsAmount)
                 } label: {
                     chipLabel(style: style, caption: caption, showIcon: showIcon, showLabel: showLabel)
                         .composerChipSurface()
@@ -9440,9 +9416,9 @@ private struct FloatingCreditsChip: View {
             accessibilityLabel: L("Credits")
         ) {
             WalletPopover(
-                sessionSpend: isRouterBilledSession ? sessionSpendDisplay : nil,
-                sessionCachedInputLabel: isRouterBilledSession ? sessionCachedInputLabel : nil,
-                isAttention: isRouterBilledSession && balanceLevel != .healthy,
+                sessionSpend: sessionSpendDisplay,
+                sessionCachedInputLabel: sessionCachedInputLabel,
+                isAttention: level != .healthy,
                 onAddCredits: {
                     closeWalletPanel()
                     onAddCredits?()
@@ -9511,12 +9487,12 @@ private struct FloatingCreditsChip: View {
         }.catalogLayoutTarget("component.library.23.elements.layout.floatingCreditsChip.content.horizontalGap")
     }
 
-    private func handleChipTap(level: BalanceLevel) {
+    private func handleChipTap(opensTopUp: Bool) {
         // Empty state: the chip IS the "Add Credits" call to action, so a
         // click opens the top-up sheet directly — routing it through the
         // wallet panel just to click a second "Add Credits" there was an
         // extra hop with no information gain.
-        if level == .empty, let onAddCredits {
+        if opensTopUp, let onAddCredits {
             showWalletPanel = false
             walletPanelPinned = false
             onAddCredits()
@@ -10096,7 +10072,9 @@ struct InspectorComposerChipVerification: View {
             Picker("Local credits state", selection: $credits) {
                 ForEach(["Healthy", "Low", "Empty"], id: \.self) { Text(verbatim: $0).tag($0) }
             }
-            FloatingCreditsChip(isRouterBilledSession: true, sessionSpendMicro: 125_000,
+            FloatingCreditsChip(
+                level: CreditsAttentionSnapshot(balanceMicro: Int64(micro), frozen: false, webSearchNeedsTopUp: false).level,
+                sessionSpendMicro: 125_000,
                 sessionCachedInputLabel: nil, metaCompact: compact != "Full", metaUltraCompact: compact == "Icon only",
                 onAddCredits: { callbackCount += 1 }, inspectionBalance: micro)
             FloatingWorkspacePoolChip(workspaceName: "Local verification workspace with a long name", workspaceId: nil,

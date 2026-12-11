@@ -39,6 +39,20 @@ struct CreditsAttentionSnapshot: Equatable, Sendable {
         return .healthy
     }
 
+    /// The level the chat composer's balance chip shows, or nil to hide it.
+    /// The chip appears only when an Osaurus Cloud-billed chat is running low
+    /// or has run out. Hosted web search running dry doesn't stop a chat, so
+    /// it is not counted here.
+    static func composerChipLevel(
+        isRouterBilledSession: Bool,
+        balanceMicro: Int64?,
+        frozen: Bool
+    ) -> CreditsAttentionLevel? {
+        guard isRouterBilledSession, let balanceMicro else { return nil }
+        let level = CreditsAttentionSnapshot(balanceMicro: balanceMicro, frozen: frozen, webSearchNeedsTopUp: false).level
+        return level == .healthy ? nil : level
+    }
+
     var reason: CreditsAttentionReason? {
         if frozen { return .frozen }
         if webSearchNeedsTopUp { return .webSearchNeedsTopUp }
