@@ -45,7 +45,7 @@ enum ContextCompactionError: Error, LocalizedError, Equatable {
     case summaryNotSmaller
     /// The summary hit the output limit before it finished; a partial summary
     /// is never applied over the conversation (#3036).
-    case truncatedSummary(model: String)
+    case truncatedSummary(model: String, remote: Bool = false)
     case timedOut
     case phaseTimedOut(model: String, phase: CompactionDeadline.Phase, seconds: Int)
     /// The summarize request itself failed. Carries the model that ran so
@@ -65,8 +65,11 @@ enum ContextCompactionError: Error, LocalizedError, Equatable {
             return "The compaction model returned an empty summary"
         case .summaryNotSmaller:
             return "The summary would not reduce context usage, so no conversation history was replaced"
-        case .truncatedSummary(let model):
-            return "'\(model)' hit its output limit before finishing the summary, so nothing was replaced. If it is a reasoning model served remotely, its server may be ignoring the request to turn reasoning off"
+        case .truncatedSummary(let model, let remote):
+            if remote {
+                return "'\(model)' hit its output limit before finishing the summary, so nothing was replaced. If it is a reasoning model, its server may be ignoring the request to turn reasoning off"
+            }
+            return "'\(model)' hit its output limit before finishing the summary, so nothing was replaced. Try a dedicated non-reasoning compaction model in Settings if this persists"
         case .timedOut:
             return "Context compaction timed out"
         case .phaseTimedOut(let model, let phase, let seconds):
@@ -159,8 +162,10 @@ final class ContextCompactionService {
 
     static let autoCompactionUsageThreshold = 0.85
 
-    private nonisolated static let summaryMaxTokens = 1024
-    private nonisolated static let summaryTemperature: Double = 0.2
+    nonisolated private static let minimumSummaryMaxTokens = 1024
+    nonisolated private static let defaultSummaryMaxTokens = 4096
+    nonisolated private static let reasoningSummaryMaxTokens = 8192
+    nonisolated private static let summaryTemperature: Double = 0.2
     private static let timeoutSeconds: TimeInterval = 180
 
     private init() {}
@@ -349,19 +354,102 @@ final class ContextCompactionService {
 
     /// The summarize request's generation parameters.
     ///
-    /// Summaries request thinking off through the model's supported template
-    /// switch. A model without that capability keeps its native contract.
-    /// This is scoped to the summary request, never chat or saved agent defaults.
-    /// Complete-output validation rejects truncation on every route.
+    /// Summaries turn reasoning off whenever the model's template or declared
+    /// reasoning contract supports an off mode, and otherwise select the lowest
+    /// declared effort tier (e.g. `low`) so compaction does not spend the output
+    /// budget on `high`/`xhigh` reasoning. Output headroom scales with the
+    /// context window (up to 4096 tokens with reasoning off, 8192 when reasoning
+    /// cannot be disabled) while `validatedSummary` still requires the summary
+    /// to shrink the covered span. Complete-output validation rejects truncation
+    /// on every route.
     nonisolated static func summaryParameters(
         sessionId: UUID?, requestSource: RequestSource, remote: Bool,
-        localThinkingCapability: LocalReasoningCapability.Capability = .none
+        localThinkingCapability: LocalReasoningCapability.Capability = .none,
+        localReasoningControl: DeclaredReasoningEffort.Control? = nil,
+        modelId: String? = nil,
+        contextWindow: Int? = nil
     ) -> GenerationParameters {
-        GenerationParameters(
+        let modelOptions: [String: ModelOptionValue]
+        let thinkingDisabled: Bool
+
+        if remote {
+            modelOptions = ["disableThinking": .bool(true)]
+            thinkingDisabled = true
+        } else {
+            switch localReasoningControl {
+            case .modeKwargs(let levels, _, let kwargs)?:
+                if kwargs["none"] != nil {
+                    modelOptions = ["disableThinking": .bool(true)]
+                    thinkingDisabled = true
+                } else if let lowest = levels.first {
+                    modelOptions = ["reasoningEffort": .string(lowest)]
+                    thinkingDisabled = false
+                } else {
+                    modelOptions = [:]
+                    thinkingDisabled = false
+                }
+            case .levels(let levels, _)?:
+                if localThinkingCapability.isToggleableThinking {
+                    modelOptions = ["disableThinking": .bool(true)]
+                    thinkingDisabled = true
+                } else if let lowest = levels.first {
+                    modelOptions = ["reasoningEffort": .string(lowest)]
+                    thinkingDisabled = false
+                } else {
+                    modelOptions = [:]
+                    thinkingDisabled = false
+                }
+            case .fixedNativeEffort?:
+                modelOptions = [:]
+                thinkingDisabled = false
+            case .noEffortControl?, nil:
+                if localThinkingCapability.isToggleableThinking {
+                    modelOptions = ["disableThinking": .bool(true)]
+                    thinkingDisabled = true
+                } else if let modelId,
+                    DSV4ReasoningProfile.matches(modelId: modelId)
+                        || DSV41ModelDetection.isDSV41(modelId: modelId)
+                        || Hy3ReasoningProfile.matches(modelId: modelId)
+                        || ModelFamilyNames.isLingFamily(modelId) {
+                    modelOptions = ["disableThinking": .bool(true)]
+                    thinkingDisabled = true
+                } else if let modelId, ModelFamilyNames.isMuseGlimmerFamily(modelId) {
+                    modelOptions = ["reasoningEffort": .string("low")]
+                    thinkingDisabled = false
+                } else {
+                    modelOptions = [:]
+                    thinkingDisabled = false
+                }
+            }
+        }
+
+        let reasoningRemainsActive: Bool = {
+            guard !remote, !thinkingDisabled else { return false }
+            if localThinkingCapability.supportsThinking { return true }
+            if let localReasoningControl {
+                switch localReasoningControl {
+                case .levels, .modeKwargs, .fixedNativeEffort: return true
+                case .noEffortControl: break
+                }
+            }
+            if let modelId, ModelFamilyNames.isMuseGlimmerFamily(modelId) { return true }
+            return false
+        }()
+
+        let targetMaxTokens = reasoningRemainsActive
+            ? Self.reasoningSummaryMaxTokens
+            : Self.defaultSummaryMaxTokens
+        let maxTokens: Int
+        if let contextWindow, contextWindow > 0 {
+            maxTokens = max(Self.minimumSummaryMaxTokens, min(targetMaxTokens, contextWindow / 4))
+        } else {
+            maxTokens = targetMaxTokens
+        }
+
+        return GenerationParameters(
             temperature: Float(Self.summaryTemperature),
-            maxTokens: Self.summaryMaxTokens,
-            modelOptions: remote || localThinkingCapability.isToggleableThinking
-                ? ["disableThinking": .bool(true)] : [:],
+            maxTokens: maxTokens,
+            modelOptions: modelOptions,
             sessionId: sessionId?.uuidString,
             requestSource: requestSource,
             // The scoped handoff, not a general interactive eviction, owns
@@ -443,9 +531,17 @@ final class ContextCompactionService {
         let remoteConn = ChatEngine.remoteConnectionInfo(for: service, runAsRemoteAgent: false, model: modelId)
         let localThinkingCapability = service is MLXService
             ? await LocalReasoningCapability.resolveForDispatch(modelId: modelId) : .none
+        let localReasoningControl = service is MLXService
+            ? DeclaredReasoningEffort.control(forModelId: modelId) : nil
         let params = Self.summaryParameters(
-            sessionId: sessionId, requestSource: invocation.source?.inferenceSource ?? .chatUI,
-            remote: remoteConn != nil, localThinkingCapability: localThinkingCapability)
+            sessionId: sessionId,
+            requestSource: invocation.source?.inferenceSource ?? .chatUI,
+            remote: remoteConn != nil,
+            localThinkingCapability: localThinkingCapability,
+            localReasoningControl: localReasoningControl,
+            modelId: modelId,
+            contextWindow: window
+        )
 
         let generationTimeout = Self.timeoutSeconds
         let phaseRelay = CompactionPhaseRelay(publish: onPhase)
@@ -509,36 +605,42 @@ final class ContextCompactionService {
                 model: modelId, phase: error.phase, seconds: Int(error.seconds.rounded()))
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, error: failure.localizedDescription, context: logContext)
+                startedAt: startedAt, maxTokens: params.maxTokens,
+                error: failure.localizedDescription, context: logContext)
             throw failure
         } catch is CancellationError {
             throw CancellationError()
         } catch RemoteProviderServiceError.outputTruncated {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, error: "truncated at output limit", context: logContext)
-            throw ContextCompactionError.truncatedSummary(model: modelId)
+                startedAt: startedAt, maxTokens: params.maxTokens,
+                error: "truncated at output limit", context: logContext)
+            throw ContextCompactionError.truncatedSummary(model: modelId, remote: true)
         } catch MLXService.OneShotError.outputTruncated {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, error: "truncated at output limit", context: logContext)
-            throw ContextCompactionError.truncatedSummary(model: modelId)
+                startedAt: startedAt, maxTokens: params.maxTokens,
+                error: "truncated at output limit", context: logContext)
+            throw ContextCompactionError.truncatedSummary(model: modelId, remote: false)
         } catch ContextCompactionError.emptySummary {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, error: ContextCompactionError.emptySummary.localizedDescription,
+                startedAt: startedAt, maxTokens: params.maxTokens,
+                error: ContextCompactionError.emptySummary.localizedDescription,
                 context: logContext)
             throw ContextCompactionError.emptySummary
         } catch ContextCompactionError.summaryNotSmaller {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, error: ContextCompactionError.summaryNotSmaller.localizedDescription,
+                startedAt: startedAt, maxTokens: params.maxTokens,
+                error: ContextCompactionError.summaryNotSmaller.localizedDescription,
                 context: logContext)
             throw ContextCompactionError.summaryNotSmaller
         } catch {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, error: error.localizedDescription, context: logContext)
+                startedAt: startedAt, maxTokens: params.maxTokens,
+                error: error.localizedDescription, context: logContext)
             throw ContextCompactionError.requestFailed(
                 model: modelId,
                 message: error.localizedDescription
@@ -547,7 +649,8 @@ final class ContextCompactionService {
 
         Self.logToInsights(
             model: modelId, messages: messages, response: summary.summaryText,
-            startedAt: startedAt, error: nil, context: logContext)
+            startedAt: startedAt, maxTokens: params.maxTokens,
+            error: nil, context: logContext)
 
         onPhase(.applying)
         logger.info(
@@ -596,7 +699,7 @@ final class ContextCompactionService {
         - Record important tool activity as outcomes (what was searched/read/written and what was found), not step-by-step logs.
         - Record the current state of any in-progress work and what remains to be done.
         - Do NOT invent details. If something was truncated or unclear, say so.
-        - Write in compact prose or terse bullet points. No preamble, no closing remarks — output only the summary.
+        - Write in compact prose or terse bullet points, keeping the summary concise (aim for under ~800 words) so it finishes cleanly within the output budget. No preamble, no closing remarks — output only the summary.
         """
 
     private static func userPrompt(transcript: String) -> String {
@@ -706,6 +809,7 @@ final class ContextCompactionService {
         messages: [ChatMessage],
         response: String?,
         startedAt: Date,
+        maxTokens: Int,
         error: String?,
         context: InsightsLogContext
     ) {
@@ -733,7 +837,7 @@ final class ContextCompactionService {
             outputTokenSource: .estimated,
             durationMs: Date().timeIntervalSince(startedAt) * 1000,
             temperature: Float(summaryTemperature),
-            maxTokens: summaryMaxTokens,
+            maxTokens: maxTokens,
             errorMessage: error,
             requestBody: requestBody,
             responseBody: response,
