@@ -73,6 +73,7 @@ struct BrowserWebKitSmokeTests {
     }
 
     private func withHarness(
+        answerer: BrowserAnswerer = .present,
         askUser: (@MainActor (String) async -> BrowserUserHandoffResult)? = nil,
         _ body: (Harness) async throws -> Void
     ) async throws {
@@ -93,6 +94,7 @@ struct BrowserWebKitSmokeTests {
             toolCallId: toolCallId,
             gate: BrowserGate(policy: .defaultPolicy),
             presence: presence,
+            answerer: answerer,
             confirm: { preview in
                 approvals.shown.append(preview)
                 return approvals.answer(preview)
@@ -352,6 +354,29 @@ struct BrowserWebKitSmokeTests {
         }
     }
 
+    @Test func withNobodyToAnswerApprovalsAndQuestionsFailFast() async throws {
+        let asked = WaitLog()
+        try await withHarness(
+            answerer: .nobody,
+            askUser: { _ in
+                asked.append(true)
+                return .completed
+            }
+        ) { h in
+            let view = await h.open("confirm-delete.html")
+            let remove = try h.id(view, "Remove file")
+            let click = await h.call("click", ["id": remove])
+            #expect(click.hasPrefix("[denied] nobody is here to approve"), "\(click)")
+            #expect(h.approvals.shown.isEmpty, "no card nobody could answer")
+            #expect(await h.pageText("result") == "File kept")
+
+            let question = await h.call("ask_user", ["reason": "Sign in to example"])
+            #expect(question.contains("failed: nobody is here to take the browser"), "\(question)")
+            #expect(question.contains("Sign in to example"), "the model is told what the user must do")
+            #expect(asked.values.isEmpty, "the window is never asked to wait")
+        }
+    }
+
     @Test func takeOverPausesTheNextActionUntilHandBack() async throws {
         try await withHarness { h in
             let view = await h.open("login.html")
@@ -425,15 +450,192 @@ struct BrowserWebKitSmokeTests {
         }
     }
 
-    @Test func fileChoosersAreClosedAndReported() async throws {
+    private func openFileChooser(_ h: Harness) async {
+        _ = await h.session.evaluateJavaScript(
+            "const f = document.createElement('input'); f.type = 'file'; f.id = 'upload'; document.body.appendChild(f);"
+        )
+        _ = await h.session.evaluateJavaScript("document.getElementById('upload').click()")
+    }
+
+    @Test func theAgentNeverPicksFilesAndIsToldToAskTheUser() async throws {
         try await withHarness { h in
             _ = await h.open("login.html")
-            _ = await h.session.evaluateJavaScript(
-                "const f = document.createElement('input'); f.type = 'file'; f.id = 'upload'; document.body.appendChild(f);"
-            )
-            _ = await h.session.evaluateJavaScript("document.getElementById('upload').click()")
+            await openFileChooser(h)
             let next = await h.call("look")
-            #expect(next.contains("uploads aren't supported"), "\(next)")
+            #expect(next.contains("only the user chooses files to upload"), "\(next)")
+            #expect(next.contains("Call browser_ask_user with a reason like \"Choose the file to upload to 127.0.0.1\""))
+        }
+        try await withHarness(answerer: .nobody) { h in
+            _ = await h.open("login.html")
+            await openFileChooser(h)
+            let next = await h.call("look")
+            #expect(next.contains("nobody can in this run"), "\(next)")
+            #expect(!next.contains("browser_ask_user"), "no question nobody could answer")
+        }
+    }
+
+    @Test func theUserChoosesTheFileToUpload() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("osaurus-upload-\(UUID()).txt")
+        try "hello".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await withHarness { h in
+            _ = await h.open("login.html")
+            var asked = 0
+            h.session.filePicker = { _, _ in
+                asked += 1
+                return [file]
+            }
+            await openFileChooser(h)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            let count = await h.session.evaluateJavaScript("document.getElementById('upload').files.length").result
+            #expect(asked == 1)
+            #expect((count as? Int) == 1, "the page got the file the user chose: \(String(describing: count))")
+        }
+    }
+
+    // MARK: - HTTP sign-in and the page process
+
+    @Test func anHTTPSignInGoesToTheUserNotTheAgent() async throws {
+        try await withHarness { h in
+            let url = h.base.appendingPathComponent("auth/basic")
+            let result = await h.call("navigate", ["url": url.absoluteString])
+            #expect(result.contains("asks for a username and password"), "\(result)")
+            #expect(result.contains("Call browser_ask_user"), "\(result)")
+            #expect(h.session.pendingSignInURL?.path == "/auth/basic")
+
+            // The question gives the user the page; the window's prompt
+            // answers the retried sign-in. A wrong password asks again.
+            var answers: [Bool] = []
+            h.session.credentialPrompter = { _, _, failedBefore in
+                answers.append(failedBefore)
+                let password = answers.count == 1 ? "wrong" : BrowserFixtureServer.basicPassword
+                return URLCredential(user: BrowserFixtureServer.basicUser, password: password, persistence: .none)
+            }
+            h.session.retryPendingSignIn()
+            #expect(h.session.pendingSignInURL == nil)
+            var text = ""
+            for _ in 0 ..< 50 where !text.contains("Signed in as ada") {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                text = await h.session.evaluateJavaScript("document.body ? document.body.textContent : ''").result
+                    as? String ?? ""
+            }
+            #expect(text.contains("Signed in as ada"), "\(text)")
+            #expect(answers == [false, true])
+        }
+    }
+
+    @Test func aPageWhoseProcessQuitsIsReloadedOnceThenLeft() async throws {
+        try await withHarness { h in
+            _ = await h.open("login.html")
+            let webView = try #require(h.session.liveWebView)
+            h.session.webViewWebContentProcessDidTerminate(webView)
+            let first = await h.call("look")
+            #expect(first.contains("its web process quit) and was reloaded"), "\(first)")
+            h.session.webViewWebContentProcessDidTerminate(webView)
+            let second = await h.call("look")
+            #expect(second.contains("so it was left blank"), "\(second)")
+        }
+    }
+
+    // MARK: - Popups
+
+    @Test func aPopupOpensOnTopAndClosesBackToItsPage() async throws {
+        try await withHarness { h in
+            let view = await h.open("popup-signin.html")
+            let opened = await h.call("click", ["id": try h.id(view, "Sign in with Fixture ID")])
+            #expect(opened.contains("opened a new window (127.0.0.1) and you are in it now"), "\(opened)")
+            #expect(opened.contains("[page] Fixture ID"), "\(opened)")
+            #expect(h.session.openPageCount == 2)
+
+            let closed = await h.call("click", ["id": try h.id(opened, "Continue as Ada")])
+            #expect(closed.contains("the window closed itself"), "\(closed)")
+            #expect(closed.contains("[page] Checkout"), "\(closed)")
+            #expect(h.session.openPageCount == 1)
+            #expect(await h.pageText("result") == "Signed in as Ada", "the opener heard from its popup")
+        }
+    }
+
+    @Test func backFromAPopupsFirstPageClosesIt() async throws {
+        try await withHarness { h in
+            let view = await h.open("popup-signin.html")
+            _ = await h.call("click", ["id": try h.id(view, "Sign in with Fixture ID")])
+            #expect(h.session.openPageCount == 2)
+            let back = await h.call("back")
+            #expect(back.contains("you are back on the page that opened it"), "\(back)")
+            #expect(back.contains("[page] Checkout"), "\(back)")
+            #expect(h.session.openPageCount == 1)
+        }
+    }
+
+    @Test func popupsStopStackingAtTheLimit() async throws {
+        try await withHarness { h in
+            for opened in 1 ... BrowserSession.maxPages {
+                let view = await h.open("popup.html")
+                let result = await h.call("click", ["id": try h.id(view, "Open the editor")])
+                if opened < BrowserSession.maxPages {
+                    #expect(result.contains("opened a new window"), "\(result)")
+                } else {
+                    #expect(!result.contains("opened a new window"), "the last one loads in place: \(result)")
+                    #expect(result.contains("[page] Editor"), "\(result)")
+                }
+            }
+            #expect(h.session.openPageCount == BrowserSession.maxPages)
+        }
+    }
+
+    // MARK: - Downloads
+
+    private func withDownloadsFolder(_ body: (URL) async throws -> Void) async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("osaurus-downloads-\(UUID().uuidString)", isDirectory: true)
+        let previous = BrowserSession.downloadsDirectory
+        BrowserSession.downloadsDirectory = folder
+        defer {
+            BrowserSession.downloadsDirectory = previous
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try await body(folder)
+    }
+
+    @Test func aDownloadIsApprovedThenSavedWithoutOverwriting() async throws {
+        try await withDownloadsFolder { folder in
+            try await withHarness { h in
+                let view = await h.open("download.html")
+                let link = try h.id(view, "Download the report")
+                let first = await h.call("click", ["id": link])
+                #expect(first.contains("the page downloaded \"report.csv\""), "\(first)")
+                #expect(h.approvals.shown.contains { $0.summary.contains("report.csv") }, "the gate asked first")
+                let saved = folder.appendingPathComponent("report.csv")
+                #expect(try String(contentsOf: saved, encoding: .utf8).contains("Ada,42"))
+
+                let second = await h.call("click", ["id": link])
+                #expect(second.contains("\"report (2).csv\""), "\(second)")
+                #expect(h.executor.downloads == [saved.path, folder.appendingPathComponent("report (2).csv").path])
+            }
+        }
+    }
+
+    @Test func aDeclinedDownloadSavesNothing() async throws {
+        try await withDownloadsFolder { folder in
+            try await withHarness { h in
+                h.approvals.answer = { _ in false }
+                let view = await h.open("download.html")
+                let result = await h.call("click", ["id": try h.id(view, "Download the report")])
+                #expect(result.contains("saving it was declined"), "\(result)")
+                #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("report.csv").path))
+                #expect(h.executor.downloads.isEmpty)
+            }
+        }
+    }
+
+    @Test func navigatingToAFileReportsTheDownload() async throws {
+        try await withDownloadsFolder { _ in
+            try await withHarness { h in
+                let url = h.base.appendingPathComponent("download/report.csv").absoluteString
+                let result = await h.call("navigate", ["url": url])
+                #expect(result.contains("-> a file download"), "\(result)")
+                #expect(result.contains("the page downloaded \"report.csv\""), "\(result)")
+            }
         }
     }
 

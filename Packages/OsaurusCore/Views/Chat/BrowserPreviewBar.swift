@@ -158,6 +158,7 @@ private struct BrowserPreviewStepLine: View {
         case .waitingForApproval: return L("Waiting for your approval in the chat")
         case .waitingForUser(let reason): return L("Waiting for you: \(reason)")
         case .userInControl: return L("Paused while you have the browser")
+        case .queued: return L("Waiting for another browser run to finish")
         case .running, .finished: return presence.step
         }
     }

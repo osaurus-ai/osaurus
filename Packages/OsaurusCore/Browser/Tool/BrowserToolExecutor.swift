@@ -71,6 +71,31 @@ enum BrowserUserHandoffResult: Sendable, Equatable {
     case timedOut
 }
 
+/// Who can answer a run's approval cards and questions, read once from the
+/// context the run started in. The same rules as a tool's Ask card: a
+/// headless run and an external caller with no reviewer have nobody.
+enum BrowserAnswerer: Sendable, Equatable {
+    /// A person at this Mac, in the chat that started the run.
+    case present
+    /// Someone can answer, but the run is in the background (a task, a
+    /// schedule, a channel): questions wait without pulling the window in
+    /// front of them, and the attention item is how they find it.
+    case away
+    /// Nobody can answer, so asking would only wait out the timeout.
+    case nobody
+
+    static var current: BrowserAnswerer {
+        if ChatExecutionContext.denyUnapprovedToolPrompts { return .nobody }
+        if ChatExecutionContext.isExternalSurface {
+            return ChatExecutionContext.hasInteractiveToolReviewer ? .away : .nobody
+        }
+        if ChatExecutionContext.isUnattendedDispatch || ChatExecutionContext.currentBackgroundId != nil {
+            return .away
+        }
+        return .present
+    }
+}
+
 /// One `browser_use` run's private tool dispatcher. MainActor because every
 /// call ends in WebKit.
 @MainActor
@@ -94,6 +119,7 @@ final class BrowserToolExecutor {
     private(set) var visited: [String] = []
     /// What the chat card and preview window show for this run.
     let presence: BrowserRunPresence?
+    let answerer: BrowserAnswerer
 
     init(
         agentId: UUID,
@@ -101,6 +127,7 @@ final class BrowserToolExecutor {
         gate: BrowserGate,
         pageBudget: Int = BrowserStateFormatter.budget(forContextWindow: 32_768),
         presence: BrowserRunPresence? = nil,
+        answerer: BrowserAnswerer = .present,
         isInterrupted: @escaping @Sendable () -> Bool = { false },
         confirm: (@MainActor (ActionPreview) async -> Bool)? = nil,
         askUser: (@MainActor (String) async -> BrowserUserHandoffResult)? = nil
@@ -110,6 +137,7 @@ final class BrowserToolExecutor {
         self.gate = gate
         self.pageBudget = pageBudget
         self.presence = presence
+        self.answerer = answerer
         self.isInterrupted = isInterrupted
         let capturedToolCallId = toolCallId
         self.confirm =
@@ -127,6 +155,7 @@ final class BrowserToolExecutor {
                 await BrowserSessionManager.shared.handToUser(
                     agentId: capturedAgentId,
                     reason: reason,
+                    bringsWindowForward: answerer == .present,
                     isInterrupted: isInterrupted
                 )
             }
@@ -214,8 +243,18 @@ final class BrowserToolExecutor {
     /// default policy and any highlight is cleared.
     func finish() async {
         session.dialogApprover = nil
+        session.downloadApprover = nil
+        session.canHandOff = false
         await session.highlight(id: nil)
     }
+
+    /// Where the files this run saved went, in order.
+    var downloads: [String] {
+        guard let first = firstDownload else { return [] }
+        return session.downloads.dropFirst(first).compactMap { $0.state == .saved ? $0.path?.path : nil }
+    }
+
+    private var firstDownload: Int?
 
     nonisolated static func parseArgs(_ json: String) -> [String: Any] {
         guard let data = json.data(using: .utf8),
@@ -266,6 +305,10 @@ final class BrowserToolExecutor {
         case .run:
             return nil
         case .confirm(let preview):
+            guard answerer != .nobody else {
+                return "[denied] nobody is here to approve: \(preview.summary). This run has no one to ask, "
+                    + "so do not try it again. Finish with browser_done and say what needs approval."
+            }
             if let id {
                 await session.highlight(id: id, milliseconds: 0)
                 await showCurrentPage()
@@ -293,13 +336,39 @@ final class BrowserToolExecutor {
 
     /// Page `confirm()` dialogs are consequential ("Delete this file?"), so
     /// they go through the gate instead of being auto-accepted.
+    /// A download the agent started saves a file on the user's Mac, so it
+    /// goes through the gate too.
     private func installDialogApprover() {
         let observer = ChatExecutionContext.approvalWaitObserver
+        if firstDownload == nil { firstDownload = session.downloads.count }
+        session.canHandOff = answerer != .nobody
         session.dialogApprover = { [weak self] message in
             guard let self else { return false }
             return await ChatExecutionContext.$approvalWait.withValue(observer.map { .init(notify: $0) }) {
                 await self.approveDialog(message)
             }
+        }
+        session.downloadApprover = { [weak self] filename, host in
+            guard let self else { return false }
+            return await ChatExecutionContext.$approvalWait.withValue(observer.map { .init(notify: $0) }) {
+                await self.approveDownload(filename, host: host)
+            }
+        }
+    }
+
+    private func approveDownload(_ filename: String, host: String?) async -> Bool {
+        let manager = BrowserSessionManager.shared
+        if manager.isHeldByUser(agentId) || manager.pendingHandoff(for: agentId) != nil { return true }
+        switch gate.evaluate(
+            effect: BrowserEffectClassifier.classify(action: "download", target: filename, submit: false),
+            actionLabel: "Download a file",
+            host: host ?? currentHost,
+            targetLabel: filename
+        )
+        {
+        case .run: return true
+        case .confirm(let preview): return answerer == .nobody ? false : await confirmWaitingForPerson(preview)
+        case .reject: return false
         }
     }
 
@@ -312,7 +381,7 @@ final class BrowserToolExecutor {
         )
         {
         case .run: return true
-        case .confirm(let preview): return await confirmWaitingForPerson(preview)
+        case .confirm(let preview): return answerer == .nobody ? false : await confirmWaitingForPerson(preview)
         case .reject: return false
         }
     }
@@ -341,6 +410,7 @@ final class BrowserToolExecutor {
         alwaysShowPage: Bool = false
     ) async -> String {
         await session.settle()
+        await session.waitForDownloads()
         let observed = await session.observe()
         recordCurrentPage()
         await showCurrentPage()
@@ -474,6 +544,14 @@ final class BrowserToolExecutor {
         }
         let start = before()
         let result = await session.navigate(to: url, timeout: 30)
+        if result.error == BrowserSession.downloadStartedReason {
+            if session.isPageLoaded {
+                return await outcome("navigate", target: url, after: start, alwaysShowPage: true)
+            }
+            await session.waitForDownloads()
+            let line = BrowserStateFormatter.success(action: "navigate", target: url, result: "a file download")
+            return ([line] + session.drainDialogNotes()).joined(separator: "\n")
+        }
         guard result.success else {
             return BrowserStateFormatter.failure(
                 action: "navigate",
@@ -696,6 +774,15 @@ final class BrowserToolExecutor {
                 target: nil,
                 reason: "`reason` is required",
                 hint: "Say what the user should do, like \"Sign in to github.com\"."
+            )
+        }
+        guard answerer != .nobody else {
+            return BrowserStateFormatter.failure(
+                action: "ask_user",
+                target: nil,
+                reason: "nobody is here to take the browser in this run",
+                hint: "Do not ask again. Finish with browser_done and say what the user needs to do "
+                    + "(\(reason)) before this can be retried."
             )
         }
         let start = before()

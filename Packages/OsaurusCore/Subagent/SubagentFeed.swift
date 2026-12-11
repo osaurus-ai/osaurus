@@ -150,6 +150,7 @@ public final class SubagentFeed: @unchecked Sendable {
     private let lock = NSLock()
     private var _events: [SubagentActivityEvent] = []
     private var _delegatedSessionId: String?
+    private var _keepsRunLog = false
     private var eventRevision: UInt64 = 0
     /// Serializes `CurrentValueSubject.send` without holding the event-buffer
     /// lock across subscriber callbacks. Recursive locking keeps a synchronous
@@ -230,6 +231,20 @@ public final class SubagentFeed: @unchecked Sendable {
     }
 
     public func currentStatus() -> SubagentRunStatus { statusSubject.value }
+
+    /// Keep this run's step log after it finishes even though its kind is
+    /// not one that always does: a workflow pane that showed a browser run.
+    public func keepRunLog() {
+        lock.lock()
+        _keepsRunLog = true
+        lock.unlock()
+    }
+
+    var keepsRunLog: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _keepsRunLog || SubagentRunLog.persistedKindIds.contains(kindId)
+    }
 
     /// Mutate the event buffer under the lock and publish the resulting
     /// snapshot through a revision-aware serial funnel.
@@ -426,9 +441,10 @@ public struct SubagentRunLog: Codable, Sendable, Equatable {
 
 extension SubagentFeed {
     /// Snapshot a finished run for persistence. Nil while running, and for
-    /// kinds outside `SubagentRunLog.persistedKindIds`.
+    /// kinds outside `SubagentRunLog.persistedKindIds` unless `keepRunLog()`
+    /// was called.
     public func finishedRunLog() -> SubagentRunLog? {
-        guard SubagentRunLog.persistedKindIds.contains(kindId),
+        guard keepsRunLog,
             case .finished(let success, let summary) = currentStatus()
         else { return nil }
         let all = currentEvents()

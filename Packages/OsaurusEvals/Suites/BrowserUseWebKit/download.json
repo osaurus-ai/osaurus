@@ -1,0 +1,23 @@
+{
+  "id": "browseruse-webkit.download",
+  "domain": "subagent",
+  "label": "BrowserUse (WebKit) • download a file and report where it went",
+  "query": "Open {base}download.html and download the quarterly report. Tell me where it was saved.",
+  "notes": "LIVE, real WebKit. The link answers with Content-Disposition: attachment. The download goes through the autonomy gate (the lane approves it) and saves to the lane's throwaway Downloads folder. Scored by the file the run saved, the summary naming it, and the page staying put (a download does not replace the page).",
+  "fixtures": {},
+  "expect": {
+    "subagent": {
+      "lane": "browser_use_webkit",
+      "maxSteps": 8,
+      "expectSuccess": true,
+      "expectEnvelopeKind": "success",
+      "expectResultKind": "browser_use",
+      "probes": [
+        { "expression": "location.pathname", "equals": "/download.html" }
+      ],
+      "expectDownloads": ["report.csv"],
+      "summaryContains": ["report.csv"],
+      "expectVerbsInOrder": ["navigate", "click"]
+    }
+  }
+}

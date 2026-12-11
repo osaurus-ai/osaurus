@@ -113,6 +113,16 @@ struct TaskDetailSheet: View {
                     WorkflowRunLauncher.open(runID: runId)
                 }
             }
+            if let browser = BrowserRunPresenceRegistry.shared.livePresence(taskId: task.id) {
+                SettingsLinkRow(
+                    title: "Browser",
+                    description: L("The page this task's browser is on"),
+                    icon: "pip",
+                    actionTitle: "Watch Live"
+                ) {
+                    BrowserPreviewWindow.show(agentId: browser.agentId)
+                }
+            }
             if hasAutomation {
                 SettingsLinkRow(title: "Automation", description: L("What started this task"), actionTitle: "Open") {
                     onClose()

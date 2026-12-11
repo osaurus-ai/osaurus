@@ -507,8 +507,13 @@ While an iPhone is in the account, each Mac keeps one conversation tagged
   oldest first. `recent` holds up to 20 settled items, newest first.
 - Kinds:
   - `tool_approval`, `owner_approval`, `clarification`, `workflow_dialog`;
-  - `config_approval`, `computer_use`, `secret_request`, `elicitation`, `privacy_review`;
+  - `config_approval`, `computer_use`, `browser_handoff`, `secret_request`, `elicitation`,
+    `privacy_review`;
   - `inbound_message`, `inbound_shared_run`, `agent_notice`.
+
+  A `browser_handoff` is an agent's browser waiting on the person (a sign-in, a file to upload,
+  a CAPTCHA). It offers `open` and `deny`: the page is answered on the Mac, and `deny` declines
+  it from the iPhone.
 
   An unknown kind SHOULD be shown with its title, body and `open`.
 - Labels in `requester`, `agent` and `decided_by` are already formatted. Show them as they are.

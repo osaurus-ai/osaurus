@@ -131,6 +131,64 @@ struct BrowserRunPresenceTests {
         registry.end(second)
     }
 
+    @Test func theWindowFollowsTheRunThatHasTheBrowserNotOneQueuedBehindIt() async throws {
+        let registry = BrowserRunPresenceRegistry()
+        let agent = UUID()
+        let first = registry.begin(id: "run-1", hostToolCallId: "row-1", agentId: agent)
+        try await Task.sleep(nanoseconds: 2_000_000)
+        let second = registry.begin(id: "run-2", hostToolCallId: "row-2", agentId: agent)
+        registry.markQueued(second)
+        #expect(second.state == .queued)
+        #expect(second.isLive)
+        #expect(registry.liveHostToolCallIds == ["row-1", "row-2"], "a queued run still shows its card")
+        #expect(registry.livePresence(agentId: agent) === first)
+
+        registry.end(first)
+        #expect(registry.livePresence(agentId: agent) == nil, "nothing has the browser while the next one waits")
+        registry.activate(second)
+        #expect(second.state == .running)
+        #expect(registry.livePresence(agentId: agent) === second)
+        registry.end(second)
+    }
+
+    @Test func withSeveralLiveRunsTheNewestHasTheWindow() async throws {
+        let registry = BrowserRunPresenceRegistry()
+        let agent = UUID()
+        let older = registry.begin(id: "run-a", hostToolCallId: "row-a", agentId: agent)
+        try await Task.sleep(nanoseconds: 2_000_000)
+        let newer = registry.begin(id: "run-b", hostToolCallId: "row-b", agentId: agent)
+        for _ in 0 ..< 20 { #expect(registry.livePresence(agentId: agent) === newer) }
+        registry.end(older)
+        registry.end(newer)
+    }
+
+    @Test func aTaskRowFindsTheRunOfItsOwnTaskOrOneBelowIt() {
+        let registry = BrowserRunPresenceRegistry()
+        let workflowTask = UUID()
+        let browserTask = UUID()
+        let presence = registry.begin(
+            id: "run-t",
+            hostToolCallId: "row-t",
+            agentId: UUID(),
+            taskIds: [browserTask, workflowTask]
+        )
+        #expect(registry.livePresence(taskId: browserTask) === presence)
+        #expect(registry.livePresence(taskId: workflowTask) === presence)
+        #expect(registry.livePresence(taskId: UUID()) == nil)
+        registry.end(presence)
+        #expect(registry.livePresence(taskId: workflowTask) == nil, "only a live run offers Watch Live")
+    }
+
+    @Test func aTasksLineageWalksUpItsParents() {
+        let store = TaskStore(database: nil)
+        let root = TaskStoreTests.task(title: "Root")
+        let child = TaskStoreTests.task(title: "Child", parentId: root.id)
+        store.record(root)
+        store.record(child)
+        #expect(BrowserRunPresenceRegistry.taskLineage(of: child.id, in: store) == [child.id, root.id])
+        #expect(BrowserRunPresenceRegistry.taskLineage(of: nil, in: store).isEmpty)
+    }
+
     @Test func onlyRecentFinishedRunsAreKept() {
         let registry = BrowserRunPresenceRegistry()
         for index in 0 ..< BrowserRunPresenceRegistry.maxFinished + 3 {

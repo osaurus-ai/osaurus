@@ -1079,6 +1079,7 @@ public actor WorkflowRunner {
                 await self?.setAwaitingUser(recordID, waiting: waiting)
                 await outer?(waiting)
             })
+            let queueWait = clock.observer(chainingTo: ChatExecutionContext.queueWait?.notify)
             let context = WorkflowNodeContext(
                 runID: request.runID, workflowID: request.workflowID, workflowName: request.workflowName,
                 node: node, input: input, bindings: bindings, model: model,
@@ -1107,7 +1108,9 @@ public actor WorkflowRunner {
             do {
                 let outcome = try await valueWithDeadline(seconds: timeout, clock: clock, operationName: node.name) {
                     try await ChatExecutionContext.$approvalWait.withValue(.init(notify: personWait)) {
-                        try await executor.execute(context, awaitingUser: personWait)
+                        try await ChatExecutionContext.$queueWait.withValue(.init(notify: queueWait)) {
+                            try await executor.execute(context, awaitingUser: personWait)
+                        }
                     }
                 }
                 let issues = JSONSchemaValidator.validate(outcome.output, against: schema)

@@ -273,11 +273,62 @@ struct BrowserPreviewWindowTests {
             #expect(window.model.mode == .asking(reason: "Sign in to example"))
             #expect(!window.panel.blocksPageInput, "the user can use the page")
             #expect(window.panel.isVisible)
+            let asking = window.panel.frame
 
             window.handoff?.resolve(.completed)
             #expect(await wait.value == .completed)
-            #expect(!BrowserPreviewWindow.isOpen(for: agentId), "a window opened for the question closes after")
-            #expect(h.session.liveWebView?.window != nil, "the view went back to its host window")
+            #expect(BrowserPreviewWindow.isOpen(for: agentId), "the window stays open after the question")
+            #expect(window.model.mode == .watching)
+            #expect(window.panel.frame.width < asking.width, "it shrinks back to the panel it opened as")
+        }
+    }
+
+    @Test func aQuestionIsAlsoAnAttentionItemThatOpensTheBrowser() async throws {
+        try await withHarness { h in
+            _ = await h.open("login.html")
+            _ = h.beginRun()
+            let agentId = h.agentId
+            let wait = Task { @MainActor in
+                await BrowserSessionManager.shared.handToUser(agentId: agentId, reason: "Sign in to example")
+            }
+            await eventually { BrowserPreviewWindow.window(for: agentId)?.handoff != nil }
+            let item = try #require(
+                AttentionCenter.shared.pending.first { $0.kind == .browserHandoff && $0.body == "Sign in to example" }
+            )
+            #expect(item.link == .browser(agentId: agentId))
+            #expect(item.kind.isBlocking)
+            #expect(item.actions.contains(.open) && item.actions.contains(.deny))
+
+            AttentionCenter.shared.resolve(id: item.id, with: AttentionProducers.inline(.denied))
+            #expect(await wait.value == .declined, "Decline from the Inbox ends the question")
+            #expect(!AttentionCenter.shared.pending.contains { $0.id == item.id })
+        }
+    }
+
+    @Test func aBackgroundQuestionWaitsWithoutOpeningTheWindowUntilTheUserDoes() async throws {
+        try await withHarness { h in
+            _ = await h.open("login.html")
+            _ = h.beginRun()
+            let agentId = h.agentId
+            let wait = Task { @MainActor in
+                await BrowserSessionManager.shared.handToUser(
+                    agentId: agentId,
+                    reason: "Sign in to example",
+                    bringsWindowForward: false
+                )
+            }
+            await eventually { BrowserSessionManager.shared.pendingHandoff(for: agentId) != nil }
+            #expect(!BrowserPreviewWindow.isOpen(for: agentId), "a background run does not push a window forward")
+            let item = try #require(AttentionCenter.shared.pending.first { $0.kind == .browserHandoff })
+            #expect(!item.hasInlineCard, "nothing on screen shows it, so notifications do")
+
+            BrowserSessionManager.shared.openSessionWindow(for: agentId)
+            let window = try h.window()
+            #expect(window.model.mode == .asking(reason: "Sign in to example"), "the opened window shows the question")
+            window.handoff?.resolve(.completed)
+            #expect(await wait.value == .completed)
+            #expect(BrowserSessionManager.shared.pendingHandoff(for: agentId) == nil)
+            #expect(!AttentionCenter.shared.pending.contains { $0.id == item.id }, "the item is settled")
         }
     }
 
@@ -309,7 +360,9 @@ struct BrowserPreviewWindowTests {
                 timeout: 0.3
             )
             #expect(timedOut == .timedOut)
-            #expect(!BrowserPreviewWindow.isOpen(for: agentId))
+            #expect(BrowserPreviewWindow.isOpen(for: agentId), "the window stays for the user to look at")
+            let window = try h.window()
+            #expect(window.model.mode == .watching)
 
             let token = InterruptToken()
             let stopper = Task { @MainActor in
@@ -342,31 +395,64 @@ struct BrowserPreviewWindowTests {
 
     // MARK: - Run lifecycle
 
-    @Test func thePanelClosesWithTheRunAndReopensOnTheNext() async throws {
+    @Test func theWindowStaysOpenBetweenRunsWhereTheUserPutIt() async throws {
         try await withHarness { h in
             _ = await h.open("login.html")
             let first = h.beginRun()
             let window = try #require(BrowserPreviewWindow.show(agentId: h.agentId))
             let webView = try #require(h.session.liveWebView)
+            let placed = window.panel.frame.offsetBy(dx: -40, dy: 30)
+            window.panel.setFrame(placed, display: true)
 
             BrowserRunPresenceRegistry.shared.end(first)
-            await eventually { !BrowserPreviewWindow.isOpen(for: h.agentId) }
-            #expect(!BrowserPreviewWindow.isOpen(for: h.agentId))
-            #expect(webView.window != nil && webView.window !== window.panel, "back in the hidden host")
-            #expect(BrowserPreviewWindow.defaults.bool(forKey: BrowserPreviewWindow.reopenKey))
+            await eventually { window.model.mode == .browsing }
+            #expect(BrowserPreviewWindow.window(for: h.agentId) === window, "the run ending keeps the window")
+            #expect(window.model.mode == .browsing)
+            #expect(!window.panel.blocksPageInput, "between runs the user can browse")
+            #expect(window.panel.frame == placed, "and it stays where it was")
+            #expect(webView.window === window.panel)
 
             _ = h.beginRun()
+            BrowserPreviewWindow.runDidBegin(agentId: h.agentId)
+            #expect(BrowserPreviewWindow.window(for: h.agentId) === window)
+            #expect(window.model.mode == .watching)
+            #expect(window.panel.frame == placed)
+        }
+    }
+
+    @Test func anAgentGetsItsWindowBackUntilTheUserClosesIt() async throws {
+        try await withHarness { h in
+            _ = await h.open("login.html")
+            let other = UUID()
+            #expect(!BrowserPreviewWindow.reopens(h.agentId))
+            BrowserPreviewWindow.runDidBegin(agentId: h.agentId)
+            #expect(!BrowserPreviewWindow.isOpen(for: h.agentId), "a window the user never opened stays closed")
+
+            _ = h.beginRun()
+            _ = try #require(BrowserPreviewWindow.show(agentId: h.agentId))
+            #expect(BrowserPreviewWindow.reopens(h.agentId))
+            #expect(!BrowserPreviewWindow.reopens(other), "per agent")
+
+            BrowserPreviewWindow.close(for: h.agentId)
+            #expect(BrowserPreviewWindow.reopens(h.agentId), "the app closing it (quit, session closed) keeps it")
             BrowserPreviewWindow.runDidBegin(agentId: h.agentId)
             let reopened = try h.window()
             #expect(reopened.model.mode == .watching)
 
             reopened.panel.close()
-            #expect(
-                !BrowserPreviewWindow.defaults.bool(forKey: BrowserPreviewWindow.reopenKey),
-                "closing it during a run means the user does not want it"
-            )
+            #expect(!BrowserPreviewWindow.reopens(h.agentId), "the user closing it means they do not want it")
             BrowserPreviewWindow.runDidBegin(agentId: h.agentId)
             #expect(!BrowserPreviewWindow.isOpen(for: h.agentId))
+            #expect(h.session.liveWebView?.window != nil, "the view went back to its host window")
+        }
+    }
+
+    @Test func theWindowFollowsTheUserToTheirSpace() async throws {
+        try await withHarness { h in
+            _ = await h.open("login.html")
+            let window = try #require(BrowserPreviewWindow.show(agentId: h.agentId))
+            #expect(window.panel.collectionBehavior.contains(.moveToActiveSpace))
+            #expect(window.panel.collectionBehavior.contains(.fullScreenAuxiliary))
         }
     }
 

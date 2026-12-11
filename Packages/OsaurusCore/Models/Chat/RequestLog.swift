@@ -1034,6 +1034,7 @@ struct RequestLog: Identifiable, Sendable, Codable {
         case .workflowDialog: return L("a workflow form")
         case .configApproval: return L("a configuration change")
         case .computerUse: return L("a Computer Use step")
+        case .browserHandoff: return L("a browser handoff")
         case .secretRequest: return L("a secret request")
         case .elicitation: return L("an MCP form")
         case .privacyReview: return L("a privacy review")

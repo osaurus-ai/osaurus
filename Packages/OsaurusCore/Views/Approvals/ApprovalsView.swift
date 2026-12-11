@@ -331,6 +331,7 @@ enum ApprovalPresentation {
         case .toolApproval, .ownerApproval, .configApproval, .computerUse: return "checkmark.shield"
         case .clarification: return "questionmark.bubble"
         case .workflowDialog, .elicitation: return "list.bullet.rectangle"
+        case .browserHandoff: return "safari"
         case .secretRequest: return "key"
         case .privacyReview: return "eye.slash"
         case .inboundMessage: return "bubble.left"
@@ -401,6 +402,7 @@ enum ApprovalPresentation {
         switch kind {
         case .workflowDialog, .elicitation: return "Fill In Form"
         case .secretRequest: return "Enter Secret"
+        case .browserHandoff: return "Open Browser"
         default: return "Open"
         }
     }

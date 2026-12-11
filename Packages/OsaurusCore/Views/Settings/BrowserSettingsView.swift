@@ -307,7 +307,7 @@ struct BrowserSettingsView: View {
                 icon: "pip",
                 title: "Watch or take over",
                 text: L(
-                    "Watch Live opens a small window with the live page. Take Over pauses the agent and gives you the page; Resume hands it back. Stop a run from its card in chat or from that window."
+                    "Watch Live opens a small window with the live page. It stays open between runs until you close it. Take Over pauses the agent and gives you the page; Resume hands it back. Stop a run from its card in chat or from that window."
                 )
             )
             CapabilityExplainerRow(

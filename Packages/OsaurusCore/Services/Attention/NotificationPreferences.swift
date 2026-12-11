@@ -30,7 +30,7 @@ public enum NotificationChannelID: String, Codable, Sendable, CaseIterable {
 public enum NotificationCategory: String, Codable, Sendable, CaseIterable {
     /// Tool approvals, owner approvals, config plans, Computer Use, secrets, MCP forms, privacy reviews.
     case approvals
-    /// Clarifying questions and workflow forms.
+    /// Clarifying questions, workflow forms and Browser Use handoffs.
     case questions
     /// Channel messages and messages from other participants.
     case messages
@@ -44,7 +44,7 @@ public enum NotificationCategory: String, Codable, Sendable, CaseIterable {
         case .toolApproval, .ownerApproval, .configApproval, .computerUse, .secretRequest, .elicitation,
             .privacyReview:
             self = .approvals
-        case .clarification, .workflowDialog: self = .questions
+        case .clarification, .workflowDialog, .browserHandoff: self = .questions
         case .inboundMessage: self = .messages
         case .inboundSharedRun: self = .sharedConversations
         case .agentNotice: self = .agentNotices

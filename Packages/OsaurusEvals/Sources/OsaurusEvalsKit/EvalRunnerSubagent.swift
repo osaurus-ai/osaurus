@@ -956,6 +956,13 @@ extension EvalRunner {
                 fail: "verb order \(order) not a subsequence of [\(run.verbs.joined(separator: ","))]"
             )
         }
+        if let expected = exp.expectDownloads {
+            check(
+                Set(run.downloads) == Set(expected),
+                pass: "downloads == \(expected)",
+                fail: "downloads = \(run.downloads) != \(expected)"
+            )
+        }
         notes.append("verbs: [\(run.verbs.joined(separator: ","))]")
         if let finalURL = run.finalURL { notes.append("final page: \(finalURL)") }
 

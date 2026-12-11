@@ -20,6 +20,8 @@ public struct BrowserWebKitEvalRun: Sendable {
     public let verbs: [String]
     /// Address of the page the run ended on.
     public let finalURL: String?
+    /// Names of the files the run saved.
+    public let downloads: [String]
 }
 
 /// WebKit did not answer in this process (no window server, sandboxed
@@ -51,6 +53,8 @@ extension SubagentJobEvaluator {
         let previousCatalog = BrowserSessionCatalog.overrideDirectory
         BrowserSessionCatalog.overrideDirectory = catalogDir
         BrowserSessionCatalog.resetCacheForTests()
+        let previousDownloads = BrowserSession.downloadsDirectory
+        BrowserSession.downloadsDirectory = catalogDir.appendingPathComponent("Downloads", isDirectory: true)
 
         let agentId = UUID()
         let executor = BrowserToolExecutor(
@@ -70,6 +74,7 @@ extension SubagentJobEvaluator {
             BrowserSessionCatalog.flushWritesForTests()
             BrowserSessionCatalog.overrideDirectory = previousCatalog
             BrowserSessionCatalog.resetCacheForTests()
+            BrowserSession.downloadsDirectory = previousDownloads
             try? FileManager.default.removeItem(at: catalogDir)
         }
 
@@ -98,8 +103,15 @@ extension SubagentJobEvaluator {
             values[probe] = error.map { "error: \($0)" } ?? Self.probeString(result)
         }
         let finalURL = session.liveWebView?.url?.absoluteString
+        let downloads = executor.downloads.map { ($0 as NSString).lastPathComponent }
         await cleanup()
-        return BrowserWebKitEvalRun(transcript: transcript, probes: values, verbs: verbs.all, finalURL: finalURL)
+        return BrowserWebKitEvalRun(
+            transcript: transcript,
+            probes: values,
+            verbs: verbs.all,
+            finalURL: finalURL,
+            downloads: downloads
+        )
     }
 
     private static func probeString(_ value: Any?) -> String {

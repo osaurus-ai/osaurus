@@ -248,6 +248,7 @@ final class HomeNeedsYouModel: ObservableObject {
         case .clarification: return "questionmark.bubble"
         case .workflowDialog, .elicitation: return "list.bullet.rectangle"
         case .computerUse: return "cursorarrow.rays"
+        case .browserHandoff: return "safari"
         case .secretRequest: return "key"
         case .privacyReview: return "eye.slash"
         case .inboundMessage: return "bubble.left"

@@ -20,6 +20,7 @@ Every "needs you" moment is one `AttentionItem`
 | `workflow_dialog`      | Parked workflow forms (`NotificationService`)                             | yes      |
 | `config_approval`      | `ConfigApprovalQueue.requestApproval`                                     | yes      |
 | `computer_use`         | `ComputerUsePromptQueue.requestConfirmation`                              | yes      |
+| `browser_handoff`      | `BrowserSessionManager.handToUser` (Browser Use's `browser_ask_user`)     | yes      |
 | `secret_request`       | `RemoteSecretPromptQueue.request`                                         | yes      |
 | `elicitation`          | `MCPElicitationPromptService`                                             | yes      |
 | `privacy_review`       | `PrivacyReviewService` (a hosted run's Privacy Filter review)            | yes      |

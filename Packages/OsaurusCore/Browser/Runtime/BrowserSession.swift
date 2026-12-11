@@ -19,7 +19,7 @@ import Foundation
 import WebKit
 
 @MainActor
-final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     /// Per-agent WebKit profile identifier backing the `WKWebsiteDataStore`.
     let profileId: UUID
 
@@ -61,12 +61,7 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             name: BrowserPageScripts.activityHandlerName
         )
 
-        webView = WKWebView(
-            frame: NSRect(origin: .zero, size: Self.viewportSize),
-            configuration: config
-        )
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
+        webView = makePage(configuration: config)
         webView.configuration.defaultWebpagePreferences.allowsContentJavaScript = true
     }
 
@@ -161,22 +156,65 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// The live WebView, exposed so the preview window can show it. The
     /// delegates stay with this session; the window observes URL and title
-    /// through KVO.
+    /// through KVO. With a popup open this is the popup.
     var liveWebView: WKWebView? {
         webView
     }
 
-    /// Releases the underlying webview. Safe to call multiple times.
+    /// Releases the underlying webviews. Safe to call multiple times.
     func tearDown() {
-        webView?.stopLoading()
-        webView?.navigationDelegate = nil
-        webView?.uiDelegate = nil
+        for view in pages {
+            view.stopLoading()
+            view.navigationDelegate = nil
+            view.uiDelegate = nil
+        }
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
+        openers = []
         webView = nil
+        credentialPrompter = nil
+        filePicker = nil
+        downloadApprover = nil
         if let continuation = navigationContinuation {
             navigationContinuation = nil
             continuation.resume(returning: nil)
         }
+    }
+
+    // MARK: - Popups
+
+    /// Pages that opened the current one, oldest first. A sign-in or payment
+    /// popup opens on top of its page; closing it (or `browser_back` from
+    /// its first page) returns to the page below, which is still there.
+    private var openers: [WKWebView] = []
+    /// Pages one session holds at most, the first included. Past that a new
+    /// window opens in the current page instead.
+    static let maxPages = 3
+    /// The page the agent drives changed: `closed` tells whether the old one
+    /// is gone (a popup closed) or waiting below the new one.
+    var onPageChange: (@MainActor (_ old: WKWebView, _ new: WKWebView, _ closed: Bool) -> Void)?
+
+    /// Every open page, the one the agent drives last.
+    var pages: [WKWebView] { openers + [webView].compactMap { $0 } }
+    var openPageCount: Int { pages.count }
+
+    private func makePage(configuration: WKWebViewConfiguration) -> WKWebView {
+        let view = WKWebView(frame: NSRect(origin: .zero, size: Self.viewportSize), configuration: configuration)
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        return view
+    }
+
+    /// Back to the page that opened this one.
+    private func closeTopPage(note: String) {
+        guard let closing = webView, let opener = openers.popLast() else { return }
+        closing.stopLoading()
+        closing.navigationDelegate = nil
+        closing.uiDelegate = nil
+        resumeNavigation(with: BrowserNavigationSuperseded())
+        webView = opener
+        documentGeneration += 1
+        dialogNotes.append(note)
+        onPageChange?(closing, opener, true)
     }
 
     // MARK: - Page engine
@@ -659,6 +697,9 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         if navError is BrowserNavigationSuperseded {
             return (false, "Navigation was superseded by a newer navigation.")
         }
+        if navError is BrowserDownloadStarted {
+            return (false, Self.downloadStartedReason)
+        }
         if let blocked = navError as? BrowserNavigationBlocked {
             return (false, blocked.reason)
         }
@@ -677,6 +718,11 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     func goBack() async -> (success: Bool, error: String?) {
         guard let webView else { return (false, "Browser session was torn down.") }
         guard hasNavigated else { return (false, "No page loaded. Call browser_navigate first.") }
+        if !webView.canGoBack, !openers.isEmpty {
+            closeTopPage(note: "the window closed; you are back on the page that opened it")
+            await settle(maxWait: 3)
+            return (true, nil)
+        }
         guard webView.canGoBack else { return (false, "No back history in this session.") }
         webView.goBack()
         try? await Task.sleep(nanoseconds: 300_000_000)
@@ -688,6 +734,99 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     private struct BrowserNavigationSuperseded: Error {}
     struct BrowserNavigationBlocked: Error {
         let reason: String
+    }
+
+    // MARK: - Page process
+
+    /// When the page's web process last quit and the page was reloaded. A
+    /// page that keeps crashing it is reloaded once per interval, not in a
+    /// loop.
+    private var lastProcessReload: Date?
+    static let processReloadInterval: TimeInterval = 30
+
+    /// WebKit's page process quit (out of memory, a crash). The view is blank
+    /// until something loads, so reload once and tell the model either way.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        inFlightRequests = 0
+        let now = Date()
+        if let last = lastProcessReload, now.timeIntervalSince(last) < Self.processReloadInterval {
+            tellModel(
+                "the page stopped responding again (its web process quit), so it was left blank. "
+                    + "Navigate to it again, or get there another way"
+            )
+            return
+        }
+        lastProcessReload = now
+        tellModel("the page stopped responding (its web process quit) and was reloaded")
+        if webView.url != nil { webView.reload() }
+    }
+
+    // MARK: - HTTP sign-in
+
+    /// Asks the person for an HTTP sign-in (Basic, Digest, NTLM). The
+    /// preview window sets it while the user has the page; while the agent
+    /// drives it is nil and the sign-in waits for a handoff.
+    var credentialPrompter:
+        (@MainActor (_ host: String, _ realm: String?, _ failedBefore: Bool) async -> URLCredential?)?
+    /// The last main-frame address a load went to.
+    private var requestedURL: URL?
+    /// A page whose HTTP sign-in the agent could not answer. The next
+    /// question loads it again so the user gets the prompt.
+    private(set) var pendingSignInURL: URL?
+
+    static let signInMethods: Set<String> = [
+        NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM,
+    ]
+
+    func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        guard Self.signInMethods.contains(space.authenticationMethod) else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        let host = space.host
+        if let prompter = credentialPrompter {
+            let failedBefore = challenge.previousFailureCount > 0
+            let realm = space.realm
+            Task { @MainActor in
+                if let credential = await prompter(host, realm, failedBefore) {
+                    completionHandler(.useCredential, credential)
+                } else {
+                    completionHandler(.cancelAuthenticationChallenge, nil)
+                }
+            }
+            return
+        }
+        pendingSignInURL = requestedURL ?? URL(string: "\(space.protocol ?? "https")://\(host):\(space.port)/")
+        tellModel(
+            "\(host) asks for a username and password (an HTTP sign-in). Call browser_ask_user so the user "
+                + "can sign in; never guess or type credentials yourself"
+        )
+        completionHandler(.cancelAuthenticationChallenge, nil)
+    }
+
+    /// Tells the model about an engine event: through the pending
+    /// `navigate` when one is waiting on this load, else with the next
+    /// action's outcome.
+    private func tellModel(_ event: String) {
+        if navigationContinuation != nil {
+            let sentence = event.prefix(1).uppercased() + event.dropFirst() + "."
+            resumeNavigation(with: BrowserNavigationBlocked(reason: sentence))
+        } else {
+            dialogNotes.append(event)
+        }
+    }
+
+    /// Loads the page that asked for an HTTP sign-in again, now that the
+    /// user has the page and can answer it.
+    func retryPendingSignIn() {
+        guard let url = pendingSignInURL, let webView else { return }
+        pendingSignInURL = nil
+        webView.load(URLRequest(url: url))
     }
 
     // MARK: - Properties
@@ -711,6 +850,12 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
             }
             return
         }
+        if navigationAction.shouldPerformDownload {
+            startingDownloads += 1
+            decisionHandler(.download)
+            return
+        }
+        if navigationAction.targetFrame?.isMainFrame == true { requestedURL = navigationAction.request.url }
         decisionHandler(.allow)
     }
 
@@ -719,27 +864,20 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         decidePolicyFor navigationResponse: WKNavigationResponse,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
     ) {
-        // Non-renderable responses are file downloads; unsupported for now —
-        // fail with a typed reason instead of silently doing nothing.
-        guard navigationResponse.canShowMIMEType else {
-            decisionHandler(.cancel)
-            if navigationResponse.isForMainFrame {
-                let mime =
-                    (navigationResponse.response as? HTTPURLResponse)?
-                    .value(forHTTPHeaderField: "Content-Type") ?? "unknown type"
-                resumeNavigation(
-                    with: BrowserNavigationBlocked(
-                        reason:
-                            "The page responded with a file download (\(mime)). Downloads aren't supported in the agent browser."
-                    )
-                )
-            }
+        // Non-renderable responses and attachments are file downloads. They
+        // save to Downloads (after the gate when the agent started them), and
+        // a `navigate` that landed on one reports the download.
+        guard navigationResponse.canShowMIMEType, !Self.isAttachment(navigationResponse.response) else {
+            startingDownloads += 1
+            decisionHandler(.download)
+            if navigationResponse.isForMainFrame { resumeNavigation(with: BrowserDownloadStarted()) }
             return
         }
         decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
         documentGeneration += 1
         inFlightRequests = 0
         hasNavigated = true
@@ -783,34 +921,237 @@ final class BrowserSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     // MARK: - WKUIDelegate (new windows / uploads)
 
-    /// `target="_blank"` links and `window.open` land here. There are no tabs
-    /// in the agent browser, so load the request in the SAME webview (subject
-    /// to the scheme policy) — without this, new-window links silently no-op.
+    /// `target="_blank"` links and `window.open` land here. The new window
+    /// opens on top of its page and keeps `window.opener`, so sign-in and
+    /// payment popups that report back to the page work. Past `maxPages`, or
+    /// from a page below the top, the request loads in the current page.
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url,
-            Self.navigationRefusalReason(for: url) == nil
-        {
-            webView.load(navigationAction.request)
+        let url = navigationAction.request.url
+        if url != nil, Self.navigationRefusalReason(for: url) != nil { return nil }
+        guard webView === self.webView, openPageCount < Self.maxPages else {
+            if url != nil { self.webView?.load(navigationAction.request) }
+            return nil
         }
-        return nil
+        let popup = makePage(configuration: configuration)
+        openers.append(webView)
+        self.webView = popup
+        let host = url?.host.map { " (\($0))" } ?? ""
+        dialogNotes.append(
+            "the page opened a new window\(host) and you are in it now. When it is done it may close "
+                + "itself; browser_back from its first page closes it and returns to the page that opened it"
+        )
+        onPageChange?(webView, popup, false)
+        return popup
     }
 
-    /// File inputs can't hand the page local files (that would be a local-file
-    /// exfiltration channel); decline the chooser but record it so the model
-    /// sees why the upload did nothing.
+    /// `window.close()` from a popup: back to the page that opened it.
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView === self.webView, !openers.isEmpty {
+            closeTopPage(note: "the window closed itself; you are back on the page that opened it")
+        } else if let index = openers.firstIndex(where: { $0 === webView }) {
+            openers.remove(at: index)
+            webView.navigationDelegate = nil
+            webView.uiDelegate = nil
+            onPageChange?(webView, self.webView, true)
+        }
+    }
+
+    /// Chooses the files a page asks for. The preview window sets it while
+    /// the user has the page; the agent never picks local files, which would
+    /// let a page read any file on the Mac.
+    var filePicker: (@MainActor (_ allowsMultiple: Bool, _ allowsDirectories: Bool) async -> [URL]?)?
+    /// Whether the run driving the page can hand it to a person. Set by the
+    /// executor for its run.
+    var canHandOff = false
+
     func webView(
         _ webView: WKWebView,
         runOpenPanelWith parameters: WKOpenPanelParameters,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
     ) {
-        dialogNotes.append("the page opened a file picker; uploads aren't supported, so it was closed")
+        if let filePicker {
+            let multiple = parameters.allowsMultipleSelection
+            let directories = parameters.allowsDirectories
+            Task { @MainActor in completionHandler(await filePicker(multiple, directories)) }
+            return
+        }
+        let host = webView.url?.host ?? "the site"
+        if canHandOff {
+            dialogNotes.append(
+                "the page opened a file picker, which was closed: only the user chooses files to upload. "
+                    + "Call browser_ask_user with a reason like \"Choose the file to upload to \(host)\"; "
+                    + "they pick it and hand the page back"
+            )
+        } else {
+            dialogNotes.append(
+                "the page opened a file picker, which was closed: only the user chooses files to upload, "
+                    + "and nobody can in this run"
+            )
+        }
         completionHandler(nil)
+    }
+
+    // MARK: - Downloads
+
+    /// Where downloads are saved. Var so tests use a throwaway folder.
+    static var downloadsDirectory: URL =
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads", isDirectory: true)
+
+    /// Asked before a download the agent started is saved; set by the
+    /// executor for its run so the autonomy gate decides. Without a run
+    /// (the user browsing) files save straight away.
+    var downloadApprover: (@MainActor (_ filename: String, _ host: String?) async -> Bool)?
+
+    struct Download: Equatable {
+        enum State: Equatable {
+            case awaitingApproval
+            case saving
+            case saved
+            case declined
+            case failed(String)
+        }
+
+        let filename: String
+        var path: URL?
+        var state: State
+
+        var isPending: Bool { state == .awaitingApproval || state == .saving }
+    }
+
+    private(set) var downloads: [Download] = []
+    private var downloadIndex: [ObjectIdentifier: Int] = [:]
+
+    /// The reason a `navigate` to a file download returns; the executor
+    /// reports the download instead of a page.
+    static let downloadStartedReason = "The address is a file download, not a page."
+
+    private struct BrowserDownloadStarted: Error {}
+
+    /// Waits for downloads still saving, up to `maxWait`. A download waiting
+    /// for approval does not count against it: a person is deciding.
+    func waitForDownloads(maxWait: TimeInterval = 30) async {
+        var deadline = Date().addingTimeInterval(maxWait)
+        let startDeadline = Date().addingTimeInterval(5)
+        while startingDownloads > 0 || downloads.contains(where: \.isPending), !Task.isCancelled {
+            if startingDownloads > 0, Date() >= startDeadline { startingDownloads = 0 }
+            if downloads.contains(where: { $0.state == .awaitingApproval }) {
+                deadline = Date().addingTimeInterval(maxWait)
+            } else if Date() >= deadline {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    /// Responses turned into downloads that WebKit has not named yet.
+    private var startingDownloads = 0
+
+    /// `name`, or `name (2)`, `name (3)`… when that is taken in `directory`.
+    nonisolated static func availableDownloadURL(in directory: URL, suggested: String) -> URL {
+        let cleaned =
+            suggested
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        let name = cleaned.isEmpty ? "download" : cleaned
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var candidate = directory.appendingPathComponent(name)
+        var number = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            let numbered = "\(base) (\(number))" + (ext.isEmpty ? "" : ".\(ext)")
+            candidate = directory.appendingPathComponent(numbered)
+            number += 1
+        }
+        return candidate
+    }
+
+    private static func isAttachment(_ response: URLResponse) -> Bool {
+        let disposition = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+        return disposition?.lowercased().hasPrefix("attachment") == true
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        navigationAction: WKNavigationAction,
+        didBecome download: WKDownload
+    ) {
+        download.delegate = self
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        navigationResponse: WKNavigationResponse,
+        didBecome download: WKDownload
+    ) {
+        download.delegate = self
+    }
+
+    func download(
+        _ download: WKDownload,
+        decideDestinationUsing response: URLResponse,
+        suggestedFilename: String,
+        completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
+    ) {
+        startingDownloads = max(0, startingDownloads - 1)
+        let filename = Self.availableDownloadURL(in: Self.downloadsDirectory, suggested: suggestedFilename)
+            .lastPathComponent
+        let index = downloads.count
+        downloads.append(Download(filename: filename, path: nil, state: .awaitingApproval))
+        downloadIndex[ObjectIdentifier(download)] = index
+        let host = response.url?.host
+        let approver = downloadApprover
+        Task { @MainActor [weak self] in
+            let approved = await approver?(filename, host) ?? true
+            guard let self else {
+                completionHandler(nil)
+                return
+            }
+            guard approved else {
+                self.downloads[index].state = .declined
+                self.dialogNotes.append("the page offered the file \"\(filename)\" and saving it was declined")
+                completionHandler(nil)
+                return
+            }
+            let directory = Self.downloadsDirectory
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let destination = Self.availableDownloadURL(in: directory, suggested: filename)
+            self.downloads[index].path = destination
+            self.downloads[index].state = .saving
+            completionHandler(destination)
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let index = downloadIndex.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        downloads[index].state = .saved
+        let path = downloads[index].path.map { Self.displayPath($0) } ?? downloads[index].filename
+        dialogNotes.append("the page downloaded \"\(downloads[index].filename)\" to \(path)")
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        guard let index = downloadIndex.removeValue(forKey: ObjectIdentifier(download)) else {
+            startingDownloads = max(0, startingDownloads - 1)
+            return
+        }
+        guard downloads[index].state != .declined else { return }
+        downloads[index].state = .failed(error.localizedDescription)
+        dialogNotes.append(
+            "downloading \"\(downloads[index].filename)\" failed: \(error.localizedDescription)"
+        )
+    }
+
+    /// `~/Downloads/x.pdf` rather than the full home path.
+    private static func displayPath(_ url: URL) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
     }
 
     // MARK: - Dialogs

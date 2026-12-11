@@ -28,7 +28,7 @@ Helpers come with Osaurus for the jobs none of your agents covers. Each does one
 
 - **Research** searches the web and reads pages to answer with sources.
 - **Files** reads, searches, writes, and edits files in this chat's working folder. Pick a folder with the Folder chip first. Reading your Downloads folder or Notes is Keeper's job, not this helper's.
-- **Browser** opens websites, clicks, types, and reads pages, including sites you are signed in to. It asks before anything sensitive. Watch Live on its card shows the page as it works, and Take Over lets you step in.
+- **Browser** opens websites, clicks, types, and reads pages, including sites you are signed in to. It asks before anything sensitive. Watch Live on its card (or on the task's row in Tasks) shows the page as it works, and Take Over lets you step in. The window stays open between its tasks until you close it, and Open Browser on a finished card brings it back.
 - **Code** writes and runs code. When the chat has a working folder it works there on this Mac, reading files before it changes them and running commands inside the folder. With no folder it works in an isolated sandbox as its own sandbox user, so it needs no custom agent with the sandbox turned on, and starts the Sandbox the first time it's used (macOS 26+); there it can write files, run commands, and install packages, but can't create plugins, run background processes, or call back into Osaurus.
 - **Computer** clicks and types in Mac apps with Computer Use. It is off until you turn it on, needs Accessibility, and runs only from a chat open on this Mac.
 

@@ -70,9 +70,22 @@ flowchart TD
 - **Model.** The parent chat model by default, with the standard per-agent
   model override and the single-residency handoff rules for local models.
 - **Result.** `summary`, `success`, `partial`, `steps`, `visited` (the pages
-  the run landed on), `usage` (the child's token counts and token/s) and
+  the run landed on), `downloads` (the files it saved, when any), `usage`
+  (the child's token counts and token/s) and
   `content_origin: web_content_untrusted`. The
   summary is prefixed with a note that it was derived from web content.
+- **One run per agent at a time.** A second run for the same agent waits in
+  a FIFO queue until the first ends; its card says "Waiting for another
+  browser run to finish". Runs of different agents never wait for each
+  other. Queue time is not charged to the run's budget or to a workflow
+  step's timeout, and Stop on a queued run takes it out of the queue.
+- **Who can answer.** A run started from chat has the user present. A
+  background or scheduled run, or one started by a workflow that runs
+  unattended, has the user away: approvals and questions wait in the Inbox
+  and the window is not brought forward. A run that nobody can answer (a
+  remote surface with no reviewer, or tools that deny unapproved prompts)
+  fails fast: actions that need approval and `browser_ask_user` come back
+  refused with a note to finish and say what needs the user.
 
 ## The child's tools
 
@@ -89,9 +102,9 @@ flowchart TD
 | `browser_select` | `id`, `option` | Choose a dropdown option by its text. |
 | `browser_press_key` | `key` | Enter, Escape, Tab, arrows, Backspace, or a combination like `cmd+a`. |
 | `browser_scroll` | `direction`, `id` | Scroll the page, or a list or panel. |
-| `browser_back` | none | Go back. |
+| `browser_back` | none | Go back. From a popup's first page, close the popup. |
 | `browser_wait` | `text`, `seconds` | Wait for text to appear, or a fixed time (up to 30 s). |
-| `browser_ask_user` | `reason` | Hand the page to the user (sign-in, CAPTCHA, an open choice) and wait. |
+| `browser_ask_user` | `reason` | Hand the page to the user (sign-in, a file to upload, CAPTCHA, an open choice) and wait. |
 | `browser_done` | `summary`, `success` | Finish. Ends the run. |
 
 ### What the model reads
@@ -170,10 +183,38 @@ users of the runner are unchanged.
 - **Settling** waits for document readiness, a quiet period with no DOM
   changes and no requests in flight, capped.
 - **Dialogs.** `alert()` is dismissed and reported; `confirm()` goes
-  through the gate as a consequential action; file choosers are declined.
+  through the gate as a consequential action.
+- **Popups.** `target="_blank"` links and `window.open` open a new page on
+  top of the one that opened it, keeping `window.opener`, so OAuth and
+  payment popups that report back to their page work. The model is told it
+  is in the new window. When the popup closes itself, or the model calls
+  `browser_back` from its first page, the run returns to the page below.
+  A session holds at most three pages; past that a new window loads in the
+  current page.
+- **Uploads.** The agent never chooses local files. While the user has the
+  page (Take Over, a question, or browsing), a file chooser opens a macOS
+  open panel on the preview window. While the agent drives, the chooser is
+  closed and the model is told to call `browser_ask_user` so the user can
+  pick the file; a run nobody can answer is told no one can.
+- **Downloads.** Attachments and files WebKit can't show are downloaded to
+  `~/Downloads`, never overwriting a file (`report (2).csv`). A download the
+  agent started goes through the gate as an `edit` first; one the user
+  started while holding the page saves without asking. The model reads
+  where the file went, and the run's result lists it under `downloads`. A
+  `browser_navigate` straight to a file reports the download instead of a
+  page.
+- **HTTP sign-in.** A site that asks for a username and password (Basic,
+  Digest, NTLM) while the agent drives is refused, and the model is told to
+  call `browser_ask_user`. The question reloads the page, and the user
+  answers the sign-in sheet on the preview window. The credential lasts for
+  this app session.
+- **A page whose web process quits** (out of memory, a crash) is reloaded
+  once, and the model is told. If it quits again within 30 seconds the page
+  is left blank and the model is told to get there again.
 - **Hosting.** The WebView always lives in a window: the preview window when
   it is open, otherwise a hidden host window, so pages see themselves as
-  visible and animations and lazy loading run.
+  visible and animations and lazy loading run. A page under a popup keeps
+  its own hidden window.
 
 ## What the user sees
 
@@ -192,7 +233,14 @@ collapse sticks) and shows:
 - The step count, the elapsed time, Stop, and **Watch Live**.
 - Each step's row is updated with its outcome ("Navigated to …",
   "Declined").
-- After the run: the summary and the pages visited, as links.
+- After the run: the summary, the pages visited as links, and **Open
+  Browser**, which shows the agent's browser on the page it was on. A
+  `run_workflow` row whose Browser worker ran keeps its pane (and the
+  button) after the run too, like a `browser_use` row.
+
+A run the Orchestrator started inside a task also gets **Watch Live** on
+its row in Tasks and in the task's details, so the user can find the
+browser of a run that is not in the open chat.
 
 While an approval card is pending, the target is outlined on the page and
 the thumbnail refreshed, so the user can see what they are approving.
@@ -216,17 +264,28 @@ WebView, so the user sees exactly the page the agent is on.
 - **Take Over** pauses the run before its next action, grows the window to
   full size and gives the page to the user. **Resume** hands it back; the
   agent gets a fresh page view with a note that the user changed things.
-- **Asking.** When the agent calls `browser_ask_user`, the window comes
-  forward with the reason and **Done** / **Decline**. If Osaurus is in the
-  background it asks for attention in the Dock instead of activating.
-  Closing the window counts as Done. A window opened only for the question
-  closes after it. The question times out after 10 minutes.
+- **Asking.** When the agent calls `browser_ask_user`, the window grows to
+  full size with the reason and **Done** / **Decline**. With the user
+  present it comes forward; if Osaurus is in the background it asks for
+  attention in the Dock instead of activating. Closing the window counts as
+  Done. After the question the window goes back to the size it had. The
+  question times out after 10 minutes.
+- **The question in the Inbox.** Every question is also a "Browser needs
+  you" item (`browser_handoff`) in the Inbox, Home and notifications.
+  **Open Browser** shows the window at the question; **Deny** declines it.
+  With the user away (a background or unattended run) only the item is
+  raised; opening the window picks the question up.
 - **Stop** in the window is the same as Stop on the card. Both end a run
   that is paused on Take Over or waiting on the user, and an action that
   was waiting does not run.
-- The panel closes when the run ends and reopens by itself on the next run
-  if it was open; closing it during a run turns that off. Its position is
-  remembered. This is window state, not a setting.
+- **It stays open.** The window stays open when a run ends, and the user
+  can browse as the agent until the next run makes it read-only again. Only
+  the user closes it. An agent whose window was open when its last run
+  ended (or when Osaurus quit) gets it back on its next run; closing it
+  turns that off for that agent. Run start and end never move or resize
+  it: only Take Over and questions grow it, and leaving them puts it back.
+  It follows the user to the current Space. Its position is remembered.
+  This is window state, not a setting.
 
 ## Sessions
 
@@ -261,10 +320,6 @@ WebView, so the user sees exactly the page the agent is on.
   Live sessions close after 15 minutes idle (the profile restores at its
   last page on next use). Sessions with a run in flight or an open window
   are never reaped.
-- **New windows, uploads, downloads.** `target="_blank"` links and
-  `window.open` load in the same view (there are no tabs). File choosers are
-  declined with a note the model reads. Downloads fail with a typed
-  "downloads aren't supported" error.
 
 ## Safety
 
@@ -279,7 +334,7 @@ Browser Use → Autonomy) plus the agent's own autonomy ceiling:
 |-------|-----------------|--------------------|
 | `read` | look, wait | auto |
 | `navigate` | navigate, back, scroll, ordinary clicks, plain key presses | auto |
-| `edit` | type, select | confirm |
+| `edit` | type, select, saving a download the agent started | confirm |
 | `consequential` | anything that submits, clicks on submit / buy / send / delete / sign-in looking targets, page `confirm()` dialogs | confirm |
 
 Cautious also confirms navigation; Trusted runs edits without asking but

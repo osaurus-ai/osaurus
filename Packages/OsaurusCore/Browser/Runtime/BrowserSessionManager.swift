@@ -49,6 +49,9 @@ public final class BrowserSessionManager {
         let session = BrowserSession(profileId: profileId)
         pool[agentId] = session
         if let webView = session.liveWebView { hostWindow.adopt(webView) }
+        session.onPageChange = { [weak self] old, new, closed in
+            self?.pageChanged(agentId: agentId, old: old, new: new, closed: closed)
+        }
         BrowserSessionCatalog.update(agentId: agentId) { record in
             record.isActive = true
             record.lastActivity = Date()
@@ -73,6 +76,49 @@ public final class BrowserSessionManager {
         } else {
             activeRunCounts[agentId] = next
         }
+    }
+
+    // MARK: - One run at a time
+
+    /// Runs waiting for each agent's browser, in arrival order. The first
+    /// holds it. An agent has one page, so two runs at once would drive
+    /// it against each other.
+    private var runQueues: [UUID: [UUID]] = [:]
+
+    /// Waits until this run has the agent's browser, after the runs that
+    /// asked before it. `onQueued` is called once when it has to wait.
+    /// Returns a lease to pass to `releaseRun`, or nil when the run was
+    /// stopped or cancelled first. The session is pinned while queued too.
+    func acquireRun(
+        for agentId: UUID,
+        onQueued: @MainActor @Sendable () async -> Void = {},
+        isInterrupted: @Sendable () -> Bool = { false }
+    ) async -> UUID? {
+        let lease = UUID()
+        beginRun(for: agentId)
+        runQueues[agentId, default: []].append(lease)
+        if runQueues[agentId]?.first != lease { await onQueued() }
+        while runQueues[agentId]?.first != lease {
+            if Task.isCancelled || isInterrupted() {
+                releaseRun(lease, for: agentId)
+                return nil
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        return lease
+    }
+
+    /// Ends a run's hold (or its place in the queue); the next run starts.
+    func releaseRun(_ lease: UUID, for agentId: UUID) {
+        guard var queue = runQueues[agentId], let index = queue.firstIndex(of: lease) else { return }
+        queue.remove(at: index)
+        runQueues[agentId] = queue.isEmpty ? nil : queue
+        endRun(for: agentId)
+    }
+
+    /// Runs waiting behind the one that has the agent's browser.
+    func queuedRunCount(for agentId: UUID) -> Int {
+        max(0, (runQueues[agentId]?.count ?? 0) - 1)
     }
 
     private func touch(_ agentId: UUID) {
@@ -115,7 +161,19 @@ public final class BrowserSessionManager {
     }
 
     private func unhost(_ session: BrowserSession) {
-        if let webView = session.liveWebView { hostWindow.release(webView) }
+        for webView in session.pages { hostWindow.release(webView) }
+    }
+
+    /// A popup opened or closed. The open window shows the page the agent
+    /// drives; every other live page waits, still rendering, in its own
+    /// hidden host window.
+    private func pageChanged(agentId: UUID, old: WKWebView, new: WKWebView, closed: Bool) {
+        if !BrowserPreviewWindow.showPage(new, for: agentId) { hostWindow.adopt(new) }
+        if closed {
+            hostWindow.release(old)
+        } else {
+            hostWindow.adopt(old)
+        }
     }
 
     /// The agent's live session if one exists in this run, else nil.
@@ -196,18 +254,40 @@ public final class BrowserSessionManager {
     /// How long a `browser_ask_user` handoff waits before the run moves on.
     static let handoffTimeoutSeconds: TimeInterval = 600
 
+    /// Questions still waiting on the user, by agent. A window opened later
+    /// (from the attention item, a card or Tasks) picks its agent's up.
+    private var handoffs: [UUID: BrowserHandoff] = [:]
+
+    func pendingHandoff(for agentId: UUID) -> BrowserHandoff? {
+        guard let handoff = handoffs[agentId], handoff.result == nil else { return nil }
+        return handoff
+    }
+
     /// Show the agent's live page to the user for something only they can do
     /// (sign in, a CAPTCHA, a choice) and wait for Done or Decline. The run
-    /// continues on the same page afterwards.
+    /// continues on the same page afterwards. The question is also raised as
+    /// an attention item that opens the window. A background run passes
+    /// `bringsWindowForward: false`: the window is not pushed in front of
+    /// the user's work, and the item is how they find it.
     func handToUser(
         agentId: UUID,
         reason: String,
         timeout: TimeInterval = handoffTimeoutSeconds,
+        bringsWindowForward: Bool = true,
         isInterrupted: @Sendable () -> Bool = { false }
     ) async -> BrowserUserHandoffResult {
         let session = session(for: agentId)
-        let handoff = BrowserPreviewWindow.beginHandoff(agentId: agentId, reason: reason)
+        let handoff = BrowserHandoff(reason: reason)
+        handoffs[agentId]?.resolve(.declined)
+        handoffs[agentId] = handoff
         let deadline = Date().addingTimeInterval(timeout)
+        let itemId = raiseHandoffItem(
+            handoff,
+            agentId: agentId,
+            expiresAt: deadline,
+            hasInlineCard: bringsWindowForward
+        )
+        BrowserPreviewWindow.beginHandoff(handoff, agentId: agentId, bringsForward: bringsWindowForward)
         while handoff.result == nil {
             if Task.isCancelled || isInterrupted() {
                 handoff.resolve(.declined)
@@ -217,9 +297,49 @@ public final class BrowserSessionManager {
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
         }
+        if handoffs[agentId] === handoff { handoffs.removeValue(forKey: agentId) }
+        settleHandoffItem(itemId, result: handoff.result ?? .declined)
         BrowserPreviewWindow.endHandoff(handoff, agentId: agentId)
         recordNavigation(agentId: agentId, url: session.currentURL, title: session.currentTitle)
         return handoff.result ?? .declined
+    }
+
+    private func raiseHandoffItem(
+        _ handoff: BrowserHandoff,
+        agentId: UUID,
+        expiresAt: Date,
+        hasInlineCard: Bool
+    ) -> UUID {
+        let item = AttentionProducers.item(
+            id: UUID(),
+            kind: .browserHandoff,
+            title: L("\(Self.agentName(for: agentId)) needs you in the browser"),
+            body: handoff.reason,
+            toolName: BrowserChildTools.askUserToolName,
+            expiresAt: expiresAt,
+            hasInlineCard: hasInlineCard,
+            link: .browser(agentId: agentId)
+        )
+        AttentionCenter.shared.raise(item) { [weak handoff] resolution in
+            switch resolution.outcome {
+            case .denied, .dismissed, .abandoned: handoff?.resolve(.declined)
+            case .timedOut: handoff?.resolve(.timedOut)
+            case .approved, .allowedForConversation, .replied: handoff?.resolve(.completed)
+            }
+        }
+        AttentionProducers.beginWaiting(itemId: item.id, step: handoff.reason)
+        return item.id
+    }
+
+    private func settleHandoffItem(_ id: UUID, result: BrowserUserHandoffResult) {
+        let resolution: AttentionResolution =
+            switch result {
+            case .completed: AttentionProducers.inline(.approved)
+            case .declined: AttentionProducers.inline(.denied)
+            case .timedOut: AttentionResolution(outcome: .timedOut, surface: .system)
+            }
+        AttentionCenter.shared.resolve(id: id, with: resolution)
+        AttentionProducers.endWaiting(itemId: id)
     }
 
     /// Show an agent's browser from the settings tab. A live run shows

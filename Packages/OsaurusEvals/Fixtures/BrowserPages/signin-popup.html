@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Fixture ID</title></head><body>
+<h1>Fixture ID</h1>
+<p>Checkout wants to know who you are.</p>
+<button id="continue">Continue as Ada</button>
+<script>
+  document.getElementById('continue').addEventListener('click', () => {
+    if (window.opener) window.opener.postMessage({ user: 'Ada' }, '*');
+    window.close();
+  });
+</script>
+</body></html>
