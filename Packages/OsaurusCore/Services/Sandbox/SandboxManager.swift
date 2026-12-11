@@ -10,7 +10,7 @@
 //  PID namespaces, only its own home and `shared/` mounted) plus a system
 //  container for VM-wide work. See `SandboxPodLayout`.
 //
-//  Networking: VmnetNetwork (vmnet-backed NAT) for outbound internet,
+//  Networking: SandboxVmnet (vmnet-backed NAT) for outbound internet,
 //  one vsock-relayed Unix socket per container for the host API bridge.
 //
 
@@ -84,7 +84,10 @@
         private var _status: ContainerStatus = .notProvisioned
         private var _availability: SandboxAvailability?
         private var pod: LinuxPod?
-        private var podNetwork: (any Network)?
+        /// The pod's vmnet reservation. Held across an in-place restart and
+        /// released when the VM stops, so the range is free for the next
+        /// start (see `SandboxVmnet`).
+        private var podVmnet = SandboxVmnetSlot<SandboxVmnet>()
         private var bootNetwork: SandboxPodNetwork?
         /// Agents with a container in the running pod. Fixed for the life
         /// of the VM: VZ has no hotplug, so joining means a restart.
@@ -960,9 +963,8 @@
             try OsaurusPaths.ensureExists(staleContainerDir)
             let bootLog = BootLog.file(path: staleContainerDir.appendingPathComponent("bootlog.log"))
             var interface: (any Interface)?
-            if inputs.networkEnabled, var network = podNetwork {
-                interface = try network.createInterface(SandboxPodLayout.podID)
-                podNetwork = network
+            if #available(macOS 26, *), inputs.networkEnabled, let vmnet = podVmnet.held {
+                interface = try vmnet.podInterface()
             }
             let vmm = VZVirtualMachineManager(kernel: kernel, initialFilesystem: initfs)
             let pod = try LinuxPod(
@@ -1144,7 +1146,9 @@
             }
         }
 
-        /// Stop the pod (if any) and release its vmnet interface.
+        /// Stop the pod (if any). Its vmnet reservation stays until the VM
+        /// ownership lease is released (`releaseVMOwnership`), so an
+        /// in-place restart boots on the same range.
         private func teardownPod() async {
             if let pod {
                 try? await pod.stop()
@@ -1157,10 +1161,6 @@
             interactiveProcesses = [:]
             _podGeneration += 1
             publishOccupancy()
-            if var network = podNetwork {
-                try? network.releaseInterface(SandboxPodLayout.podID)
-            }
-            podNetwork = nil
             setBootNetwork(nil)
         }
 
@@ -1335,18 +1335,16 @@
                     var proxyGateway: ProxyGateway?
                     await teardownEgressProxy()
                     if networkEnabled {
-                        let vmnet = try Self.makeVmnet(
-                            mode: network == .filtered ? .VMNET_HOST_MODE : .VMNET_SHARED_MODE,
-                            configuredSubnet: config.networkSubnet
+                        let vmnet = try await reservePodVmnet(
+                            Self.vmnetRequest(
+                                mode: network == .filtered ? .hostOnly : .shared,
+                                configuredSubnet: config.networkSubnet
+                            )
                         )
-                        proxyGateway = ProxyGateway(
-                            address: vmnet.ipv4Gateway.description, required: network == .filtered)
-                        podNetwork = vmnet
-                        setBootNetwork(
-                            network,
-                            subnet: SandboxNetworkSubnet(
-                                address: vmnet.subnet.lower.value, prefix: Int(vmnet.subnet.prefix.length))
-                        )
+                        proxyGateway = ProxyGateway(address: vmnet.gateway, required: network == .filtered)
+                        setBootNetwork(network, subnet: vmnet.subnet)
+                    } else {
+                        podVmnet.release()
                     }
 
                     let inputs = BootInputs(
@@ -1404,11 +1402,6 @@
                         bootKind = .warmFallback
                         if let pod { try? await pod.stop() }
                         pod = nil
-                        // The rebuild allocates the pod's interface again.
-                        if var network = podNetwork {
-                            try? network.releaseInterface(SandboxPodLayout.podID)
-                            podNetwork = network
-                        }
                         await resetStepStatus(.createContainer, to: .pending)
                         await resetStepStatus(.startContainer, to: .pending)
                         SandboxRootfsTemplateStore.invalidateTemplate(key: templateKey)
@@ -1708,6 +1701,8 @@
         /// `publishStoppedStatus` is false during an in-place restart so the
         /// UI moves directly from running to starting instead of briefly
         /// rendering the stopped dashboard between lifecycle phases.
+        /// `keepingLease` also keeps the vmnet reservation for the boot
+        /// that follows.
         private func stopContainer(publishStoppedStatus: Bool, keepingLease: Bool = false) async throws {
             if SandboxBackend.current == .seatbelt {
                 // Nothing persistent to tear down — Seatbelt confinement
@@ -1716,9 +1711,9 @@
                 if publishStoppedStatus { syncStatus() }
                 return
             }
-            // Stop the pod and release its network interface. The template
-            // and every agent's environment clone stay on disk, so the next
-            // boot is warm and each agent keeps its apk packages.
+            // Stop the pod. The template and every agent's environment
+            // clone stay on disk, so the next boot is warm and each agent
+            // keeps its apk packages.
             await teardownPod()
             // Drop network readiness; the next boot must re-verify.
             networkReadyTask?.cancel()
@@ -1887,22 +1882,47 @@
             try await task.value
         }
 
-        /// The boot's vmnet network, on the user's Subnet when one is set.
-        /// A set Subnet that is invalid or that vmnet refuses fails the boot
-        /// rather than quietly moving the VM to a range the user didn't pick.
-        @available(macOS 26, *)
-        static func makeVmnet(mode: operating_modes_t, configuredSubnet raw: String?) throws -> VmnetNetwork {
-            let subnet: SandboxNetworkSubnet?
+        /// The boot's vmnet request, on the user's Subnet when one is set.
+        /// An invalid Subnet fails the boot before vmnet is asked, rather
+        /// than quietly moving the VM to a range the user didn't pick.
+        static func vmnetRequest(
+            mode: SandboxVmnetRequest.Mode,
+            configuredSubnet raw: String?
+        ) throws -> SandboxVmnetRequest {
             do {
-                subnet = try SandboxNetworkSubnet.configured(raw)
+                return SandboxVmnetRequest(mode: mode, subnet: try SandboxNetworkSubnet.configured(raw))
             } catch {
                 throw SandboxError.networkSubnet(raw ?? "", reason: error.localizedDescription)
             }
-            guard let subnet else { return try VmnetNetwork(mode: mode) }
+        }
+
+        /// The pod's vmnet reservation for `request`: the held one when it
+        /// matches (an in-place restart), otherwise a new one created after
+        /// the held one is released. A pinned Subnet that vmnet refuses fails
+        /// the boot with `SandboxError.networkSubnet`.
+        @available(macOS 26, *)
+        private func reservePodVmnet(_ request: SandboxVmnetRequest) async throws -> SandboxVmnet {
+            if let held = podVmnet.reuse(for: request) { return held }
+            let vmnet = try await Self.makeVmnet(request)
+            podVmnet.hold(vmnet)
+            debugLog("[Sandbox] vmnet reserved \(vmnet.subnet) (\(request))")
+            return vmnet
+        }
+
+        @available(macOS 26, *)
+        static func makeVmnet(_ request: SandboxVmnetRequest) async throws -> SandboxVmnet {
             do {
-                return try VmnetNetwork(mode: mode, subnet: CIDRv4(subnet.description))
-            } catch {
-                throw SandboxError.networkSubnet(subnet.description, reason: String(describing: error))
+                return try await SandboxVmnetSlot<SandboxVmnet>.create(request) { try SandboxVmnet(request: $0) }
+            } catch let error as SandboxVmnetError {
+                guard let subnet = request.subnet else { throw error }
+                throw SandboxError.networkSubnet(
+                    subnet.description,
+                    reason: SandboxVmnetError.reason(
+                        status: error.status,
+                        subnet: subnet,
+                        hostNetworks: SandboxNetworkSubnet.hostNetworks()
+                    )
+                )
             }
         }
 
@@ -3705,7 +3725,11 @@
             }
         }
 
+        /// Callers have already torn the pod down. The vmnet reservation goes
+        /// with the lease, so the range is free for whichever process boots
+        /// the VM next, this one included.
         private func releaseVMOwnership() {
+            podVmnet.release()
             vmOwnershipLease?.release()
             vmOwnershipLease = nil
         }

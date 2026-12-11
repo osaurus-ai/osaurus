@@ -428,6 +428,40 @@
     "It couldn't be published. Try again." : {
 
     },
+    "It overlaps %@ on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er überschneidet sich mit %@ auf diesem Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 %@과(와) 겹칩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он пересекается с %@ на этом Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它与此 Mac 上的 %@ 重叠。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它與此 Mac 上的 %@ 重疊。"
+          }
+        }
+      }
+    },
     "It's published as Unlisted: the password didn't save. Set it again from Manage." : {
 
     },
@@ -1159,6 +1193,142 @@
     },
     "Your default model" : {
 
+    },
+    "macOS couldn't create the network (vmnet status %@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS konnte das Netzwerk nicht erstellen (vmnet-Status %@)."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS에서 네트워크를 만들지 못했습니다(vmnet 상태 %@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS не удалось создать сеть (статус vmnet %@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 无法创建网络（vmnet 状态 %@）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 無法建立網路（vmnet 狀態 %@）。"
+          }
+        }
+      }
+    },
+    "macOS denied Osaurus access to virtual networking." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hat Osaurus den Zugriff auf virtuelle Netzwerke verweigert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS가 Osaurus의 가상 네트워킹 접근을 거부했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS запретила Osaurus доступ к виртуальной сети."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 拒绝了 Osaurus 访问虚拟网络。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 拒絕了 Osaurus 存取虛擬網路。"
+          }
+        }
+      }
+    },
+    "macOS network sharing is busy. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Netzwerkfreigabe von macOS ist ausgelastet. Versuche es gleich noch einmal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 네트워크 공유가 사용 중입니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Общий доступ к сети в macOS занят. Повторите попытку чуть позже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 网络共享正忙。请稍后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 網路共享正忙。請稍後再試。"
+          }
+        }
+      }
+    },
+    "macOS reports the range is in use, either by another app's virtual machine or by a sandbox that only just stopped. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS meldet, dass der Bereich belegt ist – entweder durch die virtuelle Maschine einer anderen App oder durch eine Sandbox, die gerade erst gestoppt wurde. Versuche es gleich noch einmal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS에서 이 범위가 사용 중이라고 보고합니다. 다른 앱의 가상 머신이나 방금 중지된 샌드박스가 사용 중일 수 있습니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS сообщает, что диапазон занят — виртуальной машиной другого приложения или песочницей, которая только что остановилась. Повторите попытку чуть позже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 报告该范围正在使用中，可能是其他应用的虚拟机，或刚刚停止的沙盒。请稍后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 回報該範圍正在使用中，可能是其他 App 的虛擬機器，或剛剛停止的沙盒。請稍後再試。"
+          }
+        }
+      }
     },
     "recall" : {
       "localizations" : {
