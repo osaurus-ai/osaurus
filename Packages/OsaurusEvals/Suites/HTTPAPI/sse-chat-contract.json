@@ -8,7 +8,7 @@
   "expect": {
     "httpAPI": {
       "scenario": "sse_contract",
-      "maxTokens": 128
+      "maxTokens": 1024
     }
   }
 }
