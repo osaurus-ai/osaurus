@@ -337,7 +337,7 @@ struct CreditsView: View {
             subtitle: "Your balance is charged as you use these."
         ) {
             SettingsRow(
-                title: "Cloud Models",
+                title: "Osaurus Cloud",
                 description:
                     "Chat is charged per token, images and video per run. Each model's price is in the chat model picker."
             ) {
