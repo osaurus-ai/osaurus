@@ -78,6 +78,7 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `mac_paths` | the `listMacFolder` op, and file and folder fields of a `workflow_dialog` answered with a path it listed (§5.12) |
 | `workflow_cancel` | the `cancelWorkflowRun` op: the iPhone's Stop on a run page (§5.4) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
+| `privacy_settings` | `privacy` in the manage state (the Privacy Filter page's switches: `enabled`, `skipCodeBlocks`, `encryptedChat`), the `setPrivacy` and `forgetRedactions` ops (§5.1) |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
   NOT expect a v2 record from a Mac whose directory doesn't list its flag. A directory without
@@ -679,6 +680,8 @@ and appends to it, and each request has a unique `id`:
 | `retryWorkflowRun` | `runId` (`workflow_recovery`): Retry from Failed Step, as the Mac's run page (`WorkflowRunService.retry`). `cant_retry` with the Mac's reason. Signed requests only | `{runId}` of the new run |
 | `listMacFolder` | `path?` (`mac_paths`, §5.12). Signed requests only | the listing |
 | `cancelWorkflowRun` | `runId` (`workflow_cancel`, §5.4): stops a run still going, as the Mac's Stop does; `already_finished` or `run_not_found` otherwise. Signed requests only, as `runWorkflow` | `{runId}` |
+| `setPrivacy` | any of `privacyEnabled` (Scrub Personal Data Before Sending to Cloud Providers), `skipCodeBlocks`, `encryptedChat` (Encrypt Chats With Attested Models) (`privacy_settings`). One left out stays as it is. `bad_request` naming none. Signed requests only | `{enabled, skipCodeBlocks, encryptedChat}` as they now are |
+| `forgetRedactions` | — (`privacy_settings`): Forget Redactions in Every Conversation, as the Mac's Privacy Filter page. Signed requests only | — |
 
 Op notes:
 

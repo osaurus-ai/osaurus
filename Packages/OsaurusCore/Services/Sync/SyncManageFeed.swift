@@ -148,6 +148,17 @@ final class SyncManageFeed {
             .receive(on: DispatchQueue.main)
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
+        // The Privacy Filter page's switches (`privacy_settings`): the filter's saves, and the encrypted-chat
+        // switch, a UserDefaults key the Mac's toggles write directly. Only an actual change republishes.
+        // No closure before `receive(on:)`: UserDefaults posts on whichever thread saved, and a closure here is
+        // main-actor isolated, so running it there trips the isolation check (crashed on a background save).
+        NotificationCenter.default.publisher(for: .privacyFilterConfigurationChanged)
+            .merge(with: NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification))
+            .receive(on: DispatchQueue.main)
+            .map { _ in SyncPrivacySettings.current() }
+            .removeDuplicates()
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
         observeTasks()
         SyncWorkflowRunsFeed.shared.start()
         // Workflow notifications (`workflow_push`): an iPhone that leaves the account gets none.
@@ -221,7 +232,8 @@ final class SyncManageFeed {
         pushRegistered: [String] = [],
         call: SyncDeviceFeedContract.CallState? = nil,
         callbacks: [SyncDeviceFeedContract.ArrangedCall]? = nil,
-        drafts: [SyncDeviceFeedContract.ManagedDraft]? = nil
+        drafts: [SyncDeviceFeedContract.ManagedDraft]? = nil,
+        privacy: SyncDeviceFeedContract.PrivacySettings? = nil
     ) -> SyncDeviceFeedContract.ManageState {
         let manager = AgentManager.shared
         let listed = agents.filter(SyncHostRunner.canHost).map { agent -> SyncDeviceFeedContract.ManagedAgent in
@@ -264,6 +276,7 @@ final class SyncManageFeed {
                 )
             },
             drafts: drafts,
+            privacy: privacy,
             updatedMs: SyncHostedRunContract.nowMs()
         )
     }
@@ -345,7 +358,8 @@ final class SyncManageFeed {
                 history: AgentCallPolicy.shared.history,
                 workingSessions: SyncAgentCalls.workingSessions()
             ),
-            drafts: SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts)
+            drafts: SyncWorkflowDrafts.managed(WorkflowDraftStore.shared.libraryDrafts),
+            privacy: SyncPrivacySettings.current()
         )
         Task.detached(priority: .utility) {
             do {
@@ -821,6 +835,16 @@ final class SyncManageFeed {
             case .success: return answered(["workflowId": request.workflowId ?? ""])
             case .failure(let failure): return publishFailure(failure)
             }
+        case .setPrivacy:
+            guard
+                let settings = SyncPrivacySettings.apply(
+                    enabled: request.privacyEnabled, skipCodeBlocks: request.skipCodeBlocks,
+                    encryptedChat: request.encryptedChat)
+            else { return failed("bad_request", "Expected privacyEnabled, skipCodeBlocks or encryptedChat") }
+            return answered(settings)
+        case .forgetRedactions:
+            await SyncPrivacySettings.forgetRedactions()
+            return done()
         case .cancelWorkflowRun:
             guard let runID = request.runId.flatMap(UUID.init(uuidString:)) else {
                 return failed("bad_request", "Expected runId")
@@ -1144,7 +1168,8 @@ final class SyncManageFeed {
                 .setWorkflowDraftStepBypassed, .deleteWorkflowDraftStep, .testWorkflowDraftFromStep,
                 .workflowModelChoices, .setWorkflowModel, .workflowSecretSealKey, .setWorkflowSecret,
                 .retryWorkflowRun, .setWorkflowFolder, .workflowDraftSetup, .cancelWorkflowRun, .workflowPublishForm,
-                .publishWorkflow, .setWorkflowVisibility, .editWorkflowListing, .unpublishWorkflow, .unsupported:
+                .publishWorkflow, .setWorkflowVisibility, .editWorkflowListing, .unpublishWorkflow, .setPrivacy,
+                .forgetRedactions, .unsupported:
                 return done()
             }
             return done(agentId: agentId)

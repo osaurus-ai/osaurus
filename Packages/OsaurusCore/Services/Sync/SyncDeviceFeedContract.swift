@@ -77,6 +77,7 @@ enum SyncDeviceFeedContract {
         "mac_paths",
         "workflow_cancel",
         "workflow_publish",
+        "privacy_settings",
     ]
 
     /// Each device's record under `prefix`, keyed by device key. With
@@ -257,7 +258,17 @@ enum SyncDeviceFeedContract {
         /// Unsaved drafts (`workflow_architect`, §5.11), as the Mac's Workflows sidebar lists them under Drafts,
         /// newest first: the phone's Drafts chip.
         var drafts: [ManagedDraft]?
+        /// The Privacy Filter page's switches (`privacy_settings`).
+        var privacy: PrivacySettings?
         var updatedMs: Int64
+    }
+
+    /// The Privacy Filter page's switches (`privacy_settings`): Scrub Personal Data, Skip Code Blocks, and
+    /// Encrypt Chats With Attested Models. Also `setPrivacy`'s answer.
+    struct PrivacySettings: Codable, Equatable, Sendable {
+        var enabled: Bool
+        var skipCodeBlocks: Bool
+        var encryptedChat: Bool
     }
 
     // MARK: Models and agent detail (messages in the manage conversation)
@@ -379,6 +390,11 @@ enum SyncDeviceFeedContract {
             case editWorkflowListing
             /// `workflowId` (`workflow_publish`): Take Down. Its page stops working; publishing again brings it back.
             case unpublishWorkflow
+            /// Any of `privacyEnabled`, `skipCodeBlocks`, `encryptedChat` (`privacy_settings`): the Privacy Filter
+            /// page's switches; answers the `PrivacySettings` as they now are.
+            case setPrivacy
+            /// (`privacy_settings`) The Privacy Filter page's Forget Redactions in Every Conversation.
+            case forgetRedactions
             /// An op this Mac's build doesn't know.
             case unsupported
 
@@ -463,6 +479,10 @@ enum SyncDeviceFeedContract {
         var exampleRunIds: [String]?
         /// `publishWorkflow`: publish as this version, the one the Mac offered after `version_not_newer`.
         var version: Int?
+        /// `setPrivacy`: the switches to change; one left out stays as it is.
+        var privacyEnabled: Bool?
+        var skipCodeBlocks: Bool?
+        var encryptedChat: Bool?
         var requestedMs: Int64
 
         init(
