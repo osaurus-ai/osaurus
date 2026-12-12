@@ -503,23 +503,50 @@ is_remote_model() {
   return 1
 }
 
+# Default OSAURUS_HOST_VERSION from docs/appcast.xml (matching Makefile) when
+# unset so standalone runs of optimization-loop.sh can load version-gated local
+# model bundles instead of failing every case with "app's version could not be read".
+if [[ -z "${OSAURUS_HOST_VERSION:-}" && -f "${REPO_ROOT}/docs/appcast.xml" ]]; then
+  _appcast_ver="$(sed -n 's:.*<sparkle\:shortVersionString>\(.*\)</sparkle\:shortVersionString>.*:\1:p' "${REPO_ROOT}/docs/appcast.xml" | head -1)"
+  if [[ -n "${_appcast_ver}" ]]; then
+    export OSAURUS_HOST_VERSION="${_appcast_ver}"
+  fi
+fi
+
 # Serialize sandbox-VM suites across parallel lanes: Apple Containerization
 # state (rootfs, container name) is host-global, and two concurrent boots can
-# corrupt the guest. mkdir is the atomic test-and-set; the lock lives inside
-# this run's OUT dir so a crashed previous run can never wedge a new one.
+# corrupt the guest. mkdir is the atomic test-and-set; record the owning PID
+# inside the lock dir so an interrupted run reusing OUT_DIR can recover a
+# stale lock instead of waiting forever.
 SANDBOX_LOCK_DIR="${OUT}/.sandbox-vm.lock"
 with_sandbox_lock() {
   local waited=0
   while ! mkdir "${SANDBOX_LOCK_DIR}" 2>/dev/null; do
+    if [[ -f "${SANDBOX_LOCK_DIR}/pid" ]]; then
+      local owner_pid
+      owner_pid="$(cat "${SANDBOX_LOCK_DIR}/pid" 2>/dev/null || true)"
+      if [[ "${owner_pid}" =~ ^[0-9]+$ ]] && ! kill -0 "${owner_pid}" 2>/dev/null; then
+        log "  breaking stale sandbox-VM lock held by dead pid=${owner_pid}"
+        rm -rf "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
+        continue
+      fi
+    elif (( waited >= 15 )); then
+      # Legacy/empty lock dir without a pid file from an interrupted prior run
+      # reusing OUT_DIR; break it after a short grace period.
+      log "  breaking stale ownerless sandbox-VM lock (${SANDBOX_LOCK_DIR})"
+      rm -rf "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
+      continue
+    fi
     sleep 5
     waited=$((waited + 5))
     if (( waited % 300 == 0 )); then
       log "  (waited ${waited}s for the sandbox-VM lock…)"
     fi
   done
+  printf '%s\n' "$$" > "${SANDBOX_LOCK_DIR}/pid" 2>/dev/null || true
   "$@"
   local rc=$?
-  rmdir "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
+  rm -rf "${SANDBOX_LOCK_DIR}" 2>/dev/null || true
   return ${rc}
 }
 

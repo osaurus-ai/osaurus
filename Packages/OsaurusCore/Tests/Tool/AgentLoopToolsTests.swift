@@ -531,4 +531,30 @@ struct AgentLoopToolsTests {
         #expect(SpeakTool.parse(argumentsJSON: #"{}"#) == nil)
         #expect(SpeakTool.parse(argumentsJSON: "garbage") == nil)
     }
+
+    @Test("completing all todo items does not prompt for a next pending action")
+    func todo_allCompleteMessageDoesNotPromptForNextPendingAction() async throws {
+        try await withSession { _ in
+            let runScope = AgentTodoRunScope()
+            try await ChatExecutionContext.$agentTodoRunScope.withValue(runScope) {
+                _ = try await TodoTool().execute(
+                    argumentsJSON: #"{"markdown": "- [ ] step 1\n- [ ] step 2"}"#
+                )
+                runScope.recordToolExecution(name: "file_write")
+                let result = try await TodoTool().execute(
+                    argumentsJSON: #"{"markdown": "- [x] step 1\n- [x] step 2"}"#
+                )
+                #expect(result.contains("Todo updated: 2/2 complete"))
+                #expect(!result.contains("Continue with the next concrete pending action"))
+                #expect(result.contains("All checklist items are done"))
+            }
+        }
+    }
+
+    @Test("complete and clarify descriptions encode explicit closure and missing-file boundaries")
+    func loopToolDescriptionsEncodeBoundaries() {
+        #expect(CompleteTool().description.contains("explicitly asks you to mark the task complete"))
+        #expect(ClarifyTool().description.contains("call this tool instead of asking in plain text"))
+        #expect(ClarifyTool().description.contains("Never use `clarify` merely to report"))
+    }
 }

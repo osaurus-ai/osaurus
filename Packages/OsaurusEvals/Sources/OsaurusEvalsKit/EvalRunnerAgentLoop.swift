@@ -1532,18 +1532,7 @@ extension EvalRunner {
             )
         }
         if exp.noDuplicateExecutedCalls == true {
-            // Replays through the loop's dedupe (`wasDeduped`) are the
-            // mechanism WORKING; only repeated real executions fail.
-            // Keys use the loop's own canonicalisation so the scorer and
-            // the dedupe agree on what "identical arguments" means.
-            var seen: Set<String> = []
-            var duplicates: [String] = []
-            for call in transcript.toolCalls where !call.wasDeduped {
-                let key = call.name + "\u{1F}" + AgentTaskState.canonicalArgs(call.arguments)
-                if !seen.insert(key).inserted {
-                    duplicates.append(call.name)
-                }
-            }
+            let duplicates = Self.duplicateExecutedCalls(in: transcript.toolCalls)
             score.check(
                 duplicates.isEmpty,
                 pass: "noDuplicateExecutedCalls ok",
@@ -1618,6 +1607,46 @@ extension EvalRunner {
     ///
     /// This is intentionally a scorer helper, not production-loop policy:
     /// pending Todo remains advisory and can never reopen an already-final
+    /// Workspace and database tools whose execution changes state that later
+    /// verification commands (`shell_run`, `sandbox_exec`) or reads
+    /// (`file_read`, `db_query`) legitimately re-check with identical args.
+    private static let stateMutatingTools: Set<String> = [
+        "file_write", "file_edit", "file_copy", "file_undo",
+        "sandbox_write_file",
+        "write_knowledge", "edit_knowledge", "delete_knowledge",
+        "db_create_table", "db_alter_table", "db_migrate",
+        "db_insert", "db_upsert", "db_update", "db_delete",
+        "db_restore", "db_import", "db_execute",
+    ]
+
+    /// Detect repeated real executions of identical `(name, canonicalArgs)`
+    /// calls. Replays through the loop's dedupe (`wasDeduped`) are ignored.
+    /// Mirroring `AgentTaskState`'s write-invalidation contract, executing a
+    /// state-mutating tool clears previously seen non-mutating keys so a
+    /// legitimate edit→re-test or edit→verify-read cycle is not flagged as a
+    /// duplicate, while repeated identical mutations or unmutated re-runs
+    /// still fail.
+    public static func duplicateExecutedCalls(
+        in calls: [AgentLoopTranscript.ToolInvocation]
+    ) -> [String] {
+        var seen: [String: String] = [:]  // key -> tool name
+        var duplicates: [String] = []
+        for call in calls where !call.wasDeduped {
+            let key = call.name + "\u{1F}" + AgentTaskState.canonicalArgs(call.arguments)
+            if seen[key] != nil {
+                duplicates.append(call.name)
+            }
+            if stateMutatingTools.contains(call.name) {
+                seen = seen.filter { stateMutatingTools.contains($0.value) }
+            }
+            seen[key] = call.name
+        }
+        return duplicates
+    }
+
+    /// Last valid `todo` call before the first `complete` call (or end of run).
+    /// Returns nil when no valid checklist was ever sent. Used by
+    /// `todoCompletedBeforeFinal` to enforce closing the checklist before the
     /// model response.
     static func lastTodoBeforeTerminal(
         in calls: [AgentLoopTranscript.ToolInvocation]
