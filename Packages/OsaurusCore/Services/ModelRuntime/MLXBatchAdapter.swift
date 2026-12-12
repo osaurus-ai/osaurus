@@ -1715,6 +1715,7 @@ struct MLXBatchAdapter {
     /// the resulting `Generation` stream wrapped with cancellation plumbing.
     static func generate(
         modelName: String,
+        modelId: String? = nil,
         container: ModelContainer,
         modelDefaults: LocalGenerationDefaults.Defaults,
         buildChat: @Sendable () -> [MLXLMCommon.Chat.Message],
@@ -1799,9 +1800,11 @@ struct MLXBatchAdapter {
                 await MetalGate.shared.exitGeneration(model: modelName)
             }
         }
+        let canonicalModelId = modelId ?? modelName
         do {
             prepared = try await prepareInput(
                 modelName: modelName,
+                modelId: canonicalModelId,
                 container: container,
                 buildChat: { prepChat.messages },
                 buildToolsSpec: buildToolsSpec,
@@ -1881,7 +1884,7 @@ struct MLXBatchAdapter {
             cacheTopology: cacheTopology,
             thinkingEnabled: Self.thinkingEnabledForSampling(
                 generation: generation,
-                modelName: modelName,
+                modelName: canonicalModelId,
                 modelDefaults: modelDefaults,
                 usesChatTemplate: buildRawPrompt == nil
             ),
@@ -1893,7 +1896,7 @@ struct MLXBatchAdapter {
                 AgentLoopBudget.storedAgentContextLengthCap(for: currentAgentId)
             }
             let window = await AgentLoopBudget.resolveContextWindowResolution(
-                modelId: modelName,
+                modelId: canonicalModelId,
                 agentContextLengthCap: agentCap
             )
             if let derived = Self.contextDerivedOutputTokens(
@@ -2562,6 +2565,7 @@ struct MLXBatchAdapter {
 
     private static func prepareInput(
         modelName: String,
+        modelId: String? = nil,
         container: ModelContainer,
         buildChat: @Sendable () -> [MLXLMCommon.Chat.Message],
         buildToolsSpec: @Sendable () -> [[String: any Sendable]]?,
@@ -2571,7 +2575,8 @@ struct MLXBatchAdapter {
         cacheStableSystemPrefix: String?,
         trace: TTFTTrace?
     ) async throws -> PreparedInput {
-        try DeclaredReasoningEffort.validateModeRequest(modelId: modelName, options: generation.modelOptions)
+        let canonicalModelId = modelId ?? modelName
+        try DeclaredReasoningEffort.validateModeRequest(modelId: canonicalModelId, options: generation.modelOptions)
         // Heap-allocated outbox so the throwing closure can hand a value back
         // across the actor boundary.
         final class OutBox: @unchecked Sendable {
@@ -2640,7 +2645,7 @@ struct MLXBatchAdapter {
                 // leave the model template/default contract untouched.
                 let additionalContext = additionalContext(
                     for: generation,
-                    modelName: modelName,
+                    modelName: canonicalModelId,
                     toolChoice: toolChoice,
                     toolChoiceName: requiredToolName
                 )

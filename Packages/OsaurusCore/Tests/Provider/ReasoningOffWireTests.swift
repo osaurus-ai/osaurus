@@ -162,6 +162,7 @@ struct CompactionRequestContractTests {
         let params = ContextCompactionService.summaryParameters(
             sessionId: UUID(), requestSource: .chatUI, remote: true)
         #expect(params.modelOptions["disableThinking"]?.boolValue == true)
+        #expect(params.temperature == Float(0.2))
         #expect(params.requireCompleteOutput)
         #expect(RemoteReasoningPolicy.requestsReasoningOff(params.modelOptions))
     }
@@ -170,6 +171,7 @@ struct CompactionRequestContractTests {
         let params = ContextCompactionService.summaryParameters(
             sessionId: UUID(), requestSource: .chatUI, remote: false)
         #expect(params.modelOptions.isEmpty)
+        #expect(params.temperature == nil)
         #expect(params.requireCompleteOutput)
     }
 
@@ -224,31 +226,116 @@ struct CompactionRequestContractTests {
             """
         let declaration = try #require(
             DeclaredReasoningEffort.parseJangDeclaration(data: Data(jangConfig.utf8)))
-        let previousOverride = DeclaredReasoningEffort.testDeclarationOverride
-        DeclaredReasoningEffort.testDeclarationOverride = { _ in declaration }
-        defer { DeclaredReasoningEffort.testDeclarationOverride = previousOverride }
+        let modelId = "OsaurusAI/Qwen4-35B-A3B-JANGHT2.3"
+        try DeclaredReasoningEffort.$taskDeclarationOverride.withValue({ id in
+            id == modelId ? declaration : nil
+        }) {
+            // Even when the template has no `enable_thinking` kwarg (e.g. edited or effort-only template),
+            // `.modeKwargs` with `kwargs["none"]` still turns reasoning off cleanly via `reasoning_effort = "off"`.
+            let params = ContextCompactionService.summaryParameters(
+                sessionId: UUID(),
+                requestSource: .chatUI,
+                remote: false,
+                localThinkingCapability: .none,
+                localReasoningControl: declaration.control,
+                modelId: modelId,
+                contextWindow: 131_072
+            )
+            #expect(params.modelOptions == ["disableThinking": .bool(true)])
+            #expect(params.temperature == nil)
+            #expect(params.maxTokens == 8192)
+            #expect(params.requireCompleteOutput)
 
-        // Even when the template has no `enable_thinking` kwarg (e.g. edited or effort-only template),
-        // `.modeKwargs` with `kwargs["none"]` still turns reasoning off cleanly via `reasoning_effort = "off"`.
-        let params = ContextCompactionService.summaryParameters(
-            sessionId: UUID(),
-            requestSource: .chatUI,
-            remote: false,
-            localThinkingCapability: .none,
-            localReasoningControl: declaration.control,
-            modelId: "OsaurusAI/Qwen4-35B-A3B-JANGHT2.3",
-            contextWindow: 131_072
+            try DeclaredReasoningEffort.validateModeRequest(
+                modelId: modelId, options: params.modelOptions)
+            let context = MLXBatchAdapter.additionalContext(
+                for: params, modelName: modelId)
+            #expect(context["reasoning_effort"] as? String == "off")
+            #expect(context["enable_thinking"] == nil)
+
+            // Verify local compaction honors Qwen4's bundle `instruct` sampling recipe
+            // (`temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.5`) instead of
+            // mixing a hardcoded `0.2` temperature with `presence_penalty=1.5`.
+            let samplingJangConfig = """
+                {
+                  "chat": {
+                    "sampling_defaults": { "temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0 },
+                    "sampling_modes": {
+                      "thinking": { "temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0 },
+                      "instruct": { "temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5 }
+                    },
+                    "default_sampling_mode": "thinking"
+                  }
+                }
+                """
+            let bundleDefaults = LocalGenerationDefaults.parseJangConfig(data: Data(samplingJangConfig.utf8))
+            let thinkingEnabled = MLXBatchAdapter.thinkingEnabledForSampling(
+                generation: params,
+                modelName: modelId,
+                modelDefaults: bundleDefaults
+            )
+            #expect(thinkingEnabled == false)
+            let effective = MLXBatchAdapter.effectiveGenerationSettings(
+                modelName: modelId,
+                generation: params,
+                runtimeDefaults: .init(),
+                maxBatchSize: 1,
+                modelDefaults: bundleDefaults,
+                thinkingEnabled: thinkingEnabled
+            )
+            #expect(effective.temperature == Float(0.7))
+            #expect(effective.topP == Float(0.8))
+            #expect(effective.topK == 20)
+            #expect(effective.presencePenalty == Float(1.5))
+        }
+    }
+
+    @Test func compactionHonorsServerOutputLimitWithinWindowBounds() {
+        // User configures 32K output limit in Server Settings on a 128K window (#3756).
+        let server32k = ContextCompactionService.summaryParameters(
+            sessionId: nil, requestSource: .chatUI, remote: false,
+            contextWindow: 131_072, runtimeMaxTokens: 32_768)
+        #expect(server32k.maxTokens == 32_768)
+
+        // Tighter effective window (e.g. 64K Safe Auto KV cap) bounds output to window / 4.
+        let bounded64k = ContextCompactionService.summaryParameters(
+            sessionId: nil, requestSource: .chatUI, remote: false,
+            contextWindow: 65_536, runtimeMaxTokens: 32_768)
+        #expect(bounded64k.maxTokens == 16_384)
+
+        // Huge server setting is safely capped at 32K.
+        let cappedMax = ContextCompactionService.summaryParameters(
+            sessionId: nil, requestSource: .chatUI, remote: false,
+            contextWindow: 1_048_576, runtimeMaxTokens: 131_072)
+        #expect(cappedMax.maxTokens == 32_768)
+
+        // Small server setting never shrinks compaction below its own default floor.
+        let smallServer = ContextCompactionService.summaryParameters(
+            sessionId: nil, requestSource: .chatUI, remote: false,
+            contextWindow: 131_072, runtimeMaxTokens: 512)
+        #expect(smallServer.maxTokens == 8192)
+    }
+
+    @Test @MainActor func declaredReasoningEffortResolveForDispatchWorksFromMainActor() async {
+        let control: DeclaredReasoningEffort.Control = .modeKwargs(
+            ["low", "high", "xhigh"],
+            defaultLevel: "high",
+            kwargs: [
+                "none": ["reasoning_effort": .string("off")],
+                "low": ["reasoning_effort": .string("low")],
+                "high": ["reasoning_effort": .string("high")],
+                "xhigh": ["reasoning_effort": .string("xhigh")],
+            ]
         )
-        #expect(params.modelOptions == ["disableThinking": .bool(true)])
-        #expect(params.maxTokens == 4096)
-        #expect(params.requireCompleteOutput)
-
-        try DeclaredReasoningEffort.validateModeRequest(
-            modelId: "OsaurusAI/Qwen4-35B-A3B-JANGHT2.3", options: params.modelOptions)
-        let context = MLXBatchAdapter.additionalContext(
-            for: params, modelName: "OsaurusAI/Qwen4-35B-A3B-JANGHT2.3")
-        #expect(context["reasoning_effort"] as? String == "off")
-        #expect(context["enable_thinking"] == nil)
+        let uniqueModelId = "osaurus-test/qwen4-resolve-for-dispatch-\(UUID().uuidString)"
+        let resolved = await DeclaredReasoningEffort.$taskDeclarationOverride.withValue({ id in
+            id == uniqueModelId
+                ? DeclaredReasoningEffort.Declaration(control: control, preserveThinking: nil)
+                : nil
+        }) {
+            await DeclaredReasoningEffort.resolveForDispatch(modelId: uniqueModelId)
+        }
+        #expect(resolved == control)
     }
 
     @Test func nonDisableableReasoningModelsDropToLowestEffortWithExpandedBudget() throws {
@@ -263,22 +350,23 @@ struct CompactionRequestContractTests {
                 "xhigh": ["reasoning_effort": .string("xhigh")],
             ]
         )
-        let previousOverride = DeclaredReasoningEffort.testDeclarationOverride
-        DeclaredReasoningEffort.testDeclarationOverride = { _ in
-            DeclaredReasoningEffort.Declaration(control: control, preserveThinking: nil)
+        let localReasoningId = "local/reasoning-only"
+        try DeclaredReasoningEffort.$taskDeclarationOverride.withValue({ id in
+            id == localReasoningId
+                ? DeclaredReasoningEffort.Declaration(control: control, preserveThinking: nil)
+                : nil
+        }) {
+            let modeParams = ContextCompactionService.summaryParameters(
+                sessionId: nil, requestSource: .chatUI, remote: false,
+                localThinkingCapability: .none,
+                localReasoningControl: control,
+                modelId: localReasoningId,
+                contextWindow: 131_072)
+            #expect(modeParams.modelOptions == ["reasoningEffort": .string("low")])
+            #expect(modeParams.maxTokens == 16384)
+            try DeclaredReasoningEffort.validateModeRequest(
+                modelId: localReasoningId, options: modeParams.modelOptions)
         }
-        defer { DeclaredReasoningEffort.testDeclarationOverride = previousOverride }
-
-        let modeParams = ContextCompactionService.summaryParameters(
-            sessionId: nil, requestSource: .chatUI, remote: false,
-            localThinkingCapability: .none,
-            localReasoningControl: control,
-            modelId: "local/reasoning-only",
-            contextWindow: 131_072)
-        #expect(modeParams.modelOptions == ["reasoningEffort": .string("low")])
-        #expect(modeParams.maxTokens == 8192)
-        try DeclaredReasoningEffort.validateModeRequest(
-            modelId: "local/reasoning-only", options: modeParams.modelOptions)
 
         // 2. `.levels` without an `enable_thinking` toggle drops to the lowest declared level.
         let levelParams = ContextCompactionService.summaryParameters(
@@ -287,7 +375,7 @@ struct CompactionRequestContractTests {
             localReasoningControl: .levels(["low", "medium", "xhigh"], defaultLevel: "xhigh"),
             contextWindow: 131_072)
         #expect(levelParams.modelOptions == ["reasoningEffort": .string("low")])
-        #expect(levelParams.maxTokens == 8192)
+        #expect(levelParams.maxTokens == 16384)
 
         // 3. Muse Glimmer lowers to `low` with expanded reasoning headroom.
         let museParams = ContextCompactionService.summaryParameters(
@@ -297,7 +385,7 @@ struct CompactionRequestContractTests {
             modelId: "OsaurusAI/Muse-Glimmer-JANG_4M",
             contextWindow: 131_072)
         #expect(museParams.modelOptions == ["reasoningEffort": .string("low")])
-        #expect(museParams.maxTokens == 8192)
+        #expect(museParams.maxTokens == 16384)
     }
 
     @Test func nonJinjaLocalOffSwitchFamiliesAndContextWindowClamping() {
@@ -309,7 +397,7 @@ struct CompactionRequestContractTests {
             modelId: "OsaurusAI/DeepSeek-V4-Flash-JANG_4M",
             contextWindow: 131_072)
         #expect(dsv4Params.modelOptions == ["disableThinking": .bool(true)])
-        #expect(dsv4Params.maxTokens == 4096)
+        #expect(dsv4Params.maxTokens == 8192)
 
         // Small context windows clamp output budget safely (floor 1024, ceiling window/4).
         #expect(
@@ -324,6 +412,10 @@ struct CompactionRequestContractTests {
             ContextCompactionService.summaryParameters(
                 sessionId: nil, requestSource: .chatUI, remote: false, contextWindow: 16_384
             ).maxTokens == 4096)
+        #expect(
+            ContextCompactionService.summaryParameters(
+                sessionId: nil, requestSource: .chatUI, remote: false, contextWindow: 32_768
+            ).maxTokens == 8192)
     }
 
     @Test func qwen4LocalBundleRendersCompactionPromptWithReasoningEffortOff() async throws {
@@ -336,22 +428,23 @@ struct CompactionRequestContractTests {
 
         let jangData = try Data(contentsOf: bundleURL.appendingPathComponent("jang_config.json"))
         let declaration = try #require(DeclaredReasoningEffort.parseJangDeclaration(data: jangData))
-        let previousOverride = DeclaredReasoningEffort.testDeclarationOverride
-        DeclaredReasoningEffort.testDeclarationOverride = { _ in declaration }
-        defer { DeclaredReasoningEffort.testDeclarationOverride = previousOverride }
-
-        let params = ContextCompactionService.summaryParameters(
-            sessionId: nil, requestSource: .chatUI, remote: false,
-            localThinkingCapability: LocalReasoningCapability.detect(at: bundleURL),
-            localReasoningControl: declaration.control,
-            modelId: "OsaurusAI/Qwen4-35B-A3B-JANGHT3.0",
-            contextWindow: 131_072)
-        let context = MLXBatchAdapter.additionalContext(
-            for: params, modelName: "OsaurusAI/Qwen4-35B-A3B-JANGHT3.0")
+        let bundleModelId = "OsaurusAI/Qwen4-35B-A3B-JANGHT3.0"
+        let context: [String: any Sendable] = DeclaredReasoningEffort.$taskDeclarationOverride.withValue({ id in
+            id == bundleModelId ? declaration : nil
+        }) {
+            let params = ContextCompactionService.summaryParameters(
+                sessionId: nil, requestSource: .chatUI, remote: false,
+                localThinkingCapability: LocalReasoningCapability.detect(at: bundleURL),
+                localReasoningControl: declaration.control,
+                modelId: bundleModelId,
+                contextWindow: 131_072)
+            return MLXBatchAdapter.additionalContext(for: params, modelName: bundleModelId)
+        }
         #expect(context["reasoning_effort"] as? String == "off")
 
         let tokenizer = try await SwiftTransformersTokenizerLoader().load(from: bundleURL)
-        let tokens = try tokenizer.applyChatTemplate(
+        // Verify both plain string content and VLM structured text-part content (`Qwen3VLMessageGenerator`).
+        let plainTokens = try tokenizer.applyChatTemplate(
             messages: [
                 ["role": "system", "content": "Summarize."],
                 ["role": "user", "content": "Hello world."],
@@ -359,8 +452,20 @@ struct CompactionRequestContractTests {
             tools: nil,
             additionalContext: context
         )
-        let rendered = tokenizer.decode(tokenIds: tokens, skipSpecialTokens: false)
-        #expect(rendered.contains("Reasoning effort is set to off."))
-        #expect(rendered.hasSuffix("<|im_start|>assistant\n<think></think>"))
+        let plainRendered = tokenizer.decode(tokenIds: plainTokens, skipSpecialTokens: false)
+        #expect(plainRendered.contains("Reasoning effort is set to off."))
+        #expect(plainRendered.hasSuffix("<|im_start|>assistant\n<think></think>"))
+
+        let vlTokens = try tokenizer.applyChatTemplate(
+            messages: [
+                ["role": "system", "content": [["type": "text", "text": "Summarize."]]],
+                ["role": "user", "content": [["type": "text", "text": "Hello world."]]],
+            ],
+            tools: nil,
+            additionalContext: context
+        )
+        let vlRendered = tokenizer.decode(tokenIds: vlTokens, skipSpecialTokens: false)
+        #expect(vlRendered.contains("Reasoning effort is set to off."))
+        #expect(vlRendered.hasSuffix("<|im_start|>assistant\n<think></think>"))
     }
 }
