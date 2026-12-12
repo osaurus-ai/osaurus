@@ -112,15 +112,24 @@ struct SyncMacFoldersTests {
         #expect(SyncMacFolders.place(of: home.appendingPathComponent("Desktop"), home: home) == "Desktop")
     }
 
-    @Test("Full Disk Access is told by whether the permissions database opens")
-    func fullDiskAccess() throws {
+    @Test("Full Disk Access is told by the system's permissions database opening")
+    func fullDiskAccessBySystemDatabase() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
-        #expect(!SyncMacFolders.hasFullDiskAccess(home: home))
+        #expect(!SyncMacFolders.hasFullDiskAccess(home: home, root: home))
         let tcc = home.appendingPathComponent("Library/Application Support/com.apple.TCC")
         try FileManager.default.createDirectory(at: tcc, withIntermediateDirectories: true)
         try Data().write(to: tcc.appendingPathComponent("TCC.db"))
-        #expect(SyncMacFolders.hasFullDiskAccess(home: home))
+        #expect(SyncMacFolders.hasFullDiskAccess(home: home, root: home))
+    }
+
+    @Test("Full Disk Access is told by Safari's folder opening, with no permissions database at all")
+    func fullDiskAccessBySafariFolder() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("Library/Safari"), withIntermediateDirectories: true)
+        #expect(SyncMacFolders.hasFullDiskAccess(home: home, root: home))
     }
 
     @Test("the wait for a prompt is told on the Mac once in a while, not on every ask")
