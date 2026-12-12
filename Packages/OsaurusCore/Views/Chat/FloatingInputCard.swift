@@ -160,8 +160,9 @@ struct FloatingInputCard: View {
     var onAddCredits: (() -> Void)?
     /// Why the user must not change this chat's model: a Mode 2 remote agent
     /// run (the remote agent's own model) or an agent locked to its model.
-    /// Renders the model chip as a non-interactive label (no chevron /
-    /// popover), drops the harness columns, and disables `/model`.
+    /// Renders the model chip as a fixed label (no chevron, no model list),
+    /// drops the harness columns, and disables `/model`. An agent-locked chip
+    /// still opens the model's own options (reasoning effort, Thinking).
     var modelPin: ModelPinReason? = nil
     var isModelPinned: Bool { modelPin != nil }
     /// The locked agent's model is not in the picker, so nothing can run.
@@ -539,6 +540,9 @@ struct FloatingInputCard: View {
     /// Held, not observed: only `ModelPickerObservationScope` re-renders when
     /// the picker opens, resizes or refreshes, never the whole card.
     @State private var modelPicker = ModelPickerPresentation()
+    /// The agent-locked chip's options card (`ChatModelPickerCard.modelOptions`).
+    /// Separate from `modelPicker`, which only ever opens the full picker.
+    @State private var pinnedModelOptions = ModelPickerPresentation()
     @State private var showWorkflowPicker = false
     @State private var workflowPickerHeight: CGFloat = 144
     @State private var showCloudModelBrowser = false
@@ -2648,13 +2652,28 @@ extension FloatingInputCard {
     }
 
     private func updateChatModelControls(_ update: (inout ChatModelControls) -> Void) {
-        guard let model = selectedModel, !isRemoteAgentRun else { return }
-        var controls = currentChatModelControls
-        update(&controls)
-        var values = modelControls
-        let key = ChatModelControls.key(for: model)
-        values[key] = controls.isEmpty ? nil : controls
+        guard let values = Self.updatedModelControls(
+            modelControls, model: selectedModel, isRemoteAgentRun: isRemoteAgentRun, update)
+        else { return }
         modelControls = values
+    }
+
+    /// The chat's per-model controls after `update` to `model`'s entry. Nil
+    /// when the chat holds no choice of its own: no model, or a remote agent
+    /// run, whose owner sets it.
+    static func updatedModelControls(
+        _ values: [String: ChatModelControls],
+        model: String?,
+        isRemoteAgentRun: Bool,
+        _ update: (inout ChatModelControls) -> Void
+    ) -> [String: ChatModelControls]? {
+        guard let model, !isRemoteAgentRun else { return nil }
+        let key = ChatModelControls.key(for: model)
+        var controls = values[key] ?? ChatModelControls()
+        update(&controls)
+        var values = values
+        values[key] = controls.isEmpty ? nil : controls
+        return values
     }
 
     /// Per-request graph preparation already resolves this preference. The picker must
@@ -3209,11 +3228,14 @@ extension FloatingInputCard {
     @ViewBuilder
     private var modelSelectorChip: some View {
         if isModelPinned {
-            pinnedModelChip
+            ModelPickerObservationScope(presentation: pinnedModelOptions) {
+                pinnedModelChip
+            }
         } else {
             ModelPickerObservationScope(presentation: modelPicker) {
                 interactiveModelSelectorChip
             }
+            .onAppear { pinnedModelOptions.isPresented = false }
         }
     }
 
@@ -3291,8 +3313,14 @@ extension FloatingInputCard {
     /// Runtimes offered as picker columns. A remote agent run is pinned to
     /// the remote agent's own model, so it offers none.
     private var pickerHarnessRuntimes: [HarnessRuntime] {
-        guard !isRemoteAgentRun, !isModelPinned else { return [] }
+        guard Self.offersHarnessRuntimes(isRemoteAgentRun: isRemoteAgentRun, pin: modelPin) else { return [] }
         return harnessRuntimeStore.all()
+    }
+
+    /// Switching to a runtime changes what runs the chat, so a pinned chat
+    /// (including an agent-locked one showing its options) offers none.
+    static func offersHarnessRuntimes(isRemoteAgentRun: Bool, pin: ModelPinReason?) -> Bool {
+        !isRemoteAgentRun && pin == nil
     }
 
     private var selectedHarnessPickerID: String? {
@@ -3334,10 +3362,105 @@ extension FloatingInputCard {
         harnessConfigRevision &+= 1
     }
 
-    /// Non-interactive model label for Mode 2 (remote agent run). The model is
-    /// pinned to the remote agent's own model — no chevron, no popover, just the
-    /// model name and a lock glyph. Styled to match the resting `SelectorChip`.
+    /// Model label for a pinned chat: the model name and a lock glyph, no
+    /// chevron and no model list. An agent-locked chat whose model can run
+    /// opens that model's options (`ChatModelPickerCard.modelOptions`); a
+    /// remote agent's chip stays a fixed label, since its model and options
+    /// are its owner's. Styled to match the resting `SelectorChip`.
     private var pinnedModelChip: some View {
+        pinnedModelChipBody
+            .task(id: pinnedReasoningCapabilityTaskID) {
+                guard modelPin == .agentLocked, !isPinnedModelUnavailable else { return }
+                // A cold local model offers its options once its capabilities resolve.
+                await refreshReasoningSelectionCapability()
+            }
+    }
+
+    @ViewBuilder
+    private var pinnedModelChipBody: some View {
+        let optionsControl = pinnedModelOptionsControl
+        if let model = selectedModel,
+            let optionsControl,
+            Self.pinnedChipOffersModelOptions(
+                pin: modelPin, isPinnedModelUnavailable: isPinnedModelUnavailable, hasOptions: !optionsControl.isEmpty)
+        {
+            let details = modelSelectorDetails
+            let isOpen = pinnedModelOptions.isPresented
+            SelectorChip(isActive: isOpen, quiet: true) {
+                if pinnedModelOptions.isPresented {
+                    pinnedModelOptions.isPresented = false
+                } else {
+                    openPinnedModelOptions(model: model, optionsControl: optionsControl)
+                }
+            } content: {
+                pinnedModelChipLabel
+            }
+            .accessibilityValue(Text(verbatim: details))
+            .help([pinnedModelHelp, details].filter { !$0.isEmpty }.joined(separator: "\n"))
+            .anchoredCard(isPresented: Binding(
+                              get: { pinnedModelOptions.isPresented },
+                              set: { pinnedModelOptions.isPresented = $0 }),
+                          size: theme.assignedPickerCardSize(pinnedModelOptions.cardSize),
+                          constrainToWindow: true, accessibilityLabel: L("Model options")) {
+                ChatModelPickerCard.modelOptions(
+                    model: model,
+                    // Built on every body pass; a closed card shows nothing.
+                    optionsControl: isOpen ? optionsControl : nil,
+                    onSizeChange: { pinnedModelOptions.resize($0) }
+                )
+            }
+        } else {
+            pinnedModelChipLabel
+                .modifier(QuietChipSurface(isActive: false, isHovered: false))
+                .help(pinnedModelHelp)
+                .onAppear { pinnedModelOptions.isPresented = false }
+        }
+    }
+
+    private var pinnedReasoningCapabilityTaskID: String {
+        "\(selectedModel ?? "")|\(isSelectedModelLocal)|\(String(describing: modelPin))|\(isPinnedModelUnavailable)|\(hasEffectiveReasoningOverride)"
+    }
+
+    /// Whether the pinned chip opens the model's options. Only an agent-locked
+    /// chat whose model can run offers them; the model itself never changes
+    /// from there. A remote agent's model and options belong to its owner.
+    static func pinnedChipOffersModelOptions(
+        pin: ModelPinReason?,
+        isPinnedModelUnavailable: Bool,
+        hasOptions: Bool
+    ) -> Bool {
+        pin == .agentLocked && !isPinnedModelUnavailable && hasOptions
+    }
+
+    /// The same options the full picker shows beside the model, for the
+    /// agent-locked chip. Nil for a remote agent or a locked model that
+    /// cannot run.
+    private var pinnedModelOptionsControl: ModelPickerOptionsControl? {
+        guard modelPin == .agentLocked, !isPinnedModelUnavailable else { return nil }
+        return modelPickerOptionsControl
+    }
+
+    private func openPinnedModelOptions(model: String, optionsControl: ModelPickerOptionsControl) {
+        guard !pinnedModelOptions.isPresented else { return }
+        // Residency and the saved MTP mode change outside this view.
+        refreshNativeMTPState()
+        // Names the model in the reasoning-default footer.
+        modelPicker.snapshot(pickerItems)
+        pinnedModelOptions.resize(ChatModelPickerCard.modelOptionsSize(model: model, optionsControl: optionsControl))
+        pinnedModelOptions.isPresented = true
+    }
+
+    /// The locked model's reasoning ("High", "Thinking off") on the pinned
+    /// chip, so it reads without opening the options. Nil for a remote agent,
+    /// whose owner sets it, and for a locked model that cannot run.
+    private var pinnedEffortLabel: String? {
+        guard modelPin == .agentLocked, !isPinnedModelUnavailable else { return nil }
+        if let suffix = inlineReasoningSuffix { return suffix }
+        guard let thinkingOn = inlineThinkingEnabled, !inlineThinkingUsesNativeDefault else { return nil }
+        return thinkingOn ? LCached("Thinking on") : LCached("Thinking off")
+    }
+
+    private var pinnedModelChipLabel: some View {
         SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s6)) {
             if isPinnedModelUnavailable {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -3357,10 +3480,16 @@ extension FloatingInputCard {
                 .composerChipTextStyle(.caption, weight: 500)
                 .composerChipInk("foreground", fallback: theme.text.secondary)
                 .lineLimit(1)
+            if let effort = pinnedEffortLabel {
+                // The model name truncates first; the effort stays readable.
+                Text(verbatim: "· \(effort)")
+                    .composerChipTextStyle(.caption, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .modifier(CappedHuggingWidth(maxWidth: Self.modelChipMaxLabelWidth))
-        .modifier(QuietChipSurface(isActive: false, isHovered: false))
-        .help(pinnedModelHelp)
     }
 
     private var pinnedModelHelp: String {
@@ -3374,28 +3503,42 @@ extension FloatingInputCard {
         }
     }
 
-    /// `/model` and a lesson's Show Me. Ignored while pinned: a remote
-    /// agent's model is its owner's, and a locked agent's model changes
-    /// only in its settings.
+    enum ModelPickerRequestOutcome: Equatable {
+        case open
+        case refusedRemoteAgent
+        case refusedAgentLocked
+    }
+
+    /// What `/model` and a lesson's Show Me do. Refused while pinned: a remote
+    /// agent's model is its owner's, and a locked agent's model changes only
+    /// in its settings (its chip opens the model's options, never the picker).
+    static func modelPickerRequestOutcome(for pin: ModelPinReason?) -> ModelPickerRequestOutcome {
+        switch pin {
+        case .remoteAgent: return .refusedRemoteAgent
+        case .agentLocked: return .refusedAgentLocked
+        case nil: return .open
+        }
+    }
+
     private func requestModelPicker() {
-        switch modelPin {
-        case .remoteAgent:
+        switch Self.modelPickerRequestOutcome(for: modelPin) {
+        case .refusedRemoteAgent:
             ToastManager.shared.infoLocalized(
                 "Model Pinned",
                 message: "This chat runs on the remote agent's own model, set by its owner."
             )
-        case .agentLocked:
+        case .refusedAgentLocked:
             ToastManager.shared.infoLocalized(
                 "Model Locked",
                 message: "This agent is locked to its model. Change it in the agent's settings."
             )
-        case nil:
+        case .open:
             openModelPicker()
         }
     }
 
     private func openModelPicker() {
-        guard !modelPicker.isPresented else { return }
+        guard !modelPicker.isPresented, Self.modelPickerRequestOutcome(for: modelPin) == .open else { return }
         // Snapshot on open so a streaming turn doesn't refresh the open card.
         modelPicker.snapshot(pickerItems)
         modelPicker.resize(ChatModelPickerCard.initialSize(
@@ -3709,10 +3852,7 @@ extension FloatingInputCard {
                 DispatchQueue.main.async {
                     guard selectedModel == model else { return }
                     if optionId == "reasoningEffort" {
-                        updateChatModelControls {
-                            $0.enableThinking = nil
-                            $0.reasoningEffort = newValue?.stringValue
-                        }
+                        updateChatModelControls { $0.chooseReasoningEffort(newValue?.stringValue) }
                         return
                     }
                     var updated = activeModelOptions
@@ -3898,10 +4038,7 @@ extension FloatingInputCard {
     /// Shared semantic setter for the footer and picker; only this chat changes.
     private func persistThinkingOverride(_ enabled: Bool?, for model: String) {
         guard selectedModel == model else { return }
-        updateChatModelControls {
-            $0.enableThinking = enabled
-            $0.reasoningEffort = nil
-        }
+        updateChatModelControls { $0.chooseThinking(enabled) }
     }
 
     // MARK: - Thinking Toggle

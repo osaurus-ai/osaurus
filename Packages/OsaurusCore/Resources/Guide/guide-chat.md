@@ -113,7 +113,7 @@ Every shortcut is in the menu bar, and Help ▸ Keyboard Shortcuts (⌘/, or `/h
 
 Open the model pill to browse Provider and Model columns. Installed Local models come first, followed by active Osaurus Cloud models and connected providers. Inactive Local and Osaurus Cloud entries remain available with an Explore action. Local opens model downloads in Settings; Osaurus Cloud opens the Cloud model browser.
 
-An agent with **Lock Model** on shows a fixed lock chip instead of the pill, and `/model` doesn't open the picker. If the locked model or its provider is missing, a warning above the composer says so and nothing sends until you repair it or change the model in Settings… (⌘,) → Agents → *agent* → General → Model.
+An agent with **Lock Model** on shows a lock chip instead of the pill, and `/model` doesn't open the picker. The chip shows the model's current reasoning (for example "· High"), and clicking it opens just that model's options (Reasoning Effort, Thinking, and other per-model options) for this chat; the model itself can't be changed there. A remote agent's chip stays fixed, since its owner sets its model and options. If the locked model or its provider is missing, a warning above the composer says so and nothing sends until you repair it or change the model in Settings… (⌘,) → Agents → *agent* → General → Model.
 
 Each Osaurus Cloud model shows its price at the end of its row: input / output, in credits per 1M tokens (for example 2.9K / 11.5K). The unit is written once above the list (**In / out, credits per 1M**); hover it for the conversion, 10,000 credits = $1, or hover a row for its exact credits and dollar cost.
 

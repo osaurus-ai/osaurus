@@ -8,6 +8,9 @@ import SwiftUI
     static let providerColumnWidth: CGFloat = 184
     static let modelColumnWidth: CGFloat = 296
     static let optionsColumnWidth: CGFloat = 200
+    /// The options column alone is wider, so the reasoning-default bar under
+    /// it keeps room for "Make default for <agent>".
+    static let optionsOnlyColumnWidth: CGFloat = 280
     static var columnSpacing: CGFloat { ModelPickerInspectionStyle.metric("elements.layout.columnGap", ThemeManager.shared.currentTheme.space.s20, ThemeManager.shared.currentTheme) }
     static let providerIconSize: CGFloat = 16
     /// Trailing slot of a row: the selection checkmark, or a Cloud row's
@@ -342,6 +345,29 @@ struct ChatModelPickerCard: View {
     let onExploreLocal: () -> Void
     let onExploreCloud: () -> Void
     let onSizeChange: (CGSize) -> Void
+    /// Only the options column: no provider or model list. Built through
+    /// `modelOptions(model:optionsControl:onSizeChange:)`.
+    private(set) var optionsOnly = false
+
+    /// The model's option sections alone, for a chat that must not change its
+    /// model (an agent locked to it). There is no model row to pick, and the
+    /// selection is a constant, so nothing here can move the chat off `model`.
+    static func modelOptions(
+        model: String,
+        optionsControl: ModelPickerOptionsControl?,
+        onSizeChange: @escaping (CGSize) -> Void
+    ) -> ChatModelPickerCard {
+        var card = ChatModelPickerCard(
+            providers: [],
+            selectedModel: .constant(model),
+            optionsControl: optionsControl,
+            onExploreLocal: {},
+            onExploreCloud: {},
+            onSizeChange: onSizeChange
+        )
+        card.optionsOnly = true
+        return card
+    }
 
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var inspectorEnabled
@@ -390,7 +416,8 @@ struct ChatModelPickerCard: View {
     }
 
     private var control: ModelPickerOptionsControl? {
-        Self.visibleControl(
+        if optionsOnly { return optionsControl }
+        return Self.visibleControl(
             provider: provider,
             selectedModel: selectedModel,
             selectedHarnessID: selectedHarnessID,
@@ -448,7 +475,7 @@ struct ChatModelPickerCard: View {
 
     private func isRevealed(_ options: ChatPickerOptionsSnapshot?) -> Bool {
         options != nil
-            && visibleOptionsWidth >= optionsColumnWidth + ChatPickerLayout.columnSpacing - 0.5
+            && (optionsOnly || visibleOptionsWidth >= optionsColumnWidth + ChatPickerLayout.columnSpacing - 0.5)
     }
 
     private var currentOptions: ChatPickerOptionsSnapshot? {
@@ -476,8 +503,20 @@ struct ChatModelPickerCard: View {
                         scale: 1)
     }
 
+    /// Size of the options-only card (`modelOptions`) before it measures itself.
+    static func modelOptionsSize(model: String, optionsControl: ModelPickerOptionsControl?) -> CGSize {
+        optionsOnlySize(ChatPickerOptionsSnapshot.make(modelID: model, control: optionsControl))
+    }
+
+    private static func optionsOnlySize(_ options: ChatPickerOptionsSnapshot?) -> CGSize {
+        let footerHeight = options?.footer == nil ? 0 : ChatPickerLayout.footerHeight
+        return CGSize(width: ChatPickerLayout.optionsOnlyColumnWidth + 2 * ChatPickerLayout.padding,
+                      height: min(480, 68 + (options?.estimatedHeight ?? 0)) + footerHeight)
+    }
+
     private func preferredSize(options: ChatPickerOptionsSnapshot?) -> CGSize {
-        Self.cardSize(provider: provider, providerCount: providers.count, options: options, scale: columnScale)
+        if optionsOnly { return Self.optionsOnlySize(options) }
+        return Self.cardSize(provider: provider, providerCount: providers.count, options: options, scale: columnScale)
     }
 
     private static func cardSize(
@@ -515,7 +554,11 @@ struct ChatModelPickerCard: View {
             .onAppear {
                 keyboardNavigation = NSApp.currentEvent?.type == .keyDown
                 reportSize(size)
-                focus = provider.map { "provider:\($0.id)" } ?? providers.first.map { "provider:\($0.id)" }
+                if optionsOnly {
+                    focus = options?.focusKeys.first
+                } else {
+                    focus = provider.map { "provider:\($0.id)" } ?? providers.first.map { "provider:\($0.id)" }
+                }
             }
             .onChange(of: size) { _, size in reportSize(size) }
             .onChange(of: options, initial: true) { previous, current in
@@ -542,12 +585,16 @@ struct ChatModelPickerCard: View {
                 keyboardNavigation = true
                 moveFocus(direction)
             }
-            .accessibilityIdentifier("chat-model-picker")
+            .accessibilityIdentifier(optionsOnly ? "chat-model-options" : "chat-model-picker")
     }
 
     private func content(options: ChatPickerOptionsSnapshot?, revealed: Bool) -> some View {
         VStack(spacing: theme.space.s0) {
-            columns(options: options, revealed: revealed)
+            if optionsOnly {
+                optionsOnlyColumn(options: options)
+            } else {
+                columns(options: options, revealed: revealed)
+            }
             if let snapshot = options, let footer = snapshot.footer {
                 reasoningFooter(footer, in: snapshot)
             }
@@ -571,6 +618,20 @@ struct ChatModelPickerCard: View {
                 if width == 0, options == nil { retainedOptions = nil }
             }
         }
+    }
+
+    private func optionsOnlyColumn(options: ChatPickerOptionsSnapshot?) -> some View {
+        Group {
+            if let snapshot = options {
+                optionsColumn(snapshot)
+            } else {
+                Color.clear.accessibilityHidden(true)
+            }
+        }
+        .frame(width: ChatPickerLayout.optionsOnlyColumnWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(ChatPickerLayout.padding)
+        .nativeCatalogTarget(["component.library.26.elements.container.padding"], "Picker inner padding")
     }
 
     private func optionsSlot(width: CGFloat, options: ChatPickerOptionsSnapshot?, revealed: Bool) -> some View {
@@ -602,7 +663,9 @@ struct ChatModelPickerCard: View {
     private func restoreOptionsFocusIfNeeded(_ snapshot: ChatPickerOptionsSnapshot?) {
         guard let focus, Self.isOptionsFocusKey(focus) else { return }
         guard snapshot?.row(forKey: focus) == nil else { return }
-        if let selectedHarnessID, harnessOptions.contains(where: { $0.id == selectedHarnessID }) {
+        if optionsOnly {
+            self.focus = snapshot?.focusKeys.first
+        } else if let selectedHarnessID, harnessOptions.contains(where: { $0.id == selectedHarnessID }) {
             self.focus = selectedHarnessID
         } else if let selectedModel, models.contains(where: { $0.id == selectedModel }) {
             self.focus = "model:\(selectedModel)"
@@ -1033,6 +1096,7 @@ struct ChatModelPickerCard: View {
     }
 
     private var focusColumns: [[String]] {
+        if optionsOnly { return [currentOptions?.focusKeys ?? []] }
         var modelKeys = harnessOptions.map(\.id) + models.flatMap { model in
             provider?.isOsaurusCloud == true
                 ? ["model:\(model.id)", "favorite:\(model.id)"] : ["model:\(model.id)"]
