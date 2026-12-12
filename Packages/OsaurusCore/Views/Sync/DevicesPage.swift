@@ -342,13 +342,14 @@ struct DevicesPage: View {
                         SettingsSpinner(size: .small)
                     } else {
                         SettingsOverflowMenu(help: "Device actions") {
-                            Toggle(
-                                L("Can Use This Mac"),
-                                isOn: Binding(
-                                    get: { model.canControl(device) },
-                                    set: { model.setCanControl($0, device: device) }
-                                )
-                            )
+                            let canControl = model.canControl(device)
+                            Button { model.setCanControl(!canControl, device: device) } label: {
+                                if canControl {
+                                    Label(L("Can Use This Mac"), systemImage: "checkmark")
+                                } else {
+                                    Text(L("Can Use This Mac"))
+                                }
+                            }
                             Divider()
                             Button(role: .destructive) { remove(device) } label: {
                                 Label(L("Remove Device…"), systemImage: "trash")
