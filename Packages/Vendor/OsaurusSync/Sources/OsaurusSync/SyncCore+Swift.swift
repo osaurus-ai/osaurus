@@ -109,8 +109,9 @@ extension Conversation {
     }
 
     /// Conversation-level app data under `namespace` with the device that signed it.
-    /// `authorDevice` and `hlc` are nil for a value written before 0.1.0-beta.6 or one whose
-    /// signature doesn't match; check `authorDevice` against `devices()` before trusting it.
+    /// `signature` is `.unsigned` for a value with no signature (written before 0.1.0-beta.6)
+    /// and `.invalid` for one whose signature doesn't match; `authorDevice` and `hlc` are set
+    /// only when it is `.signed`. Check `authorDevice` against `devices()` before trusting it.
     public func appDataEntry(_ namespace: String) -> AppDataEntry? {
         appData.first { $0.namespace == namespace }
     }
