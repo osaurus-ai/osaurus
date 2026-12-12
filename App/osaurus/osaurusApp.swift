@@ -132,6 +132,16 @@ private extension osaurusApp {
 
             automationsMenu
             agentsMenu
+
+            #if DEBUG
+                Divider()
+
+                Menu {
+                    PromptLabMenu()
+                } label: {
+                    Text(verbatim: "Debug")
+                }
+            #endif
         }
     }
 

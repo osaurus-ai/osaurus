@@ -205,7 +205,16 @@ final class RedactionReviewState: ObservableObject, Identifiable {
         cancel()
     }
 
+    #if DEBUG
+        /// Conversations whose reviews come from Prompt Lab; confirming one
+        /// saves none of its choices.
+        static var debugDiscardedSessions: Set<String> = []
+    #endif
+
     private func commitChoices() async {
+        #if DEBUG
+            if Self.debugDiscardedSessions.contains(sessionId) { return }
+        #endif
         let store = SessionRedactionStore.shared
         if policy != initialPolicy {
             await store.setPolicy(sessionId, policy)

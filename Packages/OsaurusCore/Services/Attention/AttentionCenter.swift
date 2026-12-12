@@ -84,6 +84,9 @@ final class AttentionCenter: ObservableObject {
         let prefs = preferences()
         for channel in channels where channel.supports(item.kind) {
             guard item.onlyChannels?.contains(channel.id) ?? true else { continue }
+            #if DEBUG
+                if Self.debugInAppOnly, channel.id != .inApp { continue }
+            #endif
             guard prefs.allows(item.kind, on: channel.id), channel.shouldDeliver(item) else { continue }
             channel.deliver(item)
             item.deliveredTo.append(channel.id.rawValue)
@@ -276,6 +279,15 @@ final class AttentionCenter: ObservableObject {
         for handler in observers.values { handler(event) }
         for continuation in continuations.values { continuation.yield(event) }
     }
+
+    // MARK: - Debug
+
+    #if DEBUG
+        /// Set by Prompt Lab around the prompts it raises, so a synthetic
+        /// prompt reaches only the in-app toast, not the desktop, the paired
+        /// phone or push.
+        @TaskLocal static var debugInAppOnly = false
+    #endif
 
     // MARK: - Tests
 
