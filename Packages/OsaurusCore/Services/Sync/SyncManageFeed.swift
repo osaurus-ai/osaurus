@@ -575,6 +575,17 @@ final class SyncManageFeed {
                     let started = Date()
                     let result = await Self.perform(request, device: source.device)
                     Self.record(request, result: result, deviceLabel: deviceLabel, started: started)
+                    // Which request took how long, and how long it waited since the phone sent it (its clock):
+                    // the phone gives up after 30 s, and the requests here run one after another, so a slow one
+                    // makes every one behind it late ("Couldn't set the agent's model", timedOut).
+                    let tookMs = Int64(Date().timeIntervalSince(started) * 1000)
+                    let waitedMs = SyncHostedRunContract.nowMs() - tookMs - request.requestedMs
+                    ArchitectParityLog.write(
+                        "manage",
+                        [
+                            ("op", request.op.rawValue), ("ok", result.ok), ("error", result.error),
+                            ("waitedMs", waitedMs), ("tookMs", tookMs), ("device", source.device),
+                        ])
                     return result
                 }
             )
@@ -602,6 +613,9 @@ final class SyncManageFeed {
                         )
                         core.syncNow()
                     }
+                    // When the answers above were handed to sync: a batch's answers all go together, after its
+                    // last request.
+                    ArchitectParityLog.write("manage-answered", [("results", snapshot.results.count)])
                 } catch {
                     Self.log.error("results write failed: \(error.syncLogDetail, privacy: .public)")
                 }
