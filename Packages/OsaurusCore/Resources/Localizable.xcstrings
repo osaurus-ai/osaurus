@@ -100586,6 +100586,9 @@
         }
       }
     },
+    "Click Allow in the macOS prompt so Osaurus can list it." : {
+
+    },
     "Click a word to change it." : {
 
     },
@@ -392491,6 +392494,9 @@
           }
         }
       }
+    },
+    "Your iPhone wants to open %@" : {
+
     },
     "Your Items" : {
       "localizations" : {
