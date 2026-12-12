@@ -126,10 +126,17 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
   Mac shows the same number, and call `confirmPairing(device:)` only when the user says yes;
   otherwise `rejectPairing(device:)`. It MUST dismiss the prompt on `pairingFailed`. The Mac
   asks the same question, and hands over the account only after both confirmed.
+- A pairing link opened from outside the client's own scanner (the Camera, Messages, another
+  app) MUST NOT start pairing until the user agrees on a prompt that names the Mac the offer
+  names: its name when the client already knows that device, otherwise the start of its device
+  id. The client pairs only if it is still unpaired when the user agrees. A link is easy to
+  send, and pairing joins the client to whatever account that Mac is in. Scanning the QR code
+  with the client's own scanner is the user's agreement already.
 - Conversation app data a client writes is signed by its device. The Mac counts run control,
-  tool approval answers and secret prompt answers only when signed by one of the user's current
-  devices, and drops a value in a per-device namespace (`…/<device>`) signed by any other
-  device, so a client MUST write only its own namespaces.
+  tool approval answers and secret prompt answers only when signed by itself or by a current
+  device on its list of devices that can use it (**Can Use This Mac**, `docs/SYNC.md` → Devices
+  that can use this Mac), and drops a value in a per-device namespace (`…/<device>`) signed by
+  any other device, so a client MUST write only its own namespaces.
 - The iPhone MUST join only through a pairing offer. It MUST NOT offer to type the recovery
   phrase: on Macs linked to the user's wallet, that phrase is derived from the wallet and
   restores the whole identity.
@@ -197,6 +204,8 @@ runs"; fixtures `hosted.json`, `mobile-hosted.json`):
 5. **Declines** come back as an assistant turn with `terminalStopReason` `host_declined`, or
    `interrupted` (Osaurus quit during the run). The iPhone shows the text as is. The Mac
    declines when:
+   - the iPhone isn't on the Mac's list of devices that can use it; the text says to turn on
+     **Can Use This Mac** for it on that Mac (`docs/SYNC.md` → Devices that can use this Mac);
    - the setting is off;
    - the agent is gone, or a workspace agent is no longer shared (§3.5);
    - the chat is busy;

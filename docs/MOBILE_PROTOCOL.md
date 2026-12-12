@@ -981,7 +981,12 @@ POST /pair/confirm         (unauthenticated, LAN only, rate-limited per IP)
 
 #### Sync pairing offer (optional)
 
-A phone that runs osaurus-sync can join the Mac's sync account with the same
+> **Removed.** Current Macs ignore `wantsSync` and never send `syncPairing`: an iPhone joins
+> Sync only through the QR code (`SYNC_MOBILE_CONTRACT.md` §1). An offer in the
+> `osaurus-pair:1:` form below, from a Mac older than osaurus-sync 0.1.0-beta.6, pairs without
+> the confirmation number; osaurus-sync refuses it from the first release after 0.1.0-beta.11.
+
+A phone that runs osaurus-sync could join the Mac's sync account with the same
 code. It adds `"wantsSync":true` to the `POST /pair/code` body, in either
 version (v2 sends it in step one), and the sealed plaintext gains one field:
 
