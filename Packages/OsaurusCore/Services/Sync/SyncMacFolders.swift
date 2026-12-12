@@ -79,6 +79,9 @@ enum SyncMacFolders {
     nonisolated(unsafe) private static var read: [String: (entries: [Entry], at: Date)] = [:]
     /// Reads going on, by path: one at a time per folder, joined by a second ask.
     nonisolated(unsafe) private static var reading: [String: Task<ReadOutcome, Never>] = [:]
+    /// Folders the phone was told are still reading, by path, since when: their read, done after that, serves the
+    /// next first page (`list`).
+    nonisolated(unsafe) private static var awaited: [String: Date] = [:]
     /// Each protected place's last read: true opened, false refused.
     nonisolated(unsafe) private static var placeOpened: [String: Bool] = [:]
     /// Blocking reads (a permission prompt can hold one for minutes), off the shared pool.
@@ -137,38 +140,60 @@ enum SyncMacFolders {
         }
         guard let folder = allowed(raw, home: home) else { return .failure(.notAllowed) }
         let key = folder.path
-        let cached = lock.withLock { read[key] }
+        // A first page reads afresh, unless a read the phone was told to wait for has finished since: thrown away,
+        // a read slower than the wait but quicker than the phone's next ask never landed on one, and the folder
+        // answered "still reading" until the phone gave up.
+        let (cached, waitedFor) = lock.withLock { (read[key], awaited[key]) }
+        let late = waitedFor.map { since in cached.map { $0.at >= since } ?? false } ?? false
         let entries: [Entry]
-        if offset > 0, let cached, now.timeIntervalSince(cached.at) < cachedFor {
+        if offset > 0 || late, let cached, now.timeIntervalSince(cached.at) < cachedFor {
+            if late { lock.withLock { awaited[key] = nil } }
             entries = cached.entries
         } else {
-            switch await readWithin(folder, home: home) {
+            let outcome = await readWithin(folder, home: home)
+            if outcome != nil { lock.withLock { awaited[key] = nil } }
+            switch outcome {
             case .listed(let fresh): entries = fresh
             case .refused: return .failure(.notPermitted(place: place(of: folder, home: home)))
             case .missing: return .failure(.notFound)
             case nil:
-                // Still reading: on a protected place without Full Disk Access, the system's prompt.
+                // Still reading: the next ask takes it as soon as it's done.
+                lock.withLock { awaited[key] = awaited[key] ?? now }
+                // On a protected place without Full Disk Access that hasn't opened this run, the system's prompt.
                 let place = place(of: folder, home: home)
-                if protectedPlaces.contains(place), !hasFullDiskAccess(home: home) {
+                let opened = lock.withLock { placeOpened[place] } == true
+                if protectedPlaces.contains(place), !opened, !hasFullDiskAccess(home: home) {
                     return .failure(.waitingForPermission(place: place))
                 }
                 return .failure(.stillReading(name: folder.lastPathComponent))
             }
         }
         let start = min(max(offset, 0), entries.count)
-        let page = Self.page(entries, from: start)
+        let up = folder.deletingLastPathComponent()
+        var listing = Listing(
+            path: folder.path,
+            name: folder.path == home.path ? L("Home") : folder.lastPathComponent,
+            parent: folder.path != home.path && allowed(up.path, home: home) != nil ? up.path : nil,
+            entries: [],
+            truncated: true,
+            total: entries.count,
+            nextOffset: entries.count)
+        let page = Self.page(entries, from: start, limit: Self.room(around: listing))
         let end = start + page.count
         remember([folder.path] + page.map(\.path), device: device, now: now)
-        let up = folder.deletingLastPathComponent()
-        return .success(
-            Listing(
-                path: folder.path,
-                name: folder.path == home.path ? L("Home") : folder.lastPathComponent,
-                parent: folder.path != home.path && allowed(up.path, home: home) != nil ? up.path : nil,
-                entries: page,
-                truncated: end < entries.count ? true : nil,
-                total: entries.count,
-                nextOffset: end < entries.count ? end : nil))
+        listing.entries = page
+        listing.truncated = end < entries.count ? true : nil
+        listing.nextOffset = end < entries.count ? end : nil
+        return .success(listing)
+    }
+
+    /// What's left of a page for its entries around `envelope` (the listing with none, its path, parent and name
+    /// as sent): a deep folder's long path and parent take room the entries can't then have, or the answer went
+    /// over the cap and the phone got "too large" on every page.
+    static func room(around envelope: Listing) -> Int {
+        let bytes = (try? JSONEncoder.osaurusCanonical().encode(envelope).count) ?? pageBytes
+        // The empty list's brackets are counted in the envelope and again by `page`.
+        return min(pageBytes, SyncDeviceFeedContract.resultDataLimit - bytes)
     }
 
     /// As many of `entries` from `start` as fit `pageBytes` encoded, at least one.
