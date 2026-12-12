@@ -185,6 +185,12 @@ private struct SettingsThemePreviewBody: View {
                 .padding(.horizontal, theme.space.s12)
                 .padding(.vertical, theme.space.s8)
                 .background(theme.chat.assistantBackground, in: RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous))
+            HStack(spacing: theme.space.s8) {
+                NavigatorActivityIndicator(status: .working)
+                Text("Planning a trip", bundle: .module)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.secondary)
+            }
             SettingsTextField(placeholder: L("Message"), text: $text)
             SettingsGroup {
                 SettingsToggle(title: "Notifications", isOn: $isOn)

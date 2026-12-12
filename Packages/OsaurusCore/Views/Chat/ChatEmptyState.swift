@@ -264,7 +264,7 @@ struct ChatEmptyState: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical) {
                 VStack(spacing: theme.space.s0) {
                     Spacer(minLength: 20)
 
@@ -292,6 +292,7 @@ struct ChatEmptyState: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
+            .scrollIndicators(.never)
         }
         .onAppear {
             // The Wrapped chip under the greeting waits on this check (cached

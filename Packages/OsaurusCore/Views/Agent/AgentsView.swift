@@ -1609,6 +1609,7 @@ struct AgentDetailView: View {
     // MARK: - UI State
 
     @State private var selectedTab: AgentTab = .builtIn(.configure)
+    @State private var scrollerGutter = SettingsScrollerGutter()
     /// Optional saved-view name to focus when the user lands on the
     /// Database workspace via the notification deep-link (spec §3.3).
     /// Passed through to `DatabaseWorkspaceView`, which uses it as an
@@ -1779,7 +1780,9 @@ struct AgentDetailView: View {
                     SettingsPageContent {
                         scrollableTabContent
                     }
+                    .measuresScrollerGutter($scrollerGutter)
                 }
+                .measuresScrollerGutterViewport($scrollerGutter)
                 .id(selectedTab)
                 .animation(nil, value: selectedTab)
                 .onPreferenceChange(SettingsLandingAnchorsKey.self) { anchors in
@@ -1824,22 +1827,34 @@ struct AgentDetailView: View {
         }
     }
 
+    /// Capabilities and Database scroll inside their own tables; every other
+    /// tab scrolls in `tabContent`'s shared ScrollView.
+    private var tabUsesSharedScroll: Bool {
+        switch selectedTab {
+        case .builtIn(.capabilities), .builtIn(.database): return false
+        default: return true
+        }
+    }
+
     private var bodyCore: some View {
         VStack(spacing: theme.space.s0) {
-            detailHeaderBar
+            VStack(spacing: theme.space.s0) {
+                detailHeaderBar
 
-            // Next Run panel (spec §9.4) sits above the tab strip for any
-            // user-created agent that has self-scheduling switched on. The
-            // panel renders one of three banner shapes — paused, scheduled,
-            // or idle — and is the only place Pause/Resume is reachable
-            // at-a-glance. The mode picker itself moved into the Configure
-            // tab; a read-only mode chip here links back to it. With
-            // self-scheduling off the agent never manages a next-run slot,
-            // so the whole panel is hidden.
-            if agent.id != Agent.defaultId, selfSchedulingEnabled {
-                NextRunPanelView(agentId: agent.id)
-                    .environment(\.theme, theme)
+                // Next Run panel (spec §9.4) sits above the tab strip for any
+                // user-created agent that has self-scheduling switched on. The
+                // panel renders one of three banner shapes — paused, scheduled,
+                // or idle — and is the only place Pause/Resume is reachable
+                // at-a-glance. The mode picker itself moved into the Configure
+                // tab; a read-only mode chip here links back to it. With
+                // self-scheduling off the agent never manages a next-run slot,
+                // so the whole panel is hidden.
+                if agent.id != Agent.defaultId, selfSchedulingEnabled {
+                    NextRunPanelView(agentId: agent.id)
+                        .environment(\.theme, theme)
+                }
             }
+            .settingsScrollerGutter(tabUsesSharedScroll ? scrollerGutter : SettingsScrollerGutter())
 
             VStack(alignment: .leading, spacing: theme.space.s0) {
                 // Capabilities + the Database workspace host their own
@@ -2330,7 +2345,7 @@ struct AgentDetailView: View {
     private var abilitiesSubTabs: some View {
         let pages = abilitiesPages
         let failed = pages.filter { if case .failedPlugin = $0.tab { return true } else { return false } }
-        let tabs = ScrollView(.horizontal, showsIndicators: false) {
+        let tabs = ScrollView(.horizontal) {
             AnimatedTabSelector(
                 selection: abilitiesPageBinding,
                 tabs: pages,
@@ -2339,6 +2354,7 @@ struct AgentDetailView: View {
             .fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { abilitiesTabsWidth = $0 }
         }
+        .scrollIndicators(.never)
         let context = AgentAbilityContextPreviewBar(
             preview: abilityContextPreview,
             delta: abilityContextDelta,

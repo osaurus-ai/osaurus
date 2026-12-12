@@ -538,6 +538,32 @@ public enum SettingsSearchIndex {
                 "In the theme editor: Solid, Frosted or Glass for the icon rail and title bar. macOS Reduce Transparency and Increase Contrast make it solid."
         ),
         .init(
+            id: "settings.general.themes.scrollBars",
+            tab: .settings,
+            section: "Themes",
+            title: "Scroll Bars",
+            keywords: [
+                "scrollbar", "scrollbars", "scroller", "hide scroll bars", "show scroll bars", "overlay scroll bars",
+                "thin scroll bars", "when scrolling", "minimal", "always visible",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "In the theme editor: Follow macOS, When Scrolling or Minimal (thinner and fainter). macOS System Settings → Appearance → Show scroll bars: Always wins over every choice."
+        ),
+        .init(
+            id: "settings.general.themes.chatMinimap",
+            tab: .settings,
+            section: "Themes",
+            title: "Chat Minimap",
+            keywords: [
+                "minimap", "mini map", "message map", "message markers", "ticks", "jump to message",
+                "conversation navigator", "hide minimap", "right edge",
+            ],
+            subTab: GeneralSubPage.themes.rawValue,
+            disambiguation:
+                "In the theme editor: on by default. The ticks at a chat's right edge, one per message you sent; hover to open a list and jump to a message."
+        ),
+        .init(
             id: "settings.general.themes.readingSize",
             tab: .settings,
             section: "Readability",

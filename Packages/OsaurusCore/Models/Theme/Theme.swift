@@ -953,6 +953,9 @@ public class ThemeManager: ObservableObject {
             chatTheme = themeInstance
         }
         syncAppKitAppearance(isDark: themeInstance.isDark)
+        if NSApp != nil {
+            ScrollBarStyleController.shared.apply(displayedTheme.preferences.scrollBars)
+        }
     }
 
     /// AppKit draws sheets (their shadow and the parent's dimming), menus,

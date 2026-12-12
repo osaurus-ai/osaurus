@@ -25,6 +25,8 @@ struct SettingsPage<Header: View, Content: View>: View {
     @ViewBuilder let header: Header
     @ViewBuilder let content: Content
 
+    @State private var scrollerGutter = SettingsScrollerGutter()
+
     init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
         self.header = header()
         self.content = content()
@@ -33,6 +35,7 @@ struct SettingsPage<Header: View, Content: View>: View {
     var body: some View {
         VStack(spacing: theme.space.s0) {
             header
+                .settingsScrollerGutter(scrollerGutter)
 
             // At least the visible height, so an empty state's hero centers
             // in the space under the header instead of hugging its top.
@@ -42,7 +45,9 @@ struct SettingsPage<Header: View, Content: View>: View {
                         SettingsPageFillsViewport(minHeight: viewport.size.height) {
                             SettingsPageContent { content }
                         }
+                        .measuresScrollerGutter($scrollerGutter)
                     }
+                    .measuresScrollerGutterViewport($scrollerGutter)
                     .settingsLandingScroll(proxy)
                 }
             }
@@ -114,6 +119,36 @@ extension View {
     /// page column, for a workspace page with a side inspector (Insights).
     func settingsPageFillsWidth() -> some View {
         environment(\.settingsPageFillsWidth, true)
+    }
+}
+
+/// The width a page's always-on scroll bar takes from its content: zero
+/// with overlay scroll bars or a page that fits. A header above the scroll
+/// view insets by it, so its centered column lines up with the content's.
+struct SettingsScrollerGutter: Equatable {
+    var viewportWidth: CGFloat = 0
+    var contentWidth: CGFloat = 0
+
+    var width: CGFloat {
+        guard viewportWidth > 0, contentWidth > 0 else { return 0 }
+        return max(0, viewportWidth - contentWidth).rounded()
+    }
+}
+
+extension View {
+    /// Insets a header above a scroll view by that scroll view's gutter.
+    func settingsScrollerGutter(_ gutter: SettingsScrollerGutter) -> some View {
+        padding(.trailing, gutter.width)
+    }
+
+    /// Apply to the scroll view: records its full width.
+    func measuresScrollerGutterViewport(_ gutter: Binding<SettingsScrollerGutter>) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gutter.wrappedValue.viewportWidth = $0 }
+    }
+
+    /// Apply to the scroll view's content: records the width left beside the scroll bar.
+    func measuresScrollerGutter(_ gutter: Binding<SettingsScrollerGutter>) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gutter.wrappedValue.contentWidth = $0 }
     }
 }
 
@@ -732,7 +767,8 @@ struct SettingsTabsRow<Tab: AnimatedTabItem, Trailing: View>: View where Tab.All
     @ViewBuilder
     private var tabSelector: some View {
         if selectorOverflows {
-            ScrollView(.horizontal, showsIndicators: false) { measuredSelector }
+            ScrollView(.horizontal) { measuredSelector }
+                .scrollIndicators(.never)
                 // Fades the cut-off edge so the hidden tabs read as scrollable.
                 .mask(
                     HStack(spacing: theme.space.s0) {

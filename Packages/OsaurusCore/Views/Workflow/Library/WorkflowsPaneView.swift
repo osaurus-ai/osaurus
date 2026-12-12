@@ -232,7 +232,7 @@ struct WorkflowsPaneView: View {
                     .padding(.bottom, theme.space.s8)
                     .padding(.horizontal, theme.space.s8)
                 }
-                .scrollIndicators(.hidden)
+                .scrollIndicators(.never)
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -354,7 +354,7 @@ struct WorkflowsPaneView: View {
             .padding(.bottom, theme.space.s8)
             .padding(.horizontal, theme.space.s8)
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
     }
 
     @ViewBuilder
