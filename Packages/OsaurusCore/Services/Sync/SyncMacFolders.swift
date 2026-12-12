@@ -100,6 +100,23 @@ enum SyncMacFolders {
         return true
     }
 
+    /// For the log only (`folder-listed` on the places): each place only Full Disk Access opens, opened or why not,
+    /// so a Full Disk Access switch that's on but unseen (`hasFullDiskAccess`) shows which test is wrong.
+    static func fullDiskProbes(home: URL = home) -> String {
+        let paths = [
+            home.appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db").path,
+            "/Library/Application Support/com.apple.TCC/TCC.db",
+            home.appendingPathComponent("Library/Safari").path,
+            home.appendingPathComponent("Library/Mail").path,
+        ]
+        return paths.map { path -> String in
+            let fd = open(path, O_RDONLY)
+            let result = fd >= 0 ? "ok" : String(cString: strerror(errno))
+            if fd >= 0 { close(fd) }
+            return "\((path as NSString).abbreviatingWithTildeInPath)=\(result)"
+        }.joined(separator: "; ")
+    }
+
     // MARK: Listing
 
     /// The starting places, listed to `device`: Home, then Desktop, Documents and Downloads, each saying whether
