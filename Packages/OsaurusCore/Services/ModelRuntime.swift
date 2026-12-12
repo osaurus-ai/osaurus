@@ -6839,6 +6839,7 @@ public actor ModelRuntime {
         do {
             prepared = try await MLXBatchAdapter.generate(
                 modelName: modelName,
+                modelId: modelId,
                 container: holder.container,
                 modelDefaults: holder.generationDefaults,
                 buildChat: buildChat,
