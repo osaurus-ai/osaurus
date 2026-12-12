@@ -1039,6 +1039,8 @@ final class SyncManageFeed {
                         ("offset", request.offset ?? 0), ("total", listing.total), ("device", device),
                         ("access", listing.entries.map { "\($0.name)=\($0.access ?? "open")" }.joined(separator: ",")),
                         ("fullDisk", listing.path == nil ? SyncMacFolders.hasFullDiskAccess() : nil),
+                        ("probes", listing.path == nil ? SyncMacFolders.fullDiskProbes() : nil),
+                        ("app", listing.path == nil ? Bundle.main.bundlePath : nil),
                     ])
                 return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
