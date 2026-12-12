@@ -342,6 +342,15 @@ struct DevicesPage: View {
                         SettingsSpinner(size: .small)
                     } else {
                         SettingsOverflowMenu(help: "Device actions") {
+                            let canControl = model.canControl(device)
+                            Button { model.setCanControl(!canControl, device: device) } label: {
+                                if canControl {
+                                    Label(L("Can Use This Mac"), systemImage: "checkmark")
+                                } else {
+                                    Text(L("Can Use This Mac"))
+                                }
+                            }
+                            Divider()
                             Button(role: .destructive) { remove(device) } label: {
                                 Label(L("Remove Device…"), systemImage: "trash")
                             }
@@ -368,20 +377,26 @@ struct DevicesPage: View {
         }
     }
 
-    /// The device's kind, then how it's doing: in sync and how it's connected, or when it was last seen.
+    /// The device's kind, then how it's doing: in sync and how it's connected, or when it was last seen. A device
+    /// that may not steer this Mac says so last.
     static func detail(for device: Device, model: SyncStatusModel, now: Date = Date()) -> String {
         let kind = device.devicePlatform.kindLabel
         if device.isSelf { return kind }
         if device.revoked { return String(format: L("%@ · No longer syncs"), kind) }
+        let status: String
         if model.isConnected(device) {
             let state = model.isSyncing(device) ? L("Syncing…") : L("Up to date")
             let route = model.isRelayed(device) ? L("Through Osaurus servers") : L("Connected directly")
-            return [kind, state, route].joined(separator: " · ")
+            status = [kind, state, route].joined(separator: " · ")
+        } else if let ms = device.lastSeenMs {
+            let date = Date(timeIntervalSince1970: Double(ms) / 1000)
+            let relative = RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
+            status = String(format: L("%@ · Last seen %@"), kind, relative)
+        } else {
+            status = String(format: L("%@ · Not seen yet"), kind)
         }
-        guard let ms = device.lastSeenMs else { return String(format: L("%@ · Not seen yet"), kind) }
-        let date = Date(timeIntervalSince1970: Double(ms) / 1000)
-        let relative = RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
-        return String(format: L("%@ · Last seen %@"), kind, relative)
+        guard !model.canControl(device) else { return status }
+        return String(format: L("%@ · Can't use this Mac"), status)
     }
 
     private func remove(_ device: Device) {

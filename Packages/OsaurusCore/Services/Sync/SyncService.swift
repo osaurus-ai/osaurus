@@ -64,7 +64,10 @@ final class SyncService: @unchecked Sendable {
             _devices = list
             return true
         }
-        if changed { postOnMain(Self.devicesDidChangeNotification) }
+        guard changed else { return }
+        // The first list this build sees seeds who may steer this Mac, before any device joins after it.
+        _ = SyncControlStore.current(seedingFrom: list)
+        postOnMain(Self.devicesDidChangeNotification)
     }
 
     // MARK: - State
@@ -394,6 +397,10 @@ final class SyncService: @unchecked Sendable {
             if let core { refreshDevices(core) }
         default:
             break
+        }
+        // The user just confirmed the pairing number with that device on this Mac.
+        if case let .paired(device) = event {
+            SyncControlStore.setAllowed(true, device: device, devices: devices)
         }
         DispatchQueue.main.async {
             NotificationCenter.default.post(

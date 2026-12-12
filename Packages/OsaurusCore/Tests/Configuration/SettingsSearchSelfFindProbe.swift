@@ -901,6 +901,7 @@ struct SettingsSearchSelfFindProbe {
             ("Your Devices Aren't Connecting", "settings.sync.status"),
             ("Your Devices", "settings.sync.devices"),
             ("Remove Device", "settings.sync.devices"),
+            ("Can Use This Mac", "settings.sync.devices"),
             ("Add Device", "settings.sync.addDevice"),
             ("Add Your iPhone", "settings.sync.addDevice"),
             ("Get the iPhone App", "settings.devices.iPhoneApp"),
