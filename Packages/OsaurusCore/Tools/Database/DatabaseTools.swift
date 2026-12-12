@@ -1756,14 +1756,18 @@ final class DBDefineViewTool: OsaurusTool, @unchecked Sendable {
             ]),
             "render_hint": .object([
                 "type": .string("string"),
+                "enum": .array([
+                    .string("table"), .string("bar"), .string("line"),
+                    .string("pie"), .string("number"),
+                ]),
                 "description": .string(
-                    "Suggested visualization: `table`, `bar`, `line`, `pie`, `number`."
+                    "Optional visualization hint: `table` (default), `bar`, `line`, `pie`, or `number`."
                 ),
             ]),
             "refresh": .object([
                 "type": .string("string"),
                 "description": .string(
-                    "Refresh policy: `manual`, `on_run`, or a duration like `5m`."
+                    "Optional refresh policy: `manual` (default), `on_run`, or a duration like `5m`."
                 ),
             ]),
             "description": .object([
@@ -1773,7 +1777,6 @@ final class DBDefineViewTool: OsaurusTool, @unchecked Sendable {
         ]),
         "required": .array([
             .string("name"), .string("sql"),
-            .string("render_hint"), .string("refresh"),
         ]),
     ])
 
@@ -1797,10 +1800,18 @@ final class DBDefineViewTool: OsaurusTool, @unchecked Sendable {
         guard case .value(let viewName) = viewNameReq else { return viewNameReq.failureEnvelope ?? "" }
         let sqlReq = requireString(args, "sql", expected: "view SQL", tool: name)
         guard case .value(let sql) = sqlReq else { return sqlReq.failureEnvelope ?? "" }
-        let hintReq = requireString(args, "render_hint", expected: "render hint", tool: name)
-        guard case .value(let hint) = hintReq else { return hintReq.failureEnvelope ?? "" }
-        let refreshReq = requireString(args, "refresh", expected: "refresh policy", tool: name)
-        guard case .value(let refresh) = refreshReq else { return refreshReq.failureEnvelope ?? "" }
+        let hintReq = optionalString(args, "render_hint", expected: "render hint")
+        guard case .value(let rawHint) = hintReq else { return hintReq.failureEnvelope ?? "" }
+        let hint = (rawHint?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
+            $0.isEmpty ? nil : $0
+        } ?? "table"
+        let refreshReq = optionalString(args, "refresh", expected: "refresh policy")
+        guard case .value(let rawRefresh) = refreshReq else {
+            return refreshReq.failureEnvelope ?? ""
+        }
+        let refresh = (rawRefresh?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
+            $0.isEmpty ? nil : $0
+        } ?? "manual"
         let descriptionReq = optionalString(
             args,
             "description",
