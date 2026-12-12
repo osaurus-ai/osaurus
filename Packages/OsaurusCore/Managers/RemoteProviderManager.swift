@@ -1315,12 +1315,22 @@ public final class RemoteProviderManager: ObservableObject {
         return services[providerId]
     }
 
-    /// Get all connected services. Empty while offline: a remote request
-    /// cannot succeed without a network path, so chat routing sees no remote
-    /// services instead of dispatching a send that is guaranteed to fail.
+    /// Whether a configured provider is reachable under the current network
+    /// state. External providers require an active network path; loopback
+    /// providers (`localhost`, `127.0.0.0/8`, `::1`) stay reachable offline.
+    private func isReachable(_ provider: RemoteProvider) -> Bool {
+        !isOffline || provider.isLoopback
+    }
+
+    /// Get all connected services. External providers are omitted while offline
+    /// so chat routing doesn't dispatch doomed requests; loopback providers
+    /// (`localhost`, `127.0.0.1`, `::1`) remain reachable.
     public func connectedServices() -> [RemoteProviderService] {
-        guard !isOffline else { return [] }
-        return Array(services.values)
+        guard isOffline else { return Array(services.values) }
+        return configuration.providers.compactMap { provider in
+            guard isReachable(provider) else { return nil }
+            return services[provider.id]
+        }
     }
 
     /// Get all available models across all connected providers (with prefixes)
@@ -1433,17 +1443,18 @@ public final class RemoteProviderManager: ObservableObject {
         }
     }
 
-    /// Get all available models synchronously from cached state. Empty while
-    /// offline so the model picker (via `ModelPickerItemCache`) hides every
-    /// cloud model and chat sessions fall back to Foundation/local; the
-    /// underlying provider states are untouched, so the same models reappear
-    /// on the connectivity-recovery edge.
+    /// Get all available models synchronously from cached state. While offline,
+    /// external cloud providers are hidden so pickers fall back to local models,
+    /// while loopback custom providers (`localhost`, `127.0.0.1`, `::1`) stay
+    /// visible and usable. Underlying provider states are untouched so external
+    /// models reappear on the connectivity-recovery edge.
     public func cachedAvailableModels() -> [CachedProviderModels] {
-        guard !isOffline else { return [] }
-        ensureManagedOsaurusRouterProviderIfNeeded()
+        if !isOffline {
+            ensureManagedOsaurusRouterProviderIfNeeded()
+        }
         var result: [CachedProviderModels] = []
 
-        for provider in configuration.providers where exposesModelsForInference(provider) {
+        for provider in configuration.providers where isReachable(provider) && exposesModelsForInference(provider) {
             if let state = providerStates[provider.id], state.isConnected {
                 // Create prefixed model names. This remains the normal chat
                 // picker contract; spawn persistence uses the separate
@@ -1514,9 +1525,9 @@ public final class RemoteProviderManager: ObservableObject {
     /// Connected billable media models. These never enter chat/spawn service
     /// model lists, but are published to media pickers and tool availability.
     func cachedMediaModels() -> [CachedProviderMediaModels] {
-        guard !isOffline else { return [] }
         return configuration.providers.compactMap { provider in
             guard
+                isReachable(provider),
                 providerStates[provider.id]?.isConnected == true,
                 let models = mediaModelCatalogs[provider.id],
                 !models.isEmpty
@@ -1541,7 +1552,6 @@ public final class RemoteProviderManager: ObservableObject {
     /// Current spawn-only remote catalog. A connected state without its live
     /// service is not dispatchable, so it is deliberately omitted.
     func connectedSpawnModelTargets() -> [ConnectedSpawnModelTarget] {
-        guard !isOffline else { return [] }
         return connectedSpawnModelTargets(
             excludingWorkspaceManagedAddresses: Self.currentWorkspaceManagedAddresses()
         )
@@ -1565,6 +1575,7 @@ public final class RemoteProviderManager: ObservableObject {
         excludingWorkspaceManagedAddresses workspaceManagedAddresses: Set<String>
     ) -> [ConnectedSpawnModelTarget] {
         return configuration.providers.flatMap { provider -> [ConnectedSpawnModelTarget] in
+            guard isReachable(provider) else { return [] }
             if let address = provider.remoteAgentAddress?.lowercased(),
                 workspaceManagedAddresses.contains(address)
             {
@@ -1603,7 +1614,6 @@ public final class RemoteProviderManager: ObservableObject {
     /// Memoized: rebuilt only after provider configuration, connection state,
     /// services, offline mode, or the workspace-agent roster changes.
     func connectedSpawnModelTargetIndex() -> ConnectedSpawnModelTargetIndex {
-        guard !isOffline else { return .empty }
         let workspaceManagedAddresses = Self.currentWorkspaceManagedAddresses()
         if let cached = cachedConnectedSpawnModelTargetIndex,
             cached.workspaceManagedAddresses == workspaceManagedAddresses
@@ -2353,7 +2363,7 @@ extension RemoteProviderManager {
     /// Nil when `provider` has a live service; `.stillConnecting` while a
     /// connect for it is under way; else why it has none.
     private func readiness(of provider: RemoteProvider) -> RemoteProviderUnavailable.Reason? {
-        guard !isOffline else { return .offline }
+        guard isReachable(provider) else { return .offline }
         if services[provider.id] != nil { return nil }
         guard provider.enabled else { return .disabled }
         let state = providerStates[provider.id]

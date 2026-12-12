@@ -147,7 +147,7 @@ delegation:
   permission_defaults:
     spawn: always_allow                            # local agents (default)
     spawn_workspace: ask                           # teammates' shared agents (default)
-  budget_max_tokens: 8192                          # per worker turn, 256..65536
+  budget_max_tokens: 8192                          # per worker turn, 256..262144
   budget_max_turns: 24                             # tool-call rounds per worker, 1..100
   budget_max_seconds: 900                          # 15..3600
   budget_max_parallel_spawns: 3                    # local workers at once

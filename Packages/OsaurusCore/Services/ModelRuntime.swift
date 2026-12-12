@@ -5503,6 +5503,12 @@ public actor ModelRuntime {
         // the whole process — taking osaurus with it. Caught here so the user
         // gets a clear error and the server stays up.
         try await Self.ensureJANGTQSidecar(at: localURL, modelId: id, name: name)
+        // Preflight: DeepSeek-V4.1 bundles with `engram_layer_ids` require
+        // `engram_aux.safetensors` and the `engram/` weight shards. Catch a
+        // partial download here with a clear, actionable message (and auto-
+        // fetch the small 518 KB aux file if only it is missing) instead of
+        // letting vmlx fail with an opaque EngramError.
+        try await Self.ensureEngramAssets(at: localURL, modelId: id, name: name)
         // Read-only: report a Gemma-4 audio bundle that lacks the
         // `quantization.multimodal` stamp. This preflight no longer rewrites
         // config.json (osaurus#2633); see the function.
@@ -8934,6 +8940,130 @@ public actor ModelRuntime {
                         + "to the safetensors manually."
                 ]
             )
+        }
+    }
+
+    /// Preflight validation for DeepSeek-V4.1 bundles with disk-backed Engram
+    /// tables (`model_type == "deepseek_v41"` and non-empty `engram_layer_ids`).
+    /// Mirrors `EngramV41.resolve(modelDirectory:)` in vmlx-swift so a partial
+    /// download (missing `engram/` shards or `engram_aux.safetensors`) fails
+    /// fast with a clear message pointing the user to Repair/re-download.
+    static func validateEngramAssetsIfRequired(at directory: URL, name: String) throws {
+        let fm = FileManager.default
+        let configURL = directory.appendingPathComponent("config.json")
+        guard let configData = try? Data(contentsOf: configURL),
+            let configObj = try? JSONSerialization.jsonObject(with: configData) as? [String: Any],
+            let modelType = configObj["model_type"] as? String,
+            modelType == "deepseek_v41"
+        else { return }
+
+        let textConfig = configObj["text_config"] as? [String: Any]
+        let layerIds =
+            (textConfig?["engram_layer_ids"] as? [Any])
+            ?? (configObj["engram_layer_ids"] as? [Any])
+            ?? []
+        guard !layerIds.isEmpty else { return }
+
+        func runtimeEngramDir(_ filename: String) -> String? {
+            guard let data = try? Data(contentsOf: directory.appendingPathComponent(filename)),
+                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let runtime = obj["runtime"] as? [String: Any],
+                let dir = runtime["engram_dir"] as? String, !dir.isEmpty
+            else { return nil }
+            return dir
+        }
+
+        let relDir = runtimeEngramDir("config.json") ?? runtimeEngramDir("jang_config.json") ?? "engram"
+        let engramDir = relDir.hasPrefix("/")
+            ? URL(fileURLWithPath: relDir)
+            : directory.appendingPathComponent(relDir)
+
+        let rootAux = directory.appendingPathComponent("engram_aux.safetensors")
+        let innerAux = engramDir.appendingPathComponent("engram_aux.safetensors")
+        let hasAux = fm.fileExists(atPath: rootAux.path) || fm.fileExists(atPath: innerAux.path)
+
+        var isDir: ObjCBool = false
+        let hasDir = fm.fileExists(atPath: engramDir.path, isDirectory: &isDir) && isDir.boolValue
+        var missingShards: [String] = []
+        var hasAnyShard = false
+
+        if hasDir {
+            let idxURL = engramDir.appendingPathComponent("engram.safetensors.index.json")
+            if let idxData = try? Data(contentsOf: idxURL),
+                let idxObj = try? JSONSerialization.jsonObject(with: idxData) as? [String: Any],
+                let weightMap = idxObj["weight_map"] as? [String: String]
+            {
+                let referenced = Set(weightMap.values).sorted()
+                missingShards = referenced.filter {
+                    !fm.fileExists(atPath: engramDir.appendingPathComponent($0).path)
+                }
+                hasAnyShard = !referenced.isEmpty && missingShards.isEmpty
+            } else {
+                let contents = (try? fm.contentsOfDirectory(atPath: engramDir.path)) ?? []
+                hasAnyShard = contents.contains {
+                    !$0.hasPrefix(".") && $0.hasSuffix(".safetensors") && $0 != "engram_aux.safetensors"
+                }
+            }
+        }
+
+        if hasAux && hasDir && hasAnyShard && missingShards.isEmpty {
+            return
+        }
+
+        var missingParts: [String] = []
+        if !hasAux { missingParts.append("engram_aux.safetensors") }
+        if !hasDir {
+            missingParts.append("\(relDir)/ directory")
+        } else if !missingShards.isEmpty {
+            let sample = missingShards.prefix(3).map { "\(relDir)/\($0)" }.joined(separator: ", ")
+            missingParts.append("\(missingShards.count) Engram shard(s) (e.g. \(sample))")
+        } else if !hasAnyShard {
+            missingParts.append("\(relDir)/*.safetensors table shards")
+        }
+
+        let code = (!hasAux && hasDir && hasAnyShard && missingShards.isEmpty) ? 5 : 6
+        throw NSError(
+            domain: "ModelRuntime",
+            code: code,
+            userInfo: [
+                NSLocalizedDescriptionKey:
+                    "Model '\(name)' is incomplete: missing required Engram assets (\(missingParts.joined(separator: ", "))). "
+                    + "Open Models and click Repair (or re-download the complete model bundle including the '\(relDir)/' folder)."
+            ]
+        )
+    }
+
+    /// Runs `validateEngramAssetsIfRequired`, and if only the small
+    /// `engram_aux.safetensors` sidecar (~518 KB) is missing while the large
+    /// `engram/` shards are already on disk, attempts one HF fetch before failing.
+    static func ensureEngramAssets(at directory: URL, modelId: String, name: String) async throws {
+        do {
+            try validateEngramAssetsIfRequired(at: directory, name: name)
+            return
+        } catch let error as NSError
+            where error.domain == "ModelRuntime" && error.code == 5
+        {
+            let candidates = jangtqHFRepoCandidates(for: modelId)
+            guard !candidates.isEmpty else { throw error }
+            let dest = directory.appendingPathComponent("engram_aux.safetensors")
+            for repoId in candidates {
+                guard
+                    let url = ModelDownloadService.resolveURL(
+                        repoId: repoId,
+                        path: "engram_aux.safetensors"
+                    ),
+                    url.scheme == "https",
+                    url.host == "huggingface.co"
+                else { continue }
+                do {
+                    try await Self.fetchSidecar(from: url, to: dest)
+                    try validateEngramAssetsIfRequired(at: directory, name: name)
+                    return
+                } catch {
+                    continue
+                }
+            }
+            throw error
         }
     }
 

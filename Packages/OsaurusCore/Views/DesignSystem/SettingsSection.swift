@@ -254,14 +254,16 @@ struct SettingsSectionHeader<Accessory: View>: View {
     }
 
     private func measuredAccessory(collapsed: Bool) -> some View {
-        accessory
-            .environment(\.settingsCollapsesButtonLabels, collapsed)
-            .fixedSize()
-            .onGeometryChange(for: SettingsMeasuredForm.self) {
-                SettingsMeasuredForm(collapsed: collapsed, width: $0.size.width)
-            } action: { form in
-                if form.collapsed { collapsedAccessoryWidth = form.width } else { fullAccessoryWidth = form.width }
-            }
+        HStack(alignment: .center, spacing: gap) {
+            accessory
+        }
+        .environment(\.settingsCollapsesButtonLabels, collapsed)
+        .fixedSize()
+        .onGeometryChange(for: SettingsMeasuredForm.self) {
+            SettingsMeasuredForm(collapsed: collapsed, width: $0.size.width)
+        } action: { form in
+            if form.collapsed { collapsedAccessoryWidth = form.width } else { fullAccessoryWidth = form.width }
+        }
     }
 
     private var titleColumn: some View {

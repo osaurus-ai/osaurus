@@ -12,6 +12,7 @@ struct FileHistoryRetentionSection: View {
 
     @State private var retention: FileHistoryRetention = ChatConfigurationStore.load().fileHistoryRetention
     @State private var storedBytes: Int64?
+    @State private var isClearing = false
 
     static let ageChoices: [Int?] = [nil, 90, 30]
     /// Decimal gigabytes so the menu reads "20 GB", matching how the size
@@ -23,29 +24,46 @@ struct FileHistoryRetentionSection: View {
         SettingsSection(
             title: "File History",
             subtitle:
-                "Every file an agent creates, edits, or deletes is snapshotted so it can be reverted from the chat's File Changes panel. Older history can be cleared automatically; history you remove can no longer be reverted."
+                "Every file an agent creates, edits, or deletes is snapshotted so it can be reverted from the chat's File Changes panel. Large host folders (over 256 MB) are never mirrored whole; only targeted files are snapshotted."
         ) {
-            SettingsRow(
-                title: "Keep File History",
-                description: "Deleting a chat always deletes its file history.",
-                anchorId: "storage.fileHistory.retention"
-            ) {
-                SettingsMenuPicker(selection: ageBinding) {
-                    ForEach(Self.ageChoices, id: \.self) { days in
-                        Text(Self.ageLabel(days)).tag(days)
+            if let storedBytes, storedBytes > 0 {
+                SettingsButton(.secondary, isClearing ? "Clearing..." : "Clear History", icon: "trash", size: .compact) {
+                    clearHistory()
+                }
+                .disabled(isClearing)
+            }
+        } content: {
+            SettingsToggle(
+                title: "Save File History",
+                description:
+                    "Turn off to stop snapshotting agent file changes and remove cached folder shadows.",
+                anchorId: "storage.fileHistory.enabled",
+                isOn: enabledBinding
+            )
+
+            if retention.enabled {
+                SettingsRow(
+                    title: "Keep File History",
+                    description: "Deleting a chat always deletes its file history.",
+                    anchorId: "storage.fileHistory.retention"
+                ) {
+                    SettingsMenuPicker(selection: ageBinding) {
+                        ForEach(Self.ageChoices, id: \.self) { days in
+                            Text(Self.ageLabel(days)).tag(days)
+                        }
                     }
                 }
-            }
 
-            SettingsRow(
-                title: "File History Size Limit",
-                description: usageHint,
-                anchorId: "storage.fileHistory.sizeLimit",
-                verbatimDescription: true
-            ) {
-                SettingsMenuPicker(selection: sizeBinding) {
-                    ForEach(Self.sizeChoices, id: \.self) { bytes in
-                        Text(Self.sizeLabel(bytes)).tag(bytes)
+                SettingsRow(
+                    title: "File History Size Limit",
+                    description: usageHint,
+                    anchorId: "storage.fileHistory.sizeLimit",
+                    verbatimDescription: true
+                ) {
+                    SettingsMenuPicker(selection: sizeBinding) {
+                        ForEach(Self.sizeChoices, id: \.self) { bytes in
+                            Text(Self.sizeLabel(bytes)).tag(bytes)
+                        }
                     }
                 }
             }
@@ -62,6 +80,23 @@ struct FileHistoryRetentionSection: View {
         guard storedBytes > 0 else { return base + " " + L("Nothing is stored yet.") }
         let used = ByteCountFormatter.string(fromByteCount: storedBytes, countStyle: .file)
         return base + " " + L("Currently using \(used).")
+    }
+
+    private var enabledBinding: Binding<Bool> {
+        Binding(
+            get: { retention.enabled },
+            set: { retention.enabled = $0; save() }
+        )
+    }
+
+    private func clearHistory() {
+        guard !isClearing else { return }
+        isClearing = true
+        Task {
+            _ = await FileChangeJournal.shared.clearAllHistory()
+            await refreshUsage()
+            isClearing = false
+        }
     }
 
     private var ageBinding: Binding<Int?> {

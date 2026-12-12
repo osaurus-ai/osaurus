@@ -232,7 +232,7 @@ public struct SubagentBudgets: Codable, Equatable, Sendable {
     /// Accepted bounds for each budget — the single source of truth shared by
     /// `normalized` (the save-time clamp) and the Subagents UI steppers, so the
     /// editor can never offer a value the store would silently clamp away.
-    public static let tokenBounds: ClosedRange<Int> = 256 ... 65_536
+    public static let tokenBounds: ClosedRange<Int> = 256 ... 262_144
     public static let turnBounds: ClosedRange<Int> = 1 ... 100
     public static let elapsedBounds: ClosedRange<Int> = 15 ... 3_600
     /// Matches the Server Concurrent Sessions contract. RAM admission,

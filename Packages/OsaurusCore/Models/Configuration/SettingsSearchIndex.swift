@@ -3638,6 +3638,19 @@ public enum SettingsSearchIndex {
                 "Covers local stores such as memory, knowledge, tasks and attachments. Synced conversations are always encrypted with their own key, whether or not this is on."
         ),
         .init(
+            id: "storage.fileHistory.enabled",
+            tab: .privacy,
+            section: "Data & Storage",
+            title: "Save File History",
+            keywords: [
+                "file history", "disable file history", "folder shadows", "undo history", "file snapshots",
+                "file changes", "disk space", "clear file history",
+            ],
+            subTab: "storage",
+            disambiguation:
+                "Controls whether agent file changes are snapshotted for revert and whether folder shadows are kept."
+        ),
+        .init(
             id: "storage.fileHistory.retention",
             tab: .privacy,
             section: "Data & Storage",
@@ -4111,6 +4124,15 @@ public enum SettingsSearchIndex {
             title: "Max Tokens",
             keywords: ["agent max tokens", "per-agent generation", "agent defaults"],
             disambiguation: "Custom agent → Advanced → Generation Overrides. Inherit preserves existing defaults; reasoning choices depend on the selected model.",
+            declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.generation.contextLengthCap",
+            tab: .agents,
+            section: "Generation Overrides",
+            title: "Context Window Cap",
+            keywords: ["agent context limit", "agent context window", "context length cap", "per-agent context"],
+            disambiguation: "Custom agent → Advanced → Generation Overrides. Sets a per-agent context window cap (never raises above the model's native window).",
             declarativeSection: "agents"
         ),
         .init(

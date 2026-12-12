@@ -5,6 +5,7 @@
 //  Configuration model for remote OpenAI-compatible API providers.
 //
 
+import Darwin
 import Foundation
 
 // MARK: - Protocol Enum
@@ -253,6 +254,83 @@ public struct RemoteProvider: Codable, Identifiable, Sendable, Equatable {
         secretHeaderKeys = try container.decodeIfPresent([String].self, forKey: .secretHeaderKeys) ?? []
         remoteAgentId = try container.decodeIfPresent(UUID.self, forKey: .remoteAgentId)
         remoteAgentAddress = try container.decodeIfPresent(String.self, forKey: .remoteAgentAddress)
+    }
+
+    /// Whether this provider targets a local loopback endpoint (`localhost`,
+    /// `*.localhost`, `127.0.0.0/8`, `::1`, or IPv4-mapped `::ffff:127.0.0.0/8`).
+    /// Loopback providers stay reachable when external network interfaces are offline.
+    public var isLoopback: Bool {
+        Self.isLoopbackHost(host)
+    }
+
+    /// True when `rawHost` refers to a loopback address on this Mac.
+    /// Accepts bare hostnames, `host:port`, `host/path`, `[::1]:port`, and
+    /// full IPv4/IPv6 loopback literals.
+    public static func isLoopbackHost(_ rawHost: String) -> Bool {
+        var candidate = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty else { return false }
+
+        // Strip accidental scheme if a caller passes a URL-like string.
+        if let schemeRange = candidate.range(of: "://") {
+            candidate = String(candidate[schemeRange.upperBound...])
+        }
+        // Strip path component (e.g. "localhost:11434/v1").
+        if let slash = candidate.firstIndex(of: "/") {
+            candidate = String(candidate[..<slash])
+        }
+        // Handle bracketed IPv6 (e.g. "[::1]" or "[::1]:8080").
+        if candidate.hasPrefix("[") {
+            guard let close = candidate.firstIndex(of: "]") else { return false }
+            candidate = String(candidate[candidate.index(after: candidate.startIndex) ..< close])
+        } else {
+            // Strip `:port` only when there is a single colon (IPv4 / hostname),
+            // leaving unbracketed IPv6 literals (e.g. "::1") intact.
+            let colons = candidate.indices.filter { candidate[$0] == ":" }
+            if colons.count == 1, let colon = colons.first {
+                let portPart = candidate[candidate.index(after: colon)...]
+                if !portPart.isEmpty, portPart.allSatisfy(\.isNumber) {
+                    candidate = String(candidate[..<colon])
+                }
+            }
+        }
+        // Strip IPv6 zone id (e.g. "::1%lo0") if present.
+        if let percent = candidate.firstIndex(of: "%") {
+            candidate = String(candidate[..<percent])
+        }
+        // Normalize case and optional DNS root dot.
+        candidate = candidate.lowercased()
+        while candidate.hasSuffix(".") {
+            candidate.removeLast()
+        }
+        guard !candidate.isEmpty else { return false }
+
+        if candidate == "localhost" || candidate.hasSuffix(".localhost") {
+            return true
+        }
+
+        var addr4 = in_addr()
+        if inet_pton(AF_INET, candidate, &addr4) == 1 {
+            return (UInt32(bigEndian: addr4.s_addr) >> 24) == 127
+        }
+
+        var addr6 = in6_addr()
+        if inet_pton(AF_INET6, candidate, &addr6) == 1 {
+            let bytes = withUnsafeBytes(of: &addr6) { Array($0) }
+            guard bytes.count == 16 else { return false }
+            // ::1
+            if bytes[0 ..< 15].allSatisfy({ $0 == 0 }) && bytes[15] == 1 {
+                return true
+            }
+            // ::ffff:127.0.0.0/104 (IPv4-mapped IPv6 loopback)
+            if bytes[0 ..< 10].allSatisfy({ $0 == 0 })
+                && bytes[10] == 0xff && bytes[11] == 0xff
+                && bytes[12] == 127
+            {
+                return true
+            }
+        }
+
+        return false
     }
 
     /// Get the effective port (uses protocol default if not specified)
