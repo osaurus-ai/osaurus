@@ -108,7 +108,19 @@ final class PrivacyReviewService {
     ) -> PresenterToken {
         let token = PresenterToken(id: UUID())
         registrations.append(Registration(token: token, closure: closure, owns: owns))
+        // A phone's review waiting on a chat this window opens (its toast clicked): shown here too.
+        for state in remoteStates.values.sorted(by: { $0.id.uuidString < $1.id.uuidString })
+        where owns(state.sessionId) && !state.resolved {
+            closure(state)
+        }
         return token
+    }
+
+    /// A review waiting on the phone, also shown in a Mac window that holds its chat: either can answer, and the
+    /// other's card or sheet closes (`resolved`). Only the phone had it, so the Mac's toast led to a chat with
+    /// nothing to answer, and a phone that didn't show it left the send waiting until stopped.
+    private func offerOnThisMac(_ state: RedactionReviewState) {
+        registrations.last { $0.owns(state.sessionId) }?.closure(state)
     }
 
     /// The name the review sheet shows for the provider a send is bound
@@ -386,6 +398,7 @@ final class PrivacyReviewService {
         let stateId = state.id
         remoteStates[stateId] = state
         raiseAttention(for: state)
+        offerOnThisMac(state)
         print("[PrivacyReview] remote review \(stateId) parked for session \(sessionId): \(detections.count) item(s), waiting on the phone")
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<PrivacyReviewOutcome, Never>) in

@@ -46,7 +46,8 @@ final class RedactionReviewState: ObservableObject, Identifiable {
     /// fire both a button action and a sheet dismissal in quick
     /// succession.
     var onResolve: ((PrivacyReviewOutcome) -> Void)?
-    private(set) var resolved = false
+    /// Published: a remote review answered on the phone closes the same review's sheet on this Mac.
+    @Published private(set) var resolved = false
 
     init(detections: [DetectedEntity], sessionId: String, providerName: String? = nil) {
         self.sessionId = sessionId
