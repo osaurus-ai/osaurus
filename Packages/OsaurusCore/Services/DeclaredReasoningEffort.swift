@@ -101,7 +101,14 @@ enum DeclaredReasoningEffort {
     /// bundles. Mirrors `ExternalModelLocator.testRootsOverride`'s role.
     static nonisolated(unsafe) var testDeclarationOverride: (@Sendable (String) -> Declaration?)?
 
+    /// Task-local test seam: isolates per-test declarations when test suites run
+    /// concurrently, avoiding races on the process-global `testDeclarationOverride`.
+    @TaskLocal static var taskDeclarationOverride: (@Sendable (String) -> Declaration?)?
+
     static func declaration(forModelId modelId: String) -> Declaration? {
+        if let override = taskDeclarationOverride {
+            return override(modelId)
+        }
         if let override = testDeclarationOverride {
             return override(modelId)
         }
@@ -125,6 +132,24 @@ enum DeclaredReasoningEffort {
 
     static func control(forModelId modelId: String) -> Control? {
         declaration(forModelId: modelId)?.control
+    }
+
+    /// Authoritative off-main lookup for async dispatch paths (mirrors
+    /// `LocalReasoningCapability.resolveForDispatch`). Prevents a cold-cache
+    /// main-thread caller from receiving a provisional `nil`.
+    static func resolveForDispatch(modelId: String) async -> Control? {
+        if let override = taskDeclarationOverride {
+            return override(modelId)?.control
+        }
+        if let override = testDeclarationOverride {
+            return override(modelId)?.control
+        }
+        await ModelManager.awaitLocalModelsCacheReadyForDispatch()
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: control(forModelId: modelId))
+            }
+        }
     }
 
     /// Whether the bundle has been read, so a nil control means it has
