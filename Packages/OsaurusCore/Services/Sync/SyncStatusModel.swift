@@ -622,6 +622,37 @@ final class SyncStatusModel: ObservableObject {
         return try await Task.detached(priority: .userInitiated) { try core.recoveryPhrase() }.value
     }
 
+    /// 1, or 2 once the account uses device grants. Picks the Remove Device dialog, so it is read when
+    /// the dialog opens rather than taken from the last refresh.
+    func accountVersion() async throws -> UInt32 {
+        guard let core = SyncService.shared.core else { return 1 }
+        return try await Task.detached(priority: .userInitiated) { try core.accountVersion() }.value
+    }
+
+    /// Version 2: the devices `admin` added that aren't removed, newest first.
+    func devicesAdded(by admin: Device) async throws -> [Device] {
+        guard let core = SyncService.shared.core else { return [] }
+        let id = admin.id
+        return try await Task.detached(priority: .userInitiated) { try core.devicesAddedBy(admin: id) }.value
+    }
+
+    /// Version 2: removes `devices` in one action. Each is revoked everywhere and the conversations'
+    /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. Each
+    /// removed device erases its copy the next time it connects, and its `wipe` says when it confirmed.
+    func remove(_ devices: [Device]) async throws {
+        guard let core = SyncService.shared.core, let first = devices.first else { return }
+        let ids = devices.map(\.id)
+        do {
+            try await Task.detached(priority: .userInitiated) { try core.removeDevices(devices: ids) }.value
+        } catch {
+            Self.logRemoveFailure(error, device: first)
+            throw error
+        }
+        FeatureTelemetry.syncDeviceRemoved(rotatedKeys: false)
+        dismissPairingResult()
+        refresh()
+    }
+
     /// Removing a device shows only "That Didn't Work" and a short message; the full error goes to
     /// the log (2026-11-12: two leftover simulator iPhones that never come off).
     private static func logRemoveFailure(_ error: Error, device: Device) {

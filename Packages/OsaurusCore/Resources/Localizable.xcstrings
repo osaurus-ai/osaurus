@@ -326,6 +326,142 @@
     "A study buddy that quizzes me on what I'm learning" : {
 
     },
+    "%@ · Added %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Hinzugefügt am %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · %@에 추가됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Добавлено %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 添加于 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 新增於 %@"
+          }
+        }
+      }
+    },
+    "%@ · Removed, wipe confirmed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Entfernt, Löschung bestätigt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 제거됨, 삭제 확인됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Удалено, стирание подтверждено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 已移除，已确认清除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 已移除，已確認清除"
+          }
+        }
+      }
+    },
+    "%@ · Removed, wipe not confirmed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Entfernt, Löschung nicht bestätigt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 제거됨, 삭제 확인되지 않음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Удалено, стирание не подтверждено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 已移除，尚未确认清除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 已移除，尚未確認清除"
+          }
+        }
+      }
+    },
+    "%@ · Waiting for approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Wartet auf Freigabe"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 승인 대기 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Ожидает одобрения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 等待批准"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 等待核准"
+          }
+        }
+      }
+    },
     "A travel planner that builds trips around my budget…" : {
 
     },
@@ -627,6 +763,40 @@
         }
       }
     },
+    "If you no longer control this device, also remove anything it added that you don't recognise." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn du dieses Gerät nicht mehr unter Kontrolle hast, entferne auch alles, was es hinzugefügt hat und was du nicht kennst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 기기를 더 이상 관리하지 않는다면, 이 기기가 추가한 것 중 모르는 항목도 함께 제거하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Если это устройство больше не в ваших руках, удалите и всё, что оно добавило и что вам незнакомо."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果你已无法控制此设备，也请移除它添加的任何你不认识的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果你已無法控制此裝置，也請移除它新增的任何你不認得的裝置。"
+          }
+        }
+      }
+    },
     "Image Options" : {
 
     },
@@ -666,6 +836,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它與此 Mac 上的 %@ 重疊。"
+          }
+        }
+      }
+    },
+    "It stops receiving your chats and erases its copy the next time it connects." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es empfängt deine Chats nicht mehr und löscht seine Kopie, sobald es sich das nächste Mal verbindet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "더 이상 채팅을 받지 않으며, 다음에 연결될 때 사본을 지웁니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оно перестанет получать ваши чаты и сотрёт свою копию при следующем подключении."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它将不再接收你的聊天，并在下次连接时清除其副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它將不再接收你的聊天，並在下次連線時清除其副本。"
           }
         }
       }
@@ -1386,6 +1590,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "語音輸出在「能力 → 語音」中設定；問候語和個性在「一般 → 空狀態」中。"
+          }
+        }
+      }
+    },
+    "Waiting for Approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wartet auf Freigabe"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "승인 대기 중"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ожидает одобрения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "等待批准"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "等待核准"
           }
         }
       }

@@ -153,8 +153,33 @@ Mac being revoked, and a restored backup waiting for its recovery phrase.
 
 ## Removing a device
 
-The Devices page has one **Remove Device…** in each other device's ⋯ menu. It asks for Touch ID
-or the login password, and its confirmation offers two choices:
+The Devices page has one **Remove Device…** in each other device's ⋯ menu. Which confirmation it
+shows depends on the account's version (`accountVersion()`), not on the app's version, and once
+confirmed it asks for Touch ID or the login password (`SyncAccountActions.remove`).
+
+**Account version 2** (device grants). A plain confirm, **Remove <device name>?**, "It stops
+receiving your chats and erases its copy the next time it connects.", with **Remove** (the
+default, destructive) and **Cancel**. Remove calls `removeDevices`: each removed device's grant is
+revoked in every synced conversation and the conversations' keys rotate once. The recovery
+phrase, the user key and the wallet link (`walletLinked`, `walletUserKey`) don't change, so there
+is no new phrase to write down; `revokeAndRotate` is never called, and the core refuses it on
+version 2.
+
+- **Removing an admin device** (a Mac or PC) that added devices lists them
+  (`devicesAddedBy`), newest first with the date each was added, none ticked, and the message
+  adds "If you no longer control this device, also remove anything it added that you don't
+  recognise." Ticked devices go in the same `removeDevices` call; the others stay, granted again
+  by this Mac. With nothing added, there is no list.
+- **Wipe status.** A removed device erases its synced data the next time it connects and sends
+  a receipt signed with its device key. Its row reads **Removed, wipe confirmed** once that
+  receipt has arrived and **Removed, wipe not confirmed** until then (`Device.wipe`). A device
+  waiting for an admin's approval or the recovery delay (`Device.pending`) shows **Waiting for
+  Approval**.
+- **Not covered yet.** This Mac doesn't act on being wiped itself (`CoreEvent.wiped`: delete
+  what the app keeps for the account, then reopen the core under its new key).
+
+**Account version 1.** The confirmation offers two choices, unchanged until the version 1 path
+is deleted (phase 5 of the device grants migration):
 
 - **Remove and Change Phrase**, the default (`revokeAndRotate`). It replaces the account
   identity, so the old secret no longer admits anyone. Other devices pick up the new identity
