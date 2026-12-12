@@ -741,6 +741,10 @@ public struct MCPProviderTemplate: Identifiable, Sendable, Equatable {
             icon: "bubble.left.and.bubble.right.fill", tagline: "Customer conversations and contacts"
         ),
         .oauth(
+            "lead-scorer", "Lead Scorer", "https://mcp.lead-scorer.com/mcp", .sales,
+            icon: "target", tagline: "Monitor market signals, schedule LinkedIn content, and track deals"
+        ),
+        .oauth(
             "salesforce", "Salesforce", "https://api.salesforce.com/platform/mcp/v1/platform/headless-360", .sales,
             icon: "person.2.crop.square.stack.fill", tagline: "Accounts, opportunities, and records in Salesforce",
             subscription: true
