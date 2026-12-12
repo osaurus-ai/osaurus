@@ -111,11 +111,20 @@ struct OsaurusRouterCreditsFormattingTests {
             source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
             inputPriceMicroPerMTok: 290_000, outputPriceMicroPerMTok: 1_150_000
         )
-        #expect(priced.tokenPriceSummary == "2.9K in · 11.5K out")
-        #expect(priced.tokenPriceDetail == "2,900 in · 11,500 out")
+        #expect(priced.tokenPriceSummary == "2.9K / 11.5K")
+        #expect(priced.tokenPriceHelp == "Input 2,900 credits ($0.29) · Output 11,500 credits ($1.15) per 1M tokens")
         let local = ModelPickerItem(id: "local/model", displayName: "model", source: .local)
         #expect(local.tokenPriceSummary == nil)
-        #expect(local.tokenPriceDetail == nil)
+        #expect(local.tokenPriceHelp == nil)
+    }
+
+    /// Credits prices carry their dollar equivalent; sub-cent rates never read as free.
+    @Test func tokenRatesRenderTheirDollarEquivalent() {
+        #expect(OsaurusRouter.formatUSDPerMTok(micro: 350_000) == "$0.35")
+        #expect(OsaurusRouter.formatUSDPerMTok(micro: 13_800_000) == "$13.80")
+        #expect(OsaurusRouter.formatUSDPerMTok(micro: 5_000) == "<$0.01")
+        #expect(OsaurusRouter.formatUSDPerMTok(micro: 0) == "$0.00")
+        #expect(OsaurusRouter.formatUSDEquivalent(0.04) == "$0.04")
     }
 
     /// The dollar formatter stays byte-for-byte unchanged for the Stripe

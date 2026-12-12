@@ -2,19 +2,14 @@
 //  CloudModelBrowserDialog.swift
 //  osaurus
 //
-//  The live Osaurus Cloud catalog. Favorites use the same store as the
-//  compact chat picker; choosing a model dismisses this dialog.
+//  The live Osaurus Cloud catalog, laid out like Local Models: tabs by what
+//  a model makes, search, filter chips, and a sortable table. Favorites use
+//  the same store as the compact chat picker; choosing a model dismisses
+//  this dialog.
 //
 
 import AppKit
 import SwiftUI
-
-private enum CloudBrowserFocus: Hashable {
-    case close
-    case search
-    case model(String)
-    case favorite(String)
-}
 
 struct CloudModelBrowserDialog: View {
     let options: [ModelPickerItem]
@@ -25,20 +20,22 @@ struct CloudModelBrowserDialog: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var providerManager = RemoteProviderManager.shared
     @ObservedObject private var favoritesStore = FavoriteModelsStore.shared
+    @ObservedObject private var accountService = OsaurusRouterAccountService.shared
+    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = OsaurusRouter.encryptedChatDefault
+
+    @State private var kind: CloudModelKind = .chat
+    @State private var filter: CloudModelFilter?
     @State private var searchText = ""
     @State private var contextFilter: ModelPickerContextFilter = .any
-    @State private var categoryFilter: CloudModelCategory = .all
-    @State private var sortOrder: ModelPickerSortOrder = .default
+    @State private var sort: SettingsDataTableSort<CloudModelSortKey>?
+    /// The row arrow keys moved to; Return picks it.
+    @State private var highlighted: String?
     @State private var isRefreshing = false
     @State private var refreshFailed = false
-    @State private var keyboardNavigation = false
-    @FocusState private var focusedControl: CloudBrowserFocus?
 
     private var providerState: RemoteProviderState? {
         providerManager.providerStates[RemoteProviderManager.osaurusRouterProviderId]
     }
-
-    @AppStorage(OsaurusRouter.encryptedChatDefaultsKey) private var encryptedChatEnabled = OsaurusRouter.encryptedChatDefault
 
     private var catalog: [ModelPickerItem] {
         options.filter { item in
@@ -49,57 +46,43 @@ struct CloudModelBrowserDialog: View {
 
     var body: some View {
         // Derive one snapshot per dialog update, not once per consumer.
-        // Row hover is owned by the leaf row and never invalidates this work.
         let catalog = catalog
-        let categories = CloudModelCategory.available(in: catalog)
-        let groups = ChatModelPickerProvider.cloudGroups(
-            catalog
-                .filter { $0.matches(searchQuery: searchText) }
-                .filteredByContext(contextFilter)
-                .filter(categoryFilter.includes),
-            order: sortOrder,
-            encryptedChatEnabled: encryptedChatEnabled
-        )
-        let results = groups.encrypted + groups.others
+        let kinds = CloudModelKind.allCases.filter { kind in catalog.contains { CloudModelKind.of($0) == kind } }
+        let kind = kinds.contains(self.kind) ? self.kind : (kinds.first ?? .chat)
+        let searched = catalog.filter { $0.matches(searchQuery: searchText) }
+        let inKind = searched
+            .filter { CloudModelKind.of($0) == kind }
+            .filteredByContext(kind == .chat ? contextFilter : .any)
+        let filtered = filter.map { filter in inKind.filter { includes(filter, $0) } } ?? inKind
+        let rows = ChatModelPickerProvider.cloudBrowserRows(
+            filtered, sort: sort.map { ($0.key, $0.ascending) }, encryptedChatEnabled: encryptedChatEnabled)
         let canBrowse = providerManager.isOsaurusRouterEnabled && !providerManager.isOffline && !catalog.isEmpty
 
         VStack(spacing: theme.space.s0) {
-            header
+            sheetHeader(kind: kind)
             if canBrowse {
-                searchAndFilters(categories: categories)
-                if refreshFailed {
-                    Text("Couldn't refresh. Showing the last available catalog.", bundle: .module)
-                        .textStyle(.caption)
-                        .foregroundStyle(theme.text.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, theme.space.s16)
-                        .padding(.bottom, theme.space.s12)
-                }
-                Divider()
-                if results.isEmpty {
-                    searchEmptyState
+                toolbar(kinds: kinds, kind: kind, searched: searched, inKind: inKind)
+                if rows.isEmpty {
+                    emptyState
                 } else {
-                    modelList(encrypted: groups.encrypted, others: groups.others)
+                    ScrollView {
+                        table(rows: rows, kind: kind)
+                            .padding(.horizontal, theme.space.s20)
+                            .padding(.bottom, theme.space.s20)
+                    }
                 }
             } else {
                 catalogStatus
             }
-            Divider()
-            footer(canBrowse: canBrowse, resultCount: results.count)
         }
-        .frame(minWidth: 540, idealWidth: 640, maxWidth: 760, minHeight: 440, idealHeight: 600, maxHeight: 720)
+        .fittedSheetFrame(width: 1040, height: 800)
         .background(theme.surface.canvas)
         .preferredColorScheme(theme.isDark ? .dark : .light)
         .onExitCommand(perform: onDismiss)
-        // Start in the dialog chrome instead of automatically editing search.
-        .defaultFocus($focusedControl, .close, priority: .userInitiated)
-        .onAppear {
-            keyboardNavigation = NSApp.currentEvent?.type == .keyDown
-        }
-        .onKeyPress(phases: .down) { _ in
-            keyboardNavigation = true
-            return .ignored
+        .onKeyPress(.return) {
+            guard let highlighted, rows.contains(where: { $0.id == highlighted }) else { return .ignored }
+            pick(highlighted)
+            return .handled
         }
         .task {
             // Opening the compact picker already refreshes connected providers
@@ -107,188 +90,204 @@ struct CloudModelBrowserDialog: View {
             // sheet's entrance; fetch here only when there is nothing to show.
             if catalog.isEmpty { await refreshCatalog() }
         }
-        .onChange(of: categories) { _, available in
-            if !available.contains(categoryFilter) { categoryFilter = .all }
-        }
     }
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: theme.space.s16) {
-            VStack(alignment: .leading, spacing: theme.space.s6) {
-                Text("Osaurus Cloud", bundle: .module)
-                    .textStyle(.heading)
-                    .foregroundStyle(theme.text.primary)
-                    .accessibilityAddTraits(.isHeader)
-                MarkdownLinkText(
-                    markdown: L("Neither Osaurus nor the model provider can read chats with Encrypted models.") + " "
-                        + OsaurusWebLinks.cloudEncryptionMarkdown,
-                    textColor: theme.text.tertiary
-                )
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("cloud-browser-encryption-note")
-            }
-            Spacer(minLength: 8)
-            SettingsIconButton("xmark", help: "Close", action: onDismiss)
-            .accessibilityLabel(Text("Close", bundle: .module))
-            .help(L("Close"))
-            .focusable()
-            .focused($focusedControl, equals: .close)
-            .focusEffectDisabled(!keyboardNavigation)
-            .keyboardShortcut(.cancelAction)
-        }
-        .padding(theme.space.s16)
+    // MARK: - Header
+
+    private func sheetHeader(kind: CloudModelKind) -> some View {
+        var header = SettingsSheetHeader(
+            icon: "cloud",
+            title: "Osaurus Cloud",
+            subtitleText: kind == .chat
+                ? L("Prices are credits per 1M tokens, with the dollar cost below. 10,000 credits = $1.")
+                : L("Prices are credits per run, with the dollar cost below. 10,000 credits = $1."),
+            onClose: onDismiss
+        )
+        header.accessory = AnyView(balance)
+        return header
     }
 
-    private func filterPicker<Content: View>(_ label: LocalizedStringKey, @ViewBuilder picker: () -> Content) -> some View {
-        HStack(spacing: theme.space.s8) {
-            Text(label, bundle: .module)
-                .textStyle(.caption)
-                .foregroundColor(theme.text.secondary)
-            picker()
-                .accessibilityLabel(Text(label, bundle: .module))
-        }
-    }
-
-    private func searchAndFilters(categories: [CloudModelCategory]) -> some View {
-        VStack(alignment: .leading, spacing: theme.space.s16) {
-            SearchField(text: $searchText, placeholder: "Search model name or provider", fillsAvailableWidth: true)
-                .accessibilityLabel(Text("Search model name or provider", bundle: .module))
-                .focused($focusedControl, equals: .search)
-            HStack(spacing: theme.space.s16) {
-                filterPicker("Category") {
-                    SettingsMenuPicker(selection: $categoryFilter) {
-                        ForEach(categories) { category in
-                            Text(LocalizedStringKey(category.label), bundle: .module).tag(category)
-                        }
-                    }
+    private var balance: some View {
+        HStack(spacing: theme.space.s12) {
+            if let balance = accountService.balance {
+                VStack(alignment: .trailing, spacing: theme.space.s0) {
+                    Text("Balance", bundle: .module)
+                        .font(SettingsFont.caption)
+                        .foregroundColor(theme.text.tertiary)
+                    Text(verbatim: OsaurusRouter.formatMicroAsCredits(balance.balanceMicro))
+                        .font(SettingsFont.rowTitle.monospacedDigit())
+                        .foregroundColor(theme.text.primary)
                 }
-                filterPicker("Context") {
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("cloud-browser-balance")
+            }
+            SettingsButton(.secondary, "Manage Credits", size: .compact, action: onManageCloud)
+        }
+    }
+
+    // MARK: - Toolbar
+
+    private func toolbar(
+        kinds: [CloudModelKind], kind: CloudModelKind, searched: [ModelPickerItem], inKind: [ModelPickerItem]
+    ) -> some View {
+        let filters = CloudModelFilter.available(for: kind)
+        return VStack(alignment: .leading, spacing: theme.space.s12) {
+            SettingsTabsRow(
+                selection: Binding(
+                    get: { kind },
+                    set: { picked in
+                        guard picked != self.kind else { return }
+                        self.kind = picked
+                        filter = nil
+                        sort = nil
+                        highlighted = nil
+                    }
+                ),
+                tabs: kinds,
+                counts: Dictionary(uniqueKeysWithValues: kinds.map { tab in
+                    (tab, searched.filter { CloudModelKind.of($0) == tab }.count)
+                }),
+                searchText: $searchText,
+                searchPlaceholder: "Search models"
+            ) {
+                if kind == .chat {
                     SettingsMenuPicker(selection: $contextFilter) {
                         ForEach(ModelPickerContextFilter.allCases) { filter in
-                            Text(LocalizedStringKey(filter.label), bundle: .module).tag(filter)
+                            Text(verbatim: filter.contextLabel).tag(filter)
                         }
                     }
-                }
-                filterPicker("Sort") {
-                    SettingsMenuPicker(selection: $sortOrder) {
-                        Text("Name", bundle: .module).tag(ModelPickerSortOrder.default)
-                        Text("Cheapest first", bundle: .module).tag(ModelPickerSortOrder.priceLowToHigh)
-                        Text("Highest first", bundle: .module).tag(ModelPickerSortOrder.priceHighToLow)
-                    }
+                    .accessibilityLabel(Text("Context", bundle: .module))
+                    .help(L("Minimum context window"))
                 }
             }
+            FilterChipRow(
+                filters,
+                selection: $filter,
+                allCount: inKind.count,
+                title: \.title,
+                icon: { $0.icon },
+                count: { filter in inKind.filter { includes(filter, $0) }.count }
+            )
+            if kind == .chat {
+                encryptionNote
+            }
+            if refreshFailed {
+                Text("Couldn't refresh. Showing the last available catalog.", bundle: .module)
+                    .font(SettingsFont.caption)
+                    .foregroundColor(theme.text.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(.horizontal, theme.space.s16)
+        .padding(.horizontal, theme.space.s20)
         .padding(.top, theme.space.s16)
-        .padding(.bottom, theme.space.s24)
+        .padding(.bottom, theme.space.s12)
     }
 
-    private func modelList(encrypted: [ModelPickerItem], others: [ModelPickerItem]) -> some View {
-        let results = encrypted + others
-        return ScrollViewReader { proxy in
-            // Selection is an explicit button action. Native List selection would
-            // paint an accent background and conflate arrow navigation with activation.
-            List {
-                if !encrypted.isEmpty {
-                    Section {
-                        modelRows(encrypted, isEncrypted: true)
-                    } header: {
-                        groupHeader(EncryptedChatCopy.badge, icon: "lock.fill")
-                            .accessibilityIdentifier("cloud-browser-encrypted-group")
-                    }
-                }
-                if !others.isEmpty {
-                    Section {
-                        modelRows(others, isEncrypted: false)
-                    } header: {
-                        if !encrypted.isEmpty {
-                            groupHeader(LCached("Other models"), icon: nil)
-                        }
-                    }
-                }
-            }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
-            .accessibilityLabel(Text("Cloud models", bundle: .module))
-            .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                moveModelFocus(by: press.key == .downArrow ? 1 : -1, results: results, proxy: proxy)
-            }
+    private var encryptionNote: some View {
+        HStack(alignment: .firstTextBaseline, spacing: theme.space.s8) {
+            Image(systemName: "lock.fill")
+                .glyphSize(.footnote, weight: .semibold)
+                .foregroundStyle(theme.status.success.ink ?? theme.status.success.foreground)
+                .accessibilityHidden(true)
+            MarkdownLinkText(
+                markdown: L("Neither Osaurus nor the model provider can read chats with Encrypted models.") + " "
+                    + OsaurusWebLinks.cloudEncryptionMarkdown,
+                textColor: theme.text.secondary
+            )
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, theme.space.s12)
+        .padding(.vertical, theme.space.s8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsChrome(.status(.success))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("cloud-browser-encryption-note")
+    }
+
+    private func includes(_ filter: CloudModelFilter, _ model: ModelPickerItem) -> Bool {
+        filter.includes(model, encryptedChatEnabled: encryptedChatEnabled) {
+            favoritesStore.isFavorite($0.favoriteKey)
         }
     }
 
-    private func modelRows(_ models: [ModelPickerItem], isEncrypted: Bool) -> some View {
-        ForEach(models) { model in
-            CloudModelBrowserRow(
+    // MARK: - Table
+
+    private func table(rows: [ModelPickerItem], kind: CloudModelKind) -> some View {
+        SettingsDataTable(
+            columns: Self.columns(for: kind),
+            rows: rows,
+            sort: $sort,
+            selection: Binding(
+                get: { highlighted ?? selectedModel },
+                set: { id in
+                    guard let id else { return }
+                    // Arrow keys move the highlight; a click picks the row.
+                    if NSApp.currentEvent?.type == .keyDown {
+                        highlighted = id
+                    } else {
+                        pick(id)
+                    }
+                }
+            ),
+            rowActionLabel: "Use this model"
+        ) { model, column in
+            CloudModelBrowserCell(
                 model: model,
-                isSelected: selectedModel == model.id,
+                column: column.id,
+                kind: kind,
+                isSelected: model.id == selectedModel,
+                isEncrypted: model.goesEncrypted(enabled: encryptedChatEnabled),
                 isFavorite: favoritesStore.isFavorite(model.favoriteKey),
-                isEncrypted: isEncrypted,
-                keyboardNavigation: keyboardNavigation,
-                focusedControl: $focusedControl,
-                onSelect: { selectModel(model) },
                 onToggleFavorite: { favoritesStore.toggle(model.favoriteKey) }
             )
-            // ForEach supplies stable identity for scrolling. An extra .id
-            // forces List to resolve every row up front on macOS.
-            .listRowBackground(Color.clear)
+            .equatable()
         }
+        .accessibilityLabel(Text("Cloud models", bundle: .module))
     }
 
-    private func groupHeader(_ title: String, icon: String?) -> some View {
-        HStack(spacing: theme.space.s4) {
-            if let icon {
-                Image(systemName: icon)
-                    .glyphSize(.footnote, weight: .semibold)
-                    .foregroundStyle(theme.status.success.foreground)
-                    .accessibilityHidden(true)
-            }
-            Text(verbatim: title)
-                .textStyle(.caption, weight: 600)
-                .foregroundStyle(theme.text.secondary)
+    private static func columns(for kind: CloudModelKind) -> [SettingsDataTableColumn<CloudModelSortKey>] {
+        var columns = [
+            SettingsDataTableColumn<CloudModelSortKey>(
+                id: "model", title: "Model", width: .flexible(min: 220), sortKey: .name)
+        ]
+        switch kind {
+        case .chat:
+            columns += [
+                SettingsDataTableColumn(
+                    id: "context", title: "Context", width: .fixed(80), alignment: .trailing,
+                    sortKey: .context, initialAscending: false, hidePriority: 1),
+                SettingsDataTableColumn(
+                    id: "input", title: "Input", width: .fixed(96), alignment: .trailing, sortKey: .input),
+                SettingsDataTableColumn(
+                    id: "output", title: "Output", width: .fixed(96), alignment: .trailing, sortKey: .output),
+            ]
+        case .image, .video:
+            columns.append(
+                SettingsDataTableColumn(
+                    id: "price", title: "Price", width: .fixed(168), alignment: .trailing, sortKey: .price))
         }
-        .accessibilityAddTraits(.isHeader)
+        columns.append(SettingsDataTableColumn(id: "favorite", title: "", width: .fixed(28), alignment: .trailing))
+        return columns
     }
 
-    private func selectModel(_ model: ModelPickerItem) {
-        selectedModel = model.id
+    private func pick(_ id: String) {
+        selectedModel = id
         onDismiss()
     }
 
-    private func moveModelFocus(by offset: Int, results: [ModelPickerItem], proxy: ScrollViewProxy) -> KeyPress.Result {
-        let currentID: String
-        switch focusedControl {
-        case .model(let id), .favorite(let id): currentID = id
-        default: return .ignored
-        }
-        guard let index = results.firstIndex(where: { $0.id == currentID }) else { return .ignored }
-        let nextIndex = min(max(index + offset, 0), results.count - 1)
-        let nextID = results[nextIndex].id
-        keyboardNavigation = true
-        proxy.scrollTo(nextID)
-        // A newly revealed List row must exist before receiving keyboard focus.
-        DispatchQueue.main.async {
-            focusedControl = .model(nextID)
-        }
-        return .handled
-    }
+    // MARK: - Empty and status states
 
-    private var searchEmptyState: some View {
-        VStack(spacing: theme.space.s12) {
-            Text("No models match", bundle: .module)
-                .textStyle(.body, weight: 600)
-            Text("Try another search or clear your filters.", bundle: .module)
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.secondary)
-            Button {
+    private var emptyState: some View {
+        SettingsEmptyState(
+            inline: "magnifyingglass",
+            title: L("No models match"),
+            hint: L("Try another search or clear your filters."),
+            secondaryAction: SettingsEmptyState.Action(title: L("Clear search and filters"), icon: "") {
                 searchText = ""
                 contextFilter = .any
-                categoryFilter = .all
-                focusedControl = .search
-            } label: {
-                Text("Clear search and filters", bundle: .module)
+                filter = nil
             }
-            .assignedSettingsButtonStyle(.secondary)
-        }
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(theme.space.s24)
     }
@@ -320,48 +319,20 @@ struct CloudModelBrowserDialog: View {
     private func statusText(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
         VStack(spacing: theme.space.s8) {
             Text(title, bundle: .module)
-                .textStyle(.body, weight: 600)
-                .foregroundStyle(theme.text.primary)
+                .font(SettingsFont.rowTitle)
+                .foregroundColor(theme.text.primary)
             Text(detail, bundle: .module)
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.secondary)
+                .font(SettingsFont.caption)
+                .foregroundColor(theme.text.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var retryButton: some View {
-        Button {
+        SettingsButton(.secondary, "Try again", size: .compact) {
             Task { await refreshCatalog() }
-        } label: {
-            Text("Try again", bundle: .module)
         }
-        .assignedSettingsButtonStyle(.secondary)
-    }
-
-    private func footer(canBrowse: Bool, resultCount: Int) -> some View {
-        HStack(spacing: theme.space.s16) {
-            Button(action: onManageCloud) {
-                Text("Manage Credits", bundle: .module)
-            }
-            .assignedSettingsButtonStyle(.secondary, size: .compact)
-            .focusable()
-            Spacer()
-            if canBrowse {
-                Group {
-                    if resultCount == 1 {
-                        Text("1 model", bundle: .module)
-                    } else {
-                        Text("\(resultCount) models", bundle: .module)
-                    }
-                }
-                .textStyle(.caption)
-                .foregroundStyle(theme.text.secondary)
-                .monospacedDigit()
-            }
-        }
-        .padding(.horizontal, theme.space.s16)
-        .padding(.vertical, theme.space.s16)
     }
 
     private func refreshCatalog() async {
@@ -384,132 +355,159 @@ struct CloudModelBrowserDialog: View {
     }
 }
 
-/// Keeps pointer movement local to the visible row, so scrolling through the
-/// catalog does not rerun the dialog's filters or reconstruct sibling rows.
-private struct CloudModelBrowserRow: View {
+private extension ModelPickerContextFilter {
+    /// Menu label naming the unit, since the menu sits without a field label.
+    var contextLabel: String {
+        switch self {
+        case .any: return L("Any context")
+        case .min32K: return L("32K+ context")
+        case .min128K: return L("128K+ context")
+        case .min256K: return L("256K+ context")
+        case .min1M: return L("1M+ context")
+        }
+    }
+}
+
+/// One cell of the Cloud table. Compares what it draws so a favorites or
+/// balance publish doesn't re-render every row.
+private struct CloudModelBrowserCell: View, Equatable {
     let model: ModelPickerItem
+    let column: String
+    let kind: CloudModelKind
     let isSelected: Bool
-    let isFavorite: Bool
     let isEncrypted: Bool
-    let keyboardNavigation: Bool
-    var focusedControl: FocusState<CloudBrowserFocus?>.Binding
-    let onSelect: () -> Void
+    let isFavorite: Bool
     let onToggleFavorite: () -> Void
 
     @Environment(\.theme) private var theme
-    @State private var isHovered = false
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model.id == rhs.model.id && lhs.column == rhs.column && lhs.kind == rhs.kind
+            && lhs.isSelected == rhs.isSelected && lhs.isEncrypted == rhs.isEncrypted
+            && lhs.isFavorite == rhs.isFavorite
+    }
 
     var body: some View {
-        let favoriteActionLabel =
+        switch column {
+        case "model": modelCell
+        case "context":
+            metric(model.contextLength.flatMap(OsaurusRouterModel.formatContextLength))
+        case "input":
+            price(micro: model.inputPriceMicroPerMTok)
+        case "output":
+            price(micro: model.outputPriceMicroPerMTok)
+        case "price": runPrice
+        case "favorite": favoriteButton
+        default: EmptyView()
+        }
+    }
+
+    private var modelCell: some View {
+        VStack(alignment: .leading, spacing: theme.space.s2) {
+            HStack(spacing: theme.space.s6) {
+                Text(verbatim: model.displayName)
+                    .font(SettingsFont.rowTitle)
+                    .foregroundColor(theme.text.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                if isEncrypted {
+                    EncryptedChatBadge()
+                        .fixedSize()
+                }
+                if kind == .chat, model.isVLM {
+                    StatusChip(L("Image input"), tone: .neutral, icon: "photo")
+                        .fixedSize()
+                }
+                if kind == .video, let category = CloudModelCategory.displayCategory(for: model) {
+                    CloudCategoryTag(category: category)
+                        .fixedSize()
+                }
+                if isSelected {
+                    StatusChip(L("In use"), tone: .accent, icon: "checkmark")
+                        .fixedSize()
+                }
+            }
+            if let provider = model.mediaModel?.providerName, !provider.isEmpty {
+                Text(verbatim: provider)
+                    .font(SettingsFont.rowDescription)
+                    .foregroundColor(theme.text.tertiary)
+                    .lineLimit(1)
+            }
+        }
+        .help(model.tokenPriceHelp.map { model.displayName + "\n" + $0 } ?? model.displayName)
+    }
+
+    @ViewBuilder
+    private func metric(_ value: String?) -> some View {
+        if let value {
+            Text(verbatim: value)
+                .font(SettingsFont.caption.monospacedDigit())
+                .foregroundColor(theme.text.secondary)
+                .lineLimit(1)
+        } else {
+            placeholder
+        }
+    }
+
+    @ViewBuilder
+    private func price(micro: Int64?) -> some View {
+        if let micro {
+            priceStack(
+                credits: OsaurusRouter.formatCreditsPerMTok(micro: micro, compact: false),
+                dollars: OsaurusRouter.formatUSDPerMTok(micro: micro))
+        } else {
+            placeholder
+        }
+    }
+
+    @ViewBuilder
+    private var runPrice: some View {
+        if let minimum = model.mediaModel?.pricing?.minimumUSD, minimum.isFinite, minimum >= 0 {
+            let credits = OsaurusRouter.formatUSDAsCredits(minimum)
+            let dollars = OsaurusRouter.formatUSDEquivalent(minimum)
+            priceStack(
+                credits: String(localized: "From \(credits)", bundle: .module),
+                dollars: String(localized: "From \(dollars)", bundle: .module))
+        } else {
+            placeholder
+        }
+    }
+
+    private func priceStack(credits: String, dollars: String) -> some View {
+        VStack(alignment: .trailing, spacing: theme.space.s2) {
+            Text(verbatim: credits)
+                .font(SettingsFont.caption.monospacedDigit())
+                .foregroundColor(theme.text.primary)
+            Text(verbatim: dollars)
+                .font(SettingsFont.rowDescription.monospacedDigit())
+                .foregroundColor(theme.text.tertiary)
+        }
+        .lineLimit(1)
+    }
+
+    private var placeholder: some View {
+        Text(verbatim: "—")
+            .font(SettingsFont.caption)
+            .foregroundColor(theme.text.tertiary)
+            .accessibilityLabel(Text("Unknown", bundle: .module))
+    }
+
+    private var favoriteButton: some View {
+        Button(action: onToggleFavorite) {
+            Image(systemName: isFavorite ? "star.fill" : "star")
+                .glyphSize(.caption, weight: .medium)
+                .foregroundStyle(isFavorite ? theme.text.link : theme.text.tertiary)
+                .frame(width: theme.space.s24, height: theme.space.s24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ModelFavoriteButtonStyle())
+        .accessibilityLabel(
             isFavorite
-            ? Text("Remove \(model.displayName) from favorites", bundle: .module)
-            : Text("Add \(model.displayName) to favorites", bundle: .module)
-        return HStack(alignment: .center, spacing: theme.space.s0) {
-            Button {
-                onSelect()
-            } label: {
-                modelRowLabel(model, isSelected: isSelected)
-                    // Include the breathing room in the model's click target.
-                    .padding(.trailing, theme.space.s12)
-                    .padding(.top, theme.space.s12)
-                    .padding(.bottom, theme.space.s12)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focusable()
-            .focused(focusedControl, equals: .model(model.id))
-            .focusEffectDisabled(!keyboardNavigation)
-            .onKeyPress(keys: [.return, .space]) { _ in
-                onSelect()
-                return .handled
-            }
-            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            Button {
-                onToggleFavorite()
-            } label: {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .glyphSize(.body, weight: .medium)
-                    .foregroundStyle(isFavorite ? theme.text.link : theme.text.secondary)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(ModelFavoriteButtonStyle())
-            .focusable()
-            .focused(focusedControl, equals: .favorite(model.id))
-            .focusEffectDisabled(!keyboardNavigation)
-            .onKeyPress(keys: [.return, .space]) { _ in
-                onToggleFavorite()
-                return .handled
-            }
-            .accessibilityLabel(favoriteActionLabel)
-            .accessibilityValue(isFavorite ? L("Saved") : L("Not saved"))
-            .help(isFavorite ? L("Remove from favorites") : L("Add to favorites"))
-        }
-        .settingsChrome(isSelected || isHovered ? .hover : nil)
-        .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
-        // Keep separators at the row edge instead of an inner media or vision Label.
-        .alignmentGuide(.listRowSeparatorLeading) { dimensions in
-            dimensions[.leading]
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(model.displayName)
-        .accessibilityAction(named: favoriteActionLabel) {
-            onToggleFavorite()
-        }
+                ? Text("Remove \(model.displayName) from favorites", bundle: .module)
+                : Text("Add \(model.displayName) to favorites", bundle: .module)
+        )
+        .accessibilityValue(isFavorite ? L("Saved") : L("Not saved"))
+        .help(isFavorite ? L("Remove from favorites") : L("Add to favorites"))
     }
-
-    private func modelRowLabel(_ model: ModelPickerItem, isSelected: Bool) -> some View {
-        HStack(alignment: .center, spacing: theme.space.s12) {
-            Image(systemName: "checkmark")
-                .glyphSize(.caption, weight: .semibold)
-                .frame(width: 16)
-                .opacity(isSelected ? 1 : 0)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: theme.space.s4) {
-                HStack(spacing: theme.space.s8) {
-                    Text(model.displayName)
-                        .textStyle(.body, weight: 500)
-                        .lineLimit(1)
-                    if isEncrypted {
-                        EncryptedChatBadge()
-                            .pickerHoverCard { EncryptedChatExplainerCard() }
-                    }
-                    if let category = CloudModelCategory.displayCategory(for: model) {
-                        CloudCategoryTag(category: category)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                }
-                if let price = modelPrice(model) {
-                    Text(verbatim: price)
-                        .textStyle(.caption)
-                        .foregroundStyle(theme.text.tertiary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(model.displayName)
-        }
-        .foregroundStyle(theme.text.primary)
-    }
-
-    /// Token-priced models show their rates and context; media models their
-    /// minimum price per run.
-    private func modelPrice(_ model: ModelPickerItem) -> String? {
-        if let rates = model.tokenPriceDetail {
-            var parts = [LCachedFormat("%@ credits per 1M tokens", rates)]
-            if let context = model.contextLength.flatMap(OsaurusRouterModel.formatContextLength) {
-                parts.append(LCachedFormat("%@ context", context))
-            }
-            return parts.joined(separator: " · ")
-        }
-        guard let minimum = model.mediaModel?.pricing?.minimumUSD,
-            minimum.isFinite, minimum >= 0
-        else { return nil }
-        let price = OsaurusRouter.formatUSDAsCredits(minimum)
-        return String(localized: "From \(price)", bundle: .module)
-    }
-
 }
-

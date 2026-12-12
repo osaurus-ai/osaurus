@@ -496,22 +496,30 @@ extension ModelPickerItem {
         )
     }
 
-    /// Cloud token pricing for a picker row, in credits per million tokens:
-    /// `"2.9K in · 11.5K out"`. Nil for models without router token pricing
-    /// (local, connected providers, media models).
-    var tokenPriceSummary: String? { tokenPriceLabel(compact: true) }
-
-    /// The same rates spelled out, for the Cloud browser: `"2,900 in · 11,500 out"`.
-    var tokenPriceDetail: String? { tokenPriceLabel(compact: false) }
-
-    private func tokenPriceLabel(compact: Bool) -> String? {
+    /// Cloud token pricing for a picker row, in credits per million tokens,
+    /// input then output: `"2.9K / 11.5K"`. Nil for models without router
+    /// token pricing (local, connected providers, media models).
+    var tokenPriceSummary: String? {
         guard let input = inputPriceMicroPerMTok else { return nil }
-        let inputLabel = OsaurusRouter.formatCreditsPerMTok(micro: input, compact: compact)
+        let inputLabel = OsaurusRouter.formatCreditsPerMTok(micro: input)
+        guard let output = outputPriceMicroPerMTok else { return inputLabel }
+        return "\(inputLabel) / \(OsaurusRouter.formatCreditsPerMTok(micro: output))"
+    }
+
+    /// The same rates spelled out with their dollar equivalents, for tooltips:
+    /// `"Input 2,900 credits ($0.29) · Output 11,500 credits ($1.15) per 1M tokens"`.
+    var tokenPriceHelp: String? {
+        guard let input = inputPriceMicroPerMTok else { return nil }
+        let inputCredits = OsaurusRouter.formatCreditsPerMTok(micro: input, compact: false)
+        let inputUSD = OsaurusRouter.formatUSDPerMTok(micro: input)
         guard let output = outputPriceMicroPerMTok else {
-            return LCachedFormat("%@ in", inputLabel)
+            return LCachedFormat("Input %1$@ credits (%2$@) per 1M tokens", inputCredits, inputUSD)
         }
         return LCachedFormat(
-            "%@ in · %@ out", inputLabel, OsaurusRouter.formatCreditsPerMTok(micro: output, compact: compact))
+            "Input %1$@ credits (%2$@) · Output %3$@ credits (%4$@) per 1M tokens",
+            inputCredits, inputUSD,
+            OsaurusRouter.formatCreditsPerMTok(micro: output, compact: false),
+            OsaurusRouter.formatUSDPerMTok(micro: output))
     }
 
     /// Whether this model's turns go end-to-end encrypted to its attested
@@ -756,6 +764,13 @@ enum ModelPickerSortOrder: Hashable {
     case priceHighToLow
 }
 
+/// Sortable columns of the Osaurus Cloud browser's table.
+enum CloudModelSortKey: Hashable, Sendable {
+    case name, context, input, output
+    /// A media model's minimum price per run.
+    case price
+}
+
 /// Minimum-context filter for the Osaurus tab. Each case keeps models whose
 /// context window is at least `minTokens`; `.any` disables the filter.
 enum ModelPickerContextFilter: CaseIterable, Identifiable, Hashable {
@@ -869,6 +884,29 @@ extension Array where Element == ModelPickerItem {
         case .visionOnly: return filter { $0.isVLM }
         case .nonVision: return filter { !$0.isVLM }
         }
+    }
+
+    /// Sort for the Cloud browser's table, assuming the receiver is already in
+    /// name order (ties keep it). Models without the sorted value (a media
+    /// model's token price, an unknown context) sort last in either direction.
+    func sorted(by key: CloudModelSortKey, ascending: Bool) -> [ModelPickerItem] {
+        let value: (ModelPickerItem) -> Double?
+        switch key {
+        case .name: return ascending ? self : reversed()
+        case .context: value = { $0.contextLength.map(Double.init) }
+        case .input: value = { $0.inputPriceMicroPerMTok.map(Double.init) }
+        case .output: value = { $0.outputPriceMicroPerMTok.map(Double.init) }
+        case .price: value = { $0.mediaModel?.pricing?.minimumUSD.flatMap { $0.isFinite ? $0 : nil } }
+        }
+        let keyed = enumerated().map { (offset: $0.offset, item: $0.element, value: value($0.element)) }
+        return keyed.sorted { lhs, rhs in
+            switch (lhs.value, rhs.value) {
+            case let (l?, r?) where l != r: return ascending ? l < r : l > r
+            case (nil, _?): return false
+            case (_?, nil): return true
+            default: return lhs.offset < rhs.offset
+            }
+        }.map(\.item)
     }
 
     /// Sort by Osaurus router price (input rate primary, output as tiebreak).

@@ -215,6 +215,20 @@ enum OsaurusRouter {
         return figure + (useMillions ? "M" : "K")
     }
 
+    /// A router token rate (micro-USD per million tokens) in dollars, shown
+    /// beside its credits price: `"$0.35"`, `"$13.80"`.
+    static func formatUSDPerMTok(micro: Int64) -> String {
+        formatUSDEquivalent(Double(max(0, micro)) / 1_000_000)
+    }
+
+    /// The dollar equivalent of a credits price. Amounts under a cent read
+    /// `"<$0.01"` so a cheap model never shows as free.
+    static func formatUSDEquivalent(_ usd: Double) -> String {
+        guard usd.isFinite, usd > 0 else { return "$0.00" }
+        if usd < 0.01 { return "<$0.01" }
+        return String(format: "$%.2f", usd)
+    }
+
     private static func trimmingZeroFraction(_ figure: String) -> String {
         guard figure.contains(".") else { return figure }
         var trimmed = figure

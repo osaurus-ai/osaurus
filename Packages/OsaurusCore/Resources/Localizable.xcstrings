@@ -30480,6 +30480,45 @@
     "%@ hit a rate limit: %@" : {
 
     },
+    "Any context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: show models with any context window."
+    },
+    "32K+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 32K tokens of context."
+    },
+    "128K+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 128K tokens of context."
+    },
+    "256K+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 256K tokens of context."
+    },
+    "1M+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 1M tokens of context."
+    },
+    "Minimum context window" : {
+      "comment" : "Tooltip on the context filter menu in the Osaurus Cloud model browser."
+    },
+    "Image input" : {
+      "comment" : "Filter chip and row badge in the Osaurus Cloud model browser: chat models that accept images."
+    },
+    "In use" : {
+      "comment" : "Badge on the Osaurus Cloud model browser row for the model the chat currently uses."
+    },
+    "In / out, credits per 1M" : {
+      "comment" : "Column caption above Cloud model prices in the chat model picker: input / output price, in credits per million tokens."
+    },
+    "Prices are credits per 1M tokens, with the dollar cost below. 10,000 credits = $1." : {
+      "comment" : "Subtitle of the Osaurus Cloud model browser on the Chat tab. Each price shows credits with its dollar equivalent below."
+    },
+    "Prices are credits per run, with the dollar cost below. 10,000 credits = $1." : {
+      "comment" : "Subtitle of the Osaurus Cloud model browser on the Image and Video tabs. Each price shows credits with its dollar equivalent below."
+    },
+    "Input %1$@ credits (%2$@) · Output %3$@ credits (%4$@) per 1M tokens" : {
+      "comment" : "Tooltip on a Cloud model's price. %1$@ and %3$@ are credit amounts such as 2,900; %2$@ and %4$@ are dollar amounts such as $0.29."
+    },
+    "Input %1$@ credits (%2$@) per 1M tokens" : {
+      "comment" : "Tooltip on a Cloud model's price when it has no output price. %1$@ is a credit amount such as 2,900; %2$@ is a dollar amount such as $0.29."
+    },
     "How encryption works" : {
       "comment" : "Link to the Osaurus Cloud encryption doc in the encrypted and Standard Cloud explainer cards."
     },
@@ -30495,17 +30534,8 @@
     "Neither Osaurus nor the model provider can read chats with Encrypted models." : {
       "comment" : "Subtitle of the Osaurus Cloud model browser, followed by a How encryption works link."
     },
-    "%@ in" : {
-      "comment" : "A Cloud model's input price when it has no output price. %@ is credits per 1M tokens, e.g. 2.9K."
-    },
     "%@ in · %@ out" : {
       "comment" : "A Cloud model's input and output prices. Each %@ is credits per 1M tokens, e.g. 2.9K."
-    },
-    "%@ credits per 1M tokens" : {
-      "comment" : "A Cloud model's price line in the model browser. %@ is the input and output prices, e.g. 2,900 in · 11,500 out."
-    },
-    "credits per 1M tokens" : {
-      "comment" : "Unit caption beside the Model heading in the chat model picker when Osaurus Cloud prices are shown."
     },
     "Prices are in credits per million tokens, input then output. 10,000 credits = $1." : {
       "comment" : "Tooltip on the credits per 1M tokens caption in the chat model picker."

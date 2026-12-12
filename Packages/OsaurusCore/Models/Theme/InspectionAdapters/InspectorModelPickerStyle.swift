@@ -24,10 +24,8 @@ extension View {
     @ViewBuilder func modelPickerInk(_ property: String, fallback: Color, muted: Bool = false) -> some View {
         modifier(InspectorModelPickerInk(property: property, fallback: fallback, muted: muted))
     }
-    /// `verticalPadding` overrides the row's top and bottom inset, so a
-    /// two-line row stays close to a one-line row's height.
-    @ViewBuilder func modelPickerRowChrome(selected: Bool, hovered: Bool, focused: Bool, verticalPadding: CGFloat? = nil) -> some View {
-        modifier(InspectorModelPickerRow(selected: selected, hovered: hovered, focused: focused, verticalPadding: verticalPadding))
+    @ViewBuilder func modelPickerRowChrome(selected: Bool, hovered: Bool, focused: Bool) -> some View {
+        modifier(InspectorModelPickerRow(selected: selected, hovered: hovered, focused: focused))
     }
 }
 
@@ -47,13 +45,10 @@ private struct InspectorModelPickerRow: ViewModifier {
     let selected: Bool
     let hovered: Bool
     let focused: Bool
-    let verticalPadding: CGFloat?
     func body(content: Content) -> some View {
         let key = ModelPickerInspectionStyle.key + "elements.row."
         let radius = theme.assignedMetric(key + "radius", fallback: theme.radius.medium)
-        let padding = theme.assignedMetric(key + "padding", fallback: theme.space.s12)
-        content.padding(.horizontal, padding)
-            .padding(.vertical, verticalPadding ?? padding)
+        content.padding(theme.assignedMetric(key + "padding", fallback: theme.space.s12))
             .frame(minHeight: theme.assignedMetric(key + "height", fallback: 36))
             .contentShape(Rectangle())
             .assignedInteractionBackground(key, state: !enabled ? "disabledBackground" : selected ? "selected" : hovered || focused ? "hover" : "background", fallback: theme.surface.overlay, in: RoundedRectangle(cornerRadius: radius))

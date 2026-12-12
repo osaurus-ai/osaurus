@@ -175,18 +175,16 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
         return builtIns.filter(\.isActive) + connected + harnesses + builtIns.filter { !$0.isActive }
     }
 
-    /// The Cloud browser's groups, matching the compact picker's: encrypted
-    /// models, then the rest, each in `order` (name order by default).
-    static nonisolated func cloudGroups(
+    /// The Cloud browser's rows: encrypted models first, each part in name
+    /// order, until a column is sorted; then that column orders every row.
+    static nonisolated func cloudBrowserRows(
         _ models: [ModelPickerItem],
-        order: ModelPickerSortOrder,
+        sort: (key: CloudModelSortKey, ascending: Bool)?,
         encryptedChatEnabled: Bool
-    ) -> (encrypted: [ModelPickerItem], others: [ModelPickerItem]) {
+    ) -> [ModelPickerItem] {
         let byName = sorted(models)
-        return (
-            byName.filter { $0.goesEncrypted(enabled: encryptedChatEnabled) }.sortedByPrice(order),
-            byName.filter { !$0.goesEncrypted(enabled: encryptedChatEnabled) }.sortedByPrice(order)
-        )
+        guard let sort else { return encryptedFirst(byName, enabled: encryptedChatEnabled) }
+        return byName.sorted(by: sort.key, ascending: sort.ascending)
     }
 
     /// Stable partition: encrypted models first, each group keeping its order.
