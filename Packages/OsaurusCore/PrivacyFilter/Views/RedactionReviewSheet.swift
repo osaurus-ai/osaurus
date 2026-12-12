@@ -87,6 +87,10 @@ struct RedactionReviewSheet: View {
             listFocused = true
         }
         .onDisappear { state.sheetDismissed() }
+        // A review cancelled elsewhere (Stop, the run ending) closes here too.
+        .onChange(of: state.resolved) { _, resolved in
+            if resolved { dismiss() }
+        }
     }
 
     private var headerSubtitle: String {

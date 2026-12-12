@@ -46,7 +46,7 @@ final class RedactionReviewState: ObservableObject, Identifiable {
     /// fire both a button action and a sheet dismissal in quick
     /// succession.
     var onResolve: ((PrivacyReviewOutcome) -> Void)?
-    private(set) var resolved = false
+    @Published private(set) var resolved = false
 
     init(detections: [DetectedEntity], sessionId: String, providerName: String? = nil) {
         self.sessionId = sessionId
