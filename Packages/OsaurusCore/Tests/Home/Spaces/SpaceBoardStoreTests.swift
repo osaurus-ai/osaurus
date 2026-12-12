@@ -352,6 +352,18 @@ struct SpaceBoardStoreTests {
         #expect(cleaned == ["symbol": .string("NVDA")])
     }
 
+    @Test func addAsksFirstOnlyForARequiredInputTheWidgetLacks() {
+        #expect(!WidgetParameters.asksBeforeAdding(quoteSchema, runInput: [:]), "optional inputs wait for Edit Inputs")
+        var required = quoteSchema.objectValue ?? [:]
+        required["required"] = .array([.string("symbol")])
+        let schema = JSONValue.object(required)
+        #expect(WidgetParameters.asksBeforeAdding(schema, runInput: [:]))
+        #expect(!WidgetParameters.asksBeforeAdding(schema, runInput: ["symbol": .string("AAPL")]), "run_input gives it")
+        var folder = quoteSchema.objectValue ?? [:]
+        folder["required"] = .array([.string("folder")])
+        #expect(!WidgetParameters.asksBeforeAdding(.object(folder), runInput: [:]), "a path never comes from a widget")
+    }
+
     @Test func aRunStartedByTheWidgetRepointsOnlyItsOwnInputs() {
         let scope: [String: JSONValue] = ["symbol": .string("NVDA")]
         #expect(
