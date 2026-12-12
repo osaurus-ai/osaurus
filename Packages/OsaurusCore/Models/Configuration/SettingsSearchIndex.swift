@@ -4707,12 +4707,15 @@ public enum SettingsSearchIndex {
         .init(
             id: "credits.webSearch",
             tab: .credits,
-            section: "Web Search",
-            title: "Search Credits",
+            section: "What Uses Credits",
+            title: "Pay for Premium Search From Balance",
             keywords: [
                 "web search", "premium search", "free searches", "search credits",
                 "auto pay", "search billing", "page extract", "grant",
-            ]
+                "use osaurus balance when search credits run out", "search cost", "what uses credits",
+            ],
+            disambiguation:
+                "Whether Premium Search charges your credit balance once free searches run out; off switches search to the built-in sources. The Premium Search on/off switch is in Web Search."
         ),
         .init(
             id: "search.tryIt",

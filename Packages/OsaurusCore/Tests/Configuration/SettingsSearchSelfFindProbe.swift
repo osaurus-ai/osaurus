@@ -122,6 +122,7 @@ struct SettingsSearchSelfFindProbe {
             ("Text Size", "settings.general.textSize"),
             ("Use Osaurus Router", "credits.router"),
             ("turn off router", "credits.router"),
+            ("Pay for Premium Search From Balance", "credits.webSearch"),
             ("Premium Search", "search.premium"),
             ("Test Search", "search.tryIt"),
             ("OpenAI-Compatible Server", "voice.tts.remote"),
