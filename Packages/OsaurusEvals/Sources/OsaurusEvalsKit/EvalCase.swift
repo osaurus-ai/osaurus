@@ -255,6 +255,18 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// working folder in a scratch directory. The post-case registry
         /// sweep deletes them. Other domains ignore this field.
         public let seedTeammates: [String]?
+        /// Committed folder under `Packages/OsaurusEvals/Fixtures/` holding
+        /// one skill package per subfolder (`SKILL.md` plus its files). Each
+        /// is installed and indexed before a `capability_search` or
+        /// `agent_loop` case and deleted afterwards. An `agent_loop` case
+        /// with seeded skills runs under a temporary custom agent, since the
+        /// Default agent gets no skills list.
+        public let seedSkillsDirectory: String?
+        /// A committed folder served as a skill catalog collection for an
+        /// `agent_loop` case, so the agent can find a not-installed skill
+        /// and add it with `add_skill` without GitHub. Skills added from it
+        /// are deleted afterwards.
+        public let seedCatalog: SeedCatalog?
 
         public init(
             requirePlugins: [String]? = nil,
@@ -276,7 +288,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             seedSql: [String]? = nil,
             seedMemory: MemorySeeds? = nil,
             seedConfigHistory: SeedConfigHistory? = nil,
-            seedTeammates: [String]? = nil
+            seedTeammates: [String]? = nil,
+            seedSkillsDirectory: String? = nil,
+            seedCatalog: SeedCatalog? = nil
         ) {
             self.requirePlugins = requirePlugins
             self.seedMethods = seedMethods
@@ -298,6 +312,23 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.seedMemory = seedMemory
             self.seedConfigHistory = seedConfigHistory
             self.seedTeammates = seedTeammates
+            self.seedSkillsDirectory = seedSkillsDirectory
+            self.seedCatalog = seedCatalog
+        }
+    }
+
+    /// A skill catalog collection read from a committed folder instead of
+    /// GitHub. `repo` is the `owner/name` the entries carry, so catalog ids
+    /// read `<repo lowercased>/<skill folder>`.
+    public struct SeedCatalog: Sendable, Codable {
+        public let repo: String
+        public let directory: String
+        public let publisher: String?
+
+        public init(repo: String, directory: String, publisher: String? = nil) {
+            self.repo = repo
+            self.directory = directory
+            self.publisher = publisher
         }
     }
 
@@ -2202,6 +2233,21 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// Fresh parent conversations in the same process before the scored
         /// main query. Workers/model/cache/admission are deliberately retained.
         public let freshChatWarmups: [FreshChatWarmup]?
+        /// Calls that must appear with matching arguments: some call to
+        /// `tool` whose raw JSON arguments contain `contains`. Pins how a
+        /// tool was used (a `file/` id through `capabilities`), which a
+        /// name-only `mustCallTools` cannot.
+        public let toolArguments: [ToolArgumentAssertion]?
+
+        public struct ToolArgumentAssertion: Sendable, Codable {
+            public let tool: String
+            public let contains: String
+
+            public init(tool: String, contains: String) {
+                self.tool = tool
+                self.contains = contains
+            }
+        }
 
         public struct FreshChatWarmup: Sendable, Codable {
             public let query: String
@@ -2245,7 +2291,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             spawnWave: SpawnWaveAssertion? = nil,
             spawnSummaries: [String]? = nil,
             spawnAgentIDs: [UUID]? = nil,
-            freshChatWarmups: [FreshChatWarmup]? = nil
+            freshChatWarmups: [FreshChatWarmup]? = nil,
+            toolArguments: [ToolArgumentAssertion]? = nil
         ) {
             self.maxIterations = maxIterations
             self.maxTokens = maxTokens
@@ -2283,6 +2330,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.spawnSummaries = spawnSummaries
             self.spawnAgentIDs = spawnAgentIDs
             self.freshChatWarmups = freshChatWarmups
+            self.toolArguments = toolArguments
         }
 
         /// Per-call and fan-out contract for the `run_workflow` delegations
@@ -2784,6 +2832,13 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         /// `nil` = no cap. `0` = abstain-style: ANY accepted hit fails
         /// the case.
         public let maxAccepted: Int?
+        /// Skills that must not be accepted: near neighbors of the expected
+        /// skill in a large library, so a case proves precision as well as
+        /// recall.
+        public let forbiddenSkills: [String]?
+        /// The best-scoring accepted skill must be one of these: in a large
+        /// library the agent acts on the first skill it sees.
+        public let topSkill: [String]?
 
         public init(
             topK: Int? = nil,
@@ -2791,7 +2846,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             expectedTools: AnyOfMatcher? = nil,
             expectedMethods: AnyOfMatcher? = nil,
             expectedSkills: AnyOfMatcher? = nil,
-            maxAccepted: Int? = nil
+            maxAccepted: Int? = nil,
+            forbiddenSkills: [String]? = nil,
+            topSkill: [String]? = nil
         ) {
             self.topK = topK
             self.thresholdOverride = thresholdOverride
@@ -2799,6 +2856,8 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.expectedMethods = expectedMethods
             self.expectedSkills = expectedSkills
             self.maxAccepted = maxAccepted
+            self.forbiddenSkills = forbiddenSkills
+            self.topSkill = topSkill
         }
     }
 

@@ -754,8 +754,10 @@ public struct AgentEntry: Equatable, Sendable {
     public var tools: AgentToolsEntry?
     public var mcpServers: AgentToolGroupsEntry?
     public var plugins: AgentToolGroupsEntry?
-    /// Skill allow-list (`Agent.skillNames`) by name or slug. A list
-    /// replaces the set; explicit `null` lets the agent see every skill.
+    /// Skill allow-list (`Agent.skillNames`) by name, slug, qualified name
+    /// (`user/pdf`), or group: `pack:<plugin id>` for every skill of a pack,
+    /// `collection:owner/repo` for every skill added from a repository. A
+    /// list replaces the set; explicit `null` lets the agent see every skill.
     public var skills: ConfigField<[String]> = .absent
     /// Plugin id → extra instructions injected when that plugin's tools load.
     public var pluginInstructions: [String: String]?

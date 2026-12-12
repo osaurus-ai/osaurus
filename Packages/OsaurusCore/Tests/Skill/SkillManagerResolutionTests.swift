@@ -83,16 +83,17 @@ struct SkillManagerResolutionTests {
             )
 
             // Budget fits the small file but not the large one: the small
-            // file must still load, and the large one must be *named* in
-            // the omission note rather than silently dropped.
+            // file must still load, and the large one must be *listed*
+            // rather than silently dropped.
             let budgeted = await SkillManager.shared.buildFullInstructions(
                 for: skill,
                 referenceBudget: 100
             )
             #expect(budgeted.contains("alpha reference body"))
             #expect(!budgeted.contains(String(repeating: "x", count: 200)))
-            #expect(budgeted.contains("Omitted references"))
-            #expect(budgeted.contains("big.md"))
+            #expect(budgeted.contains("## Files"))
+            #expect(budgeted.contains("- references/big.md"))
+            #expect(!budgeted.contains("- references/alpha.md"))
         }
     }
 

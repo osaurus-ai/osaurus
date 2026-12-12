@@ -179,7 +179,7 @@ final class CapabilitiesTool: OsaurusTool, @unchecked Sendable {
     let name = "capabilities"
     let description =
         "Search for or load optional capabilities. Values beginning `plugin/`, `tool/`, "
-        + "`skill/`, or `method/` are capability IDs for the `ids` argument, never callable "
+        + "`skill/`, `file/`, or `method/` are capability IDs for the `ids` argument, never callable "
         + "function names. When an exact ID is listed or returned, pass it in `ids`; use "
         + "`query` only when no exact available ID fits."
 
@@ -450,6 +450,9 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
         let agentContextId = Self.resolveAgentContextId(explicit: agentId)
         let isDefaultAgent = agentContextId == Agent.defaultId
         let baseAllowedToolNames = await Self.allowedToolNames(for: agentContextId)
+        // Skills are ranked only among the ones this agent may use, so a
+        // limited agent never sees (or wastes a slot on) a skill it cannot load.
+        let allowedSkillIds = await MainActor.run { SkillScope.allowedSkillIds(for: agentContextId) }
 
         // Phase C scoping:
         //   * Default agent: results restricted to the configure writes
@@ -521,7 +524,8 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
                     return await CapabilitySearch.search(
                         query: q,
                         topK: Self.perQueryTopK,
-                        allowedToolNames: effectiveAllowedToolNames
+                        allowedToolNames: effectiveAllowedToolNames,
+                        allowedSkillIds: allowedSkillIds
                     )
                 }
             }
@@ -557,11 +561,26 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
                 }
             }
         let deferredMatchNames = Set(deferredMatches.map(\.name))
+        let suggestionsAllowed = await MainActor.run {
+            SkillAddTool.suggestionsAllowed(agentId: agentContextId)
+        }
         hits = CapabilitySearchResults(
             methods: hits.methods,
-            tools: hits.tools.filter { !deferredMatchNames.contains($0.entry.id) },
+            tools: hits.tools.filter {
+                !deferredMatchNames.contains($0.entry.id)
+                    && (suggestionsAllowed || $0.entry.id != SkillAddTool.toolName)
+            },
             skills: hits.skills
         )
+        // Catalog skills the person could add, only when nothing installed
+        // fits well.
+        let bestSkillScore = hits.skills.map(\.searchScore).max() ?? 0
+        let catalogSuggestions: [SkillCatalogEntry] =
+            suggestionsAllowed && bestSkillScore < Self.weakSkillMatchScore
+            ? await MainActor.run {
+                SkillCatalogService.shared.suggestions(for: queries, limit: Self.catalogSuggestionLimit)
+            }
+            : []
         let toolAvailabilityByName: [String: ToolAvailability] = await MainActor.run {
             var result: [String: ToolAvailability] = [:]
             result.reserveCapacity(hits.tools.count)
@@ -575,7 +594,7 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             return result
         }
 
-        if hits.isEmpty, deferredMatches.isEmpty {
+        if hits.isEmpty, deferredMatches.isEmpty, catalogSuggestions.isEmpty {
             let queryList = queries.map { "'\($0)'" }.joined(separator: ", ")
             var text = "No additional enabled capabilities found matching \(queryList)."
             var recovery: [String] = []
@@ -624,6 +643,14 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             let extraLines: [String]
         }
 
+        // Same naming as the prompt manifest: a display name, or the exact
+        // qualified name when two skills in scope share one.
+        let skillIdNames: [UUID: String] = await MainActor.run {
+            SkillScope.capabilityNames(
+                for: SkillManager.shared.skills.filter { allowedSkillIds?.contains($0.id) ?? true }
+            )
+        }
+
         let results: [ScoredResult] =
             (hits.methods.map {
                 ScoredResult(
@@ -656,11 +683,11 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             }
             + hits.skills.map {
                 ScoredResult(
-                    id: "skill/\($0.skill.name)",
+                    id: "skill/\(skillIdNames[$0.skill.id] ?? $0.skill.name)",
                     type: "skill",
                     description: "\($0.skill.name): \($0.skill.description)",
                     score: Double($0.searchScore),
-                    extraLines: []
+                    extraLines: Self.skillResultLines(for: $0.skill)
                 )
             }).sorted { $0.score > $1.score }
         let deferredResults = deferredMatches.map {
@@ -687,8 +714,58 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
             }
             output += "\n"
         }
-        output += "Use `capabilities_load` with the IDs to load them into this session."
+        if !results.isEmpty || !deferredResults.isEmpty {
+            output += "Use `capabilities_load` with the IDs to load them into this session."
+        }
+        if !catalogSuggestions.isEmpty {
+            output += await Self.catalogSuggestionBlock(catalogSuggestions)
+        }
         return ToolEnvelope.success(tool: name, text: output)
+    }
+
+    /// Installed skill score below which search also offers catalog skills.
+    static let weakSkillMatchScore: Float = 0.5
+    static let catalogSuggestionLimit = 2
+
+    /// Not-installed catalog matches, with `add_skill` made callable so the
+    /// agent can ask the person in its next step.
+    static func catalogSuggestionBlock(_ entries: [SkillCatalogEntry]) async -> String {
+        var lines = [
+            "",
+            "",
+            "Not installed (from the skill catalog). To use one, call `\(SkillAddTool.toolName)` with its id; "
+                + "the user approves before anything is added. Suggest one only if it clearly fits the request.",
+        ]
+        for entry in entries {
+            var facts = ["by \(entry.publisher)"]
+            if entry.runsCode { facts.append("runs code") }
+            lines.append("- **\(entry.id)** [skill, not installed]")
+            lines.append("  \(entry.name): \(entry.summary)")
+            lines.append("  \(facts.joined(separator: ", "))")
+        }
+        let spec = await MainActor.run { ToolRegistry.shared.specs(forTools: [SkillAddTool.toolName]) }
+        var loaded: [Tool] = []
+        for tool in spec {
+            if await CapabilityLoadBuffer.current.add(tool) == nil { loaded.append(tool) }
+        }
+        var output = lines.joined(separator: "\n") + "\n"
+        if !loaded.isEmpty {
+            output += "Auto-loaded tools (callable NOW by name): \(SkillAddTool.toolName)\n"
+            output += CapabilitiesLoadTool.loadedSchemaBlocks(for: loaded)
+        }
+        return output
+    }
+
+    /// Extra lines for a skill search hit: where it came from and how many
+    /// bundled files it has. Nothing for a plain skill, so the common case
+    /// costs no tokens.
+    static func skillResultLines(for skill: Skill) -> [String] {
+        var parts: [String] = []
+        if let repo = skill.originRepo { parts.append("from \(repo)") }
+        if skill.totalFileCount > 0 {
+            parts.append(skill.totalFileCount == 1 ? "1 bundled file" : "\(skill.totalFileCount) bundled files")
+        }
+        return parts.isEmpty ? [] : ["source: " + parts.joined(separator: ", ")]
     }
 
     /// Lines per `list: "enabled"` page. Sized so one page costs roughly
@@ -706,8 +783,9 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
         agentId: UUID?,
         tool: String
     ) async -> String {
-        let lines: [String] = await MainActor.run {
+        let (lines, catalogReachable): ([String], Bool) = await MainActor.run {
             let resolvedAgentId = agentId ?? AgentManager.shared.activeAgent.id
+            let catalogReachable = SkillAddTool.suggestionsAllowed(agentId: resolvedAgentId)
             let groups = SystemPromptComposer.deriveEnabledManifest(agentId: resolvedAgentId)
             var out: [String] = []
             for group in groups {
@@ -736,12 +814,13 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
                     }
                 }
             }
-            return out
+            return (out, catalogReachable)
         }
+        let catalogHint = "This list is installed only; a `query` search also shows catalog skills you can add."
         guard !lines.isEmpty else {
             return ToolEnvelope.success(
                 tool: tool,
-                text: "No capabilities are enabled for this agent."
+                text: "No capabilities are enabled for this agent." + (catalogReachable ? " " + catalogHint : "")
             )
         }
         let pageCount = (lines.count + enabledListPageSize - 1) / enabledListPageSize
@@ -761,6 +840,9 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
         text += "\n\nLoad any id with `capabilities_load`."
         if page < pageCount {
             text += " Next page: `{\"list\": \"enabled\", \"page\": \(page + 1)}`."
+        }
+        if catalogReachable {
+            text += " " + catalogHint
         }
         return ToolEnvelope.success(tool: tool, text: text)
     }
@@ -1019,18 +1101,18 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
 // MARK: - capabilities_load
 
 final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
-    /// Total character budget for a loaded skill's reference materials
-    /// (~8k tokens). Skill loads ride in tool results that persist in
-    /// conversation history, so an unbounded reference dump would tax every
-    /// subsequent turn. Past the budget, remaining files collapse to a named
-    /// omission note; `/skill-name` invocation stays uncapped because it
-    /// injects for a single message only.
-    static let skillReferenceBudget = 32_000
+    /// Characters of reference text a skill load inlines. Skill loads ride
+    /// in tool results that persist in conversation history, so references
+    /// past this are listed as `file/` ids the model loads when it needs
+    /// them.
+    static let skillReferenceBudget = SkillManager.inlineReferenceBudget
 
     /// The compacted budget under the `compactLoadedResults` experiment
-    /// axis (~2k tokens). Eval-only: production always uses
-    /// `skillReferenceBudget`.
-    static let compactSkillReferenceBudget = 8_000
+    /// axis. Eval-only: production always uses `skillReferenceBudget`.
+    static let compactSkillReferenceBudget = 2_000
+
+    /// Characters of one skill file returned by a `file/` load.
+    static let skillFileCharacterCap = 24_000
 
     /// Effective budget for this load: the experiment axis (nil in
     /// production) can compact loaded skill references so the harness can
@@ -1058,22 +1140,13 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
     /// File tools whose code-only workspace schema omits document arguments.
     static let documentSchemaToolNames: Set<String> = ["file_read", "file_write", "file_edit", "file_search"]
 
-    /// Built-in skills are not plugin-backed, so they have no dynamic tool
-    /// group for `loadSkill` to cascade automatically. Keep their concrete
-    /// tool dependencies explicit here instead of parsing tool names out of
-    /// prose. Data Visualizer otherwise teaches a small model to call
-    /// `render_chart` while leaving that gated built-in outside the live
-    /// execution scope.
-    private static let builtInSkillToolDependencies: [UUID: [String]] = [
-        UUID(uuidString: "00000001-0000-0000-0000-000000000007")!: ["render_chart"]
-    ]
-
     let name = "capabilities_load"
     let description =
         "Load capabilities into the current session by ID. IDs come from the Enabled capabilities list "
         + "or from `capabilities_discover` results — do not invent IDs. After loading, the named tools are "
         + "callable for the rest of the session; a named skill's instructions are returned in this tool's "
-        + "result for you to follow. A `plugin/<id>` id loads that plugin's whole tool group (and any "
+        + "result for you to follow, with its other files listed as `file/<skill>/<path>` ids that load "
+        + "the same way. A `plugin/<id>` id loads that plugin's whole tool group (and any "
         + "governing skill) in one call. Do not call this tool unless the user request needs a capability "
         + "whose exact ID was present in the live list or returned by discovery."
 
@@ -1153,13 +1226,15 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 outcome = await loadSkill(rawId)
             case "plugin":
                 outcome = await loadPlugin(rawId)
+            case "file":
+                outcome = await loadSkillFile(rawId)
             default:
                 outcome = .failure(
                     LoadFailure(
                         kind: .invalidArgs,
                         message:
                             "Unknown type '\(typePrefix)' in ID '\(id)' "
-                            + "(expected `tool`, `skill`, `plugin`, or `method`)."
+                            + "(expected `tool`, `skill`, `file`, `plugin`, or `method`)."
                     )
                 )
             }
@@ -1288,9 +1363,9 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 let skills: [(String, String)] = await MainActor.run {
                     let owner = ChatExecutionContext.currentAgentId.flatMap { AgentManager.shared.agent(for: $0) }
                     return method.skillsUsed.compactMap { name in
-                        guard let skill = SkillManager.shared.skill(named: name),
-                            owner?.allowsSkill(skill) ?? true
-                        else { return nil }
+                        guard let skill = SkillManager.shared.skill(named: name, allowedBy: owner) else {
+                            return nil
+                        }
                         return (name, skill.instructions)
                     }
                 }
@@ -1755,62 +1830,61 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
                 )
             )
         }
-        let (skill, sameNamed, owner) = await MainActor.run {
-            (
-                SkillManager.shared.skill(named: skillName),
-                SkillManager.shared.skills(named: skillName),
-                ChatExecutionContext.currentAgentId.flatMap { AgentManager.shared.agent(for: $0) }
-            )
+        // Resolve within the agent's scope first, so a same-named skill the
+        // agent may not use never shadows the one it may.
+        let (scoped, anyMatch, sameNamed) = await MainActor.run {
+            () -> (Skill?, Skill?, [Skill]) in
+            let owner = ChatExecutionContext.currentAgentId.flatMap { AgentManager.shared.agent(for: $0) }
+            let scoped = SkillManager.shared.skill(named: skillName, allowedBy: owner)
+            let peers = SkillManager.shared.skills(named: scoped?.name ?? skillName)
+                .filter { owner?.allowsSkill($0) ?? true }
+            return (scoped, SkillManager.shared.skill(named: skillName), peers)
         }
-        guard let skill = skill else {
+        guard let skill = scoped else {
+            if let anyMatch {
+                return .failure(
+                    LoadFailure(
+                        kind: .rejected,
+                        message: "Skill '\(anyMatch.name)' is not enabled for this agent. "
+                            + "Use only the skills listed in your capabilities."
+                    )
+                )
+            }
             return .failure(
                 LoadFailure(kind: .notFound, message: "Skill '\(skillName)' not found.")
-            )
-        }
-        if let owner, !owner.allowsSkill(skill) {
-            return .failure(
-                LoadFailure(
-                    kind: .rejected,
-                    message: "Skill '\(skill.name)' is not enabled for this agent. "
-                        + "Use only the skills listed in your capabilities."
-                )
             )
         }
         var output = "## Skill: \(skill.name)\n"
         if !skill.description.isEmpty {
             output += "*\(skill.description)*\n\n"
         }
-        // Parity with `/skill-name`: instructions AND reference materials.
-        // The budget keeps a reference-heavy skill from flooding the tool
-        // result; past it, files collapse to a named omission note.
+        // Parity with `/skill-name`: instructions, small references inline,
+        // and the rest listed as `file/` ids this tool loads.
+        let idName = sameNamed.count > 1 ? skill.qualifiedName : skill.name
         output += await SkillManager.shared.buildFullInstructions(
             for: skill,
-            referenceBudget: Self.effectiveSkillReferenceBudget
+            referenceBudget: Self.effectiveSkillReferenceBudget,
+            fileIds: .init(skillName: idName, loader: name)
         )
         output += "\n\n"
+        if let needs = await needsNote(for: skill) {
+            output += needs + "\n\n"
+        }
         if sameNamed.count > 1 {
             let alternates =
                 sameNamed
                 .filter { $0.id != skill.id }
-                .map { alt -> String in
-                    if let pluginId = alt.pluginId, !pluginId.isEmpty {
-                        return "one from plugin `\(pluginId)`"
-                    }
-                    return alt.isBuiltIn ? "a built-in" : "a user skill"
-                }
+                .map { "`skill/\($0.qualifiedName)`" }
             output +=
-                "Note: \(alternates.count) other installed skill(s) share this name "
-                + "(\(alternates.joined(separator: ", "))). Loaded: "
-                + (skill.isFromPlugin
-                    ? "the plugin skill." : skill.isBuiltIn ? "the built-in." : "the user skill.")
+                "Note: loaded `skill/\(skill.qualifiedName)`. \(alternates.count) other skill(s) share this name: "
+                + alternates.joined(separator: ", ") + ". Load one of those ids if it fits better."
             output += "\n\n"
         }
 
-        if skill.isBuiltIn,
-            let requiredTools = Self.builtInSkillToolDependencies[skill.id]
-        {
-            output += await bufferToolSpecs(named: requiredTools)
-        }
+        // Built-ins have no plugin tool group to cascade, so each package
+        // names the gated tools it cannot work without (Data Visualizer's
+        // `render_chart`).
+        output += await bufferToolSpecs(named: skill.toolsLoadedWithSkill)
 
         // A plugin skill governs its sibling tools, so auto-load the plugin's
         // whole dynamic tool group (agent-scoped) instead of forcing a
@@ -1818,7 +1892,113 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
         if let pluginId = skill.pluginId, !pluginId.isEmpty {
             output += await bufferPluginGroup(pluginId: pluginId)
         }
+        let agentId = ChatExecutionContext.currentAgentId
+        await MainActor.run { SkillUsageStore.shared.record(skillId: skill.id, agentId: agentId) }
         return .success(output)
+    }
+
+    /// Tools that run a skill's scripts.
+    static let scriptRunnerToolNames: Set<String> = ["sandbox_exec", "shell_run"]
+
+    /// What `skill` expects that this agent lacks: declared tools that are
+    /// off for it, and scripts with nothing to run them. Nil when nothing is
+    /// missing or there is no request scope to judge by.
+    private func needsNote(for skill: Skill) async -> String? {
+        guard let exposed = ChatExecutionContext.toolExecutionScope?.authorizedNames else { return nil }
+        let granted = await grantedToolNamesForCurrentAgent()
+        let missingTools: [String] = await MainActor.run {
+            (skill.allowedTools ?? []).compactMap { entry -> String? in
+                let name = String(entry.prefix { $0 != "(" }).trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty, !exposed.contains(name) else { return nil }
+                if ToolRegistry.shared.isDynamicRegisteredTool(named: name) {
+                    return granted?.contains(name) ?? true ? nil : name
+                }
+                return ToolRegistry.shared.builtInToolNames.contains(name) ? name : nil
+            }
+        }
+        let hasScripts = SkillStore.packageFiles(for: skill).contains {
+            SkillCatalogIndexer.isScript($0.relativePath)
+        }
+        let canRunScripts = !exposed.isDisjoint(with: Self.scriptRunnerToolNames)
+
+        var lines: [String] = []
+        if !missingTools.isEmpty {
+            lines.append(
+                "- It expects \(missingTools.map { "`\($0)`" }.joined(separator: ", ")), "
+                    + "which this agent does not have."
+            )
+        }
+        if hasScripts, !canRunScripts {
+            lines.append("- It ships scripts, but this agent has no sandbox or shell to run them.")
+        }
+        guard !lines.isEmpty else { return nil }
+        return "## What this skill needs\n\n" + lines.joined(separator: "\n")
+            + "\nDo what you can without these, and tell the user what is missing instead of pretending."
+    }
+
+    /// `file/<skill>/<path>`: one file from a skill's package, for skills
+    /// this agent may use. `<skill>` is the name the skill was listed under
+    /// (a qualified `origin/folder` name when two skills share a name).
+    private func loadSkillFile(_ rawId: String) async -> LoadOutcome {
+        if ChatExecutionContext.currentAgentId == Agent.defaultId {
+            return .failure(
+                LoadFailure(kind: .rejected, message: "Skill files are not available to the configuration agent.")
+            )
+        }
+        let parts = rawId.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let resolved: (skill: Skill?, path: String, outOfScope: Skill?) = await MainActor.run {
+            let owner = ChatExecutionContext.currentAgentId.flatMap { AgentManager.shared.agent(for: $0) }
+            var outOfScope: Skill?
+            for split in [2, 1] where parts.count > split {
+                let name = parts[0 ..< split].joined(separator: "/")
+                let path = parts[split...].joined(separator: "/")
+                let candidates = SkillManager.shared.skills(named: name).filter {
+                    split == 1 || $0.qualifiedName.lowercased() == name.lowercased()
+                }
+                if let match = candidates.first(where: { owner?.allowsSkill($0) ?? true }) {
+                    let preferred = SkillManager.shared.skill(named: name, allowedBy: owner) ?? match
+                    return (preferred, path, nil)
+                }
+                outOfScope = outOfScope ?? candidates.first
+            }
+            return (nil, "", outOfScope)
+        }
+        guard let skill = resolved.skill, !resolved.path.isEmpty else {
+            if let other = resolved.outOfScope {
+                return .failure(
+                    LoadFailure(kind: .rejected, message: "Skill '\(other.name)' is not enabled for this agent.")
+                )
+            }
+            return .failure(
+                LoadFailure(
+                    kind: .notFound,
+                    message: "No skill file '\(rawId)'. Use a `file/<skill>/<path>` id listed when the skill loaded."
+                )
+            )
+        }
+        let data: Data
+        do {
+            data = try await SkillStore.readFile(from: skill, relativePath: resolved.path)
+        } catch {
+            return .failure(
+                LoadFailure(
+                    kind: .notFound,
+                    message: "Skill '\(skill.name)' has no file '\(resolved.path)'. "
+                        + "Load `skill/\(skill.name)` to see its files."
+                )
+            )
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
+            let path = SkillStore.skillDirectory(for: skill).appendingPathComponent(resolved.path).path
+            return .success("## File: \(resolved.path) (skill \(skill.name))\n\nNot a text file. It is at `\(path)`.\n\n")
+        }
+        var body = text
+        var note = ""
+        if body.count > Self.skillFileCharacterCap {
+            body = String(body.prefix(Self.skillFileCharacterCap))
+            note = "\n*Showing the first \(Self.skillFileCharacterCap) of \(text.count) characters.*"
+        }
+        return .success("## File: \(resolved.path) (skill \(skill.name))\n\n```\n\(body)\n```\(note)\n\n")
     }
 
     /// Buffer every agent-allowed dynamic tool in `pluginId`'s group, capped

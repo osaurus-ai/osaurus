@@ -312,6 +312,7 @@ extension FlagKnowledgeStaleTool { public var outputSchema: JSONValue? { ToolOut
 extension ListKnowledgeTicketsTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The tickets, one per line.") } }
 extension UpdateKnowledgeTicketTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The ticket's new state.") } }
 extension SkillUpdateTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("What changed in the skill.") } }
+extension SkillAddTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The added skill, loaded.") } }
 extension RenderChartTool { public var outputSchema: JSONValue? { ToolOutputSchema.text("The chart card marker.") } }
 extension ShareArtifactTool {
     /// A workflow step's output: the run artifact it saved

@@ -1380,8 +1380,8 @@ enum ConfigPlanner {
         case .null:
             if agent.skillNames != nil { changes.append("skills: every installed skill") }
         case .value(let names):
-            let desired = Set(names.map { Skill.agentSkillsSlug(for: $0) })
-            let current = agent.skillNames.map { Set($0.map { Skill.agentSkillsSlug(for: $0) }) }
+            let desired = Set(names.map { SkillScope.allowListKey(for: $0) })
+            let current = agent.skillNames.map { Set($0.map { SkillScope.allowListKey(for: $0) }) }
             if current != desired {
                 changes.append("skills: \(names.isEmpty ? "none" : names.joined(separator: ", "))")
             }

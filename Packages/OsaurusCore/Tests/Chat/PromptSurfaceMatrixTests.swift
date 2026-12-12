@@ -256,7 +256,7 @@ struct PromptSurfaceMatrixTests {
                 #expect(!rows[4].sectionIds.contains("skillsGovern"))
                 #expect(rows[4].totalTokens > rows[2].totalTokens)
 
-                #expect((rows[5].context.enabledManifest ?? "").isEmpty)
+                #expect(!(rows[5].context.enabledManifest ?? "").contains("tool/"))
                 #expect(!rows[5].sectionIds.contains("skillsGovern"))
 
                 #expect(rows[6].sectionIds.contains("spawn"))
@@ -264,7 +264,7 @@ struct PromptSurfaceMatrixTests {
                 #expect(!rows[6].toolNames.contains("spawn_agent"))
                 #expect(!rows[6].toolNames.contains("spawn_batch"))
                 #expect(!rows[6].toolNames.contains("spawn_model"))
-                #expect((rows[6].context.enabledManifest ?? "").isEmpty)
+                #expect(!(rows[6].context.enabledManifest ?? "").contains("tool/"))
                 #expect(rows[6].toolNames.count == rows[6].context.tools.count)
                 for spawnToolName in [RunWorkflowTool.toolName] {
                     let featureTool = rows[3].context.tools.first {

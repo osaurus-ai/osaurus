@@ -152,7 +152,13 @@ struct ContextBudgetPreviewTests {
             let ids = sectionIds(preview)
             #expect(ids.contains("platform"))
             #expect(ids.contains("persona"))
-            #expect(ids == ["platform", "persona"])
+            // An agent with no dynamic tools still lists its skills, briefly.
+            #expect(ids == ["platform", "persona", "enabledManifest"])
+            let manifest = preview.manifest.sections.first { $0.id == "enabledManifest" }?.content ?? ""
+            let skillLines = manifest.split(separator: "\n").filter { $0.hasPrefix("  skill/") }
+            #expect(!skillLines.isEmpty)
+            #expect(skillLines.count <= SystemPromptTemplates.leanManifestSkillCap)
+            #expect(!manifest.contains("tool/"))
             // No model-family hint without a model id, no skills configured.
             #expect(ids.contains("modelFamilyGuidance") == false)
             #expect(ids.contains("skills") == false)

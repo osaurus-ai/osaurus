@@ -279,6 +279,7 @@ extension EvalRunner {
         let requestsGroupedLoadProbe = enabledToolFixtures.contains(
             EvalHostBootstrap.groupedLoadProbeToolName
         )
+        let seedsSkills = testCase.fixtures.seedSkillsDirectory != nil || testCase.fixtures.seedCatalog != nil
 
         var evalAgentId: UUID?
         if let sandboxFixture {
@@ -292,11 +293,12 @@ extension EvalRunner {
                 caps,
                 spawnableAgentIDs: evalSpawnTargetIds
             )
-        } else if hasEnabledToolFixtures {
+        } else if hasEnabledToolFixtures || seedsSkills {
             // Deferred dynamic-tool fixtures need a custom auto-mode agent:
             // the Default agent intentionally loads only configure tools, and
             // manual mode would inject selected tools up front instead of
-            // proving capabilities_load.
+            // proving capabilities_load. Skills and catalog suggestions are
+            // likewise offered to custom agents only.
             evalAgentId = installEvalAgent(nil)
         }
         defer {
@@ -431,6 +433,18 @@ extension EvalRunner {
             }
         }
 
+        let (seededSkills, skillSeedError) = await applySeedSkills(testCase.fixtures)
+        if let skillSeedError {
+            return .terminal(
+                id: testCase.id,
+                label: label,
+                domain: testCase.domain,
+                outcome: .errored,
+                notes: [skillSeedError],
+                modelId: modelId
+            )
+        }
+
         var enabledCapabilityRestore: EnabledCapabilityFixtureRestore?
         if let evalAgentId, hasEnabledToolFixtures {
             if requestsDynamicLoadProbe {
@@ -501,6 +515,7 @@ extension EvalRunner {
             ), query: warmup.query, includeSuccessful: true)
         }
         let transcript = await runFreshChat(resolvedQuery)
+        await removeSeededSkills(seededSkills)
         if let enabledCapabilityRestore, let evalAgentId {
             await restoreToolGrant(enabledCapabilityRestore, agentId: evalAgentId)
         }
@@ -1296,7 +1311,7 @@ extension EvalRunner {
     /// (`Packages/OsaurusEvals/Packages/OsaurusEvals/Fixtures/…`) and every
     /// `contentsFromFixture` AgentDB case ERRORED on a missing fixture. An
     /// absolute or already-correct CWD-relative path is honored as-is first.
-    private static func fixtureContentCandidateURLs(_ relative: String) -> [URL] {
+    static func fixtureContentCandidateURLs(_ relative: String) -> [URL] {
         [
             URL(fileURLWithPath: relative),
             // Launched from the repo root (`make evals`).
@@ -1484,6 +1499,16 @@ extension EvalRunner {
                 hit != nil,
                 pass: "mustCallAnyTools ok: \(hit ?? anyMust[0])",
                 fail: "mustCallAnyTools missing all: [\(anyMust.joined(separator: ","))]"
+            )
+        }
+        for assertion in exp.toolArguments ?? [] {
+            let matched = transcript.toolCalls.contains {
+                $0.name == assertion.tool && $0.arguments.contains(assertion.contains)
+            }
+            score.check(
+                matched,
+                pass: "toolArguments ok: \(assertion.tool) with '\(assertion.contains)'",
+                fail: "toolArguments missing: no \(assertion.tool) call with '\(assertion.contains)'"
             )
         }
         if let mustNot = exp.mustNotCallTools {

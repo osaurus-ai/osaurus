@@ -1,12 +1,12 @@
 ---
 title: Plugins
-summary: Extend Osaurus with native tool plugins and imported Claude plugin bundles.
+summary: Extend Osaurus with native tool plugins; Claude plugins are skill packs on the Skills page.
 order: 70
 ---
 
 # Plugins
 
-Plugins add new tools to Osaurus. There are two kinds: native plugins (compiled, from the Osaurus plugin registry) and imported Claude plugins (skills, schedules, commands, and MCP servers bundled from a GitHub repo).
+Native plugins add new tools to Osaurus (compiled, from the Osaurus plugin registry). Claude plugins are not managed here: they are **packs** on the Skills page (see below).
 
 ## Native plugins
 
@@ -20,13 +20,13 @@ Plugins add new tools to Osaurus. There are two kinds: native plugins (compiled,
 
 Web search, the browser, and the Apple app plugins (`osaurus.calendar`, `osaurus.reminders`, `osaurus.contacts`, `osaurus.notes`, `osaurus.mail`, `osaurus.messages`, `osaurus.maps`, `osaurus.music`) are now part of Osaurus itself. Their cards show a "Built into Osaurus" banner and the plugin is never loaded. Apple app tools are turned on per custom agent under Settings… (⌘,) → Agents → *agent* → Abilities → Tools, where each app is a group in the tool picker (or by asking the assistant to enable them on an agent); they are off by default. Agents whose tool lists named the old plugin tools were migrated once to the built-in names and had the matching Apple app enabled.
 
-## Claude plugins
+## Claude plugins (skill packs)
 
-- Settings… (⌘,) → Skills → Import Claude plugin from GitHub → enter `owner/repo` or a GitHub URL → pick plugins → **Install N Plugins**.
-- What maps where: skills → Skills tab; scheduled agents → schedule automations in Automations (often imported disabled until you confirm the cadence); slash commands → chat; HTTP/SSE MCP servers → Tools & MCP → Services; `CLAUDE.md`-style context files attach as skill references.
-- After install, a Configure plugin settings sheet appears when the plugin declares user config; sensitive values go to the Keychain.
-- Cards show a version pill with Update, Needs setup, View Details, Configure Settings…, and Uninstall. Uninstall removes everything the import created in one shot.
-- Not run on import: hooks are ignored and skill-local scripts are attached as text only — nothing executes without you.
+- Claude plugins are **packs** on the Skills page: find them on its **Browse** tab or paste a link with **Add Skill** → **Add from Link…**, then **Add**. Tools & MCP → Plugins shows a **Skill Packs** row with **Open Skills** when packs are installed.
+- What a pack brings: skills (listed in the pack); agents → custom agents on the Agents page, or schedule automations in Automations when the file names a schedule Osaurus can read (they run on it); slash commands → chat; HTTP/SSE MCP servers → Tools & MCP → Services (off until you sign in); `CLAUDE.md`-style context files attach as skill references.
+- A pack that declares settings shows **Needs setup**; **Configure** on its page opens **Set Up Pack**, and sensitive values go to the Keychain.
+- A pack is one row on the Installed tab; open it for **Update** and **Remove Pack**, which removes everything it added in one step.
+- Not run on add: hooks are ignored and a pack's skill scripts are attached as text only — nothing executes on its own.
 
 ## Troubleshooting
 

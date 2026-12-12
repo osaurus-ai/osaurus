@@ -1,0 +1,30 @@
+{
+  "id": "capability_search.skill-library-itinerary",
+  "domain": "capability_search",
+  "label": "capability search • skill library • itinerary",
+  "query": "I'm flying to Lisbon for four days, plan what to do each day",
+  "notes": "Large-library precision at the production skills topK of 3 (CapabilitiesDiscoverTool shows the agent 3 skills): 44 extra skills from Fixtures/SkillLibrary sit beside the built-ins, installed through SkillManager.installSkill(fromDirectory:) like a catalog add and removed after the case. Paraphrase with no shared name tokens beyond 'plan'.",
+  "fixtures": {
+    "seedSkillsDirectory": "SkillLibrary"
+  },
+  "expect": {
+    "capabilitySearch": {
+      "topK": 3,
+      "expectedSkills": {
+        "anyOf": [
+          "Travel Itinerary"
+        ],
+        "minMatches": 1
+      },
+      "forbiddenSkills": [
+        "Invoice Reconciler",
+        "Dockerfile Linter",
+        "Payroll Summary",
+        "Nda Checker"
+      ],
+      "topSkill": [
+        "Travel Itinerary"
+      ]
+    }
+  }
+}

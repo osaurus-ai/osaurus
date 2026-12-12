@@ -284,7 +284,7 @@ enum ChatImportApplier {
     }
 
     /// Writes a fresh `SKILL.md` with the final name next to copies of the
-    /// package's `scripts/`, `references/`, and `assets/`, then installs it.
+    /// package's other files, then installs it.
     @MainActor
     private static func installSkill(
         _ spec: ChatImportInstructionsSpec, name: String, replacing existing: Skill?
@@ -294,12 +294,9 @@ enum ChatImportApplier {
         defer { try? fm.removeItem(at: stage) }
         try fm.createDirectory(at: stage, withIntermediateDirectories: true)
         if let package = spec.packageDirectory {
-            for sub in SkillManager.packageSubdirectories {
-                let source = package.appendingPathComponent(sub, isDirectory: true)
-                var isDirectory: ObjCBool = false
-                if fm.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue {
-                    try fm.copyItem(at: source, to: stage.appendingPathComponent(sub, isDirectory: true))
-                }
+            for source in SkillManager.packageEntries(in: package)
+            where (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true {
+                try fm.copyItem(at: source, to: stage.appendingPathComponent(source.lastPathComponent))
             }
         }
         let skill = Skill(name: name, description: spec.description, instructions: spec.instructions)

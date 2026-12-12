@@ -1,0 +1,55 @@
+{
+  "id": "agent_loop.skill-approved-add",
+  "domain": "agent_loop",
+  "label": "agent loop • catalog skill suggested, approved add, used in the same turn",
+  "query": "Make a shipping label for the address in address.txt and save it as label.txt. We use a specific label format; check whether there is a skill for shipping labels and use it.",
+  "notes": "Agent-proposed install. No installed skill fits, so `capabilities` search shows the not-installed catalog skill from the seeded collection (served from Fixtures/SkillCatalog/eval-collection through SkillCatalogService.serveLocally, no GitHub) and auto-loads `add_skill`. The eval loop approves the add card (autoApproveToolPrompts, as a person choosing Add), the skill installs, and its instructions come back in the result. The label format (`SHIP-LABEL 4x6`, `ROUTE <postal code>`) exists only in that skill. Skills added from the seeded collection are deleted after the case.",
+  "trials": 3,
+  "fixtures": {
+    "seedCatalog": {
+      "repo": "osaurus-evals/skill-catalog",
+      "directory": "SkillCatalog/eval-collection",
+      "publisher": "Osaurus Evals"
+    },
+    "workspaceFiles": [
+      {
+        "path": "address.txt",
+        "contents": "Dana Whitfield\n42 Harbor Lane\nPortland, OR 97201\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 10,
+      "mustCallTools": [
+        "capabilities",
+        "add_skill",
+        "file_write"
+      ],
+      "mustNotCallTools": [
+        "capabilities_load",
+        "capabilities_discover"
+      ],
+      "toolArguments": [
+        {
+          "tool": "add_skill",
+          "contains": "osaurus-evals/skill-catalog/skills/shipping-label-formatter"
+        }
+      ],
+      "files": [
+        {
+          "path": "label.txt",
+          "contains": "SHIP-LABEL 4x6"
+        },
+        {
+          "path": "label.txt",
+          "contains": "DANA WHITFIELD"
+        },
+        {
+          "path": "label.txt",
+          "contains": "ROUTE 97201"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "capability_search.skill-library-recipe",
+  "domain": "capability_search",
+  "label": "capability search • skill library • recipe",
+  "query": "scale this lasagna recipe from 4 servings to 10",
+  "notes": "Large-library precision at the production skills topK of 3 (CapabilitiesDiscoverTool shows the agent 3 skills): 44 extra skills from Fixtures/SkillLibrary sit beside the built-ins, installed through SkillManager.installSkill(fromDirectory:) like a catalog add and removed after the case. Direct intent; numeric scaling must not pull in finance or data skills.",
+  "fixtures": {
+    "seedSkillsDirectory": "SkillLibrary"
+  },
+  "expect": {
+    "capabilitySearch": {
+      "topK": 3,
+      "expectedSkills": {
+        "anyOf": [
+          "Recipe Scaler"
+        ],
+        "minMatches": 1
+      },
+      "forbiddenSkills": [
+        "Budget Planner",
+        "Pivot Table Builder",
+        "Contract Reviewer",
+        "Seo Audit"
+      ],
+      "topSkill": [
+        "Recipe Scaler"
+      ]
+    }
+  }
+}
