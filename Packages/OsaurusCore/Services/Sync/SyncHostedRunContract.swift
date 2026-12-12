@@ -241,12 +241,10 @@ enum SyncHostedRunContract {
         }
     }
 
-    /// The vendored binding (0.1.0-beta.11) reports only the signer, so a
-    /// signature that doesn't verify reads as unsigned until it reports
-    /// `AppDataEntry.signature`; then `invalid` becomes
-    /// `entry.signature == .invalid`.
+    /// The core sets `AppDataEntry.signature` on every entry it returns;
+    /// it is nil only on one an app builds, which reads as unsigned.
     nonisolated static func signatureState(of entry: AppDataEntry) -> SignatureState {
-        signatureState(invalid: false, author: entry.authorDevice)
+        signatureState(invalid: entry.signature == .invalid, author: entry.authorDevice)
     }
 
     /// The core names an author only for a signature that verifies, and

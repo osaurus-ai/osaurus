@@ -218,7 +218,9 @@ struct MobileToSyncMigrationTests {
     // MARK: Platform
 
     private func device(_ id: String, platform: String, revoked: Bool = false, isSelf: Bool = false) -> Device {
-        Device(id: id, user: "u", name: id, platform: platform, lastSeenMs: nil, revoked: revoked, isSelf: isSelf)
+        Device(
+            id: id, user: "u", name: id, platform: platform, lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
+            role: nil, addedBy: nil, addedMs: nil, wipe: .notRemoved, pending: false)
     }
 
     @Test func platformNames() {

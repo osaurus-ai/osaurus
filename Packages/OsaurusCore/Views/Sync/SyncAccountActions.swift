@@ -32,25 +32,32 @@ enum SyncAccountActions {
         }
     }
 
-    /// One flow for every removal. Changing the phrase is the default: a
-    /// removed device that wasn't wiped still holds the account secret.
-    /// Returns the new phrase when it changed; throws what went wrong;
-    /// `nil` when the person said no.
+    /// One flow for every removal, with the dialog the account's version
+    /// calls for. Returns the new phrase when it changed; throws what went
+    /// wrong; `nil` when the person said no.
     static func remove(_ device: Device, model: SyncStatusModel) async throws -> RemovalOutcome? {
-        let alert = NSAlert()
-        alert.messageText = String(format: L("Remove %@?"), device.name)
-        let phraseNote =
-            model.configuration.walletLinked
-            ? L("Sync then gets its own recovery phrase again, since anyone with your Osaurus recovery phrase could derive the old one.")
-            : L("The old recovery phrase stops working.")
-        alert.informativeText = String(
-            format: L("It stops receiving your chats. Unless it was wiped, it still holds your account's keys, so changing the recovery phrase is what keeps it out. %@ Your other devices pick up the change the next time they connect. Choose Remove Only for a device you've wiped."),
-            phraseNote
-        )
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: L("Remove and Change Phrase"))
-        alert.addButton(withTitle: L("Cancel"))
-        alert.addButton(withTitle: L("Remove Only"))
+        switch RemovalDialog(accountVersion: try await model.accountVersion()) {
+        case .grant: return try await removeWithGrant(device, model: model)
+        case .rotation: return try await removeAndRotate(device, model: model)
+        }
+    }
+
+    /// Which Remove Device dialog an account gets: by its version, never by the app's.
+    enum RemovalDialog: Equatable {
+        /// Version 1: Remove and Change Phrase, or Remove Only.
+        case rotation
+        /// Version 2: one Remove that revokes the device's grant.
+        case grant
+
+        init(accountVersion: UInt32) {
+            self = accountVersion >= 2 ? .grant : .rotation
+        }
+    }
+
+    /// Account version 1. Changing the phrase is the default: a removed
+    /// device that wasn't wiped still holds the account secret.
+    private static func removeAndRotate(_ device: Device, model: SyncStatusModel) async throws -> RemovalOutcome? {
+        let alert = rotationAlert(for: device, walletLinked: model.configuration.walletLinked)
         let rotate: Bool
         switch alert.runModal() {
         case .alertFirstButtonReturn: rotate = true
@@ -63,6 +70,56 @@ enum SyncAccountActions {
         if rotate { return .newPhrase(try await model.revokeAndRotate(device)) }
         try await model.revoke(device)
         return .removed
+    }
+
+    static func rotationAlert(for device: Device, walletLinked: Bool) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(format: L("Remove %@?"), device.name)
+        let phraseNote =
+            walletLinked
+            ? L("Sync then gets its own recovery phrase again, since anyone with your Osaurus recovery phrase could derive the old one.")
+            : L("The old recovery phrase stops working.")
+        alert.informativeText = String(
+            format: L("It stops receiving your chats. Unless it was wiped, it still holds your account's keys, so changing the recovery phrase is what keeps it out. %@ Your other devices pick up the change the next time they connect. Choose Remove Only for a device you've wiped."),
+            phraseNote
+        )
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: L("Remove and Change Phrase"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.addButton(withTitle: L("Remove Only"))
+        return alert
+    }
+
+    /// Account version 2: removal revokes the device's grant and rotates
+    /// the conversations' keys. The phrase and the wallet link don't change,
+    /// so this never calls `revokeAndRotate`. Removing an admin can take the
+    /// devices it added along, ticked in the dialog.
+    private static func removeWithGrant(_ device: Device, model: SyncStatusModel) async throws -> RemovalOutcome? {
+        let added = device.role == .admin ? try await model.devicesAdded(by: device) : []
+        let checklist = SyncRemovalChecklist(devices: added.filter { !$0.isSelf })
+        guard grantAlert(for: device, checklist: checklist).runModal() == .alertFirstButtonReturn else {
+            return nil
+        }
+        guard await CredentialReveal.confirmOwner(reason: L("remove a device from your sync account")) else {
+            return nil
+        }
+        try await model.remove(checklist.removing(device))
+        return .removed
+    }
+
+    static func grantAlert(for device: Device, checklist: SyncRemovalChecklist) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(format: L("Remove %@?"), device.name)
+        var message = L("It stops receiving your chats and erases its copy the next time it connects.")
+        if !checklist.devices.isEmpty {
+            message += "\n\n" + L("If you no longer control this device, also remove anything it added that you don't recognise.")
+            alert.accessoryView = SyncRemovalChecklistView.hosted(checklist)
+        }
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: L("Remove")).hasDestructiveAction = true
+        alert.addButton(withTitle: L("Cancel"))
+        return alert
     }
 
     enum RemovalOutcome {
