@@ -235,6 +235,7 @@ Workflow and agent template files name MCP servers by name and may carry `mcp_se
 | **Close** | Sales & CRM | OAuth |  | `https://mcp.close.com/mcp` |
 | **HubSpot** | Sales & CRM | OAuth (your app) |  | `https://mcp.hubspot.com` |
 | **Intercom** | Sales & CRM | OAuth |  | `https://mcp.intercom.com/mcp` |
+| **Lead Scorer** | Sales & CRM | OAuth |  | `https://mcp.lead-scorer.com/mcp` |
 | **Salesforce** | Sales & CRM | OAuth | Yes | `https://api.salesforce.com/platform/mcp/v1/platform/headless-360` |
 | **Buildkite** | Developer | OAuth |  | `https://mcp.buildkite.com/mcp` |
 | **Cloudflare** | Developer | OAuth |  | `https://mcp.cloudflare.com/mcp` |
