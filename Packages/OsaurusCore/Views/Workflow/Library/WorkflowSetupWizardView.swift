@@ -660,6 +660,11 @@ extension WorkflowModelChoices {
     /// `unusableReason` (a local-only slot, tools, typed results). Nil when it can.
     static func refusal(_ id: String, for slot: ModelRequirement) -> String? {
         guard let item = items(toolCapableOnly: false).first(where: { $0.id == id }) else {
+            // On this Mac but not a chat model (an image model, from a phone whose picker listed them): said so,
+            // not "isn't available", which read as the Mac having lost it.
+            if ModelPickerItemCache.shared.items.contains(where: { $0.id == id }) {
+                return L("That model makes images. Choose a chat model for this step.")
+            }
             return L("That model isn't available on this Mac.")
         }
         return unusableReason(item, for: slot)

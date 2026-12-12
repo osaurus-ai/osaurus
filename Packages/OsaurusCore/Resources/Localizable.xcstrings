@@ -1073,6 +1073,9 @@
     "That model isn't available on this Mac." : {
 
     },
+    "That model makes images. Choose a chat model for this step." : {
+
+    },
     "The automation gives %@ a value the workflow does not accept." : {
 
     },
