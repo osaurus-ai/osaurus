@@ -45,6 +45,23 @@ struct SyncMacFoldersTests {
         #expect(seen == all)
     }
 
+    @Test("a deep folder's page and its long path and parent together still fit the cap")
+    func deepFolderFits() throws {
+        let deep = "/Users/someone/" + (0..<100).map { "folder-\($0)" }.joined(separator: "/")
+        let all = entries(2_000).map {
+            SyncMacFolders.Entry(name: $0.name, path: deep + "/" + $0.name, folder: false)
+        }
+        var listing = SyncMacFolders.Listing(
+            path: deep, name: "folder-99", parent: (deep as NSString).deletingLastPathComponent, entries: [],
+            truncated: true, total: all.count, nextOffset: all.count)
+        let room = SyncMacFolders.room(around: listing)
+        #expect(room < SyncMacFolders.pageBytes)
+        listing.entries = SyncMacFolders.page(all, from: 0, limit: room)
+        #expect(!listing.entries.isEmpty)
+        let bytes = try JSONEncoder.osaurusCanonical().encode(listing).count
+        #expect(bytes <= SyncDeviceFeedContract.resultDataLimit)
+    }
+
     @Test("an entry larger than a page still goes, alone")
     func oversizedEntryAlone() {
         let all = entries(3, nameLength: SyncMacFolders.pageBytes)
