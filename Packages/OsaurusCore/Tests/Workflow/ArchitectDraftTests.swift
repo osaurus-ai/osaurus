@@ -862,7 +862,7 @@ struct ArchitectToolGateTests {
     }
 
     @Test
-    func undo_namesTheStepsTheLastEditTouched() throws {
+    func undo_namesWhoMadeTheLastEdit_withoutStepNames() throws {
         let store = WorkflowDraftStore.shared
         let node = WorkflowNode(
             id: "shape", name: "Shape",
@@ -876,15 +876,13 @@ struct ArchitectToolGateTests {
         store.applyUserEdit(created.id) { $0.name = "Shaper" }
         #expect(WorkflowStepActions.undoTitle(try #require(store.draft(id: created.id))) == "Undo Rename")
 
-        store.applyUserEdit(created.id) { $0.definition.nodes[0].name = "Tidy up" }
-        #expect(
-            WorkflowStepActions.undoTitle(try #require(store.draft(id: created.id))) == "Undo Your Change to Tidy up")
+        store.applyUserEdit(created.id) { $0.definition.nodes[0].name = "Plan the shot list and gather the photos" }
+        #expect(WorkflowStepActions.undoTitle(try #require(store.draft(id: created.id))) == "Undo Your Last Change")
 
         _ = try store.applyArchitectPatch(
             created.id, ops: [.updateNode(id: "shape", fields: ["name": .string("Clean")])])
         let title = WorkflowStepActions.undoTitle(try #require(store.draft(id: created.id)))
-        #expect(title == "Undo the Architect's Change to Clean", "\(title ?? "nil")")
-        #expect(title?.contains("inference.") == false)
+        #expect(title == "Undo the Architect's Last Change", "\(title ?? "nil")")
     }
 
     @Test

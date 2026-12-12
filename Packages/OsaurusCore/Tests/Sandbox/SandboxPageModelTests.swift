@@ -38,16 +38,16 @@ struct SandboxPageModelTests {
         #expect(entries.map(\.name) == [
             running.uuidString.lowercased(),
             idle.uuidString.lowercased(),
+            deleted.uuidString.lowercased(),
             "wf-template",
             "alice",
-            deleted.uuidString.lowercased(),
         ])
         #expect(entries[0].isRunning && entries[0].displayName == "Runner")
         #expect(entries[0].kind == .agent(running))
         #expect(entries[1].allocatedBytes == 600_000_000)
-        #expect(entries[2].kind == .workflow && entries[2].displayName == nil)
-        #expect(entries[3].kind == .unused)
-        #expect(entries[4].displayName == nil)
+        #expect(entries[2].kind == .agent(deleted) && entries[2].displayName == nil)
+        #expect(entries[3].kind == .workflow && entries[3].displayName == nil)
+        #expect(entries[4].kind == .unused)
         #expect(entries[1].linuxUser == "agent-\(idle.uuidString.lowercased())")
     }
 

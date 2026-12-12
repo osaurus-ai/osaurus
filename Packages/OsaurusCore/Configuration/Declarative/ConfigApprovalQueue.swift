@@ -3,9 +3,10 @@
 //  osaurus
 //
 //  The dedicated approval surface for `osaurus_config` applies. Every
-//  attended apply parks a `ConfigApprovalRequest` here; the chat views
-//  render it as an inline plan-review card and the user's tap resolves
-//  the suspended tool call. When no chat
+//  attended apply parks a `ConfigApprovalRequest` here; the window holding
+//  the chat that asked renders it as a plan-review dialog (other windows
+//  get the attention toast) and the user's tap resolves the suspended
+//  tool call. When no chat
 //  surface is mounted (e.g. an App Intents flow with no window),
 //  `ConfigApprovalService` falls back to the generic modal panel so the
 //  apply is still gated — never silently approved.
@@ -34,21 +35,28 @@ public struct ConfigApprovalRequest: Identifiable, Sendable, Equatable {
     /// per-row choices instead of a config diff. `plan` mirrors it for
     /// Attention and the phone.
     let importReview: ChatImportReview?
+    /// The chat whose turn asked. Only that chat's window shows the card;
+    /// nil (no chat) shows it in the last focused window.
+    public let sessionId: UUID?
 
-    public init(id: UUID = UUID(), plan: ConfigPlan, prune: Bool, fromPairedPhone: Bool = false) {
+    public init(
+        id: UUID = UUID(), plan: ConfigPlan, prune: Bool, fromPairedPhone: Bool = false, sessionId: UUID? = nil
+    ) {
         self.id = id
         self.plan = plan
         self.prune = prune
         self.fromPairedPhone = fromPairedPhone
         self.importReview = nil
+        self.sessionId = sessionId
     }
 
-    init(id: UUID = UUID(), importReview: ChatImportReview, fromPairedPhone: Bool = false) {
+    init(id: UUID = UUID(), importReview: ChatImportReview, fromPairedPhone: Bool = false, sessionId: UUID? = nil) {
         self.id = id
         self.plan = importReview.plan
         self.prune = false
         self.fromPairedPhone = fromPairedPhone
         self.importReview = importReview
+        self.sessionId = sessionId
     }
 }
 
@@ -88,6 +96,11 @@ public final class ConfigApprovalQueue: ObservableObject {
     public func surfaceDidUnmount() { mountedSurfaces = max(0, mountedSurfaces - 1) }
     public var hasMountedSurface: Bool { mountedSurfaces > 0 }
 
+    /// The first pending request window `windowId` should show now.
+    func head(forWindow windowId: UUID) -> ConfigApprovalRequest? {
+        pending.first { ChatWindowManager.shared.promptHostWindowId(forSessionId: $0.sessionId) == windowId }
+    }
+
     // MARK: - Approval
 
     /// Park an approval and suspend until the user (or teardown /
@@ -101,7 +114,9 @@ public final class ConfigApprovalQueue: ObservableObject {
         id: UUID = UUID()
     ) async -> ConfigApprovalOutcome {
         await park(
-            ConfigApprovalRequest(id: id, plan: plan, prune: prune, fromPairedPhone: fromPairedPhone),
+            ConfigApprovalRequest(
+                id: id, plan: plan, prune: prune, fromPairedPhone: fromPairedPhone,
+                sessionId: PromptHostRouting.currentChatSessionId),
             title: L("Apply configuration changes?"), timeout: timeout)
     }
 
@@ -115,7 +130,9 @@ public final class ConfigApprovalQueue: ObservableObject {
     ) async -> (ConfigApprovalOutcome, [String: ChatImportItemChoice]) {
         importChoices[id] = review.defaultChoices
         let outcome = await park(
-            ConfigApprovalRequest(id: id, importReview: review, fromPairedPhone: fromPairedPhone),
+            ConfigApprovalRequest(
+                id: id, importReview: review, fromPairedPhone: fromPairedPhone,
+                sessionId: PromptHostRouting.currentChatSessionId),
             title: L("Install from this source?"), timeout: timeout)
         let choices = importChoices.removeValue(forKey: id) ?? review.defaultChoices
         return (outcome, choices)

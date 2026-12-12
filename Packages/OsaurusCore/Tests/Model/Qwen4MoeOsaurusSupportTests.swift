@@ -210,6 +210,57 @@ struct Qwen4MoeOsaurusSupportTests {
         #expect(!caps.supportsAudio)
     }
 
+    @Test func chungulusQwen4ExpVisionTowerAndPLEEmbeddingAreDetected() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("media-qwen4-chungulus-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let config = """
+        {
+          "model_type": "qwen4_exp",
+          "vision_config": { "model_type": "qwen3_vl", "depth": 1 }
+        }
+        """
+        let pleWeightKey = "language_model.model.layers.1.ple.ple_embedding.ngram_embedding.shards.0.weight"
+        let index = """
+        {
+          "weight_map": {
+            "vision_tower.patch_embed.proj.weight": "model-00001-of-00001.safetensors",
+            "vision_tower.blocks.0.attn.qkv.weight": "model-00001-of-00001.safetensors",
+            "vision_tower.merger.linear_fc1.weight": "model-00001-of-00001.safetensors",
+            "\(pleWeightKey)": "model-00001-of-00001.safetensors"
+          }
+        }
+        """
+        let header: [String: Any] = [
+            "vision_tower.patch_embed.proj.weight": ["dtype": "BF16", "shape": [2], "data_offsets": [0, 4]],
+            "vision_tower.blocks.0.attn.qkv.weight": ["dtype": "BF16", "shape": [2], "data_offsets": [4, 8]],
+            "vision_tower.merger.linear_fc1.weight": ["dtype": "BF16", "shape": [2], "data_offsets": [8, 12]],
+            pleWeightKey: ["dtype": "U32", "shape": [4, 2], "data_offsets": [12, 44]],
+        ]
+        let headerData = try JSONSerialization.data(withJSONObject: header)
+        var length = UInt64(headerData.count).littleEndian
+        var safetensors = withUnsafeBytes(of: &length) { Data($0) }
+        safetensors.append(headerData)
+        safetensors.append(Data(count: 44))
+        try Data(config.utf8).write(to: dir.appendingPathComponent("config.json"))
+        try Data(index.utf8).write(to: dir.appendingPathComponent("model.safetensors.index.json"))
+        try Data(#"{"processor_class":"Qwen4VLProcessor"}"#.utf8)
+            .write(to: dir.appendingPathComponent("preprocessor_config.json"))
+        try Data(#"{}"#.utf8).write(to: dir.appendingPathComponent("tokenizer.json"))
+        try safetensors.write(to: dir.appendingPathComponent("model-00001-of-00001.safetensors"))
+
+        let caps = ModelMediaCapabilities.from(
+            directory: dir,
+            modelId: "Chungulus/Qwen4-35B-A3B-Uncensored-MLX-oQ4e-MTP")
+        #expect(caps.supportsImage)
+        #expect(caps.supportsVideo)
+        #expect(!caps.supportsAudio)
+        #expect(ModelSSDResidency.isSSDResidentTensor(pleWeightKey))
+        #expect(ModelSSDResidency.localNGramBytes(at: dir) == 32)
+    }
+
     @MainActor
     @Test func qwen4AgentGenerationSettingsEditorRendersCleanly() async throws {
         // Hermetic local Qwen4-35B-A3B fixture bundle so the editor resolves real bundle-driven

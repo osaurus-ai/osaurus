@@ -353,6 +353,13 @@ SettingsCallout(
                     tone: .urgentWarning
                 )
                 SettingsCallout(
+                    icon: "xmark.octagon.fill",
+                    title: "Verbatim message",
+                    message: "connect: 100% of retries failed (code 61)",
+                    verbatimMessage: true,
+                    tone: .error
+                )
+                SettingsCallout(
                     icon: "bolt.horizontal.circle",
                     title: "Dismissible callout",
                     message: "An optional suggestion the user can close.",

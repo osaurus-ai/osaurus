@@ -378,25 +378,13 @@ enum WorkflowStepActions {
         }
     }
 
-    /// "Undo the Architect's change to Flag anomalies", for the draft's
-    /// most recent edit, in step names rather than field paths.
+    /// "Undo the Architect's Last Change", for the draft's most recent edit.
+    /// Step names stay out of it: they can be any length and read as part
+    /// of the sentence, and the card already marks the steps a change touched.
     static func undoTitle(_ draft: WorkflowDraft) -> String? {
         guard let last = draft.history.last else { return nil }
-        var names: [String] = []
-        for change in WorkflowDiff.changes(from: last.definition, to: draft.definition, details: false) {
-            guard change.subject.hasPrefix("node ") else { continue }
-            let id = String(change.subject.dropFirst("node ".count))
-            let name = draft.definition.node(id)?.name ?? last.definition.node(id)?.name ?? id
-            if !names.contains(name) { names.append(name) }
-        }
-        let architect = last.source == .architect
-        if names.isEmpty {
-            if last.name != draft.name { return L("Undo Rename") }
-            return architect ? L("Undo the Architect's Last Change") : L("Undo Your Last Change")
-        }
-        let shown = names.count > 2 ? names.prefix(2) + [L("\(names.count - 2) more")] : names[...]
-        let list = WorkflowSummary.list(Array(shown))
-        return architect ? L("Undo the Architect's Change to \(list)") : L("Undo Your Change to \(list)")
+        if last.name != draft.name, last.definition == draft.definition { return L("Undo Rename") }
+        return last.source == .architect ? L("Undo the Architect's Last Change") : L("Undo Your Last Change")
     }
 }
 

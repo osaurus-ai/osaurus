@@ -25,6 +25,21 @@
     @Suite("Provisioning Journey")
     struct ProvisioningJourneyTests {
 
+        // MARK: - Overall progress
+
+        @Test
+        func overallFraction_weighsStepsEqually() {
+            #expect(ProvisioningJourney().overallFraction == nil)
+            let journey = ProvisioningJourney(steps: [
+                .init(id: .downloadKernel, label: "", status: .skipped),
+                .init(id: .downloadInitFS, label: "", status: .completed),
+                .init(id: .createContainer, label: "", status: .inProgress, progress: 0.5),
+                .init(id: .startBridge, label: "", status: .inProgress),
+                .init(id: .startContainer, label: "", status: .pending),
+            ])
+            #expect(journey.overallFraction == 2.5 / 5)
+        }
+
         // MARK: - SandboxConfiguration coding
 
         @Test

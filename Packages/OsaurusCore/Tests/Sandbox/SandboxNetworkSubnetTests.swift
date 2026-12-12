@@ -148,7 +148,7 @@ struct SandboxNetworkSubnetTests {
             }
             #expect(value == "8.8.8.0/24")
             #expect(reason == SandboxNetworkSubnet.ParseError.notPrivate.errorDescription)
-            #expect(error.errorDescription?.contains("Developer Tools → Sandbox → Settings") == true)
+            #expect(error.errorDescription?.contains("Developer Tools → Sandbox → Behavior") == true)
             #expect(SandboxToolRegistrar.failureErrorClass(for: error) == "sandbox_network_subnet")
         }
     }

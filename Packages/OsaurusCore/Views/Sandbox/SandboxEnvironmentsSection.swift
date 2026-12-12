@@ -30,7 +30,8 @@ struct SandboxEnvironmentEntry: Identifiable, Equatable {
     var id: String { name }
     var linuxUser: String { "agent-\(name)" }
 
-    /// Running containers first, then most recently used.
+    /// Running containers first, then agents before workflows before unused
+    /// environments, then most recently used.
     static func entries(
         environments: [(name: String, lastUsedAt: Date?)],
         runningMembers: Set<String>,
@@ -52,8 +53,92 @@ struct SandboxEnvironmentEntry: Identifiable, Equatable {
             }
             .sorted {
                 if $0.isRunning != $1.isRunning { return $0.isRunning }
+                if $0.kind.sortRank != $1.kind.sortRank { return $0.kind.sortRank < $1.kind.sortRank }
                 return ($0.lastUsedAt ?? .distantPast) > ($1.lastUsedAt ?? .distantPast)
             }
+    }
+}
+
+private extension SandboxEnvironmentEntry.Kind {
+    var sortRank: Int {
+        switch self {
+        case .agent: return 0
+        case .workflow: return 1
+        case .unused: return 2
+        }
+    }
+}
+
+/// An agent's sandbox network as a pill: colored when commands can reach
+/// the internet, plain when they can't. With a count it summarizes agents.
+struct SandboxNetworkPill: View {
+    enum Kind: CaseIterable, Hashable {
+        case open, limited, off
+
+        init(_ mode: SandboxEgressMode) {
+            switch mode {
+            case .open: self = .open
+            case .allowlist: self = .limited
+            case .none: self = .off
+            }
+        }
+    }
+
+    let kind: Kind
+    var count: Int? = nil
+    /// The allowlist size, for a single agent's limited pill.
+    var domainCount: Int? = nil
+
+    var body: some View {
+        StatusChip(text, tone: tone, icon: icon, help: help)
+    }
+
+    private var text: String {
+        if let count {
+            switch kind {
+            case .open: return L("\(count) open")
+            case .limited: return L("\(count) limited")
+            case .off: return L("\(count) off")
+            }
+        }
+        switch kind {
+        case .open: return L("Network on")
+        case .limited:
+            guard let domainCount else { return L("Some domains") }
+            return domainCount == 1 ? L("1 domain") : L("\(domainCount) domains")
+        case .off: return L("Network off")
+        }
+    }
+
+    private var tone: StatusChip.Tone {
+        switch kind {
+        case .open: return .accent
+        case .limited: return .info
+        case .off: return .neutral
+        }
+    }
+
+    private var icon: String {
+        switch kind {
+        case .open: return "network"
+        case .limited: return "network.badge.shield.half.filled"
+        case .off: return "network.slash"
+        }
+    }
+
+    private var help: String {
+        switch kind {
+        case .open: return L("Commands can reach the internet.")
+        case .limited: return L("Web traffic only to the allowed domains; other connections are blocked.")
+        case .off: return L("Commands have no network.")
+        }
+    }
+
+    static func forMode(_ mode: SandboxEgressMode) -> SandboxNetworkPill {
+        if case .allowlist(let domains) = mode {
+            return SandboxNetworkPill(kind: .limited, domainCount: domains.count)
+        }
+        return SandboxNetworkPill(kind: Kind(mode))
     }
 }
 
@@ -71,20 +156,15 @@ struct SandboxEnvironmentsSection: View {
             subtitle: "Each agent gets its own Linux container and user. Its home folder is on this Mac; the rest of its environment, such as apk packages, lives in the sandbox.",
             anchorId: "sandbox.environments"
         ) {
-            VStack(alignment: .leading, spacing: theme.space.s0) {
-                if entries.isEmpty {
-                    SettingsEmptyState(
-                        inline: "person.2",
-                        title: "No agent environments yet",
-                        hint: "An agent gets one the first time it runs a command in the sandbox."
-                    )
-                } else {
-                    ForEach(entries) { entry in
-                        row(entry)
-                        if entry.id != entries.last?.id {
-                            SettingsGroupDivider()
-                        }
-                    }
+            if entries.isEmpty {
+                SettingsEmptyState(
+                    inline: "person.2",
+                    title: "No agent environments yet",
+                    hint: "An agent gets one the first time it runs a command in the sandbox."
+                )
+            } else {
+                ForEach(entries) { entry in
+                    row(entry)
                 }
             }
         }
@@ -104,6 +184,8 @@ struct SandboxEnvironmentsSection: View {
         }
     }
 
+    /// Every row has the same trailing pair, a status chip and one menu,
+    /// so the controls line up whatever kind of environment a row is.
     private func row(_ entry: SandboxEnvironmentEntry) -> some View {
         SettingsRow(
             title: title(for: entry),
@@ -112,22 +194,71 @@ struct SandboxEnvironmentsSection: View {
             verbatimDescription: true
         ) {
             HStack(spacing: theme.space.s8) {
-                if entry.isRunning {
-                    StatusChip(L("Running"), tone: .success, showsDot: true)
+                if entry.kind != .unused {
+                    SandboxNetworkPill.forMode(SandboxManager.egressMode(forMember: entry.name))
                 }
-                SettingsIconButton("folder", help: "Open in Finder") {
-                    OsaurusPaths.revealInFinder(OsaurusPaths.containerAgentDir(entry.name))
-                }
-                if case .agent = entry.kind {
-                    SettingsButton(
-                        .secondary,
-                        "Reset…",
-                        isLoading: resettingName == entry.name,
-                        size: .compact
-                    ) { pendingReset = entry }
-                    .disabled(resettingName != nil)
+                statusSlot(for: entry)
+                SettingsOverflowMenu(help: "Environment actions", size: .compact) {
+                    Button {
+                        OsaurusPaths.revealInFinder(OsaurusPaths.containerAgentDir(entry.name))
+                    } label: {
+                        Label(L("Open in Finder"), systemImage: "folder")
+                    }
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(entry.linuxUser, forType: .string)
+                    } label: {
+                        Label(L("Copy Linux User"), systemImage: "doc.on.doc")
+                    }
+                    if case .agent = entry.kind {
+                        Divider()
+                        Button(role: .destructive) {
+                            pendingReset = entry
+                        } label: {
+                            Label(L("Reset Environment…"), systemImage: "arrow.counterclockwise")
+                        }
+                        .disabled(resettingName != nil)
+                    }
                 }
             }
+        }
+        .help(Text(verbatim: entry.linuxUser))
+    }
+
+    /// The chip sits in a slot as wide as its widest state, so a row's
+    /// menu doesn't move when its environment starts or stops.
+    private func statusSlot(for entry: SandboxEnvironmentEntry) -> some View {
+        ZStack(alignment: .trailing) {
+            ForEach(Self.statusStates, id: \.self) { state in
+                statusChip(state).hidden()
+            }
+            statusChip(status(of: entry))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: statusTitle(status(of: entry))))
+    }
+
+    private enum EnvironmentStatus: CaseIterable { case running, stopped, resetting }
+    private static let statusStates = EnvironmentStatus.allCases
+
+    private func status(of entry: SandboxEnvironmentEntry) -> EnvironmentStatus {
+        if resettingName == entry.name { return .resetting }
+        return entry.isRunning ? .running : .stopped
+    }
+
+    private func statusTitle(_ status: EnvironmentStatus) -> String {
+        switch status {
+        case .running: return L("Running")
+        case .stopped: return L("Stopped")
+        case .resetting: return L("Resetting…")
+        }
+    }
+
+    private func statusChip(_ status: EnvironmentStatus) -> StatusChip {
+        switch status {
+        case .running: return StatusChip(statusTitle(status), tone: .success, showsDot: true)
+        case .stopped: return StatusChip(statusTitle(status), tone: .neutral, showsDot: true)
+        case .resetting: return StatusChip(statusTitle(status), tone: .info, showsDot: true, pulses: true)
         }
     }
 
@@ -139,10 +270,11 @@ struct SandboxEnvironmentsSection: View {
         }
     }
 
+    /// The Linux user is left to the row's tooltip and menu, and the network
+    /// to its pill: both pushed the other facts off the line.
     private func detail(for entry: SandboxEnvironmentEntry) -> String {
-        var parts = [entry.linuxUser]
+        var parts: [String] = []
         if case .agent(let id) = entry.kind {
-            parts.append(Self.networkLabel(SandboxManager.egressMode(forAgentId: id)))
             let installed = SandboxPackageManifest.shared.installed(agentId: id)
             let count = installed.apk.count + installed.pip.count + installed.npm.count
             if count > 0 { parts.append(count == 1 ? L("1 package") : L("\(count) packages")) }
@@ -154,15 +286,6 @@ struct SandboxEnvironmentsSection: View {
             parts.append(L("used \(used.formatted(.relative(presentation: .named)))"))
         }
         return parts.joined(separator: " · ")
-    }
-
-    static func networkLabel(_ mode: SandboxEgressMode) -> String {
-        switch mode {
-        case .open: return L("Network on")
-        case .allowlist(let domains):
-            return domains.count == 1 ? L("Network: 1 domain") : L("Network: \(domains.count) domains")
-        case .none: return L("Network off")
-        }
     }
 
     private var resetTitle: String {

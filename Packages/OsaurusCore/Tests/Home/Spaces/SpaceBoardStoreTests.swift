@@ -89,7 +89,7 @@ struct SpaceBoardStoreTests {
 
         #expect(spaces.setIcon(work.id, to: "briefcase"))
         #expect(spaces.space(work.id)?.displayIcon == "briefcase")
-        #expect(!spaces.setIcon(work.id, to: "not.a.symbol"), "only the widget icon set")
+        #expect(!spaces.setIcon(work.id, to: "not.a.symbol"), "only catalog or widget icons")
         #expect(!spaces.setIcon(UUID(), to: "briefcase"))
         #expect(spaces.space(work.id)?.icon == "briefcase")
         #expect(store(defaults).space(work.id)?.icon == "briefcase", "the icon survives a relaunch")
@@ -101,6 +101,15 @@ struct SpaceBoardStoreTests {
         #expect(spaces.space(work.id)?.icon == nil)
         #expect(SpaceBoardStore.iconChoices.first == Space.defaultIcon)
         #expect(Set(SpaceBoardStore.iconChoices.dropFirst()) == WidgetCatalog.icons)
+    }
+
+    @Test func everyPickerSymbolCanBeSet() throws {
+        let spaces = store(defaults())
+        let work = try #require(spaces.createSpace(named: "Work"))
+        let catalogOnly = try #require(SymbolCatalog.shared.all.first { !WidgetCatalog.icons.contains($0) && $0 != Space.defaultIcon })
+        #expect(spaces.setIcon(work.id, to: catalogOnly))
+        #expect(spaces.space(work.id)?.icon == catalogOnly)
+        #expect(SymbolCatalog.shared.contains(Space.defaultIcon), "the picker can go back to the default")
     }
 
     @Test func spacesSavedBeforeIconsStillLoad() throws {
@@ -350,6 +359,18 @@ struct SpaceBoardStoreTests {
         let cleaned = WidgetParameters.cleaned(
             ["symbol": .string("NVDA"), "range": .string(" "), "folder": .string("/Users/me")], inputSchema: quoteSchema)
         #expect(cleaned == ["symbol": .string("NVDA")])
+    }
+
+    @Test func addAsksFirstOnlyForARequiredInputTheWidgetLacks() {
+        #expect(!WidgetParameters.asksBeforeAdding(quoteSchema, runInput: [:]), "optional inputs wait for Edit Inputs")
+        var required = quoteSchema.objectValue ?? [:]
+        required["required"] = .array([.string("symbol")])
+        let schema = JSONValue.object(required)
+        #expect(WidgetParameters.asksBeforeAdding(schema, runInput: [:]))
+        #expect(!WidgetParameters.asksBeforeAdding(schema, runInput: ["symbol": .string("AAPL")]), "run_input gives it")
+        var folder = quoteSchema.objectValue ?? [:]
+        folder["required"] = .array([.string("folder")])
+        #expect(!WidgetParameters.asksBeforeAdding(.object(folder), runInput: [:]), "a path never comes from a widget")
     }
 
     @Test func aRunStartedByTheWidgetRepointsOnlyItsOwnInputs() {

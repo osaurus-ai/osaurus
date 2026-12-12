@@ -6176,93 +6176,101 @@ public enum SettingsSearchIndex {
                 "sandbox status", "start sandbox", "stop sandbox", "restart sandbox", "sandbox running",
                 "sandbox error", "couldn't start",
             ],
-            disambiguation: "Developer Tools → Sandbox → Overview: whether the sandbox is running, with Start, Stop, Restart, or Try Again and Copy Details after a failure. The sandbox starts by itself when an agent needs it."
+            disambiguation: "Developer Tools → Sandbox: the page header's status pill says whether the sandbox is running; Overview has Start, Stop, Restart, or Try Again and Copy Details after a failure. The sandbox starts by itself when an agent needs it."
         ),
         .init(
             id: "sandbox.cpus",
             tab: .sandbox,
-            section: "Settings",
+            section: "Resources",
             title: "CPUs",
             keywords: ["sandbox cpu", "vm cores", "sandbox cores"],
-            disambiguation: "Developer Tools → Sandbox → Settings. Cores the sandbox VM can use; applies when the sandbox restarts. Warns when it equals every core on this Mac."
+            disambiguation: "Developer Tools → Sandbox → Resources. Cores the sandbox VM can use; applies when the sandbox restarts. Warns when it equals every core on this Mac."
         ),
         .init(
             id: "sandbox.memory",
             tab: .sandbox,
-            section: "Settings",
+            section: "Resources",
             title: "Memory",
             keywords: ["sandbox memory", "sandbox ram", "vm memory"],
-            disambiguation: "Developer Tools → Sandbox → Settings. Memory the sandbox VM can use, shared by every agent's and workflow's container; applies when the sandbox restarts. Warns above half this Mac's memory. While the sandbox runs, this amount is taken out of the Server → Memory Safety model load budget. Not agent memory."
+            disambiguation: "Developer Tools → Sandbox → Resources. Memory the sandbox VM can use, shared by every agent's and workflow's container; applies when the sandbox restarts. Warns above half this Mac's memory. While the sandbox runs, this amount is taken out of the Server → Memory Safety model load budget. Not agent memory."
         ),
         .init(
             id: "sandbox.network",
             tab: .sandbox,
-            section: "Settings",
+            section: "Behavior",
             title: "Network",
             keywords: [
                 "sandbox network", "vm network", "network access", "filtered per agent", "sandbox egress",
                 "sandbox internet",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings. Read-only: the running sandbox's network (Open, Filtered per agent, Off) and its IPv4 range, composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). There is no sandbox-wide network switch."
+            disambiguation: "Developer Tools → Sandbox → Behavior. Read-only: the running sandbox's network as a pill (Open, Filtered per agent, Off) beside its IPv4 range; composed from each agent's own Sandbox Network and Allowed Domains (Agents → the agent → Sandbox). The Per-Agent Network row below it counts the agents. There is no sandbox-wide network switch."
+        ),
+        .init(
+            id: "sandbox.perAgentNetwork",
+            tab: .sandbox,
+            section: "Behavior",
+            title: "Per-Agent Network",
+            keywords: ["per-agent network", "agent network", "agents network count", "which agents have internet"],
+            disambiguation: "Developer Tools → Sandbox → Behavior, below Network. Read-only: pills counting the agents with the sandbox on by their own Sandbox Network setting (open, limited, off). Change an agent's setting on Agents → the agent → Sandbox (`agents.sandbox.network`)."
         ),
         .init(
             id: "sandbox.subnet",
             tab: .sandbox,
-            section: "Settings",
+            section: "Behavior",
             title: "Subnet",
             keywords: [
                 "subnet", "cidr", "vmnet", "bridge100", "ip range", "sandbox ip", "vm subnet", "vpn conflict",
                 "lan conflict", "network overlap", "shared_net_address",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings, VM sandbox only. The private IPv4 range (for example 10.77.0.0/24, /16 to /29) the sandbox VM's network uses, for open and filtered boots alike; applies when the sandbox restarts. Empty (Automatic) lets macOS pick a free range each start. Warns when it overlaps a network or VPN route on this Mac. Osaurus does not read com.apple.vmnet.plist. Not the per-agent Sandbox Network setting."
+            disambiguation: "Developer Tools → Sandbox → Behavior, VM sandbox only. The private IPv4 range (for example 10.77.0.0/24, /16 to /29) the sandbox VM's network uses, for open and filtered boots alike; applies when the sandbox restarts. Empty (Automatic) lets macOS pick a free range each start. Warns when it overlaps a network or VPN route on this Mac. Osaurus does not read com.apple.vmnet.plist. Not the per-agent Sandbox Network setting."
         ),
         .init(
             id: "sandbox.agentsKeptWarm",
             tab: .sandbox,
-            section: "Settings",
+            section: "Resources",
             title: "Agents Kept Warm",
             keywords: [
                 "agent containers", "warm agents", "sandbox agents", "max agents", "agent environments",
                 "per-agent environments", "concurrent sandbox agents", "pod size",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings. How many agents and workflows each keep their own container in the sandbox VM at once; the default scales with this Mac's memory. One beyond this joins by restarting the sandbox, which waits for running commands first and never stops them: queued tasks wait as sandbox busy, others get a Sandbox is busy error. Not Concurrent Sessions or a CPU/memory limit."
+            disambiguation: "Developer Tools → Sandbox → Resources. How many agents and workflows each keep their own container in the sandbox VM at once; the default scales with this Mac's memory. One beyond this joins by restarting the sandbox, which waits for running commands first and never stops them: queued tasks wait as sandbox busy, others get a Sandbox is busy error. Not Concurrent Sessions or a CPU/memory limit."
         ),
         .init(
             id: "sandbox.environmentsKeptOnDisk",
             tab: .sandbox,
-            section: "Settings",
+            section: "Resources",
             title: "Environments Kept on Disk",
             keywords: [
                 "sandbox environments", "rootfs clones", "keep packages", "apk packages kept", "evicted environment",
                 "sandbox disk",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings. How many agent and workflow environments (each with its apk packages) stay on disk between runs; the least recently used beyond this are removed and set up again next time. Never fewer than Agents Kept Warm. Not the agents' home folders, which are always kept."
+            disambiguation: "Developer Tools → Sandbox → Resources. How many agent and workflow environments (each with its apk packages) stay on disk between runs; the least recently used beyond this are removed and set up again next time. Never fewer than Agents Kept Warm. Not the agents' home folders, which are always kept."
         ),
         .init(
             id: "sandbox.stopWhenIdle",
             tab: .sandbox,
-            section: "Settings",
+            section: "Resources",
             title: "Stop When Idle",
             keywords: [
                 "sandbox idle", "idle shutdown", "stop sandbox automatically", "free sandbox memory", "sandbox timeout",
             ],
-            disambiguation: "Developer Tools → Sandbox → Settings. Minutes the sandbox VM may run with no commands, background jobs or connected sandboxed MCP servers before it stops to free its memory; 0 (the default) keeps it running. It starts again the next time an agent or workflow needs it."
+            disambiguation: "Developer Tools → Sandbox → Resources. Minutes the sandbox VM may run with no commands, background jobs or connected sandboxed MCP servers before it stops to free its memory; 0 (the default) keeps it running. It starts again the next time an agent or workflow needs it."
         ),
         .init(
             id: "sandbox.autoStart",
             tab: .sandbox,
-            section: "Settings",
+            section: "Behavior",
             title: "Auto-Start",
             keywords: ["start sandbox at launch", "sandbox on launch", "launch sandbox"],
-            disambiguation: "Developer Tools → Sandbox → Settings. Starts the sandbox when Osaurus launches instead of the first time an agent runs a command. Saves immediately."
+            disambiguation: "Developer Tools → Sandbox → Behavior. Starts the sandbox when Osaurus launches instead of the first time an agent runs a command. Saves immediately."
         ),
         .init(
             id: "sandbox.workspace",
             tab: .sandbox,
-            section: "Settings",
+            section: "Behavior",
             title: "Workspace",
             keywords: ["sandbox files", "sandbox folder", "open workspace", "shared folder", "/workspace", "open sandbox in finder"],
-            disambiguation: "Developer Tools → Sandbox → Settings → Open in Finder: every agent's sandbox home folder and the shared folder (~/.osaurus/container/workspace/). Not an agent's Working Folder on the Mac."
+            disambiguation: "Developer Tools → Sandbox → Behavior → Open in Finder: every agent's sandbox home folder and the shared folder (~/.osaurus/container/workspace/). Not an agent's Working Folder on the Mac."
         ),
         .init(
             id: "sandbox.environments",
@@ -6271,9 +6279,9 @@ public enum SettingsSearchIndex {
             title: "Agents & Environments",
             keywords: [
                 "reset environment", "agent environment", "sandbox user", "linux user", "apk packages",
-                "agent container",
+                "agent container", "copy linux user",
             ],
-            disambiguation: "Developer Tools → Sandbox → Agents & Environments: each agent's Linux user, network, packages and disk use, with Open in Finder and Reset Environment (removes apk packages and changes outside its home folder; restarts the sandbox if that agent is running)."
+            disambiguation: "Developer Tools → Sandbox → Agents & Environments: each agent's packages and disk use, with a network pill (Network on, N domains, Network off), a status chip and a … menu holding Open in Finder, Copy Linux User and, for agents, Reset Environment (removes apk packages and changes outside its home folder; restarts the sandbox if that agent is running)."
         ),
         .init(
             id: "sandbox.troubleshooting",
