@@ -421,9 +421,10 @@ let package = Package(
         // vmlx-swift#869 adds native Ideogram 4.6 dev runtime (CFG-free 34-layer DiT with fused QKV/W13 projections, staged Qwen3-VL-8B text encoder, full-float32 AutoencoderKLFlux2, multi-reference M-RoPE editing, pure-Swift diff snapback).
         // vmlx-swift#872 fixes Sentry APPLE-MACOS-3FJ (AdaptivePrefillChunker + Spark25 last-row logits + Metal 3 deep Qwen35 eval cadence + DFlash2 prefill withError), APPLE-MACOS-4JB (Qwen4Exp language_model.model.* per-layer quant alias + config PLE shard specs + QSA indexer empty-tensor guard), and APPLE-MACOS-48K (Inkling2 NonQuantizableKVCacheSimple TQ/QKV disk restore & compilable promotion guards).
         // vmlx-swift#874 closes residual 3FJ/4JB/48K gaps proven end-to-end: Chungulus/mlx-vlm Qwen4Exp PLE shard prefix resolution, vision_tower->visual rename & quant alias, weight_scale exclusion, zero-centered norm detection, NonQuantizable/QSA compiled-decode promotion guards, and AdaptivePrefillChunker wiring in Inkling2Loop, HyV4FlashModel, and Qwen35/Qwen4Exp DFlash2 media prefill.
+        // vmlx-swift#875 fixes Unlimited-SVG MXFP8/JANG_4K (deepseekocr): excludes deepseekocr/deepseek_vl_v2 from DeepSeek reasoning & GLM4 tool parsers, flattens transparent RGBA alpha onto white, eliminates <image> precondition crash, adds chunked AdaptivePrefillChunker prepare + last-row logits + restored-prefix vision skip + multi-image scatter.
         .package(
             url: "https://github.com/osaurus-ai/vmlx-swift",
-            revision: "62eaab9b1be36474e38772a3998830afc32c7b16"
+            revision: "a996ba914e961ba552843905776cf118cfffbe6f"
         ),
         // FluidAudio minors break source compatibility (0.14.3 added a
         // required `language:` to PocketTTS downloads; 0.18.2 moved the
