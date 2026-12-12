@@ -145830,6 +145830,8 @@
         }
       }
     },
+    "Failed to delete pinned fact" : {},
+    "Failed to delete selected memory data" : {},
     "Failed to export skill" : {
       "localizations" : {
         "de" : {
