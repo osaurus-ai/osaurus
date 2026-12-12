@@ -75,6 +75,8 @@ enum SyncDeviceFeedContract {
         "workflow_setup",
         "workflow_recovery",
         "mac_paths",
+        "mac_paths_paged",
+        "workflow_test_file_inputs",
         "workflow_cancel",
         "workflow_publish",
         "privacy_settings",
@@ -438,7 +440,8 @@ enum SyncDeviceFeedContract {
         /// `runWorkflow`
         var workflowId: String?
         var input: JSONValue?
-        /// `runWorkflow` (`workflow_file_inputs`): files the phone attached, by field key.
+        /// `runWorkflow` (`workflow_file_inputs`), `tryWorkflowDraft` (`workflow_test_file_inputs`): files the phone
+        /// attached, by field key.
         var files: [String: WorkflowFileRef]?
         /// `workflowOutput`
         var runId: String?
@@ -459,6 +462,8 @@ enum SyncDeviceFeedContract {
         var fresh: Bool?
         /// `listMacFolder`: the folder to list; nil for the starting places.
         var path: String?
+        /// `listMacFolder` (`mac_paths_paged`): where the page starts in the folder, as the last page's `nextOffset`.
+        var offset: Int?
         /// The `workflow_step_edit` ops: the draft's step.
         var stepId: String?
         /// `editWorkflowDraftStep`: the sheet's values by field key (`DraftStepField.key`), as text.

@@ -903,8 +903,22 @@ final class SyncManageFeed {
             case .failure(let failure): return draftFailure(failure)
             }
         case .tryWorkflowDraft:
+            // Files the phone attached for file fields (`workflow_file_inputs`), saved here before the test starts.
+            var paths: [String: String] = [:]
+            if let files = request.files, !files.isEmpty {
+                let found = SyncWorkflowDrafts.draft(sessionId: request.sessionId, draftId: request.draftId)
+                guard case .success(let draft) = found else {
+                    return failed("draft_not_found", "That draft isn't on this Mac any more.")
+                }
+                let fields = WorkflowFormFields.fields(fromInputSchema: draft.definition.inputSchema)
+                switch await SyncWorkflowInputs.attached(files, fields: fields, draftId: draft.id, device: device) {
+                case .success(let saved): paths = saved
+                case .failure(.invalidInput(let reason)): return failed("invalid_input", reason)
+                }
+            }
             switch SyncWorkflowDrafts.tryDraft(
-                sessionId: request.sessionId, draftId: request.draftId, input: request.input, device: device)
+                sessionId: request.sessionId, draftId: request.draftId, input: request.input, paths: paths,
+                device: device)
             {
             case .success(let runId): return answered(["runId": runId.uuidString.lowercased()])
             case .failure(let failure): return draftFailure(failure)
@@ -1014,15 +1028,39 @@ final class SyncManageFeed {
             case .failure(let failure): return setupFailure(failure)
             }
         case .listMacFolder:
-            switch SyncMacFolders.list(path: request.path, device: device) {
+            // Off the main actor: a protected folder's first read waits on the system's prompt (`SyncMacFolders`).
+            switch await SyncMacFolders.list(path: request.path, offset: request.offset ?? 0, device: device) {
             case .success(let listing):
                 // To lay beside a refused start (`start-refused`): which folder was listed, to which device.
                 ArchitectParityLog.write(
                     "folder-listed",
-                    [("path", listing.path ?? "places"), ("entries", listing.entries.count), ("device", device)])
+                    [
+                        ("path", listing.path ?? "places"), ("entries", listing.entries.count),
+                        ("offset", request.offset ?? 0), ("total", listing.total), ("device", device),
+                    ])
                 return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
             case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
+            case .failure(.notPermitted(let place)):
+                ArchitectParityLog.write("folder-refused", [("place", place), ("device", device)])
+                return failed(
+                    "not_permitted",
+                    "Osaurus isn't allowed to open \(place) on your Desktop. Turn it on in System Settings, "
+                        + "Privacy & Security, Files & Folders.")
+            case .failure(.waitingForPermission(let place)):
+                ArchitectParityLog.write("folder-waiting", [("place", place), ("device", device)])
+                // On the Mac too: the person may be holding the phone, the prompt behind them. Once a while, as the
+                // phone asks again every few seconds.
+                if SyncMacFolders.shouldAnnounce(place) {
+                    ToastManager.shared.info(
+                        L("Your iPhone wants to open \(place)"),
+                        message: L("Click Allow in the macOS prompt so Osaurus can list it."))
+                }
+                return failed(
+                    "waiting_for_permission",
+                    "Your Desktop is asking whether Osaurus may open \(place). Click Allow on your Desktop.")
+            case .failure(.stillReading(let name)):
+                return failed("still_reading", "\(name) is still being read on your Desktop.")
             }
         case .workflowFile:
             let source: SyncWorkflowFile.Source
