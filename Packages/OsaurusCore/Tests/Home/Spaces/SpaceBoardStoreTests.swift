@@ -89,7 +89,7 @@ struct SpaceBoardStoreTests {
 
         #expect(spaces.setIcon(work.id, to: "briefcase"))
         #expect(spaces.space(work.id)?.displayIcon == "briefcase")
-        #expect(!spaces.setIcon(work.id, to: "not.a.symbol"), "only the widget icon set")
+        #expect(!spaces.setIcon(work.id, to: "not.a.symbol"), "only catalog or widget icons")
         #expect(!spaces.setIcon(UUID(), to: "briefcase"))
         #expect(spaces.space(work.id)?.icon == "briefcase")
         #expect(store(defaults).space(work.id)?.icon == "briefcase", "the icon survives a relaunch")
@@ -101,6 +101,15 @@ struct SpaceBoardStoreTests {
         #expect(spaces.space(work.id)?.icon == nil)
         #expect(SpaceBoardStore.iconChoices.first == Space.defaultIcon)
         #expect(Set(SpaceBoardStore.iconChoices.dropFirst()) == WidgetCatalog.icons)
+    }
+
+    @Test func everyPickerSymbolCanBeSet() throws {
+        let spaces = store(defaults())
+        let work = try #require(spaces.createSpace(named: "Work"))
+        let catalogOnly = try #require(SymbolCatalog.shared.all.first { !WidgetCatalog.icons.contains($0) && $0 != Space.defaultIcon })
+        #expect(spaces.setIcon(work.id, to: catalogOnly))
+        #expect(spaces.space(work.id)?.icon == catalogOnly)
+        #expect(SymbolCatalog.shared.contains(Space.defaultIcon), "the picker can go back to the default")
     }
 
     @Test func spacesSavedBeforeIconsStillLoad() throws {

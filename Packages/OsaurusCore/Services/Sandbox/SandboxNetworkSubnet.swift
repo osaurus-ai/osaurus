@@ -3,7 +3,7 @@
 //  osaurus
 //
 //  The IPv4 range the sandbox VM's vmnet bridge uses when the user pins
-//  one in Developer Tools → Sandbox → Settings → Subnet, and the host
+//  one in Developer Tools → Sandbox → Behavior → Subnet, and the host
 //  networks (interfaces and routes, VPN included) it could collide with.
 //
 

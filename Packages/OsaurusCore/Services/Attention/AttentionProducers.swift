@@ -33,9 +33,7 @@ enum AttentionProducers {
         // named no chat, and an iPhone couldn't show it in the chat that asked.
         // Then the launching chat, bound for the whole turn, is named. A real
         // chat id (a spawned agent's own chat included) is kept as it was.
-        let chatSessionId =
-            ChatExecutionContext.currentSessionId.flatMap(UUID.init(uuidString:))
-            ?? ChatExecutionContext.currentChatSessionBox?.session?.sessionId
+        let chatSessionId = PromptHostRouting.currentChatSessionId
         var item = AttentionItem(
             id: id,
             kind: kind,

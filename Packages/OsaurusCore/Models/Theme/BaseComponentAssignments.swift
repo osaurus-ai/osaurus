@@ -123,16 +123,18 @@ struct AssignedBaseToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         let scale: CGFloat = mini && !checkbox ? 0.625 : 1
         let radius = n("radius", checkbox ? 4 : 8) * scale
+        let marked = configuration.isOn || configuration.isMixed
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: n("gap", 8)) {
                 Group {
                     if checkbox {
                         RoundedRectangle(cornerRadius: radius)
-                            .fill(c(!enabled ? "disabledBackground" : configuration.isOn ? "onBackground" : "offBackground", theme.surface.selected))
+                            .fill(c(!enabled ? "disabledBackground" : marked ? "onBackground" : "offBackground", theme.surface.selected))
                             .frame(width: n("indicatorSize", 24), height: n("indicatorSize", 24))
                             .overlay {
-                                if configuration.isOn {
-                                    Image(systemName: "checkmark").foregroundStyle(c(enabled ? "onForeground" : "disabledForeground", theme.text.primary))
+                                if marked {
+                                    Image(systemName: configuration.isMixed ? "minus" : "checkmark")
+                                        .foregroundStyle(c(enabled ? "onForeground" : "disabledForeground", theme.text.primary))
                                 }
                             }
                             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(c("border", theme.border.default), lineWidth: n("borderWidth", 1)))
@@ -159,7 +161,7 @@ struct AssignedBaseToggleStyle: ToggleStyle {
                 configuration.isOn.toggle(); return .handled
             }
             .nativeCatalogTarget((["radius", "border", "borderWidth", "gap", "onBackground", "offBackground", "onForeground", "disabledBackground", "disabledForeground", "foreground"] + (checkbox ? ["indicatorSize"] : ["switchWidth", "switchHeight", "thumbSize", "offForeground"])).map { prefix + $0 }, checkbox ? "Checkbox" : "Switch")
-            .accessibilityValue(configuration.isOn ? "On" : "Off")
+            .accessibilityValue(configuration.isMixed ? "Mixed" : configuration.isOn ? "On" : "Off")
             .accessibilityAddTraits(configuration.isOn ? [.isSelected] : [])
     }
 }

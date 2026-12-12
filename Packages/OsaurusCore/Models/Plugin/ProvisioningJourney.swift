@@ -187,6 +187,21 @@ import Foundation
             return (longestRunning ?? 0) + pendingTotal
         }
 
+        /// 0...1 across every step, each weighted equally: finished, cached
+        /// and failed steps count in full, a running step by its own
+        /// progress (0 while indeterminate). Nil for an empty journey.
+        public var overallFraction: Double? {
+            guard !steps.isEmpty else { return nil }
+            let done = steps.reduce(0.0) { sum, step in
+                switch step.status {
+                case .completed, .skipped, .failed: return sum + 1
+                case .inProgress: return sum + min(max(step.progress ?? 0, 0), 1)
+                case .pending: return sum
+                }
+            }
+            return done / Double(steps.count)
+        }
+
         /// One line for the chat turn that is waiting on the sandbox:
         /// the active step, its bytes or percent, and the time left.
         public func inlineSummary(byteActivity: (Int64, Int64, Double?) -> String) -> String? {

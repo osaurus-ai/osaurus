@@ -208,7 +208,7 @@ struct Space: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     var name: String
     var entries: [HomeBoardEntry]
-    /// An SF Symbol from `SpaceBoardStore.iconChoices`; nil draws `defaultIcon`.
+    /// An SF Symbol passing `SpaceBoardStore.isIconChoice`; nil draws `defaultIcon`.
     /// Optional so Spaces saved before icons existed still decode.
     var icon: String? = nil
 
@@ -345,17 +345,24 @@ final class SpaceBoardStore: ObservableObject {
         return true
     }
 
-    /// The symbols a Space can wear: its default, then the widget icon set.
+    /// The widget icon set Spaces offered before the symbol catalog. Icons
+    /// picked from it stay valid.
     static let iconChoices: [String] = [Space.defaultIcon] + WidgetCatalog.iconsInOrder
 
+    /// Whether a Space can wear `symbol`: anything in the symbol catalog
+    /// the picker offers, or an older widget icon.
+    static func isIconChoice(_ symbol: String) -> Bool {
+        SymbolCatalog.shared.contains(symbol) || WidgetCatalog.icons.contains(symbol)
+    }
+
     /// Sets the Space's icon; nil (or the default) goes back to the
-    /// default. False, leaving it as it was, for a symbol outside
-    /// `iconChoices`.
+    /// default. False, leaving it as it was, for a symbol that isn't an
+    /// `isIconChoice`.
     @discardableResult
     func setIcon(_ id: UUID, to symbol: String?) -> Bool {
         guard let index = spaces.firstIndex(where: { $0.id == id }) else { return false }
         let icon = symbol == Space.defaultIcon ? nil : symbol
-        if let icon, !WidgetCatalog.icons.contains(icon) { return false }
+        if let icon, !Self.isIconChoice(icon) { return false }
         guard spaces[index].icon != icon else { return true }
         spaces[index].icon = icon
         saveSpaces()

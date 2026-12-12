@@ -49,24 +49,37 @@ struct RedactionReviewSheet: View {
         VStack(alignment: .leading, spacing: theme.space.s0) {
             header
             listToolbar
-            if showsFullPreview {
-                HSplitView {
-                    list(inlinePreview: false)
-                        .frame(minWidth: 320, idealWidth: 360)
-                    ContextPreview(state: state)
-                        .frame(minWidth: 360, idealWidth: 440)
-                }
-            } else {
-                list(inlinePreview: true)
+            if allSkipped {
+                skipAllBanner
+                    .padding(.horizontal, theme.settingsSheetInset)
+                    .padding(.bottom, theme.space.s6)
             }
+            // The only flexible region: it shrinks (and clips) before
+            // anything above or below it can be pushed out of place.
+            Group {
+                if showsFullPreview {
+                    HStack(spacing: theme.space.s0) {
+                        list(inlinePreview: false)
+                            .frame(minWidth: 280, idealWidth: 360, maxWidth: .infinity)
+                        ThemeHairlineDivider(axis: .vertical)
+                        ContextPreview(state: state)
+                            .frame(minWidth: 300, idealWidth: 440, maxWidth: .infinity)
+                    }
+                } else {
+                    list(inlinePreview: true)
+                }
+            }
+            .frame(minHeight: 120 * max(1, theme.fontScale), maxHeight: .infinity)
+            .layoutPriority(1)
+            .clipped()
             ThemeHairlineDivider()
             footer
         }
         .frame(
-            minWidth: showsFullPreview ? 820 : 560,
+            minWidth: 620,
             idealWidth: showsFullPreview ? 880 : 620,
-            minHeight: 380 * max(1, theme.fontScale),
-            idealHeight: 460 * max(1, theme.fontScale)
+            minHeight: 460 * max(1, theme.fontScale),
+            idealHeight: 520 * max(1, theme.fontScale)
         )
         .background(theme.surface.canvas)
         .onAppear {
@@ -99,16 +112,21 @@ struct RedactionReviewSheet: View {
         )
     }
 
+    private var approvalBindings: [Binding<Bool>] {
+        state.entities.map { entity in
+            Binding(
+                get: { state.entities.first(where: { $0.id == entity.id })?.approved ?? false },
+                set: { state.setApproval(entity, to: $0) }
+            )
+        }
+    }
+
     /// Bulk toggle and the full-preview switch. The footer is reserved
     /// for terminal actions (Cancel / Send) and the conversation policy.
     private var listToolbar: some View {
         HStack(spacing: theme.space.s8) {
-            Toggle(
-                isOn: Binding(
-                    get: { state.allApproved == true },
-                    set: { newValue in newValue ? state.approveAll() : state.skipAll() }
-                )
-            ) {
+            // Driven by every row, so a partial selection reads as mixed.
+            Toggle(sources: approvalBindings, isOn: \.self) {
                 Text(localized: "Redact all")
                     .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
                     .foregroundColor(theme.text.secondary)
@@ -273,6 +291,7 @@ struct RedactionReviewSheet: View {
                     .catalogTypography(.body, theme: theme, fallback: SettingsFont.rowDescription)
                     .foregroundColor(theme.text.secondary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 SettingsMenuPicker(
                     selection: Binding(
                         get: { state.policy },
@@ -287,15 +306,7 @@ struct RedactionReviewSheet: View {
                 Spacer(minLength: 0)
             }
 
-            // Row 2: skip-all warning banner. Only shown when the user
-            // has toggled every detection off — this is a privacy
-            // feature, so sending unscrubbed text needs to be a
-            // deliberate choice, not an accidental one.
-            if allSkipped {
-                skipAllBanner
-            }
-
-            // Row 3: summary + cancel / send. Summary truncates so the
+            // Row 2: summary + cancel / send. Summary truncates so the
             // buttons stay pinned to the trailing edge.
             HStack(spacing: theme.space.s12) {
                 Text(

@@ -4112,12 +4112,12 @@
         static func defaultStepLabel(_ id: ProvisioningStepID) -> String {
             switch id {
             case .downloadKernel: return L("Downloading Linux kernel")
-            case .downloadInitFS: return L("Downloading init filesystem")
-            case .extractKernel: return L("Extracting kernel")
-            case .createContainer: return L("Pulling sandbox image")
-            case .startBridge: return L("Starting host API bridge")
-            case .startContainer: return L("Booting container")
-            case .configureSandbox: return L("Configuring sandbox")
+            case .downloadInitFS: return L("Downloading startup files")
+            case .extractKernel: return L("Unpacking the kernel")
+            case .createContainer: return L("Downloading the Linux system")
+            case .startBridge: return L("Connecting to Osaurus")
+            case .startContainer: return L("Starting the sandbox")
+            case .configureSandbox: return L("Finishing setup")
             case .verifyPlugins: return L("Restoring plugins")
             }
         }
@@ -5024,7 +5024,7 @@
                 )
             case .networkSubnet(let subnet, let reason):
                 L(
-                    "The sandbox subnet \(subnet) couldn't be used: \(reason) Change Subnet in Developer Tools → Sandbox → Settings, or clear it to let the sandbox pick a range."
+                    "The sandbox subnet \(subnet) couldn't be used: \(reason) Change Subnet in Developer Tools → Sandbox → Behavior, or clear it to let the sandbox pick a range."
                 )
             }
         }

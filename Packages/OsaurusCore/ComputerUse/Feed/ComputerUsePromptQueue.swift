@@ -20,14 +20,20 @@ public struct ConfirmRequest: Identifiable, Sendable, Equatable {
     public let preview: ActionPreview
     /// Raised by a run from the owner's paired phone: listed on
     /// `GET /computer-use/prompts` for the phone to answer (MOBILE_PROTOCOL
-    /// §16.4). Every Mac chat window still shows it too.
+    /// §16.4). The Mac shows it too, in the window of the chat that asked.
     public let fromPairedPhone: Bool
+    /// The chat whose run asked; nil shows it in the last focused window.
+    public let sessionId: UUID?
 
-    public init(id: UUID = UUID(), toolCallId: String, preview: ActionPreview, fromPairedPhone: Bool = false) {
+    public init(
+        id: UUID = UUID(), toolCallId: String, preview: ActionPreview, fromPairedPhone: Bool = false,
+        sessionId: UUID? = nil
+    ) {
         self.id = id
         self.toolCallId = toolCallId
         self.preview = preview
         self.fromPairedPhone = fromPairedPhone
+        self.sessionId = sessionId
     }
 }
 
@@ -48,11 +54,14 @@ public struct CloudVisionConsentRequest: Identifiable, Sendable, Equatable {
     public let toolCallId: String
     /// See `ConfirmRequest.fromPairedPhone`.
     public let fromPairedPhone: Bool
+    /// See `ConfirmRequest.sessionId`.
+    public let sessionId: UUID?
 
-    public init(id: UUID = UUID(), toolCallId: String, fromPairedPhone: Bool = false) {
+    public init(id: UUID = UUID(), toolCallId: String, fromPairedPhone: Bool = false, sessionId: UUID? = nil) {
         self.id = id
         self.toolCallId = toolCallId
         self.fromPairedPhone = fromPairedPhone
+        self.sessionId = sessionId
     }
 }
 
@@ -117,7 +126,8 @@ public final class ComputerUsePromptQueue: ObservableObject {
         let request = ConfirmRequest(
             toolCallId: toolCallId,
             preview: preview,
-            fromPairedPhone: ChatExecutionContext.hasRemoteReviewer
+            fromPairedPhone: ChatExecutionContext.hasRemoteReviewer,
+            sessionId: PromptHostRouting.currentChatSessionId
         )
         ComputerUseTraceLog.recordConfirmationQueue(
             toolCallId: toolCallId,
@@ -235,7 +245,8 @@ public final class ComputerUsePromptQueue: ObservableObject {
     public func requestCloudVisionConsent(toolCallId: String) async -> CloudVisionConsentChoice {
         let request = CloudVisionConsentRequest(
             toolCallId: toolCallId,
-            fromPairedPhone: ChatExecutionContext.hasRemoteReviewer
+            fromPairedPhone: ChatExecutionContext.hasRemoteReviewer,
+            sessionId: PromptHostRouting.currentChatSessionId
         )
         return await withTaskCancellationHandler {
             await withCheckedContinuation {
