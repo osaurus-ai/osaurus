@@ -576,6 +576,26 @@ enum PrivacyFilterPipeline {
         return originals
     }
 
+    /// Ids in `messages` that name this Desktop's own workflow runs and drafts, uppercased: Osaurus writes them
+    /// (the Architect's note of a test run from the panel or the iPhone, "run 5388595A-…"), and the classifier read
+    /// them as secrets. Only an id a record here has: a key that merely looks like one is still caught.
+    static func appRecordIds(in messages: [ChatMessage]) async -> Set<String> {
+        let uuid = #/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/#
+        let candidates = Set(
+            messages.scrubbableTexts().flatMap { text in
+                text.matches(of: uuid).compactMap { UUID(uuidString: String($0.output)) }
+            })
+        guard !candidates.isEmpty else { return [] }
+        // From memory only (the drafts, their tests, the runs going now): never a database read on the main actor.
+        let known = await MainActor.run {
+            let drafts = WorkflowDraftStore.shared.drafts
+            var ids = Set(drafts.keys).union(WorkflowRunStore.shared.live.keys)
+            for draft in drafts.values { ids.formUnion(draft.testRunIDs) }
+            return candidates.intersection(ids)
+        }
+        return Set(known.map(\.uuidString))
+    }
+
     private static func detectReviewAndScrub(
         messages: [ChatMessage],
         scopeId: String,
@@ -600,8 +620,10 @@ enum PrivacyFilterPipeline {
         // Never Redact list + conversation-wide "never redact this
         // category": dropped before review, exempt from the leak scan.
         let userRuleOriginals = relaxed ? Self.userRuleOriginals(in: messages, ruleset: ruleset) : []
+        let appIds = await Self.appRecordIds(in: messages)
         let isExempt: @Sendable (String, EntityCategory) -> Bool = { original, category in
             categoryDecisions[category] == .neverRedact || config.isNeverRedacted(original)
+                || appIds.contains(original.uppercased())
                 || (relaxed && PrivacyFilterConfiguration.confidentialRelaxedCategories.contains(category)
                     && !userRuleOriginals.contains(original))
         }
@@ -1077,9 +1099,11 @@ enum PrivacyFilterPipeline {
     ) -> [EntityCategory: Int] {
         var counts: [EntityCategory: Int] = [:]
         let scoped: [ChatMessage]
+        // Known from the whole list: the subset below can leave out the call a result answers.
+        let appWritten = messages.appWrittenToolCallIds()
         if let dirtyIndices, !dirtyIndices.isEmpty {
             scoped = messages.enumerated()
-                .filter { dirtyIndices.contains($0.offset) }
+                .filter { dirtyIndices.contains($0.offset) && !$0.element.isToolResult(in: appWritten) }
                 .map(\.element)
         } else if dirtyIndices != nil {
             // Explicit empty set: nothing changed → nothing to scan.

@@ -255,7 +255,8 @@ enum AgentSubagentRunner {
             maxResponseTokens: effectiveMaxTokens
         )
         let watermark = CompactionWatermark()
-        let engine = ChatEngine(source: .chatUI, activitySource: .agent)
+        let engine = ChatEngine(
+            source: .chatUI, activitySource: .agent, privacyReviewMode: Self.privacyReviewMode)
         // The wall-clock budget stands still while a person decides on an
         // approval card one of the child's tools raised.
         let started = Date()
@@ -604,6 +605,13 @@ enum AgentSubagentRunner {
     /// unavailable and fall back to measured end-to-end model-step throughput.
     /// This is deliberately conservative (the elapsed interval includes TTFT)
     /// but remains real telemetry rather than a synthetic sampler default.
+    /// A workflow's `agent` step redacts every detection without asking, as its other model steps do
+    /// (`InferenceNodeExecutor`, `AgenticNodeExecutor`): nobody watches a run, so a review either opened in whichever
+    /// Mac chat window registered last or, with none open, blocked the step. A chat's own helpers keep their review.
+    static var privacyReviewMode: PrivacyReviewMode {
+        ChatExecutionContext.currentWorkflowRunId != nil ? .autoScrub : .interactive
+    }
+
     static func resolvedTokensPerSecond(
         reported: Double?,
         completionTokens: Int,
