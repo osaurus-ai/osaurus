@@ -2,7 +2,7 @@
 //  AppWrittenToolResultTests.swift
 //  OsaurusCoreTests
 //
-//  `workflow_discover`'s own lists (models, agents, apps) are never scanned: the classifier took model names
+//  `workflow_discover`'s models list is never scanned: the classifier took model names
 //  for people and held the Architect's every turn for review. Outside text it brings in still is.
 //
 
@@ -32,15 +32,9 @@ struct AppWrittenToolResultTests {
         #expect(messages.scrubbableTexts().contains("Build me a video workflow"))
     }
 
-    @Test func agentsAndAppsAreNotScanned() {
-        for action in ["agents", "apps"] {
-            let messages = transcript(action: action, result: "Writer")
-            #expect(!messages.scrubbableTexts().contains("Writer"))
-        }
-    }
-
     @Test func outsideTextIsStillScanned() {
-        for action in ["docs", "registry", "mcp", "templates"] {
+        // `agents`: shared workspace agents' names, written by other people; `apps`: its hint repeats the query.
+        for action in ["agents", "apps", "docs", "registry", "mcp", "templates"] {
             let messages = transcript(action: action, result: "Contact alice@example.com")
             #expect(messages.scrubbableTexts().contains("Contact alice@example.com"))
             #expect(messages.originSegments().contains { $0.text == "Contact alice@example.com" })
@@ -107,6 +101,34 @@ struct WorkflowAgentStepPrivacyTests {
     @Test func testResultValueAStepGaveOutStays() {
         let result = #"{"nodes":[{"id":"fetch","output":{"step":"fetch"}}]}"#
         #expect(testTranscript(result).scrubbableTexts().joined().contains("\"fetch\""))
+    }
+
+    @Test func testResultOutsideTextOutsideStepsIsScanned() {
+        let result =
+            #"{"run_id":"83392A98-1585-40C5-8AE2-F079B58BD272","status":"done","nodes":[{"id":"fetch","#
+            + #""fetches":["GET api.example.com/users?email=jane@acme.com"]}],"#
+            + #""files":[{"filename":"John Smith.pdf","path":"/Users/jane.doe/Patients/John Smith.pdf","#
+            + #""source":"output","settings":{"prompt":"Portrait of Priya Raman"}}],"#
+            + #""picked_inputs":{"file":"/Users/jane.doe/Notes.txt"},"hint":"Ask Priya first"}"#
+        let texts = testTranscript(result).scrubbableTexts().joined()
+        for kept in [
+            "jane@acme.com", "John Smith.pdf", "/Users/jane.doe/Patients", "Portrait of Priya Raman",
+            "/Users/jane.doe/Notes.txt", "Ask Priya first",
+        ] {
+            #expect(texts.contains(kept))
+        }
+        #expect(!texts.contains("83392A98"))
+        #expect(!texts.contains("\"output\""))
+    }
+
+    @Test func leakScanReadsAChangedTestResultFramedEvenWithoutItsCall() {
+        // Only the result changed (index 1): the call it answers isn't in the scanned subset.
+        let messages = testTranscript(#"{"nodes":[{"id":"ops@acme.com","output":"done"}]}"#)
+        let ruleset = RegexEntityDetector.EffectiveRuleSet.build(from: PrivacyFilterConfiguration())
+        #expect(PrivacyFilterPipeline.scanForLeaks(in: messages, ruleset: ruleset, dirtyIndices: [1]).isEmpty)
+        // Not a test result: the same text is a leak.
+        let plain = [ChatMessage(role: "tool", content: messages[1].content, tool_calls: nil, tool_call_id: "x")]
+        #expect(!PrivacyFilterPipeline.scanForLeaks(in: plain, ruleset: ruleset, dirtyIndices: [0]).isEmpty)
     }
 
     @Test func testResultNotJSONIsScannedWhole() {

@@ -1099,8 +1099,10 @@ enum PrivacyFilterPipeline {
     ) -> [EntityCategory: Int] {
         var counts: [EntityCategory: Int] = [:]
         let scoped: [ChatMessage]
-        // Known from the whole list: the subset below can leave out the call a result answers.
+        // Known from the whole list: the subset below can leave out the call a result answers. A test result is then
+        // read framed as detection read it (`unframedTestResult`), not raw.
         let appWritten = messages.appWrittenToolCallIds()
+        let tests = messages.testToolCallIds()
         if let dirtyIndices, !dirtyIndices.isEmpty {
             scoped = messages.enumerated()
                 .filter { dirtyIndices.contains($0.offset) && !$0.element.isToolResult(in: appWritten) }
@@ -1111,7 +1113,7 @@ enum PrivacyFilterPipeline {
         } else {
             scoped = messages
         }
-        for text in scoped.scrubbableTexts() {
+        for text in scoped.scrubbableTexts(testIds: tests) {
             if text.isEmpty { continue }
             let scanText = skipCodeBlocks ? CodeBlockMasker.mask(text).masked : text
             // Mirror detection's injected-block skip for the same reason

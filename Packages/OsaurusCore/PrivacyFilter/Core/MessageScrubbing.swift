@@ -42,11 +42,13 @@ extension Array where Element == ChatMessage {
     /// independently — keeps the model's input distribution close to
     /// what it was trained on (one user utterance at a time), rather
     /// than concatenating everything into one blob.
-    func scrubbableTexts() -> [String] {
+    /// `testIds`: the `workflow_test` calls, known from the whole conversation when these messages are only part of
+    /// it (`scanForLeaks`'s changed messages), which can leave out the call a result answers; else from these.
+    func scrubbableTexts(testIds: Set<String>? = nil) -> [String] {
         var pieces: [String] = []
         pieces.reserveCapacity(count)
         let appWritten = appWrittenToolCallIds()
-        let tests = testToolCallIds()
+        let tests = testIds ?? testToolCallIds()
         for message in self {
             // System content is app-controlled boilerplate, not a
             // place user PII appears. Detection on system prompts
@@ -59,10 +61,11 @@ extension Array where Element == ChatMessage {
     }
 
     /// Tool calls whose result Osaurus writes entirely itself from this Mac's own lists, with nothing from the
-    /// person or the outside world in it: `workflow_discover`'s `models`, `agents` and `apps`. Skipped by detection
-    /// and the leak scan alike, as system prompts are: the classifier read model names (Qwen, Kling, Wan) as people
-    /// and context sizes as addresses, and held the Architect's every turn for review. What the model receives is
-    /// unchanged. `docs`, `registry`, `mcp` and `templates` bring outside text in and are still scanned.
+    /// person in it: `workflow_discover`'s `models`. Skipped by detection and the leak scan alike, as system prompts
+    /// are: the classifier read model names (Qwen, Kling, Wan) as people and context sizes as addresses, and held
+    /// the Architect's every turn for review. What the model receives is unchanged. `agents` (a shared workspace's
+    /// agent and workspace names, written by other people) and `apps` (its hint repeats the model's query) are
+    /// scanned, as are `docs`, `registry`, `mcp` and `templates`, which bring outside text in.
     func appWrittenToolCallIds() -> Set<String> {
         var ids: Set<String> = []
         for message in self {
@@ -73,10 +76,10 @@ extension Array where Element == ChatMessage {
         return ids
     }
 
-    /// `workflow_test` calls: their result is the Desktop's own frame (run and step ids, models, statuses, the
-    /// file-access summary) round what the steps took in and gave out. The frame is blanked before scanning
-    /// (`ChatMessage.unframedTestResult`): the classifier read a model id as an address and a run id as a secret,
-    /// and held the Architect's test for review. The steps' inputs, outputs, errors and logs are scanned as ever.
+    /// `workflow_test` calls: their result is the Desktop's own frame (run and step ids, models, statuses) round
+    /// what the steps took in and gave out. Only the frame's values (`ChatMessage.testResultFrameKeys`) are blanked
+    /// before scanning (`ChatMessage.unframedTestResult`): the classifier read a model id as an address and a run
+    /// id as a secret, and held the Architect's test for review. Everything else in the result is scanned as ever.
     func testToolCallIds() -> Set<String> {
         var ids: Set<String> = []
         for message in self {
@@ -87,7 +90,7 @@ extension Array where Element == ChatMessage {
         return ids
     }
 
-    static let appWrittenDiscoverActions: Set<String> = ["models", "agents", "apps"]
+    static let appWrittenDiscoverActions: Set<String> = ["models"]
 
     static func isAppWritten(_ function: ToolCallFunction) -> Bool {
         guard function.name == WorkflowDiscoverTool.toolName,
@@ -163,22 +166,26 @@ extension ChatMessage {
         return ids.contains(callId)
     }
 
-    /// Under these keys a `workflow_test` result carries what came from the person, the outside world or a model:
-    /// scanned. Everything else in it the Desktop wrote (`testToolCallIds`).
-    static let testResultScannedKeys: Set<String> = [
-        "input", "inputs", "output", "outputs", "error", "errors", "logs", "expected", "reason", "message",
+    /// The keys whose string values in a `workflow_test` result (`WorkflowTestTool.summary`) the Desktop writes
+    /// itself: run and step ids, statuses, model ids, a file's field, source and kind, the example's name. Only
+    /// these are blanked; every other string (outputs, errors, logs, fetched URLs, file names and paths, image
+    /// settings, picked inputs, hints) can carry the person's or the outside world's text and is scanned. A short
+    /// list of what's known safe, never a list of what to scan: a field added later is scanned until it's listed.
+    static let testResultFrameKeys: Set<String> = [
+        "run_id", "id", "status", "model", "node", "field", "source", "media", "example",
     ]
 
-    /// `content`, a `workflow_test` result, with the Desktop's own string values blanked: each quoted value as the
-    /// JSON has it, spaces in its place. What's left to detect stands exactly as in the content, so a detail found
-    /// there is still replaced in it. A value a step also took in or gave out stays. Not JSON: all of it scanned.
+    /// `content`, a `workflow_test` result, with the Desktop's own string values (`testResultFrameKeys`) blanked:
+    /// each quoted value as the JSON has it, spaces in its place. What's left to detect stands exactly as in the
+    /// content, so a detail found there is still replaced in it. A value also found anywhere else in the result
+    /// stays. Not JSON: all of it scanned.
     static func unframedTestResult(_ content: String) -> String {
         guard let data = content.data(using: .utf8),
             let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         else { return content }
         var frame: Set<String> = []
         var kept: Set<String> = []
-        collectTestFrame(root, scanned: false, frame: &frame, kept: &kept)
+        collectTestFrame(root, framed: false, frame: &frame, kept: &kept)
         var out = content
         // Longest first, so a value inside a longer one isn't blanked before it.
         for value in frame.subtracting(kept).sorted(by: { $0.count > $1.count }) {
@@ -193,18 +200,19 @@ extension ChatMessage {
     }
 
     private static func collectTestFrame(
-        _ node: Any, scanned: Bool, frame: inout Set<String>, kept: inout Set<String>
+        _ node: Any, framed: Bool, frame: inout Set<String>, kept: inout Set<String>
     ) {
         switch node {
         case let object as [String: Any]:
+            // A frame key's own value only: an object or list under one is walked as anything else.
             for (key, value) in object {
-                let inside = scanned || testResultScannedKeys.contains(key)
-                collectTestFrame(value, scanned: inside, frame: &frame, kept: &kept)
+                let isFrame = testResultFrameKeys.contains(key) && value is String
+                collectTestFrame(value, framed: isFrame, frame: &frame, kept: &kept)
             }
         case let array as [Any]:
-            for value in array { collectTestFrame(value, scanned: scanned, frame: &frame, kept: &kept) }
+            for value in array { collectTestFrame(value, framed: false, frame: &frame, kept: &kept) }
         case let text as String where !text.isEmpty:
-            if scanned { kept.insert(text) } else { frame.insert(text) }
+            if framed { frame.insert(text) } else { kept.insert(text) }
         default:
             break
         }
