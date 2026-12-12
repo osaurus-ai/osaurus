@@ -64,7 +64,7 @@ struct SyncControlListTests {
         #expect(trusted(.signed(by: "P1")))
         #expect(trusted(.unsigned), "values from builds before beta.6 still count")
 
-        // The vendored binding names only the signer: nil reads as unsigned.
+        // An entry the app builds has no signature state and reads by its author.
         let stop = SyncHostedRunContract.RunControl(stop: "turn-1", stopMs: 1)
         var entry = AppDataEntry(
             namespace: SyncHostedRunContract.runNamespace, bytes: try SyncHostedRunContract.encode(stop))
@@ -73,11 +73,32 @@ struct SyncControlListTests {
         entry.authorDevice = nil
         #expect(SyncHostedRunContract.signatureState(of: entry) == .unsigned)
 
-        // Once the binding reports the state, an invalid one wins over any author.
+        // An invalid one wins over any author.
         #expect(SyncHostedRunContract.signatureState(invalid: true, author: "p1") == .invalid)
         #expect(SyncHostedRunContract.signatureState(invalid: true, author: nil) == .invalid)
         #expect(SyncHostedRunContract.signatureState(invalid: false, author: "p1") == .signed(by: "p1"))
         #expect(SyncHostedRunContract.signatureState(invalid: false, author: nil) == .unsigned)
+    }
+
+    @Test func theCoresSignatureStateDecides() throws {
+        let stop = SyncHostedRunContract.RunControl(stop: "turn-1", stopMs: 1)
+        func entry(_ signature: AppDataSignatureState, author: String?) throws -> AppDataEntry {
+            var entry = AppDataEntry(
+                namespace: SyncHostedRunContract.runNamespace, bytes: try SyncHostedRunContract.encode(stop))
+            entry.signature = signature
+            entry.authorDevice = author
+            return entry
+        }
+        #expect(SyncHostedRunContract.signatureState(of: try entry(.signed, author: "p1")) == .signed(by: "p1"))
+        #expect(SyncHostedRunContract.signatureState(of: try entry(.unsigned, author: nil)) == .unsigned)
+        #expect(SyncHostedRunContract.signatureState(of: try entry(.invalid, author: nil)) == .invalid)
+
+        // The core names no author for an invalid signature, which used to read as unsigned and count.
+        let read = SyncHostedRunContract.readFromAllowedDevice(
+            SyncHostedRunContract.RunControl.self, SyncHostedRunContract.runNamespace,
+            from: conversation([try entry(.invalid, author: nil)]), me: "mac", devices: [device("p1")],
+            allowed: SyncControlList(allowed: ["p1"]))
+        #expect(read == nil)
     }
 
     @Test func controlValuesCountOnlyFromDevicesOnTheList() throws {
