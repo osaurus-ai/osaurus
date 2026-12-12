@@ -30480,8 +30480,152 @@
     "%@ hit a rate limit: %@" : {
 
     },
+    "10,000 credits = $1." : {
+      "comment" : "Wallet & Credits settings: caption under the credit balance when its dollar value isn't known yet."
+    },
+    "A one-time allowance, used before your balance. It doesn't refill." : {
+      "comment" : "Wallet & Credits settings: description of the Free Searches row."
+    },
+    "Add %@ for %@" : {
+      "comment" : "Wallet & Credits settings: tooltip on a top-up button. %1$@ is credits (e.g. 200,000 credits), %2$@ is dollars (e.g. $20)."
+    },
+    "Balance changes" : {
+      "comment" : "Wallet & Credits settings: activity filter chip for top-ups, refunds and other balance changes."
+    },
+    "Chat is charged per token, images and video per run. Each model's price is in the chat model picker." : {
+      "comment" : "Wallet & Credits settings: description of the Cloud Models row."
+    },
+    "Connects Osaurus Cloud models, Premium Search and your credits. Turn it off to run Osaurus fully local and free." : {
+      "comment" : "Wallet & Credits settings: description of the Use Osaurus Router switch."
+    },
+    "Credits pay for Osaurus Cloud models and Premium Search." : {
+      "comment" : "Wallet & Credits settings: page subtitle."
+    },
+    "Free" : {
+      "comment" : "Wallet & Credits settings: amount shown on an activity row for a web search covered by the free allowance."
+    },
+    "Free Searches" : {
+      "comment" : "Wallet & Credits settings: row title for the one-time free Premium Search allowance."
+    },
+    "From $5" : {
+      "comment" : "Wallet & Credits settings: second line of the Other amount top-up button; the minimum top-up."
+    },
+    "Gift, promo and referral codes add credits to your balance." : {
+      "comment" : "Wallet & Credits settings: subtitle of the Redeem a Code section."
+    },
+    "No matching activity" : {
+      "comment" : "Wallet & Credits settings: empty state when an activity filter matches nothing."
+    },
+    "Nothing of this kind in the loaded activity. Choose All to see everything." : {
+      "comment" : "Wallet & Credits settings: hint under No matching activity."
+    },
+    "Off. Searches use your own providers and the built-in sources, and don't use credits." : {
+      "comment" : "Wallet & Credits settings: Premium Search row while Premium Search is off."
+    },
+    "Other amount" : {
+      "comment" : "Wallet & Credits settings: top-up button that opens the amount dialog, beside the $5 / $20 / $100 buttons."
+    },
+    "Out of credits, so searches use the built-in sources. Add credits to resume." : {
+      "comment" : "Wallet & Credits settings: Premium Search row when the balance ran out."
+    },
+    "Page extracts" : {
+      "comment" : "Wallet & Credits settings: label under the number of free page extracts (reading a web page's text) left."
+    },
+    "Pay for Premium Search From Balance" : {
+      "comment" : "Wallet & Credits settings: switch title. On: Premium Search charges the credit balance once free searches run out."
+    },
+    "Redeem a Code" : {
+      "comment" : "Wallet & Credits settings: section title for entering a gift, promo or referral code."
+    },
+    "Searches" : {
+      "comment" : "Wallet & Credits settings: label under the number of free web searches left."
+    },
+    "Searches go through Osaurus first and use credits: free searches first, then your balance. If Osaurus can't search, the sources below take over." : {
+      "comment" : "Web Search settings: description of Use Premium Search while it is on."
+    },
+    "See your free searches and balance, and whether search can charge your balance." : {
+      "comment" : "Web Search settings: description of the Billing row that opens Wallet & Credits."
+    },
+    "Web searches and page extracts go through Osaurus while free searches last, then use the built-in sources." : {
+      "comment" : "Wallet & Credits settings: Premium Search row when it may not charge the balance."
+    },
+    "Web searches and page extracts go through Osaurus: free searches first, then your balance." : {
+      "comment" : "Wallet & Credits settings: Premium Search row while it is on and may charge the balance."
+    },
+    "What Uses Credits" : {
+      "comment" : "Wallet & Credits settings: section title listing what spends the credit balance."
+    },
+    "When free searches run out, keep searching through Osaurus and charge your balance. Off: searches switch to the built-in sources." : {
+      "comment" : "Wallet & Credits settings: description of the Pay for Premium Search From Balance switch."
+    },
+    "Worth %@. 10,000 credits = $1." : {
+      "comment" : "Wallet & Credits settings: caption under the credit balance. %@ is the balance in dollars, e.g. $3.85."
+    },
+    "You'll finish payment in your browser." : {
+      "comment" : "Wallet & Credits settings: note under the top-up buttons, followed by the Terms and Privacy Policy notice."
+    },
+    "Your balance is charged as you use these." : {
+      "comment" : "Wallet & Credits settings: subtitle of the What Uses Credits section."
+    },
+    "Any context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: show models with any context window."
+    },
+    "32K+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 32K tokens of context."
+    },
+    "128K+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 128K tokens of context."
+    },
+    "256K+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 256K tokens of context."
+    },
+    "1M+ context" : {
+      "comment" : "Context filter in the Osaurus Cloud model browser: models with at least 1M tokens of context."
+    },
+    "Minimum context window" : {
+      "comment" : "Tooltip on the context filter menu in the Osaurus Cloud model browser."
+    },
+    "Image input" : {
+      "comment" : "Filter chip and row badge in the Osaurus Cloud model browser: chat models that accept images."
+    },
+    "In use" : {
+      "comment" : "Badge on the Osaurus Cloud model browser row for the model the chat currently uses."
+    },
+    "In / out, credits per 1M" : {
+      "comment" : "Column caption above Cloud model prices in the chat model picker: input / output price, in credits per million tokens."
+    },
+    "Prices are credits per 1M tokens, with the dollar cost below. 10,000 credits = $1." : {
+      "comment" : "Subtitle of the Osaurus Cloud model browser on the Chat tab. Each price shows credits with its dollar equivalent below."
+    },
+    "Prices are credits per run, with the dollar cost below. 10,000 credits = $1." : {
+      "comment" : "Subtitle of the Osaurus Cloud model browser on the Image and Video tabs. Each price shows credits with its dollar equivalent below."
+    },
+    "Input %1$@ credits (%2$@) · Output %3$@ credits (%4$@) per 1M tokens" : {
+      "comment" : "Tooltip on a Cloud model's price. %1$@ and %3$@ are credit amounts such as 2,900; %2$@ and %4$@ are dollar amounts such as $0.29."
+    },
+    "Input %1$@ credits (%2$@) per 1M tokens" : {
+      "comment" : "Tooltip on a Cloud model's price when it has no output price. %1$@ is a credit amount such as 2,900; %2$@ is a dollar amount such as $0.29."
+    },
+    "How encryption works" : {
+      "comment" : "Link to the Osaurus Cloud encryption doc in the encrypted and Standard Cloud explainer cards."
+    },
+    "[How encryption works](%1$@)" : {
+      "comment" : "Markdown link to the Osaurus Cloud encryption doc, appended to encryption descriptions. Keep the brackets and parentheses; %1$@ is the URL."
+    },
+    "Standard Cloud" : {
+      "comment" : "Title of the hover card on Other models in the chat model picker: Osaurus Cloud models that aren't end-to-end encrypted."
+    },
+    "These models aren't end-to-end encrypted. Osaurus and the model provider can read what you send so the model can process it." : {
+      "comment" : "Body of the Standard Cloud hover card on Other models in the chat model picker."
+    },
+    "Neither Osaurus nor the model provider can read chats with Encrypted models." : {
+      "comment" : "Subtitle of the Osaurus Cloud model browser, followed by a How encryption works link."
+    },
     "%@ in · %@ out" : {
-
+      "comment" : "A Cloud model's input and output prices. Each %@ is credits per 1M tokens, e.g. 2.9K."
+    },
+    "Prices are in credits per million tokens, input then output. 10,000 credits = $1." : {
+      "comment" : "Tooltip on the credits per 1M tokens caption in the chat model picker."
     },
     "%@ in %@" : {
       "localizations" : {
@@ -76982,40 +77126,6 @@
         }
       }
     },
-    "Available balance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verfügbares Guthaben"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사용 가능한 잔액"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Доступный баланс"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可用余额"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可用餘額"
-          }
-        }
-      }
-    },
     "Available because this agent answers on this channel and the room allows bot posts. No setup needed." : {
       "comment" : "Tooltip for the automatic binding mode.",
       "extractionState" : "stale",
@@ -113973,42 +114083,6 @@
         }
       }
     },
-    "Credit" : {
-      "comment" : "A label indicating a credit transaction.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Credit"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Credit"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Credit"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "积分"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "積分"
-          }
-        }
-      }
-    },
     "Credit Activity" : {
       "localizations" : {
         "de" : {
@@ -114299,40 +114373,6 @@
     },
     "credits left" : {
 
-    },
-    "Credits let Osaurus transact on your behalf - cloud model access today, with more routed services to come." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit Credits kann Osaurus in Ihrem Namen Transaktionen durchführen – heute Zugang zu Cloud-Modellen, künftig weitere geroutete Dienste."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "크레딧을 통해 Osaurus가 사용자를 대신해 결제합니다. 현재는 클라우드 모델 액세스이며, 더 많은 라우팅 서비스가 추가될 예정입니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кредиты позволяют Osaurus совершать операции от вашего имени: сегодня это доступ к облачным моделям, а в будущем — другие сервисы."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "积分让 Osaurus 代表你进行交易 - 目前用于云模型访问，未来将支持更多路由服务。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "積分讓Osaurus代表您進行交易 - 目前用於雲模型訪問，未來將支持更多路由服務。"
-          }
-        }
-      }
     },
     "Credits paused until the owner reactivates this workspace." : {
       "localizations" : {
@@ -138019,40 +138059,6 @@
         }
       }
     },
-    "Enter it below and we’ll take it from here." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gib ihn unten ein – ab hier übernehmen wir."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "아래에 입력하면 여기서부터는 저희가 처리할게요."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Введите его ниже — дальше мы всё сделаем сами."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在下方输入，接下来交给我们。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在下方輸入，接下來交給我們。"
-          }
-        }
-      }
-    },
     "Enter phrase" : {
       "localizations" : {
         "de" : {
@@ -145078,42 +145084,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "代理呈現結果的額外方式。"
-          }
-        }
-      }
-    },
-    "Extract credits" : {
-      "comment" : "Title of a grant meter in the Credits view, for the \"extract\" feature of the web search.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Extract credits"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Extract credits"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Extract credits"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网页提取额度"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "提取積分"
           }
         }
       }
@@ -159494,40 +159464,6 @@
     "Hash" : {
       "comment" : "A label for a hash value.",
       "isCommentAutoGenerated" : true
-    },
-    "Have a Code?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hast du einen Code?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코드가 있나요?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Есть код?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有兑换码？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有兌換碼？"
-          }
-        }
-      }
     },
     "Have an invite code?" : {
       "localizations" : {
@@ -182822,40 +182758,6 @@
         }
       }
     },
-    "Lets Osaurus transact on your behalf - cloud models, provider load-balancing, and future routed services; requests spend credits. Keeping it on helps support Osaurus development - thank you." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ermöglicht Osaurus, in Ihrem Namen Transaktionen durchzuführen – Cloud-Modelle, Anbieter-Lastausgleich und künftige geroutete Dienste; Anfragen verbrauchen Credits. Eingeschaltet zu bleiben unterstützt die Entwicklung von Osaurus – danke."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus가 사용자를 대신해 결제할 수 있게 합니다. 클라우드 모델, 제공자 로드 밸런싱, 향후 라우팅 서비스가 포함되며 요청 시 크레딧이 소모됩니다. 이 기능을 켜두시면 Osaurus 개발에 도움이 됩니다. 감사합니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Позволяет Osaurus совершать операции от вашего имени: облачные модели, балансировка нагрузки провайдеров и будущие сервисы; запросы расходуют кредиты. Оставляя эту функцию включённой, вы поддерживаете развитие Osaurus — спасибо."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让 Osaurus 代表你进行交易 - 云模型、提供商负载均衡以及未来的路由服务；请求会消耗积分。保持开启有助于支持 Osaurus 的开发 - 感谢。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "讓Osaurus代表您進行交易 - 雲模型、提供商負載均衡以及未來的路由服務；請求會消耗積分。保持開啓有助於支持 Osaurus 的開發 - 感謝。"
-          }
-        }
-      }
-    },
     "Lets the Orchestrator base new agents on this template when you ask for it by name." : {
 
     },
@@ -190234,9 +190136,6 @@
         }
       }
     },
-    "Manage in Web Search" : {
-
-    },
     "Manage in-house legal matters and contracts" : {
       "localizations" : {
         "de" : {
@@ -190343,42 +190242,6 @@
     },
     "Manage Published…" : {
 
-    },
-    "Manage search credits and billing." : {
-      "comment" : "Label for a button that navigates to the Credits tab in the Manager app.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Manage search credits and billing."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Manage search credits and billing."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Manage search credits and billing."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理搜索积分和账单。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理搜尋積分和賬單。"
-          }
-        }
-      }
     },
     "Manage Supabase Postgres, auth, and storage" : {
       "localizations" : {
@@ -222375,40 +222238,6 @@
         }
       }
     },
-    "Off means premium search stops at your remaining credits; everything else uses the built-in sources." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Off means premium search stops at your remaining credits; everything else uses the built-in sources."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Off means premium search stops at your remaining credits; everything else uses the built-in sources."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Off means premium search stops at your remaining credits; everything else uses the built-in sources."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭意味着高级搜索在剩余积分用完后停止；其他所有搜索使用内置源。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "關閉意味着進階搜尋在剩餘積分用完後停止；其他所有搜尋使用內置源。"
-          }
-        }
-      }
-    },
     "Off until you fill in what it uses." : {
 
     },
@@ -222533,9 +222362,6 @@
           }
         }
       }
-    },
-    "Off. Searches use your own providers and the built-in sources." : {
-
     },
     "Official" : {
       "extractionState" : "manual",
@@ -224296,9 +224122,6 @@
           }
         }
       }
-    },
-    "On. Searches go through Osaurus first." : {
-
     },
     "Once" : {
       "localizations" : {
@@ -246797,74 +246620,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "進階搜尋已暫停 — 新增積分以邊原。"
-          }
-        }
-      }
-    },
-    "Premium search ran out of credits and is quietly using the built-in sources. Add credits to resume - nothing else to reset." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Premium search ran out of credits and is quietly using the built-in sources. Add credits to resume - nothing else to reset."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Premium search ran out of credits and is quietly using the built-in sources. Add credits to resume - nothing else to reset."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Premium search ran out of credits and is quietly using the built-in sources. Add credits to resume - nothing else to reset."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "高级搜索积分已用完，正在静默使用内置源。添加积分以恢复 — 无需其他重置。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "進階搜尋積分已用完，正在靜默使用內置源。新增積分以邊原 — 無需其他重設。"
-          }
-        }
-      }
-    },
-    "Premium search runs the `web_search` tool through Osaurus - better results with zero setup. Search credits cover requests first; after that, requests bill this wallet. If credits run out, search continues on the built-in sources automatically." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Premium search runs the `web_search` tool through Osaurus - better results with zero setup. Search credits cover requests first; after that, requests bill this wallet. If credits run out, search continues on the built-in sources automatically."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Premium search runs the `web_search` tool through Osaurus - better results with zero setup. Search credits cover requests first; after that, requests bill this wallet. If credits run out, search continues on the built-in sources automatically."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Premium search runs the `web_search` tool through Osaurus - better results with zero setup. Search credits cover requests first; after that, requests bill this wallet. If credits run out, search continues on the built-in sources automatically."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "高级搜索通过 Osaurus 运行 `web_search` 工具 — 零设置即可获得更好的结果。请求费用优先由搜索积分抵扣；积分用完后，请求将从此钱包计费。若积分耗尽，搜索会自动继续使用内置源。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "進階搜尋通過 Osaurus 運行 `web_search` 工具 — 零設定即可獲得更好的結果。搜尋積分優先覆蓋請求；之後，請求從此錢包計費。積分用完後，搜尋自動切換到內置源。"
           }
         }
       }
@@ -297562,40 +297317,6 @@
         }
       }
     },
-    "Search Credits" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Such-Guthaben"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "검색 크레딧"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Кредиты на поиск"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索积分"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜尋點數"
-          }
-        }
-      }
-    },
     "Search endpoints" : {
       "localizations" : {
         "de" : {
@@ -298915,76 +298636,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已在網絡中搜索"
-          }
-        }
-      }
-    },
-    "Searches bill your balance at cost." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Searches bill your balance at cost."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Searches bill your balance at cost."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Searches bill your balance at cost."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索按成本从你的余额中计费。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜尋按成本從你的餘額中計費。"
-          }
-        }
-      }
-    },
-    "Searches go through Osaurus first — search credits, then your wallet — and fall back to the sources below." : {
-      "comment" : "A subtitle explaining the functionality of the \"Premium Strip\" in the Search settings tab.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Searches go through Osaurus first — search credits, then your wallet — and fall back to the sources below."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Searches go through Osaurus first — search credits, then your wallet — and fall back to the sources below."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Searches go through Osaurus first — search credits, then your wallet — and fall back to the sources below."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索会优先经由 Osaurus——先用搜索积分，再用你的钱包——不足时回退到下方的搜索源。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜尋首先通過 Osaurus — 搜尋積分，然後你的錢包 — 並回退到下方的源。"
           }
         }
       }
@@ -365070,40 +364721,6 @@
     "Use Original" : {
 
     },
-    "Use Osaurus Balance When Search Credits Run Out" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus-Guthaben verwenden, wenn Such-Credits aufgebraucht sind"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "검색 크레딧이 소진되면 Osaurus 잔액 사용"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Использовать баланс Osaurus, когда закончатся кредиты поиска"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索积分用完时使用 Osaurus 余额"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜尋積分用完時使用 Osaurus 餘額"
-          }
-        }
-      }
-    },
     "Use Osaurus Router" : {
 
     },
@@ -366787,42 +366404,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用AI + 正則規則"
-          }
-        }
-      }
-    },
-    "Using built-in sources" : {
-      "comment" : "Status pill text when the premium web search is using the built-in sources because the premium credits ran out.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Using built-in sources"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Using built-in sources"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Using built-in sources"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用内置源"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用內置源"
           }
         }
       }

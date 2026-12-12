@@ -71,4 +71,30 @@ struct CloudModelCategoryTests {
         #expect(!CloudModelCategory.imageToText.includes(text))
         #expect(CloudModelCategory.available(in: [text]) == [.all, .textToText])
     }
+
+    @Test func browserTabsGroupModelsByWhatTheyMake() {
+        #expect(CloudModelKind.of(chat("Vision", vision: true)) == .chat)
+        #expect(CloudModelKind.of(media(.image)) == .image)
+        #expect(CloudModelKind.of(media(.textToVideo)) == .video)
+        #expect(CloudModelKind.of(media(.imageToVideo)) == .video)
+    }
+
+    @Test func browserFiltersMatchTheirTab() {
+        #expect(CloudModelFilter.available(for: .chat) == [.encrypted, .imageInput, .favorites])
+        #expect(CloudModelFilter.available(for: .image) == [.favorites])
+        #expect(CloudModelFilter.available(for: .video) == [.textToVideo, .imageToVideo, .favorites])
+
+        let vision = chat("Vision", vision: true)
+        let text = chat("Text")
+        func matches(_ filter: CloudModelFilter, _ model: ModelPickerItem, favorite: Bool = false) -> Bool {
+            filter.includes(model, encryptedChatEnabled: true) { _ in favorite }
+        }
+        #expect(matches(.imageInput, vision))
+        #expect(!matches(.imageInput, text))
+        #expect(!matches(.encrypted, text))
+        #expect(matches(.favorites, text, favorite: true))
+        #expect(!matches(.favorites, text))
+        #expect(matches(.textToVideo, media(.textToVideo)))
+        #expect(!matches(.textToVideo, media(.imageToVideo)))
+    }
 }
