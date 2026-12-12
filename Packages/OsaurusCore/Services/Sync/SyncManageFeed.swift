@@ -1038,10 +1038,7 @@ final class SyncManageFeed {
                         ("path", listing.path ?? "places"), ("entries", listing.entries.count),
                         ("offset", request.offset ?? 0), ("total", listing.total), ("device", device),
                         ("access", listing.entries.map { "\($0.name)=\($0.access ?? "open")" }.joined(separator: ",")),
-                        ("fullDisk", listing.path == nil ? SyncMacFolders.hasFullDiskAccess() : nil),
-                        ("probes", listing.path == nil ? SyncMacFolders.fullDiskProbes() : nil),
-                        ("app", listing.path == nil ? Bundle.main.bundlePath : nil),
-                    ])
+                        ("fullDisk", listing.path == nil ? SyncMacFolders.hasFullDiskAccess() : nil),                    ])
                 return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
             case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
