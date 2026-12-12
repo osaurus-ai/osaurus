@@ -272,12 +272,17 @@
         ) {
             let id = UUID()
             let inAppOnly = !deliversToPhoneAndDesktop
-            let sessionId = host?.session.sessionId?.uuidString ?? (host == nil ? UUID().uuidString : nil)
-            if host != nil, sessionId == nil, prompt.group == .routed {
+            if let host, host.session.sessionId == nil, prompt.group == .routed {
                 report("This chat isn't saved yet, so the prompt goes to the last focused window. Send a message first.")
             }
             let box = host.map { WeakChatSessionBox($0.session) }
             let task = Task { @MainActor in
+                let sessionId: String?
+                if let host {
+                    sessionId = host.session.sessionId?.uuidString
+                } else {
+                    sessionId = await self.closedChatSessionId()
+                }
                 let outcome = await AttentionCenter.$debugInAppOnly.withValue(inAppOnly) {
                     await ChatExecutionContext.$currentSessionId.withValue(sessionId) {
                         await ChatExecutionContext.$currentChatSessionBox.withValue(box) {
@@ -289,6 +294,21 @@
                 self.report("\(prompt.title): \(outcome)")
             }
             cleanups[id] = { task.cancel() }
+        }
+
+        /// The newest saved chat no window has open: a paired phone's run
+        /// belongs to a chat like this, so Open Chat on its toast reopens it.
+        private func closedChatSessionId() async -> String? {
+            let open = Set(
+                ChatWindowManager.shared.promptRoutingWindows.flatMap { window in
+                    window.heldSessionIds.union(window.activeSessionId.map { [$0] } ?? [])
+                })
+            guard let chat = await ChatSessionStore.loadAllAsync().first(where: { !open.contains($0.id) }) else {
+                report("No closed saved chat to own the prompt; it goes to the last focused window.")
+                return nil
+            }
+            report("Owned by “\(chat.title)”, which no window has open.")
+            return chat.id.uuidString
         }
 
         private func track(_ cleanup: @escaping @MainActor () -> Void) -> UUID {
@@ -411,6 +431,9 @@
 
         private func raiseRouted(_ prompt: Prompt, in host: Host?) {
             let timeout = timeout.map { Duration.seconds($0) }
+            if shortTimeouts, [.computerUseConfirm, .cloudVisionConsent, .privacyReview].contains(prompt) {
+                report("\(prompt.title) has no timeout: it waits until answered or the run stops.")
+            }
             switch prompt {
             case .configApproval:
                 track(prompt, in: host) {
