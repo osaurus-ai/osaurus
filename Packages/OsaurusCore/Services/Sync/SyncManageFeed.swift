@@ -149,14 +149,22 @@ final class SyncManageFeed {
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
         // The Privacy Filter page's switches (`privacy_settings`): the filter's saves, and the encrypted-chat
-        // switch, a UserDefaults key the Mac's toggles write directly. Only an actual change republishes.
+        // switch, a UserDefaults key the Mac's toggles write directly. Every UserDefaults save in the app posts, so
+        // only that one switch is read then, and only its change republishes: reading the whole configuration on
+        // each (a file check and a fresh install's defaults, uncached) was work on main for every save.
         // No closure before `receive(on:)`: UserDefaults posts on whichever thread saved, and a closure here is
         // main-actor isolated, so running it there trips the isolation check (crashed on a background save).
         NotificationCenter.default.publisher(for: .privacyFilterConfigurationChanged)
-            .merge(with: NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification))
             .receive(on: DispatchQueue.main)
-            .map { _ in SyncPrivacySettings.current() }
+            .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .map { _ in OsaurusRouter.isEncryptedChatEnabled }
+            // From the switch as it is now, so the first save that flips it counts.
+            .prepend(OsaurusRouter.isEncryptedChatEnabled)
             .removeDuplicates()
+            .dropFirst()
             .sink { _ in MainActor.assumeIsolated { SyncManageFeed.shared.schedulePublish() } }
             .store(in: &cancellables)
         observeTasks()
@@ -1031,24 +1039,35 @@ final class SyncManageFeed {
             // Off the main actor: a protected folder's first read waits on the system's prompt (`SyncMacFolders`).
             switch await SyncMacFolders.list(path: request.path, offset: request.offset ?? 0, device: device) {
             case .success(let listing):
-                // To lay beside a refused start (`start-refused`): which folder was listed, to which device.
-                ArchitectParityLog.write(
-                    "folder-listed",
-                    [
-                        ("path", listing.path ?? "places"), ("entries", listing.entries.count),
-                        ("offset", request.offset ?? 0), ("total", listing.total), ("device", device),
-                        ("access", listing.entries.map { "\($0.name)=\($0.access ?? "open")" }.joined(separator: ",")),
-                        ("fullDisk", listing.path == nil ? SyncMacFolders.hasFullDiskAccess() : nil),
-                    ])
+                // To lay beside a refused start (`start-refused`): which folder was listed, to which device. Debug
+                // only, as the log is: its fields cost a disk check and a string per listing.
+                #if DEBUG
+                    let access = listing.entries.map { "\($0.name)=\($0.access ?? "open")" }
+                    ArchitectParityLog.write(
+                        "folder-listed",
+                        [
+                            ("path", listing.path ?? "places"), ("entries", listing.entries.count),
+                            ("offset", request.offset ?? 0), ("total", listing.total), ("device", device),
+                            ("access", access.joined(separator: ",")),
+                            ("fullDisk", listing.path == nil ? SyncMacFolders.hasFullDiskAccess() : nil),
+                        ])
+                #endif
                 return answered(listing)
             case .failure(.notAllowed): return failed("not_allowed", "That folder can't be opened from your phone.")
             case .failure(.notFound): return failed("folder_not_found", "That folder isn't on this Mac any more.")
             case .failure(.notPermitted(let place)):
                 ArchitectParityLog.write("folder-refused", [("place", place), ("device", device)])
+                // Files & Folders only holds Desktop, Documents and Downloads: any other refusal is the folder's own
+                // permissions, which no switch there changes.
+                guard SyncMacFolders.protectedPlaces.contains(place) else {
+                    return failed(
+                        "not_permitted",
+                        "Osaurus can't open this folder. Check who may read it in its Get Info window on your Desktop.")
+                }
                 return failed(
                     "not_permitted",
-                    "Osaurus isn't allowed to open \(place) on your Desktop. Turn it on in System Settings, "
-                        + "Privacy & Security, Files & Folders.")
+                    "Osaurus isn't allowed to open your \(place) folder. Turn on \(place) Folder for Osaurus in System "
+                        + "Settings, Privacy & Security, Files & Folders.")
             case .failure(.waitingForPermission(let place)):
                 ArchitectParityLog.write("folder-waiting", [("place", place), ("device", device)])
                 // On the Mac too: the person may be holding the phone, the prompt behind them. Once a while, as the

@@ -1312,6 +1312,9 @@
     "That isn't valid JSON. Check the brackets and quotes." : {
 
     },
+    "That model can't chat. Choose a chat model for this step." : {
+
+    },
     "That model isn't available on this Mac." : {
 
     },
