@@ -96,6 +96,14 @@ enum WidgetParameters {
         WorkflowFormFields.fields(fromInputSchema: inputSchema).filter { WorkflowDialogAttention.phoneTypes.contains($0.type) }
     }
 
+    /// Whether Add asks for inputs before a first copy: only when the
+    /// workflow requires one a widget may keep and neither the widget's
+    /// `run_input` nor a default gives it. Optional inputs are left for
+    /// Edit Inputs on the placed widget.
+    static func asksBeforeAdding(_ inputSchema: JSONValue, runInput: [String: JSONValue]) -> Bool {
+        fields(inputSchema).contains { $0.required && $0.defaultValue == nil && runInput[$0.key] == nil }
+    }
+
     /// `values` as a widget keeps them: only fields it may hold, typed as the
     /// schema declares (as a run's input is), empty ones dropped, so an empty
     /// field matches any value. A switch left off counts as empty unless

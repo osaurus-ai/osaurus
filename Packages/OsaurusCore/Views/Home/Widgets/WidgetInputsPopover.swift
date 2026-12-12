@@ -24,8 +24,11 @@ struct WidgetInputsPopover: View {
     private let kept: Set<String>
     @State private var values: [String: JSONValue]
     @State private var problem: String?
+    @State private var formHeight: CGFloat = 0
 
     static let width: CGFloat = 340
+    /// Taller forms scroll, so the title and buttons stay on screen.
+    static let maxFormHeight: CGFloat = 360
 
     init(
         title: String, inputSchema: JSONValue, initial: [String: JSONValue], confirmLabel: String,
@@ -59,7 +62,12 @@ struct WidgetInputsPopover: View {
                     .foregroundStyle(theme.text.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            WorkflowFormView(fields: fields, values: $values, onSubmit: save)
+            ScrollView {
+                WorkflowFormView(fields: fields, values: $values, onSubmit: save)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
+            }
+            .frame(height: min(formHeight, Self.maxFormHeight))
+            .scrollBounceBehavior(.basedOnSize)
             if let problem {
                 HStack(alignment: .top, spacing: theme.space.s6) {
                     Image(systemName: "exclamationmark.circle")
@@ -83,6 +91,7 @@ struct WidgetInputsPopover: View {
         }
         .padding(theme.space.s16)
         .frame(width: Self.width, alignment: .leading)
+        .onChange(of: values) { problem = nil }
     }
 
     private func save() {
