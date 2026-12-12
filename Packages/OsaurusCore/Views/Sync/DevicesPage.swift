@@ -330,7 +330,7 @@ struct DevicesPage: View {
     private func deviceRow(_ device: Device) -> some View {
         SettingsRow(
             title: device.name,
-            description: Self.detail(for: device, model: model),
+            description: Self.grantDetail(for: device) ?? Self.detail(for: device, model: model),
             verbatimTitle: true,
             verbatimDescription: true,
             leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
@@ -368,6 +368,8 @@ struct DevicesPage: View {
             StatusChip(L("This Mac"), tone: .neutral)
         } else if device.revoked {
             StatusChip(L("Removed"), tone: .neutral)
+        } else if device.pending {
+            StatusChip(L("Waiting for Approval"), tone: .warning)
         } else if model.isSyncing(device) {
             StatusChip(L("Syncing"), tone: .accent, showsDot: true, pulses: true)
         } else if model.isConnected(device) {
@@ -412,6 +414,19 @@ struct DevicesPage: View {
                 actionError = error.syncUserMessage
             }
         }
+    }
+
+    /// Account version 2, in place of `detail`: whether a removed device confirmed it erased its copy
+    /// (only its signed receipt confirms it), or that a device is waiting to be let in.
+    static func grantDetail(for device: Device) -> String? {
+        guard !device.isSelf else { return nil }
+        let kind = device.devicePlatform.kindLabel
+        switch device.wipe {
+        case .confirmed: return String(format: L("%@ · Removed, wipe confirmed"), kind)
+        case .unconfirmed: return String(format: L("%@ · Removed, wipe not confirmed"), kind)
+        case .notRemoved: break
+        }
+        return device.pending ? String(format: L("%@ · Waiting for approval"), kind) : nil
     }
 
     // MARK: - An iPhone paired the old way
