@@ -119,7 +119,7 @@ final class ScrollBarStyleController {
     /// their scroller. Wheel ticks have no phase; a gesture styles once, as
     /// it begins.
     private func styleScrollViews(under event: NSEvent) {
-        guard effective != .system || restyled.count > 0 || thinned.count > 0 else { return }
+        guard effective != .system || restyled.anyObject != nil || thinned.anyObject != nil else { return }
         guard event.phase == .began || (event.phase.isEmpty && event.momentumPhase.isEmpty) else { return }
         guard let contentView = event.window?.contentView else { return }
         let point = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
