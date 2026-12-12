@@ -89,15 +89,21 @@ enum SyncMacFolders {
 
     // MARK: Full Disk Access
 
-    /// Whether Osaurus has Full Disk Access: then no folder of the home asks. Told by opening the system's own
-    /// permissions database, which only Full Disk Access may: refused at once otherwise, never a prompt. Opened
-    /// and closed, never read.
-    static func hasFullDiskAccess(home: URL = home) -> Bool {
-        let db = home.appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db").path
-        let fd = open(db, O_RDONLY)
-        guard fd >= 0 else { return false }
-        close(fd)
-        return true
+    /// Whether Osaurus has Full Disk Access: then no folder of the home asks. Told by opening a place only Full Disk
+    /// Access may: the system's permissions database, or Safari's folder in the home. Refused at once otherwise,
+    /// never a prompt; opened and closed, never read. Not the home's own permissions database: a Mac may have none
+    /// (on 2026-12-12 one with the switch on had none, so it was never seen).
+    static func hasFullDiskAccess(home: URL = home, root: URL = URL(fileURLWithPath: "/")) -> Bool {
+        let probes = [
+            root.appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db"),
+            home.appendingPathComponent("Library/Safari"),
+        ]
+        return probes.contains { url in
+            let fd = open(url.path, O_RDONLY)
+            guard fd >= 0 else { return false }
+            close(fd)
+            return true
+        }
     }
 
     /// For the log only (`folder-listed` on the places): each place only Full Disk Access opens, opened or why not,
