@@ -1,6 +1,255 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "1 more in Browse" : {
+
+    },
+    "1 skill or pack has a newer version." : {
+
+    },
+    "Add Skill from File" : {
+
+    },
+    "Add a skill" : {
+
+    },
+    "Add from File…" : {
+
+    },
+    "Add from Link…" : {
+
+    },
+    "Add the skill “%@”" : {
+
+    },
+    "Added \"%@\". %lld need setup." : {
+
+    },
+    "Added and removed together" : {
+
+    },
+    "Added from a link" : {
+
+    },
+    "Adds a connection you can sign in to after adding. It stays off until you do." : {
+
+    },
+    "Adds chat commands" : {
+
+    },
+    "Agents load it when a task calls for it, or type /%@ to use it now." : {
+
+    },
+    "Also included" : {
+
+    },
+    "By %@." : {
+
+    },
+    "By %@. %@" : {
+
+    },
+    "Catalog Settings" : {
+
+    },
+    "Choose a SKILL.md file or a ZIP of a skill folder" : {
+
+    },
+    "Connects to an outside service" : {
+
+    },
+    "Could not add \"%@\": %@" : {
+
+    },
+    "Could not add the file: %@" : {
+
+    },
+    "Could not update \"%@\": %@" : {
+
+    },
+    "Created by Me" : {
+
+    },
+    "Everything in a pack shows as one item on the Installed tab." : {
+
+    },
+    "Everything is up to date" : {
+
+    },
+    "Expects these tools" : {
+
+    },
+    "Found 1 Pack" : {
+
+    },
+    "Found 1 Skill" : {
+
+    },
+    "Found %lld Packs" : {
+
+    },
+    "Found %lld Skills" : {
+
+    },
+    "GitHub Is Limiting Requests" : {
+
+    },
+    "Includes code" : {
+
+    },
+    "Instructions only" : {
+
+    },
+    "Instructions only." : {
+
+    },
+    "Instructions plus 1 reference file." : {
+
+    },
+    "Instructions plus 1 script." : {
+
+    },
+    "Instructions plus %lld reference files and %lld scripts." : {
+
+    },
+    "Instructions plus %lld reference files." : {
+
+    },
+    "Instructions plus %lld scripts." : {
+
+    },
+    "It cannot run anything by itself. An agent follows it using the tools it already has." : {
+
+    },
+    "Listed in %@" : {
+
+    },
+    "Needs" : {
+
+    },
+    "No installed skills match \"%@\"" : {
+
+    },
+    "No scheduled tasks. Its %lld agents are on the Agents page." : {
+
+    },
+    "No scheduled tasks. Its agent is on the Agents page." : {
+
+    },
+    "No skills were found at that link." : {
+
+    },
+    "Not stated" : {
+
+    },
+    "Nothing Found" : {
+
+    },
+    "Nothing in this category" : {
+
+    },
+    "One skill" : {
+
+    },
+    "Pack" : {
+
+    },
+    "Remove \"%@\"? Every skill, command, and connection it added is removed too." : {
+
+    },
+    "Remove \"%@\" from this Mac? You can add it again from Browse." : {
+
+    },
+    "Remove Pack" : {
+
+    },
+    "Remove Skill" : {
+
+    },
+    "Removed \"%@\"" : {
+
+    },
+    "Removes every skill, command, and connection this pack added." : {
+
+    },
+    "Removes the skill from this Mac. You can add it again from Browse." : {
+
+    },
+    "Ships scripts. They run only inside an agent's sandbox, never directly on your Mac." : {
+
+    },
+    "Showing what was saved last time." : {
+
+    },
+    "Skills and tools from %@" : {
+
+    },
+    "Some Collections Did Not Refresh" : {
+
+    },
+    "Some collections could not refresh. Sign in to GitHub in Catalog Settings to raise the limit." : {
+
+    },
+    "Source, license, and files" : {
+
+    },
+    "The instructions could not be loaded." : {
+
+    },
+    "The skill comes with scripts the agent runs in its sandbox when it uses them." : {
+
+    },
+    "The skill folder %@ was not found in the download." : {
+
+    },
+    "This item is no longer in the catalog. Refresh and try again." : {
+
+    },
+    "This pack has 1 setting to fill in." : {
+
+    },
+    "This pack has %lld settings to fill in." : {
+
+    },
+    "This pack has no chat commands." : {
+
+    },
+    "This pack has no connections." : {
+
+    },
+    "This pack has no scheduled tasks." : {
+
+    },
+    "This pack has no skills." : {
+
+    },
+    "Update All" : {
+
+    },
+    "Updates Available" : {
+
+    },
+    "Use it in chat" : {
+
+    },
+    "%lld more in Browse" : {
+
+    },
+    "%@ has nothing Osaurus can add." : {
+
+    },
+    "%lld skills or packs have newer versions." : {
+
+    },
+    "github.com/owner/repo" : {
+
+    },
+    "pack" : {
+
+    },
+    "packs" : {
+
+    },
     "1 domain" : {
 
     },
