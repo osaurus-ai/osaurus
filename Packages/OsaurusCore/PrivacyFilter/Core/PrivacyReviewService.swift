@@ -357,6 +357,10 @@ final class PrivacyReviewService {
                 ? L("The Privacy Filter found 1 item.") : L("The Privacy Filter found \(state.entities.count) items.")
         )
         item.detail = detail
+        // The review's own scope: the root chat, shared with every helper it starts. The producer names the current
+        // session, a helper's own id inside a delegated run, which no chat on the iPhone matches, so the card never
+        // showed and the run waited for good.
+        if let scope = UUID(uuidString: state.sessionId) { item.sessionId = scope }
         AttentionProducers.beginWaiting(itemId: id, step: L("Waiting for privacy review"))
         AttentionCenter.shared.raise(item) { resolution in
             let service = PrivacyReviewService.shared
