@@ -478,6 +478,15 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
             return false
         }
 
+        // DeepSeek-OCR / Unlimited-OCR / Unlimited-SVG (`model_type: deepseekocr`,
+        // `deepseek_vl_v2`) are specialized raster-to-text / raster-to-SVG VLMs
+        // with no chat template or tool-calling protocol.
+        if combined.contains("unlimited_svg") || combined.contains("unlimited_ocr")
+            || combined.contains("deepseek_ocr") || combined.contains("deepseekocr")
+        {
+            return false
+        }
+
         if ModelFamilyNames.isStepFamily(modelName) || ModelFamilyNames.isStepFamily(modelId) {
             // Step 3.7 tool parsing/template selection is owned by the pinned
             // vMLX runtime. Do not block request preflight on large external
@@ -536,6 +545,10 @@ actor MLXService: ToolCapableService, ResponsesGenerationService {
             let modelType = modelType(inConfig: configData)
         else {
             return nil
+        }
+        let normalizedType = modelType.lowercased().replacingOccurrences(of: "-", with: "_")
+        if normalizedType == "deepseekocr" || normalizedType == "deepseek_vl_v2" {
+            return .some(nil)
         }
         // `ToolCallFormat.infer` returns nil to mean "no model-specific format —
         // use the default JSON `<tool_call>{…}</tool_call>` parser" (its
