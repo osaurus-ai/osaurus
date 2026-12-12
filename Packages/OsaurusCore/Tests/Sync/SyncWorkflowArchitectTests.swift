@@ -238,7 +238,7 @@ struct SyncWorkflowArchitectTests {
     }
 
     @Test("a form takes a path back only when this Mac listed it")
-    func listedPathsOnly() throws {
+    func listedPathsOnly() {
         SyncMacFolders._resetForTesting()
         defer { SyncMacFolders._resetForTesting() }
         let home = SyncMacFolders.home.path
@@ -246,7 +246,7 @@ struct SyncWorkflowArchitectTests {
         let typed = WorkflowDialogAttention.phoneValues(["dir": .string(home)], fields: fields, prefill: [:])
         #expect(typed["dir"] == nil)
 
-        let places = try SyncMacFolders.list(path: nil).get()
+        let places = SyncMacFolders.places()
         #expect(places.entries.first?.path == home)
         let picked = WorkflowDialogAttention.phoneValues(["dir": .string(home)], fields: fields, prefill: [:])
         #expect(picked["dir"] == .string(home))
@@ -256,11 +256,11 @@ struct SyncWorkflowArchitectTests {
     }
 
     @Test("a path listed to one phone is an answer only that phone can give")
-    func listedPerDevice() throws {
+    func listedPerDevice() {
         SyncMacFolders._resetForTesting()
         defer { SyncMacFolders._resetForTesting() }
         let home = SyncMacFolders.home.path
-        _ = try SyncMacFolders.list(path: nil, device: "phone-a").get()
+        _ = SyncMacFolders.places(device: "phone-a")
         #expect(SyncMacFolders.wasListed(home, device: "phone-a"))
         #expect(!SyncMacFolders.wasListed(home, device: "phone-b"))
         #expect(!SyncMacFolders.wasListed(home))
@@ -275,8 +275,8 @@ struct SyncWorkflowArchitectTests {
     }
 
     @Test("asking for a folder outside the home folder is refused")
-    func listOutsideHome() {
-        #expect(SyncMacFolders.list(path: "/etc") == .failure(.notAllowed))
-        #expect(SyncMacFolders.list(path: "~/Library") == .failure(.notAllowed))
+    func listOutsideHome() async {
+        #expect(await SyncMacFolders.list(path: "/etc") == .failure(.notAllowed))
+        #expect(await SyncMacFolders.list(path: "~/Library") == .failure(.notAllowed))
     }
 }

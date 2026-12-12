@@ -42,17 +42,63 @@ extension Array where Element == ChatMessage {
     /// independently — keeps the model's input distribution close to
     /// what it was trained on (one user utterance at a time), rather
     /// than concatenating everything into one blob.
-    func scrubbableTexts() -> [String] {
+    /// `testIds`: the `workflow_test` calls, known from the whole conversation when these messages are only part of
+    /// it (`scanForLeaks`'s changed messages), which can leave out the call a result answers; else from these.
+    func scrubbableTexts(testIds: Set<String>? = nil) -> [String] {
         var pieces: [String] = []
         pieces.reserveCapacity(count)
+        let appWritten = appWrittenToolCallIds()
+        let tests = testIds ?? testToolCallIds()
         for message in self {
             // System content is app-controlled boilerplate, not a
             // place user PII appears. Detection on system prompts
             // poisons the classifier output for the whole batch.
             if message.role == "system" { continue }
-            message.appendScrubbableTexts(into: &pieces)
+            if message.isToolResult(in: appWritten) { continue }
+            message.appendScrubbableTexts(into: &pieces, framed: message.isToolResult(in: tests))
         }
         return pieces
+    }
+
+    /// Tool calls whose result Osaurus writes entirely itself from this Mac's own lists, with nothing from the
+    /// person in it: `workflow_discover`'s `models`. Skipped by detection and the leak scan alike, as system prompts
+    /// are: the classifier read model names (Qwen, Kling, Wan) as people and context sizes as addresses, and held
+    /// the Architect's every turn for review. What the model receives is unchanged. `agents` (a shared workspace's
+    /// agent and workspace names, written by other people) and `apps` (its hint repeats the model's query) are
+    /// scanned, as are `docs`, `registry`, `mcp` and `templates`, which bring outside text in.
+    func appWrittenToolCallIds() -> Set<String> {
+        var ids: Set<String> = []
+        for message in self {
+            for call in message.tool_calls ?? [] where Self.isAppWritten(call.function) {
+                ids.insert(call.id)
+            }
+        }
+        return ids
+    }
+
+    /// `workflow_test` calls: their result is the Desktop's own frame (run and step ids, models, statuses) round
+    /// what the steps took in and gave out. Only the frame's values (`ChatMessage.testResultFrameKeys`) are blanked
+    /// before scanning (`ChatMessage.unframedTestResult`): the classifier read a model id as an address and a run
+    /// id as a secret, and held the Architect's test for review. Everything else in the result is scanned as ever.
+    func testToolCallIds() -> Set<String> {
+        var ids: Set<String> = []
+        for message in self {
+            for call in message.tool_calls ?? [] where call.function.name == WorkflowTestTool.toolName {
+                ids.insert(call.id)
+            }
+        }
+        return ids
+    }
+
+    static let appWrittenDiscoverActions: Set<String> = ["models"]
+
+    static func isAppWritten(_ function: ToolCallFunction) -> Bool {
+        guard function.name == WorkflowDiscoverTool.toolName,
+            let data = function.arguments.data(using: .utf8),
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+            let action = object["action"] as? String
+        else { return false }
+        return appWrittenDiscoverActions.contains(action)
     }
 
     /// Start of the latest user turn: the most recent `role == "user"`
@@ -77,8 +123,11 @@ extension Array where Element == ChatMessage {
         }
         var out: [(index: Int, text: String, origin: PrivacySegmentOrigin)] = []
         out.reserveCapacity(count)
+        let appWritten = appWrittenToolCallIds()
+        let tests = testToolCallIds()
         for (index, message) in enumerated() {
             if message.role == "system" { continue }
+            if message.isToolResult(in: appWritten) { continue }
             let origin: PrivacySegmentOrigin
             switch message.role {
             case "assistant": origin = .modelOutput
@@ -86,7 +135,7 @@ extension Array where Element == ChatMessage {
             default: origin = .userInput
             }
             var pieces: [String] = []
-            message.appendScrubbableTexts(into: &pieces)
+            message.appendScrubbableTexts(into: &pieces, framed: message.isToolResult(in: tests))
             out.append(contentsOf: pieces.map { (index: index, text: $0, origin: origin) })
         }
         return out
@@ -111,6 +160,64 @@ extension Array where Element == ChatMessage {
 }
 
 extension ChatMessage {
+    /// A tool result answering one of `ids` (`appWrittenToolCallIds`).
+    func isToolResult(in ids: Set<String>) -> Bool {
+        guard role == "tool", !ids.isEmpty, let callId = tool_call_id else { return false }
+        return ids.contains(callId)
+    }
+
+    /// The keys whose string values in a `workflow_test` result (`WorkflowTestTool.summary`) the Desktop writes
+    /// itself: run and step ids, statuses, model ids, a file's field, source and kind, the example's name. Only
+    /// these are blanked; every other string (outputs, errors, logs, fetched URLs, file names and paths, image
+    /// settings, picked inputs, hints) can carry the person's or the outside world's text and is scanned. A short
+    /// list of what's known safe, never a list of what to scan: a field added later is scanned until it's listed.
+    static let testResultFrameKeys: Set<String> = [
+        "run_id", "id", "status", "model", "node", "field", "source", "media", "example",
+    ]
+
+    /// `content`, a `workflow_test` result, with the Desktop's own string values (`testResultFrameKeys`) blanked:
+    /// each quoted value as the JSON has it, spaces in its place. What's left to detect stands exactly as in the
+    /// content, so a detail found there is still replaced in it. A value also found anywhere else in the result
+    /// stays. Not JSON: all of it scanned.
+    static func unframedTestResult(_ content: String) -> String {
+        guard let data = content.data(using: .utf8),
+            let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        else { return content }
+        var frame: Set<String> = []
+        var kept: Set<String> = []
+        collectTestFrame(root, framed: false, frame: &frame, kept: &kept)
+        var out = content
+        // Longest first, so a value inside a longer one isn't blanked before it.
+        for value in frame.subtracting(kept).sorted(by: { $0.count > $1.count }) {
+            guard
+                let token = try? JSONSerialization.data(
+                    withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]),
+                let quoted = String(data: token, encoding: .utf8)
+            else { continue }
+            out = out.replacingOccurrences(of: quoted, with: String(repeating: " ", count: quoted.count))
+        }
+        return out
+    }
+
+    private static func collectTestFrame(
+        _ node: Any, framed: Bool, frame: inout Set<String>, kept: inout Set<String>
+    ) {
+        switch node {
+        case let object as [String: Any]:
+            // A frame key's own value only: an object or list under one is walked as anything else.
+            for (key, value) in object {
+                let isFrame = testResultFrameKeys.contains(key) && value is String
+                collectTestFrame(value, framed: isFrame, frame: &frame, kept: &kept)
+            }
+        case let array as [Any]:
+            for value in array { collectTestFrame(value, framed: false, frame: &frame, kept: &kept) }
+        case let text as String where !text.isEmpty:
+            if framed { frame.insert(text) } else { kept.insert(text) }
+        default:
+            break
+        }
+    }
+
     /// Hard cap on the per-segment character count handed to the
     /// classifier. Segments above this size are split into chunks of
     /// `maxSegmentChars` characters so a single multi-megabyte paste
@@ -135,9 +242,9 @@ extension ChatMessage {
     /// pasted screenshot bypasses the filter. This is documented in
     /// `docs/PRIVACY_FILTER.md#limitations` and in the master toggle
     /// description.
-    fileprivate func appendScrubbableTexts(into out: inout [String]) {
+    fileprivate func appendScrubbableTexts(into out: inout [String], framed: Bool = false) {
         if let content, !content.isEmpty {
-            ChatMessage.appendCapped(content, into: &out)
+            ChatMessage.appendCapped(framed ? Self.unframedTestResult(content) : content, into: &out)
         }
         if let parts = contentParts {
             for part in parts {

@@ -87,6 +87,10 @@ struct RedactionReviewSheet: View {
             listFocused = true
         }
         .onDisappear { state.sheetDismissed() }
+        // Answered elsewhere (a phone's review also shown here): nothing left to decide.
+        .onChange(of: state.resolved) { _, resolved in
+            if resolved { dismiss() }
+        }
     }
 
     private var headerSubtitle: String {
