@@ -596,6 +596,22 @@ enum PrivacyFilterPipeline {
         return Set(known.map(\.uuidString))
     }
 
+    /// The step ids of the Architect's drafts here (`fetch`, `rewrite`) that appear in `messages`: Osaurus's own
+    /// names for a draft's steps, in its drafts, test results and the model's edits. The classifier read the word
+    /// `fetch` as a person and held the Architect's test for review. Exempt as written only, so the same word
+    /// elsewhere in other casing (a name) is still found. From memory only: never a database read on main.
+    static func draftStepIds(in messages: [ChatMessage]) async -> Set<String> {
+        let ids = await MainActor.run {
+            Set(
+                WorkflowDraftStore.shared.drafts.values.flatMap { draft in
+                    draft.definition.nodes.map(\.id)
+                })
+        }
+        guard !ids.isEmpty else { return [] }
+        let texts = messages.scrubbableTexts()
+        return ids.filter { id in !id.isEmpty && texts.contains { $0.contains(id) } }
+    }
+
     private static func detectReviewAndScrub(
         messages: [ChatMessage],
         scopeId: String,
@@ -621,9 +637,10 @@ enum PrivacyFilterPipeline {
         // category": dropped before review, exempt from the leak scan.
         let userRuleOriginals = relaxed ? Self.userRuleOriginals(in: messages, ruleset: ruleset) : []
         let appIds = await Self.appRecordIds(in: messages)
+        let stepIds = await Self.draftStepIds(in: messages)
         let isExempt: @Sendable (String, EntityCategory) -> Bool = { original, category in
             categoryDecisions[category] == .neverRedact || config.isNeverRedacted(original)
-                || appIds.contains(original.uppercased())
+                || appIds.contains(original.uppercased()) || stepIds.contains(original)
                 || (relaxed && PrivacyFilterConfiguration.confidentialRelaxedCategories.contains(category)
                     && !userRuleOriginals.contains(original))
         }
