@@ -112,6 +112,8 @@ struct SettingsSearchSelfFindProbe {
             ("Contrast", "settings.general.themes.contrast"),
             ("Corners", "settings.general.themes.corners"),
             ("Transparency", "settings.general.themes.transparency"),
+            ("Scroll Bars", "settings.general.themes.scrollBars"),
+            ("Chat Minimap", "settings.general.themes.chatMinimap"),
             ("Reading Size", "settings.general.themes.readingSize"),
             ("Line Spacing", "settings.general.themes.lineSpacing"),
             ("Interface Font", "settings.general.themes.uiFont"),

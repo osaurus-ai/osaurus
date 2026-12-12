@@ -201,6 +201,14 @@ struct SettingsKitLintTests {
             lines in
             countGlyphTextStyles(lines)
         },
+        // `.hidden` (and `showsIndicators: false`) still shows a scroll bar on
+        // macOS while a mouse is connected; only `.never` hides it.
+        Rule(id: "softHiddenScrollIndicators", fix: ".scrollIndicators(.never)") { lines in
+            codeTally(
+                lines, hints: [".scrollIndicators(", "showsIndicators:"],
+                /\.scrollIndicators\([^)\n]*\.hidden\b|showsIndicators:\s*false/
+            )
+        },
     ]
 
     /// `Image(systemName:)` / `Image(nsImage:)` whose own modifier chain

@@ -147,7 +147,7 @@ struct HelpImageAttachmentsRow: View {
             }
         }
         if !images.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: theme.space.s12) {
                     ForEach(images) { image in
                         HelpImageThumbnail(
@@ -170,6 +170,7 @@ struct HelpImageAttachmentsRow: View {
                 .padding(.vertical, theme.space.s6)
                 .padding(.trailing, theme.space.s6)
             }
+            .scrollIndicators(.never)
             .settingsRowChrome()
             .sheet(item: $preview) { preview in
                 HelpImagePreviewSheet(preview: preview) { self.preview = nil }
@@ -307,7 +308,7 @@ struct HelpMessageImages: View {
     @State private var preview: HelpImagePreview?
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: theme.space.s8) {
                 ForEach(attachments) { attachment in
                     HelpRemoteImageThumbnail(threadId: threadId, attachment: attachment) { data in
@@ -316,6 +317,7 @@ struct HelpMessageImages: View {
                 }
             }
         }
+        .scrollIndicators(.never)
         .sheet(item: $preview) { preview in
             HelpImagePreviewSheet(preview: preview) { self.preview = nil }
         }

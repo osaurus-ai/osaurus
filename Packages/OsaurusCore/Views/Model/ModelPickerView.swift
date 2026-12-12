@@ -853,7 +853,7 @@ struct ModelPickerView: View {
     private func tabBar(tabs: [ModelPickerTab]) -> some View {
         let activeKey = effectiveSelectedTabKey(in: tabs)
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: theme.catalogLayoutMetric("component.library.26.elements.layout.modelPickerView.tabBar.horizontalGap", inheriting: theme.space.s6)) {
                     ForEach(tabs) { tab in
                         tabChip(for: tab, activeKey: activeKey)
@@ -863,6 +863,7 @@ struct ModelPickerView: View {
                 .padding(.horizontal, theme.catalogLayoutMetric("component.library.26.elements.layout.modelPickerView.tabBar.paddingX", inheriting: headerInset)).catalogLayoutTarget("component.library.26.elements.layout.modelPickerView.tabBar.paddingX")
                 .padding(.vertical, theme.catalogLayoutMetric("component.library.26.elements.layout.modelPickerView.tabBar.paddingY", inheriting: theme.space.s4)).catalogLayoutTarget("component.library.26.elements.layout.modelPickerView.tabBar.paddingY")
             }
+            .scrollIndicators(.never)
             .onAppear {
                 if let key = activeKey {
                     proxy.scrollTo(key, anchor: .center)

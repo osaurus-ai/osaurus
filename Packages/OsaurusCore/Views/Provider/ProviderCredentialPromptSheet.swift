@@ -134,7 +134,7 @@ struct ProviderCredentialPromptSheet: View {
             VStack(spacing: theme.space.s0) {
                 header
                 bodyDivider
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: theme.space.s16) {
                         if hasBrandedPreset {
                             helpCard
@@ -159,6 +159,7 @@ struct ProviderCredentialPromptSheet: View {
                     // to scroll inside `scrollMaxHeight`.
                     .fixedSize(horizontal: false, vertical: true)
                 }
+                .scrollIndicators(.never)
                 .frame(maxHeight: scrollMaxHeight)
                 footer
             }

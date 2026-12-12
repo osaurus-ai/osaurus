@@ -191,10 +191,11 @@ struct FilterChipScroller<Content: View>: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: spacing ?? theme.space.s6) { content() }
                     .padding(bleed)
             }
+            .scrollIndicators(.never)
             .scrollPosition($position)
             .onScrollGeometryChange(for: ChipRowMetrics.self) { geo in
                 ChipRowMetrics(

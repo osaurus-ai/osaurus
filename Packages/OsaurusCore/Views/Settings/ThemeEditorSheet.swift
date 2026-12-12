@@ -109,6 +109,19 @@ struct ThemeEditorSheet: View {
                     selection: $draft.preferences.transparency,
                     options: ThemeTransparency.allCases.map { .init($0, $0.label, verbatim: true) }
                 )
+                SettingsPickerRow(
+                    title: "Scroll Bars",
+                    description: "When Scrolling hides them until you scroll. macOS's Always setting still wins.",
+                    anchorId: "settings.general.themes.scrollBars",
+                    selection: $draft.preferences.scrollBars,
+                    options: ThemeScrollBars.allCases.map { .init($0, $0.label, verbatim: true) }
+                )
+                SettingsToggle(
+                    title: "Chat Minimap",
+                    description: "Message markers at the right edge of a chat. Hover them to jump to any message.",
+                    anchorId: "settings.general.themes.chatMinimap",
+                    isOn: $draft.preferences.chatMinimap
+                )
             }
             readabilitySection
             advancedSection

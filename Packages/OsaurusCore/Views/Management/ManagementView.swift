@@ -49,6 +49,12 @@ struct ManagementView: View {
 
     private var theme: ThemeProtocol { themeManager.currentTheme }
 
+    /// A page's view identity: a new tab, or a sidebar re-click, builds it fresh.
+    private struct PageIdentity: Hashable {
+        let tab: ManagementTab
+        let restart: Int
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -125,7 +131,7 @@ private extension ManagementView {
                     ManagementChildContainer(tab: tab) {
                         contentView(for: tab)
                     }
-                    .id(tab)
+                    .id(PageIdentity(tab: tab, restart: stateManager.pageRestarts))
                     .transition(.identity)
                 }
             }
@@ -155,7 +161,7 @@ private extension ManagementView {
                 if let tab = ManagementTab.resolved(from: newValue),
                     ManagementTab.visibleCases.contains(tab)
                 {
-                    stateManager.jump(to: tab)
+                    stateManager.selectFromSidebar(tab)
                 }
             }
         )

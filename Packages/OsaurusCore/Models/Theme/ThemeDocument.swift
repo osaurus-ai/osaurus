@@ -143,6 +143,27 @@ public enum ThemeTransparency: String, Codable, Sendable, CaseIterable, Identifi
     }
 }
 
+/// How scroll bars show. macOS "Show scroll bars: Always" wins over every
+/// choice, since it is an accessibility setting.
+public enum ThemeScrollBars: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// macOS decides; with a mouse connected, scroll bars stay on screen.
+    case system
+    /// Overlay scroll bars that show while scrolling, then fade.
+    case whenScrolling
+    /// Overlay scroll bars, thinner and fainter.
+    case minimal
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .system: return L("Follow macOS")
+        case .whenScrolling: return L("When Scrolling")
+        case .minimal: return L("Minimal")
+        }
+    }
+}
+
 /// Which modes the theme supports. A single-mode theme overrides the
 /// app's Appearance setting while it is active.
 public enum ThemeAppearance: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -245,6 +266,9 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
     public var contrast: ThemeContrastLevel
     public var corners: ThemeCorners
     public var transparency: ThemeTransparency
+    public var scrollBars: ThemeScrollBars
+    /// The message ticks at a chat's right edge that open into a jump list.
+    public var chatMinimap: Bool
     public var readability: ThemeReadability
 
     public init(
@@ -253,6 +277,8 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
         contrast: ThemeContrastLevel = .standard,
         corners: ThemeCorners = .rounded,
         transparency: ThemeTransparency = .frosted,
+        scrollBars: ThemeScrollBars = .whenScrolling,
+        chatMinimap: Bool = true,
         readability: ThemeReadability = .default
     ) {
         self.accent = accent
@@ -260,10 +286,14 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
         self.contrast = contrast
         self.corners = corners
         self.transparency = transparency
+        self.scrollBars = scrollBars
+        self.chatMinimap = chatMinimap
         self.readability = readability
     }
 
-    private enum CodingKeys: String, CodingKey { case accent, tone, contrast, corners, transparency, readability }
+    private enum CodingKeys: String, CodingKey {
+        case accent, tone, contrast, corners, transparency, scrollBars, chatMinimap, readability
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -272,6 +302,8 @@ public struct ThemePreferences: Codable, Equatable, Hashable, Sendable {
         contrast = try c.decodeIfPresent(ThemeContrastLevel.self, forKey: .contrast) ?? .standard
         corners = try c.decodeIfPresent(ThemeCorners.self, forKey: .corners) ?? .rounded
         transparency = try c.decodeIfPresent(ThemeTransparency.self, forKey: .transparency) ?? .frosted
+        scrollBars = try c.decodeIfPresent(ThemeScrollBars.self, forKey: .scrollBars) ?? .whenScrolling
+        chatMinimap = try c.decodeIfPresent(Bool.self, forKey: .chatMinimap) ?? true
         readability = try c.decodeIfPresent(ThemeReadability.self, forKey: .readability) ?? .default
     }
 
