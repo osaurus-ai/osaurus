@@ -47,8 +47,9 @@ struct ToastView: View {
         .padding(.horizontal, theme.catalogLayoutMetric("component.library.18.elements.layout.toastView.body.paddingX", inheriting: theme.catalogMetric("padding", fallback: theme.space.s14))).catalogLayoutTarget("component.library.18.elements.layout.toastView.body.paddingX")
         .padding(.vertical, theme.catalogLayoutMetric("component.library.18.elements.layout.toastView.body.paddingY", inheriting: theme.catalogMetric("padding", fallback: theme.space.s12))).catalogLayoutTarget("component.library.18.elements.layout.toastView.body.paddingY")
         .frame(minHeight: theme.catalogMetric("height", fallback: 0))
-        .assignedBaseChrome(18)
-        .toastShadow(theme: theme, isHovering: isHovering)
+        // The floating overlay recipe casts its shadow from the card shape
+        // alone; a shadow on the whole stack also shadowed every button.
+        .assignedBaseChrome(18, fallback: .overlay)
         .onHover { hovering in
             withAnimation(theme.motion.quick) {
                 isHovering = hovering

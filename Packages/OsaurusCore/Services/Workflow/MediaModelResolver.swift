@@ -48,7 +48,7 @@ struct MediaModelCandidate: Equatable, Sendable, Identifiable {
     private var makesImages: Bool { capabilities?.textToImage == true || capabilities?.imageEdit == true }
 
     /// The largest side a step may ask for: the engine's maximum tightened
-    /// by the app's capacity cap (2048 for Qwen-Image 2.1, 1024 otherwise).
+    /// by the app's capacity cap (`q21MaximumDimension` for Qwen-Image 2.1, 1024 otherwise).
     var maxDimension: Int? {
         guard makesImages else { return limits?.maximumDimension }
         let cap = ImageModelRequestPolicy.isQwen21Family(family) ? ImageModelRequestPolicy.q21MaximumDimension : 1024

@@ -430,6 +430,15 @@ struct CodeContentView: NSViewRepresentable {
 /// Minimal NSTextView subclass that draws line numbers in the gutter.
 /// No background drawing, no overlay coordination — just text + line numbers.
 final class CodeNSTextView: NSTextView, CrossSelectableTextView {
+    /// Static fallback link context (used when rendered outside a chat table).
+    var linkContext: ChatLinkContext = ChatLinkContext()
+    /// Live per-chat link context provider.
+    var linkContextProvider: (() -> ChatLinkContext)?
+
+    private var effectiveLinkContext: ChatLinkContext {
+        linkContextProvider?() ?? linkContext
+    }
+
     /// Slice of the thread-wide cross-block selection (see ChatCrossSelection).
     var crossSelectionRange: NSRange? {
         didSet {
@@ -506,8 +515,8 @@ final class CodeNSTextView: NSTextView, CrossSelectableTextView {
         if charIndex < textStorage?.length ?? 0,
             let link = textStorage?.attribute(.link, at: charIndex, effectiveRange: nil)
         {
-            let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
-            if let url { NSWorkspace.shared.open(url); return }
+            ChatLinkHandler.handle(rawLink: link, context: effectiveLinkContext)
+            return
         }
         // See SelectableNSTextView.mouseDown — single-click drags go through
         // the cross-block selection controller (#2129).
@@ -517,6 +526,12 @@ final class CodeNSTextView: NSTextView, CrossSelectableTextView {
         }
         ChatCrossSelection.shared.clear()
         super.mouseDown(with: event)
+    }
+
+    /// Route AppKit's accessibility / context-menu "Open Link" through the same
+    /// resolver so it can never call NSWorkspace.open with an unvalidated URL.
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        ChatLinkHandler.handle(rawLink: link, context: effectiveLinkContext)
     }
 
     override func draw(_ dirtyRect: NSRect) {

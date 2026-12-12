@@ -11557,12 +11557,13 @@ struct ChatView: View {
             .themedAlertScope(.chat(windowState.windowId))
             .overlay(ThemedAlertHost(scope: .chat(windowState.windowId)))
             // osaurus_config plan-review approvals: the dedicated diff
-            // dialog every apply awaits (same process-wide queue pattern as
-            // the Computer Use card). A presenter, not a surface — it routes
-            // the request into this window's ThemedAlertHost, and takes the
-            // scope explicitly because the environment doesn't reach
-            // overlay level.
-            .overlay { ConfigApprovalModal(scope: .chat(windowState.windowId)) }
+            // dialog every apply awaits. A presenter, not a surface — it
+            // routes the request into this window's ThemedAlertHost, only
+            // for the chat that asked, and takes the window explicitly
+            // because the environment doesn't reach overlay level.
+            .overlay {
+                ConfigApprovalModal(windowId: windowState.windowId, activeSessionId: windowState.session.sessionId)
+            }
             .sheet(isPresented: $showTopUpSheet) {
                 CreditsTopUpSheet()
                     .environment(\.theme, theme)
@@ -12561,8 +12562,14 @@ struct ChatView: View {
                 // Computer Use gated-action confirmations. Process-wide queue so
                 // the in-tool loop (which has no ChatSession handle) can park a
                 // request the user resolves; rendered above the input bar like the
-                // other prompt cards, inside the content column.
-                .overlay { ComputerUseConfirmOverlay() }
+                // other prompt cards, inside the content column, only in the
+                // window of the chat that asked.
+                .overlay {
+                    ComputerUseConfirmOverlay(
+                        hostWindowId: windowState.windowId,
+                        activeSessionId: windowState.session.sessionId
+                    )
+                }
                 // Compact windows: the sidebar floats over the content
                 // instead of squeezing it.
                 .overlay { compactSidebarOverlay(layout: layout) }
@@ -13355,7 +13362,8 @@ struct ChatView: View {
                     ? debouncedFindQuery.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                 searchCurrentTurnId: currentFindMatch?.turnId,
                 searchCurrentOccurrence: currentFindMatch?.occurrence ?? 0,
-                scrollToFindOccurrence: scrollToFindOccurrence
+                scrollToFindOccurrence: scrollToFindOccurrence,
+                linkContext: chatLinkContext
             )
             .environment(\.workflowThreadFullWidth, isCreationLayout)
             // Keep message insets inside the scroll view; its scrollbar belongs
@@ -13605,6 +13613,8 @@ private struct IsolatedThreadView: View {
     /// Occurrence the pending `scrollToTurnId` request targets; nil for
     /// turn-level scrolls (minimap).
     var scrollToFindOccurrence: Int? = nil
+    /// Per-chat filesystem context used when resolving clicked file links.
+    var linkContext: ChatLinkContext = ChatLinkContext()
 
     var body: some View {
         let _ = ChatPerfTrace.shared.count("body.IsolatedThreadView")
@@ -13644,7 +13654,8 @@ private struct IsolatedThreadView: View {
             searchHighlightQuery: searchHighlightQuery,
             searchCurrentTurnId: searchCurrentTurnId,
             searchCurrentOccurrence: searchCurrentOccurrence,
-            scrollToFindOccurrence: scrollToFindOccurrence
+            scrollToFindOccurrence: scrollToFindOccurrence,
+            linkContext: linkContext
         )
     }
 }
@@ -13652,6 +13663,22 @@ private struct IsolatedThreadView: View {
 // Reopen ChatView's declaration for the remaining methods (threadCore was
 // inlined into `messageThread` via `IsolatedThreadView` above)
 extension ChatView {
+
+    private var chatLinkContext: ChatLinkContext {
+        let effectiveAgentId = session.agentId ?? windowState.agentId
+        let sandboxEnabled = AgentManager.shared.effectiveAutonomousExec(for: effectiveAgentId)?.enabled == true
+        let sandboxMount: ChatLinkContext.SandboxMount? =
+            sandboxEnabled
+            ? ChatLinkContext.SandboxMount(
+                agentName: SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString)
+            )
+            : nil
+        return ChatLinkContext(
+            workingFolder: session.folderState.rootPath,
+            sandboxMount: sandboxMount,
+            sessionId: session.sessionId?.uuidString
+        )
+    }
 
     private func openUserAttachmentPreview(attachmentId: String) {
         if let img = ChatImageCache.shared.cachedImage(for: attachmentId) {

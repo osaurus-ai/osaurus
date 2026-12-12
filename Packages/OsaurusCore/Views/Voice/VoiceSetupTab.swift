@@ -69,50 +69,33 @@ struct VoiceSetupTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: theme.space.s0) {
-                // Onboarding hero — kept in a narrow, centered column
-                VStack(spacing: theme.space.s0) {
-                    Spacer()
-                        .frame(height: 40)
-
-                    // Requirements checklist (compact)
+            SettingsPageContent {
+                // Onboarding hero, centered in the page column.
+                VStack(spacing: theme.space.s16) {
                     requirementsSection
+                        .padding(.bottom, theme.space.s8)
                         .opacity(hasAppeared ? 1 : 0)
                         .animation(theme.motion.standard.delay(0.05), value: hasAppeared)
 
-                    Spacer()
-                        .frame(height: 24)
-
-                    // Central voice test area — the hero beat of the two-beat
-                    // entrance (house spring; everything else fades in behind it)
+                    // The hero beat of the two-beat entrance (house spring;
+                    // everything else fades in behind it).
                     voiceTestSection
                         .opacity(hasAppeared ? 1 : 0)
                         .scaleEffect(hasAppeared ? 1 : 0.95)
                         .animation(theme.motion.springAnimation, value: hasAppeared)
 
-                    Spacer()
-                        .frame(height: 16)
-
-                    // Privacy footer
                     privacyFooter
                         .opacity(hasAppeared ? 1 : 0)
                         .animation(theme.motion.standard.delay(0.05), value: hasAppeared)
                 }
-                .padding(.horizontal, theme.space.s24)
-                .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
 
-                Spacer()
-                    .frame(height: 40)
-
-                // Shared audio settings (sensitivity + input device) — full width,
-                // matching the other voice settings tabs.
-                audioSettingsSection
-                    .opacity(hasAppeared ? 1 : 0)
-                    .animation(theme.motion.standard.delay(0.05), value: hasAppeared)
-                    .padding(.horizontal, theme.space.s24)
-
-                Spacer()
+                Group {
+                    inputDeviceCard
+                    sensitivitySettingsCard
+                }
+                .opacity(hasAppeared ? 1 : 0)
+                .animation(theme.motion.standard.delay(0.05), value: hasAppeared)
             }
         }
         .onAppear {
@@ -398,13 +381,6 @@ struct VoiceSetupTab: View {
     }
 
     // MARK: - Audio Settings Section
-
-    private var audioSettingsSection: some View {
-        VStack(spacing: theme.settingsSectionGap) {
-            inputDeviceCard
-            sensitivitySettingsCard
-        }
-    }
 
     private var sensitivitySettingsCard: some View {
         SettingsSection(

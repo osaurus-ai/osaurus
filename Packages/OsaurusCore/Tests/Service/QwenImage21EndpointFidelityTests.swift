@@ -120,7 +120,7 @@ struct QwenImage21EndpointFidelityTests {
         let bad = [
             #"{"prompt":"bad","size":""}"#, #"{"prompt":"bad","size":"1248"}"#,
             #"{"prompt":"bad","size":"1248x"}"#, #"{"prompt":"bad","size":"1248x832junk"}"#,
-            #"{"prompt":"bad","size":"1008x1024"}"#, #"{"prompt":"bad","size":"2080x2048"}"#,
+            #"{"prompt":"bad","size":"1008x1024"}"#, #"{"prompt":"bad","size":"4128x2048"}"#,
             #"{"prompt":"bad","width":0}"#, #"{"prompt":"bad","width":-32}"#,
             #"{"prompt":"bad","width":9223372036854775807}"#,
             #"{"prompt":"bad","size":"oops","width":1248,"height":832}"#,
@@ -215,8 +215,11 @@ struct QwenImage21EndpointFidelityTests {
             capabilities: ImageModelRequestPolicy.capabilities(kind: "imageGen", canonical: "qwen-image-2.1"),
             blockedReasons: [], totalBytes: 0)
         let limits = ImageHTTPParameterBuilder.limits(for: info)
-        #expect(limits.max_pixels == 2048 * 2048 && limits.size_multiple == 32 && limits.min_steps == 2)
+        #expect(limits.max_pixels == 4096 * 4096 && limits.size_multiple == 32 && limits.min_steps == 2)
+        #expect(limits.min_dimension == 32 && limits.max_dimension == 4096)
         #expect(limits.supported_sizes.contains("1248x832") && limits.supported_sizes.contains("2048x2048"))
+        #expect(limits.supported_sizes.contains("2400x1792") && limits.supported_sizes.contains("2752x1536"))
+        #expect(limits.supported_sizes.contains("1536x2752") && limits.supported_sizes.contains("2528x1696"))
         let oldInfo = ImageModelInfo(id: "old", canonicalName: "qwen-image", displayName: "old",
             kind: "imageGen", ready: true, quantizationBits: nil, defaultSteps: 20, defaultGuidance: 3.5,
             capabilities: ImageModelRequestPolicy.capabilities(kind: "imageGen", canonical: "qwen-image"),
@@ -267,7 +270,7 @@ struct QwenImage21EndpointFidelityTests {
         // Numeric/family constraints belong to shared admission, not raw JSON parsing.
         // Exercise the real service so deferring validation cannot silently admit a job.
         let f = q21()
-        for raw in [#"{"width":1008}"#, #"{"height":2080}"#, #"{"steps":0}"#,
+        for raw in [#"{"width":1008}"#, #"{"height":4128}"#, #"{"steps":0}"#,
                     #"{"steps":1}"#, #"{"steps":51}"#] {
             let kind = ImageSubagentKind(params: legacy, argumentsJSON: raw)
             try kind.prepareLocalParameters(canonical: "qwen-image-2.1", defaultGuidance: 1)

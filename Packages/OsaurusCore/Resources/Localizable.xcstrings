@@ -1,6 +1,214 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "1 domain" : {
+
+    },
+    "Almost ready…" : {
+
+    },
+    "Already on this Mac" : {
+
+    },
+    "Commands can reach the internet." : {
+
+    },
+    "Commands have no network." : {
+
+    },
+    "Connecting to Osaurus" : {
+
+    },
+    "Copy Linux User" : {
+
+    },
+    "Downloading startup files" : {
+
+    },
+    "Downloading the Linux system" : {
+
+    },
+    "Downloading the sandbox…" : {
+
+    },
+    "Each agent sets its own network in its Sandbox settings. When agents with different settings share the sandbox, it filters each one's web traffic separately and blocks other connections." : {
+
+    },
+    "Every agent in the sandbox can reach the internet. Each agent sets this in its own Sandbox settings." : {
+
+    },
+    "Finishing setup" : {
+
+    },
+    "Network filtered" : {
+
+    },
+    "Network open" : {
+
+    },
+    "No agent in the sandbox can reach the network. Each agent sets this in its own Sandbox settings." : {
+
+    },
+    "Not set up" : {
+
+    },
+    "Reset Environment…" : {
+
+    },
+    "Resetting…" : {
+
+    },
+    "Set per agent" : {
+
+    },
+    "Setting up" : {
+
+    },
+    "Setup didn't finish" : {
+
+    },
+    "Some domains" : {
+
+    },
+    "Starting the sandbox" : {
+
+    },
+    "Starts when an agent needs it" : {
+
+    },
+    "Unpacking the kernel" : {
+
+    },
+    "Web traffic only to the allowed domains; other connections are blocked." : {
+
+    },
+    "%lld CPUs · %lld GB" : {
+
+    },
+    "%lld limited" : {
+
+    },
+    "%lld off" : {
+
+    },
+    "%lld open" : {
+
+    },
+    "%lld domains" : {
+
+    },
+    "Could Not Open File" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei konnte nicht geöffnet werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일을 열 수 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось открыть файл"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开文件"
+          }
+        }
+      }
+    },
+    "Could Not Open Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link konnte nicht geöffnet werden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "링크를 열 수 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось открыть ссылку"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开链接"
+          }
+        }
+      }
+    },
+    "File Not Found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei nicht gefunden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일을 찾을 수 없음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл не найден"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到文件"
+          }
+        }
+      }
+    },
+    "Unsupported Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht unterstützter Link"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지원되지 않는 링크"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неподдерживаемая ссылка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支持的链接"
+          }
+        }
+      }
+    },
     "%@ (your default model)" : {
 
     },
@@ -427,6 +635,40 @@
     },
     "It couldn't be published. Try again." : {
 
+    },
+    "It overlaps %@ on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er überschneidet sich mit %@ auf diesem Mac."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 %@과(와) 겹칩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он пересекается с %@ на этом Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它与此 Mac 上的 %@ 重叠。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它與此 Mac 上的 %@ 重疊。"
+          }
+        }
+      }
     },
     "It's published as Unlisted: the password didn't save. Set it again from Manage." : {
 
@@ -1193,6 +1435,142 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的裝置"
+          }
+        }
+      }
+    },
+    "macOS couldn't create the network (vmnet status %@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS konnte das Netzwerk nicht erstellen (vmnet-Status %@)."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS에서 네트워크를 만들지 못했습니다(vmnet 상태 %@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS не удалось создать сеть (статус vmnet %@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 无法创建网络（vmnet 状态 %@）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 無法建立網路（vmnet 狀態 %@）。"
+          }
+        }
+      }
+    },
+    "macOS denied Osaurus access to virtual networking." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hat Osaurus den Zugriff auf virtuelle Netzwerke verweigert."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS가 Osaurus의 가상 네트워킹 접근을 거부했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS запретила Osaurus доступ к виртуальной сети."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 拒绝了 Osaurus 访问虚拟网络。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 拒絕了 Osaurus 存取虛擬網路。"
+          }
+        }
+      }
+    },
+    "macOS network sharing is busy. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Netzwerkfreigabe von macOS ist ausgelastet. Versuche es gleich noch einmal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 네트워크 공유가 사용 중입니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Общий доступ к сети в macOS занят. Повторите попытку чуть позже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 网络共享正忙。请稍后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 網路共享正忙。請稍後再試。"
+          }
+        }
+      }
+    },
+    "macOS reports the range is in use, either by another app's virtual machine or by a sandbox that only just stopped. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS meldet, dass der Bereich belegt ist – entweder durch die virtuelle Maschine einer anderen App oder durch eine Sandbox, die gerade erst gestoppt wurde. Versuche es gleich noch einmal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS에서 이 범위가 사용 중이라고 보고합니다. 다른 앱의 가상 머신이나 방금 중지된 샌드박스가 사용 중일 수 있습니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS сообщает, что диапазон занят — виртуальной машиной другого приложения или песочницей, которая только что остановилась. Повторите попытку чуть позже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 报告该范围正在使用中，可能是其他应用的虚拟机，或刚刚停止的沙盒。请稍后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 回報該範圍正在使用中，可能是其他 App 的虛擬機器，或剛剛停止的沙盒。請稍後再試。"
           }
         }
       }
@@ -7425,35 +7803,35 @@
         }
       }
     },
-    "The sandbox subnet %@ couldn't be used: %@ Change Subnet in Developer Tools → Sandbox → Settings, or clear it to let the sandbox pick a range." : {
+    "The sandbox subnet %@ couldn't be used: %@ Change Subnet in Developer Tools → Sandbox → Behavior, or clear it to let the sandbox pick a range." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Das Sandbox-Subnetz %1$@ konnte nicht verwendet werden: %2$@ Ändere „Subnetz“ unter Entwicklerwerkzeuge → Sandbox → Einstellungen oder leere das Feld, damit die Sandbox einen Bereich wählt."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "샌드박스 서브넷 %1$@을(를) 사용할 수 없습니다: %2$@ 개발자 도구 → 샌드박스 → 설정에서 서브넷을 변경하거나, 비워 두어 샌드박스가 범위를 고르게 하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Не удалось использовать подсеть песочницы %1$@: %2$@ Измените «Подсеть» в разделе Инструменты разработчика → Песочница → Настройки или очистите поле, чтобы песочница выбрала диапазон сама."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "无法使用沙盒子网 %1$@：%2$@ 请在开发者工具 → 沙盒 → 设置中更改子网，或将其清空，让沙盒自动选择范围。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "無法使用沙盒子網路 %1$@：%2$@ 請在開發者工具 → 沙盒 → 設定中更改子網路，或將其清空，讓沙盒自動選擇範圍。"
           }
         }
@@ -54093,6 +54471,9 @@
     },
     "Add another" : {
 
+    },
+    "Add another…" : {
+      "comment" : "Button in Add widget that adds a further copy of a widget, asking which inputs it uses."
     },
     "Add Another Device" : {
       "localizations" : {
@@ -359141,10 +359522,6 @@
       "comment" : "Title of an action to undo a rename.",
       "isCommentAutoGenerated" : true
     },
-    "Undo the Architect's Change to %@" : {
-      "comment" : "A list of step names, joined with \"and\" and a conjunction.",
-      "isCommentAutoGenerated" : true
-    },
     "Undo the Architect's Last Change" : {
       "comment" : "Title of an action that undoes the last change made by the Architect.",
       "isCommentAutoGenerated" : true
@@ -359257,10 +359634,6 @@
           }
         }
       }
-    },
-    "Undo Your Change to %@" : {
-      "comment" : "A list of step names, joined with \"and\" and a conjunction.",
-      "isCommentAutoGenerated" : true
     },
     "Undo Your Last Change" : {
       "comment" : "Text for the undo button when the change is made by the user.",

@@ -120,6 +120,7 @@ enum ModelFamilyGuidance {
     private static func family(forNormalizedModelType raw: String) -> ModelFamily {
         if raw.contains("qwen") || raw.contains("glm") { return .glmQwen }
         if raw.contains("gemma") { return .googleGemma }
+        if raw == "deepseekocr" || raw == "deepseek_vl_v2" || raw == "deepseek-vl-v2" { return .other }
         if raw.contains("deepseek") { return .deepSeek }
         if ModelFamilyNames.isLFM2Family(raw) { return .lfm2 }
         return .other

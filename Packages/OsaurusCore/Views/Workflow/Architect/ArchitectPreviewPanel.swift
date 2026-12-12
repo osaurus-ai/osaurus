@@ -183,19 +183,19 @@ struct ArchitectPreviewPanel: View {
                     StatusChip(chip.text, tone: chip.tone, showsDot: true, pulses: chip.pulses)
                         .fixedSize()
                 }
-                menu(draft)
+                menu(draft, phase: phase)
             }
         }
     }
 
     @ViewBuilder
-    private func menu(_ draft: WorkflowDraft?) -> some View {
+    private func menu(_ draft: WorkflowDraft?, phase: ArchitectPreviewPhase) -> some View {
         let drafted = draft.map { !ArchitectSidebarPanel.hasNothingDrafted($0.definition) } ?? false
         let deletes = draft != nil && onDelete != nil
         if drafted || onBrowse != nil || deletes {
             SettingsOverflowMenu(help: "More", size: .small) {
                 if let draft, drafted {
-                    draftedItems(draft)
+                    draftedItems(draft, trying: phase == .trying)
                 } else if let onBrowse {
                     Button(action: onBrowse) { Text("Change a Saved Workflow…", bundle: .module) }
                 }
@@ -211,19 +211,22 @@ struct ArchitectPreviewPanel: View {
         }
     }
 
+    /// While a try runs the draft only reads, as its steps do: changing it
+    /// would leave the run and the card describing different workflows.
     @ViewBuilder
-    private func draftedItems(_ draft: WorkflowDraft) -> some View {
+    private func draftedItems(_ draft: WorkflowDraft, trying: Bool) -> some View {
         Button {
             drafts.undo(draft.id)
         } label: {
             Text(verbatim: WorkflowStepActions.undoTitle(draft) ?? L("Undo"))
         }
-        .disabled(draft.history.isEmpty)
+        .disabled(draft.history.isEmpty || trying)
         Button {
             onSetUp?(draft)
         } label: {
             Text("Set Up…", bundle: .module)
         }
+        .disabled(trying)
         if draft.templateID != nil {
             Divider()
             Button {
@@ -231,6 +234,7 @@ struct ArchitectPreviewPanel: View {
             } label: {
                 Text("Save as New Workflow", bundle: .module)
             }
+            .disabled(trying)
         }
     }
 

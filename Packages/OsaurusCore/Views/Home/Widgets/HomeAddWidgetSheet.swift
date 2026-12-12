@@ -226,8 +226,9 @@ private struct HomeAddWidgetRow: View {
 }
 
 /// One widget the picked workflow offers: its name and what it shows, its
-/// size and where the preview comes from, Add (or On Home
-/// with Remove), and the widget drawn as the board will draw it.
+/// size and where the preview comes from, Add (On Home with Remove, or
+/// with Add another when copies can differ by input), and the widget drawn
+/// as the board will draw it.
 private struct HomeAddWidgetOption: View {
     @Environment(\.theme) private var theme
     let item: HomeAddWidgetItem
@@ -313,6 +314,9 @@ private struct HomeAddWidgetOption: View {
         .foregroundStyle(theme.text.tertiary)
     }
 
+    /// A first copy is added as it comes unless the workflow requires an
+    /// input it has no value for; a further copy always asks, since only
+    /// different inputs tell copies apart.
     @ViewBuilder
     private var action: some View {
         if takesInputs {
@@ -321,32 +325,42 @@ private struct HomeAddWidgetOption: View {
                     Label(copiesLabel, systemImage: "checkmark.circle.fill")
                         .textStyle(.caption, weight: 600)
                         .foregroundStyle(theme.text.secondary)
+                    SettingsButton(.secondary, L("Add another…"), icon: "plus", size: .compact, verbatim: true) {
+                        askingInputs = true
+                    }
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: addLabel))
+                } else if WidgetParameters.asksBeforeAdding(
+                    workflow.definition.inputSchema, runInput: widget?.runInput?.objectValue ?? [:])
+                {
+                    SettingsButton(.primary, L("Add…"), icon: "plus", size: .compact, verbatim: true) {
+                        askingInputs = true
+                    }
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: addLabel))
+                } else {
+                    addButton
                 }
-                SettingsButton(.primary, L("Add…"), icon: "plus", size: .compact, verbatim: true) {
-                    askingInputs = true
-                }
-                .fixedSize()
-                .accessibilityLabel(Text(verbatim: addLabel))
-                .popover(isPresented: $askingInputs, arrowEdge: .bottom) {
-                    WidgetInputsPopover(
-                        title: addLabel, inputSchema: workflow.definition.inputSchema,
-                        initial: widget?.runInput?.objectValue ?? [:], confirmLabel: L("Add"),
-                        onSave: { parameters in
-                            let added = withAnimation(theme.motion.quick) {
-                                store.add(
-                                    item.workflowID, widgetID: item.widgetID, size: item.size, parameters: parameters,
-                                    to: board)
-                            }
-                            guard added != nil else {
-                                return board == .home
-                                    ? L("This widget is already on Home with these inputs.")
-                                    : L("This widget is already in this Space with these inputs.")
-                            }
-                            askingInputs = false
-                            return nil
-                        },
-                        onCancel: { askingInputs = false })
-                }
+            }
+            .popover(isPresented: $askingInputs, arrowEdge: .bottom) {
+                WidgetInputsPopover(
+                    title: addLabel, inputSchema: workflow.definition.inputSchema,
+                    initial: widget?.runInput?.objectValue ?? [:], confirmLabel: L("Add"),
+                    onSave: { parameters in
+                        let added = withAnimation(theme.motion.quick) {
+                            store.add(
+                                item.workflowID, widgetID: item.widgetID, size: item.size, parameters: parameters,
+                                to: board)
+                        }
+                        guard added != nil else {
+                            return board == .home
+                                ? L("This widget is already on Home with these inputs.")
+                                : L("This widget is already in this Space with these inputs.")
+                        }
+                        askingInputs = false
+                        return nil
+                    },
+                    onCancel: { askingInputs = false })
             }
         } else if item.isOnBoard {
             HStack(spacing: theme.space.s8) {
@@ -369,17 +383,19 @@ private struct HomeAddWidgetOption: View {
                             : L("Remove \(item.title) from \(store.name(of: board))")))
             }
         } else {
-            SettingsButton(.primary, L("Add"), icon: "plus", size: .compact, verbatim: true) {
-                withAnimation(theme.motion.quick) {
-                    _ = store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
-                }
-            }
-            .fixedSize()
-            .accessibilityLabel(
-                Text(
-                    verbatim: board == .home
-                        ? L("Add \(item.title) to Home") : L("Add \(item.title) to \(store.name(of: board))")))
+            addButton
         }
+    }
+
+    /// Add with the widget's own `run_input`, no questions.
+    private var addButton: some View {
+        SettingsButton(.primary, L("Add"), icon: "plus", size: .compact, verbatim: true) {
+            withAnimation(theme.motion.quick) {
+                _ = store.add(item.workflowID, widgetID: item.widgetID, size: item.size, to: board)
+            }
+        }
+        .fixedSize()
+        .accessibilityLabel(Text(verbatim: addLabel))
     }
 
     private var addLabel: String {

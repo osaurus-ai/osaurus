@@ -491,6 +491,14 @@ final class NativeToolCallGroupView: NSView {
     private let rowStack = NSStackView()
     private var rowViews: [NativeToolCallRowView] = []
 
+    var linkContextProvider: (() -> ChatLinkContext)? {
+        didSet {
+            for row in rowViews {
+                row.linkContextProvider = linkContextProvider
+            }
+        }
+    }
+
     /// pins group height — intrinsic alone is not always honored when only top is pinned to the cell.
     private var groupHeightConstraint: NSLayoutConstraint?
 
@@ -571,6 +579,7 @@ final class NativeToolCallGroupView: NSView {
         while rowViews.count < calls.count {
             let row = NativeToolCallRowView()
             row.translatesAutoresizingMaskIntoConstraints = false
+            row.linkContextProvider = linkContextProvider
             rowStack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: rowStack.widthAnchor).isActive = true
             rowViews.append(row)
@@ -768,6 +777,13 @@ final class NativeToolCallRowView: NSView {
     private var resultSectionTitle: NSTextField?
     private var argsView: NativeMarkdownView?
     private var resultView: NativeMarkdownView?
+
+    var linkContextProvider: (() -> ChatLinkContext)? {
+        didSet {
+            argsView?.linkContextProvider = linkContextProvider
+            resultView?.linkContextProvider = linkContextProvider
+        }
+    }
     /// Cursor-style terminal pane. Mounts in two distinct cases:
     ///   1. .live(entry) — LiveExecRegistry has a running entry for
     ///      this row's tool-call-id. Streams chunks into the view,
@@ -2190,6 +2206,7 @@ final class NativeToolCallRowView: NSView {
         if let v = argsView { return v }
         let v = NativeMarkdownView()
         v.translatesAutoresizingMaskIntoConstraints = false
+        v.linkContextProvider = linkContextProvider
         v.onHeightChanged = { [weak self] in self?.applyHeight() }
         contentContainer.addSubview(v)
         let top = v.topAnchor.constraint(equalTo: argumentsSectionTitle.bottomAnchor, constant: sectionTitleGap)
@@ -2255,6 +2272,7 @@ final class NativeToolCallRowView: NSView {
         }
         let v = NativeMarkdownView()
         v.translatesAutoresizingMaskIntoConstraints = false
+        v.linkContextProvider = linkContextProvider
         v.onHeightChanged = { [weak self] in self?.applyHeight() }
         contentContainer.addSubview(v)
 
