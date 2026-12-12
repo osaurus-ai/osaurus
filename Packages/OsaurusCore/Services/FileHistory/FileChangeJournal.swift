@@ -129,6 +129,12 @@ public actor FileChangeJournal {
     /// Byte budget for a shadow on a volume that can't APFS-clone into the
     /// store (a physical copy of a huge tree would stall every tool call).
     static let maxCopiedShadowBytes: Int64 = 2 * 1024 * 1024 * 1024
+    /// Byte budget for a host-folder shadow EVEN on APFS. Cloning an entire
+    /// large host directory (such as `~/Downloads`) into `~/.osaurus/file-history/shadows`
+    /// pins disk blocks for deleted files and retains private files in a hidden
+    /// directory. Folders above this cap skip whole-folder shadowing and fall
+    /// back to targeted per-file snapshotting.
+    static let maxHostShadowBytes: Int64 = 256 * 1024 * 1024
     /// Directory targets of a precise capture expand to at most this many
     /// entries; beyond it the root falls back to a shadow scan.
     static let maxPreciseEntries = 5_000
@@ -147,6 +153,10 @@ public actor FileChangeJournal {
     let ownershipRepairEnabled: Bool
     /// Entry cap for a shadow-tracked root (lowered in tests).
     let shadowEntryLimit: Int
+    /// Byte cap for host-folder shadows even on APFS (lowered in tests).
+    let hostShadowByteLimit: Int64
+    /// Whether agent file-history capture is enabled.
+    private let isEnabledProvider: @Sendable () -> Bool
     private let legacyBaselinesRoot: URL?
 
     /// sessionId → sets (oldest first). The DB is the durable mirror.
@@ -183,6 +193,18 @@ public actor FileChangeJournal {
 
     static let log = Logger(subsystem: "ai.osaurus", category: "file-history")
 
+    private static let sharedEnabledLock = OSAllocatedUnfairLock(initialState: true)
+
+    /// Mirror of `ChatConfiguration.fileHistoryRetention.enabled` readable from
+    /// actor-isolated capture code without hopping onto the main actor.
+    public nonisolated static func setSharedEnabled(_ enabled: Bool) {
+        sharedEnabledLock.withLock { $0 = enabled }
+    }
+
+    nonisolated static var isSharedEnabled: Bool {
+        sharedEnabledLock.withLock { $0 }
+    }
+
     // MARK: - Init
 
     public init() {
@@ -194,6 +216,8 @@ public actor FileChangeJournal {
         self.hostRootProvider = { rootId, kind in kind.hostURL(agentName: rootId) }
         self.ownershipRepairEnabled = true
         self.shadowEntryLimit = Self.maxShadowEntries
+        self.hostShadowByteLimit = Self.maxHostShadowBytes
+        self.isEnabledProvider = { Self.isSharedEnabled }
         self.legacyBaselinesRoot = OsaurusPaths.root().appendingPathComponent(
             "sandbox-baselines", isDirectory: true)
     }
@@ -206,7 +230,9 @@ public actor FileChangeJournal {
         hostRootProvider: @escaping @Sendable (String, SandboxWorkspaceRootKind) -> URL,
         legacyBaselinesRoot: URL? = nil,
         ownershipRepairEnabled: Bool = false,
-        shadowEntryLimit: Int = FileChangeJournal.maxShadowEntries
+        shadowEntryLimit: Int = FileChangeJournal.maxShadowEntries,
+        hostShadowByteLimit: Int64 = FileChangeJournal.maxHostShadowBytes,
+        isEnabledProvider: @escaping @Sendable () -> Bool = { true }
     ) {
         self.database = database
         self.legacyDatabase = legacyDatabase
@@ -217,6 +243,8 @@ public actor FileChangeJournal {
         self.legacyBaselinesRoot = legacyBaselinesRoot
         self.ownershipRepairEnabled = ownershipRepairEnabled
         self.shadowEntryLimit = shadowEntryLimit
+        self.hostShadowByteLimit = hostShadowByteLimit
+        self.isEnabledProvider = isEnabledProvider
     }
 
     func hostRoot(_ kind: SandboxWorkspaceRootKind, _ rootId: String) -> URL {
@@ -241,6 +269,9 @@ public actor FileChangeJournal {
         targets: [RootTarget]
     ) -> CaptureToken {
         ensureRecovered()
+        if origin == .agent, !isEnabledProvider() {
+            return CaptureToken(setId: UUID(), untrackedReasons: [])
+        }
         var roots: [RootCapture] = []
         var reasons: [String] = []
         for target in Self.dedupe(targets) {
@@ -680,9 +711,11 @@ public actor FileChangeJournal {
 
     /// Drop shadow clones that no capture is using and that either belong
     /// to a root with no remaining history or have sat idle for
-    /// `maxShadowIdleDays`. A pruned shadow is simply re-cloned on the
-    /// root's next opaque capture.
-    func pruneShadows(now: Date = Date()) {
+    /// `maxShadowIdleDays`. When `dropAllUnused` is true, drops every shadow
+    /// not held by an active capture (used when file history is disabled,
+    /// cleared, or over its size cap). A pruned shadow is simply re-cloned on
+    /// the root's next opaque capture.
+    func pruneShadows(now: Date = Date(), dropAllUnused: Bool = false) {
         let fm = FileManager.default
         let base = storeRoot.appendingPathComponent("shadows", isDirectory: true)
         guard let names = try? fm.contentsOfDirectory(atPath: base.path) else { return }
@@ -691,6 +724,14 @@ public actor FileChangeJournal {
             for root in record.roots { inUse.insert(shadowKey(root.kind, root.rootId)) }
         }
         for (key, users) in shadowUsers where users > 0 { inUse.insert(key) }
+        if dropAllUnused {
+            for name in names where !inUse.contains(name) {
+                let dir = base.appendingPathComponent(name, isDirectory: true)
+                try? fm.removeItem(at: dir)
+                shadowManifests[name] = nil
+            }
+            return
+        }
         var referenced: Set<String> = []
         if database.isOpen {
             do {
@@ -751,6 +792,12 @@ public actor FileChangeJournal {
         let live = hostRoot(kind, rootId)
         guard let manifest = scanManifest(root: live) else { return nil }
         let bytes = manifest.values.reduce(Int64(0)) { $0 + $1.size }
+        if kind == .hostFolder, bytes > hostShadowByteLimit {
+            Self.log.warning(
+                "no shadow for host folder: \(bytes) bytes exceeds \(self.hostShadowByteLimit)-byte host shadow cap"
+            )
+            return nil
+        }
         if bytes > Self.maxCopiedShadowBytes,
             !FileObjectStore.canClone(from: live, to: storeRoot)
         {

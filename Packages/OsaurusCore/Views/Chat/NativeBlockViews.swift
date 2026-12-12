@@ -1475,7 +1475,9 @@ final class NativeMarkdownTableView: NSView {
         if weight == .semibold {
             let k = RichTextInspectionStyle.key + "label"
             mutable.enumerateAttributes(in: fullRange) { attributes, range, _ in
-                guard !SelectableTextView.inlineIntent(attributes).contains(.code) else { return }
+                guard attributes[.inlineCodeSpan] == nil,
+                    !SelectableTextView.inlineIntent(attributes).contains(.code)
+                else { return }
                 mutable.addAttribute(.font, value: theme.assignedNativeFont(k, fallback: theme.nsFont(.label)), range: range)
                 mutable.addAttribute(.kern, value: theme.assignedTracking(k) ?? 0, range: range)
             }

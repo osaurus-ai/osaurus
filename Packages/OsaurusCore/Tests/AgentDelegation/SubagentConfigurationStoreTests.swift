@@ -36,7 +36,7 @@ struct SubagentConfigurationStoreTests {
                 policies: ["spawn": .alwaysAllow, "image": .deny]
             ),
             budgets: SubagentBudgets(
-                maxDelegateTokens: 100_000,
+                maxDelegateTokens: SubagentBudgets.tokenBounds.upperBound + 100_000,
                 maxDelegateTurns: 999,
                 maxElapsedSeconds: 99_999
             )

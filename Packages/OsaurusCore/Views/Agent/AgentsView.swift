@@ -5665,6 +5665,9 @@ struct AgentDetailView: View {
             set: { newValue in
                 if let idx = actions.wrappedValue?.firstIndex(where: { $0.id == id }) {
                     actions.wrappedValue?[idx][keyPath: keyPath] = newValue
+                    // Editing a template- or bundle-imported starter makes it
+                    // user-owned so future re-imports preserve the change.
+                    actions.wrappedValue?[idx].source = nil
                     debouncedSave()
                 }
             }
@@ -5914,32 +5917,52 @@ struct AgentDetailView: View {
         // Memory DB deletes run off the main actor — same rationale as
         // `loadMemoryData`: these calls dispatch-sync onto the DB's
         // serial queue and can otherwise stall the appear path.
-        await Task.detached(priority: .userInitiated) {
-            let db = MemoryDatabase.shared
-            if !db.isOpen { try? db.open() }
-            if wipeFacts { try? db.deletePinnedFacts(forAgent: agentScope) }
-            if wipeEpisodes { try? db.deleteEpisodes(forAgent: agentScope) }
-            if wipeChats { try? db.deleteConversationMemory(forAgent: agentScope) }
+        let outcome = await Task.detached(priority: .userInitiated) {
+            AgentDataWiper.wipeMemory(
+                agentScope: agentScope,
+                wipeFacts: wipeFacts,
+                wipeEpisodes: wipeEpisodes,
+                wipeChats: wipeChats
+            )
         }.value
-        if wipeFacts && wipeEpisodes && wipeChats {
-            // Full wipe: the on-disk vector index has nothing left to
-            // serve, so remove it rather than leaving deleted content
-            // in the encrypted store.
+
+        // Only update vector indices for categories whose SQL deletes actually
+        // succeeded, keeping SQL and vector storage consistent.
+        switch outcome.vectorCleanup(
+            requestedChats: wipeChats,
+            requestedFacts: wipeFacts,
+            requestedEpisodes: wipeEpisodes
+        ) {
+        case .deleteAgentIndex:
             await MemorySearchService.shared.deleteAgentIndex(agentId: agentScope)
-        } else if wipeFacts || wipeEpisodes {
-            // Partial wipe: drop the in-memory instance; stale on-disk
-            // vectors resolve to missing SQL rows and are filtered on
-            // read, same as single-item deletes.
+        case .evictAgent:
             await MemorySearchService.shared.evictAgent(agentId: agentScope)
+        case .none:
+            break
         }
         guard agentId == agent.id else { return }
         refreshDetailCaches()
         loadMemoryData()
-        showSuccess(L("Selected data deleted"))
+        if outcome.allSucceeded {
+            showSuccess(L("Selected data deleted"))
+        } else {
+            _ = ToastManager.shared.error(
+                L("Failed to delete selected memory data"),
+                message: outcome.failureSummary
+            )
+        }
     }
 
     private func deletePinnedFact(_ factId: String) {
-        try? MemoryDatabase.shared.deletePinnedFact(id: factId)
+        do {
+            try MemoryDatabase.shared.deletePinnedFact(id: factId)
+        } catch {
+            _ = ToastManager.shared.error(
+                L("Failed to delete pinned fact"),
+                message: error.localizedDescription
+            )
+            return
+        }
         // Drop the matching vector so search can't keep surfacing a fact that
         // no longer exists in SQL (SQL<->vector consistency).
         let agentScope = agent.id.uuidString

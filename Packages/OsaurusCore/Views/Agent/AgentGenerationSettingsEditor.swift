@@ -31,6 +31,9 @@ struct AgentGenerationSettingsEditor: View {
     @State private var defaultsModelID: String?
     @State private var applicability = AgentGenerationApplicability.unrestricted
     @State private var appTopP: Float?
+    @State private var appContextLengthCap: Int?
+    @State private var modelContextLength: Int?
+    @State private var resolvedKVCap: Int?
     @State private var modelOptions: [String: ModelOptionValue] = [:]
 
     private var savedDraft: AgentGenerationDraft {
@@ -44,6 +47,8 @@ struct AgentGenerationSettingsEditor: View {
             modelDefaults: modelDefaults,
             runtime: runtimeDefaults,
             appTopP: appTopP,
+            appContextLengthCap: appContextLengthCap,
+            modelContextLength: defaultsModelID == modelID ? modelContextLength : nil,
             modelOptions: modelOptions,
             draft: draft
         )
@@ -99,6 +104,23 @@ struct AgentGenerationSettingsEditor: View {
                     description: "Upper limit on tokens generated in one response, including reasoning.",
                     field: .maxTokens
                 )
+                parameter(
+                    "Context Window Cap",
+                    description:
+                        "Optional per-agent context window cap (tokens). Inherit follows the model and global cap; never exceeds the model's native window.",
+                    field: .contextLengthCap
+                )
+                if let advisory = Self.contextWindowAdvisory(
+                    requestedCap: draft.contextLengthCap.isCustom ? Int(draft.contextLengthCap.text.trimmingCharacters(in: .whitespacesAndNewlines)) : nil,
+                    resolvedKVCap: resolvedKVCap,
+                    modelContextLength: defaultsModelID == modelID ? modelContextLength : nil,
+                    isLocal: modelIsLocal || (modelID.flatMap { LocalReasoningCapability.localDirectory(forModelId: $0) } != nil)
+                ) {
+                    Text(verbatim: advisory)
+                        .font(SettingsFont.rowDescription)
+                        .foregroundColor(theme.status.warning.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 reasoningControls
                 speculationControls
                 cacheInRAMControls
@@ -182,7 +204,9 @@ struct AgentGenerationSettingsEditor: View {
         ) {
             choices = nil
             defaultsModelID = nil
-            appTopP = ChatConfigurationStore.load().topPOverride
+            let chatConfig = ChatConfigurationStore.load()
+            appTopP = chatConfig.topPOverride
+            appContextLengthCap = chatConfig.contextLengthCap
             modelOptions = modelID.flatMap { ModelOptionsStore.shared.loadOptions(for: $0) } ?? [:]
             let id = modelID
             let local = modelIsLocal
@@ -190,14 +214,19 @@ struct AgentGenerationSettingsEditor: View {
                 let effectiveLocal =
                     local || (id.flatMap { LocalReasoningCapability.localDirectory(forModelId: $0) } != nil)
                 let runtime = await RuntimeConfig.snapshot()
+                let serverSettings = ServerRuntimeSettingsStore.snapshot()
+                let kvCap = ServerRuntimeSettingsStore.resolvedKVRetentionCap(for: serverSettings)
                 let bundle = id.flatMap { effectiveLocal ? LocalGenerationDefaults.defaults(forModelId: $0) : nil } ?? .empty
+                let bundleContext = id.flatMap { effectiveLocal ? ModelInfo.load(modelId: $0)?.model.contextLength : nil }
                 let applicability = AgentGenerationApplicability.resolve(modelID: id, isLocal: effectiveLocal)
-                return (runtime.generation, bundle, applicability, effectiveLocal)
+                return (runtime.generation, bundle, applicability, effectiveLocal, bundleContext, kvCap)
             }.value
             guard !Task.isCancelled else { return }
             runtimeDefaults = snapshot.0
             modelDefaults = snapshot.1
             applicability = snapshot.2
+            modelContextLength = snapshot.4
+            resolvedKVCap = snapshot.5
             defaultsModelID = modelID
             guard let modelID else { return }
             var resolved = await AgentGenerationReasoningChoices.resolve(
@@ -521,6 +550,29 @@ struct AgentGenerationSettingsEditor: View {
         } else {
             inheritedValue(field)
         }
+    }
+
+    /// Advisory shown below the Context Window Cap field when a custom value
+    /// exceeds the model's native window or the local server's RAM-safe KV cap.
+    nonisolated static func contextWindowAdvisory(
+        requestedCap: Int?,
+        resolvedKVCap: Int?,
+        modelContextLength: Int?,
+        isLocal: Bool
+    ) -> String? {
+        guard let requestedCap, requestedCap > 0 else { return nil }
+        var notes: [String] = []
+        if let modelContextLength, modelContextLength > 0, requestedCap > modelContextLength {
+            notes.append(
+                "Exceeds this model's native \(modelContextLength.formatted())-token window; the effective window stays at \(modelContextLength.formatted()) tokens."
+            )
+        }
+        if isLocal, let resolvedKVCap, resolvedKVCap > 0, requestedCap > resolvedKVCap {
+            notes.append(
+                "Exceeds the current RAM-safe KV retention limit (\(resolvedKVCap.formatted()) tokens). Raising KV Retention Override in Server → Settings → Cache uses more unified memory."
+            )
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 
     private func validation(_ message: String) -> some View {

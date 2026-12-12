@@ -44,6 +44,8 @@ extension NSAttributedString.Key {
     static let inspectionMinimumLineHeight = NSAttributedString.Key("osaurus.inspectionLineHeight")
     /// Marks a range as a heading that should have an underline (H1/H2)
     static let headingUnderline = NSAttributedString.Key("osaurus.headingUnderline")
+    /// Marks inline code spans after `.inlinePresentationIntent` is stripped for TextKit 1 font fallback.
+    static let inlineCodeSpan = NSAttributedString.Key("osaurus.inlineCodeSpan")
 }
 
 // MARK: - Selectable Text View
@@ -864,6 +866,7 @@ struct SelectableTextView: NSViewRepresentable {
                 let isBoldCode = traits.contains(.bold) || intent.contains(.stronglyEmphasized)
                 attrString.addAttribute(.font, value: isBoldCode ? font(.code, bold: true) : codeFont, range: range)
                 attrString.addAttribute(.foregroundColor, value: accentColor, range: range)
+                attrString.addAttribute(.inlineCodeSpan, value: true, range: range)
                 attrString.addAttribute(.kern, value: theme.assignedTracking(RichTextInspectionStyle.key + "code") ?? 0, range: range)
                 attrString.addAttribute(.inspectionMinimumLineHeight, value: theme.assignedLineHeight(RichTextInspectionStyle.key + "code", fallback: CGFloat(theme.lineHeight(.code))), range: range)
                 // A code span naming a real knowledge document becomes a
@@ -913,6 +916,13 @@ struct SelectableTextView: NSViewRepresentable {
                 attrString.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             }
         }
+
+        // Remove `.inlinePresentationIntent` once concrete fonts and `.inlineCodeSpan`
+        // markers have been applied. In AppKit TextKit 1 (`NSTextStorage`), leaving
+        // `NSInlinePresentationIntent` attached causes automatic font-fallback
+        // fixing to skip CJK/non-Latin cascade substitution on monospace runs,
+        // producing invisible zero-width null glyphs (`[]` instead of `[中文]`).
+        attrString.removeAttribute(.inlinePresentationIntent, range: fullRange)
     }
 
     /// Read the markdown parser's inline presentation intent off a run's

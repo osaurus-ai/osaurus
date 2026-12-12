@@ -14,16 +14,21 @@ public struct AgentQuickAction: Codable, Identifiable, Sendable, Equatable {
     public var icon: String
     public var text: String
     public var prompt: String
+    /// Optional identifier of the bundle or template that installed this action.
+    /// `nil` means the action is user-owned and must be preserved across template
+    /// or bundle re-imports.
+    public var source: String?
 
-    public init(id: UUID = UUID(), icon: String, text: String, prompt: String) {
+    public init(id: UUID = UUID(), icon: String, text: String, prompt: String, source: String? = nil) {
         self.id = id
         self.icon = icon
         self.text = text
         self.prompt = prompt
+        self.source = source
     }
 
     /// Whether `other` has the same label and prompt, ignoring case and
-    /// surrounding whitespace. Icons and ids don't count.
+    /// surrounding whitespace. Icons, ids, and sources don't count.
     func duplicates(_ other: AgentQuickAction) -> Bool {
         func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         return key(text) == key(other.text) && key(prompt) == key(other.prompt)
@@ -38,6 +43,39 @@ public struct AgentQuickAction: Codable, Identifiable, Sendable, Equatable {
             merged.append(action)
         }
         return merged
+    }
+
+    /// Merge starters from a template or bundle import (`source`) into an agent's
+    /// existing starters without wiping user-owned entries.
+    ///
+    /// - Entries whose `source != source` (including all user-owned entries where
+    ///   `source == nil` and legacy entries decoded without a source) stay in
+    ///   their original order with their original ids.
+    /// - Entries previously installed by the same `source` are replaced by
+    ///   `incoming` (stamped with `source`), skipping any incoming entry that
+    ///   duplicates a preserved entry.
+    public static func mergingImported(
+        _ incoming: [AgentQuickAction],
+        from source: String,
+        into existing: [AgentQuickAction]?
+    ) -> [AgentQuickAction] {
+        let stamped = incoming.map { action -> AgentQuickAction in
+            var copy = action
+            copy.source = source
+            return copy
+        }
+        guard let existing else {
+            var deduplicated: [AgentQuickAction] = []
+            for action in stamped where !deduplicated.contains(where: { $0.duplicates(action) }) {
+                deduplicated.append(action)
+            }
+            return deduplicated
+        }
+        var preserved = existing.filter { $0.source != source }
+        for action in stamped where !preserved.contains(where: { $0.duplicates(action) }) {
+            preserved.append(action)
+        }
+        return preserved
     }
 
     /// Built-in chat quick actions. Localized at access time: defaults only

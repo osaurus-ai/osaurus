@@ -36,7 +36,7 @@ enum AgentGenerationApplicability: Equatable, Sendable {
         case .temperature, .topP, .topK, .minP,
             .repetitionPenalty, .frequencyPenalty, .presencePenalty:
             return false
-        case .maxTokens, .seed, .stop, .templateKwargs:
+        case .maxTokens, .contextLengthCap, .seed, .stop, .templateKwargs:
             return true
         }
     }
