@@ -26,6 +26,11 @@ struct SkillCatalogLinkSheet: View {
     @State private var errorMessage: String?
     @State private var keepCollection = false
 
+    init(onAdd: @escaping (SkillCatalogEntry) -> Void, onClose: @escaping () -> Void) {
+        self.onAdd = onAdd
+        self.onClose = onClose
+    }
+
     private var canLookUp: Bool { !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isLooking }
 
     private var isAlreadyCollection: Bool {

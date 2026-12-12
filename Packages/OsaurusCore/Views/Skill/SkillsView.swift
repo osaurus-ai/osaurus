@@ -150,6 +150,39 @@ struct SkillsView: View {
     // MARK: Body
 
     var body: some View {
+        alerts(sheets(page))
+            .onChange(of: isProcessing || skillManager.isRefreshing) { _, newValue in
+                if newValue {
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 2_500_000_000)
+                        if isProcessing || skillManager.isRefreshing {
+                            withAnimation(theme.motion.quick) { showProgress = true }
+                        }
+                    }
+                } else {
+                    withAnimation(theme.motion.quick) { showProgress = false }
+                }
+            }
+            .onChange(of: skillManager.skills) { _, _ in packs.refresh() }
+            .onChange(of: presentKinds) { _, kinds in
+                if let installedFilter, !kinds.contains(installedFilter) { self.installedFilter = nil }
+            }
+            .onAppear {
+                catalog.loadIfNeeded()
+                routeSettingsLanding(highlightCoordinator.pending)
+                Task { @MainActor in
+                    await skillManager.refresh()
+                    packs.refresh()
+                    withAnimation(theme.motion.standard.delay(0.05)) { hasAppeared = true }
+                }
+            }
+            .onChange(of: highlightCoordinator.pending) { _, pending in routeSettingsLanding(pending) }
+            .onChange(of: exportingSkill) { _, skill in
+                if let skill { Task { @MainActor in exportSkill(skill) } }
+            }
+    }
+
+    private var page: some View {
         ZStack {
             if let entry = catalogDetail {
                 SkillCatalogDetailView(
@@ -180,132 +213,117 @@ struct SkillsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.surface.canvas)
         .environment(\.theme, theme)
-        .sheet(isPresented: $isCreating) {
-            SkillEditorSheet(
-                mode: .create,
-                onSave: { skill in
-                    Task { @MainActor in
-                        isProcessing = true
-                        defer { isProcessing = false }
-                        await skillManager.create(
-                            name: skill.name,
-                            description: skill.description,
-                            version: skill.version,
-                            author: skill.author,
-                            category: skill.category,
-                            keywords: skill.keywords,
-                            instructions: skill.instructions
-                        )
-                        isCreating = false
-                        showToast(L("Created \"\(skill.name)\""))
-                    }
-                },
-                onCancel: { isCreating = false }
-            )
-        }
-        .sheet(item: $editingSkill) { skill in
-            SkillEditorSheet(
-                mode: .edit(skill),
-                onSave: { updated in
-                    Task { @MainActor in
-                        isProcessing = true
-                        defer { isProcessing = false }
-                        await skillManager.update(updated)
-                        editingSkill = nil
-                        showToast(L("Updated \"\(updated.name)\""))
-                    }
-                },
-                onCancel: { editingSkill = nil }
-            )
-        }
-        .sheet(isPresented: $showLinkSheet) {
-            SkillCatalogLinkSheet(onAdd: { add($0) }, onClose: { showLinkSheet = false })
+    }
+
+    private func sheets<Content: View>(_ content: Content) -> some View {
+        content
+            .sheet(isPresented: $isCreating) {
+                SkillEditorSheet(
+                    mode: .create,
+                    onSave: { skill in
+                        Task { @MainActor in
+                            isProcessing = true
+                            defer { isProcessing = false }
+                            await skillManager.create(
+                                name: skill.name,
+                                description: skill.description,
+                                version: skill.version,
+                                author: skill.author,
+                                category: skill.category,
+                                keywords: skill.keywords,
+                                instructions: skill.instructions
+                            )
+                            isCreating = false
+                            showToast(L("Created \"\(skill.name)\""))
+                        }
+                    },
+                    onCancel: { isCreating = false }
+                )
+            }
+            .sheet(item: $editingSkill) { skill in
+                SkillEditorSheet(
+                    mode: .edit(skill),
+                    onSave: { updated in
+                        Task { @MainActor in
+                            isProcessing = true
+                            defer { isProcessing = false }
+                            await skillManager.update(updated)
+                            editingSkill = nil
+                            showToast(L("Updated \"\(updated.name)\""))
+                        }
+                    },
+                    onCancel: { editingSkill = nil }
+                )
+            }
+            .sheet(isPresented: $showLinkSheet) {
+                SkillCatalogLinkSheet(onAdd: { add($0) }, onClose: { showLinkSheet = false })
+                    .environment(\.theme, theme)
+            }
+            .sheet(isPresented: $showCatalogSettings) {
+                SkillCatalogSettingsSheet(
+                    onAddFromLink: {
+                        showCatalogSettings = false
+                        showLinkSheet = true
+                    },
+                    onClose: { showCatalogSettings = false }
+                )
                 .environment(\.theme, theme)
-        }
-        .sheet(isPresented: $showCatalogSettings) {
-            SkillCatalogSettingsSheet(
-                onAddFromLink: {
-                    showCatalogSettings = false
-                    showLinkSheet = true
+            }
+            .sheet(item: $packConfigTarget) { target in
+                if let snapshot = target.snapshot {
+                    ClaudePluginUserConfigSheet(
+                        pluginId: target.pluginId,
+                        pluginName: target.displayName,
+                        pluginVersion: target.version,
+                        fields: snapshot.userConfigSpec,
+                        onSave: {
+                            packConfigTarget = nil
+                            packs.refresh()
+                        }
+                    )
+                }
+            }
+    }
+
+    private func alerts<Content: View>(_ content: Content) -> some View {
+        content
+            .alert(L("Replace Existing Skill?"), isPresented: $showOverwriteConfirmation) {
+                Button(L("Cancel"), role: .cancel) {
+                    pendingOverwriteImportURL = nil
+                    pendingOverwriteSkillName = ""
+                }
+                Button(L("Replace"), role: .destructive) {
+                    guard let url = pendingOverwriteImportURL else { return }
+                    pendingOverwriteImportURL = nil
+                    pendingOverwriteSkillName = ""
+                    Task { @MainActor in
+                        await performSkillImport(from: url, overwriteExisting: true)
+                    }
+                }
+            } message: {
+                Text(overwriteMessage)
+            }
+            .themedAlert(
+                L("Remove \(pendingRemoval?.name ?? "")?"),
+                isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
+                message: removalMessage,
+                primaryButton: .destructive(L("Remove")) {
+                    if let entry = pendingRemoval { remove(entry) }
                 },
-                onClose: { showCatalogSettings = false }
+                secondaryButton: .cancel(L("Cancel"))
             )
-            .environment(\.theme, theme)
-        }
-        .sheet(item: $packConfigTarget) { target in
-            if let snapshot = target.snapshot {
-                ClaudePluginUserConfigSheet(
-                    pluginId: target.pluginId,
-                    pluginName: target.displayName,
-                    pluginVersion: target.version,
-                    fields: snapshot.userConfigSpec,
-                    onSave: {
-                        packConfigTarget = nil
-                        packs.refresh()
-                    }
-                )
-            }
-        }
-        .alert(L("Replace Existing Skill?"), isPresented: $showOverwriteConfirmation) {
-            Button(L("Cancel"), role: .cancel) {
-                pendingOverwriteImportURL = nil
-                pendingOverwriteSkillName = ""
-            }
-            Button(L("Replace"), role: .destructive) {
-                guard let url = pendingOverwriteImportURL else { return }
-                pendingOverwriteImportURL = nil
-                pendingOverwriteSkillName = ""
-                Task { @MainActor in
-                    await performSkillImport(from: url, overwriteExisting: true)
-                }
-            }
-        } message: {
-            Text(
-                L(
-                    "A skill named \"\(pendingOverwriteSkillName)\" already exists. Replacing it overwrites its instructions and files."
-                )
-            )
-        }
-        .themedAlert(
-            L("Remove \(pendingRemoval?.name ?? "")?"),
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
-            message: pendingRemoval?.kind == .pack
-                ? L("Removes every skill, command, and connection this pack added.")
-                : L("Removes the skill from this Mac. You can add it again from Browse."),
-            primaryButton: .destructive(L("Remove")) {
-                if let entry = pendingRemoval { remove(entry) }
-            },
-            secondaryButton: .cancel(L("Cancel"))
+    }
+
+    private var overwriteMessage: String {
+        L(
+            "A skill named \"\(pendingOverwriteSkillName)\" already exists. Replacing it overwrites its instructions and files."
         )
-        .onChange(of: isProcessing || skillManager.isRefreshing) { _, newValue in
-            if newValue {
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    if isProcessing || skillManager.isRefreshing {
-                        withAnimation(theme.motion.quick) { showProgress = true }
-                    }
-                }
-            } else {
-                withAnimation(theme.motion.quick) { showProgress = false }
-            }
-        }
-        .onChange(of: skillManager.skills) { _, _ in packs.refresh() }
-        .onChange(of: presentKinds) { _, kinds in
-            if let installedFilter, !kinds.contains(installedFilter) { self.installedFilter = nil }
-        }
-        .onAppear {
-            catalog.loadIfNeeded()
-            routeSettingsLanding(highlightCoordinator.pending)
-            Task { @MainActor in
-                await skillManager.refresh()
-                packs.refresh()
-                withAnimation(theme.motion.standard.delay(0.05)) { hasAppeared = true }
-            }
-        }
-        .onChange(of: highlightCoordinator.pending) { _, pending in routeSettingsLanding(pending) }
-        .onChange(of: exportingSkill) { _, skill in
-            if let skill { Task { @MainActor in exportSkill(skill) } }
-        }
+    }
+
+    private var removalMessage: String {
+        pendingRemoval?.kind == .pack
+            ? L("Removes every skill, command, and connection this pack added.")
+            : L("Removes the skill from this Mac. You can add it again from Browse.")
     }
 
     /// Search results for controls in Catalog Settings open the sheet.

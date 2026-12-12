@@ -102,6 +102,20 @@ struct SkillCatalogBrowseView: View {
     @State private var selectedCategory: String?
     @State private var selectedCollection: String?
 
+    init(
+        searchText: String,
+        hasAppeared: Bool,
+        onOpen: @escaping (SkillCatalogEntry) -> Void,
+        onAdd: @escaping (SkillCatalogEntry) -> Void,
+        onOpenSettings: @escaping () -> Void
+    ) {
+        self.searchText = searchText
+        self.hasAppeared = hasAppeared
+        self.onOpen = onOpen
+        self.onAdd = onAdd
+        self.onOpenSettings = onOpenSettings
+    }
+
     private var grid: [GridItem] {
         [GridItem(.adaptive(minimum: 300), spacing: theme.libraryGridGap, alignment: .top)]
     }
@@ -265,6 +279,18 @@ struct SkillCatalogDetailView: View {
     @State private var showDetails = false
     @State private var instructions: String?
     @State private var isLoadingInstructions = false
+
+    init(
+        entry: SkillCatalogEntry,
+        onBack: @escaping () -> Void,
+        onAdd: @escaping () -> Void,
+        onRemove: @escaping () -> Void
+    ) {
+        self.entry = entry
+        self.onBack = onBack
+        self.onAdd = onAdd
+        self.onRemove = onRemove
+    }
 
     private var isAdded: Bool { catalog.isAdded(entry) }
     private var isBusy: Bool { catalog.busyEntryIds.contains(entry.id) }
