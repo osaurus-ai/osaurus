@@ -310,6 +310,15 @@ struct WorkflowAppRequirementTests {
         let empty = try #require(JSONValue.parse(none)?.objectValue?["result"]?.objectValue)
         #expect(empty["count"] == .number(0))
         #expect(empty["hint"]?.stringValue?.contains("bundle id") == true)
+
+        let all = WorkflowDiscoverTool.apps(
+            query: "",
+            limit: 10,
+            installed: installed,
+            tool: "workflow_discover"
+        )
+        let listed = try #require(JSONValue.parse(all)?.objectValue?["result"]?.objectValue)
+        #expect(listed["count"] == .number(Double(installed.count)))
     }
 
     @Test
