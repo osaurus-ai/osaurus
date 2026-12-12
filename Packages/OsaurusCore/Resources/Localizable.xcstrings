@@ -58986,6 +58986,12 @@
             "value" : "Rootfs der Agent-Umgebung"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェント環境の rootfs"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59631,6 +59637,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Stammverzeichnis des Arbeitsbereichs des Agenten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "エージェントワークスペースのルート"
           }
         },
         "ko" : {
@@ -69846,6 +69858,12 @@
             "value" : "Apple-Silizium ist erforderlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apple Silicon が必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -79975,6 +79993,12 @@
             "value" : "Host-Socket wird gebunden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ホストソケットをバインド中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -80987,6 +81011,12 @@
             "value" : "Container wird gestartet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンテナを起動中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -81019,6 +81049,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Linux-VM wird gestartet"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Linux VM を起動中"
           }
         },
         "ko" : {
@@ -84524,6 +84560,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Cache-Verzeichnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キャッシュディレクトリ"
           }
         },
         "ko" : {
@@ -100877,6 +100919,12 @@
             "value" : "Konfigurationsverzeichnis"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "設定ディレクトリ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -101337,6 +101385,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sandbox wird konfiguriert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを設定中"
           }
         },
         "ko" : {
@@ -105386,6 +105440,12 @@
             "value" : "Container-Root"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンテナのルート"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -105494,6 +105554,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Container-Statusverzeichnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンテナ状態ディレクトリ"
           }
         },
         "ko" : {
@@ -115789,6 +115855,12 @@
             "value" : "Benutzerdefiniertes Sandbox-Root ist aktiv"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムサンドボックスルートが有効です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -124084,6 +124156,12 @@
             "value" : "Das Verzeichnis existiert."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ディレクトリが存在します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -128236,6 +128314,12 @@
             "value" : "Init-Dateisystem wird heruntergeladen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "init ファイルシステムをダウンロード中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -128268,6 +128352,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Linux-Kernel wird heruntergeladen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Linux カーネルをダウンロード中"
           }
         },
         "ko" : {
@@ -138759,6 +138849,12 @@
             "value" : "Umwelt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "環境"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -142545,6 +142641,12 @@
             "value" : "Ich habe eine Datei erwartet, aber ein Verzeichnis gefunden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルが必要ですが、ディレクトリが見つかりました。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -145136,6 +145238,12 @@
             "value" : "Kernel wird extrahiert"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カーネルを展開中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -147097,6 +147205,12 @@
             "value" : "Die Datei existiert und ist lesbar."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルが存在し、読み取り可能です。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -147165,6 +147279,12 @@
             "value" : "Datei existiert, ist aber nicht lesbar."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルが存在しますが、読み取りできません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -147197,6 +147317,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Datei existiert, ist aber nicht schreibbar."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルが存在しますが、書き込みできません。"
           }
         },
         "ko" : {
@@ -151862,6 +151988,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Freier Speicherplatz konnte nicht nachgewiesen werden"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "空きディスク容量を確認できませんでした"
           }
         },
         "ko" : {
@@ -162280,6 +162412,12 @@
             "value" : "Host-Brückenbuchse"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ホストブリッジソケット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -170848,6 +170986,12 @@
             "value" : "Init-Dateisystem-Asset"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "init ファイルシステムアセット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -173795,6 +173939,12 @@
             "value" : "Installing bundled kernel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "同梱カーネルをインストール中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -173867,6 +174017,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Gast-Shim wird installiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ゲスト内 shim をインストール中"
           }
         },
         "ko" : {
@@ -178821,6 +178977,12 @@
             "value" : "Kernelvermögen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カーネルアセット"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -178854,6 +179016,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Kernel-Asset-Verzeichnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カーネルアセットディレクトリ"
           }
         },
         "ko" : {
@@ -233894,6 +234062,12 @@
             "value" : "Osaurus-Wurzel"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus ルート"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -259382,6 +259556,12 @@
             "value" : "Pulling init filesystem"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "init ファイルシステムを取得中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -279289,6 +279469,12 @@
             "value" : "GitHub-Spiegel wird aufgeloest"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub ミラーを解決中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -280558,6 +280744,12 @@
             "value" : "Plugin-Abhaengigkeiten werden wiederhergestellt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインの依存関係を復元中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -280592,6 +280784,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stellt Plugins wieder her"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインを復元中"
           }
         },
         "ko" : {
@@ -284273,6 +284471,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rootfs-Vorlage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "rootfs テンプレート"
           }
         },
         "ko" : {
@@ -290029,6 +290233,12 @@
             "value" : "Der Laufzeit-Socket-Pfad ist vorhanden."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ランタイムソケットパスが存在します。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291062,6 +291272,12 @@
             "value" : "Sandbox-Bereinigung unvollstaendig"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスのクリーンアップが未完了"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291131,6 +291347,12 @@
             "value" : "Sandbox-Konfiguration"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス設定"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291165,6 +291387,12 @@
             "value" : "Sandbox-Konfiguration konnte nicht entschlüsselt werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス設定をデコードできませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291197,6 +291425,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Sandbox-Konfigurationsdatei fehlt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックス設定ファイルがありません"
           }
         },
         "ko" : {
@@ -291266,6 +291500,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox ist auf diesem System nicht verfügbar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このシステムではサンドボックスを利用できません"
           }
         },
         "ko" : {
@@ -291525,6 +291765,12 @@
             "value" : "Sandbox-Ressourcen entfernt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスリソースを削除済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -291591,6 +291837,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Die Einrichtung der Sandbox ist nicht abgeschlossen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスのセットアップが完了していません"
           }
         },
         "ko" : {
@@ -308370,6 +308622,12 @@
             "value" : "Gemeinsamer Arbeitsbereich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "共有ワークスペース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -320511,6 +320769,12 @@
             "value" : "Host-API-Bridge wird gestartet"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ホスト API ブリッジを開始中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -329663,6 +329927,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Temporäres Verzeichnis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一時ディレクトリ"
           }
         },
         "ko" : {
@@ -360336,6 +360606,12 @@
             "value" : "Zwischengespeichertes Image wird entpackt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キャッシュ済みイメージを展開中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -360368,6 +360644,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sandbox-Image wird entpackt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスイメージを展開中"
           }
         },
         "ko" : {
@@ -360671,6 +360953,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Unbewiesen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未確認"
           }
         },
         "ko" : {
@@ -361246,6 +361534,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Archiv wird entpackt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "アーカイブを展開中"
           }
         },
         "ko" : {
@@ -381025,6 +381319,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Arbeitsplatzhalterung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ワークスペースのマウント"
           }
         },
         "ko" : {
