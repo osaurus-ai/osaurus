@@ -163,7 +163,7 @@ final class SyncStatusModel: ObservableObject {
         controlList = SyncControlStore.load() ?? SyncControlList()
         guard let core = service.core else {
             isOpen = false
-            openError = service.lastOpenError?.syncUserMessage
+            openError = service.lastOpenErrorMessage
             devices = []
             peers = []
             relays = []

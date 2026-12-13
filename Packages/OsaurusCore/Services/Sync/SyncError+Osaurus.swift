@@ -80,12 +80,36 @@ extension SyncError: ForwardVersionStoreError {
         default: return .unknown
         }
     }
+
+    /// `storageIssueKind` for a failed open. After a newer build opened sync
+    /// on this Mac (`SyncBuildHistory`), `corrupt` most likely means that
+    /// build's database, intact, so it reads as a newer version: update, and
+    /// no Reset.
+    func openIssueKind(afterNewerBuild: Bool) -> StorageOpenIssueKind {
+        afterNewerBuild && code == SyncErrorCode.corrupt ? .forwardVersion : storageIssueKind
+    }
+
+    /// `userMessage` for a failed open, with the same rule as `openIssueKind`.
+    func openUserMessage(afterNewerBuild: Bool) -> String {
+        guard openIssueKind(afterNewerBuild: afterNewerBuild) == .forwardVersion else { return userMessage }
+        return SyncError.NewerDatabase(code: SyncErrorCode.newerDatabase, detail: "").userMessage
+    }
 }
 
 extension Error {
     /// Copy for an error thrown by a sync call, or the error's own description.
     var syncUserMessage: String {
         (self as? SyncError)?.userMessage ?? localizedDescription
+    }
+
+    /// Copy for a failed open (`SyncError.openUserMessage`).
+    func syncOpenUserMessage(afterNewerBuild: Bool) -> String {
+        (self as? SyncError)?.openUserMessage(afterNewerBuild: afterNewerBuild) ?? localizedDescription
+    }
+
+    /// Kind for a failed open (`SyncError.openIssueKind`).
+    func syncOpenIssueKind(afterNewerBuild: Bool) -> StorageOpenIssueKind {
+        (self as? SyncError)?.openIssueKind(afterNewerBuild: afterNewerBuild) ?? StorageOpenIssueKind.classify(self)
     }
 
     /// Code and detail for logs.

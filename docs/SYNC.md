@@ -288,7 +288,8 @@ From osaurus-sync 0.1.0-beta.6:
   screen, since the core keeps the offer open. A confirmation that arrives with no pairing in
   progress is ignored, which hands over nothing. A beta.6 Mac doesn't add a device running an
   older core, so the iPhone and Windows apps must ship beta.6 before pairing with this build.
-  Links are `osaurus-pair:2:`; a `:1:` link from an older Mac still pairs, without the number.
+  Links are `osaurus-pair:2:`. A `:1:` link from a Mac before beta.6 is refused from 0.2.0-beta.1
+  on (see below).
 - **Signed app data.** Conversation app data reports the device that signed each value.
   `SyncHostedRunContract.readFromAllowedDevice` reads run control (Stop), tool approval answers
   and secret prompt answers only when the signer is this Mac or a current device on this Mac's
@@ -315,6 +316,28 @@ From osaurus-sync 0.1.0-beta.10:
   Changing the consent reopens the core. A key the core rejects (`invalidInput`) opens it again
   without metrics, so a bad published value can't stop sync. The iPhone and Windows apps read
   the same fields under their own usage-analytics consent, applied at their next open.
+
+From osaurus-sync 0.2.0-beta.1:
+
+- **Old pairing links are refused.** An `osaurus-pair:1:` link, from a Mac before beta.6, fails
+  in `pairWithOffer` with `invalidInput` and a reason asking to update that Mac, instead of
+  pairing without the confirmation number. Anyone who saw such a link could have answered in
+  that Mac's place.
+- **Account version 2 is in the core, switched off.** No account moves to it until the app calls
+  `upgradeAccount` or `recoverAccount`, which this build does only in tests. Version 2 must not
+  be offered to users until an osaurus-sync release has the removal fix (osaurus-sync #41), a
+  per-grant revoke for it or an accepted trade-off, and the pairing design changes (#44); see
+  the status at the top of upstream `docs/security/device-grants.md`. This build's version 2 UI
+  (the Remove Device dialog above) is picked by `accountVersion()`, so version 1 accounts keep
+  the old one.
+- **Going back to an older build.** The core's store version is now 8. An older Osaurus refuses
+  the data with `newerDatabase`, or with `corrupt` if this build stopped while moving the
+  database to a new key. The data is intact in both cases. Osaurus never resets sync on its own:
+  Stores Needing Attention shows **Newer version** without Reset for `newerDatabase`, and so it
+  does for `corrupt` once a newer build has opened sync on this Mac (`SyncBuildHistory`, which
+  keeps the newest `CFBundleVersion` that opened sync in `config/sync-opened-by`). Either way it
+  tells the user to update. Builds from before this one don't keep that record, so going back to
+  one after an interrupted move shows `corrupt` with Reset; the answer is still to update.
 
 ## Recovery phrase
 

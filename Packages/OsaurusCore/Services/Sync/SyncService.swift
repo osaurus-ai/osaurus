@@ -42,6 +42,7 @@ final class SyncService: @unchecked Sendable {
     private var _openDirectory: String?
     private var _openWithMetrics = false
     private var _lastOpenError: Error?
+    private var _lastOpenAfterNewerBuild = false
     private var _opening = false
     private var lifecycle: Lifecycle?
     private var _devices: [Device] = []
@@ -88,6 +89,13 @@ final class SyncService: @unchecked Sendable {
         return _lastOpenError
     }
 
+    /// Copy for `lastOpenError` (`SyncError.openUserMessage`).
+    var lastOpenErrorMessage: String? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _lastOpenError?.syncOpenUserMessage(afterNewerBuild: _lastOpenAfterNewerBuild)
+    }
+
     // MARK: - Open and close
 
     /// Opens the core for the current `OsaurusPaths` root, or returns the one
@@ -112,6 +120,8 @@ final class SyncService: @unchecked Sendable {
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // Before the open: it migrates and can rekey, and may not finish.
+            SyncBuildHistory.recordOpen()
             var network = Self.networkConfig(for: SyncConfigurationStore.load())
             let core: SyncCore
             do {
@@ -138,6 +148,7 @@ final class SyncService: @unchecked Sendable {
             _openDirectory = directory.path
             _openWithMetrics = network.irohServicesApiKey != nil
             _lastOpenError = nil
+            _lastOpenAfterNewerBuild = false
             stateLock.unlock()
             PersistenceHealth.shared.clearStoreIssue(store: StorageRecoveryService.Store.sync.rawValue)
             core.setListener { [weak self] event in self?.handle(event) }
@@ -148,15 +159,19 @@ final class SyncService: @unchecked Sendable {
             postOnMain(Self.didOpenNotification)
             return core
         } catch {
+            let afterNewerBuild = SyncBuildHistory.newerBuildOpened()
             stateLock.lock()
             _lastOpenError = error
+            _lastOpenAfterNewerBuild = afterNewerBuild
             stateLock.unlock()
             let detail = (error as? SyncError)?.logDetail ?? "\(error)"
-            Self.log.error("sync core failed to open: \(detail, privacy: .public)")
+            Self.log.error(
+                "sync core failed to open: \(detail, privacy: .public); a newer build opened it before: \(afterNewerBuild, privacy: .public)"
+            )
             PersistenceHealth.shared.recordStoreIssue(
                 store: StorageRecoveryService.Store.sync.rawValue,
-                kind: (error as? SyncError)?.storageIssueKind ?? StorageOpenIssueKind.classify(error),
-                message: error.syncUserMessage,
+                kind: error.syncOpenIssueKind(afterNewerBuild: afterNewerBuild),
+                message: error.syncOpenUserMessage(afterNewerBuild: afterNewerBuild),
                 path: directory.path
             )
             postOnMain(Self.didOpenNotification)

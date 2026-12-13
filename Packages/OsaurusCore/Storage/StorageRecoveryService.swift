@@ -131,11 +131,15 @@ public actor StorageRecoveryService {
             log.info("recovery: \(store.rawValue, privacy: .public) reopened")
             return true
         } catch {
-            PersistenceHealth.shared.recordDatabaseOpenFailure(
-                subsystem: store.rawValue,
-                error: error,
-                path: store.path
-            )
+            // SyncService.open records its own issue, which keeps Reset away from
+            // a database a newer build opened; recording this one over it wouldn't.
+            if store != .sync {
+                PersistenceHealth.shared.recordDatabaseOpenFailure(
+                    subsystem: store.rawValue,
+                    error: error,
+                    path: store.path
+                )
+            }
             log.error(
                 "recovery: \(store.rawValue, privacy: .public) retry failed: \(error.localizedDescription, privacy: .public)"
             )
@@ -196,10 +200,11 @@ public actor StorageRecoveryService {
             log.info("recovery: sync reset")
             return destination
         } catch {
+            let afterNewerBuild = SyncBuildHistory.newerBuildOpened()
             PersistenceHealth.shared.recordStoreIssue(
                 store: Store.sync.rawValue,
-                kind: (error as? SyncError)?.storageIssueKind ?? StorageOpenIssueKind.classify(error),
-                message: error.syncUserMessage,
+                kind: error.syncOpenIssueKind(afterNewerBuild: afterNewerBuild),
+                message: error.syncOpenUserMessage(afterNewerBuild: afterNewerBuild),
                 path: Store.sync.path
             )
             log.error("recovery: sync reset failed: \(error.syncLogDetail, privacy: .public)")

@@ -26,6 +26,102 @@ struct SyncRecoveryTests {
     }
 
     @Test
+    func buildsCompareAsSparkleDoes() {
+        #expect(SyncBuildHistory.isNewer("1.0.18", than: "1.0.17.4312"))
+        #expect(SyncBuildHistory.isNewer("1.0.17.4313", than: "1.0.17.4312"))
+        #expect(SyncBuildHistory.isNewer("1.0.17.1", than: "1.0.17"))
+        #expect(!SyncBuildHistory.isNewer("1.0.17", than: "1.0.17.0"))
+        #expect(!SyncBuildHistory.isNewer("1.0.17", than: "1.0.17"))
+        #expect(!SyncBuildHistory.isNewer("1.0.17.4312", than: "1.0.18"))
+        #expect(!SyncBuildHistory.isNewer("1.0.18-nightly.5", than: "1.0.17"))
+    }
+
+    @Test
+    func theNewestBuildThatOpenedSyncIsKept() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sync-opened-by-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(!SyncBuildHistory.newerBuildOpened(than: "1.0.17", file: file))
+        SyncBuildHistory.recordOpen(build: "1.0.18.20", file: file)
+        SyncBuildHistory.recordOpen(build: "1.0.17", file: file)
+        #expect(SyncBuildHistory.newestBuild(file: file) == "1.0.18.20")
+        #expect(SyncBuildHistory.newerBuildOpened(than: "1.0.17", file: file))
+        #expect(!SyncBuildHistory.newerBuildOpened(than: "1.0.18.20", file: file))
+        #expect(!SyncBuildHistory.newerBuildOpened(than: nil, file: file))
+    }
+
+    @Test
+    func aDamagedDatabaseAfterANewerBuildAsksToUpdate() {
+        let corrupt = SyncError.Corrupt(code: SyncErrorCode.corrupt, detail: "")
+        let update = SyncError.NewerDatabase(code: SyncErrorCode.newerDatabase, detail: "").userMessage
+        #expect(corrupt.openIssueKind(afterNewerBuild: false) == .corrupt)
+        #expect(corrupt.openUserMessage(afterNewerBuild: false) == corrupt.userMessage)
+        #expect(corrupt.openIssueKind(afterNewerBuild: true) == .forwardVersion)
+        #expect(corrupt.openUserMessage(afterNewerBuild: true) == update)
+        let locked = SyncError.KeyStore(code: SyncErrorCode.keyStore, detail: "")
+        #expect(locked.openIssueKind(afterNewerBuild: true) == .locked)
+    }
+
+    @Test
+    func anOpenAfterANewerBuildLeavesTheDatabaseAlone() async throws {
+        try await ChatHistoryTestStorage.run {
+            let previousBuild = SyncBuildHistory.currentBuild
+            defer { SyncBuildHistory.currentBuild = previousBuild }
+            SyncBuildHistory.currentBuild = "1.0.17.4312"
+            _ = try SyncService.shared.open()
+            SyncService.shared.close()
+            #expect(SyncBuildHistory.newestBuild() == "1.0.17.4312")
+            let database = OsaurusPaths.sync().appendingPathComponent("sync.db")
+            for suffix in ["-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: database.path + suffix)
+            }
+            let damaged = Data(repeating: 0x5A, count: 8192)
+            try damaged.write(to: database)
+
+            SyncBuildHistory.recordOpen(build: "1.0.18")
+            #expect(throws: (any Error).self) { try SyncService.shared.open() }
+
+            let update = SyncError.NewerDatabase(code: SyncErrorCode.newerDatabase, detail: "").userMessage
+            let issue = try #require(
+                PersistenceHealth.shared.storeIssue(for: StorageRecoveryService.Store.sync.rawValue))
+            #expect(issue.kind == .forwardVersion)
+            #expect(issue.message == update)
+            #expect(SyncService.shared.lastOpenErrorMessage == update)
+            #expect(SyncService.shared.core == nil)
+            #expect(try Data(contentsOf: database) == damaged)
+
+            #expect(await StorageRecoveryService.shared.retryStore(.sync) == false)
+            let afterRetry = try #require(
+                PersistenceHealth.shared.storeIssue(for: StorageRecoveryService.Store.sync.rawValue))
+            #expect(afterRetry.kind == .forwardVersion)
+            #expect(afterRetry.message == update)
+            #expect(try Data(contentsOf: database) == damaged)
+        }
+    }
+
+    @Test
+    func aBuildThatFailsToOpenSyncIsStillRecorded() async throws {
+        try await ChatHistoryTestStorage.run {
+            let previousBuild = SyncBuildHistory.currentBuild
+            defer { SyncBuildHistory.currentBuild = previousBuild }
+            SyncBuildHistory.currentBuild = "1.0.17.4312"
+            _ = try SyncService.shared.open()
+            SyncService.shared.close()
+            let database = OsaurusPaths.sync().appendingPathComponent("sync.db")
+            for suffix in ["-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: database.path + suffix)
+            }
+            try Data(repeating: 0x5A, count: 8192).write(to: database)
+
+            SyncBuildHistory.currentBuild = "1.0.18"
+            #expect(throws: (any Error).self) { try SyncService.shared.open() }
+
+            #expect(SyncBuildHistory.newestBuild() == "1.0.18")
+            #expect(SyncBuildHistory.newerBuildOpened(than: "1.0.17.4312"))
+        }
+    }
+
+    @Test
     func syncHasItsOwnStore() {
         #expect(StorageRecoveryService.Store.sync.path == OsaurusPaths.sync().path)
         #expect(StorageRecoveryService.Store.sync != .chatHistory)
