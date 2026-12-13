@@ -5019,7 +5019,7 @@ public enum SettingsSearchIndex {
                 "propose skill", "install skills from chat",
             ],
             disambiguation:
-                "Skills → gear (Catalog Settings) → Agents. On by default. A custom agent in a chat you are in can find catalog skills that are not installed when it searches its capabilities, and ask to add one; you approve every add, and it is added to that agent's skills. Background, scheduled and delegated runs, the Orchestrator and the Configurator never get the offer. Off: agents search installed skills only."
+                "Skills → gear (Catalog Settings) → Agents. On by default. A custom agent with its Skills ability on (Agents → the agent → Abilities → Overview), in a chat you are in, can find catalog skills that are not installed when it searches its capabilities, and ask to add one; you approve every add, and it is added to that agent's skills. Background, scheduled and delegated runs, the Orchestrator and the Configurator never get the offer. Off: agents search installed skills only."
         ),
         .init(
             id: "skills.catalog.collections",

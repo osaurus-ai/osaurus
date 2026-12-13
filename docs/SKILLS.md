@@ -162,7 +162,7 @@ Each custom agent with Skills on carries, in its system prompt, a short list of 
 
 ### Agents suggest skills
 
-With **Let Agents Suggest Skills** on, when a custom agent in a chat you are in searches its capabilities and nothing installed matches well, the search can also show up to two catalog skills marked **not installed**, and the agent can call `add_skill` with one. `add_skill` always asks: the approval card shows the skill's name, publisher, description, whether it runs code, and a details link. Once you approve, the skill is added at the version the catalog recorded, put on the agent's list if the agent is limited to selected skills, and returned loaded so the agent can follow it in the same turn. Deny adds nothing and ends that reply, like any denied tool call.
+With **Let Agents Suggest Skills** on, when a custom agent with its **Skills** ability on, in a chat you are in, searches its capabilities and nothing installed matches well, the search can also show up to two catalog skills marked **not installed**, and the agent can call `add_skill` with one. `add_skill` always asks: the approval card shows the skill's name, publisher, description, whether it runs code, and a details link. Once you approve, the skill is added at the version the catalog recorded, put on the agent's list if the agent is limited to selected skills, and returned loaded so the agent can follow it in the same turn. Deny adds nothing and ends that reply, like any denied tool call.
 
 Suggestions use only the catalog already cached on this Mac (no network during a chat). Background, scheduled, and delegated runs, external surfaces, the Orchestrator, and the Configurator never see suggestions or `add_skill`.
 

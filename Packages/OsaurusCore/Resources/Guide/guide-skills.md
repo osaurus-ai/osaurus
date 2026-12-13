@@ -27,7 +27,7 @@ Added skills and packs record the exact version they came from. **Update** bring
 
 The gear in the Skills header opens **Catalog Settings**:
 
-- **Let Agents Suggest Skills** (on by default): when a custom agent in a chat you are in finds nothing installed for a task, its capabilities search can also show up to two catalog skills that are not installed, and the agent can ask to add one. Every add shows an approval card with the skill's name, publisher, description, whether it runs code and a details link; once you approve, it is added, put on that agent's skill list if the agent is limited to selected skills, and loaded for the agent to use right away. Deny adds nothing and ends that reply. Background, scheduled and delegated runs, the Orchestrator and the Configurator never get the offer.
+- **Let Agents Suggest Skills** (on by default): when a custom agent with its **Skills** ability on, in a chat you are in, finds nothing installed for a task, its capabilities search can also show up to two catalog skills that are not installed, and the agent can ask to add one. Every add shows an approval card with the skill's name, publisher, description, whether it runs code and a details link; once you approve, it is added, put on that agent's skill list if the agent is limited to selected skills, and loaded for the agent to use right away. Deny adds nothing and ends that reply. Background, scheduled and delegated runs, the Orchestrator and the Configurator never get the offer.
 - **Collections**: the GitHub lists Browse searches. Turn the bundled ones on or off, remove ones you added, or **Add a Collection** from a link.
 - When GitHub limits requests, a sign-in row appears here; signing in raises the limit.
 

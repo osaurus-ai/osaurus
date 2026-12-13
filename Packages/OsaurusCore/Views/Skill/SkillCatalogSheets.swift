@@ -163,7 +163,7 @@ struct SkillCatalogSettingsSheet: View {
                     SettingsToggle(
                         title: "Let Agents Suggest Skills",
                         description:
-                            "When an agent has no skill for a task, it can suggest one from the catalog. You approve every addition.",
+                            "When an agent with Skills on has no skill for a task, it can suggest one from the catalog. You approve every addition.",
                         anchorId: "skills.catalog.agentSuggestions",
                         isOn: $catalog.agentSuggestionsEnabled
                     )
