@@ -101,13 +101,17 @@ public enum SkillStore {
     }
 
     /// Save a skill to disk. Built-in skills are immutable and never persisted.
-    public static func save(_ skill: Skill) async {
+    /// Returns the folder the skill was written to, which differs from its
+    /// slug when another skill already owns that folder.
+    @discardableResult
+    public static func save(_ skill: Skill) async -> String? {
         if skill.isBuiltIn {
-            return
+            return nil
         }
 
         let slug = skill.xplaceholder_agentSkillsNamex
         var skillDir = skillsDirectory().appendingPathComponent(slug)
+        var placed = false
 
         if let oldName = skill.directoryName, oldName != slug {
             let oldDir = skillsDirectory().appendingPathComponent(oldName)
@@ -115,9 +119,17 @@ public enum SkillStore {
             let targetExists = FileManager.default.fileExists(atPath: skillDir.path)
             if oldExists && !targetExists {
                 try? FileManager.default.moveItem(at: oldDir, to: skillDir)
+                placed = true
             } else if oldExists {
                 skillDir = oldDir
+                placed = true
             }
+        }
+        // Same-named skills (a pack's `pdf` next to your own `pdf`) used to
+        // share `skills/<slug>/`, so saving one overwrote the other. A new
+        // skill takes the first folder that is free or already its own.
+        if !placed {
+            skillDir = availableDirectory(for: skill, preferred: skill.directoryName ?? slug)
         }
 
         do {
@@ -140,7 +152,9 @@ public enum SkillStore {
             }
         } catch {
             print("[Osaurus] Failed to save skill \(skill.id): \(error)")
+            return nil
         }
+        return skillDir.lastPathComponent
     }
 
     /// Delete a skill by ID
@@ -219,6 +233,35 @@ public enum SkillStore {
         try FileManager.default.removeItem(at: fileURL)
     }
 
+    /// Every regular file in the skill's folder except its `SKILL.md`, as
+    /// paths relative to the folder, sorted. Hidden files and symlinks are
+    /// skipped; at most `limit` files are returned.
+    public static func packageFiles(for skill: Skill, limit: Int = 500) -> [SkillFile] {
+        let directory = skillDirectory(for: skill).standardizedFileURL.resolvingSymlinksInPath()
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            )
+        else { return [] }
+        let base = directory.pathComponents
+        var files: [SkillFile] = []
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                values.isSymbolicLink != true, values.isRegularFile == true
+            else { continue }
+            let components = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+            guard components.count > base.count, Array(components.prefix(base.count)) == base else { continue }
+            let relative = components.dropFirst(base.count).joined(separator: "/")
+            guard relative != "SKILL.md", !relative.hasPrefix("__MACOSX") else { continue }
+            files.append(SkillFile(name: url.lastPathComponent, relativePath: relative, size: Int64(values.fileSize ?? 0)))
+            if files.count >= limit { break }
+        }
+        return files.sorted { $0.relativePath < $1.relativePath }
+    }
+
     /// Read content of a skill file
     public static func readFile(from skill: Skill, relativePath: String) async throws -> Data {
         let skillDir = skillDirectory(for: skill)
@@ -231,6 +274,27 @@ public enum SkillStore {
 
     private static func skillsDirectory() -> URL {
         OsaurusPaths.skills()
+    }
+
+    /// `preferred`, or `preferred-2`, `-3`, … : the first folder that does
+    /// not exist or already holds this skill (matched by id). Scans every
+    /// existing candidate first so a re-save finds its own `-2` folder even
+    /// when `preferred` has since been freed.
+    static func availableDirectory(for skill: Skill, preferred: String) -> URL {
+        let base = skillsDirectory()
+        let name = preferred.isEmpty ? "skill-\(skill.id.uuidString.prefix(8).lowercased())" : preferred
+        var firstFree: URL?
+        for index in 1 ... 100 {
+            let candidate = base.appendingPathComponent(index == 1 ? name : "\(name)-\(index)")
+            guard FileManager.default.fileExists(atPath: candidate.path) else {
+                if firstFree == nil { firstFree = candidate }
+                // A gap ends the run of numbered folders this skill could own.
+                if index > 2 { break }
+                continue
+            }
+            if loadFromDirectory(candidate)?.id == skill.id { return candidate }
+        }
+        return firstFree ?? base.appendingPathComponent("\(name)-\(skill.id.uuidString.prefix(8).lowercased())")
     }
 
     private static func writeSkillFile(_ content: Data, named name: String, in baseDirectory: URL) throws {
@@ -332,25 +396,11 @@ public enum SkillStore {
 
         do {
             let content = try String(contentsOf: skillMdPath, encoding: .utf8)
-            let parsed = try Skill.parseAnyFormat(from: content)
-
-            return Skill(
-                id: parsed.id,
-                name: parsed.name,
-                description: parsed.description,
-                version: parsed.version,
-                author: parsed.author,
-                category: parsed.category,
-                keywords: parsed.keywords,
-                instructions: parsed.instructions,
-                isBuiltIn: parsed.isBuiltIn,
-                createdAt: parsed.createdAt,
-                updatedAt: parsed.updatedAt,
-                references: loadFilesFromSubdirectory(directoryURL, subdirectory: "references"),
-                assets: loadFilesFromSubdirectory(directoryURL, subdirectory: "assets"),
-                directoryName: directoryURL.lastPathComponent,
-                pluginId: parsed.pluginId
-            )
+            var skill = try Skill.parseAnyFormat(from: content)
+            skill.references = loadFilesFromSubdirectory(directoryURL, subdirectory: "references")
+            skill.assets = loadFilesFromSubdirectory(directoryURL, subdirectory: "assets")
+            skill.directoryName = directoryURL.lastPathComponent
+            return skill
         } catch {
             print("[Osaurus] Failed to load skill from \(directoryURL.lastPathComponent): \(error)")
             return nil

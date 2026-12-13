@@ -8268,6 +8268,8 @@ final class ChatSession: ObservableObject {
                     // either way, but never inject in Mode 2 (the request
                     // must stay bare).
                     var oneOffSkillSection: (name: String, body: String, editable: Bool)?
+                    var oneOffSkill: Skill?
+                    var oneOffSkillSandboxName: String?
                     var skillReferencedTools: LoadedTools = []
                     if let skillId = pendingOneOffSkillId {
                         pendingOneOffSkillId = nil
@@ -8279,8 +8281,16 @@ final class ChatSession: ObservableObject {
                             let body = await SkillManager.shared.buildFullInstructions(
                                 for: skill,
                                 sandboxAgentName: sandboxed
-                                    ? SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString) : nil)
+                                    ? SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString) : nil,
+                                fileIds: .init(
+                                    skillName: SkillManager.shared.skills(named: skill.name).count > 1
+                                        ? skill.qualifiedName : skill.name,
+                                    loader: "capabilities"))
+                            oneOffSkill = skill
+                            oneOffSkillSandboxName =
+                                sandboxed ? SandboxAgentProvisioner.linuxName(for: effectiveAgentId.uuidString) : nil
                             oneOffSkillSection = (skill.name, body, SkillManager.isEditable(skill))
+                            SkillUsageStore.shared.record(skillId: skill.id, agentId: effectiveAgentId)
                             let granted = AgentManager.shared
                                 .effectiveEnabledToolNames(for: effectiveAgentId)
                                 .map(Set.init)
@@ -8387,7 +8397,15 @@ final class ChatSession: ObservableObject {
                     // Inject the one-off skill the user selected via slash
                     // command (resolved above, before compose, so the tools it
                     // references made it into the schema).
-                    if let oneOff = oneOffSkillSection {
+                    if var oneOff = oneOffSkillSection {
+                        // `file/` ids load through `capabilities`; without it
+                        // in this request, list plain paths instead.
+                        if let skill = oneOffSkill,
+                            !context.tools.contains(where: { $0.function.name == "capabilities" })
+                        {
+                            oneOff.body = await SkillManager.shared.buildFullInstructions(
+                                for: skill, sandboxAgentName: oneOffSkillSandboxName)
+                        }
                         sys += "\n\n" + SkillManager.activeSkillPromptSection(
                             name: oneOff.name,
                             body: oneOff.body,

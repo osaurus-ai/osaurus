@@ -200,7 +200,7 @@ struct OrchestratorSettingsView: View {
                 help:
                     "Optional per-response output cap for the Orchestrator. Leave blank to inherit the active model bundle's generation_config maximum. This is not the model context window or KV retention.",
                 text: $tempMaxTokens,
-                range: 1 ... 65536,
+                range: 1 ... 262_144,
                 step: 1024,
                 defaultValue: 16384,
                 anchorId: "settings.orchestrator.maxTokens"

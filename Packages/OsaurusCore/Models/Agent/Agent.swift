@@ -14,16 +14,21 @@ public struct AgentQuickAction: Codable, Identifiable, Sendable, Equatable {
     public var icon: String
     public var text: String
     public var prompt: String
+    /// Optional identifier of the bundle or template that installed this action.
+    /// `nil` means the action is user-owned and must be preserved across template
+    /// or bundle re-imports.
+    public var source: String?
 
-    public init(id: UUID = UUID(), icon: String, text: String, prompt: String) {
+    public init(id: UUID = UUID(), icon: String, text: String, prompt: String, source: String? = nil) {
         self.id = id
         self.icon = icon
         self.text = text
         self.prompt = prompt
+        self.source = source
     }
 
     /// Whether `other` has the same label and prompt, ignoring case and
-    /// surrounding whitespace. Icons and ids don't count.
+    /// surrounding whitespace. Icons, ids, and sources don't count.
     func duplicates(_ other: AgentQuickAction) -> Bool {
         func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         return key(text) == key(other.text) && key(prompt) == key(other.prompt)
@@ -38,6 +43,39 @@ public struct AgentQuickAction: Codable, Identifiable, Sendable, Equatable {
             merged.append(action)
         }
         return merged
+    }
+
+    /// Merge starters from a template or bundle import (`source`) into an agent's
+    /// existing starters without wiping user-owned entries.
+    ///
+    /// - Entries whose `source != source` (including all user-owned entries where
+    ///   `source == nil` and legacy entries decoded without a source) stay in
+    ///   their original order with their original ids.
+    /// - Entries previously installed by the same `source` are replaced by
+    ///   `incoming` (stamped with `source`), skipping any incoming entry that
+    ///   duplicates a preserved entry.
+    public static func mergingImported(
+        _ incoming: [AgentQuickAction],
+        from source: String,
+        into existing: [AgentQuickAction]?
+    ) -> [AgentQuickAction] {
+        let stamped = incoming.map { action -> AgentQuickAction in
+            var copy = action
+            copy.source = source
+            return copy
+        }
+        guard let existing else {
+            var deduplicated: [AgentQuickAction] = []
+            for action in stamped where !deduplicated.contains(where: { $0.duplicates(action) }) {
+                deduplicated.append(action)
+            }
+            return deduplicated
+        }
+        var preserved = existing.filter { $0.source != source }
+        for action in stamped where !preserved.contains(where: { $0.duplicates(action) }) {
+            preserved.append(action)
+        }
+        return preserved
     }
 
     /// Built-in chat quick actions. Localized at access time: defaults only
@@ -1123,6 +1161,9 @@ public struct AgentCapabilities: Sendable, Equatable {
     public var clarifyEnabled: Bool
     /// `share_artifact` exposed to the model. Default on.
     public var artifactsEnabled: Bool
+    /// The prompt's skill list and `add_skill`. Per-agent opt-in; skill
+    /// search, load and slash commands do not depend on it.
+    public var skillsEnabled: Bool
 
     public init(
         toolsEnabled: Bool,
@@ -1150,7 +1191,8 @@ public struct AgentCapabilities: Sendable, Equatable {
         redactionToolsEnabled: Bool = false,
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
-        artifactsEnabled: Bool = true
+        artifactsEnabled: Bool = true,
+        skillsEnabled: Bool = false
     ) {
         self.toolsEnabled = toolsEnabled
         self.memoryEnabled = memoryEnabled
@@ -1178,6 +1220,7 @@ public struct AgentCapabilities: Sendable, Equatable {
         self.taskChecklistEnabled = taskChecklistEnabled
         self.clarifyEnabled = clarifyEnabled
         self.artifactsEnabled = artifactsEnabled
+        self.skillsEnabled = skillsEnabled
     }
 }
 
@@ -1563,6 +1606,10 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var clarifyEnabled: Bool
     /// Per-agent gate for `share_artifact`. Default on.
     public var artifactsEnabled: Bool
+    /// Per-agent opt-in: the prompt lists the agent's skills and it may add
+    /// skills from the catalog. Default off; off, skills are still found and
+    /// loaded on demand. `Agent.skillNames` narrows which skills either way.
+    public var skillsEnabled: Bool
     /// The agent's working folder is read only: the agent can read and
     /// search it, and no tool writes, edits, copies, undoes, redacts, or
     /// runs a command there. Default off.
@@ -1613,6 +1660,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
         artifactsEnabled: Bool = true,
+        skillsEnabled: Bool = false,
         workingFolderReadOnly: Bool = false,
         toolApprovalMode: AgentToolApprovalMode = .useGlobal,
         toolPolicies: [String: ToolPermissionPolicy] = [:]
@@ -1660,6 +1708,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         self.taskChecklistEnabled = taskChecklistEnabled
         self.clarifyEnabled = clarifyEnabled
         self.artifactsEnabled = artifactsEnabled
+        self.skillsEnabled = skillsEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -1766,6 +1815,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         taskChecklistEnabled = try c.decodeIfPresent(Bool.self, forKey: .taskChecklistEnabled) ?? true
         clarifyEnabled = try c.decodeIfPresent(Bool.self, forKey: .clarifyEnabled) ?? true
         artifactsEnabled = try c.decodeIfPresent(Bool.self, forKey: .artifactsEnabled) ?? true
+        skillsEnabled = try c.decodeIfPresent(Bool.self, forKey: .skillsEnabled) ?? false
         workingFolderReadOnly = try c.decodeIfPresent(Bool.self, forKey: .workingFolderReadOnly) ?? false
         // Lenient: an unknown mode or policy falls back to the default rather
         // than discarding the agent, and never to a looser value.
@@ -1843,6 +1893,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         case taskChecklistEnabled
         case clarifyEnabled
         case artifactsEnabled
+        case skillsEnabled
         case workingFolderReadOnly
         case toolApprovalMode
         case toolPolicies
@@ -1895,6 +1946,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         try c.encode(taskChecklistEnabled, forKey: .taskChecklistEnabled)
         try c.encode(clarifyEnabled, forKey: .clarifyEnabled)
         try c.encode(artifactsEnabled, forKey: .artifactsEnabled)
+        try c.encode(skillsEnabled, forKey: .skillsEnabled)
         if workingFolderReadOnly { try c.encode(workingFolderReadOnly, forKey: .workingFolderReadOnly) }
         if toolApprovalMode != .useGlobal { try c.encode(toolApprovalMode, forKey: .toolApprovalMode) }
         if !toolPolicies.isEmpty { try c.encode(toolPolicies, forKey: .toolPolicies) }

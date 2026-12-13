@@ -801,6 +801,14 @@ internal func diagnosticWarnings(
     if let hint = sandboxExecHostPathHint(command: command, exitCode: exitCode, stderr: stderr) {
         warnings.append(hint)
     }
+    if let hint = nestedSandboxToolchainHint(
+        command: command,
+        exitCode: exitCode,
+        stdout: stdout,
+        stderr: stderr
+    ) {
+        warnings.append(hint)
+    }
     if let workingDirectory,
         let hint = shellWorkingDirectoryHint(
             command: command,
@@ -875,6 +883,51 @@ internal func sandboxExecHostPathHint(
             || lowered.isEmpty)
     guard looksMissing else { return nil }
     return hostPathOutsideSandboxMessage(path: path)
+}
+
+/// Detects macOS nested-Seatbelt failures when running `swift`, `swiftc`, or
+/// `xcodebuild` inside `shell_run`'s host Seatbelt confinement. macOS rejects
+/// nested `sandbox_apply` calls with EPERM, which breaks `swift-plugin-server`
+/// (SwiftUI / Observation / Testing macro expansion) and SwiftPM manifest loading
+/// unless the nested toolchain sandbox is disabled.
+internal func nestedSandboxToolchainHint(
+    command: String,
+    exitCode: Int32,
+    stdout: String,
+    stderr: String
+) -> String? {
+    guard exitCode != 0 else { return nil }
+    let combined = (stdout + "\n" + stderr).lowercased()
+    let hasNestedSandboxFailure =
+        combined.contains("sandbox_apply: operation not permitted")
+        || combined.contains("swift-plugin-server")
+        || (combined.contains("external macro implementation type") && combined.contains("malformed response"))
+    let hasDerivedDataPermissionFailure =
+        combined.contains("deriveddata")
+        && (combined.contains("operation not permitted") || combined.contains("don’t have permission")
+            || combined.contains("don't have permission"))
+    guard hasNestedSandboxFailure || hasDerivedDataPermissionFailure else { return nil }
+
+    let loweredCommand = command.lowercased()
+    if hasDerivedDataPermissionFailure && !hasNestedSandboxFailure {
+        return
+            "`shell_run` confines writes to the working folder and `$TMPDIR`, so Xcode cannot write to "
+            + "`~/Library/Developer/Xcode/DerivedData`. Pass `-derivedDataPath \"$TMPDIR/DerivedData\"` "
+            + "to `xcodebuild`."
+    }
+    if loweredCommand.contains("xcodebuild") {
+        return
+            "`shell_run` already runs inside a macOS Seatbelt sandbox, and macOS forbids nested `sandbox-exec` "
+            + "(which kills `swift-plugin-server` during Swift/SwiftUI macro expansion). "
+            + "Retry `xcodebuild` with `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' "
+            + "ENABLE_USER_SCRIPT_SANDBOXING=NO -derivedDataPath \"$TMPDIR/DerivedData\"` "
+            + "(or for Swift packages, use `swift build --disable-sandbox -Xswiftc -disable-sandbox`)."
+    }
+    return
+        "`shell_run` already runs inside a macOS Seatbelt sandbox, and macOS forbids nested `sandbox-exec` "
+        + "(which breaks `swift-plugin-server` macro expansion and SwiftPM manifest sandboxing). "
+        + "Pass `--disable-sandbox -Xswiftc -disable-sandbox` to `swift build`/`swift test`, "
+        + "or `-disable-sandbox` to `swiftc`."
 }
 
 /// The first whitespace-delimited token in `command` that starts with a

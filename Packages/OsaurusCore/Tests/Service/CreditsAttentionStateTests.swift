@@ -27,6 +27,24 @@ struct CreditsAttentionStateTests {
         #expect(state.indicator == .none)
     }
 
+    /// The composer chip appears only for a Cloud-billed chat whose fetched
+    /// balance is below the low threshold, empty or frozen.
+    @Test func composerChipShowsOnlyLowOrEmptyBalanceOnCloudBilledChats() {
+        func level(_ billed: Bool, _ micro: Int64?, frozen: Bool = false) -> CreditsAttentionLevel? {
+            CreditsAttentionSnapshot.composerChipLevel(isRouterBilledSession: billed, balanceMicro: micro, frozen: frozen)
+        }
+        let low = CreditsAttentionState.lowBalanceMicro
+        #expect(level(true, Self.healthy) == nil)
+        #expect(level(true, low) == nil)
+        #expect(level(true, low - 1) == .low)
+        #expect(level(true, 0) == .empty)
+        #expect(level(true, -5) == .empty)
+        #expect(level(true, Self.healthy, frozen: true) == .blocked)
+        #expect(level(true, nil) == nil)
+        #expect(level(false, 0) == nil)
+        #expect(level(false, low - 1, frozen: true) == nil)
+    }
+
     @Test func spendingAloneNeverPings() {
         var state = CreditsAttentionState(first: snap(Self.healthy))
         state.observe(snap(Self.healthy - 1_000))

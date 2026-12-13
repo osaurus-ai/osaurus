@@ -5950,7 +5950,18 @@ struct ShellRunTool: OsaurusTool, PermissionedTool {
         process.executableURL = invocation.executableURL
         process.arguments = invocation.arguments
         process.currentDirectoryURL = rootPath
-        process.environment = await Self.resolvedChildEnvironment(inherited: ProcessInfo.processInfo.environment)
+        var childEnv = await Self.resolvedChildEnvironment(inherited: ProcessInfo.processInfo.environment)
+        // Inside `ShellSandboxProfile`, macOS forbids nested `sandbox_apply`, which
+        // otherwise crashes `swift-plugin-server` during Swift/SwiftUI macro
+        // expansion in `xcodebuild`. Exporting `XCODE_XCCONFIG_FILE` disables the
+        // nested compiler/script sandboxes while keeping the outer write confinement
+        // intact. Respect any user-supplied `XCODE_XCCONFIG_FILE`.
+        if childEnv["XCODE_XCCONFIG_FILE"] == nil,
+            let xcconfigPath = ShellSandboxProfile.ensureXcodeSandboxConfigFile()
+        {
+            childEnv["XCODE_XCCONFIG_FILE"] = xcconfigPath
+        }
+        process.environment = childEnv
 
         // Reject invalid strings before allocating streaming pipes or registering
         // a live execution. The shared launch helper also validates other callers.

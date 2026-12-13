@@ -10,9 +10,7 @@ struct CreditsRedeemCodeCard: View {
     @FocusState private var codeFocused: Bool
 
     var body: some View {
-        SettingsSection(title: "Have a Code?", subtitle: "Enter it below and we’ll take it from here.") {
-            StatusChip(L("Optional"), tone: .neutral)
-        } content: {
+        SettingsSection(title: "Redeem a Code", subtitle: "Gift, promo and referral codes add credits to your balance.") {
             if case .success(let response) = redemption.state {
                 successView(response)
             } else {

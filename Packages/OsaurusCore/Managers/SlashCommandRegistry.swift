@@ -166,10 +166,15 @@ public final class SlashCommandRegistry {
             return a.id.uuidString < b.id.uuidString
         }
         for skill in precedenceOrdered where owner?.allowsSkill(skill) ?? true {
-            let slug = skill.name
+            var slug = skill.name
                 .lowercased()
                 .replacingOccurrences(of: " ", with: "-")
                 .filter { $0.isLetter || $0.isNumber || $0 == "-" }
+            // A second skill with the same name is still reachable by its
+            // own folder name (`/pdf-2`); the command carries the skill id.
+            if seen.contains(slug), let folder = skill.directoryName?.lowercased(), !seen.contains(folder) {
+                slug = folder
+            }
             guard !slug.isEmpty else { continue }
 
             let desc =

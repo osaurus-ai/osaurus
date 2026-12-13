@@ -144,6 +144,8 @@ struct PickerCardSectionTitle<Accessory: View>: View {
     var info: String? = nil
     /// A custom view right after the title, for explainers `info` can't express.
     var titleAccessory: AnyView? = nil
+    /// A glyph before the title that names the group's kind (e.g. a lock).
+    var leadingIcon: AnyView? = nil
     @ViewBuilder var accessory: () -> Accessory
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
@@ -151,6 +153,7 @@ struct PickerCardSectionTitle<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: theme.assignedMetric("component.library.\(assignmentFamily).gap", fallback: theme.space.s6)) {
             HStack(alignment: .center, spacing: theme.space.s4) {
+                leadingIcon
                 Text(title)
                     // The model picker's label token matches its rows, so weight sets titles apart.
                     .fontWeight(assignmentFamily == 26 ? .semibold : nil)

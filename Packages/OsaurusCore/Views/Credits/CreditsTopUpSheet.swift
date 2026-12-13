@@ -15,8 +15,9 @@ struct CreditsTopUpSheet: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var accountService = OsaurusRouterAccountService.shared
 
-    /// Preset amounts in micro-USD: $5, $20, $100.
-    private static let presetsMicro: [Int] = [5_000_000, 20_000_000, 100_000_000]
+    /// Preset amounts in micro-USD: $5, $20, $100. Wallet & Credits offers
+    /// the same amounts as one-click top-ups.
+    static let presetsMicro: [Int] = [5_000_000, 20_000_000, 100_000_000]
     private static let minimumMicro = OsaurusRouter.minimumTopUpMicro
 
     /// Single source of truth for the chosen amount (dollars, as typed). Presets

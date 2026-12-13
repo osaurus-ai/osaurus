@@ -52,6 +52,8 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
         return false
     }
     var rowCount: Int { models.count + harnessOptions.count + (needsSignIn ? 1 : 0) }
+    /// Cloud rows carry a price line, which makes them taller.
+    var showsPrices: Bool { isOsaurusCloud && models.contains { $0.inputPriceMicroPerMTok != nil } }
 
     /// One column per registered harness runtime. `current` is the agent's
     /// runtime and Claude Code model, so a full model id the agent runs on
@@ -171,6 +173,18 @@ struct ChatModelPickerProvider: Identifiable, Equatable {
     ) -> [ChatModelPickerProvider] {
         let builtIns = [local, cloud]
         return builtIns.filter(\.isActive) + connected + harnesses + builtIns.filter { !$0.isActive }
+    }
+
+    /// The Cloud browser's rows: encrypted models first, each part in name
+    /// order, until a column is sorted; then that column orders every row.
+    static nonisolated func cloudBrowserRows(
+        _ models: [ModelPickerItem],
+        sort: (key: CloudModelSortKey, ascending: Bool)?,
+        encryptedChatEnabled: Bool
+    ) -> [ModelPickerItem] {
+        let byName = sorted(models)
+        guard let sort else { return encryptedFirst(byName, enabled: encryptedChatEnabled) }
+        return byName.sorted(by: sort.key, ascending: sort.ascending)
     }
 
     /// Stable partition: encrypted models first, each group keeping its order.

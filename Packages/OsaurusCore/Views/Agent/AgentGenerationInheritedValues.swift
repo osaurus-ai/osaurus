@@ -21,12 +21,29 @@ struct AgentGenerationInheritedValues {
         modelDefaults: LocalGenerationDefaults.Defaults,
         runtime: VMLXServerGenerationDefaults,
         appTopP: Float?,
+        appContextLengthCap: Int? = nil,
+        modelContextLength: Int? = nil,
         modelOptions: [String: ModelOptionValue],
         draft: AgentGenerationDraft
     ) -> Self {
         var result = Self()
         result.fields[.stop] = .init(text: "No additional stop strings", source: "", customText: "[]")
         result.fields[.templateKwargs] = .init(text: "No additional parameters", source: "", customText: "{}")
+        if let appContextLengthCap, appContextLengthCap > 0 {
+            result.fields[.contextLengthCap] = .init(
+                text: "\(appContextLengthCap)",
+                source: "App",
+                customText: "\(appContextLengthCap)"
+            )
+        } else if let modelContextLength, modelContextLength > 0 {
+            result.fields[.contextLengthCap] = .init(
+                text: "\(modelContextLength)",
+                source: "Model",
+                customText: "\(modelContextLength)"
+            )
+        } else {
+            result.fields[.contextLengthCap] = .init(text: "Follow model", source: "", customText: nil)
+        }
         // App-level Top P is sent to remote providers too; it is known even when
         // that provider's own defaults are not. Local runtime policy resolves it below.
         if let appTopP {

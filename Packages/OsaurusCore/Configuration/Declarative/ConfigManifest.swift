@@ -362,6 +362,10 @@ public enum ConfigManifest {
                                 "artifacts_enabled", .scalar(.boolean, example: "true"),
                                 comment: "share_artifact file cards in chat; default on"),
                             ConfigKeySpec(
+                                "skills_enabled", .scalar(.boolean, example: "false"),
+                                comment: "skills listed in the prompt + add_skill from the catalog; default off",
+                                moreComments: ["(off: skills are still found and loaded on demand)"]),
+                            ConfigKeySpec(
                                 "code_mode_enabled", .scalar(.boolean, example: "false"),
                                 comment: "Code Mode: chats start on the lean coding setup, in the folder or sandbox",
                                 moreComments: ["(default on for the Builder teammate, off otherwise)"]),

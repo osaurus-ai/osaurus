@@ -165,9 +165,11 @@ final class SyncAttentionFeed {
 
     func applyAnswers(in conversation: Conversation) {
         let devices = SyncService.shared.devices
+        // An approval is steering this Mac: only devices on its list answer (`SyncControlList`).
+        let allowed = SyncControlStore.current(seedingFrom: devices)
         let entries = Self.answers(
             in: conversation,
-            deviceNames: SyncDeviceFeedContract.deviceNames(devices),
+            deviceNames: SyncDeviceFeedContract.deviceNames(devices).filter { allowed.contains($0.key) },
             legacyLabel: Self.answerLabel(devices: devices)
         )
         guard !entries.isEmpty else { return }

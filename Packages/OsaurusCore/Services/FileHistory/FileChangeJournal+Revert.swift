@@ -16,15 +16,30 @@ import Darwin
 import Foundation
 
 public struct FileHistoryRetention: Codable, Equatable, Sendable {
+    /// Whether file change history (and host-folder shadows) is enabled.
+    /// Defaults to `true` for backward compatibility with older configs.
+    public var enabled: Bool
     /// Delete sets older than this many days; nil keeps them until the
     /// chat is deleted.
     public var maxAgeDays: Int?
     /// Trim the oldest sets while stored history exceeds this; nil = no cap.
     public var maxBytes: Int64?
 
-    public init(maxAgeDays: Int? = nil, maxBytes: Int64? = nil) {
+    public init(enabled: Bool = true, maxAgeDays: Int? = nil, maxBytes: Int64? = nil) {
+        self.enabled = enabled
         self.maxAgeDays = maxAgeDays
         self.maxBytes = maxBytes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case enabled, maxAgeDays, maxBytes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        maxAgeDays = try container.decodeIfPresent(Int.self, forKey: .maxAgeDays)
+        maxBytes = try container.decodeIfPresent(Int64.self, forKey: .maxBytes)
     }
 
     public static let keepUntilChatDeleted = FileHistoryRetention()
@@ -596,9 +611,41 @@ extension FileChangeJournal {
     /// Periodic upkeep: enforce `policy`, drop blobs nothing references
     /// (e.g. left behind by a crash mid-capture), and prune shadows.
     public func performMaintenance(_ policy: FileHistoryRetention) {
+        if self === FileChangeJournal.shared {
+            Self.setSharedEnabled(policy.enabled)
+        }
         applyRetention(policy)
         collectGarbage()
-        pruneShadows()
+        let overLimit = policy.maxBytes.map { storedBytes() > $0 } ?? false
+        pruneShadows(dropAllUnused: !policy.enabled || overLimit)
+    }
+
+    /// Remove all stored file-history sets (except in-flight captures),
+    /// unreferenced object blobs, and all unused shadow clones immediately.
+    @discardableResult
+    public func clearAllHistory() -> Int {
+        ensureRecovered()
+        let protected = Set(activeSessionIds())
+        var deleted = 0
+        if database.isOpen {
+            flushPending()
+            let index = database.fileChangeSetIndex().filter { !protected.contains($0.sessionId) }
+            let ids = index.map(\.id)
+            if !ids.isEmpty {
+                try? database.deleteFileChangeSets(ids: ids)
+                deleted = ids.count
+            }
+            let sessions = Set(index.map(\.sessionId))
+            for sessionId in sessions {
+                cache[sessionId] = nil
+                loadedSessions.remove(sessionId)
+                clearTruncation(sessionId: sessionId)
+            }
+        }
+        collectGarbage()
+        pruneShadows(dropAllUnused: true)
+        notify(nil)
+        return deleted
     }
 
     /// Enforce the retention policy. Sessions with an in-flight capture are
@@ -606,6 +653,9 @@ extension FileChangeJournal {
     @discardableResult
     public func applyRetention(_ policy: FileHistoryRetention, now: Date = Date()) -> Int {
         ensureRecovered()
+        if !policy.enabled {
+            pruneShadows(now: now, dropAllUnused: true)
+        }
         guard database.isOpen, policy.maxAgeDays != nil || policy.maxBytes != nil else { return 0 }
         flushPending()
         let protected = Set(activeSessionIds())
@@ -626,6 +676,11 @@ extension FileChangeJournal {
         }
         var deleted = doomed.count
         if let maxBytes = policy.maxBytes {
+            // Reclaim shadow clones before discarding revertible change sets:
+            // shadows are caches and can be regenerated on demand.
+            if storedBytes() > maxBytes {
+                pruneShadows(now: now, dropAllUnused: true)
+            }
             // Oldest first, sized from the average set so a small history
             // isn't wiped in one pass. The newest set is always kept so the
             // latest change stays revertible even when it alone exceeds the cap.

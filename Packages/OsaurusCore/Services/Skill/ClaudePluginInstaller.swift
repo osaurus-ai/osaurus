@@ -1616,6 +1616,10 @@ enum ClaudeMarkdownParser {
         for (key, value) in parsed {
             if let str = value as? String {
                 flattened[key] = str
+            } else if let list = value as? [String] {
+                // Block lists (`tools:` + `- Read` lines) read like the
+                // comma-separated form consumers already accept.
+                flattened[key] = list.joined(separator: ", ")
             } else if let bool = value as? Bool {
                 flattened[key] = bool ? "true" : "false"
             } else {

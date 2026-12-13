@@ -213,6 +213,10 @@ final class ModelPickerItemCache: ObservableObject {
                 return false
             } ?? options.endIndex
         options.insert(contentsOf: localMediaItems, at: index)
+        // Every subscriber re-renders on a publication, and opening the chat
+        // model picker rebuilds; an unchanged list must not tick them. The
+        // first load still publishes so readers waiting on it see `isLoaded`.
+        guard !isLoaded || options != items else { return }
         items = options
     }
 

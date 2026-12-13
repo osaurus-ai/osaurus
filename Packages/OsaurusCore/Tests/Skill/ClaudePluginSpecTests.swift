@@ -1223,6 +1223,45 @@ struct ClaudePluginSpecTests {
         #expect(plugin.needsPostInstallAttention)
     }
 
+    /// An `agents/*.md` file that names no schedule becomes a custom agent,
+    /// not a schedule. That agent answers for the declared count, so the pack
+    /// is not flagged as partly imported.
+    @Test func aggregatorCountsPackAgentsTowardDeclaredAgents() {
+        let pluginId = "github:owner/repo/personas"
+        let snapshot = ClaudePluginManifestSnapshot(
+            pluginId: pluginId,
+            name: "personas",
+            displayName: "Personas",
+            description: nil,
+            version: nil,
+            sourceOwner: "owner",
+            sourceRepo: "repo",
+            installedAt: Date(),
+            declaredCounts: .init(skills: 1, agents: 2, commands: 0, mcp: 0)
+        )
+
+        let complete = InstalledClaudePluginsAggregator.buildPlugins(
+            snapshots: [snapshot],
+            skills: [Skill(name: "Imported", pluginId: pluginId)],
+            schedules: [],
+            commands: [],
+            providers: [],
+            agentPluginIds: [pluginId, pluginId, "github:owner/repo/other"]
+        )
+        #expect(complete.first { $0.pluginId == pluginId }?.agentCount == 2)
+        #expect(complete.first { $0.pluginId == pluginId }?.hasPartialImport == false)
+
+        let missingOne = InstalledClaudePluginsAggregator.buildPlugins(
+            snapshots: [snapshot],
+            skills: [Skill(name: "Imported", pluginId: pluginId)],
+            schedules: [],
+            commands: [],
+            providers: [],
+            agentPluginIds: [pluginId]
+        )
+        #expect(missingOne.first?.missingDeclaredCounts.schedule == 1)
+    }
+
     // MARK: - Helpers
 
     private static func makeSnapshot(

@@ -163,8 +163,9 @@ final class ContextCompactionService {
     static let autoCompactionUsageThreshold = 0.85
 
     nonisolated private static let minimumSummaryMaxTokens = 1024
-    nonisolated private static let defaultSummaryMaxTokens = 4096
-    nonisolated private static let reasoningSummaryMaxTokens = 8192
+    nonisolated private static let defaultSummaryMaxTokens = 8192
+    nonisolated private static let reasoningSummaryMaxTokens = 16384
+    nonisolated private static let maximumSummaryMaxTokens = 32768
     nonisolated private static let summaryTemperature: Double = 0.2
     private static let timeoutSeconds: TimeInterval = 180
 
@@ -357,17 +358,22 @@ final class ContextCompactionService {
     /// Summaries turn reasoning off whenever the model's template or declared
     /// reasoning contract supports an off mode, and otherwise select the lowest
     /// declared effort tier (e.g. `low`) so compaction does not spend the output
-    /// budget on `high`/`xhigh` reasoning. Output headroom scales with the
-    /// context window (up to 4096 tokens with reasoning off, 8192 when reasoning
-    /// cannot be disabled) while `validatedSummary` still requires the summary
-    /// to shrink the covered span. Complete-output validation rejects truncation
-    /// on every route.
+    /// budget on `high`/`xhigh` reasoning. Local MLX requests omit `temperature`
+    /// so the model bundle's own sampling recipe (for example Qwen4's instruct
+    /// mode `temperature=0.7, presence_penalty=1.5`) stays coherent instead of
+    /// colliding with a hardcoded low temperature. Output headroom honors the
+    /// user's configured server output limit (up to 32768 tokens, bounded by a
+    /// quarter of the effective context window) and defaults to 8192 tokens with
+    /// reasoning off (16384 when reasoning cannot be disabled), while
+    /// `validatedSummary` still requires the summary to shrink the covered span.
+    /// Complete-output validation rejects truncation on every route.
     nonisolated static func summaryParameters(
         sessionId: UUID?, requestSource: RequestSource, remote: Bool,
         localThinkingCapability: LocalReasoningCapability.Capability = .none,
         localReasoningControl: DeclaredReasoningEffort.Control? = nil,
         modelId: String? = nil,
-        contextWindow: Int? = nil
+        contextWindow: Int? = nil,
+        runtimeMaxTokens: Int? = nil
     ) -> GenerationParameters {
         let modelOptions: [String: ModelOptionValue]
         let thinkingDisabled: Bool
@@ -436,9 +442,15 @@ final class ContextCompactionService {
             return false
         }()
 
-        let targetMaxTokens = reasoningRemainsActive
+        let baseMaxTokens = reasoningRemainsActive
             ? Self.reasoningSummaryMaxTokens
             : Self.defaultSummaryMaxTokens
+        let targetMaxTokens: Int
+        if let runtimeMaxTokens, runtimeMaxTokens > baseMaxTokens {
+            targetMaxTokens = min(runtimeMaxTokens, Self.maximumSummaryMaxTokens)
+        } else {
+            targetMaxTokens = baseMaxTokens
+        }
         let maxTokens: Int
         if let contextWindow, contextWindow > 0 {
             maxTokens = max(Self.minimumSummaryMaxTokens, min(targetMaxTokens, contextWindow / 4))
@@ -447,7 +459,7 @@ final class ContextCompactionService {
         }
 
         return GenerationParameters(
-            temperature: Float(Self.summaryTemperature),
+            temperature: remote ? Float(Self.summaryTemperature) : nil,
             maxTokens: maxTokens,
             modelOptions: modelOptions,
             sessionId: sessionId?.uuidString,
@@ -512,8 +524,25 @@ final class ContextCompactionService {
         }
 
         // Prompt budget: leave room for the response + instructions inside
-        // the compaction model's own window.
-        let window = await AgentLoopBudget.resolveContextWindow(modelId: modelId)
+        // the compaction model's effective window (respecting agent cap and
+        // local KV retention cap so compaction prompts do not overflow a
+        // tighter local window).
+        let isLocalMLX = service is MLXService
+        let agentContextCap = AgentManager.shared.effectiveGenerationSettings(
+            for: agentId)?.contextLengthCap
+        let resolvedWindow = await AgentLoopBudget.resolveContextWindow(
+            modelId: modelId,
+            agentContextLengthCap: agentContextCap
+        )
+        let window: Int
+        if isLocalMLX {
+            window = CodexCLIConfiguration.effectiveContextWindow(
+                bundleContextLength: resolvedWindow,
+                kvRetentionCap: ServerRuntimeSettingsStore.resolvedKVRetentionCap()
+            ) ?? resolvedWindow
+        } else {
+            window = resolvedWindow
+        }
         let transcriptCharBudget = max(
             8_000,
             min((window / 2) * TokenEstimator.charsPerToken, 240_000)
@@ -529,10 +558,12 @@ final class ContextCompactionService {
             ChatMessage(role: "user", content: Self.userPrompt(transcript: transcript)),
         ]
         let remoteConn = ChatEngine.remoteConnectionInfo(for: service, runAsRemoteAgent: false, model: modelId)
-        let localThinkingCapability = service is MLXService
+        let localThinkingCapability = isLocalMLX
             ? await LocalReasoningCapability.resolveForDispatch(modelId: modelId) : .none
-        let localReasoningControl = service is MLXService
-            ? DeclaredReasoningEffort.control(forModelId: modelId) : nil
+        let localReasoningControl = isLocalMLX
+            ? await DeclaredReasoningEffort.resolveForDispatch(modelId: modelId) : nil
+        let localRuntimeMaxTokens = isLocalMLX
+            ? ServerRuntimeSettingsStore.snapshot().generation.maxTokens : nil
         let params = Self.summaryParameters(
             sessionId: sessionId,
             requestSource: invocation.source?.inferenceSource ?? .chatUI,
@@ -540,7 +571,8 @@ final class ContextCompactionService {
             localThinkingCapability: localThinkingCapability,
             localReasoningControl: localReasoningControl,
             modelId: modelId,
-            contextWindow: window
+            contextWindow: window,
+            runtimeMaxTokens: localRuntimeMaxTokens
         )
 
         let generationTimeout = Self.timeoutSeconds
@@ -605,7 +637,7 @@ final class ContextCompactionService {
                 model: modelId, phase: error.phase, seconds: Int(error.seconds.rounded()))
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, maxTokens: params.maxTokens,
+                startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
                 error: failure.localizedDescription, context: logContext)
             throw failure
         } catch is CancellationError {
@@ -613,33 +645,33 @@ final class ContextCompactionService {
         } catch RemoteProviderServiceError.outputTruncated {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, maxTokens: params.maxTokens,
+                startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
                 error: "truncated at output limit", context: logContext)
             throw ContextCompactionError.truncatedSummary(model: modelId, remote: true)
         } catch MLXService.OneShotError.outputTruncated {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, maxTokens: params.maxTokens,
+                startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
                 error: "truncated at output limit", context: logContext)
             throw ContextCompactionError.truncatedSummary(model: modelId, remote: false)
         } catch ContextCompactionError.emptySummary {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, maxTokens: params.maxTokens,
+                startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
                 error: ContextCompactionError.emptySummary.localizedDescription,
                 context: logContext)
             throw ContextCompactionError.emptySummary
         } catch ContextCompactionError.summaryNotSmaller {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, maxTokens: params.maxTokens,
+                startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
                 error: ContextCompactionError.summaryNotSmaller.localizedDescription,
                 context: logContext)
             throw ContextCompactionError.summaryNotSmaller
         } catch {
             Self.logToInsights(
                 model: modelId, messages: messages, response: nil,
-                startedAt: startedAt, maxTokens: params.maxTokens,
+                startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
                 error: error.localizedDescription, context: logContext)
             throw ContextCompactionError.requestFailed(
                 model: modelId,
@@ -649,7 +681,7 @@ final class ContextCompactionService {
 
         Self.logToInsights(
             model: modelId, messages: messages, response: summary.summaryText,
-            startedAt: startedAt, maxTokens: params.maxTokens,
+            startedAt: startedAt, temperature: params.temperature, maxTokens: params.maxTokens,
             error: nil, context: logContext)
 
         onPhase(.applying)
@@ -809,6 +841,7 @@ final class ContextCompactionService {
         messages: [ChatMessage],
         response: String?,
         startedAt: Date,
+        temperature: Float?,
         maxTokens: Int,
         error: String?,
         context: InsightsLogContext
@@ -836,7 +869,7 @@ final class ContextCompactionService {
             inputTokenSource: .estimated,
             outputTokenSource: .estimated,
             durationMs: Date().timeIntervalSince(startedAt) * 1000,
-            temperature: Float(summaryTemperature),
+            temperature: temperature,
             maxTokens: maxTokens,
             errorMessage: error,
             requestBody: requestBody,

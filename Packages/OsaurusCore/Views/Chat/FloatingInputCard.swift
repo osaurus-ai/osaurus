@@ -70,9 +70,8 @@ struct FloatingInputCard: View {
     /// (see `OsaurusRouter.formatCachedInputLabel`); nil hides the line.
     var sessionCachedInputLabel: String? = nil
     /// True when this session's spend is billed via the Osaurus Router (the
-    /// managed cloud provider is the selected model). Drives the credits chip's
-    /// low/empty escalation and the wallet panel's session-spend row; the chip
-    /// itself is shown in every session where the router is usable.
+    /// managed cloud provider is the selected model). Only these sessions show
+    /// the credits chip, and only while the balance is low or empty.
     var isRouterBilledSession: Bool = false
     /// Workspace name when this tab chats with a teammate's shared agent. The
     /// run is billed to that workspace's pool (relayed by the host), so the
@@ -161,8 +160,9 @@ struct FloatingInputCard: View {
     var onAddCredits: (() -> Void)?
     /// Why the user must not change this chat's model: a Mode 2 remote agent
     /// run (the remote agent's own model) or an agent locked to its model.
-    /// Renders the model chip as a non-interactive label (no chevron /
-    /// popover), drops the harness columns, and disables `/model`.
+    /// Renders the model chip as a fixed label (no chevron, no model list),
+    /// drops the harness columns, and disables `/model`. An agent-locked chip
+    /// still opens the model's own options (reasoning effort, Thinking).
     var modelPin: ModelPinReason? = nil
     var isModelPinned: Bool { modelPin != nil }
     /// The locked agent's model is not in the picker, so nothing can run.
@@ -537,12 +537,15 @@ struct FloatingInputCard: View {
     }
     @Environment(\.colorScheme) private var colorScheme
     @State private var isDragOver = false
-    @State private var showModelPicker = false
+    /// Held, not observed: only `ModelPickerObservationScope` re-renders when
+    /// the picker opens, resizes or refreshes, never the whole card.
+    @State private var modelPicker = ModelPickerPresentation()
+    /// The agent-locked chip's options card (`ChatModelPickerCard.modelOptions`).
+    /// Separate from `modelPicker`, which only ever opens the full picker.
+    @State private var pinnedModelOptions = ModelPickerPresentation()
     @State private var showWorkflowPicker = false
     @State private var workflowPickerHeight: CGFloat = 144
-    @State private var modelPickerCardSize = CGSize(width: 532, height: 280)
     @State private var showCloudModelBrowser = false
-    @ObservedObject private var chatModelFavorites = FavoriteModelsStore.shared
     @State private var showImageSizePicker = false
     @State private var showMediaOptionsPopover = false
     @State private var buttonBarWidth: CGFloat = 0
@@ -557,8 +560,6 @@ struct FloatingInputCard: View {
     /// meta cluster (credits CTA + token readout) also sheds its non-essential
     /// bits when the window is tiled narrow — not just when the sidebar is open.
     @State private var selectorRowWidth: CGFloat = 0
-    // Cache picker items to prevent popover refresh during streaming
-    @State private var cachedPickerItems: [ModelPickerItem] = []
     /// Models the engine reports as carrying a native MTP head. The depth row
     /// appears for these only: a model with no head has nothing to switch, and
     /// showing the control there would advertise speculation it cannot do.
@@ -825,9 +826,9 @@ struct FloatingInputCard: View {
         // ease it back in on connect with the resolved pinned-model chip.
         guard !remoteConnectionPending, composerLock == nil else { return false }
         if isMediaComposerActive && !isHarnessAgent {
-            return workspacePoolLabel != nil
+            return workspacePoolLabel != nil || composerCreditsLevel != nil
         }
-        return visibleToggleChipCount > 0 || workspacePoolLabel != nil
+        return visibleToggleChipCount > 0 || workspacePoolLabel != nil || composerCreditsLevel != nil
     }
 
     /// Whether the credits chip (and its wallet panel) is available at all:
@@ -842,14 +843,21 @@ struct FloatingInputCard: View {
             && OsaurusIdentity.existsCached()
     }
 
-    /// Visibility gate for the credits chip. On top of availability, a balance
-    /// must have actually been fetched: with no server-confirmed balance
-    /// (offline at fetch time, router outage, auth failure) the chip's $0 /
-    /// "Add Credits" states would be lies, so it stays hidden entirely. Shown
-    /// in every session (not just router-billed ones) because credits are the
-    /// account-level wallet other routed services will draw from too.
-    private var showCreditsChip: Bool {
-        creditsChipAvailable && accountService.balance != nil
+    /// The credits chip's level, or nil while it is hidden. On top of
+    /// availability, a balance must have actually been fetched: with no
+    /// server-confirmed balance (offline at fetch time, router outage, auth
+    /// failure) the chip's "Add Credits" state would be a lie. A healthy
+    /// wallet stays out of the composer; the navigation usage button shows it.
+    /// Pool-billed chats show the workspace pool chip instead.
+    private var composerCreditsLevel: CreditsAttentionLevel? {
+        guard creditsChipAvailable, workspacePoolLabel == nil, !remoteConnectionPending,
+            accountService.balance != nil
+        else { return nil }
+        return CreditsAttentionSnapshot.composerChipLevel(
+            isRouterBilledSession: isRouterBilledSession,
+            balanceMicro: accountService.balanceMicroValue,
+            frozen: accountService.isFrozen
+        )
     }
 
     private var mainContent: some View {
@@ -2645,13 +2653,28 @@ extension FloatingInputCard {
     }
 
     private func updateChatModelControls(_ update: (inout ChatModelControls) -> Void) {
-        guard let model = selectedModel, !isRemoteAgentRun else { return }
-        var controls = currentChatModelControls
-        update(&controls)
-        var values = modelControls
-        let key = ChatModelControls.key(for: model)
-        values[key] = controls.isEmpty ? nil : controls
+        guard let values = Self.updatedModelControls(
+            modelControls, model: selectedModel, isRemoteAgentRun: isRemoteAgentRun, update)
+        else { return }
         modelControls = values
+    }
+
+    /// The chat's per-model controls after `update` to `model`'s entry. Nil
+    /// when the chat holds no choice of its own: no model, or a remote agent
+    /// run, whose owner sets it.
+    static func updatedModelControls(
+        _ values: [String: ChatModelControls],
+        model: String?,
+        isRemoteAgentRun: Bool,
+        _ update: (inout ChatModelControls) -> Void
+    ) -> [String: ChatModelControls]? {
+        guard let model, !isRemoteAgentRun else { return nil }
+        let key = ChatModelControls.key(for: model)
+        var controls = values[key] ?? ChatModelControls()
+        update(&controls)
+        var values = values
+        values[key] = controls.isEmpty ? nil : controls
+        return values
     }
 
     /// Per-request graph preparation already resolves this preference. The picker must
@@ -2663,11 +2686,14 @@ extension FloatingInputCard {
         }
     }
 
-    /// Refreshes both the capable-model set and the saved selection.
+    /// Refreshes both the capable-model set and the saved selection. Runs on
+    /// every model picker open, and each `@State` write re-renders the whole
+    /// composer, so every value is written once and only when it changed.
     private func refreshNativeMTPState() {
-        nativeMTPSelection = Self.nativeMTPSegment(
+        let selection = Self.nativeMTPSegment(
             ServerController.runtimeSettingsForConfigureTool().settings.mtp
         )
+        if nativeMTPSelection != selection { nativeMTPSelection = selection }
         let activeSelection = (isSelectedModelLocal && !isRemoteAgentRun) ? selectedModel : nil
         Task { @MainActor in
             let summaries = await ModelRuntime.shared.cachedModelSummaries()
@@ -2675,12 +2701,14 @@ extension FloatingInputCard {
             // the summaries only cover RESIDENT models. Replacing meant the
             // depth row vanished the moment Mode=Off unloaded the model — the
             // exact time a user wants the control to switch back on.
-            nativeMTPCapableModels.formUnion(
+            var capable = nativeMTPCapableModels.union(
                 summaries.filter {
                     Self.statusIndicatesNativeMTPHead($0.nativeMTPStatus)
                 }
                 .map { Self.mtpIdentity($0.name) }
             )
+            var familyDefaultOn = nativeMTPFamilyDefaultOnModels
+            var blocked = nativeMTPManuallyBlockedModels
             // Inspect selected, resident, and loading local bundles by weight/config
             // headers off-main so native MTP AND bundled drafters (DSpark, DFly 2,
             // DFlash 2, Uno) populate capability, family-default-on, and blocked sets
@@ -2708,20 +2736,20 @@ extension FloatingInputCard {
                         return status
                     }
                 }.value
-                nativeMTPCapableModels.formUnion(inspected.map { Self.mtpIdentity($0.name) })
-                nativeMTPFamilyDefaultOnModels.formUnion(
+                capable.formUnion(inspected.map { Self.mtpIdentity($0.name) })
+                familyDefaultOn.formUnion(
                     inspected.filter { $0.familyDefaultOn }.map { Self.mtpIdentity($0.name) })
                 // A blocked tuning artifact must gate the EARLY window too —
                 // the resident-summary blocked set only covers loaded models,
                 // so without this the whole warmup would show depth segments
                 // the engine will refuse.
-                nativeMTPManuallyBlockedModels.formUnion(
+                blocked.formUnion(
                     inspected.filter(\.speculationBlocked).map { Self.mtpIdentity($0.name) }
                 )
             }
             let residentIdentities = Set(summaries.map { Self.mtpIdentity($0.name) })
-            nativeMTPManuallyBlockedModels.subtract(residentIdentities)
-            nativeMTPManuallyBlockedModels.formUnion(
+            blocked.subtract(residentIdentities)
+            blocked.formUnion(
                 summaries.filter {
                     $0.nativeMTPStatus?.contains("manual=blocked") == true
                         && $0.dflash2BlockSize == nil
@@ -2729,6 +2757,9 @@ extension FloatingInputCard {
                 }
                 .map { Self.mtpIdentity($0.name) }
             )
+            if capable != nativeMTPCapableModels { nativeMTPCapableModels = capable }
+            if familyDefaultOn != nativeMTPFamilyDefaultOnModels { nativeMTPFamilyDefaultOnModels = familyDefaultOn }
+            if blocked != nativeMTPManuallyBlockedModels { nativeMTPManuallyBlockedModels = blocked }
         }
     }
 
@@ -3004,11 +3035,9 @@ extension FloatingInputCard {
         }
     }
 
-    /// Passive status group for the right edge of the selector row: the Osaurus
-    /// Router balance and the context/token indicator, joined by a hairline only
-    /// when both are present. Rendered as muted text (the balance chip adds its
-    /// own pill only in the low/empty attention states) so it never competes
-    /// with the interactive chips on the left.
+    /// Status group for the right edge of the selector row: the workspace pool
+    /// spend for pool-billed chats, or the Osaurus Cloud balance when a
+    /// Cloud-billed chat is running low or out of credits.
     @ViewBuilder
     private var metaCluster: some View {
         // Hide the balance/credits chip while a remote agent is connecting —
@@ -3027,6 +3056,16 @@ extension FloatingInputCard {
                 metaCompact: metaCompact,
                 metaUltraCompact: metaUltraCompact
             )
+        } else if let level = composerCreditsLevel {
+            FloatingCreditsChip(
+                level: level,
+                sessionSpendMicro: sessionSpendMicro,
+                sessionCachedInputLabel: sessionCachedInputLabel,
+                metaCompact: metaCompact,
+                metaUltraCompact: metaUltraCompact,
+                onAddCredits: onAddCredits
+            )
+            .transition(.opacity)
         }
     }
 
@@ -3191,9 +3230,14 @@ extension FloatingInputCard {
     @ViewBuilder
     private var modelSelectorChip: some View {
         if isModelPinned {
-            pinnedModelChip
+            ModelPickerObservationScope(presentation: pinnedModelOptions) {
+                pinnedModelChip
+            }
         } else {
-            interactiveModelSelectorChip
+            ModelPickerObservationScope(presentation: modelPicker) {
+                interactiveModelSelectorChip
+            }
+            .onAppear { pinnedModelOptions.isPresented = false }
         }
     }
 
@@ -3271,8 +3315,14 @@ extension FloatingInputCard {
     /// Runtimes offered as picker columns. A remote agent run is pinned to
     /// the remote agent's own model, so it offers none.
     private var pickerHarnessRuntimes: [HarnessRuntime] {
-        guard !isRemoteAgentRun, !isModelPinned else { return [] }
+        guard Self.offersHarnessRuntimes(isRemoteAgentRun: isRemoteAgentRun, pin: modelPin) else { return [] }
         return harnessRuntimeStore.all()
+    }
+
+    /// Switching to a runtime changes what runs the chat, so a pinned chat
+    /// (including an agent-locked one showing its options) offers none.
+    static func offersHarnessRuntimes(isRemoteAgentRun: Bool, pin: ModelPinReason?) -> Bool {
+        !isRemoteAgentRun && pin == nil
     }
 
     private var selectedHarnessPickerID: String? {
@@ -3314,10 +3364,105 @@ extension FloatingInputCard {
         harnessConfigRevision &+= 1
     }
 
-    /// Non-interactive model label for Mode 2 (remote agent run). The model is
-    /// pinned to the remote agent's own model — no chevron, no popover, just the
-    /// model name and a lock glyph. Styled to match the resting `SelectorChip`.
+    /// Model label for a pinned chat: the model name and a lock glyph, no
+    /// chevron and no model list. An agent-locked chat whose model can run
+    /// opens that model's options (`ChatModelPickerCard.modelOptions`); a
+    /// remote agent's chip stays a fixed label, since its model and options
+    /// are its owner's. Styled to match the resting `SelectorChip`.
     private var pinnedModelChip: some View {
+        pinnedModelChipBody
+            .task(id: pinnedReasoningCapabilityTaskID) {
+                guard modelPin == .agentLocked, !isPinnedModelUnavailable else { return }
+                // A cold local model offers its options once its capabilities resolve.
+                await refreshReasoningSelectionCapability()
+            }
+    }
+
+    @ViewBuilder
+    private var pinnedModelChipBody: some View {
+        let optionsControl = pinnedModelOptionsControl
+        if let model = selectedModel,
+            let optionsControl,
+            Self.pinnedChipOffersModelOptions(
+                pin: modelPin, isPinnedModelUnavailable: isPinnedModelUnavailable, hasOptions: !optionsControl.isEmpty)
+        {
+            let details = modelSelectorDetails
+            let isOpen = pinnedModelOptions.isPresented
+            SelectorChip(isActive: isOpen, quiet: true) {
+                if pinnedModelOptions.isPresented {
+                    pinnedModelOptions.isPresented = false
+                } else {
+                    openPinnedModelOptions(model: model, optionsControl: optionsControl)
+                }
+            } content: {
+                pinnedModelChipLabel
+            }
+            .accessibilityValue(Text(verbatim: details))
+            .help([pinnedModelHelp, details].filter { !$0.isEmpty }.joined(separator: "\n"))
+            .anchoredCard(isPresented: Binding(
+                              get: { pinnedModelOptions.isPresented },
+                              set: { pinnedModelOptions.isPresented = $0 }),
+                          size: theme.assignedPickerCardSize(pinnedModelOptions.cardSize),
+                          constrainToWindow: true, accessibilityLabel: L("Model options")) {
+                ChatModelPickerCard.modelOptions(
+                    model: model,
+                    // Built on every body pass; a closed card shows nothing.
+                    optionsControl: isOpen ? optionsControl : nil,
+                    onSizeChange: { pinnedModelOptions.resize($0) }
+                )
+            }
+        } else {
+            pinnedModelChipLabel
+                .modifier(QuietChipSurface(isActive: false, isHovered: false))
+                .help(pinnedModelHelp)
+                .onAppear { pinnedModelOptions.isPresented = false }
+        }
+    }
+
+    private var pinnedReasoningCapabilityTaskID: String {
+        "\(selectedModel ?? "")|\(isSelectedModelLocal)|\(String(describing: modelPin))|\(isPinnedModelUnavailable)|\(hasEffectiveReasoningOverride)"
+    }
+
+    /// Whether the pinned chip opens the model's options. Only an agent-locked
+    /// chat whose model can run offers them; the model itself never changes
+    /// from there. A remote agent's model and options belong to its owner.
+    static func pinnedChipOffersModelOptions(
+        pin: ModelPinReason?,
+        isPinnedModelUnavailable: Bool,
+        hasOptions: Bool
+    ) -> Bool {
+        pin == .agentLocked && !isPinnedModelUnavailable && hasOptions
+    }
+
+    /// The same options the full picker shows beside the model, for the
+    /// agent-locked chip. Nil for a remote agent or a locked model that
+    /// cannot run.
+    private var pinnedModelOptionsControl: ModelPickerOptionsControl? {
+        guard modelPin == .agentLocked, !isPinnedModelUnavailable else { return nil }
+        return modelPickerOptionsControl
+    }
+
+    private func openPinnedModelOptions(model: String, optionsControl: ModelPickerOptionsControl) {
+        guard !pinnedModelOptions.isPresented else { return }
+        // Residency and the saved MTP mode change outside this view.
+        refreshNativeMTPState()
+        // Names the model in the reasoning-default footer.
+        modelPicker.snapshot(pickerItems)
+        pinnedModelOptions.resize(ChatModelPickerCard.modelOptionsSize(model: model, optionsControl: optionsControl))
+        pinnedModelOptions.isPresented = true
+    }
+
+    /// The locked model's reasoning ("High", "Thinking off") on the pinned
+    /// chip, so it reads without opening the options. Nil for a remote agent,
+    /// whose owner sets it, and for a locked model that cannot run.
+    private var pinnedEffortLabel: String? {
+        guard modelPin == .agentLocked, !isPinnedModelUnavailable else { return nil }
+        if let suffix = inlineReasoningSuffix { return suffix }
+        guard let thinkingOn = inlineThinkingEnabled, !inlineThinkingUsesNativeDefault else { return nil }
+        return thinkingOn ? LCached("Thinking on") : LCached("Thinking off")
+    }
+
+    private var pinnedModelChipLabel: some View {
         SharedChipContent(spacing: theme.assignedMetric("component.library.23.gap", fallback: theme.space.s6)) {
             if isPinnedModelUnavailable {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -3337,10 +3482,16 @@ extension FloatingInputCard {
                 .composerChipTextStyle(.caption, weight: 500)
                 .composerChipInk("foreground", fallback: theme.text.secondary)
                 .lineLimit(1)
+            if let effort = pinnedEffortLabel {
+                // The model name truncates first; the effort stays readable.
+                Text(verbatim: "· \(effort)")
+                    .composerChipTextStyle(.caption, property: "caption")
+                    .composerChipInk("secondary", fallback: theme.text.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .modifier(CappedHuggingWidth(maxWidth: Self.modelChipMaxLabelWidth))
-        .modifier(QuietChipSurface(isActive: false, isHovered: false))
-        .help(pinnedModelHelp)
     }
 
     private var pinnedModelHelp: String {
@@ -3354,37 +3505,52 @@ extension FloatingInputCard {
         }
     }
 
-    /// `/model` and a lesson's Show Me. Ignored while pinned: a remote
-    /// agent's model is its owner's, and a locked agent's model changes
-    /// only in its settings.
+    enum ModelPickerRequestOutcome: Equatable {
+        case open
+        case refusedRemoteAgent
+        case refusedAgentLocked
+    }
+
+    /// What `/model` and a lesson's Show Me do. Refused while pinned: a remote
+    /// agent's model is its owner's, and a locked agent's model changes only
+    /// in its settings (its chip opens the model's options, never the picker).
+    static func modelPickerRequestOutcome(for pin: ModelPinReason?) -> ModelPickerRequestOutcome {
+        switch pin {
+        case .remoteAgent: return .refusedRemoteAgent
+        case .agentLocked: return .refusedAgentLocked
+        case nil: return .open
+        }
+    }
+
     private func requestModelPicker() {
-        switch modelPin {
-        case .remoteAgent:
+        switch Self.modelPickerRequestOutcome(for: modelPin) {
+        case .refusedRemoteAgent:
             ToastManager.shared.infoLocalized(
                 "Model Pinned",
                 message: "This chat runs on the remote agent's own model, set by its owner."
             )
-        case .agentLocked:
+        case .refusedAgentLocked:
             ToastManager.shared.infoLocalized(
                 "Model Locked",
                 message: "This agent is locked to its model. Change it in the agent's settings."
             )
-        case nil:
+        case .open:
             openModelPicker()
         }
     }
 
     private func openModelPicker() {
-        guard !showModelPicker else { return }
-        cachedPickerItems = pickerItems
-        modelPickerCardSize = ChatModelPickerCard.initialSize(
+        guard !modelPicker.isPresented, Self.modelPickerRequestOutcome(for: modelPin) == .open else { return }
+        // Snapshot on open so a streaming turn doesn't refresh the open card.
+        modelPicker.snapshot(pickerItems)
+        modelPicker.resize(ChatModelPickerCard.initialSize(
             providers: chatPickerProviders,
             selectedModel: selectedModel,
             optionsControl: modelPickerOptionsControl,
             selectedHarnessID: selectedHarnessPickerID,
             harnessOptionsControl: harnessPickerOptionsControl
-        )
-        showModelPicker = true
+        ))
+        modelPicker.isPresented = true
     }
 
     /// Keep the pill visually simple while retaining the removed badges'
@@ -3415,8 +3581,9 @@ extension FloatingInputCard {
         // Read once per render: it feeds both the VoiceOver value and the
         // hover help below.
         let details = modelSelectorDetails
-        return SelectorChip(isActive: showModelPicker, quiet: true) {
-            if showModelPicker { dismissModelPicker() }
+        let isPickerOpen = modelPicker.isPresented
+        return SelectorChip(isActive: isPickerOpen, quiet: true) {
+            if modelPicker.isPresented { dismissModelPicker() }
             else { openModelPicker() }
         } content: {
             if isHarnessAgent {
@@ -3440,17 +3607,17 @@ extension FloatingInputCard {
                 warmupController: warmupController
             )
         )
-        .anchoredCard(isPresented: $showModelPicker, size: theme.assignedPickerCardSize(modelPickerCardSize),
+        .anchoredCard(isPresented: modelPickerBinding, size: theme.assignedPickerCardSize(modelPicker.cardSize),
                       constrainToWindow: true, accessibilityLabel: L("Model picker")) {
             ChatModelPickerCard(
                 // `anchoredCard` builds this content on every body pass, open
-                // or not, and grouping + sorting every picker item is the
-                // expensive part. A closed card shows nothing, so skip it.
-                providers: showModelPicker ? chatPickerProviders : [],
+                // or not. Grouping every picker item and composing the options
+                // column are the expensive parts; a closed card shows nothing.
+                providers: isPickerOpen ? chatPickerProviders : [],
                 selectedModel: $selectedModel,
-                optionsControl: modelPickerOptionsControl,
+                optionsControl: isPickerOpen ? modelPickerOptionsControl : nil,
                 selectedHarnessID: selectedHarnessPickerID,
-                harnessOptionsControl: harnessPickerOptionsControl,
+                harnessOptionsControl: isPickerOpen ? harnessPickerOptionsControl : nil,
                 runtimeSwitchLocked: isStreaming,
                 onSelectHarness: { selectHarness($0) },
                 onExploreLocal: {
@@ -3461,7 +3628,7 @@ extension FloatingInputCard {
                     dismissModelPicker()
                     DispatchQueue.main.async { showCloudModelBrowser = true }
                 },
-                onSizeChange: { modelPickerCardSize = $0 }
+                onSizeChange: { modelPicker.resize($0) }
             )
         }
         .sheet(item: $pendingHarnessSignIn) { pending in
@@ -3492,10 +3659,8 @@ extension FloatingInputCard {
             )
             .environment(\.theme, theme)
         }
-        .onChange(of: showModelPicker) { _, isShowing in
+        .onChange(of: isPickerOpen) { _, isShowing in
             if isShowing {
-                // Snapshot options when popover opens to prevent refresh during streaming
-                cachedPickerItems = pickerItems
                 harnessAvailability.refresh(pickerHarnessRuntimes)
                 // Residency and the saved MTP mode both change outside this
                 // view; a stale set would hide the depth row on a capable
@@ -3514,10 +3679,17 @@ extension FloatingInputCard {
         }
         .onChange(of: pickerItems) { _, newItems in
             // mirror upstream changes while open so picker triggered refreshes are visible
-            if showModelPicker {
-                cachedPickerItems = newItems
+            if modelPicker.isPresented {
+                modelPicker.snapshot(newItems)
             }
         }
+    }
+
+    private var modelPickerBinding: Binding<Bool> {
+        Binding(
+            get: { modelPicker.isPresented },
+            set: { modelPicker.isPresented = $0 }
+        )
     }
 
     private var builtInModelChipLabel: some View {
@@ -3557,11 +3729,13 @@ extension FloatingInputCard {
     }
 
     private var chatPickerProviders: [ChatModelPickerProvider] {
-        let shortlist = Set(cachedPickerItems.filter {
-            chatModelFavorites.isFavorite($0.favoriteKey) || $0.id == selectedModel
+        let favorites = FavoriteModelsStore.shared
+        let items = modelPicker.items
+        let shortlist = Set(items.filter {
+            favorites.isFavorite($0.favoriteKey) || $0.id == selectedModel
         }.map(\.id))
         return ChatModelPickerProvider.groups(
-            from: cachedPickerItems,
+            from: items,
             cloudModelIDs: shortlist,
             harnesses: pickerHarnessProviders
         )
@@ -3680,10 +3854,7 @@ extension FloatingInputCard {
                 DispatchQueue.main.async {
                     guard selectedModel == model else { return }
                     if optionId == "reasoningEffort" {
-                        updateChatModelControls {
-                            $0.enableThinking = nil
-                            $0.reasoningEffort = newValue?.stringValue
-                        }
+                        updateChatModelControls { $0.chooseReasoningEffort(newValue?.stringValue) }
                         return
                     }
                     var updated = activeModelOptions
@@ -3774,7 +3945,7 @@ extension FloatingInputCard {
                 label = L("Make default for \(name)")
                 help = L("New \(name) chats start with \(choice).")
             case .model:
-                let name = cachedPickerItems.first { $0.id == model }?.displayName ?? model
+                let name = modelPicker.items.first { $0.id == model }?.displayName ?? model
                 label = L("Make default for \(name)")
                 help = L("Chats on \(name) start with \(choice) unless their agent sets its own reasoning.")
             }
@@ -3869,10 +4040,7 @@ extension FloatingInputCard {
     /// Shared semantic setter for the footer and picker; only this chat changes.
     private func persistThinkingOverride(_ enabled: Bool?, for model: String) {
         guard selectedModel == model else { return }
-        updateChatModelControls {
-            $0.enableThinking = enabled
-            $0.reasoningEffort = nil
-        }
+        updateChatModelControls { $0.chooseThinking(enabled) }
     }
 
     // MARK: - Thinking Toggle
@@ -5230,7 +5398,7 @@ extension FloatingInputCard {
     }
 
     private func dismissModelPicker() {
-        showModelPicker = false
+        modelPicker.isPresented = false
     }
 
     // MARK: - Input Card
@@ -9244,13 +9412,12 @@ private struct FloatingWorkspacePoolChip: View {
     }
 }
 
-/// account-service updates re-render only this chip, never the whole card.
-/// Clicking opens the wallet panel so its actions
-/// (Add credits → top-up sheet, View all → Credits tab) are reachable.
-/// Quiet plain text normally, escalating to an amber pill / "Add Credits"
-/// CTA as the balance runs low or hits zero — router-billed sessions only.
+/// The Osaurus Cloud balance in a Cloud-billed chat's composer, mounted only
+/// while the balance is low (amber amount) or empty (amber "Add Credits"
+/// pill). Clicking a low balance opens the wallet panel with this chat's
+/// spend; clicking "Add Credits" opens the top-up sheet.
 private struct FloatingCreditsChip: View {
-    let isRouterBilledSession: Bool
+    let level: CreditsAttentionLevel
     /// Total micro-USD spent on the Osaurus Router this session (popover row).
     let sessionSpendMicro: Int
     /// Session prompt-cache hit label for the popover's spend row; nil hides it.
@@ -9271,32 +9438,7 @@ private struct FloatingCreditsChip: View {
     /// Measured before the first presentation, then updated as activity loads.
     @State private var walletPanelHeight: CGFloat = 0
 
-    /// Urgency tiers for the balance indicator. Healthy stays quiet (plain muted
-    /// text that blends into the meta cluster); low and empty escalate to an
-    /// amber pill so a top-up is easy to notice. Empty/frozen reads as an "Add
-    /// credits" call to action — deliberately amber, never error-red, so it
-    /// invites action instead of looking like a failure. The escalation only
-    /// applies to router-billed sessions; see `creditsStyle(for:)`.
-    private enum BalanceLevel {
-        case healthy
-        case low
-        case empty
-    }
-
-    private var balanceLevel: BalanceLevel {
-        let lowMicro = CreditsAttentionState.lowBalanceMicro
-        if let value = inspectionBalance { return value <= 0 ? .empty : Int64(value) < lowMicro ? .low : .healthy }
-        let micro = accountService.balanceMicroValue
-        if micro <= 0 || accountService.isFrozen {
-            return .empty
-        }
-        if micro < lowMicro {
-            return .low
-        }
-        return .healthy
-    }
-
-    /// Resolved visual tokens for one `BalanceLevel` so the body can render
+    /// Resolved visual tokens for one level so the body can render
     /// declaratively instead of re-deriving each property from the level inline.
     private struct CreditsChipStyle {
         let iconName: String
@@ -9311,22 +9453,11 @@ private struct FloatingCreditsChip: View {
         let showsAmount: Bool
     }
 
-    private func creditsStyle(for level: BalanceLevel) -> CreditsChipStyle {
+    /// Empty and frozen read as an "Add Credits" call to action, deliberately
+    /// amber rather than error red so it invites action instead of looking
+    /// like a failure.
+    private func creditsStyle(for level: CreditsAttentionLevel) -> CreditsChipStyle {
         let amber = theme.status.warning.foreground
-        // Outside router-billed sessions the chip never escalates: the balance
-        // doesn't block the current session, so a $0/unknown wallet reads as
-        // quiet muted "Add Credits" text instead of an amber call to action.
-        guard isRouterBilledSession else {
-            return CreditsChipStyle(
-                iconName: "cloud",
-                iconColor: theme.text.tertiary,
-                textColor: theme.text.secondary,
-                weight: .medium,
-                pill: nil,
-                raised: false,
-                showsAmount: level != .empty
-            )
-        }
         switch level {
         case .healthy:
             return CreditsChipStyle(
@@ -9351,7 +9482,7 @@ private struct FloatingCreditsChip: View {
                 raised: false,
                 showsAmount: true
             )
-        case .empty:
+        case .empty, .blocked:
             return CreditsChipStyle(
                 iconName: "plus.circle.fill",
                 iconColor: amber,
@@ -9380,13 +9511,12 @@ private struct FloatingCreditsChip: View {
     }
 
     var body: some View {
-        let level = balanceLevel
         let style = creditsStyle(for: level)
         let caption = theme.pointSize(.caption)
         // Hide the icon in compact mode to save width, except the empty-state
         // plus glyph, which signals the chip is actionable. In the ultra-compact
         // tier we always keep the icon, since it becomes the whole chip.
-        let showIcon = !metaCompact || level == .empty || metaUltraCompact
+        let showIcon = !metaCompact || !style.showsAmount || metaUltraCompact
         // At the tightest width the chip is icon-only (glyph carries the state,
         // click opens the wallet) so the row's toggle chips aren't clipped.
         let showLabel = !metaUltraCompact
@@ -9397,14 +9527,14 @@ private struct FloatingCreditsChip: View {
                 // chip (`SelectorChip`) so the meta cluster's interactive
                 // chips read as one family.
                 SelectorChip(isActive: showWalletPanel && walletPanelPinned) {
-                    handleChipTap(level: level)
+                    handleChipTap(opensTopUp: !style.showsAmount)
                 } content: {
                     chipLabel(style: style, caption: caption, showIcon: showIcon, showLabel: showLabel)
                 }
             } else {
                 // Empty state keeps its own amber "Add Credits" CTA pill.
                 Button {
-                    handleChipTap(level: level)
+                    handleChipTap(opensTopUp: !style.showsAmount)
                 } label: {
                     chipLabel(style: style, caption: caption, showIcon: showIcon, showLabel: showLabel)
                         .composerChipSurface()
@@ -9426,9 +9556,9 @@ private struct FloatingCreditsChip: View {
             accessibilityLabel: L("Credits")
         ) {
             WalletPopover(
-                sessionSpend: isRouterBilledSession ? sessionSpendDisplay : nil,
-                sessionCachedInputLabel: isRouterBilledSession ? sessionCachedInputLabel : nil,
-                isAttention: isRouterBilledSession && balanceLevel != .healthy,
+                sessionSpend: sessionSpendDisplay,
+                sessionCachedInputLabel: sessionCachedInputLabel,
+                isAttention: level != .healthy,
                 onAddCredits: {
                     closeWalletPanel()
                     onAddCredits?()
@@ -9497,12 +9627,12 @@ private struct FloatingCreditsChip: View {
         }.catalogLayoutTarget("component.library.23.elements.layout.floatingCreditsChip.content.horizontalGap")
     }
 
-    private func handleChipTap(level: BalanceLevel) {
+    private func handleChipTap(opensTopUp: Bool) {
         // Empty state: the chip IS the "Add Credits" call to action, so a
         // click opens the top-up sheet directly — routing it through the
         // wallet panel just to click a second "Add Credits" there was an
         // extra hop with no information gain.
-        if level == .empty, let onAddCredits {
+        if opensTopUp, let onAddCredits {
             showWalletPanel = false
             walletPanelPinned = false
             onAddCredits()
@@ -9936,6 +10066,37 @@ private struct ChipObservationScope<Content: View>: View {
     }
 }
 
+/// Chat model picker presentation. Kept out of the card's `@State` so that
+/// opening, measuring and refreshing the picker invalidates only
+/// `ModelPickerObservationScope`.
+final class ModelPickerPresentation: ObservableObject {
+    @Published var isPresented = false
+    @Published private(set) var cardSize = CGSize(width: 532, height: 280)
+    /// The items the open picker shows, frozen between refreshes so a
+    /// streaming turn doesn't rebuild the card.
+    @Published private(set) var items: [ModelPickerItem] = []
+
+    func snapshot(_ newItems: [ModelPickerItem]) {
+        if items != newItems { items = newItems }
+    }
+
+    func resize(_ size: CGSize) {
+        if cardSize != size { cardSize = size }
+    }
+}
+
+/// Observation firewall for the model chip and its picker card. Favorites
+/// are observed here too: they decide the Cloud shortlist.
+private struct ModelPickerObservationScope<Content: View>: View {
+    @ObservedObject var presentation: ModelPickerPresentation
+    @ObservedObject private var favorites = FavoriteModelsStore.shared
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+    }
+}
+
 /// Observation firewall for the popups + input card subtree. Keystrokes
 /// publish through `ComposerTextModel`, re-rendering only this scope's
 /// content — the card holds the model as plain `@State` (the reference never
@@ -10051,7 +10212,9 @@ struct InspectorComposerChipVerification: View {
             Picker("Local credits state", selection: $credits) {
                 ForEach(["Healthy", "Low", "Empty"], id: \.self) { Text(verbatim: $0).tag($0) }
             }
-            FloatingCreditsChip(isRouterBilledSession: true, sessionSpendMicro: 125_000,
+            FloatingCreditsChip(
+                level: CreditsAttentionSnapshot(balanceMicro: Int64(micro), frozen: false, webSearchNeedsTopUp: false).level,
+                sessionSpendMicro: 125_000,
                 sessionCachedInputLabel: nil, metaCompact: compact != "Full", metaUltraCompact: compact == "Icon only",
                 onAddCredits: { callbackCount += 1 }, inspectionBalance: micro)
             FloatingWorkspacePoolChip(workspaceName: "Local verification workspace with a long name", workspaceId: nil,

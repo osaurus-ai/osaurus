@@ -712,8 +712,10 @@ Field notes:
 
 - `fixtures.seedMethods` — methods to insert into `MethodDatabase` before the case runs (and remove after). Each entry is `{ id, name, description, triggerText?, body? }`. Methods have no built-in seed so a fixture has to bring its own. Prefer `eval-<slug>` ids — the runner skips inserts when the id already exists, so a real user method on disk won't get clobbered if your slug collides.
 - Skills need no fixture setup: every installed skill (built-ins included) is universally searchable, so a recall fixture against e.g. `"Mac Automator"` runs against the live library directly.
+- `fixtures.seedSkillsDirectory` — committed folder under `Fixtures/` with one skill package per subfolder (`SKILL.md` plus its files), installed through `SkillManager.installSkill(fromDirectory:)` and indexed before the case, deleted after. `Fixtures/SkillLibrary` (44 skills) backs the `skill-library-*` large-library cases. Also works for `agent_loop`, where it switches the case to a temporary custom agent.
 - `expect.capabilitySearch.expectedTools` / `expectedMethods` / `expectedSkills` — `{ anyOf: [...names], minMatches: N }` matchers. Each matched name must appear in the **accepted** hit set for its lane (i.e. above the lane's threshold).
 - `expect.capabilitySearch.maxAccepted` — caps total accepted hits across all three lanes. `0` is the abstain-style assertion: any accepted hit fails the case.
+- `expect.capabilitySearch.forbiddenSkills` — skill names that must not be accepted (off-domain skills in a large library). `topSkill` — the best-scoring accepted skill must be one of these names. Library cases set `topK: 3`, the number of skills a real `capabilities` search shows.
 - `expect.capabilitySearch.thresholdOverride` — per-case sweep value. **Tools-lane only** (RRF fused-score scale, max ≈ 0.033). Methods + skills lanes always use their own production embed-cosine constants — sweeping a fused-score value into the cosine lane would silently disable the cosine quality gate.
 - `--embed-cosine-floor <float>` (CLI flag, not a fixture) — sweep the **tools-lane** embed-cosine quality gate applied inside RRF fusion (`ToolSearchService.searchHybrid(minEmbedCosine:)`). An embed candidate below this cosine contributes zero to its fused score, so low-similarity tool noise can't rank-fuse past the cutoff. `nil` uses the shipped `CapabilitySearch.minimumEmbedCosineForTools` (0.25); pass `0` to disable the gate and record raw pre-gate cosines. Orthogonal to `--threshold` (the final fused cutoff). The calibration that set 0.25 is recorded in `Config/capability-search-sweep.md`.
 
@@ -832,6 +834,8 @@ Field notes:
 
 - `fixtures.workspaceFiles` — `{ path, contents }` entries written into the per-case temp workspace (intermediate directories created). `path` is workspace-relative.
 - `fixtures.workspaceDirectory` — committed directory under `Fixtures/` (e.g. `Coding/more-itertools`) copied into the workspace before `workspaceFiles` are written, so a case can seed a whole small project and override single files. `__pycache__`, `.pytest_cache`, `node_modules`, `.build`, and `.DS_Store` are never seeded. `Suites/Coding` uses this; its fixtures are rebuilt and validated (base suite green, every case red) by `scripts/evals/build-coding-fixtures.py`.
+- `fixtures.seedSkillsDirectory` — see `capability_search`; installs a skill library for the case and runs it under a temporary custom agent.
+- `fixtures.seedCatalog` — `{ repo, directory, publisher? }`: a committed folder served as a skill catalog collection through `SkillCatalogService.serveLocally`, so a run can find a not-installed skill and add it with `add_skill` without GitHub. The loop auto-approves the add card; skills added from it are deleted after the case.
 - `fixtures.runtimeConcurrency` — optional, `agent_loop`-only process-local
   mirror of Server → Concurrency (`continuousBatching`,
   `maxConcurrentSequences`). The runner applies it before parent/worker
@@ -841,6 +845,7 @@ Field notes:
 - `expect.agentLoop.files` — `{ path, exists?, contains?, equals? }` assertions on the workspace after the loop ends. `exists` defaults to true; set `false` to pin that a file was NOT created.
 - `expect.agentLoop.commands` — `{ command, expectExitCode }` verification commands run in the workspace after the loop ends (e.g. `grep`, a test runner).
 - `expect.agentLoop.mustCallTools` / `mustNotCallTools` / `maxToolCalls` — deterministic transcript assertions. `maxToolCalls` counts processed calls (executed + deduped) and pins navigation discipline.
+- `expect.agentLoop.toolArguments` — `{ tool, contains }` entries: some call to `tool` must have raw JSON arguments containing `contains`. Pins how a tool was used, such as a `file/` id loaded through `capabilities`.
 - `expect.agentLoop.mustCallAnyTools` — OR semantics: at least one of the listed tools must be called. Use when several tools legitimately satisfy the same contract (e.g. `shell_run` curl vs `browser_use` for a fetch attempt) so the case doesn't over-pin one surface.
 - `expect.agentLoop.noDuplicateExecutedCalls` — no identical `(name, arguments)` pair may *execute* twice; dedupe replays are fine (that's the loop's dedupe working). Duplicate keys use the loop's own argument canonicalisation (sorted-key JSON), so the scorer and the dedupe agree on what "identical" means.
 - `expect.agentLoop.minDedupedReplays` — minimum number of dedupe replays (`wasDeduped`) the transcript must contain. Asserts the replay mechanism actually FIRED, not just that nothing executed twice.

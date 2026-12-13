@@ -47,7 +47,7 @@ struct AgentGenerationApplicabilityTests {
             .temperature, .topP, .topK, .minP,
             .repetitionPenalty, .frequencyPenalty, .presencePenalty,
         ]
-        let active: [AgentGenerationField] = [.maxTokens, .seed, .stop, .templateKwargs]
+        let active: [AgentGenerationField] = [.maxTokens, .contextLengthCap, .seed, .stop, .templateKwargs]
         #expect(inactive.count + active.count == AgentGenerationField.allCases.count)
         for field in inactive { #expect(!AgentGenerationApplicability.nativeBlockDiffusion.isApplicable(field)) }
         for field in active { #expect(AgentGenerationApplicability.nativeBlockDiffusion.isApplicable(field)) }

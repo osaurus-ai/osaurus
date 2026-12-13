@@ -209,9 +209,10 @@ struct SyncMobileV2Tests {
         func control(signedBy signer: String?) throws -> SyncHostedRunContract.RunControl? {
             var entry = try appData(SyncHostedRunContract.runNamespace, stop)
             entry.authorDevice = signer
-            return SyncHostedRunContract.readFromOwnDevice(
+            return SyncHostedRunContract.readFromAllowedDevice(
                 SyncHostedRunContract.RunControl.self, SyncHostedRunContract.runNamespace,
-                from: conversation([entry]), me: "mac", devices: devices)
+                from: conversation([entry]), me: "mac", devices: devices,
+                allowed: SyncControlList(allowed: ["p1", "old"]))
         }
         #expect(try control(signedBy: "P1") == stop)
         #expect(try control(signedBy: "mac") == stop)

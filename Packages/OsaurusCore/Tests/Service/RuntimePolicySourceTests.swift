@@ -1716,9 +1716,11 @@ struct RuntimePolicySourceTests {
             "private func persistThinkingOverride(", in: floatingInput
         )
         #expect(setter.contains("guard selectedModel == model else { return }"))
-        #expect(setter.contains("updateChatModelControls {"))
-        #expect(setter.contains("$0.enableThinking = enabled"))
-        #expect(setter.contains("$0.reasoningEffort = nil"))
+        #expect(setter.contains("updateChatModelControls { $0.chooseThinking(enabled) }"))
+        let controls = try Self.source("Models/Chat/ChatModelControls.swift")
+        let chooseThinking = try Self.functionBody("mutating func chooseThinking(", in: controls)
+        #expect(chooseThinking.contains("enableThinking = enabled"))
+        #expect(chooseThinking.contains("reasoningEffort = nil"))
         #expect(
             !setter.contains("saveOptions(") && !setter.contains("updateReasoning(")
                 && !setter.contains("ServerController."),

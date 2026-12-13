@@ -123,7 +123,7 @@ public final class SkillManager {
         keywords: [String] = [],
         instructions: String = ""
     ) async -> Skill {
-        let skill = Skill(
+        var skill = Skill(
             name: name,
             description: description,
             version: version,
@@ -132,7 +132,7 @@ public final class SkillManager {
             keywords: keywords,
             instructions: instructions
         )
-        await SkillStore.save(skill)
+        skill.directoryName = await SkillStore.save(skill)
         await refresh()
 
         Task { await SkillSearchService.shared.indexSkill(skill) }
@@ -213,7 +213,16 @@ public final class SkillManager {
     ///   4. plugin-provided
     ///   5. stable id tiebreak
     public func skill(named name: String) -> Skill? {
-        let matches = skills(named: name)
+        Self.preferred(skills(named: name), for: name)
+    }
+
+    /// `skill(named:)` among the skills `agent` may use. A same-named skill
+    /// outside the agent's list never shadows the one inside it.
+    public func skill(named name: String, allowedBy agent: Agent?) -> Skill? {
+        Self.preferred(skills(named: name).filter { agent?.allowsSkill($0) ?? true }, for: name)
+    }
+
+    private static func preferred(_ matches: [Skill], for name: String) -> Skill? {
         guard matches.count > 1 else { return matches.first }
         func tier(_ s: Skill) -> Int {
             if s.isFromPlugin { return 2 }
@@ -241,6 +250,12 @@ public final class SkillManager {
     /// literally named "code-reviewer" is never shadowed by a slug.
     public func skills(named name: String) -> [Skill] {
         let lowered = name.lowercased()
+        // Qualified names (`user/pdf`, `document-skills/pdf-2`) address one
+        // skill exactly; they are what the model sees when names collide.
+        if lowered.contains("/") {
+            let qualified = skills.filter { $0.qualifiedName.lowercased() == lowered }
+            if !qualified.isEmpty { return qualified }
+        }
         let exact = skills.filter { $0.name.lowercased() == lowered }
         if !exact.isEmpty { return exact }
 
@@ -256,21 +271,12 @@ public final class SkillManager {
 
     @discardableResult
     public func importSkill(from data: Data) async throws -> Skill {
-        var skill = try Skill.importFromJSON(data)
-        // Fresh id / non-built-in flags on import, but KEEP the author's
-        // `keywords` — they are the discovery signal `SkillSearchService`
-        // indexes, and dropping them here silently degraded
-        // `capabilities_discover` recall for every imported skill.
-        skill = Skill(
-            name: skill.name,
-            description: skill.description,
-            version: skill.version,
-            author: skill.author,
-            category: skill.category,
-            keywords: skill.keywords,
-            instructions: skill.instructions
-        )
-        await SkillStore.save(skill)
+        // Fresh id / non-built-in flags on import, but KEEP everything the
+        // author declared — `keywords` especially: they are the discovery
+        // signal `SkillSearchService` indexes, and dropping them here
+        // silently degraded `capabilities_discover` recall.
+        var skill = try Skill.importFromJSON(data).importedCopy()
+        skill.directoryName = await SkillStore.save(skill)
         await refresh()
 
         Task { await SkillSearchService.shared.indexSkill(skill) }
@@ -284,17 +290,8 @@ public final class SkillManager {
 
     @discardableResult
     public func importSkillFromMarkdown(_ content: String, overwriteExisting: Bool) async throws -> Skill {
-        var skill = try Skill.parseAnyFormat(from: content)
-        // Keep frontmatter `keywords` — see `importSkill(from:)`.
-        skill = Skill(
-            name: skill.name,
-            description: skill.description,
-            version: skill.version,
-            author: skill.author,
-            category: skill.category,
-            keywords: skill.keywords,
-            instructions: skill.instructions
-        )
+        // Keep every declared field — see `importSkill(from:)`.
+        let skill = try Skill.parseAnyFormat(from: content).importedCopy()
         try Self.installImportedSkill(skill, from: nil, overwriteExisting: overwriteExisting)
         await refresh()
 
@@ -307,17 +304,9 @@ public final class SkillManager {
     public func importSkillsFromMarkdown(_ skills: [Skill]) async -> [Skill] {
         var imported: [Skill] = []
         for parsedSkill in skills {
-            // Keep frontmatter `keywords` — see `importSkill(from:)`.
-            let skill = Skill(
-                name: parsedSkill.name,
-                description: parsedSkill.description,
-                version: parsedSkill.version,
-                author: parsedSkill.author,
-                category: parsedSkill.category,
-                keywords: parsedSkill.keywords,
-                instructions: parsedSkill.instructions
-            )
-            await SkillStore.save(skill)
+            // Keep every declared field — see `importSkill(from:)`.
+            var skill = parsedSkill.importedCopy()
+            skill.directoryName = await SkillStore.save(skill)
             imported.append(skill)
         }
         if !imported.isEmpty {
@@ -344,25 +333,25 @@ public final class SkillManager {
     public func importSkillsPreservingPluginId(_ skills: [Skill]) async -> [Skill] {
         var imported: [Skill] = []
         for parsedSkill in skills {
+            // Case-insensitive: SKILL.md stores the slug, which reloads
+            // title-cased, so an exact match missed and every update of a
+            // pack duplicated its skills.
             let existing = self.skills.first(where: {
-                $0.pluginId == parsedSkill.pluginId && $0.name == parsedSkill.name
+                $0.pluginId == parsedSkill.pluginId
+                    && $0.name.caseInsensitiveCompare(parsedSkill.name) == .orderedSame
             })
 
-            let skill = Skill(
+            // Re-import keeps the id and folder, so search entries and the
+            // on-disk package stay attached to the same skill.
+            var skill = parsedSkill.importedCopy(
                 id: existing?.id ?? UUID(),
-                name: parsedSkill.name,
-                description: parsedSkill.description,
-                version: parsedSkill.version,
-                author: parsedSkill.author,
-                category: parsedSkill.category,
-                keywords: parsedSkill.keywords,
-                instructions: parsedSkill.instructions,
-                isBuiltIn: false,
                 createdAt: existing?.createdAt ?? Date(),
-                updatedAt: Date(),
+                directoryName: existing?.directoryName,
                 pluginId: parsedSkill.pluginId
             )
-            await SkillStore.save(skill)
+            // The folder actually used: references and assets attached next
+            // must land beside this SKILL.md, not in a same-named skill's.
+            skill.directoryName = await SkillStore.save(skill) ?? skill.directoryName
             if isBatching { batchStagedSkills[skill.id] = skill }
             imported.append(skill)
         }
@@ -475,37 +464,49 @@ public final class SkillManager {
         return result
     }
 
-    /// Installs an unpacked skill folder (`SKILL.md` plus optional
-    /// `references/` and `assets/`) the same way a zip import lays it out.
+    /// Installs an unpacked skill folder (`SKILL.md` plus everything it
+    /// ships) the same way a zip import lays it out.
     /// Passing `replacing` overwrites that skill in place and keeps its id,
     /// so search entries and anything holding the id stay attached.
+    /// `source` records where the folder came from (repository, path,
+    /// commit) so the library can name the publisher and check for updates.
+    /// `besideExisting` places a new skill in a free folder (`pdf-2`) when
+    /// its folder name is taken, so a catalog skill can sit next to a
+    /// same-named one instead of failing.
     @discardableResult
-    public func installSkill(fromDirectory directory: URL, replacing existing: Skill? = nil) async throws -> Skill {
+    public func installSkill(
+        fromDirectory directory: URL,
+        replacing existing: Skill? = nil,
+        source: SkillSource? = nil,
+        besideExisting: Bool = false
+    ) async throws -> Skill {
         if let existing, existing.isBuiltIn { throw SkillFileError.cannotModifyBuiltIn }
         if let existing, existing.isFromPlugin { throw SkillFileError.cannotModifyPluginSkill }
-        let skill = try await Self.performDirectoryInstall(directory, replacing: existing)
+        let skill = try await Self.performDirectoryInstall(
+            directory, replacing: existing, source: source, besideExisting: besideExisting)
         await refresh()
         Task { await SkillSearchService.shared.indexSkill(skill) }
         return skill
     }
 
     nonisolated private static func performDirectoryInstall(
-        _ directory: URL, replacing existing: Skill?
+        _ directory: URL, replacing existing: Skill?, source: SkillSource?, besideExisting: Bool
     ) async throws -> Skill {
         let markdown = directory.appendingPathComponent("SKILL.md")
         guard FileManager.default.fileExists(atPath: markdown.path) else { throw SkillFileError.invalidSkillArchive }
         let content = try String(contentsOf: markdown, encoding: .utf8)
         let parsed = try Skill.parseAnyFormat(from: content)
-        let skill = Skill(
-            id: existing?.id ?? UUID(),
-            name: parsed.name,
-            description: parsed.description,
-            version: parsed.version,
-            author: parsed.author,
-            category: parsed.category,
-            instructions: parsed.instructions,
+        let id = existing?.id ?? UUID()
+        var directoryName = existing?.directoryName ?? parsed.xplaceholder_agentSkillsNamex
+        if existing == nil, besideExisting {
+            let probe = parsed.importedCopy(id: id, directoryName: directoryName)
+            directoryName = SkillStore.availableDirectory(for: probe, preferred: directoryName).lastPathComponent
+        }
+        let skill = parsed.importedCopy(
+            id: id,
             createdAt: existing?.createdAt ?? Date(),
-            directoryName: existing?.directoryName ?? parsed.xplaceholder_agentSkillsNamex
+            directoryName: directoryName,
+            source: source ?? existing?.source
         )
         try installImportedSkill(skill, from: directory, overwriteExisting: existing != nil)
         return skill
@@ -547,15 +548,7 @@ public final class SkillManager {
         let parsed = try Skill.parseAnyFormat(from: content)
         try Task.checkCancellation()
 
-        let skill = Skill(
-            name: parsed.name,
-            description: parsed.description,
-            version: parsed.version,
-            author: parsed.author,
-            category: parsed.category,
-            instructions: parsed.instructions,
-            directoryName: parsed.xplaceholder_agentSkillsNamex
-        )
+        let skill = parsed.importedCopy(directoryName: parsed.xplaceholder_agentSkillsNamex)
 
         try Self.installImportedSkill(
             skill,
@@ -576,9 +569,23 @@ public final class SkillManager {
         return SkillImportResult(skill: skill, notes: notes)
     }
 
-    /// Agent Skills package folders kept on install. `scripts/` runs only
+    /// Agent Skills package folders the editor models. `scripts/` runs only
     /// inside the sandbox, from the agent's workspace copy.
     nonisolated static let packageSubdirectories = ["references", "assets", "scripts"]
+
+    /// Everything a skill package ships besides `SKILL.md`. Published skills
+    /// keep companion files at the top level (`forms.md`, `LICENSE.txt`) as
+    /// well as in the spec folders, and their instructions name them by
+    /// path, so an install keeps all of it.
+    nonisolated static func packageEntries(in directory: URL) -> [URL] {
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+        return entries.filter { entry in
+            let name = entry.lastPathComponent
+            return name != "SKILL.md" && !name.hasPrefix(".") && name != "__MACOSX"
+        }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
 
     nonisolated private static func installImportedSkill(
         _ skill: Skill,
@@ -599,21 +606,27 @@ public final class SkillManager {
         )
 
         if let sourceSkillRoot {
-            for subdirectory in Self.packageSubdirectories {
-                let source = sourceSkillRoot.appendingPathComponent(subdirectory, isDirectory: true)
-                var isDirectory: ObjCBool = false
-                if fileManager.fileExists(atPath: source.path, isDirectory: &isDirectory) {
-                    guard isDirectory.boolValue else {
-                        throw SkillFileError.skillImportCopyFailed(
-                            path: subdirectory,
-                            reason: L("Expected directory")
-                        )
+            for source in Self.packageEntries(in: sourceSkillRoot) {
+                let name = source.lastPathComponent
+                let values = try? source.resourceValues(
+                    forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
+                guard values?.isSymbolicLink != true else {
+                    throw SkillFileError.archiveEntryUnsupported(path: name)
+                }
+                let target = stage.appendingPathComponent(name)
+                if values?.isDirectory == true {
+                    try copyImportedSubdirectory(named: name, from: source, to: target)
+                } else if values?.isRegularFile == true {
+                    if Self.packageSubdirectories.contains(name) {
+                        throw SkillFileError.skillImportCopyFailed(path: name, reason: L("Expected directory"))
                     }
-                    try copyImportedSubdirectory(
-                        named: subdirectory,
-                        from: source,
-                        to: stage.appendingPathComponent(subdirectory, isDirectory: true)
-                    )
+                    do {
+                        try fileManager.copyItem(at: source, to: target)
+                    } catch {
+                        throw SkillFileError.skillImportCopyFailed(path: name, reason: error.localizedDescription)
+                    }
+                } else {
+                    throw SkillFileError.archiveEntryUnsupported(path: name)
                 }
             }
         }
@@ -769,21 +782,41 @@ public final class SkillManager {
         return result
     }
 
-    /// Instructions plus reference materials, the complete "skill is active"
-    /// payload. Both delivery paths use this — the `/skill-name` slash
-    /// injection and `capabilities_load skill/<name>` — so a skill behaves
-    /// the same however it was invoked.
+    /// Characters of reference text a skill load inlines. Past this, a
+    /// reference is listed with the skill's other files for the model to
+    /// load when it needs it.
+    public nonisolated static let inlineReferenceBudget = 4_000
+
+    /// File lines a skill load lists before collapsing the rest to a count.
+    nonisolated static let listedFileCap = 60
+
+    /// How a loaded skill names its files: `file/<skillName>/<path>` ids
+    /// that `loader` accepts.
+    public struct SkillFileIds: Sendable, Equatable {
+        public let skillName: String
+        public let loader: String
+
+        public init(skillName: String, loader: String) {
+            self.skillName = skillName
+            self.loader = loader
+        }
+    }
+
+    /// Instructions, small references inline, and a list of the skill's
+    /// other files: the complete "skill is active" payload. Both delivery
+    /// paths use this — the `/skill-name` slash injection and
+    /// `capabilities_load skill/<name>` — so a skill behaves the same however
+    /// it was invoked.
     ///
-    /// `referenceBudget` caps the total characters of reference content
-    /// (NOT instructions). The slash path injects into the system prompt of
-    /// a single message and uses the default unlimited budget; the
-    /// capability-load path rides in a tool result that persists in history,
-    /// so it passes a finite budget and oversized references collapse to a
-    /// named omission note.
+    /// `referenceBudget` caps the characters of reference text inlined (NOT
+    /// instructions); references past it are listed instead. `fileIds`
+    /// lists files as loadable ids; without it they are paths relative to
+    /// the skill directory.
     public func buildFullInstructions(
         for skill: Skill,
-        referenceBudget: Int = .max,
-        sandboxAgentName: String? = ChatExecutionContext.sandboxAgentName
+        referenceBudget: Int = SkillManager.inlineReferenceBudget,
+        sandboxAgentName: String? = ChatExecutionContext.sandboxAgentName,
+        fileIds: SkillFileIds? = nil
     ) async -> String {
         var sections: [String] = []
 
@@ -793,10 +826,10 @@ public final class SkillManager {
         // this source-of-truth anchor to construct the correct absolute path.
         let directoryURL = SkillStore.skillDirectory(for: skill).standardizedFileURL
         var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(
-            atPath: directoryURL.path,
-            isDirectory: &isDirectory
-        ), isDirectory.boolValue {
+        let hasDirectory =
+            FileManager.default.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+        if hasDirectory {
             if let sandboxAgentName,
                 let guestPath = Self.mirrorSkillPackage(
                     from: directoryURL, slug: skill.xplaceholder_agentSkillsNamex, agentName: sandboxAgentName)
@@ -816,38 +849,60 @@ public final class SkillManager {
 
         sections.append(skill.instructions)
 
-        if !skill.references.isEmpty {
-            let refs = await loadReferenceContents(for: skill, budget: referenceBudget)
-            if !refs.isEmpty {
-                sections.append("\n## Reference Materials\n\n\(refs)")
-            }
+        let files = hasDirectory ? SkillStore.packageFiles(for: skill) : []
+        let (refs, inlined) = await loadReferenceContents(for: skill, files: files, budget: referenceBudget)
+        if !refs.isEmpty {
+            sections.append("\n## Reference Materials\n\n\(refs)")
+        }
+        let listed = files.filter { !inlined.contains($0.relativePath) }
+        if !listed.isEmpty {
+            sections.append(Self.fileListSection(listed, ids: fileIds))
         }
 
         return sections.joined(separator: "\n")
     }
 
-    /// Copies a skill's `scripts/`, `references/`, and `assets/` into the
+    /// The `## Files` block of a loaded skill.
+    nonisolated static func fileListSection(_ files: [SkillFile], ids: SkillFileIds?) -> String {
+        guard let first = files.first else { return "" }
+        var lines = ["", "## Files", ""]
+        if let ids {
+            lines.append(
+                "Not shown above. Load one when you need it with `\(ids.loader)`, for example "
+                    + "`\(ids.loader)({\"ids\": [\"file/\(ids.skillName)/\(first.relativePath)\"]})`."
+            )
+        } else {
+            lines.append("Not shown above. Paths are relative to the skill directory.")
+        }
+        for file in files.prefix(listedFileCap) {
+            let label = ids.map { "file/\($0.skillName)/\(file.relativePath)" } ?? file.relativePath
+            let kind = SkillCatalogIndexer.isScript(file.relativePath) ? ", script" : ""
+            lines.append("- \(label) (\(formatSize(file.size))\(kind))")
+        }
+        if files.count > listedFileCap {
+            lines.append("- +\(files.count - listedFileCap) more file(s) in the skill directory")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Copies a skill's package files (everything beside `SKILL.md`) into the
     /// sandboxed agent's home so its scripts can run in the VM, and returns
-    /// the guest path. Nil when the skill has no package folders or the
+    /// the guest path. Nil when the skill has no package files or the
     /// agent's sandbox home doesn't exist yet (not provisioned).
     nonisolated static func mirrorSkillPackage(from directory: URL, slug: String, agentName: String) -> String? {
         let fm = FileManager.default
-        let folders = packageSubdirectories.filter { sub in
-            var isDirectory: ObjCBool = false
-            return fm.fileExists(atPath: directory.appendingPathComponent(sub).path, isDirectory: &isDirectory)
-                && isDirectory.boolValue
+        let entries = packageEntries(in: directory).filter {
+            (try? $0.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
         }
         let home = OsaurusPaths.containerAgentDir(agentName)
-        guard !folders.isEmpty, !slug.isEmpty, fm.fileExists(atPath: home.path) else { return nil }
+        guard !entries.isEmpty, !slug.isEmpty, fm.fileExists(atPath: home.path) else { return nil }
         let destination = home.appendingPathComponent("skills", isDirectory: true)
             .appendingPathComponent(slug, isDirectory: true)
         do {
             try? fm.removeItem(at: destination)
             try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-            for sub in folders {
-                try fm.copyItem(
-                    at: directory.appendingPathComponent(sub, isDirectory: true),
-                    to: destination.appendingPathComponent(sub, isDirectory: true))
+            for entry in entries {
+                try fm.copyItem(at: entry, to: destination.appendingPathComponent(entry.lastPathComponent))
             }
         } catch {
             return nil
@@ -893,9 +948,10 @@ public final class SkillManager {
         return """
             ## Active Skill Instructions: \(name)
 
-            This skill is already loaded for this turn. Do not search for it, call \
-            `capabilities` to load it, or invoke a tool named after the skill. Follow \
-            the instructions below using only the actual tools exposed in this request.\(editNote)
+            This skill is already loaded for this turn. Do not search for it, load it \
+            again, or invoke a tool named after the skill. Follow the instructions \
+            below using only the actual tools exposed in this request; load a file it \
+            lists only when you need it.\(editNote)
 
             \(body)
             """
@@ -959,7 +1015,14 @@ public final class SkillManager {
         return candidates.intersection(tokens).sorted()
     }
 
-    private func loadReferenceContents(for skill: Skill, budget: Int = .max) async -> String {
+    /// Inline text files under `references/` while they fit `budget`, in
+    /// path order. Returns the rendered blocks and the paths inlined; every
+    /// other file is listed by the caller.
+    private func loadReferenceContents(
+        for skill: Skill,
+        files: [SkillFile],
+        budget: Int
+    ) async -> (text: String, inlined: Set<String>) {
         let textExtensions: Set<String> = [
             "md", "txt", "json", "yaml", "yml", "xml", "html", "css", "js", "ts",
             "swift", "py", "rb", "go", "rs", "java", "kt", "c", "cpp", "h", "hpp",
@@ -967,48 +1030,25 @@ public final class SkillManager {
         ]
 
         var contents: [String] = []
+        var inlined: Set<String> = []
         var usedBudget = 0
-        var omittedNames: [String] = []
-        for file in skill.references {
+        for file in files where file.relativePath.hasPrefix("references/") {
             let ext = (file.name as NSString).pathExtension.lowercased()
-            guard textExtensions.contains(ext) || ext.isEmpty else { continue }
-            guard file.size < 100_000 else {
-                contents.append("### \(file.name)\n*File too large (>\(formatSize(file.size)))*\n")
-                continue
-            }
-            // Once the budget is exhausted, keep scanning only to name what
-            // was left out — a silent drop would let the model assume the
-            // skill has no further reference material.
-            guard usedBudget < budget else {
-                omittedNames.append(file.name)
-                continue
-            }
-
-            do {
-                let data = try await SkillStore.readFile(from: skill, relativePath: file.relativePath)
-                if let text = String(data: data, encoding: .utf8) {
-                    if usedBudget + text.count > budget {
-                        omittedNames.append(file.name)
-                        continue
-                    }
-                    usedBudget += text.count
-                    contents.append("### \(file.name)\n\n```\n\(text)\n```\n")
-                }
-            } catch {
-                // Skip unreadable files
-            }
+            guard textExtensions.contains(ext) || ext.isEmpty,
+                file.size < 100_000,
+                usedBudget + Int(file.size) <= budget,
+                let data = try? await SkillStore.readFile(from: skill, relativePath: file.relativePath),
+                let text = String(data: data, encoding: .utf8),
+                usedBudget + text.count <= budget
+            else { continue }
+            usedBudget += text.count
+            inlined.insert(file.relativePath)
+            contents.append("### \(file.name)\n\n```\n\(text)\n```\n")
         }
-        if !omittedNames.isEmpty {
-            contents.append(
-                "### Omitted references\n*\(omittedNames.count) reference file(s) omitted to keep "
-                    + "this load small: \(omittedNames.joined(separator: ", ")). Invoking the skill "
-                    + "with its slash command includes them in full.*\n"
-            )
-        }
-        return contents.joined(separator: "\n")
+        return (contents.joined(separator: "\n"), inlined)
     }
 
-    private func formatSize(_ bytes: Int64) -> String {
+    nonisolated private static func formatSize(_ bytes: Int64) -> String {
         if bytes < 1024 { return "\(bytes) B" }
         if bytes < 1024 * 1024 { return String(format: "%.1f KB", Double(bytes) / 1024) }
         return String(format: "%.1f MB", Double(bytes) / (1024 * 1024))

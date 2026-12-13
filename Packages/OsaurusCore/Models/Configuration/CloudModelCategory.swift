@@ -68,3 +68,72 @@ enum CloudModelCategory: CaseIterable, Identifiable, Hashable {
         }
     }
 }
+
+/// The Cloud browser's tabs: what a model produces. Each tab has its own
+/// columns (token prices for chat, a price per run for media).
+enum CloudModelKind: String, CaseIterable, Hashable, AnimatedTabItem {
+    case chat
+    case image
+    case video
+
+    var title: String {
+        switch self {
+        case .chat: return L("Chat")
+        case .image: return L("Image")
+        case .video: return L("Video")
+        }
+    }
+
+    static func of(_ model: ModelPickerItem) -> Self {
+        switch model.mediaModel?.kind {
+        case .image: return .image
+        case .textToVideo, .imageToVideo: return .video
+        case nil: return .chat
+        }
+    }
+}
+
+/// The filter chips under a Cloud browser tab. Single-select, with "All".
+enum CloudModelFilter: Hashable {
+    case encrypted
+    case imageInput
+    case textToVideo
+    case imageToVideo
+    case favorites
+
+    static func available(for kind: CloudModelKind) -> [Self] {
+        switch kind {
+        case .chat: return [.encrypted, .imageInput, .favorites]
+        case .image: return [.favorites]
+        case .video: return [.textToVideo, .imageToVideo, .favorites]
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .encrypted: return L("Encrypted")
+        case .imageInput: return L("Image input")
+        case .textToVideo: return L("Text-to-video")
+        case .imageToVideo: return L("Image-to-video")
+        case .favorites: return L("Favorites")
+        }
+    }
+
+    var icon: String? {
+        switch self {
+        case .encrypted: return "lock.fill"
+        case .favorites: return "star.fill"
+        case .imageInput, .textToVideo, .imageToVideo: return nil
+        }
+    }
+
+    func includes(_ model: ModelPickerItem, encryptedChatEnabled: Bool, isFavorite: (ModelPickerItem) -> Bool) -> Bool {
+        switch self {
+        case .encrypted: return model.goesEncrypted(enabled: encryptedChatEnabled)
+        case .imageInput: return model.isVLM
+        case .textToVideo: return model.mediaModel?.kind == .textToVideo
+        case .imageToVideo: return model.mediaModel?.kind == .imageToVideo
+        case .favorites: return isFavorite(model)
+        }
+    }
+}

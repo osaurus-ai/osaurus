@@ -248,15 +248,13 @@ enum ToolsTab: String, CaseIterable, AnimatedTabItem {
 /// automatically available to custom agents, so the tabs slice by where a
 /// skill came from rather than by an enablement state.
 enum SkillsTab: String, CaseIterable, AnimatedTabItem {
-    case all = "All"
-    case custom = "Custom"
-    case claudePlugins = "Claude Plugins"
+    case installed = "Installed"
+    case browse = "Browse"
 
     var title: String {
         switch self {
-        case .all: return L("All")
-        case .custom: return L("Custom")
-        case .claudePlugins: return L("Claude Plugins")
+        case .installed: return L("Installed")
+        case .browse: return L("Browse")
         }
     }
 }
@@ -266,13 +264,11 @@ enum SkillsTab: String, CaseIterable, AnimatedTabItem {
 enum PluginsTab: String, CaseIterable, AnimatedTabItem {
     case installed = "Installed"
     case browse = "Browse"
-    case claude = "Claude Plugins"
 
     var title: String {
         switch self {
         case .installed: return L("Installed")
         case .browse: return L("Browse")
-        case .claude: return L("Claude Plugins")
         }
     }
 }

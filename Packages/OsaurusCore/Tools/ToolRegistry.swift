@@ -379,6 +379,9 @@ public final class ToolRegistry: ObservableObject {
             // are read-only text in the prompt and "update my skill" gets a
             // fabricated "Done" with nothing saved.
             SkillUpdateTool(),
+            // Adds a catalog skill a `capabilities` search suggested, after the
+            // person approves; never offered to runs nobody is watching.
+            SkillAddTool(),
             // Knowledge curation loop: staleness tickets (annotation only,
             // same gate as the retrieval tools). Tickets remain the right
             // shape for drift the agent NOTICES but is not being asked to fix
@@ -731,6 +734,7 @@ public final class ToolRegistry: ObservableObject {
         // Same class: mutates the user's skills on disk, and its only gate is
         // the interactive approval modal.
         "update_skill",
+        SkillAddTool.toolName,
         // Writes long-term memory that every later chat is primed with; an
         // unauthenticated loopback caller must not be able to plant facts.
         "remember",
@@ -1135,9 +1139,10 @@ public final class ToolRegistry: ObservableObject {
         name: String,
         argumentsJSON: String
     ) async throws -> ToolApprovalSkipReason? {
+        let approvalFacts = await (tool as? ApprovalFactsTool)?.approvalFacts(argumentsJSON: argumentsJSON)
         let approvalArgumentsJSON = SecretArgumentScrubber.recordedArguments(
             toolName: name,
-            argumentsJSON: argumentsJSON
+            argumentsJSON: approvalFacts ?? argumentsJSON
         )
         let agentScope = ToolApprovalResolver.currentScope
         var skipReason: ToolApprovalSkipReason?
@@ -3887,6 +3892,7 @@ public final class ToolRegistry: ObservableObject {
     /// this set only decides how the spec reaches the schema.
     nonisolated static let onDemandBuiltInToolNames: Set<String> = [
         "update_skill",
+        SkillAddTool.toolName,
         // Few chats ask for a phone call.
         CallUserTool.toolName, ArrangeCallbackTool.toolName,
     ]

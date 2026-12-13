@@ -438,12 +438,14 @@ final class SyncServedChats: ObservableObject {
 
     // MARK: - Host: approvals
 
-    /// Answers from the user's other devices settle the approvals they name:
-    /// the earliest wins, and one for an approval that already settled is ignored.
+    /// Answers from the user's other devices on this Mac's list (`SyncControlList`) settle the approvals they
+    /// name: the earliest wins, and one for an approval that already settled is ignored.
     private func applyAnswers(_ snapshot: Snapshot) {
         let answers = Contract.answers(in: snapshot.conversation)
         guard !answers.isEmpty else { return }
-        for decision in Contract.firstAnswers(answers, deviceNames: snapshot.deviceNames) {
+        let allowed = SyncControlStore.current(seedingFrom: SyncService.shared.devices)
+        let answering = snapshot.deviceNames.filter { allowed.contains($0.key) }
+        for decision in Contract.firstAnswers(answers, deviceNames: answering) {
             guard let id = UUID(uuidString: decision.id),
                 let item = AttentionCenter.shared.pending.first(where: { $0.id == id }),
                 item.kind == .ownerApproval, item.sessionId == snapshot.sessionId

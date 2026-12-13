@@ -52,6 +52,54 @@ struct ChatModelPickerProviderTests {
         #expect(cloudGroup.groupTitleCount == 1)
     }
 
+    /// The Cloud browser lists encrypted models first until a column is
+    /// sorted; then the column orders every row, and a model missing the
+    /// sorted value stays last in either direction.
+    @Test func cloudBrowserRowsSortByColumn() {
+        func priced(_ id: String, _ input: Int64?, context: Int? = nil, encrypted: Bool = false) -> ModelPickerItem {
+            ModelPickerItem(
+                id: id, displayName: id,
+                source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+                inputPriceMicroPerMTok: input, outputPriceMicroPerMTok: input.map { 5_000_000 - $0 },
+                contextLength: context,
+                privacyLevel: encrypted ? .e2ee : nil, supportsEncryptedChat: encrypted,
+                encryptedUpstreamModel: encrypted ? "upstream/\(id)" : nil)
+        }
+        let items = [
+            priced("c-cheap", 100_000, context: 32_000), priced("a-dear", 3_000_000, context: 1_000_000),
+            priced("b-unpriced", nil),
+            priced("y-sealed-dear", 900_000, encrypted: true), priced("z-sealed-cheap", 50_000, encrypted: true),
+        ]
+        func rows(_ key: CloudModelSortKey? = nil, ascending: Bool = true, encrypted: Bool = true) -> [String] {
+            ChatModelPickerProvider.cloudBrowserRows(
+                items, sort: key.map { ($0, ascending) }, encryptedChatEnabled: encrypted
+            ).map(\.id)
+        }
+
+        #expect(rows() == ["y-sealed-dear", "z-sealed-cheap", "a-dear", "b-unpriced", "c-cheap"])
+        #expect(rows(encrypted: false) == ["a-dear", "b-unpriced", "c-cheap", "y-sealed-dear", "z-sealed-cheap"])
+        #expect(rows(.name, ascending: false) == ["z-sealed-cheap", "y-sealed-dear", "c-cheap", "b-unpriced", "a-dear"])
+        #expect(rows(.input) == ["z-sealed-cheap", "c-cheap", "y-sealed-dear", "a-dear", "b-unpriced"])
+        #expect(rows(.input, ascending: false) == ["a-dear", "y-sealed-dear", "c-cheap", "z-sealed-cheap", "b-unpriced"])
+        // Output prices run opposite to input here, so the order flips.
+        #expect(rows(.output) == ["a-dear", "y-sealed-dear", "c-cheap", "z-sealed-cheap", "b-unpriced"])
+        // Unknown context sorts last, keeping name order among those rows.
+        #expect(rows(.context, ascending: false) == ["a-dear", "c-cheap", "b-unpriced", "y-sealed-dear", "z-sealed-cheap"])
+    }
+
+    @Test func cloudRowsShowPricesOnlyWhenTheCatalogIsPriced() {
+        let unpriced = ChatModelPickerProvider.groups(from: [cloud("osaurus/a")], encryptedChatEnabled: true)
+            .first { $0.isOsaurusCloud }!
+        #expect(!unpriced.showsPrices)
+        let pricedItem = ModelPickerItem(
+            id: "osaurus/b", displayName: "b",
+            source: .remote(providerName: "Osaurus", providerId: RemoteProviderManager.osaurusRouterProviderId),
+            inputPriceMicroPerMTok: 290_000)
+        let priced = ChatModelPickerProvider.groups(from: [pricedItem], encryptedChatEnabled: true)
+            .first { $0.isOsaurusCloud }!
+        #expect(priced.showsPrices)
+    }
+
     /// The shortlist keeps the encrypted-first order too.
     @Test func cloudShortlistKeepsEncryptedFirst() {
         let items = [cloud("osaurus/a-plain"), encryptedCloud("osaurus/z-sealed")]

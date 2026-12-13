@@ -615,7 +615,7 @@ private struct PrivacyOverviewTab: View {
                 title: "Encrypt Chats With Attested Models",
                 description: L(
                     "Osaurus Router models marked Encrypted run in a verified hardware enclave. Osaurus checks the enclave first, encrypts the conversation so only it can read it, then checks its signed receipt. Turns that can't be encrypted use the normal route."
-                ),
+                ) + " " + OsaurusWebLinks.cloudEncryptionMarkdown,
                 anchorId: "privacy.filter.encryptedChat",
                 isOn: $encryptedChatEnabled
             )

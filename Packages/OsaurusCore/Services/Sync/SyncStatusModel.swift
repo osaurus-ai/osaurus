@@ -45,6 +45,8 @@ final class SyncStatusModel: ObservableObject {
     @Published private(set) var isOpen = false
     @Published private(set) var openError: String?
     @Published private(set) var configuration = SyncConfigurationStore.load()
+    /// Who may steer this Mac (`SyncControlList`).
+    @Published private(set) var controlList = SyncControlStore.load() ?? SyncControlList()
     @Published private(set) var devices: [Device] = []
     @Published private(set) var peers: [PeerConnection] = []
     @Published private(set) var relays: [RelayState] = []
@@ -82,7 +84,7 @@ final class SyncStatusModel: ObservableObject {
         let center = NotificationCenter.default
         for name in [
             SyncService.didOpenNotification, SyncService.didReplaceIdentityNotification,
-            SyncService.devicesDidChangeNotification,
+            SyncService.devicesDidChangeNotification, SyncControlStore.didChangeNotification,
         ] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { SyncStatusModel.shared.refresh() }
@@ -158,6 +160,7 @@ final class SyncStatusModel: ObservableObject {
     func refresh(includeStorage: Bool = true) {
         let service = SyncService.shared
         configuration = SyncConfigurationStore.load()
+        controlList = SyncControlStore.load() ?? SyncControlList()
         guard let core = service.core else {
             isOpen = false
             openError = service.lastOpenError?.syncUserMessage
@@ -400,6 +403,16 @@ final class SyncStatusModel: ObservableObject {
         var next = SyncConfigurationStore.load()
         next.hostAgentsForOtherDevices = enabled
         apply(next)
+    }
+
+    /// Whether `device` may run agents on this Mac and answer its approvals and secret prompts.
+    func canControl(_ device: Device) -> Bool {
+        controlList.contains(device.id)
+    }
+
+    func setCanControl(_ allowed: Bool, device: Device) {
+        SyncControlStore.setAllowed(allowed, device: device.id, devices: SyncService.shared.devices)
+        controlList = SyncControlStore.load() ?? controlList
     }
 
     private func apply(_ next: SyncConfiguration) {

@@ -1276,9 +1276,14 @@ public enum EvalRunner {
         // (`EvalBootstrap.configureIsolatedRunStorage`), so a crash
         // mid-case at worst leaks `eval-` prefixed methods into the temp
         // root the orphan sweep later deletes — never into the developer's
-        // real databases. Skills need no per-case mutation: every installed
-        // skill is universally searchable.
+        // real databases. `seedSkillsDirectory` installs a skill library the
+        // same way and deletes it afterwards.
         let seededMethods = await applySeedMethods(testCase.fixtures.seedMethods)
+        let (seededSkills, seedError) = await applySeedSkills(testCase.fixtures)
+        if let seedError {
+            await cleanupSeededMethods(seededMethods)
+            return Self.errored(testCase, label: label, modelId: modelId, note: seedError)
+        }
 
         let threshold = cliThresholdOverride ?? exp.thresholdOverride
         let topK = exp.topK ?? 10
@@ -1290,6 +1295,7 @@ public enum EvalRunner {
         )
 
         await cleanupSeededMethods(seededMethods)
+        await removeSeededSkills(seededSkills)
 
         var notes: [String] = []
         var passed = true
@@ -1313,6 +1319,25 @@ public enum EvalRunner {
             let result = scoreAnyOf(matcher: m, accepted: acceptedSkillNames, kind: "skills")
             passed = passed && result.passed
             notes.append(result.note)
+        }
+        if let top = exp.topSkill, !top.isEmpty {
+            let best = observed.skillHits.filter(\.acceptedByThreshold)
+                .max { ($0.embedScore ?? 0) < ($1.embedScore ?? 0) }?.name
+            if let best, top.contains(best) {
+                notes.append("top skill ok: \(best)")
+            } else {
+                passed = false
+                notes.append("top skill is \(best ?? "none"), expected one of [\(top.joined(separator: ","))]")
+            }
+        }
+        if let forbidden = exp.forbiddenSkills, !forbidden.isEmpty {
+            let wrong = forbidden.filter { acceptedSkillNames.contains($0) }
+            if wrong.isEmpty {
+                notes.append("forbidden skills ok: none of [\(forbidden.joined(separator: ","))] accepted")
+            } else {
+                passed = false
+                notes.append("forbidden skills accepted: [\(wrong.joined(separator: ","))]")
+            }
         }
         if let cap = exp.maxAccepted {
             if acceptedTotal > cap {

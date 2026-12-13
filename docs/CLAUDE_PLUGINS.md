@@ -1,10 +1,10 @@
 # Claude Plugins
 
-Import full Claude plugins from any GitHub repository — skills, scheduled agents, slash commands, MCP providers, and shared `CLAUDE.md` context — as a single managed bundle.
+Add full Claude plugins from any GitHub repository — skills, scheduled agents, slash commands, MCP providers, and shared `CLAUDE.md` context — as a single managed bundle. In the app a Claude plugin is called a **pack**.
 
-The Plugins > Import > From GitHub flow recognises every published Anthropic plugin layout in the wild — the legacy flat skill marketplace, the directory-based plugin layout used by repos like [`anthropics/claude-for-legal`](https://github.com/anthropics/claude-for-legal), and the object-shaped marketplace used by [`anthropics/claude-plugins-community`](https://github.com/anthropics/claude-plugins-community) that points at external repos pinned to a specific commit. Plugins land tagged with a stable id so the whole bundle can be reinstalled, replaced, or uninstalled as a unit.
+The pack reader recognises every published Anthropic plugin layout in the wild — the legacy flat skill marketplace, the directory-based plugin layout used by repos like [`anthropics/claude-for-legal`](https://github.com/anthropics/claude-for-legal), and the object-shaped marketplace used by [`anthropics/claude-plugins-community`](https://github.com/anthropics/claude-plugins-community) that points at external repos pinned to a specific commit. Plugins land tagged with a stable id so the whole bundle can be reinstalled, replaced, or uninstalled as a unit.
 
-Claude plugins live in the same **Plugins** management tab as Osaurus's native plugins. Each Claude plugin renders as a card mixed into the Installed grid (distinguished by an `Imported` badge), with version pills, an Update affordance, and a Configure button when the plugin declares `userConfig`. The legacy "Installed plugins" accordion previously shown at the top of **Skills** has been retired in this layout; **Skills** is now only for user-authored skills and the built-in defaults.
+Packs live on the **Skills** page with every other skill. Pack collections (marketplace repositories) are part of the skill catalog: their packs appear on the **Browse** tab and are added with **Add**, or come in through **Add Skill** → **Add from Link…**. An installed pack is one row on the **Installed** tab that opens its detail page. Tools & MCP → Plugins is for native plugins only; it shows a **Skill Packs** row pointing to the Skills page when packs are installed.
 
 ### Coverage matrix
 
@@ -22,13 +22,14 @@ Claude plugins live in the same **Plugins** management tab as Osaurus's native p
 
 | Plugin Artifact                       | Mapped To              | Osaurus Surface                          |
 | ------------------------------------- | ---------------------- | ---------------------------------------- |
-| `skills/<name>/SKILL.md`              | Skill                  | Settings → Skills                        |
+| `skills/<name>/SKILL.md`              | Skill                  | Skills → the pack                        |
 | `skills/<name>/scripts/*`             | Skill reference/asset  | Attached to the owning skill             |
 | `skills/<name>/references/*`          | Skill reference        | Attached to the owning skill             |
 | `skills/<name>/assets/*`              | Skill asset            | Attached to the owning skill             |
 | `skills/<name>/templates/*`           | Skill asset            | Attached to the owning skill             |
 | `skills/<name>/*` (loose files)       | Skill reference/asset  | Attached to the owning skill             |
-| `agents/<name>.md`                    | Schedule automation (disabled) | Settings → Automations           |
+| `agents/<name>.md`                    | Custom agent           | Agents page                              |
+| `agents/<name>.md` naming a schedule  | Schedule automation    | Settings → Automations                   |
 | `commands/<name>.md`                  | Slash command          | Available in chat input                  |
 | `.mcp.json` (HTTP/SSE)                | MCP provider           | Settings → Tools & MCP                   |
 | `.mcp.json` (OAuth)                   | OAuth MCP provider     | Disabled, needs sign-in                  |
@@ -158,21 +159,20 @@ After the plugin list loads, Osaurus fetches every agent body in the background,
 
 ---
 
-## Importing
+## Adding a Pack
 
-1. Open Settings… (`⌘,`) → **Skills**.
-2. Click **Import Claude plugin from GitHub**.
-3. Enter the repository (`owner/repo` or full URL).
-4. Pick which plugins (and which artifacts within each plugin) to install.
-5. Click **Install Selected**.
+1. Open **Skills** in the sidebar.
+2. Find the pack on **Browse** (the bundled `anthropics/claude-plugins-official` collection lists the official packs), or click **Add Skill** → **Add from Link…** and paste the repository (`owner/repo` or full URL).
+3. Open it to see what it adds — skills, chat commands, agents, connections — and whether it runs code.
+4. Click **Add**.
 
-If any selected plugin declares a `userConfig` block in its `.claude-plugin/plugin.json`, Osaurus shows the **Configure plugin settings** sheet after install so required values can be filled in before the plugin's MCP servers spin up. Non-sensitive values are stored at `~/.osaurus/claude-plugins/userconfig/<safe-id>.json`; sensitive (`sensitive: true`) values land in the macOS Keychain under the existing plugin-secrets namespace.
+The pack is installed at the exact commit the catalog recorded. If it declares a `userConfig` block in its `.claude-plugin/plugin.json`, the pack shows **Needs setup** and **Set Up Pack** collects the values before its MCP servers spin up. Non-sensitive values are stored at `~/.osaurus/claude-plugins/userconfig/<safe-id>.json`; sensitive (`sensitive: true`) values land in the macOS Keychain under the existing plugin-secrets namespace.
 
 The progress indicator shows `current / total` artifacts. File fetches run concurrently; mutations are applied serially on the main actor so the four backing managers stay consistent.
 
 ### Install Summary
 
-After install, the sheet shows a per-plugin summary including:
+After an add, the Skills page shows a one-time report when something still needs you, and the pack's detail page keeps it as an **Import needs attention** banner. It covers:
 
 - **Imported counts** — skills, schedules, commands, MCP providers
 - **Schedules needing cron** — agent markdown files where no recurrence could be inferred. Click a row to deep-link into the schedule editor with the cron field focused.
@@ -207,25 +207,17 @@ To opt out (e.g. in tests), pass `replaceExisting: false` to `ClaudePluginInstal
 
 ---
 
-## Managing Installed Plugins
+## Managing Installed Packs
 
-Imported Claude plugins render as cards in the **Plugins → Installed** grid alongside Osaurus's native `PluginCard`s. Each card shows:
+An installed pack is one row on the Skills page's **Installed** tab (its skills are not repeated as loose rows), with the publisher and an **Update** chip when the source has a newer version. Opening it shows the pack's detail page: description, the skills, scheduled tasks, chat commands, and connections it added (MCP servers with inline Restart for stdio servers), settings to fill in, and a **Details** disclosure with the source, license, and version. The same page exposes:
 
-- Display name, optional version pill, and an `Imported` badge
-- Per-artifact chips for skill / schedule / command / MCP counts (live from the underlying managers)
-- An `Update` capsule when the source's `plugin.json.version` (or marketplace entry / source SHA) is newer than what's installed
-- A `Needs setup` capsule when the last install recorded follow-up work or declared component counts exceed the live imported artifacts
-- Ellipsis menu: **View Details**, **Open on GitHub**, **Configure Settings…** (when `userConfig` is declared), **Update** (when newer), **Uninstall**
+- **Configure** in the settings banner, which opens **Set Up Pack** (the userConfig sheet).
+- An **Import needs attention** banner persisted from the last add, including skipped MCP names, OAuth sign-in needs, placeholder-token/env-var setup, errors, and declared-but-not-added component counts.
+- A notice listing manifest sections Osaurus does not run (hooks, output styles, monitors, themes, channels, LSP servers).
 
-Tapping a card opens **Claude Plugin Detail** with the full hero (icon, displayName, version, license, author/homepage/repository badges, description), keyword chips, per-artifact list (skills, schedules, slash commands, MCP servers with inline Restart for stdio servers), a **CHANGELOG** section fetched lazily from `<source>/CHANGELOG.md`, and external link badges. The same view exposes:
+**Remove Pack** removes the corresponding skills, schedules, slash commands, and MCP providers in one step, including the persisted manifest snapshot, the per-plugin userConfig file, the cache directory, and the per-plugin `${CLAUDE_PLUGIN_DATA}` directory. MCP tokens and env values it saved stay in General → Vault.
 
-- A **Configure plugin settings** action that re-opens the userConfig sheet.
-- An **Import needs attention** banner persisted from the last install report, including skipped MCP names, OAuth sign-in needs, placeholder-token/env-var setup, install errors, and declared-but-not-imported component counts.
-- A "components declared but not yet honored" notice for unsupported manifest sections (hooks, output styles, monitors, themes, channels, LSP servers).
-
-Uninstalling a plugin removes the corresponding skills, schedules, slash commands, and MCP providers in one shot, including the persisted manifest snapshot, the per-plugin userConfig file, the cache directory, and the per-plugin `${CLAUDE_PLUGIN_DATA}` directory. MCP tokens and env values it saved stay in General → Vault.
-
-Osaurus's own internal plugins (`PluginManager`, Wasm-based tool plugins) appear as the existing `PluginCard` style in the same grid — the only difference is the `Imported` badge that marks GitHub-sourced Claude plugins.
+An agent limited to selected skills can be given every skill of a pack with one tick in **Choose Skills…** (stored as `pack:<plugin id>` in `agents[].skills`), which also covers skills the pack adds in a later update.
 
 ### Variable substitution
 
@@ -243,14 +235,14 @@ When the installer launches an MCP subprocess (today, only those reachable from 
 
 ### Versioning and updates
 
-The card shows the version captured at install. Resolution order (spec):
+The pack keeps the version captured at install. Resolution order (spec):
 
 1. `version` in `<source>/.claude-plugin/plugin.json` (canonical).
 2. `version` in the marketplace plugin entry.
 3. Short SHA (first 7 chars) of the source path's HEAD commit.
 4. `nil` (no version shown).
 
-A background probe runs when the Plugins tab first appears and whenever the Refresh button is clicked. If the available version is newer (semver compare when both sides parse; string inequality otherwise), an **Update** capsule appears on the card and Update / Reinstall buttons appear in the detail view. The update flow re-fetches the source repo and calls `ClaudePluginInstaller.install(..., replaceExisting: true)` so the previously-selected artifact set is replaced in place.
+The catalog records each pack's source commit; refreshing the Skills page re-reads a collection only when its repository moved. If the available version is newer (semver compare when both sides parse; string inequality otherwise), an **Update** chip appears on the pack's row and **Update** on its detail page; **Update All** in the Skills header updates every skill and pack with one. The update flow re-fetches the source repo and calls `ClaudePluginInstaller.install(..., replaceExisting: true)` so the previously-selected artifact set is replaced in place.
 
 ### Not honored yet
 
@@ -268,7 +260,7 @@ The Tier-1 work in this release covers per-plugin `plugin.json`, version trackin
 
 ## Cron Inference
 
-Scheduled agents (`agents/*.md`) carry natural-language frequency text in their frontmatter or body (e.g. "Run every Monday at 9am"). The installer tries to map this to a cron expression; when it can't, the schedule lands **disabled** and appears under "Schedules needing cron" in the install summary so you can open the editor and set one explicitly.
+Scheduled agents (`agents/*.md`) carry natural-language frequency text in their frontmatter or body (e.g. "Run every Monday at 9am"). The installer tries to map this to a cron expression; when it finds no schedule it can read, the file becomes a custom agent you can chat with instead.
 
 ---
 
@@ -294,15 +286,15 @@ Providers are tagged with the plugin id, so uninstalling the plugin removes them
 
 ### Rate Limiting
 
-Unauthenticated GitHub requests are subject to a 60-per-hour limit shared across all repositories. When Osaurus detects a `403` response with `X-RateLimit-Remaining: 0`, the import sheet displays:
+Unauthenticated GitHub requests are subject to a 60-per-hour limit shared across all repositories. When Osaurus detects a `403` response with `X-RateLimit-Remaining: 0`, the Skills page and the Add from Link sheet show:
 
 > GitHub rate-limited this app. Try again in ~45 minutes.
 
-The relative time is parsed from `X-RateLimit-Reset`. Wait for the reset (or sign in to the GitHub CLI / set up a token in a future release) before retrying.
+The relative time is parsed from `X-RateLimit-Reset`. Wait for the reset, or sign in to GitHub from Skills → **Catalog Settings** to raise the limit.
 
 ### Marketplace Not Found
 
-If `.claude-plugin/marketplace.json` is missing, the import sheet reports that the repository has no plugins. The check is case-sensitive and runs against the repo's default branch.
+If `.claude-plugin/marketplace.json` is missing, Add from Link reads the repository as plain skills instead, or reports that it found nothing. The check is case-sensitive and runs against the repo's default branch.
 
 ### Per-Artifact Failures
 
@@ -340,11 +332,10 @@ The installer keeps going if any single file fails to download or parse. Failure
 | Manifest persistence | `Packages/OsaurusCore/Services/Skill/ClaudePluginManifestStore.swift`        |
 | Variable expander | `Packages/OsaurusCore/Services/Skill/ClaudePluginVariableExpander.swift`        |
 | Aggregator   | `Packages/OsaurusCore/Services/Plugin/InstalledClaudePluginsAggregator.swift`        |
-| Import UI    | `Packages/OsaurusCore/Views/Plugin/GitHubImportSheet.swift`                          |
-| Card UI      | `Packages/OsaurusCore/Views/Plugin/ClaudePluginCard.swift`                           |
+| Catalog      | `Packages/OsaurusCore/Services/Skill/SkillCatalog.swift`, `Packages/OsaurusCore/Services/Skill/SkillCatalogService.swift`, `Packages/OsaurusCore/Resources/SkillCatalog/skill-catalog-collections.json` |
+| Skills page  | `Packages/OsaurusCore/Views/Skill/SkillsView.swift`, `Packages/OsaurusCore/Views/Skill/SkillCatalogViews.swift`, `Packages/OsaurusCore/Views/Skill/SkillCatalogSheets.swift` |
 | Detail UI    | `Packages/OsaurusCore/Views/Plugin/ClaudePluginDetailView.swift`                     |
 | userConfig sheet | `Packages/OsaurusCore/Views/Plugin/ClaudePluginUserConfigSheet.swift`            |
-| Plugins-tab host | `Packages/OsaurusCore/Views/Plugin/PluginsView.swift`                            |
 | Schedule deep-link | `Packages/OsaurusCore/Managers/ManagementStateManager.swift`, `Views/Event/EventsView.swift` |
 | Tests        | `Packages/OsaurusCore/Tests/Skill/ClaudePluginInstallerTests.swift`, `Packages/OsaurusCore/Tests/Skill/ClaudePluginSpecTests.swift` |
 
@@ -352,7 +343,7 @@ The installer keeps going if any single file fails to download or parse. Failure
 
 ## Related Documentation
 
-- [Skills](SKILLS.md) — Skill format, RAG selection, and built-in skills
+- [Skills](SKILLS.md) — The Skills page, catalog, skill format, and how agents use skills
 - [Remote MCP Providers](REMOTE_MCP_PROVIDERS.md) — Manual MCP setup and HTTP/SSE transport details
 - [Automations](AUTOMATIONS.md) — Schedules and other triggers for agents and workflows
 - [Features Inventory](FEATURES.md#claude-plugin-import) — Canonical feature record

@@ -596,6 +596,10 @@ public struct AgentCapabilitiesEntry: Codable, Equatable, Sendable {
     public var clarifyEnabled: Bool?
     /// `share_artifact` on this agent.
     public var artifactsEnabled: Bool?
+    /// The agent's Skills ability (`AgentSettings.skillsEnabled`): its prompt
+    /// lists its skills and it may add skills from the catalog. Off, skills
+    /// are still found and loaded on demand; `skills` narrows which ones.
+    public var skillsEnabled: Bool?
     /// Code Mode (`AgentSettings.codeModeEnabled`): chats start on the lean
     /// coding setup in a folder or the sandbox.
     public var codeModeEnabled: Bool?
@@ -636,6 +640,7 @@ public struct AgentCapabilitiesEntry: Codable, Equatable, Sendable {
         case taskChecklistEnabled = "task_checklist_enabled"
         case clarifyEnabled = "clarify_enabled"
         case artifactsEnabled = "artifacts_enabled"
+        case skillsEnabled = "skills_enabled"
         case codeModeEnabled = "code_mode_enabled"
     }
 }
@@ -754,8 +759,10 @@ public struct AgentEntry: Equatable, Sendable {
     public var tools: AgentToolsEntry?
     public var mcpServers: AgentToolGroupsEntry?
     public var plugins: AgentToolGroupsEntry?
-    /// Skill allow-list (`Agent.skillNames`) by name or slug. A list
-    /// replaces the set; explicit `null` lets the agent see every skill.
+    /// Skill allow-list (`Agent.skillNames`) by name, slug, qualified name
+    /// (`user/pdf`), or group: `pack:<plugin id>` for every skill of a pack,
+    /// `collection:owner/repo` for every skill added from a repository. A
+    /// list replaces the set; explicit `null` lets the agent see every skill.
     public var skills: ConfigField<[String]> = .absent
     /// Plugin id → extra instructions injected when that plugin's tools load.
     public var pluginInstructions: [String: String]?

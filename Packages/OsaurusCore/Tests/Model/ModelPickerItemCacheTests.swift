@@ -16,6 +16,7 @@
 //     the notification observer).
 //
 
+import Combine
 import Foundation
 import Testing
 
@@ -454,6 +455,31 @@ struct ModelPickerItemCacheTests {
         // Provider-prefixed id: only the bare slug is matched.
         #expect(ModelPickerItem.officialOpenAIContextWindow(forModelId: "openai/gpt-4.1") == 1_047_576)
         #expect(ModelPickerItem.officialOpenAIContextWindow(forModelId: "davinci-002") == nil)
+    }
+
+    /// Opening the chat model picker rebuilds the cache. An unchanged list
+    /// must not publish, or every subscriber re-renders on each open; a
+    /// changed list and the first load still publish.
+    @Test func rebuild_publishesOnlyWhenItemsChange() async {
+        var next = [ModelPickerItem(id: "fixture/a", displayName: "A", source: .local)]
+        let cache = ModelPickerItemCache._makeForTesting(
+            loadChatAndCloudItems: { next },
+            loadLocalMediaItems: { [] }
+        )
+        var publications = 0
+        let subscription = cache.$items.dropFirst().sink { _ in publications += 1 }
+        defer { subscription.cancel() }
+
+        _ = await cache.buildModelPickerItems()
+        #expect(publications == 1, "first load publishes")
+        _ = await cache.buildModelPickerItems()
+        _ = await cache.buildModelPickerItems()
+        #expect(publications == 1, "unchanged rebuilds stay silent")
+
+        next.append(ModelPickerItem(id: "fixture/b", displayName: "B", source: .local))
+        _ = await cache.buildModelPickerItems()
+        #expect(publications == 2)
+        #expect(cache.items.map(\.id) == ["fixture/a", "fixture/b"])
     }
 
     @Test func remoteModelItems_sameIds_reflectMetadataRefresh() throws {

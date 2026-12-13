@@ -941,7 +941,7 @@ enum ConfigApplier {
             var seen = Set<String>()
             agent.skillNames = names
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty && seen.insert(Skill.agentSkillsSlug(for: $0)).inserted }
+                .filter { !$0.isEmpty && seen.insert(SkillScope.allowListKey(for: $0)).inserted }
             let missing = agent.missingAllowListedSkills(in: SkillManager.shared.skills)
             if !missing.isEmpty {
                 outcome.notes.append(
@@ -1154,6 +1154,7 @@ enum ConfigApplier {
         if let v = caps.taskChecklistEnabled { agent.settings.taskChecklistEnabled = v }
         if let v = caps.clarifyEnabled { agent.settings.clarifyEnabled = v }
         if let v = caps.artifactsEnabled { agent.settings.artifactsEnabled = v }
+        if let v = caps.skillsEnabled { agent.settings.skillsEnabled = v }
         if let v = caps.codeModeEnabled { agent.settings.codeModeEnabled = v }
     }
 

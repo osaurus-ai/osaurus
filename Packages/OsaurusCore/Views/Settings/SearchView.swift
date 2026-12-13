@@ -167,8 +167,8 @@ struct SearchView: View {
                     )
                 )
                 SettingsLinkRow(
-                    title: "Search Credits",
-                    description: "Manage search credits and billing.",
+                    title: "Billing",
+                    description: "See your free searches and balance, and whether search can charge your balance.",
                     icon: "creditcard",
                     actionTitle: "Open Wallet & Credits"
                 ) {
@@ -186,7 +186,7 @@ struct SearchView: View {
             return "Off — searches use the providers and built-in sources below."
         }
         return
-            "Searches go through Osaurus first — search credits, then your wallet — and fall back to the sources below."
+            "Searches go through Osaurus first and use credits: free searches first, then your balance. If Osaurus can't search, the sources below take over."
     }
 
     private func relativeTime(_ date: Date) -> String {

@@ -1618,8 +1618,9 @@ final class TextSubagentKind:
         if SubagentCapabilityRegistry.spawn.toolNames.contains(name) { return true }
         // `prompt_working_folder` is excluded for the same reason: it opens a
         // picker on the LAUNCHING chat's window and re-roots that chat, which
-        // a bounded worker must never do on its own.
-        return name == "clarify" || name == PromptWorkingFolderTool.toolName
+        // a bounded worker must never do on its own. `add_skill` asks the
+        // person to add a skill, which only the launching chat may do.
+        return name == "clarify" || name == PromptWorkingFolderTool.toolName || name == SkillAddTool.toolName
     }
 
     /// The target agent's cancellation-safe enabled tools, as the child's

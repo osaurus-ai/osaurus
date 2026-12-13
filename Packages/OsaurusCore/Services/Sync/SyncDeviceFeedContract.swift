@@ -96,7 +96,7 @@ enum SyncDeviceFeedContract {
             let device = String(entry.namespace.dropFirst(prefix.count))
             guard !device.isEmpty,
                 !writtenByThatDevice || SyncHostedRunContract.isSigned(entry, byNamespaceDevice: device),
-                !signedOnly || entry.authorDevice != nil,
+                !signedOnly || SyncHostedRunContract.signatureState(of: entry).signer != nil,
                 let decoded = try? JSONDecoder().decode(type, from: entry.bytes)
             else { continue }
             result[device] = decoded
@@ -595,7 +595,9 @@ enum SyncDeviceFeedContract {
             return own
         }
         return found.first { conversation in
-            conversation.appData.contains { $0.authorDevice?.lowercased() == device.lowercased() }
+            conversation.appData.contains {
+                SyncHostedRunContract.signatureState(of: $0).signer?.lowercased() == device.lowercased()
+            }
         }
     }
 

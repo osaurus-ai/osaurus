@@ -95,6 +95,43 @@ struct SettingsSectionHeaderFitTests {
         return host.fittingSize.height
     }
 
+    /// Multi-button section headers without an explicit `HStack`, matching
+    /// real call sites like Memory → Profile ("About You") and Diagnostics ("Pipeline").
+    private struct AboutYouSection: View {
+        var body: some View {
+            SettingsSection(title: "About You") {
+                SettingsButton(.secondary, "Distill pending", icon: "wand.and.stars", size: .compact) {}
+                SettingsButton(.secondary, "Sync", icon: "arrow.triangle.2.circlepath", size: .compact) {}
+                SettingsButton(.secondary, "Edit", icon: "pencil", size: .compact) {}
+            } content: {
+                Text(verbatim: "Identity summary preview")
+                    .font(SettingsFont.body)
+            }
+        }
+    }
+
+    private struct PipelineSection: View {
+        var body: some View {
+            SettingsSection(title: "Pipeline") {
+                SettingsButton(.secondary, "Backfill history", icon: "tray.and.arrow.down", size: .compact) {}
+                SettingsButton(.secondary, "Test buffer", icon: "syringe", size: .compact) {}
+            } content: {
+                Text(verbatim: "Pipeline status preview")
+                    .font(SettingsFont.body)
+            }
+        }
+    }
+
+    private struct MultiChildHeaderOnly: View {
+        var body: some View {
+            SettingsSectionHeader(title: "About You") {
+                SettingsButton(.secondary, "Distill pending", icon: "wand.and.stars", size: .compact) {}
+                SettingsButton(.secondary, "Sync", icon: "arrow.triangle.2.circlepath", size: .compact) {}
+                SettingsButton(.secondary, "Edit", icon: "pencil", size: .compact) {}
+            }
+        }
+    }
+
     @Test func buttons_collapseThenStack_asThePageNarrows() async throws {
         let wide = try await Self.height(width: 640)
         let iconsBeside = try await Self.height(width: 360)
@@ -103,6 +140,18 @@ struct SettingsSectionHeaderFitTests {
         #expect(abs(wide - iconsBeside) < 4)
         // Under the title it gains a row.
         #expect(stacked > wide + 16)
+    }
+
+    @Test func multiChildAccessoryWithoutHStack_staysHorizontalOnWidePage() async throws {
+        let headerHeight = try await Self.height(of: MultiChildHeaderOnly(), width: 640, name: "about-you-header")
+        // Three buttons stacked vertically would exceed ~84pt; horizontal single row stays under 45pt.
+        #expect(headerHeight < 48, "Multi-child accessory stacked vertically (\(headerHeight)pt)")
+
+        // Also render the full Memory sections (About You & Pipeline) for visual snapshot verification.
+        let aboutHeight = try await Self.height(of: AboutYouSection(), width: 640, name: "memory-about-you")
+        let pipelineHeight = try await Self.height(of: PipelineSection(), width: 640, name: "memory-pipeline")
+        #expect(aboutHeight < 120)
+        #expect(pipelineHeight < 120)
     }
 
     @Test func pageActions_moveUnderTheTitle_onANarrowPage() async throws {
