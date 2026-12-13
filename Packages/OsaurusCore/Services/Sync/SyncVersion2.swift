@@ -115,6 +115,33 @@ enum SyncVersion2 {
         return (Data(bytes), .random)
     }
 
+    // MARK: - After a removal
+
+    /// Devices still in the account whose grant a removed device signed. `removeDevices` re-grants,
+    /// as the remover, only the devices a removed admin added that have no other chain, so these
+    /// keep another chain's role, which may be lower than `devices()` shows, or miss new
+    /// conversations. The core gives neither, and pairing again can't raise a role.
+    static func notRegranted(_ devices: [Device]) -> [Device] {
+        let removed = Set(devices.filter(\.revoked).map(\.id))
+        return devices.filter { device in
+            !device.isSelf && !device.revoked && !device.pending && device.addedBy.map(removed.contains) == true
+        }
+    }
+
+    static func notRegrantedMessage(_ names: [String]) -> String {
+        let list = names.formatted(.list(type: .and))
+        return names.count == 1
+            ? String(
+                format: L("%@ was added by a device you removed. It may have lost the role that device gave it, or miss new chats. To be sure, remove it, then add it again after reinstalling Osaurus on it."),
+                list)
+            : String(
+                format: L("%@ were added by a device you removed. They may have lost the roles that device gave them, or miss new chats. To be sure, remove them, then add them again after reinstalling Osaurus on them."),
+                list)
+    }
+
+    /// The devices the user closed that notice for, comma-separated.
+    static let dismissedNotRegrantedKey = "sync.notRegrantedDismissed"
+
     /// The core's refusal while a device blocks the upgrade names it; anything else is a sync error.
     static func upgradeFailureMessage(_ error: Error) -> String {
         if let error = error as? SyncError, error.code == SyncErrorCode.invalidInput,

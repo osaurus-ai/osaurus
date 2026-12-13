@@ -155,7 +155,7 @@ struct SyncAddDevice: Equatable {
 
     mutating func setDigits(_ digits: String) {
         guard case var .approval(approval) = screen else { return }
-        approval.digits = String(digits.filter(\.isNumber).prefix(6))
+        approval.digits = String(digits.filter(Self.isPairingDigit).prefix(6))
         approval.notice = nil
         screen = .approval(approval)
     }
@@ -171,6 +171,9 @@ struct SyncAddDevice: Equatable {
         guard case var .approval(approval) = screen else { return }
         let code = (error as? SyncError)?.code
         switch code {
+        case SyncErrorCode.invalidInput? where Self.canApprove(approval):
+            // Nothing wrong with the field: the core already has the first approval, and its role stands.
+            screen = .waiting(name: approval.name, offer: approval.offer)
         case SyncErrorCode.invalidInput?:
             approval.notice = String(format: L("Type the six digits shown on %@."), approval.name)
             screen = .approval(approval)
@@ -203,6 +206,19 @@ struct SyncAddDevice: Equatable {
 
     static func canApprove(_ approval: Approval) -> Bool {
         !approval.enterDigits || approval.digits.count == 6
+    }
+
+    /// The first digit of each script the core reads as ASCII digits (its `ascii_digit`): ASCII,
+    /// Arabic-Indic, Persian, NKo, the Indic scripts, Thai, Lao, Tibetan, Myanmar, Khmer, Mongolian
+    /// and fullwidth. The field keeps them as typed; the core compares them as their ASCII ones.
+    private static let digitZeros: [UInt32] = [
+        0x30, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66,
+        0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x17E0, 0x1810, 0xFF10,
+    ]
+
+    static func isPairingDigit(_ character: Character) -> Bool {
+        guard character.unicodeScalars.count == 1, let value = character.unicodeScalars.first?.value else { return false }
+        return digitZeros.contains { ($0..<$0 + 10).contains(value) }
     }
 
     /// The offer is gone after these: start again with a new code, or (declined) by choice.

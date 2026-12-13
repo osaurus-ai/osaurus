@@ -174,6 +174,13 @@ struct SyncVersion2CoreTests {
             account.setApprovalDigits(secondCode)
             account.approve()
             try await waitUntil("waiting for the PC") { if case .waiting? = screen { return true } else { return false } }
+            // The first approval is final: another is refused and keeps the role picked first.
+            do {
+                try mac.approvePairing(device: pc.deviceKey(), digits: secondCode, role: .admin)
+                Issue.record("a second approval went through")
+            } catch {
+                #expect((error as? SyncError)?.code == SyncErrorCode.invalidInput)
+            }
             try pc.confirmPairing(device: mac.deviceKey())
             try await waitUntil("the PC is added") { if case .paired? = screen { return true } else { return false } }
             let pcKey = pc.deviceKey()
@@ -193,7 +200,10 @@ struct SyncVersion2CoreTests {
             try await waitUntil("the phone's approval") { approval() != nil }
             #expect(approval()?.role == .member)
             account.setApprovalRole(.admin)
-            account.setApprovalDigits(try #require(phoneEvents.lastCode))
+            // Typed on an Arabic-Indic number pad: the core reads them as their ASCII digits.
+            let arabic = try #require(phoneEvents.lastCode).unicodeScalars.compactMap { UnicodeScalar(0x0660 + $0.value - 0x30) }
+            account.setApprovalDigits(String(String.UnicodeScalarView(arabic)))
+            #expect(approval()?.digits.count == 6)
             account.approve()
             try await waitUntil("waiting for the phone") { if case .waiting? = screen { return true } else { return false } }
             try phone.confirmPairing(device: mac.deviceKey())
@@ -301,6 +311,9 @@ struct SyncVersion2CoreTests {
             let notes = try pc.createConversation(title: "Notes", replication: .synced)
             pc.syncNow()
             try await waitUntil("the Mac has the PC's chat", timeout: 60) { try mac.conversation(scope: notes) != nil }
+            account.refresh()
+            try await waitUntil("the model knows the account is version 2") { account.isVersion2 }
+            ToastManager.shared.dismissAll()
 
             let oldKey = mac.deviceKey()
             _ = try pc.removeDevices(devices: [oldKey])
@@ -315,14 +328,87 @@ struct SyncVersion2CoreTests {
             try await waitUntil("the model shows the notice") { account.removedFromAccount }
             let reopened = try #require(SyncService.shared.core)
             #expect(try reopened.conversations().contains { $0.scope == local })
-            // One message, not version 1's "removed from your devices" as well.
-            try await Task.sleep(for: .seconds(1.5))
+            // `selfRevoked` comes first, when the wiped core already reads version 1: the notice goes
+            // by the version known before, once for both events.
+            try await Task.sleep(for: .seconds(1))
             let titles = ToastManager.shared.toasts.map(\.title)
-            #expect(titles.contains("This Mac was removed from your Osaurus account"))
+            #expect(titles.filter { $0 == "This Mac was removed from your Osaurus account" }.count == 1)
             #expect(!titles.contains("This Mac was removed from your devices"))
             account.dismissRemovedNotice()
             #expect(!SyncRemovedNotice.isShown)
             try await pc.close()
+        }
+    }
+
+    @Test
+    func removedFromAVersion1AccountTheMacSaysSyncStopped() async throws {
+        try await ChatHistoryTestStorage.run {
+            SyncRemovedNotice.dismiss()
+            defer { SyncRemovedNotice.dismiss() }
+            let account = SyncAccountModel.shared
+            account.start()
+            let mac = try SyncService.shared.open()
+            try await mac.resume()
+            let pc = try Self.open("pc", platform: .windows, events: Events())
+            try link([mac, pc])
+            try await SyncTestPairing.pair(mac, into: pc)
+            try await waitUntil("the Mac joined") { try mac.userKey() == pc.userKey() }
+            // The core tells a removed device through a synced conversation.
+            let notes = try pc.createConversation(title: "Notes", replication: .synced)
+            pc.syncNow()
+            try await waitUntil("the Mac has the PC's chat", timeout: 60) { try mac.conversation(scope: notes) != nil }
+            account.refresh()
+            try await waitUntil("the model reads version 1") { account.accountVersion == 1 }
+            ToastManager.shared.dismissAll()
+
+            try pc.revokeDevice(device: mac.deviceKey())
+            try link([mac, pc])
+            pc.syncNow()
+            mac.syncNow()
+            try await waitUntil("the Mac says so", timeout: 60) {
+                ToastManager.shared.toasts.contains { $0.title == "This Mac was removed from your devices" }
+            }
+            try await Task.sleep(for: .seconds(1))
+            let titles = ToastManager.shared.toasts.map(\.title)
+            #expect(titles.filter { $0 == "This Mac was removed from your devices" }.count == 1)
+            #expect(!titles.contains("This Mac was removed from your Osaurus account"))
+            #expect(!SyncRemovedNotice.isShown)
+            #expect(!account.removedFromAccount)
+            try await pc.close()
+        }
+    }
+
+    // MARK: - After a removal
+
+    /// A root reset revokes devices and re-grants nothing, so a phone the revoked PC added keeps
+    /// only that grant: what the Devices page warns about after a removal.
+    @Test
+    func aDeviceOnlyARevokedAdminVouchesForIsFlagged() async throws {
+        try await ChatHistoryTestStorage.run {
+            let mac = try await upgradedMac()
+            let phrase = try mac.recoveryPhrase().joined(separator: " ")
+            let pc = try Self.open("pc", platform: .windows, events: Events())
+            let phone = try Self.open("phone", platform: .ios, events: Events())
+            try link([mac, pc, phone])
+            try await SyncTestPairing.pair(pc, into: mac, role: .admin)
+            try await waitUntil("the PC joined") { try pc.accountVersion() == 2 && pc.userKey() == mac.userKey() }
+            // Grants travel in the synced conversations.
+            let notes = try mac.createConversation(title: "Notes", replication: .synced)
+            try await waitUntil("the PC has the Mac's chat", timeout: 60) { try pc.conversation(scope: notes) != nil }
+            try await SyncTestPairing.pair(phone, into: pc)
+            let (pcKey, phoneKey) = (pc.deviceKey(), phone.deviceKey())
+            try link([mac, pc, phone])
+            pc.syncNow()
+            try await waitUntil("the Mac lists the phone the PC added", timeout: 60) {
+                try mac.devices().first { $0.id == phoneKey }?.addedBy == pcKey
+            }
+            #expect(SyncVersion2.notRegranted(try mac.devices()).isEmpty)
+
+            try mac.rootReset(phrase: phrase, devices: [pcKey])
+            try await waitUntil("the PC is revoked") { try mac.devices().first { $0.id == pcKey }?.revoked == true }
+            #expect(SyncVersion2.notRegranted(try mac.devices()).map(\.id) == [phoneKey])
+            try await pc.close()
+            try await phone.close()
         }
     }
 }

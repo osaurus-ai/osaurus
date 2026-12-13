@@ -42,7 +42,8 @@ struct SyncAddDeviceSheet: View {
         case let .approval(approval):
             return .init(
                 label: "Add",
-                isEnabled: !approval.enterDigits || !approval.digits.isEmpty,
+                // One call per device: the core keeps the first approval and refuses another.
+                isEnabled: (!approval.enterDigits || !approval.digits.isEmpty) && !account.isApproving,
                 isLoading: account.isApproving,
                 handler: account.approve)
         case .paired:
@@ -105,7 +106,7 @@ struct SyncAddDeviceSheet: View {
                 VStack(alignment: .leading, spacing: theme.space.s12) {
                     Text(
                         verbatim: String(
-                            format: L("Scan this code with the new device, or choose %@ on it and type the digits."),
+                            format: L("Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits."),
                             thisDeviceName)
                     )
                     .font(SettingsFont.body)

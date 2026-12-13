@@ -381,17 +381,8 @@ final class SyncStatusModel: ObservableObject {
                 ?? L("One of your devices runs a version of Osaurus that can't sync with this one. Update both to the latest version.")
             ToastManager.shared.warning(L("A device needs an update"), message: message)
         case .selfRevoked:
+            // `SyncAccountModel` says so, in version 1's words or version 2's.
             revoked = true
-            // On version 2 the core sends `wiped` right after, which says it in its own words
-            // (`SyncAccountModel`). By then the account may already read as version 1, so wait for it.
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1))
-                guard !SyncRemovedNotice.isShown, !SyncAccountModel.shared.isVersion2 else { return }
-                ToastManager.shared.warning(
-                    L("This Mac was removed from your devices"),
-                    message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again.")
-                )
-            }
         case .recoveryAvailable:
             recoveryAvailable = true
             ToastManager.shared.info(

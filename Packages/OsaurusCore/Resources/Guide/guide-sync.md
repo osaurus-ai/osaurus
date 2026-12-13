@@ -39,8 +39,9 @@ Nightly builds offer an upgrade for your sync account; release builds don't yet.
 
 - **Upgrade Account Security** appears at the top of the Devices page. If a device needs the latest Osaurus first, the card lists it with when it was last seen: update and open Osaurus on it, or remove a device you haven't used in 30 days.
 - Upgrading shows a new 24-word recovery phrase. Write it down, tick "I wrote down all 24 words" and choose **I Saved It**. Until then this Mac keeps the phrase and shows it again after a relaunch (**Show Phrase**). With an Osaurus ID, your Osaurus recovery phrase keeps restoring sync.
-- **Add Device** shows a QR code and a six-digit code. Scan the QR code with the new device and type the digits it shows into this Mac, or choose this Mac on the new device and type the code there (same network only). Pick **Admin** or **Member**, then **Add**. Only Admin devices add devices.
+- **Add Device** shows a QR code and a six-digit code. Scan the QR code with the new device and type the digits it shows into this Mac, or choose this Mac on the new device and type the code there (same network only: not over a VPN or cellular data, so use the QR code there). Pick **Admin** or **Member**, then **Add**. Only Admin devices add devices.
 - A device that used your recovery phrase waits under **Waiting for Approval** for 72 hours before it gets your chats. **Allow** it if it's yours. If you don't recognise it, someone has your phrase: remove the device, then change the phrase (Developer Tools → Sync → Recovery → **Change Recovery Phrase**).
+- After you remove a device that added others, the Devices page may show **Check Devices Added by a Removed Device**. Those devices may have lost the role it gave them or miss new chats: remove them and add them again after reinstalling Osaurus on them.
 - When another of your devices removes this Mac, this Mac erases its synced chats and says so on the Devices page. Chats that were only on this Mac stay.
 
 ## Your iPhone

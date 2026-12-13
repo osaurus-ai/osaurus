@@ -41,6 +41,10 @@ final class SyncAccountModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var offerAttempt = 0
     private var offerExpiry: Task<Void, Never>?
+    /// The core `accountVersion` was read from.
+    private weak var versionCore: SyncCore?
+    /// One removal sends `selfRevoked`, and on version 2 `wiped` too: one notice for both.
+    private var removalAnnounced = false
 
     private init() {}
 
@@ -102,7 +106,8 @@ final class SyncAccountModel: ObservableObject {
         let offered = isOffered
         Task {
             let snapshot = await Task.detached(priority: .utility) { Self.read(core, offered: offered) }.value
-            guard SyncService.shared.core === core else { return }
+            guard SyncService.shared.core === core, !self.readsAsRemoved(snapshot.version, core: core) else { return }
+            self.versionCore = core
             self.accountVersion = snapshot.version
             self.role = snapshot.role
             self.blockers = snapshot.blockers
@@ -129,10 +134,19 @@ final class SyncAccountModel: ObservableObject {
         return snapshot
     }
 
+    /// On version 2 the core wipes this Mac before it says it was removed, and reads version 1 from
+    /// then until it reopens. Until then the version known before stands: it picks the notice.
+    private func readsAsRemoved(_ version: UInt32, core: SyncCore) -> Bool {
+        versionCore === core && isVersion2 && version < 2
+    }
+
     private func handle(_ event: CoreEvent) {
         switch event {
         case .pairingApproval, .pairingFailed, .pairingOfferClosed, .paired:
-            if case .paired = event, removedFromAccount { dismissRemovedNotice() }
+            if case .paired = event {
+                removalAnnounced = false
+                if removedFromAccount { dismissRemovedNotice() }
+            }
             guard var flow = addDevice else { break }
             flow.apply(event) { SyncService.shared.deviceName(forKey: $0) }
             addDevice = flow
@@ -151,11 +165,10 @@ final class SyncAccountModel: ObservableObject {
                 message: String(
                     format: L("A device asked to remove %lld of your devices with your recovery phrase. Check the Devices page."),
                     revoke.count))
+        case .selfRevoked:
+            announceRemoval(wiped: false)
         case .wiped:
-            removedFromAccount = true
-            ToastManager.shared.warning(
-                L("This Mac was removed from your Osaurus account"),
-                message: L("Its synced chats were erased from this Mac. Chats that were only on this Mac are still here."))
+            announceRemoval(wiped: true)
         default:
             break
         }
@@ -167,6 +180,24 @@ final class SyncAccountModel: ObservableObject {
         }
     }
 
+    /// Removed from a version 2 account, the core has already wiped this Mac when either event
+    /// arrives, so the notice goes by the version known before (`readsAsRemoved`).
+    private func announceRemoval(wiped: Bool) {
+        guard !removalAnnounced else { return }
+        removalAnnounced = true
+        if isVersion2 || wiped {
+            removedFromAccount = true
+            SyncRemovedNotice.record()
+            ToastManager.shared.warning(
+                L("This Mac was removed from your Osaurus account"),
+                message: L("Its synced chats were erased from this Mac. Chats that were only on this Mac are still here."))
+        } else {
+            ToastManager.shared.warning(
+                L("This Mac was removed from your devices"),
+                message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again."))
+        }
+    }
+
     /// Reads the version (and this Mac's role) when a dialog opens, not from the last refresh.
     func currentVersion() async -> UInt32 {
         guard let core = SyncService.shared.core else { return 1 }
@@ -175,6 +206,8 @@ final class SyncAccountModel: ObservableObject {
             guard version >= 2 else { return (version, nil) }
             return (version, (try? core.devices())?.first(where: \.isSelf)?.role)
         }.value
+        guard !readsAsRemoved(version, core: core) else { return accountVersion ?? version }
+        versionCore = core
         accountVersion = version
         self.role = role
         return version
@@ -378,6 +411,7 @@ final class SyncAccountModel: ObservableObject {
     func dismissRemovedNotice() {
         SyncRemovedNotice.dismiss()
         removedFromAccount = false
+        removalAnnounced = false
     }
 }
 

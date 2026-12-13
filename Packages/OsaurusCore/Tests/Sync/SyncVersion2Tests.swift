@@ -305,6 +305,47 @@ struct SyncVersion2Tests {
     }
 
     @Test
+    func localizedDigitsCountAsTyped() throws {
+        var flow = offering()
+        asked(&flow)
+        // Arabic-Indic, Persian, Devanagari, fullwidth, and ASCII with spaces and dashes.
+        for typed in ["٤٨٢٩١٣", "۴۸۲۹۱۳", "४८२९१३", "４８２９１３", "48 29-13"] {
+            flow.setDigits(typed)
+            let shown = try #require(approval(flow))
+            #expect(shown.digits.count == 6, "\(typed)")
+            #expect(SyncAddDevice.canApprove(shown), "\(typed)")
+        }
+        flow.setDigits("٤٨٢٩١٣")
+        #expect(approval(flow)?.digits == "٤٨٢٩١٣")
+        // Numbers no number pad types as digits never reach the core.
+        flow.setDigits("½①x4²8")
+        #expect(approval(flow)?.digits == "48")
+    }
+
+    @Test
+    func aSecondApprovalKeepsWaitingWithTheFirstRole() throws {
+        let already = SyncError.InvalidInput(code: SyncErrorCode.invalidInput, detail: "already approved")
+        var flow = offering()
+        asked(&flow)
+        flow.setDigits("482913")
+        flow.approveFailed(already)
+        guard case let .waiting(name, offer) = flow.screen else {
+            Issue.record("expected waiting, got \(flow.screen)")
+            return
+        }
+        #expect(name == "Studio Mac")
+        #expect(offer.attemptsUsed == 0)
+
+        var typed = offering()
+        asked(&typed, digits: false, role: .member, platform: .ios)
+        typed.approveFailed(already)
+        guard case .waiting = typed.screen else {
+            Issue.record("expected waiting, got \(typed.screen)")
+            return
+        }
+    }
+
+    @Test
     func adminForAnExistingMemberResetsThePicker() throws {
         var flow = offering()
         asked(&flow, role: .member)
@@ -434,6 +475,39 @@ struct SyncVersion2Tests {
     func pushGoesToTheVersionsPath() {
         #expect(SyncWorkflowPush.sendPath(accountVersion: 1) == "v1/send")
         #expect(SyncWorkflowPush.sendPath(accountVersion: 2) == "v2/send")
+    }
+
+    // MARK: - After a removal
+
+    private func device(_ id: String, addedBy: String? = nil, revoked: Bool = false, pending: Bool = false, isSelf: Bool = false)
+        -> Device
+    {
+        Device(
+            id: id, user: "u", name: id, platform: "iOS", lastSeenMs: nil, revoked: revoked, isSelf: isSelf,
+            role: .member, addedBy: addedBy, addedMs: nil, wipe: revoked ? .unconfirmed : .notRemoved, pending: pending)
+    }
+
+    @Test
+    func devicesARemovedDeviceStillVouchesForAreFlagged() {
+        let devices = [
+            device("mac", isSelf: true),
+            device("pc", addedBy: "mac", revoked: true),
+            device("phone", addedBy: "pc"),
+            device("pad", addedBy: "mac"),
+            device("watch", addedBy: "pc", revoked: true),
+            device("waiting", addedBy: "pc", pending: true),
+            device("legacy"),
+        ]
+        #expect(SyncVersion2.notRegranted(devices).map(\.id) == ["phone"])
+        #expect(SyncVersion2.notRegranted(devices.filter { $0.id != "pc" }).isEmpty)
+    }
+
+    @Test
+    func theWarningNamesTheDevices() {
+        #expect(SyncVersion2.notRegrantedMessage(["Tom's iPhone"]).hasPrefix("Tom's iPhone was added by a device you removed."))
+        #expect(
+            SyncVersion2.notRegrantedMessage(["Tom's iPhone", "iPad"])
+                .hasPrefix("Tom's iPhone and iPad were added by a device you removed."))
     }
 
     // MARK: - Pending devices

@@ -1731,36 +1731,138 @@
         }
       }
     },
-    "Scan this code with the new device, or choose %@ on it and type the digits." : {
+    "Scan this code with the new device. Or, on the same network, choose %@ on it and type these digits." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Scanne diesen Code mit dem neuen Gerät oder wähle dort %@ und gib die Ziffern ein."
+            "value" : "Scanne diesen Code mit dem neuen Gerät. Oder wähle im selben Netzwerk dort %@ und gib diese Ziffern ein."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "새 기기로 이 코드를 스캔하거나, 새 기기에서 %@을(를) 선택하고 숫자를 입력하세요."
+            "value" : "새 기기로 이 코드를 스캔하세요. 또는 같은 네트워크에서 새 기기의 %@을(를) 선택하고 이 숫자를 입력하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Отсканируйте этот код новым устройством или выберите на нём %@ и введите цифры."
+            "value" : "Отсканируйте этот код новым устройством. Или в той же сети выберите на нём %@ и введите эти цифры."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "用新设备扫描此代码，或在新设备上选择 %@ 并输入这些数字。"
+            "value" : "用新设备扫描此代码。或者在同一网络中，在新设备上选择 %@ 并输入这些数字。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "用新裝置掃描此代碼，或在新裝置上選擇 %@ 並輸入這些數字。"
+            "value" : "用新裝置掃描此代碼。或者在同一網路中，在新裝置上選擇 %@ 並輸入這些數字。"
+          }
+        }
+      }
+    },
+    "Check Devices Added by a Removed Device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Von einem entfernten Gerät hinzugefügte Geräte prüfen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "제거한 기기가 추가한 기기 확인"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Проверьте устройства, добавленные удалённым устройством"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "检查由已移除设备添加的设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "檢查由已移除裝置新增的裝置"
+          }
+        }
+      }
+    },
+    "%@ was added by a device you removed. It may have lost the role that device gave it, or miss new chats. To be sure, remove it, then add it again after reinstalling Osaurus on it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ wurde von einem Gerät hinzugefügt, das du entfernt hast. Es hat möglicherweise die Rolle verloren, die ihm dieses Gerät gegeben hat, oder erhält keine neuen Chats. Entferne es zur Sicherheit und füge es wieder hinzu, nachdem du Osaurus darauf neu installiert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@은(는) 제거한 기기가 추가한 기기입니다. 그 기기가 준 역할을 잃었거나 새 채팅을 받지 못할 수 있습니다. 확실히 하려면 제거한 다음, Osaurus를 다시 설치한 후 다시 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ было добавлено устройством, которое вы удалили. Оно могло потерять роль, которую дало ему это устройство, или не получать новые чаты. Для надёжности удалите его, переустановите на нём Osaurus и добавьте снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 是由你移除的设备添加的。它可能已失去该设备授予的角色，或收不到新的聊天。为保险起见，请移除它，在其上重新安装 Osaurus 后再重新添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 是由你移除的裝置新增的。它可能已失去該裝置授予的角色，或收不到新的聊天。為保險起見，請移除它，在其上重新安裝 Osaurus 後再重新新增。"
+          }
+        }
+      }
+    },
+    "%@ were added by a device you removed. They may have lost the roles that device gave them, or miss new chats. To be sure, remove them, then add them again after reinstalling Osaurus on them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ wurden von einem Gerät hinzugefügt, das du entfernt hast. Sie haben möglicherweise die Rollen verloren, die ihnen dieses Gerät gegeben hat, oder erhalten keine neuen Chats. Entferne sie zur Sicherheit und füge sie wieder hinzu, nachdem du Osaurus darauf neu installiert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@은(는) 제거한 기기가 추가한 기기입니다. 그 기기가 준 역할을 잃었거나 새 채팅을 받지 못할 수 있습니다. 확실히 하려면 제거한 다음, Osaurus를 다시 설치한 후 다시 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ были добавлены устройством, которое вы удалили. Они могли потерять роли, которые дало им это устройство, или не получать новые чаты. Для надёжности удалите их, переустановите на них Osaurus и добавьте снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 是由你移除的设备添加的。它们可能已失去该设备授予的角色，或收不到新的聊天。为保险起见，请移除它们，在其上重新安装 Osaurus 后再重新添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 是由你移除的裝置新增的。它們可能已失去該裝置授予的角色，或收不到新的聊天。為保險起見，請移除它們，在其上重新安裝 Osaurus 後再重新新增。"
           }
         }
       }

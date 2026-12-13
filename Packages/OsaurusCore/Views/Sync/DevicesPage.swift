@@ -220,6 +220,7 @@ struct DevicesPage: View {
         }
         if model.recoveryAvailable { recoveryNotice }
         SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
+        SyncNotRegrantedNotice(account: account, status: model, onRemove: remove)
         if !account.removedFromAccount {
             SyncUpgradeCard(account: account, status: model, onRemove: remove)
         }

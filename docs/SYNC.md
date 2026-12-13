@@ -249,11 +249,11 @@ account looks exactly as before: no card, the version 1 Add Device and Remove De
 gates only the offer. An account another device already upgraded is version 2 on every build,
 and a Mac holding an unsaved new phrase shows it whatever the switch says.
 
-The nightly default must stay off on `main` until the vendored osaurus-sync is a release with the
-conditions at the top of upstream `docs/security/device-grants.md`: the removal fix
-(osaurus-sync #41), a per-grant revoke for it or an accepted trade-off, and the pairing design
-changes (#44, which this build's Add Device needs). Without #41 a removal reaches a device only
-through a synced conversation that existed before it.
+Version 2 ships on in nightly builds with osaurus-sync 0.2.0-beta.2's accepted limitations (its
+changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix
+(osaurus-sync #41, open point 15) comes in a later beta, so a removal reaches a device only
+through a synced conversation the remover has received, and on an account with no synced
+conversation it reaches no other device.
 
 ### Upgrade
 
@@ -294,23 +294,34 @@ button is disabled. The screens follow the core's client guide ("Pairing into a 
 account"):
 
 - **Offer.** `pairingOffer(ttlMs: 120_000)`. The QR code (the `osaurus-pair:3:` payload in a
-  `PhonePairingLink`), the typed code grouped "123 456", "Scan this code with the new device, or
-  choose <this Mac's name> on it and type the digits.", a two-minute countdown, and the payload
+  `PhonePairingLink`), the typed code grouped "123 456", "Scan this code with the new device. Or,
+  on the same network, choose <this Mac's name> on it and type these digits.", a two-minute
+  countdown, and the payload
   to paste on another Mac. This Mac never shows the new device's digits. Cancel or closing the
   sheet calls `cancelPairing()`.
 - **Approval** (`pairingApproval`). "Add <name>?" with its platform icon and a role picker set to
   the event's `role` (Admin for a Mac or PC, Member for a phone, never more than the device
   already has). On the QR route a field asks for the six digits shown on the new device; on the
   typed-code route the sheet warns "Only add it if it's the device in front of you" instead.
-  **Add** calls `approvePairing(device:digits:role:)`, then shows "Waiting for <name>" until
-  `paired`. **Decline** calls `rejectPairing`, which closes the offer.
-- **Errors.** `approvePairing` throwing `invalidInput` keeps the screen and asks for the six
-  digits (no attempt used); `permissionDenied` puts the picker back on the device's role and says
+  The field takes digits from a localized number pad as typed (Arabic-Indic, Persian, Devanagari,
+  fullwidth and the other scripts the core reads, `SyncAddDevice.isPairingDigit`) and drops
+  anything else. **Add** calls `approvePairing(device:digits:role:)` once and is disabled while
+  it runs, then shows "Waiting for <name>" until `paired`. **Decline** calls `rejectPairing`,
+  which closes the offer.
+- **Errors.** `approvePairing` throwing `invalidInput` with fewer than six digits keeps the screen
+  and asks for them (no attempt used). With six digits, or none asked for, it means the device was
+  already approved: the first approval and its role stand, so the sheet shows "Waiting for
+  <name>". `permissionDenied` puts the picker back on the device's role and says
   pairing doesn't promote; `pairing` closes the screen. Every `pairingFailed` on this side ended an
   attempt: the sheet goes back to the codes with the guide's words for the reason and the
   attempts left of five. `pairingOfferClosed` closes the sheet with its reason (too many attempts,
   expired, declined) and **Show New Code**; "a device was paired" is ignored after `paired`.
-  `SyncAddDevice.message(for:)` has the whole table.
+  `SyncAddDevice.message(for:)` has the whole table. A typed code works only on the local
+  network itself: the core refuses it over cellular, VPNs, tunnels and overlays, and whenever it
+  can't tell the interface. The new device hears it; if the path changed mid-attempt this Mac does
+  too, and the sheet says "Typed codes work only on the same network, not over a VPN. Scan the QR
+  code instead." The QR code works over any network. A beta.1 device still joins over the QR code:
+  this Mac's user types the digits it shows.
 - **This Mac joining.** The version 1 sheet's paste field still joins. For an `osaurus-pair:3:`
   link the number screen reads "Type these digits on <name>" with **Join <name>** and Cancel,
   since the other device shows no number, and keeps the digits up after joining. This Mac can't
@@ -330,13 +341,25 @@ account"):
   would remove, who sent it and when it takes effect. **Confirm** (`confirmRootReset`, after a
   second confirm) publishes it now; **Ignore** hides it until the page reloads. The app never
   confirms one by itself.
+- **Devices a removed device still vouches for.** `removeDevices` re-grants, as this Mac, only the
+  devices a removed admin added that have no other chain; a root reset re-grants none. A device
+  still in the account whose `addedBy` is a removed device (`SyncVersion2.notRegranted`) kept
+  another chain's role, which may be lower than its row shows, or may miss new chats. On an admin
+  Mac the Devices page names these devices in **Check Devices Added by a Removed Device**, with
+  **Remove <name>** for each (the usual Remove Device) and a close button that hides it for those
+  devices (`sync.notRegrantedDismissed`). The core gives neither the new role nor a way to raise
+  it, so the answer is to remove the device and add it again after reinstalling Osaurus on it.
 
 ### This Mac removed
 
 When an admin removes this Mac, the core erases the account's data and makes a new device key,
-then delivers `wiped`. `SyncService` closes the core, posts `didReplaceIdentity` (so caches and
-chat lists drop what they held) and opens it again under the new key, off the listener's thread.
-Chats that were only on this Mac stay. The Devices page shows **This Mac Was Removed From Your
+then delivers `selfRevoked` and `wiped`. By then `accountVersion()` reads 1, so
+`SyncAccountModel` picks the notice by the version it knew before: it doesn't take a drop from 2
+to 1 on the same core, and says it once for both events. On a version 1 account `selfRevoked`
+alone gets version 1's toast, "This Mac was removed from your devices". `SyncService` closes the
+core, posts `didReplaceIdentity` (so caches and chat lists drop what they held) and opens it again
+under the new key, off the listener's thread. Chats that were only on this Mac stay, and from
+osaurus-sync 0.2.0-beta.3 so do databases waiting in `locked/` for their recovery phrase. The Devices page shows **This Mac Was Removed From Your
 Osaurus Account** until dismissed, across relaunches (`SyncRemovedNotice`), and a toast says the
 same. To sync again, add the Mac from another device.
 
@@ -472,9 +495,12 @@ From osaurus-sync 0.2.0-beta.2:
   as before.
 - **Version 2 pairing changed.** The existing device types the digits the new device shows
   (`approvePairing(device:digits:role:)`) and picks its role, typed codes work only on the local
-  network, and localized digits count. This build doesn't use it: it still never upgrades an
-  account. Upstream now accepts the removal gap (#41, open point 15) as a known limitation of
-  version 2 in nightly and TestFlight builds; see upstream `docs/security/device-grants.md`.
+  network, and localized digits count; see Account version 2 → Add Device. Upstream accepts the
+  removal gap (#41, open point 15) as a known limitation of version 2 in nightly and TestFlight
+  builds; see Account version 2 → The switch.
+- **Removed devices.** `selfRevoked` and `wiped` arrive after the core wiped this Mac, and
+  devices a removed admin added may not be re-granted; see Account version 2 → This Mac removed
+  and Pending devices and root resets.
 
 From osaurus-sync 0.2.0-beta.3:
 

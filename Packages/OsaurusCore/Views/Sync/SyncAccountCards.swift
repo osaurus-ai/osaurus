@@ -249,6 +249,46 @@ struct SyncPendingSection: View {
     }
 }
 
+/// After removing an admin: the devices it added that the removal didn't re-grant
+/// (`SyncVersion2.notRegranted`), with a way to remove each.
+struct SyncNotRegrantedNotice: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var account: SyncAccountModel
+    @ObservedObject var status: SyncStatusModel
+    let onRemove: (Device) -> Void
+    @AppStorage(SyncVersion2.dismissedNotRegrantedKey) private var dismissed = ""
+
+    private var devices: [Device] {
+        let closed = Set(dismissed.split(separator: ",").map(String.init))
+        return SyncVersion2.notRegranted(status.devices).filter { !closed.contains($0.id) }
+    }
+
+    var body: some View {
+        let devices = devices
+        if account.isVersion2, account.isAdmin, !devices.isEmpty {
+            SettingsCallout(
+                icon: "person.crop.circle.badge.exclamationmark",
+                title: "Check Devices Added by a Removed Device",
+                message: SyncVersion2.notRegrantedMessage(devices.map(\.name)),
+                verbatimMessage: true,
+                tone: .warning
+            ) {
+                HStack(spacing: theme.space.s8) {
+                    ForEach(devices, id: \.id) { device in
+                        SettingsButton(.secondary, String(format: L("Remove %@"), device.name), verbatim: true) {
+                            onRemove(device)
+                        }
+                    }
+                }
+            }
+            .dismissible {
+                let closed = dismissed.split(separator: ",").map(String.init) + devices.map(\.id)
+                dismissed = closed.joined(separator: ",")
+            }
+        }
+    }
+}
+
 /// Phrase-signed requests to remove devices, held back because a waiting device sent them.
 struct SyncRootResetNotices: View {
     @Environment(\.theme) private var theme
