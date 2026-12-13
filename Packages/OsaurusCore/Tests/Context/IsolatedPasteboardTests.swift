@@ -99,6 +99,63 @@ struct IsolatedPasteboardTests {
         #expect(reader.string(forType: .string) == nil)
     }
 
+    @Test func fileURLsEnumerateAllItemsInOrderAndDeduplicateInvalidEntries() async throws {
+        let (writer, reader) = try makePair()
+        defer { writer.releaseGlobally() }
+        let first = URL(fileURLWithPath: "/tmp/first.png")
+        let second = URL(fileURLWithPath: "/tmp/second.pdf")
+        writer.clearContents()
+        let items = [first, second, first].map { url in
+            let item = NSPasteboardItem()
+            item.setString(url.absoluteString, forType: .fileURL)
+            return item
+        }
+        let malformed = NSPasteboardItem()
+        malformed.setString("not a file URL", forType: .fileURL)
+        try #require(writer.writeObjects(items + [malformed]))
+        try await awaitPublication(in: reader)
+        #expect(reader.fileURLs() == [first, second])
+    }
+
+    @Test func fileURLsIgnoreRemoteAndMalformedRepresentations() async throws {
+        let (writer, reader) = try makePair()
+        defer { writer.releaseGlobally() }
+        let valid = URL(fileURLWithPath: "/tmp/local.pdf")
+        let items = [
+            "https://example.com/remote.pdf",
+            "not a URL",
+            valid.absoluteString,
+        ].map { value in
+            let item = NSPasteboardItem()
+            item.setString(value, forType: .fileURL)
+            return item
+        }
+        writer.clearContents()
+        try #require(writer.writeObjects(items))
+        try await awaitPublication(in: reader)
+        #expect(reader.fileURLs() == [valid])
+    }
+
+    @Test func fileURLsPreserveMixedFinderSelectionOrder() async throws {
+        let (writer, reader) = try makePair()
+        defer { writer.releaseGlobally() }
+        let urls = [
+            URL(fileURLWithPath: "/tmp/photo.png"),
+            URL(fileURLWithPath: "/tmp/report.pdf"),
+            URL(fileURLWithPath: "/tmp/recording.m4a"),
+            URL(fileURLWithPath: "/tmp/clip.mov"),
+        ]
+        writer.clearContents()
+        let items = urls.map { url in
+            let item = NSPasteboardItem()
+            item.setString(url.absoluteString, forType: .fileURL)
+            return item
+        }
+        try #require(writer.writeObjects(items))
+        try await awaitPublication(in: reader)
+        #expect(reader.fileURLs() == urls)
+    }
+
     @Test func detectContentRunsAgainstTheIsolatedReader() async throws {
         let (writer, reader) = try makePair()
         defer { writer.releaseGlobally() }

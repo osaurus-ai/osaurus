@@ -7094,6 +7094,9 @@ extension FloatingInputCard {
                         pendingAttachments.append(.image(imageData))
                     }
                 },
+                onFilePaste: { url in
+                    attachIfAllowed(url: url)
+                },
                 onUnsupportedImagePaste: {
                     // Same message the file picker / drop path shows; the
                     // paste used to vanish without a word.
@@ -7534,6 +7537,7 @@ struct PasteboardImageMonitor: NSViewRepresentable {
     let pasteTarget: () -> NSView?
     let supportsImages: Bool
     let onImagePaste: (Data) -> Void
+    var onFilePaste: ((URL) -> Void)? = nil
     var onUnsupportedImagePaste: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSView {
@@ -7541,6 +7545,7 @@ struct PasteboardImageMonitor: NSViewRepresentable {
         view.pasteTarget = pasteTarget
         view.supportsImages = supportsImages
         view.onImagePaste = onImagePaste
+        view.onFilePaste = onFilePaste
         view.onUnsupportedImagePaste = onUnsupportedImagePaste
         return view
     }
@@ -7550,6 +7555,7 @@ struct PasteboardImageMonitor: NSViewRepresentable {
             view.pasteTarget = pasteTarget
             view.supportsImages = supportsImages
             view.onImagePaste = onImagePaste
+            view.onFilePaste = onFilePaste
             view.onUnsupportedImagePaste = onUnsupportedImagePaste
         }
     }
@@ -7585,6 +7591,7 @@ class PasteMonitorView: NSView {
 
     var supportsImages: Bool = false
     var onImagePaste: ((Data) -> Void)?
+    var onFilePaste: ((URL) -> Void)?
     var onUnsupportedImagePaste: (() -> Void)?
     private var monitor: Any?
 
@@ -7614,6 +7621,18 @@ class PasteMonitorView: NSView {
 
     private func handlePasteIfImage() -> Bool {
         let pasteboard = NSPasteboard.general
+
+        // Use the same isolated Pasteboard Manager connection as clipboard
+        // monitoring. Finder places each selected file in its own item; the
+        // AppKit string accessor only exposes one of them.
+        if let isolated = IsolatedPasteboard() {
+            isolated.synchronize()
+            let urls = isolated.fileURLs()
+            if !urls.isEmpty {
+                urls.forEach { onFilePaste?($0) }
+                return true
+            }
+        }
 
         guard supportsImages else {
             // Not consumed: any text on the pasteboard still pastes normally.
