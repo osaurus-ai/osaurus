@@ -324,12 +324,9 @@ From osaurus-sync 0.2.0-beta.1:
   pairing without the confirmation number. Anyone who saw such a link could have answered in
   that Mac's place.
 - **Account version 2 is in the core, switched off.** No account moves to it until the app calls
-  `upgradeAccount` or `recoverAccount`, which this build does only in tests. Version 2 must not
-  be offered to users until an osaurus-sync release has the removal fix (osaurus-sync #41), a
-  per-grant revoke for it or an accepted trade-off, and the pairing design changes (#44); see
-  the status at the top of upstream `docs/security/device-grants.md`. This build's version 2 UI
-  (the Remove Device dialog above) is picked by `accountVersion()`, so version 1 accounts keep
-  the old one.
+  `upgradeAccount` or `recoverAccount`, which this build does only in tests. This build's version
+  2 UI (the Remove Device dialog above) is picked by `accountVersion()`, so version 1 accounts
+  keep the old one.
 - **Going back to an older build.** The core's store version is now 8. An older Osaurus refuses
   the data with `newerDatabase`, or with `corrupt` if this build stopped while moving the
   database to a new key. The data is intact in both cases. Osaurus never resets sync on its own:
@@ -338,6 +335,17 @@ From osaurus-sync 0.2.0-beta.1:
   keeps the newest `CFBundleVersion` that opened sync in `config/sync-opened-by`). Either way it
   tells the user to update. Builds from before this one don't keep that record, so going back to
   one after an interrupted move shows `corrupt` with Reset; the answer is still to update.
+
+From osaurus-sync 0.2.0-beta.2:
+
+- **API version 5, same data.** The protocol (1) and store (8) versions are unchanged, so beta.1
+  and beta.2 open each other's data, and version 1 accounts sync with beta.1 and beta.11 devices
+  as before.
+- **Version 2 pairing changed.** The existing device types the digits the new device shows
+  (`approvePairing(device:digits:role:)`) and picks its role, typed codes work only on the local
+  network, and localized digits count. This build doesn't use it: it still never upgrades an
+  account. Upstream now accepts the removal gap (#41, open point 15) as a known limitation of
+  version 2 in nightly and TestFlight builds; see upstream `docs/security/device-grants.md`.
 
 ## Recovery phrase
 
