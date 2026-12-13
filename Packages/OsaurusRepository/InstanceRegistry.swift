@@ -151,6 +151,7 @@ public enum InstanceRegistry {
     /// factory reset never deletes other Instances.
     public static func directory() -> URL {
         if let overrideDirectory { return overrideDirectory }
+        if TestProcessIsolation.isolatesRealRoot { return TestProcessIsolation.temporaryInstancesDirectory }
         return directory(home: FileManager.default.homeDirectoryForCurrentUser)
     }
 
@@ -266,15 +267,7 @@ public enum InstanceRegistry {
     }
 
     /// Test harnesses must never pick up the real registry of the user's app.
-    public static var isRunningTests: Bool {
-        let env = ProcessInfo.processInfo.environment
-        let name = ProcessInfo.processInfo.processName
-        return env["XCTestConfigurationFilePath"] != nil
-            || env["XCTestBundlePath"] != nil
-            || name == "xctest"
-            || name == "swiftpm-testing-helper"
-            || Bundle.main.bundlePath.hasSuffix(".xctest")
-    }
+    public static var isRunningTests: Bool { TestProcessIsolation.isTestProcess }
 
     /// True when this process may read and change Instances at all.
     public static var isEnabled: Bool {

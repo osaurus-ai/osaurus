@@ -10,6 +10,7 @@
 import AppKit
 import Foundation
 import Network
+import OsaurusRepository
 import OsaurusSync
 import os
 
@@ -101,6 +102,7 @@ final class SyncService: @unchecked Sendable {
 
     private func openLocked() throws -> SyncCore {
         let directory = OsaurusPaths.sync()
+        try TestProcessIsolation.refuseRealData(directory)
         stateLock.lock()
         let existing = _core
         let existingDirectory = _openDirectory
@@ -367,6 +369,7 @@ final class SyncService: @unchecked Sendable {
                 }
                 closeLocked()
                 let directory = OsaurusPaths.sync()
+                try TestProcessIsolation.refuseRealData(directory)
                 let quarantined = StorageFile.quarantine(path: directory.path, reason: "reset sync")
                 let keyStore = SyncKeyStores.make(dataDirectory: directory)
                 for name in Self.keyStoreItems {

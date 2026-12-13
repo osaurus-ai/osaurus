@@ -135,9 +135,14 @@ wa-helper-release: wa-helper
 	@echo "then pin both digests in scripts/build/wa-helper-manifest.json and"
 	@echo "Packages/OsaurusCore/Services/WhatsApp/WhatsAppRuntimeAssets.swift."
 
+# Tests never touch ~/.osaurus or the login Keychain: the code already isolates
+# test processes, and these keep the run hermetic even without that.
+CORE_TEST_ROOT ?= /tmp/osaurus-core-tests
+
 test:
 	@echo "Running OsaurusCore tests…"
-	swift test --package-path Packages/OsaurusCore
+	OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 OSAURUS_TEST_ROOT=$(CORE_TEST_ROOT) \
+		swift test --package-path Packages/OsaurusCore
 
 # Harness unit tests for the evals package itself (fixture decode, scoring,
 # regression lab, judge resolution). Deterministic and token-free — no LLM
@@ -158,7 +163,8 @@ ci-test:
 	}
 	@mkdir -p build
 	@rm -rf build/Tests.xcresult
-	@set -o pipefail; xcodebuild test \
+	@set -o pipefail; TEST_RUNNER_OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS=1 \
+		TEST_RUNNER_OSAURUS_TEST_ROOT=$(CORE_TEST_ROOT) xcodebuild test \
 		-workspace osaurus.xcworkspace \
 		-scheme OsaurusCoreTests \
 		-resultBundlePath build/Tests.xcresult \

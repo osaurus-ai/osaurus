@@ -14,9 +14,11 @@ enum KeychainQueryHelpers {
     /// user's login Keychain at all. This is stronger than noninteractive
     /// queries: reads return nil, writes return false, and deletes become
     /// no-ops so validation cannot produce "wants to use your confidential
-    /// information" prompts.
+    /// information" prompts. Test processes are always disabled unless they
+    /// set `OSAURUS_TESTS_USE_REAL_KEYCHAIN=1`; injected test Keychains still
+    /// take precedence.
     static var disablesKeychainForProcess: Bool {
-        ProcessInfo.processInfo.environment["OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS"] == "1"
+        StorageKeyManager.disablesKeychainForProcess
     }
 
     static let designProviderService = "studio.topiary.osaurus-design-integration.remote"

@@ -323,6 +323,12 @@ jobs:
 
       - name: Test OsaurusCore
         id: test
+        env:
+          # xcodebuild hands TEST_RUNNER_-prefixed variables to the test
+          # process. The scheme sets the same pair; the code isolates test
+          # processes without either.
+          TEST_RUNNER_OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS: "1"
+          TEST_RUNNER_OSAURUS_TEST_ROOT: /tmp/osaurus-core-tests
         run: |
           set -o pipefail
           mkdir -p build
