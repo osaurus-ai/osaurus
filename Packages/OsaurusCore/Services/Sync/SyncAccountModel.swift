@@ -143,7 +143,7 @@ final class SyncAccountModel: ObservableObject {
             ToastManager.shared.warning(
                 recovery ? L("A device recovered your account") : L("A device is waiting for approval"),
                 message: String(
-                    format: L("%@ gets your chats on %@ unless you remove it. If it's yours, approve it on the Devices page."),
+                    format: L("%@ gets your chats on %@ unless you remove it. If it's yours, allow it on the Devices page."),
                     name, when))
         case let .rootResetPending(_, revoke, _, _):
             ToastManager.shared.warning(

@@ -178,8 +178,8 @@ struct SyncPendingSection: View {
                         icon: "exclamationmark.shield.fill",
                         title: "A Device Used Your Recovery Phrase",
                         message: account.isAdmin
-                            ? "If it's yours, approve it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings."
-                            : "If it's yours, approve it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase.",
+                            ? "If it's yours, allow it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings."
+                            : "If it's yours, allow it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase.",
                         tone: .warning
                     )
                 }
@@ -202,7 +202,7 @@ struct SyncPendingSection: View {
         ) {
             HStack(spacing: theme.space.s8) {
                 if account.isAdmin {
-                    SettingsButton(.primary, "Approve", isLoading: approving == device.id, size: .compact) {
+                    SettingsButton(.primary, "Allow", isLoading: approving == device.id, size: .compact) {
                         approve(device)
                     }
                     .disabled(approving != nil)
@@ -232,9 +232,9 @@ struct SyncPendingSection: View {
     private func approve(_ device: Device) {
         guard
             SyncAccountActions.confirm(
-                String(format: L("Approve %@?"), device.name),
-                L("It gets your chats and agents now instead of after the wait. Only approve a device you recognise."),
-                action: L("Approve")
+                String(format: L("Allow %@?"), device.name),
+                L("It gets your chats and agents now instead of after the wait. Only allow a device you recognise."),
+                action: L("Allow")
             )
         else { return }
         approving = device.id

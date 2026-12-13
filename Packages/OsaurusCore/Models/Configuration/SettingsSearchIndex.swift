@@ -733,6 +733,18 @@ public enum SettingsSearchIndex {
             keywords: ["pairing link", "join account", "join another device", "paste pairing link", "another mac"]
         ),
         .init(
+            id: "settings.sync.pending",
+            tab: .devices,
+            section: "Waiting for Approval",
+            title: "Waiting for Approval",
+            keywords: [
+                "pending device", "approve device", "allow device", "recovered device", "used my recovery phrase",
+                "unknown device", "72 hours",
+            ],
+            disambiguation:
+                "Shown on account version 2 when a device recovered with the recovery phrase, or was added without an admin device, and waits before it gets your chats. An admin Mac can Allow it or Remove Device…."
+        ),
+        .init(
             id: "settings.devices.iPhoneApp",
             tab: .devices,
             section: "Add Device",
@@ -817,6 +829,24 @@ public enum SettingsSearchIndex {
             section: "Recovery",
             title: "Restore From Phrase",
             keywords: ["restore sync", "recover chats", "restored backup", "enter recovery phrase"]
+        ),
+        .init(
+            id: "settings.sync.changePhrase",
+            tab: .syncAdvanced,
+            section: "Recovery",
+            title: "Change Recovery Phrase",
+            keywords: ["new recovery phrase", "rotate phrase", "leaked phrase", "someone has my phrase", "replace phrase"],
+            disambiguation:
+                "Account version 2, admin devices only: enter the current phrase, then write down the new one. The old phrase stops working."
+        ),
+        .init(
+            id: "settings.sync.accountVersion2",
+            tab: .syncAdvanced,
+            section: "Account",
+            title: "Offer Account Version 2",
+            keywords: ["account version", "device grants", "upgrade account security", "sync upgrade", "admin", "member"],
+            disambiguation:
+                "Whether the Devices page offers to upgrade a version 1 sync account to device grants. Build Default follows the build: nightly offers it, release doesn't yet."
         ),
         .init(
             id: "settings.sync.useWalletPhrase",

@@ -33,6 +33,16 @@ Sync has a 24-word recovery phrase (**Recovery** → **Recovery Phrase** → **S
 
 When this Mac has an Osaurus ID, the Osaurus ID's recovery phrase can restore sync too, so you keep one phrase. Creating or restoring an Osaurus ID on a Mac with no other sync devices links them automatically; otherwise **Use My Osaurus Recovery Phrase** → **Use…** links them, and your other devices stop syncing with this Mac until each does the same. Removing a device with **Remove and Change Phrase** ends the link and gives sync its own phrase again.
 
+## Account security upgrade
+
+Nightly builds offer an upgrade for your sync account; release builds don't yet. Developer Tools → Sync → Account → **Offer Account Version 2** turns the offer on or off. After the upgrade each device holds its own key instead of one shared secret, Macs and PCs are **Admin** devices that add and remove devices, and an iPhone is a **Member**.
+
+- **Upgrade Account Security** appears at the top of the Devices page. If a device needs the latest Osaurus first, the card lists it with when it was last seen: update and open Osaurus on it, or remove a device you haven't used in 30 days.
+- Upgrading shows a new 24-word recovery phrase. Write it down, tick "I wrote down all 24 words" and choose **I Saved It**. Until then this Mac keeps the phrase and shows it again after a relaunch (**Show Phrase**). With an Osaurus ID, your Osaurus recovery phrase keeps restoring sync.
+- **Add Device** shows a QR code and a six-digit code. Scan the QR code with the new device and type the digits it shows into this Mac, or choose this Mac on the new device and type the code there (same network only). Pick **Admin** or **Member**, then **Add**. Only Admin devices add devices.
+- A device that used your recovery phrase waits under **Waiting for Approval** for 72 hours before it gets your chats. **Allow** it if it's yours. If you don't recognise it, someone has your phrase: remove the device, then change the phrase (Developer Tools → Sync → Recovery → **Change Recovery Phrase**).
+- When another of your devices removes this Mac, this Mac erases its synced chats and says so on the Devices page. Chats that were only on this Mac stay.
+
 ## Your iPhone
 
 - Your iPhone chats with an agent on one of your Macs while that Mac is awake and **Run Agents for My Other Devices** is on. **Keep Mac Awake for iPhone** (Developer Tools → Sync) stops idle sleep while an iPhone is in the account.

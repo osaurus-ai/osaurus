@@ -321,7 +321,7 @@ account"):
 - **Waiting for approval.** A device that recovered with the phrase, or holds a grant from the
   root alone, waits 72 hours before it gets any keys (`Device.pending`, `pendingDevices()`). The
   Devices page lists it in its own **Waiting for Approval** section, not with the user's
-  devices, with how it came and when it gets the chats. An admin Mac shows **Approve**
+  devices, with how it came and when it gets the chats. An admin Mac shows **Allow**
   (`approveDevice`) and **Remove Device…**. A recovered one adds "A Device Used Your Recovery
   Phrase": if the user doesn't recognise it, remove it and change the phrase. `devicePending`
   also raises a toast.

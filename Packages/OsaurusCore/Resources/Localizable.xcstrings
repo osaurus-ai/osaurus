@@ -609,36 +609,36 @@
         }
       }
     },
-    "%@ gets your chats on %@ unless you remove it. If it's yours, approve it on the Devices page." : {
+    "%@ gets your chats on %@ unless you remove it. If it's yours, allow it on the Devices page." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ erhält deine Chats am %2$@, sofern du es nicht entfernst. Wenn es dein Gerät ist, genehmige es auf der Seite „Geräte“."
+            "value" : "%1$@ erhält deine Chats am %2$@, sofern du es nicht entfernst. Wenn es dein Gerät ist, erlaube es auf der Seite „Geräte“."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "제거하지 않으면 %1$@이(가) %2$@에 채팅을 받게 됩니다. 본인 기기라면 기기 페이지에서 승인하세요."
+            "value" : "제거하지 않으면 %1$@이(가) %2$@에 채팅을 받게 됩니다. 본인 기기라면 기기 페이지에서 허용하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%1$@ получит ваши чаты %2$@, если вы его не удалите. Если это ваше устройство, одобрите его на странице «Устройства»."
+            "value" : "%1$@ получит ваши чаты %2$@, если вы его не удалите. Если это ваше устройство, разрешите ему доступ на странице «Устройства»."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "除非你移除，%1$@ 将在 %2$@ 收到你的聊天。如果是你的设备，请在“设备”页面批准它。"
+            "value" : "除非你移除，%1$@ 将在 %2$@ 收到你的聊天。如果是你的设备，请在“设备”页面允许它。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "除非你移除，%1$@ 將在 %2$@ 收到你的聊天。如果是你的裝置，請在「裝置」頁面核准它。"
+            "value" : "除非你移除，%1$@ 將在 %2$@ 收到你的聊天。如果是你的裝置，請在「裝置」頁面允許它。"
           }
         }
       }
@@ -1221,40 +1221,6 @@
         }
       }
     },
-    "Approve %@?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ genehmigen?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@을(를) 승인할까요?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Одобрить %@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "批准 %@？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "核准 %@？"
-          }
-        }
-      }
-    },
     "Choose Join on %@ to finish." : {
       "localizations" : {
         "de" : {
@@ -1323,36 +1289,36 @@
         }
       }
     },
-    "It gets your chats and agents now instead of after the wait. Only approve a device you recognise." : {
+    "It gets your chats and agents now instead of after the wait. Only allow a device you recognise." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Es erhält deine Chats und Agenten sofort statt nach der Wartezeit. Genehmige nur ein Gerät, das du kennst."
+            "value" : "Es erhält deine Chats und Agenten sofort statt nach der Wartezeit. Erlaube nur ein Gerät, das du kennst."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "대기 시간 없이 지금 바로 채팅과 에이전트를 받게 됩니다. 알아볼 수 있는 기기만 승인하세요."
+            "value" : "대기 시간 없이 지금 바로 채팅과 에이전트를 받게 됩니다. 알아볼 수 있는 기기만 허용하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Оно получит ваши чаты и агентов сейчас, а не после ожидания. Одобряйте только знакомое устройство."
+            "value" : "Оно получит ваши чаты и агентов сейчас, а не после ожидания. Разрешайте только знакомое устройство."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "它将立即收到你的聊天和代理，而无需等待。只批准你认得的设备。"
+            "value" : "它将立即收到你的聊天和代理，而无需等待。只允许你认得的设备。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "它將立即收到你的聊天和代理，而無需等待。只核准你認得的裝置。"
+            "value" : "它將立即收到你的聊天和代理，而無需等待。只允許你認得的裝置。"
           }
         }
       }
@@ -3329,70 +3295,70 @@
         }
       }
     },
-    "If it's yours, approve it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings." : {
+    "If it's yours, allow it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wenn es dein Gerät ist, genehmige es. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne das Gerät und ändere dann deine Phrase in den erweiterten Sync-Einstellungen."
+            "value" : "Wenn es dein Gerät ist, erlaube es. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne das Gerät und ändere dann deine Phrase in den erweiterten Sync-Einstellungen."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "본인 기기라면 승인하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 기기를 제거한 다음 고급 동기화 설정에서 문구를 변경하세요."
+            "value" : "본인 기기라면 허용하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 기기를 제거한 다음 고급 동기화 설정에서 문구를 변경하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Если это ваше устройство, одобрите его. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите устройство, затем смените фразу в расширенных настройках синхронизации."
+            "value" : "Если это ваше устройство, разрешите ему доступ. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите устройство, затем смените фразу в расширенных настройках синхронизации."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果是你的设备，请批准它。如果你不认得它，说明有人知道你的恢复短语：请移除该设备，然后在高级同步设置中更改你的短语。"
+            "value" : "如果是你的设备，请允许它。如果你不认得它，说明有人知道你的恢复短语：请移除该设备，然后在高级同步设置中更改你的短语。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果是你的裝置，請核准它。如果你不認得它，表示有人知道你的復原短語：請移除該裝置，然後在進階同步設定中更改你的短語。"
+            "value" : "如果是你的裝置，請允許它。如果你不認得它，表示有人知道你的復原短語：請移除該裝置，然後在進階同步設定中更改你的短語。"
           }
         }
       }
     },
-    "If it's yours, approve it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase." : {
+    "If it's yours, allow it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wenn es dein Gerät ist, genehmige es auf einem Admin-Gerät. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne es auf einem Admin-Gerät und ändere deine Phrase."
+            "value" : "Wenn es dein Gerät ist, erlaube es auf einem Admin-Gerät. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne es auf einem Admin-Gerät und ändere deine Phrase."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "본인 기기라면 관리자 기기에서 승인하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 관리자 기기에서 제거하고 문구를 변경하세요."
+            "value" : "본인 기기라면 관리자 기기에서 허용하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 관리자 기기에서 제거하고 문구를 변경하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Если это ваше устройство, одобрите его на устройстве-администраторе. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите его с устройства-администратора и смените фразу."
+            "value" : "Если это ваше устройство, разрешите ему доступ на устройстве-администраторе. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите его с устройства-администратора и смените фразу."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果是你的设备，请在管理员设备上批准它。如果你不认得它，说明有人知道你的恢复短语：请从管理员设备将其移除并更改你的短语。"
+            "value" : "如果是你的设备，请在管理员设备上允许它。如果你不认得它，说明有人知道你的恢复短语：请从管理员设备将其移除并更改你的短语。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "如果是你的裝置，請在管理員裝置上核准它。如果你不認得它，表示有人知道你的復原短語：請從管理員裝置將其移除並更改你的短語。"
+            "value" : "如果是你的裝置，請在管理員裝置上允許它。如果你不認得它，表示有人知道你的復原短語：請從管理員裝置將其移除並更改你的短語。"
           }
         }
       }
