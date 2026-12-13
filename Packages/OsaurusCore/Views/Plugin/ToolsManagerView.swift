@@ -846,6 +846,9 @@ private struct RemoteProviderToolsCard: View {
                 SettingsIconTile(icon: "server.rack", size: 32)
             } badges: {
                 StatusChip(L("Connected"), tone: .success, showsDot: true)
+                if let pack = MCPProvider.packName(for: provider.pluginId) {
+                    StatusChip(pack, tone: .neutral, icon: "shippingbox")
+                }
             } trailing: {
                 ToolGroupDisclosure(count: tools.count, isExpanded: isExpanded)
             } menu: {

@@ -191,6 +191,10 @@ enum ToolDisplayName {
         if rawName == "image" {
             return (imageHasSourcePaths(arguments) ? L("Edit an image") : L("Generate an image"), true)
         }
+        if rawName == SkillAddTool.toolName {
+            guard let skill = stringArgument("skill", from: arguments) else { return (L("Add a skill"), true) }
+            return (L("Add the skill “\(skill)”"), true)
+        }
         if let title = approvalTitles[rawName] { return (title, true) }
         return (humanize(rawName), false)
     }

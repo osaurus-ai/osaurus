@@ -230,6 +230,7 @@ enum ConfigExporter {
         caps.taskChecklistEnabled = agent.settings.taskChecklistEnabled
         caps.clarifyEnabled = agent.settings.clarifyEnabled
         caps.artifactsEnabled = agent.settings.artifactsEnabled
+        caps.skillsEnabled = agent.settings.skillsEnabled
         caps.codeModeEnabled = agent.codeModeOn
         caps.relayEnabled = relay.isEnabled(for: agent.id)
         entry.capabilities = caps

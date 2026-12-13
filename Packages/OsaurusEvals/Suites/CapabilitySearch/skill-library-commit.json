@@ -1,0 +1,30 @@
+{
+  "id": "capability_search.skill-library-commit",
+  "domain": "capability_search",
+  "label": "capability search • skill library • commit",
+  "query": "turn my staged diff into a good commit message",
+  "notes": "Large-library precision at the production skills topK of 3 (CapabilitiesDiscoverTool shows the agent 3 skills): 44 extra skills from Fixtures/SkillLibrary sit beside the built-ins, installed through SkillManager.installSkill(fromDirectory:) like a catalog add and removed after the case. Developer near neighbors (changelog, PR review) may be accepted; writing skills for other audiences must not.",
+  "fixtures": {
+    "seedSkillsDirectory": "SkillLibrary"
+  },
+  "expect": {
+    "capabilitySearch": {
+      "topK": 3,
+      "expectedSkills": {
+        "anyOf": [
+          "Git Commit Writer"
+        ],
+        "minMatches": 1
+      },
+      "forbiddenSkills": [
+        "Newsletter Composer",
+        "Cover Letter Writer",
+        "Recipe Scaler",
+        "Travel Itinerary"
+      ],
+      "topSkill": [
+        "Git Commit Writer"
+      ]
+    }
+  }
+}

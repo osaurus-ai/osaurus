@@ -252,8 +252,11 @@ struct ToolApprovalPresentation: Equatable, Sendable {
         let background = (arguments["background"] as? Bool) == true
 
         let trimmedDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let skillAdd = toolName == SkillAddTool.toolName ? SkillAddFacts(arguments) : nil
         let summary: String?
-        if trimmedDescription.isEmpty {
+        if let skillAdd {
+            summary = skillAdd.summary
+        } else if trimmedDescription.isEmpty {
             summary = nil
         } else if !descriptionIsForModel {
             summary = trimmedDescription
@@ -296,16 +299,17 @@ struct ToolApprovalPresentation: Equatable, Sendable {
             subtitle: stepReason != nil
                 ? L("A workflow step is waiting for your approval.")
                 : L("The agent is waiting for your approval."),
-            reason: stepReason.flatMap(cleanReason),
+            reason: (stepReason ?? skillAdd?.reason).flatMap(cleanReason),
             summary: summary,
             preview: preview,
             rawPath: rawPath,
             targets: targets,
             fullDetail: fullDetail,
             isShell: isShell,
-            guarantees: guarantees(
-                toolName: toolName, surface: surface, isShell: isShell, sandbox: sandbox, workflow: workflow,
-                idleTimeout: background ? nil : intArgument(arguments["timeout"])),
+            guarantees: (skillAdd?.guarantees ?? [])
+                + guarantees(
+                    toolName: toolName, surface: surface, isShell: isShell, sandbox: sandbox, workflow: workflow,
+                    idleTimeout: background ? nil : intArgument(arguments["timeout"])),
             risk: risk,
             leaseActionTitle: stepReason != nil
                 ? L("For the Rest of This Run") : L("For the Rest of This Reply")
@@ -407,10 +411,34 @@ struct ToolApprovalPresentation: Equatable, Sendable {
         return rows
     }
 
+    /// What `add_skill`'s card says, read from the catalog facts
+    /// `SkillAddTool.approvalFacts` puts in place of the model's arguments.
+    struct SkillAddFacts {
+        let summary: String?
+        let reason: String?
+        let guarantees: [Guarantee]
+
+        init?(_ facts: [String: Any]) {
+            guard let publisher = facts["publisher"] as? String else { return nil }
+            let what = (facts["description"] as? String).flatMap(ToolApprovalPresentation.firstSentence(ofModelText:))
+            summary = what.map { L("By \(publisher). \($0)") } ?? L("By \(publisher).")
+            reason = facts["reason"] as? String
+            guarantees =
+                facts["runs_code"] == nil
+                ? []
+                : [
+                    Guarantee(
+                        kind: .note, icon: "terminal", title: L("Includes code"),
+                        detail: L("The skill comes with scripts the agent runs in its sandbox when it uses them."))
+                ]
+        }
+    }
+
     // MARK: - Pieces
 
     private static func icon(for toolName: String, surface: ToolExecutionSurface?) -> String {
         if ToolDisplayName.shellToolNames.contains(toolName) { return "terminal.fill" }
+        if toolName == SkillAddTool.toolName { return "sparkles" }
         if toolName.hasPrefix("file_") || toolName.hasPrefix("sandbox_") && toolName.hasSuffix("_file") {
             return "doc.text.fill"
         }

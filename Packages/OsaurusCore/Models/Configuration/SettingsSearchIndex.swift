@@ -4522,11 +4522,11 @@ public enum SettingsSearchIndex {
             title: "Limit to selected skills",
             keywords: [
                 "skills", "skill allow-list", "allowed skills", "allow list", "allowlist",
-                "restrict skills", "choose skills", "agent skills", "skill access",
+                "restrict skills", "choose skills", "agent skills", "skill access", "skill packs for agent",
             ],
             subTab: "capabilities",
             disambiguation:
-                "Per-custom-agent switch in Abilities → Tools → Tool Settings (collapsed above the tool list). Off: the agent sees every installed skill. On: only the ticked skills appear in its prompt, capabilities_load and slash commands. Installing skill content is Skills in the sidebar, not this card. Declarative: agents[].skills (omit = unchanged, null = all skills, list = only these).",
+                "Per-custom-agent switch in Abilities → Tools → Tool Settings (collapsed above the tool list). Off: the agent sees every installed skill. On: Choose Skills… opens a searchable list grouped by pack and collection; ticking a group also covers skills added to it later. Only ticked skills appear in its prompt, capabilities search and load, and slash commands. Installing skill content is Skills in the sidebar, not this card. Declarative: agents[].skills (omit = unchanged, null = all skills, list = only these; entries are names, user/pdf-style exact names, pack:<id> or collection:owner/repo).",
             declarativeSection: "agents"
         ),
         .init(
@@ -4603,6 +4603,20 @@ public enum SettingsSearchIndex {
             subTab: "abilities",
             disambiguation:
                 "Per-custom-agent card, on by default for Builder. On: every chat starts on a lean coding setup in the working folder, or the sandbox when there is none, and web search loads only when a task asks for it. Not shown for harness agents. Declarative: capabilities.code_mode_enabled.",
+            declarativeSection: "agents"
+        ),
+        .init(
+            id: "agents.skillsEnabled",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Skills",
+            keywords: [
+                "skills", "enable skills", "turn on skills", "skills in prompt", "skill list", "suggest skills",
+                "add skills from catalog", "add_skill", "skills_enabled", "skills ability",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card in Task Tools, off by default (the Default agent never has it). On: the agent's prompt lists its skills, most recently used first, and it can offer catalog skills through add_skill (each add asks you; Let Agents Suggest Skills in Skills → Catalog Settings must also be on). Off: skills are still found through capabilities search, loaded on demand, and usable as slash commands, as before. Which skills is Limit to selected skills under Abilities → Tools → Tool Settings. Installing skills is Skills in the sidebar. Declarative: capabilities.skills_enabled.",
             declarativeSection: "agents"
         ),
         .init(
@@ -4968,11 +4982,56 @@ public enum SettingsSearchIndex {
             declarativeSection: "plugins"
         ),
         .init(
+            id: "plugins.skillPacks",
+            tab: .tools,
+            title: "Skill Packs",
+            keywords: ["claude plugins", "claude plugin", "claude marketplace", "plugin packs", "where are packs"],
+            subTab: "Native Plugins",
+            disambiguation:
+                "Tools & MCP header → Plugins, shown when packs are installed. Skill packs (Claude plugins) moved to the Skills page; Open Skills goes there. Plugins here are native plugins only."
+        ),
+        .init(
             id: "skills.overview",
             tab: .skills,
             title: "Skills",
-            keywords: ["skill packs", "install skill", "skill.md", "add skill", "create skill", "import skill", "import claude plugin"],
-            disambiguation: "Skills header → Add skill: Create skill, Import skill, or Import Claude plugin from GitHub."
+            keywords: [
+                "skill packs", "install skill", "skill.md", "add skill", "create skill", "import skill",
+                "import claude plugin", "claude plugins", "browse skills", "skill catalog", "add from link",
+            ],
+            disambiguation:
+                "Skills in the sidebar. Installed lists your skills, added skills, packs and built-ins; Browse searches the catalog of GitHub collections. Add Skill: Create Skill, Add from Link…, or Add from File…. Claude plugins are packs here, not in Tools & MCP → Plugins."
+        ),
+        .init(
+            id: "skills.catalog.settings",
+            tab: .skills,
+            title: "Catalog Settings",
+            keywords: ["skill catalog", "skill sources", "catalog gear", "browse sources"],
+            disambiguation:
+                "Gear in the Skills header. Opens Catalog Settings: Let Agents Suggest Skills, Collections, and Add a Collection."
+        ),
+        .init(
+            id: "skills.catalog.agentSuggestions",
+            tab: .skills,
+            section: "Catalog Settings",
+            title: "Let Agents Suggest Skills",
+            keywords: [
+                "agent suggestions", "suggest skills", "skill suggestions", "add_skill", "agents add skills",
+                "propose skill", "install skills from chat",
+            ],
+            disambiguation:
+                "Skills → gear (Catalog Settings) → Agents. On by default. A custom agent with its Skills ability on (Agents → the agent → Abilities → Overview), in a chat you are in, can find catalog skills that are not installed when it searches its capabilities, and ask to add one; you approve every add, and it is added to that agent's skills. Background, scheduled and delegated runs, the Orchestrator and the Configurator never get the offer. Off: agents search installed skills only."
+        ),
+        .init(
+            id: "skills.catalog.collections",
+            tab: .skills,
+            section: "Catalog Settings",
+            title: "Collections",
+            keywords: [
+                "skill collections", "add a collection", "github skills", "skill repositories", "catalog sources",
+                "anthropic skills",
+            ],
+            disambiguation:
+                "Skills → gear (Catalog Settings) → Collections: the GitHub lists Browse searches. Turn bundled ones on or off, remove ones you added, or Add a Collection from a link. Not Tools & MCP → Plugins."
         ),
         .init(
             id: "commands.overview",

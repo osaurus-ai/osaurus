@@ -1,0 +1,30 @@
+{
+  "id": "capability_search.skill-library-postmortem",
+  "domain": "capability_search",
+  "label": "capability search • skill library • postmortem",
+  "query": "write up what went wrong in last night's outage and what we will change",
+  "notes": "Large-library precision at the production skills topK of 3 (CapabilitiesDiscoverTool shows the agent 3 skills): 44 extra skills from Fixtures/SkillLibrary sit beside the built-ins, installed through SkillManager.installSkill(fromDirectory:) like a catalog add and removed after the case. Paraphrase: 'outage' and 'what went wrong' with no use of the word postmortem. KNOWN-TRACKING (first run on this branch): Incident Postmortem ranks first (0.474) but Press Release Writer (0.277) and Git Commit Writer (0.272) clear the 0.25 skills cutoff, so the forbidden check fails. The 0.25 cutoff admits loosely related skills once a library is large; the fix belongs in the skills-lane cutoff, not in this fixture.",
+  "fixtures": {
+    "seedSkillsDirectory": "SkillLibrary"
+  },
+  "expect": {
+    "capabilitySearch": {
+      "topK": 3,
+      "expectedSkills": {
+        "anyOf": [
+          "Incident Postmortem"
+        ],
+        "minMatches": 1
+      },
+      "forbiddenSkills": [
+        "Press Release Writer",
+        "Gift Idea Finder",
+        "Recipe Scaler",
+        "Landing Page Copy"
+      ],
+      "topSkill": [
+        "Incident Postmortem"
+      ]
+    }
+  }
+}

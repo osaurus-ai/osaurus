@@ -135,6 +135,7 @@ extension Template {
         if let v = over.taskChecklistEnabled { out.taskChecklistEnabled = v }
         if let v = over.clarifyEnabled { out.clarifyEnabled = v }
         if let v = over.artifactsEnabled { out.artifactsEnabled = v }
+        if let v = over.skillsEnabled { out.skillsEnabled = v }
         if let v = over.relayEnabled { out.relayEnabled = v }
         return out
     }

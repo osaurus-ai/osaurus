@@ -219,6 +219,8 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
     public let taskChecklistEnabled: Bool
     public let clarifyEnabled: Bool
     public let artifactsEnabled: Bool
+    /// The agent's Skills ability (`Agent.skillsOn`). Default off.
+    public let skillsEnabled: Bool
     /// The agent's working folder is read only (`AgentSettings.workingFolderReadOnly`).
     public let workingFolderReadOnly: Bool
     /// The agent's Code Mode (`AgentManager.effectiveCodeMode`): its chats
@@ -266,6 +268,7 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
         artifactsEnabled: Bool = true,
+        skillsEnabled: Bool = false,
         workingFolderReadOnly: Bool = false,
         codeModeEnabled: Bool = false
     ) {
@@ -309,6 +312,7 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
         self.taskChecklistEnabled = taskChecklistEnabled
         self.clarifyEnabled = clarifyEnabled
         self.artifactsEnabled = artifactsEnabled
+        self.skillsEnabled = skillsEnabled
         self.workingFolderReadOnly = workingFolderReadOnly
     }
 
@@ -443,6 +447,7 @@ public struct AgentConfigSnapshot: Sendable, Equatable {
             taskChecklistEnabled: caps.taskChecklistEnabled,
             clarifyEnabled: caps.clarifyEnabled,
             artifactsEnabled: caps.artifactsEnabled,
+            skillsEnabled: caps.skillsEnabled,
             workingFolderReadOnly: !isDefault && settings?.workingFolderReadOnly == true,
             codeModeEnabled: mgr.effectiveCodeMode(for: agentId)
         )

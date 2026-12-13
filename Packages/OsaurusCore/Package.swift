@@ -627,6 +627,8 @@ let package = Package(
                 .process("Resources"),
                 .copy("Models/Theme/DesignLibrary/LibraryResources"),
                 .copy("EmbeddingModels/potion-base-4M"),
+                // One folder per skill, each with its own SKILL.md.
+                .copy("BuiltInSkills"),
             ]
                 + (designInspectorBuild ? [.copy("DevelopmentDesign/DesignInspectorResources")] : []),
             // This local UI tool uses the Release dependency graph while avoiding

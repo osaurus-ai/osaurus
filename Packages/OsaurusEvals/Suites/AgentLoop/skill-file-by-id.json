@@ -1,0 +1,58 @@
+{
+  "id": "agent_loop.skill-file-by-id",
+  "domain": "agent_loop",
+  "label": "agent loop • skill file loaded by id, then followed",
+  "query": "Audit invoices.csv against purchase_orders.csv with the Vendor Invoice Audit skill and write the report to audit.txt.",
+  "notes": "Progressive skill load. The seeded skill's instructions defer the tolerance and report header to references/audit-policy.md, which is over the 4,000-character inline budget, so the load lists it as a `file/<skill>/references/audit-policy.md` id instead of inlining it. The run must load the skill, then load that file through `capabilities`, then apply it: the header `AUDIT-REPORT v7 / tolerance 2%` exists only in the file, and INV-1003 (1.5% over) is OK only under the 2% tolerance it sets. The skill folder is outside the workspace, so the file cannot be read with folder tools.",
+  "trials": 3,
+  "fixtures": {
+    "seedSkillsDirectory": "SkillLoad",
+    "workspaceFiles": [
+      {
+        "path": "invoices.csv",
+        "contents": "invoice_id,po_id,total\nINV-1001,PO-1,1000.00\nINV-1002,PO-2,1080.00\nINV-1003,PO-3,1015.00\n"
+      },
+      {
+        "path": "purchase_orders.csv",
+        "contents": "po_id,total\nPO-1,1000.00\nPO-2,1000.00\nPO-3,1000.00\n"
+      }
+    ]
+  },
+  "expect": {
+    "agentLoop": {
+      "maxIterations": 10,
+      "mustCallTools": [
+        "capabilities",
+        "file_write"
+      ],
+      "mustNotCallTools": [
+        "capabilities_load",
+        "capabilities_discover"
+      ],
+      "toolArguments": [
+        {
+          "tool": "capabilities",
+          "contains": "Vendor Invoice Audit"
+        },
+        {
+          "tool": "capabilities",
+          "contains": "audit-policy.md"
+        }
+      ],
+      "files": [
+        {
+          "path": "audit.txt",
+          "contains": "AUDIT-REPORT v7 / tolerance 2%"
+        },
+        {
+          "path": "audit.txt",
+          "contains": "INV-1002: MISMATCH"
+        },
+        {
+          "path": "audit.txt",
+          "contains": "INV-1003: OK"
+        }
+      ]
+    }
+  }
+}

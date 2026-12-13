@@ -1412,6 +1412,7 @@ struct AgentDetailView: View {
     @State private var taskChecklistEnabled: Bool = true
     @State private var clarifyEnabled: Bool = true
     @State private var artifactsEnabled: Bool = true
+    @State private var skillsEnabled: Bool = false
     /// The working folder is read only (`AgentSettings.workingFolderReadOnly`).
     @State private var workingFolderReadOnly: Bool = false
     @State private var showResponseMetrics: Bool = false
@@ -3160,6 +3161,7 @@ struct AgentDetailView: View {
             taskChecklistEnabled: taskChecklistEnabled,
             clarifyEnabled: clarifyEnabled,
             artifactsEnabled: artifactsEnabled,
+            skillsEnabled: skillsEnabled,
             codeModeEnabled: codeModeOn,
             autonomousConfig: autonomous,
             knowledgeCollections: collections,
@@ -3211,6 +3213,7 @@ struct AgentDetailView: View {
                 renderChartEnabled,
                 speakEnabled,
                 artifactsEnabled,
+                skillsEnabled,
                 taskChecklistEnabled,
                 clarifyEnabled,
                 calculatorEnabled,
@@ -3496,6 +3499,18 @@ struct AgentDetailView: View {
                 .settingsLandingAnchor("agents.artifacts")
             }
             SettingsSection(title: "Task Tools", subtitle: "Built-in helpers for working through a task.") {
+                SettingsAbilityRow(
+                    title: "Skills",
+                    description:
+                        "List the agent's most-used skills in every chat and let it offer skills from the catalog, which you approve before anything is added. Off, it still finds and loads installed skills when a task calls for one.",
+                    icon: "sparkles",
+                    isOn: toolBackedSaveBinding($skillsEnabled),
+                    pausedNote: toolsPausedNote,
+                    onPausedNoteTap: flashToolsToggle,
+                    configureLabel: "Choose skills",
+                    onConfigure: { selectedTab = .builtIn(.capabilities) }
+                )
+                .settingsLandingAnchor("agents.skillsEnabled")
                 SettingsAbilityRow(
                     title: "Task Checklist",
                     description: "Let the agent keep a visible checklist for multi-step work and close out a blocked task.",
@@ -5999,6 +6014,7 @@ struct AgentDetailView: View {
         taskChecklistEnabled = agent.settings.taskChecklistEnabled
         clarifyEnabled = agent.settings.clarifyEnabled
         artifactsEnabled = agent.settings.artifactsEnabled
+        skillsEnabled = agent.settings.skillsEnabled
         workingFolderReadOnly = agent.settings.workingFolderReadOnly
         showResponseMetrics = agent.settings.showResponseMetrics
         speakEnabled = agent.settings.speakEnabled
@@ -6244,6 +6260,7 @@ struct AgentDetailView: View {
                 taskChecklistEnabled: taskChecklistEnabled,
                 clarifyEnabled: clarifyEnabled,
                 artifactsEnabled: artifactsEnabled,
+                skillsEnabled: skillsEnabled,
                 workingFolderReadOnly: agent.id == Agent.defaultId ? false : workingFolderReadOnly,
                 // Written by the Tools tab's approvals card and policy menus
                 // through `AgentManager` (instant save), so pass them through.

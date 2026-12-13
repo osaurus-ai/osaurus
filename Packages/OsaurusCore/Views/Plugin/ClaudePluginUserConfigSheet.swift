@@ -58,7 +58,7 @@ struct ClaudePluginUserConfigSheet: View {
     private var header: some View {
         SettingsSheetHeader(
             icon: "slider.horizontal.3",
-            title: "Configure Plugin",
+            title: "Set Up Pack",
             subtitleText: pluginVersion.map { "\(pluginName) · v\($0)" } ?? pluginName,
             onClose: { dismiss() }
         )
@@ -70,7 +70,7 @@ struct ClaudePluginUserConfigSheet: View {
                 .glyphSize(.medium)
                 .foregroundColor(theme.status.info.foreground)
             Text(
-                "This plugin declared configuration options. Non-sensitive values are stored locally; sensitive ones are kept in the system Keychain.",
+                "This pack needs a few settings. Ordinary values are saved on this Mac; secrets go in the Keychain.",
                 bundle: .module
             )
             .font(SettingsFont.caption)

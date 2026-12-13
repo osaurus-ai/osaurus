@@ -1161,6 +1161,9 @@ public struct AgentCapabilities: Sendable, Equatable {
     public var clarifyEnabled: Bool
     /// `share_artifact` exposed to the model. Default on.
     public var artifactsEnabled: Bool
+    /// The prompt's skill list and `add_skill`. Per-agent opt-in; skill
+    /// search, load and slash commands do not depend on it.
+    public var skillsEnabled: Bool
 
     public init(
         toolsEnabled: Bool,
@@ -1188,7 +1191,8 @@ public struct AgentCapabilities: Sendable, Equatable {
         redactionToolsEnabled: Bool = false,
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
-        artifactsEnabled: Bool = true
+        artifactsEnabled: Bool = true,
+        skillsEnabled: Bool = false
     ) {
         self.toolsEnabled = toolsEnabled
         self.memoryEnabled = memoryEnabled
@@ -1216,6 +1220,7 @@ public struct AgentCapabilities: Sendable, Equatable {
         self.taskChecklistEnabled = taskChecklistEnabled
         self.clarifyEnabled = clarifyEnabled
         self.artifactsEnabled = artifactsEnabled
+        self.skillsEnabled = skillsEnabled
     }
 }
 
@@ -1601,6 +1606,10 @@ public struct AgentSettings: Codable, Sendable, Equatable {
     public var clarifyEnabled: Bool
     /// Per-agent gate for `share_artifact`. Default on.
     public var artifactsEnabled: Bool
+    /// Per-agent opt-in: the prompt lists the agent's skills and it may add
+    /// skills from the catalog. Default off; off, skills are still found and
+    /// loaded on demand. `Agent.skillNames` narrows which skills either way.
+    public var skillsEnabled: Bool
     /// The agent's working folder is read only: the agent can read and
     /// search it, and no tool writes, edits, copies, undoes, redacts, or
     /// runs a command there. Default off.
@@ -1651,6 +1660,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         taskChecklistEnabled: Bool = true,
         clarifyEnabled: Bool = true,
         artifactsEnabled: Bool = true,
+        skillsEnabled: Bool = false,
         workingFolderReadOnly: Bool = false,
         toolApprovalMode: AgentToolApprovalMode = .useGlobal,
         toolPolicies: [String: ToolPermissionPolicy] = [:]
@@ -1698,6 +1708,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         self.taskChecklistEnabled = taskChecklistEnabled
         self.clarifyEnabled = clarifyEnabled
         self.artifactsEnabled = artifactsEnabled
+        self.skillsEnabled = skillsEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -1804,6 +1815,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         taskChecklistEnabled = try c.decodeIfPresent(Bool.self, forKey: .taskChecklistEnabled) ?? true
         clarifyEnabled = try c.decodeIfPresent(Bool.self, forKey: .clarifyEnabled) ?? true
         artifactsEnabled = try c.decodeIfPresent(Bool.self, forKey: .artifactsEnabled) ?? true
+        skillsEnabled = try c.decodeIfPresent(Bool.self, forKey: .skillsEnabled) ?? false
         workingFolderReadOnly = try c.decodeIfPresent(Bool.self, forKey: .workingFolderReadOnly) ?? false
         // Lenient: an unknown mode or policy falls back to the default rather
         // than discarding the agent, and never to a looser value.
@@ -1881,6 +1893,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         case taskChecklistEnabled
         case clarifyEnabled
         case artifactsEnabled
+        case skillsEnabled
         case workingFolderReadOnly
         case toolApprovalMode
         case toolPolicies
@@ -1933,6 +1946,7 @@ public struct AgentSettings: Codable, Sendable, Equatable {
         try c.encode(taskChecklistEnabled, forKey: .taskChecklistEnabled)
         try c.encode(clarifyEnabled, forKey: .clarifyEnabled)
         try c.encode(artifactsEnabled, forKey: .artifactsEnabled)
+        try c.encode(skillsEnabled, forKey: .skillsEnabled)
         if workingFolderReadOnly { try c.encode(workingFolderReadOnly, forKey: .workingFolderReadOnly) }
         if toolApprovalMode != .useGlobal { try c.encode(toolApprovalMode, forKey: .toolApprovalMode) }
         if !toolPolicies.isEmpty { try c.encode(toolPolicies, forKey: .toolPolicies) }

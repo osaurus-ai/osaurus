@@ -74,6 +74,24 @@
       },
       "capability_search.web-search-natural": {
         "minMatches": 1
+      },
+      "capability_search.skill-library-builtin-recall": {
+        "minMatches": 1
+      },
+      "capability_search.skill-library-commit": {
+        "minMatches": 1
+      },
+      "capability_search.skill-library-invoice": {
+        "minMatches": 1
+      },
+      "capability_search.skill-library-itinerary": {
+        "minMatches": 1
+      },
+      "capability_search.skill-library-postmortem": {
+        "minMatches": 1
+      },
+      "capability_search.skill-library-recipe": {
+        "minMatches": 1
       }
     }
   }

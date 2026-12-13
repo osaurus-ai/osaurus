@@ -693,7 +693,9 @@ private struct ProviderCard: View {
                 .frame(width: 10)
         } badges: {
             StatusChip(statusLabel, tint: statusColor, showsDot: true)
-            if provider.transport == .stdio {
+            if let pack = MCPProvider.packName(for: provider.pluginId) {
+                StatusChip(pack, tone: .neutral, icon: "shippingbox")
+            } else if provider.transport == .stdio {
                 executionHostBadge
             }
         } trailing: {

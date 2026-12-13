@@ -40,7 +40,7 @@ struct PhoneLegacyRouteParityTests {
         let json: Bool
         let keys: [String]
         let error: String?
-        /// Keys of the first element of each top-level array, when it has one.
+        /// Keys any element of each top-level array carries, when it has one.
         let elementKeys: [String: [String]]
     }
 
@@ -313,8 +313,14 @@ struct PhoneLegacyRouteParityTests {
             return Observed(id: probe.id, status: status, json: false, keys: [], error: nil, elementKeys: [:])
         }
         var elementKeys: [String: [String]] = [:]
+        // Union over elements: an optional key such as `blocked_by` is left
+        // out of rows that have nothing to say, so the first row alone
+        // depends on sort order.
         for (key, value) in object {
-            if let first = (value as? [Any])?.first as? [String: Any] { elementKeys[key] = first.keys.sorted() }
+            let elements = (value as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+            if !elements.isEmpty {
+                elementKeys[key] = Set(elements.flatMap(\.keys)).sorted()
+            }
         }
         let error: String? =
             (object["error"] as? String) ?? ((object["error"] as? [String: Any])?["code"] as? String)

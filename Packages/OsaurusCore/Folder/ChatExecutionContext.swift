@@ -538,6 +538,14 @@ public enum ChatExecutionContext {
     /// the terminal that started it.
     static var hasInteractiveToolReviewer: Bool { hasRemoteReviewer || terminalReviewerSession != nil }
 
+    /// A person is chatting in the app right now and can answer a card: not
+    /// a background, scheduled, external, or delegated run.
+    static var hasPersonPresent: Bool {
+        guard !isExternalSurface, !isUnattendedDispatch, currentBackgroundId == nil, !SubagentSession.isActive
+        else { return false }
+        return currentSessionSource == .chat || currentSessionSource == .imported
+    }
+
     /// The person answering this run's reviews is on another of their
     /// devices: the paired phone, or the device a hosted run is for.
     static var reviewsElsewhere: Bool { hasRemoteReviewer || syncReviewerScope != nil }

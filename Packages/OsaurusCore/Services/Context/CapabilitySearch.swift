@@ -135,7 +135,8 @@ enum CapabilitySearch {
     static func search(
         query: String,
         topK: (methods: Int, tools: Int, skills: Int),
-        allowedToolNames: Set<String>? = nil
+        allowedToolNames: Set<String>? = nil,
+        allowedSkillIds: Set<UUID>? = nil
     ) async -> CapabilitySearchResults {
         let methodsThreshold = minimumRelevanceScoreMethods
         let skillsThreshold = minimumRelevanceScoreSkills
@@ -160,6 +161,7 @@ enum CapabilitySearch {
                 query: query,
                 topK: topK,
                 allowedToolNames: allowedToolNames,
+                allowedSkillIds: allowedSkillIds,
                 methodsThreshold: methodsThreshold,
                 skillsThreshold: skillsThreshold,
                 fusedCutoff: fusedCutoff
@@ -181,7 +183,8 @@ enum CapabilitySearch {
         async let skillHits = SkillSearchService.shared.search(
             query: query,
             topK: topK.skills,
-            threshold: skillsThreshold
+            threshold: skillsThreshold,
+            allowedSkillIds: allowedSkillIds
         )
 
         // Methods + skills double-filter mirrors the in-actor cutoff
@@ -206,6 +209,7 @@ enum CapabilitySearch {
         query: String,
         topK: (methods: Int, tools: Int, skills: Int),
         allowedToolNames: Set<String>?,
+        allowedSkillIds: Set<UUID>?,
         methodsThreshold: Float,
         skillsThreshold: Float,
         fusedCutoff: Float
@@ -225,7 +229,8 @@ enum CapabilitySearch {
         async let skillPair = SkillSearchService.shared.searchWithDiagnostic(
             query: query,
             topK: topK.skills,
-            threshold: skillsThreshold
+            threshold: skillsThreshold,
+            allowedSkillIds: allowedSkillIds
         )
         async let healthSnapshot = CapabilitySearchDiagnostics.snapshot(mode: .full)
 
