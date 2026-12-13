@@ -145,6 +145,9 @@ struct ContextBudgetPreviewTests {
     @Test("preview: tools on (auto) keeps lean identity and complete lifecycle schema")
     func toolsOn_auto_keepsLeanIdentityAndCompactGateway() async {
         await withAgent(toolSelectionMode: .auto) { agentId in
+            // Other suites leave `SkillManager.shared` loaded from their own
+            // roots; load this root's skills (the bundled built-ins).
+            await SkillManager.shared.refresh()
             let preview = SystemPromptComposer.composePreviewContext(
                 agentId: agentId,
                 executionMode: .none

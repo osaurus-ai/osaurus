@@ -1139,12 +1139,11 @@ public final class ToolRegistry: ObservableObject {
         name: String,
         argumentsJSON: String
     ) async throws -> ToolApprovalSkipReason? {
-        let approvalArgumentsJSON =
-            await (tool as? ApprovalFactsTool)?.approvalFacts(argumentsJSON: argumentsJSON)
-            ?? SecretArgumentScrubber.recordedArguments(
-                toolName: name,
-                argumentsJSON: argumentsJSON
-            )
+        let approvalFacts = await (tool as? ApprovalFactsTool)?.approvalFacts(argumentsJSON: argumentsJSON)
+        let approvalArgumentsJSON = SecretArgumentScrubber.recordedArguments(
+            toolName: name,
+            argumentsJSON: approvalFacts ?? argumentsJSON
+        )
         let agentScope = ToolApprovalResolver.currentScope
         var skipReason: ToolApprovalSkipReason?
         if let permissioned = tool as? PermissionedTool {
