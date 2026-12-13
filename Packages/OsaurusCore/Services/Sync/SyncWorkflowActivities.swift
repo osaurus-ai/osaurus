@@ -369,9 +369,10 @@ final class SyncWorkflowActivities {
         do {
             let body = try payload(state, event: event, key: target.contentKey, nowMs: SyncHostedRunContract.nowMs())
             guard body.count <= 4096 else { return .failed("payload over 4 KB") }
+            let path = SyncWorkflowPush.sendPath(core)
             let request = try core.pushSendRequest(
                 grant: target.grant, kind: .liveActivity, collapseId: nil, payload: body)
-            return await SyncWorkflowPush.post(request)
+            return await SyncWorkflowPush.post(request, path: path)
         } catch {
             return .failed(error.syncLogDetail)
         }

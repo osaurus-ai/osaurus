@@ -405,22 +405,33 @@ final class SyncWorkflowPush {
         do {
             let payload = try payload(event, text: text, key: target.contentKey, macDevice: core.deviceKey())
             guard payload.count <= 4096 else { return .failed("payload over 4 KB") }
+            let path = sendPath(core)
             let body = try core.pushSendRequest(
                 grant: target.grant,
                 kind: event.kind == "cleared" ? .background : .alert,
                 collapseId: event.kind == "cleared" ? nil : event.runId,
                 payload: payload
             )
-            return await post(body)
+            return await post(body, path: path)
         } catch {
             return .failed(error.syncLogDetail)
         }
     }
 
-    /// POSTs a signed send request to the push service and reads its answer.
-    nonisolated static func post(_ body: Data) async -> Outcome {
+    /// Where `pushSendRequest`'s body goes, read just before the body is made: on account version 2
+    /// the core makes the `/v2/send` form, which `/v1/send` refuses (and the other way round).
+    nonisolated static func sendPath(_ core: SyncCore) -> String {
+        sendPath(accountVersion: (try? core.accountVersion()) ?? 1)
+    }
+
+    nonisolated static func sendPath(accountVersion: UInt32) -> String {
+        accountVersion >= 2 ? "v2/send" : "v1/send"
+    }
+
+    /// POSTs a signed send request to the push service at `path` (`sendPath`) and reads its answer.
+    nonisolated static func post(_ body: Data, path: String) async -> Outcome {
         do {
-            var request = URLRequest(url: serviceURL.appendingPathComponent("v1/send"))
+            var request = URLRequest(url: serviceURL.appendingPathComponent(path))
             request.httpMethod = "POST"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
             request.timeoutInterval = 20

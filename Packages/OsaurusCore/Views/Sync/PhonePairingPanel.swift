@@ -132,6 +132,10 @@ struct PhonePairingPanel: View {
         case .ready: return L("Add your iPhone")
         case .preparing: return L("Getting a code ready…")
         case .showingCode: return L("Point your iPhone's camera at this code")
+        case let .checkNumber(confirmation) where confirmation.otherTypesCode:
+            return confirmation.confirmed
+                ? String(format: L("Waiting for %@"), confirmation.name)
+                : String(format: L("Type these digits on %@"), confirmation.name)
         case let .checkNumber(confirmation):
             return confirmation.confirmed
                 ? String(format: L("Waiting for %@"), confirmation.name)
@@ -153,6 +157,10 @@ struct PhonePairingPanel: View {
             return L("This takes a moment the first time.")
         case .showingCode:
             return L("Osaurus opens on your iPhone and adds it here. No app yet? The same code takes you to it.")
+        case let .checkNumber(confirmation) where confirmation.otherTypesCode:
+            return confirmation.confirmed
+                ? String(format: L("Keep these digits up until %@ adds this Mac."), confirmation.name)
+                : String(format: L("Then choose Join %@ here. Only join a device that's yours."), confirmation.name)
         case let .checkNumber(confirmation):
             return confirmation.confirmed
                 ? String(format: L("Tap Yes on %@ to finish."), confirmation.name)
@@ -178,6 +186,11 @@ struct PhonePairingPanel: View {
             HStack(spacing: theme.space.s8) {
                 if confirmation.confirmed {
                     SettingsButton(.tertiary, "Cancel") { flow.model.rejectPairing() }
+                } else if confirmation.otherTypesCode {
+                    SettingsButton(
+                        .primary, String(format: L("Join %@"), confirmation.name), verbatim: true
+                    ) { flow.model.confirmPairing() }
+                    SettingsButton(.secondary, "Cancel") { flow.model.rejectPairing() }
                 } else {
                     SettingsButton(.primary, "Numbers Match") { flow.model.confirmPairing() }
                     SettingsButton(.secondary, "They're Different") { flow.model.rejectPairing() }

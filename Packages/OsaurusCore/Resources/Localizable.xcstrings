@@ -575,6 +575,3304 @@
     "A study buddy that quizzes me on what I'm learning" : {
 
     },
+    "%@ asked to remove %@. It takes effect %@. Confirm only if you did this. If you didn't, someone has your recovery phrase: change it from an admin device before then." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ hat verlangt, %2$@ zu entfernen. Das wird %3$@ wirksam. Bestätige nur, wenn du das warst. Falls nicht, kennt jemand deine Wiederherstellungsphrase: Ändere sie vorher auf einem Admin-Gerät."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@에서 %2$@ 제거를 요청했습니다. %3$@ 적용됩니다. 본인이 요청한 경우에만 확인하세요. 아니라면 누군가 복구 문구를 알고 있는 것이니, 그 전에 관리자 기기에서 문구를 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ запросило удаление: %2$@. Это вступит в силу %3$@. Подтверждайте, только если это сделали вы. Если нет, кто-то знает вашу фразу восстановления: смените её на устройстве-администраторе до этого."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 请求移除 %2$@。将于%3$@生效。仅在是你本人操作时确认。如果不是，说明有人知道你的恢复短语：请在此之前从管理员设备更改它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 要求移除 %2$@。將於%3$@生效。僅在是你本人操作時確認。如果不是，表示有人知道你的復原短語：請在此之前從管理員裝置更改它。"
+          }
+        }
+      }
+    },
+    "%@ gets your chats on %@ unless you remove it. If it's yours, approve it on the Devices page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ erhält deine Chats am %2$@, sofern du es nicht entfernst. Wenn es dein Gerät ist, genehmige es auf der Seite „Geräte“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "제거하지 않으면 %1$@이(가) %2$@에 채팅을 받게 됩니다. 본인 기기라면 기기 페이지에서 승인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ получит ваши чаты %2$@, если вы его не удалите. Если это ваше устройство, одобрите его на странице «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "除非你移除，%1$@ 将在 %2$@ 收到你的聊天。如果是你的设备，请在“设备”页面批准它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "除非你移除，%1$@ 將在 %2$@ 收到你的聊天。如果是你的裝置，請在「裝置」頁面核准它。"
+          }
+        }
+      }
+    },
+    "%@ is already a Member of your account. Pairing again keeps its role; change it after it's added." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ist bereits Mitglied deines Kontos. Erneutes Koppeln behält die Rolle bei; ändere sie, nachdem es hinzugefügt wurde."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@은(는) 이미 계정의 구성원입니다. 다시 페어링해도 역할은 유지됩니다. 추가된 후에 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ уже является участником вашей учётной записи. Повторное сопряжение сохраняет роль; измените её после добавления."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已是你账户的成员。重新配对会保留其角色；添加后再更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 已是你帳號的成員。重新配對會保留其角色；新增後再更改。"
+          }
+        }
+      }
+    },
+    "%@ will be removed from your account. Do this only if you asked for it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ wird aus deinem Konto entfernt. Tu das nur, wenn du es verlangt hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@이(가) 계정에서 제거됩니다. 본인이 요청한 경우에만 진행하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ будет удалено из вашей учётной записи. Делайте это, только если вы это запросили."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 将从你的账户中移除。仅在你本人请求时执行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 將從你的帳號中移除。僅在你本人要求時執行。"
+          }
+        }
+      }
+    },
+    "%@ · %@ · Gets your chats %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · %2$@ · Erhält deine Chats %3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · %2$@ · %3$@ 채팅을 받음"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · %2$@ · Получит ваши чаты %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · %2$@ · 将于%3$@收到你的聊天"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · %2$@ · 將於%3$@收到你的聊天"
+          }
+        }
+      }
+    },
+    "%@ · Last seen %@. Remove it if you no longer use it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · Zuletzt gesehen %2$@. Entferne es, wenn du es nicht mehr verwendest."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · 마지막 확인 %2$@. 더 이상 사용하지 않으면 제거하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · Последний раз в сети %2$@. Удалите его, если больше не используете."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · 上次出现于%2$@。如果不再使用，请将其移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · 上次出現於%2$@。如果不再使用，請將其移除。"
+          }
+        }
+      }
+    },
+    "%@ · Last seen %@. Update Osaurus on it, then open it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · Zuletzt gesehen %2$@. Aktualisiere Osaurus darauf und öffne es dann."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · 마지막 확인 %2$@. 해당 기기에서 Osaurus를 업데이트한 다음 실행하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · Последний раз в сети %2$@. Обновите на нём Osaurus и откройте его."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · 上次出现于%2$@。请在该设备上更新 Osaurus，然后打开它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ · 上次出現於%2$@。請在該裝置上更新 Osaurus，然後開啟它。"
+          }
+        }
+      }
+    },
+    "%@ · Not seen yet. Remove it if you no longer use it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Noch nicht gesehen. Entferne es, wenn du es nicht mehr verwendest."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 아직 확인되지 않음. 더 이상 사용하지 않으면 제거하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · Ещё не появлялось. Удалите его, если больше не используете."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 尚未出现。如果不再使用，请将其移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ · 尚未出現。如果不再使用，請將其移除。"
+          }
+        }
+      }
+    },
+    "%lld attempts left on this code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch %lld Versuche mit diesem Code."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 코드로 %lld번 더 시도할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Осталось попыток с этим кодом: %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此代码还剩 %lld 次尝试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此代碼還剩 %lld 次嘗試。"
+          }
+        }
+      }
+    },
+    "1 attempt left on this code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Noch 1 Versuch mit diesem Code."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 코드로 1번 더 시도할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "С этим кодом осталась 1 попытка."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此代码还剩 1 次尝试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此代碼還剩 1 次嘗試。"
+          }
+        }
+      }
+    },
+    "1: one shared key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1: ein gemeinsamer Schlüssel"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1: 하나의 공유 키"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1: один общий ключ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1：一个共享密钥"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1：一個共用金鑰"
+          }
+        }
+      }
+    },
+    "2: device grants, this Mac is a member" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: Gerätefreigaben, dieser Mac ist Mitglied"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: 기기 권한, 이 Mac은 구성원"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: разрешения устройств, этот Mac — участник"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：设备授权，此 Mac 为成员"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：裝置授權，此 Mac 為成員"
+          }
+        }
+      }
+    },
+    "2: device grants, this Mac is an admin" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: Gerätefreigaben, dieser Mac ist Admin"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: 기기 권한, 이 Mac은 관리자"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2: разрешения устройств, этот Mac — администратор"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：设备授权，此 Mac 为管理员"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "2：裝置授權，此 Mac 為管理員"
+          }
+        }
+      }
+    },
+    "A device asked to remove %lld of your devices with your recovery phrase. Check the Devices page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Gerät hat mit deiner Wiederherstellungsphrase verlangt, %lld deiner Geräte zu entfernen. Sieh auf der Seite „Geräte“ nach."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "한 기기가 복구 문구로 내 기기 %lld대의 제거를 요청했습니다. 기기 페이지를 확인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройство с помощью вашей фразы восстановления запросило удаление ваших устройств: %lld. Проверьте страницу «Устройства»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有设备使用你的恢复短语请求移除你的 %lld 台设备。请查看“设备”页面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有裝置使用你的復原短語要求移除你的 %lld 台裝置。請查看「裝置」頁面。"
+          }
+        }
+      }
+    },
+    "A device is waiting for approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Gerät wartet auf Genehmigung"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기가 승인을 기다리고 있습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройство ожидает одобрения"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有设备正在等待批准"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有裝置正在等待核准"
+          }
+        }
+      }
+    },
+    "A device recovered your account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Gerät hat dein Konto wiederhergestellt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "한 기기가 계정을 복구했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройство восстановило вашу учётную запись"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有设备恢复了你的账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有裝置復原了你的帳號"
+          }
+        }
+      }
+    },
+    "A device still needs the latest Osaurus. Update it and let it connect, or remove it, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Gerät braucht noch die neueste Osaurus-Version. Aktualisiere es und lass es eine Verbindung herstellen oder entferne es, und versuche es dann erneut."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "아직 최신 Osaurus가 필요한 기기가 있습니다. 업데이트하고 연결되게 하거나 제거한 다음 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Одному из устройств ещё нужна последняя версия Osaurus. Обновите его и дайте ему подключиться или удалите его, затем попробуйте снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仍有设备需要最新版 Osaurus。请更新并让其连接，或将其移除，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仍有裝置需要最新版 Osaurus。請更新並讓其連線，或將其移除，然後重試。"
+          }
+        }
+      }
+    },
+    "Add %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ hinzufügen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@을(를) 추가할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавить %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "添加 %@？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新增 %@？"
+          }
+        }
+      }
+    },
+    "Another device is pairing. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein anderes Gerät wird gerade gekoppelt. Versuche es gleich noch einmal."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기가 페어링 중입니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сопрягается другое устройство. Попробуйте чуть позже."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备正在配对。请稍后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台裝置正在配對。請稍後再試。"
+          }
+        }
+      }
+    },
+    "Approve %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ genehmigen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@을(를) 승인할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Одобрить %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "批准 %@？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "核准 %@？"
+          }
+        }
+      }
+    },
+    "Choose Join on %@ to finish." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle auf %@ „Beitreten“, um abzuschließen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "완료하려면 %@에서 참여를 선택하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Чтобы завершить, выберите «Присоединиться» на %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 %@ 上选择“加入”以完成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 %@ 上選擇「加入」以完成。"
+          }
+        }
+      }
+    },
+    "Expires in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Läuft ab in %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 후 만료"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Истекает через %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@后过期"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@後過期"
+          }
+        }
+      }
+    },
+    "It gets your chats and agents now instead of after the wait. Only approve a device you recognise." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es erhält deine Chats und Agenten sofort statt nach der Wartezeit. Genehmige nur ein Gerät, das du kennst."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "대기 시간 없이 지금 바로 채팅과 에이전트를 받게 됩니다. 알아볼 수 있는 기기만 승인하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Оно получит ваши чаты и агентов сейчас, а не после ожидания. Одобряйте только знакомое устройство."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它将立即收到你的聊天和代理，而无需等待。只批准你认得的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它將立即收到你的聊天和代理，而無需等待。只核准你認得的裝置。"
+          }
+        }
+      }
+    },
+    "Its synced chats were erased from this Mac. Chats that were only on this Mac are still here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die synchronisierten Chats wurden von diesem Mac gelöscht. Chats, die nur auf diesem Mac waren, sind noch da."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화된 채팅이 이 Mac에서 지워졌습니다. 이 Mac에만 있던 채팅은 그대로 남아 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Синхронизированные чаты удалены с этого Mac. Чаты, которые были только на этом Mac, остались."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已同步的聊天已从此 Mac 中清除。仅在此 Mac 上的聊天仍然保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已同步的聊天已從此 Mac 中清除。僅在此 Mac 上的聊天仍然保留。"
+          }
+        }
+      }
+    },
+    "Join %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ beitreten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에 참여"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Присоединиться к %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "加入 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "加入 %@"
+          }
+        }
+      }
+    },
+    "Keep these digits up until %@ adds this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lass diese Ziffern angezeigt, bis %@ diesen Mac hinzufügt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에서 이 Mac을 추가할 때까지 이 숫자를 표시해 두세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Не закрывайте эти цифры, пока %@ не добавит этот Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请保持显示这些数字，直到 %@ 添加此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請保持顯示這些數字，直到 %@ 新增此 Mac。"
+          }
+        }
+      }
+    },
+    "Needs Update" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Update nötig"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업데이트 필요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Нужно обновление"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "需要更新"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "需要更新"
+          }
+        }
+      }
+    },
+    "No device was added." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es wurde kein Gerät hinzugefügt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "추가된 기기가 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройство не добавлено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未添加任何设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未新增任何裝置。"
+          }
+        }
+      }
+    },
+    "Only an admin device can add devices. Add it from a Mac or PC that's an admin." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nur ein Admin-Gerät kann Geräte hinzufügen. Füge es auf einem Mac oder PC hinzu, der Admin ist."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "관리자 기기만 기기를 추가할 수 있습니다. 관리자인 Mac 또는 PC에서 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавлять устройства может только устройство-администратор. Добавьте его с Mac или ПК с ролью администратора."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有管理员设备可以添加设备。请从作为管理员的 Mac 或 PC 添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "只有管理員裝置可以新增裝置。請從身為管理員的 Mac 或 PC 新增。"
+          }
+        }
+      }
+    },
+    "Pairing link, to paste on another Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopplungslink zum Einfügen auf einem anderen Mac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 Mac에 붙여 넣을 페어링 링크"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ссылка для сопряжения, чтобы вставить на другом Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "配对链接，可粘贴到另一台 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "配對連結，可貼到另一台 Mac"
+          }
+        }
+      }
+    },
+    "Pairing was declined on the other device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Kopplung wurde auf dem anderen Gerät abgelehnt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기에서 페어링을 거절했습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сопряжение отклонено на другом устройстве."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台设备拒绝了配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "另一台裝置拒絕了配對。"
+          }
+        }
+      }
+    },
+    "Pairing was declined." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Kopplung wurde abgelehnt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "페어링이 거절되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сопряжение отклонено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "配对已被拒绝。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "配對已被拒絕。"
+          }
+        }
+      }
+    },
+    "Recovered with your recovery phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mit deiner Wiederherstellungsphrase wiederhergestellt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복구 문구로 복구됨"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Восстановлено с помощью вашей фразы восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已用你的恢复短语恢复"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "已用你的復原短語復原"
+          }
+        }
+      }
+    },
+    "Remove Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jetzt entfernen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "지금 제거"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалить сейчас"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "立即移除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "立即移除"
+          }
+        }
+      }
+    },
+    "Remove these devices now?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Geräte jetzt entfernen?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "지금 이 기기들을 제거할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Удалить эти устройства сейчас?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "立即移除这些设备？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "立即移除這些裝置？"
+          }
+        }
+      }
+    },
+    "Scan this code with the new device, or choose %@ on it and type the digits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Scanne diesen Code mit dem neuen Gerät oder wähle dort %@ und gib die Ziffern ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 기기로 이 코드를 스캔하거나, 새 기기에서 %@을(를) 선택하고 숫자를 입력하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Отсканируйте этот код новым устройством или выберите на нём %@ и введите цифры."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "用新设备扫描此代码，或在新设备上选择 %@ 并输入这些数字。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "用新裝置掃描此代碼，或在新裝置上選擇 %@ 並輸入這些數字。"
+          }
+        }
+      }
+    },
+    "Someone used your recovery phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jemand hat deine Wiederherstellungsphrase verwendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "누군가 복구 문구를 사용했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Кто-то использовал вашу фразу восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有人使用了你的恢复短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有人使用了你的復原短語"
+          }
+        }
+      }
+    },
+    "That code has expired or been used up. Ask for a new one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Code ist abgelaufen oder aufgebraucht. Fordere einen neuen an."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "코드가 만료되었거나 모두 사용되었습니다. 새 코드를 요청하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Срок действия кода истёк или он исчерпан. Запросите новый."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "该代码已过期或已用完。请获取新代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "該代碼已過期或已用完。請取得新代碼。"
+          }
+        }
+      }
+    },
+    "That device stopped pairing. Show a new code to try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Gerät hat die Kopplung beendet. Zeige einen neuen Code an, um es erneut zu versuchen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "해당 기기가 페어링을 중단했습니다. 다시 시도하려면 새 코드를 표시하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройство прекратило сопряжение. Покажите новый код, чтобы попробовать снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "该设备已停止配对。显示新代码以重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "該裝置已停止配對。顯示新代碼以重試。"
+          }
+        }
+      }
+    },
+    "The code expired." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Code ist abgelaufen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "코드가 만료되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Срок действия кода истёк."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代码已过期。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代碼已過期。"
+          }
+        }
+      }
+    },
+    "The digits didn't match. Scan the code again on the new device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Ziffern stimmten nicht überein. Scanne den Code erneut auf dem neuen Gerät."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "숫자가 일치하지 않습니다. 새 기기에서 코드를 다시 스캔하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Цифры не совпали. Отсканируйте код ещё раз на новом устройстве."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "数字不匹配。请在新设备上重新扫描代码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "數字不相符。請在新裝置上重新掃描代碼。"
+          }
+        }
+      }
+    },
+    "The digits typed on the other device didn't match. Show a new code there and paste its link again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die auf dem anderen Gerät eingegebenen Ziffern stimmten nicht überein. Zeige dort einen neuen Code an und füge den Link erneut ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기에 입력한 숫자가 일치하지 않습니다. 그 기기에서 새 코드를 표시하고 링크를 다시 붙여 넣으세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Цифры, введённые на другом устройстве, не совпали. Покажите там новый код и снова вставьте ссылку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在另一台设备上输入的数字不匹配。请在那里显示新代码，然后再次粘贴其链接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在另一台裝置上輸入的數字不相符。請在那裡顯示新代碼，然後再次貼上其連結。"
+          }
+        }
+      }
+    },
+    "The new device disconnected before pairing finished." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das neue Gerät hat die Verbindung getrennt, bevor die Kopplung abgeschlossen war."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "페어링이 끝나기 전에 새 기기의 연결이 끊어졌습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Новое устройство отключилось до завершения сопряжения."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新设备在配对完成前断开了连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新裝置在配對完成前中斷了連線。"
+          }
+        }
+      }
+    },
+    "Then choose Join %@ here. Only join a device that's yours." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle dann hier „%@ beitreten“. Tritt nur einem Gerät bei, das dir gehört."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "그런 다음 여기에서 %@에 참여를 선택하세요. 본인 기기에만 참여하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Затем выберите здесь «Присоединиться к %@». Присоединяйтесь только к своему устройству."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "然后在此选择“加入 %@”。只加入属于你的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "然後在此選擇「加入 %@」。只加入屬於你的裝置。"
+          }
+        }
+      }
+    },
+    "This Mac was removed from your Osaurus account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac wurde aus deinem Osaurus-Konto entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 Osaurus 계정에서 제거되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac удалён из вашей учётной записи Osaurus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已从你的 Osaurus 账户中移除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已從你的 Osaurus 帳號中移除"
+          }
+        }
+      }
+    },
+    "This sync account's recovery phrase isn't the one your Osaurus recovery phrase makes, so it can't be linked. Keep the sync phrase you saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Wiederherstellungsphrase dieses Sync-Kontos stammt nicht aus deiner Osaurus-Wiederherstellungsphrase, daher kann es nicht verknüpft werden. Bewahre die gespeicherte Sync-Phrase auf."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 동기화 계정의 복구 문구는 Osaurus 복구 문구로 만들어진 것이 아니라 연결할 수 없습니다. 저장해 둔 동기화 문구를 보관하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Фраза восстановления этой учётной записи синхронизации не получена из вашей фразы восстановления Osaurus, поэтому её нельзя связать. Сохраните записанную фразу синхронизации."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此同步账户的恢复短语并非由你的 Osaurus 恢复短语生成，因此无法关联。请保管好你保存的同步短语。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此同步帳號的復原短語並非由你的 Osaurus 復原短語產生，因此無法連結。請保管好你儲存的同步短語。"
+          }
+        }
+      }
+    },
+    "Too many attempts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zu viele Versuche."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "시도 횟수가 너무 많습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Слишком много попыток."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尝试次数过多。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "嘗試次數過多。"
+          }
+        }
+      }
+    },
+    "Type the digits shown on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib die auf %@ angezeigten Ziffern ein"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에 표시된 숫자를 입력하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Введите цифры, показанные на %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "输入 %@ 上显示的数字"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "輸入 %@ 上顯示的數字"
+          }
+        }
+      }
+    },
+    "Type the six digits shown on %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib die sechs auf %@ angezeigten Ziffern ein."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에 표시된 6자리 숫자를 입력하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Введите шесть цифр, показанных на %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "输入 %@ 上显示的六位数字。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "輸入 %@ 上顯示的六位數字。"
+          }
+        }
+      }
+    },
+    "Type these digits on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib diese Ziffern auf %@ ein"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@에 이 숫자를 입력하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Введите эти цифры на %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 %@ 上输入这些数字"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在 %@ 上輸入這些數字"
+          }
+        }
+      }
+    },
+    "Typed codes work only on the same network, not over a VPN. Scan the QR code instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eingegebene Codes funktionieren nur im selben Netzwerk, nicht über ein VPN. Scanne stattdessen den QR-Code."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "입력 코드는 같은 네트워크에서만 작동하며 VPN에서는 작동하지 않습니다. 대신 QR 코드를 스캔하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Вводимые коды работают только в одной сети, не через VPN. Отсканируйте QR-код."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "输入代码仅在同一网络中有效，不能通过 VPN。请改为扫描二维码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "輸入代碼僅在同一網路中有效，無法透過 VPN。請改為掃描 QR 碼。"
+          }
+        }
+      }
+    },
+    "Upgrade" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Upgraden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업그레이드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升级"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升級"
+          }
+        }
+      }
+    },
+    "Upgrade your sync account?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Sync-Konto upgraden?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 계정을 업그레이드할까요?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить учётную запись синхронизации?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升级你的同步账户？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升級你的同步帳號？"
+          }
+        }
+      }
+    },
+    "Wrong code. The new device can type it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Falscher Code. Das neue Gerät kann ihn erneut eingeben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "잘못된 코드입니다. 새 기기에서 다시 입력할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Неверный код. Новое устройство может ввести его снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代码错误。新设备可以重新输入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "代碼錯誤。新裝置可以重新輸入。"
+          }
+        }
+      }
+    },
+    "Your devices move to the new account version, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Geräte wechseln zur neuen Kontoversion. Das lässt sich nicht rückgängig machen. Offline-Geräte erhalten sie bei der nächsten Verbindung. Nach 30 Tagen synchronisieren Osaurus-Versionen von vor dem Upgrade nicht mehr."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기가 새 계정 버전으로 전환되며 되돌릴 수 없습니다. 오프라인 기기는 다음에 연결될 때 적용됩니다. 30일 후에는 업그레이드 이전 버전의 Osaurus가 동기화를 멈춥니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваши устройства перейдут на новую версию учётной записи, это нельзя отменить. Устройства не в сети получат её при следующем подключении. Через 30 дней версии Osaurus до обновления перестанут синхронизироваться."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的设备将迁移到新的账户版本，此操作无法撤销。离线设备会在下次连接时获得更新。30 天后，升级之前的 Osaurus 版本将停止同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的裝置將遷移到新的帳號版本，此操作無法復原。離線裝置會在下次連線時取得更新。30 天後，升級之前的 Osaurus 版本將停止同步。"
+          }
+        }
+      }
+    },
+    "an unknown device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ein unbekanntes Gerät"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "알 수 없는 기기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "неизвестное устройство"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未知设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "未知裝置"
+          }
+        }
+      }
+    },
+    "show your new recovery phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "deine neue Wiederherstellungsphrase anzuzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 복구 문구 표시"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "показать новую фразу восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示你的新恢复短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示你的新復原短語"
+          }
+        }
+      }
+    },
+    "upgrade your Osaurus sync account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "dein Osaurus-Sync-Konto upzugraden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus 동기화 계정 업그레이드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "обновить учётную запись синхронизации Osaurus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升级你的 Osaurus 同步账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升級你的 Osaurus 同步帳號"
+          }
+        }
+      }
+    },
+    "Show New Code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Neuen Code anzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 코드 표시"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Показать новый код"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示新代码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示新代碼"
+          }
+        }
+      }
+    },
+    "That Attempt Didn't Work" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Versuch hat nicht geklappt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이번 시도는 실패했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Эта попытка не удалась"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此次尝试未成功"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此次嘗試未成功"
+          }
+        }
+      }
+    },
+    "Only Add It If It's the Device in Front of You" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Füge es nur hinzu, wenn es das Gerät vor dir ist"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "눈앞에 있는 기기인 경우에만 추가하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Добавляйте, только если это устройство перед вами"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "仅在它是你面前的设备时才添加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "僅在它是你面前的裝置時才新增"
+          }
+        }
+      }
+    },
+    "Anyone on this network who sees the code can try it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jeder in diesem Netzwerk, der den Code sieht, kann ihn ausprobieren."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 네트워크에서 코드를 본 사람은 누구나 시도할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Любой в этой сети, кто видит код, может попробовать его ввести."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此网络中任何看到代码的人都可以尝试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此網路中任何看到代碼的人都可以嘗試。"
+          }
+        }
+      }
+    },
+    "Check and Try Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prüfen und erneut versuchen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "확인 후 다시 시도"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Проверьте и попробуйте снова"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "检查后重试"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "檢查後重試"
+          }
+        }
+      }
+    },
+    "The Upgrade Didn't Finish" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Upgrade wurde nicht abgeschlossen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업그레이드가 완료되지 않았습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновление не завершено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升级未完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升級未完成"
+          }
+        }
+      }
+    },
+    "Upgrade Account Security" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kontosicherheit upgraden"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정 보안 업그레이드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Повысить безопасность учётной записи"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升级账户安全性"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升級帳號安全性"
+          }
+        }
+      }
+    },
+    "Upgrade…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Upgraden …"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "업그레이드…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Обновить…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升级…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "升級…"
+          }
+        }
+      }
+    },
+    "Update Osaurus on These Devices First" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aktualisiere zuerst Osaurus auf diesen Geräten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "먼저 이 기기들에서 Osaurus를 업데이트하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сначала обновите Osaurus на этих устройствах"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请先在这些设备上更新 Osaurus"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請先在這些裝置上更新 Osaurus"
+          }
+        }
+      }
+    },
+    "Your sync account can get its security upgrade once every device runs the latest Osaurus and has connected since. A device you haven't used in 30 days can be removed instead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Sync-Konto kann das Sicherheits-Upgrade erhalten, sobald auf jedem Gerät die neueste Osaurus-Version läuft und es sich seitdem verbunden hat. Ein Gerät, das du seit 30 Tagen nicht verwendet hast, kannst du stattdessen entfernen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "모든 기기에서 최신 Osaurus를 실행하고 그 후 한 번 연결되면 동기화 계정의 보안을 업그레이드할 수 있습니다. 30일 동안 사용하지 않은 기기는 대신 제거할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Учётная запись синхронизации получит обновление безопасности, когда на каждом устройстве будет последняя версия Osaurus и оно подключится после обновления. Устройство, которым вы не пользовались 30 дней, можно вместо этого удалить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "当每台设备都运行最新版 Osaurus 并在此后连接过，你的同步账户即可进行安全升级。30 天未使用的设备可以改为移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "當每台裝置都執行最新版 Osaurus 並在此後連線過，你的同步帳號即可進行安全升級。30 天未使用的裝置可以改為移除。"
+          }
+        }
+      }
+    },
+    "Show Phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Phrase anzeigen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "문구 표시"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Показать фразу"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示短語"
+          }
+        }
+      }
+    },
+    "I wrote down all 24 words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ich habe alle 24 Wörter aufgeschrieben"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24개 단어를 모두 적어 두었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Я записал(а) все 24 слова"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我已写下全部 24 个单词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我已寫下全部 24 個單字"
+          }
+        }
+      }
+    },
+    "Keep them somewhere safe. Anyone with them can add a device to your account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bewahre sie sicher auf. Wer sie hat, kann deinem Konto ein Gerät hinzufügen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "안전한 곳에 보관하세요. 이 단어를 가진 사람은 누구나 계정에 기기를 추가할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Храните их в надёжном месте. Любой, у кого они есть, может добавить устройство в вашу учётную запись."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "请妥善保管。任何拥有它们的人都可以向你的账户添加设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "請妥善保管。任何擁有它們的人都可以在你的帳號中新增裝置。"
+          }
+        }
+      }
+    },
+    "I Saved It" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ich habe sie gespeichert"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "저장했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Я сохранил(а)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我已保存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我已儲存"
+          }
+        }
+      }
+    },
+    "A Device Used Your Recovery Phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Gerät hat deine Wiederherstellungsphrase verwendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "한 기기가 복구 문구를 사용했습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройство использовало вашу фразу восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有设备使用了你的恢复短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "有裝置使用了你的復原短語"
+          }
+        }
+      }
+    },
+    "Your Recovery Phrase Was Used to Remove Devices" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Wiederherstellungsphrase wurde zum Entfernen von Geräten verwendet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복구 문구가 기기 제거에 사용되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ваша фраза восстановления использована для удаления устройств"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的恢复短语被用于移除设备"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的復原短語被用於移除裝置"
+          }
+        }
+      }
+    },
+    "Ignore" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ignorieren"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "무시"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Игнорировать"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "忽略"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "忽略"
+          }
+        }
+      }
+    },
+    "Admin devices can add and remove devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Admin-Geräte können Geräte hinzufügen und entfernen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "관리자 기기는 기기를 추가하고 제거할 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройства-администраторы могут добавлять и удалять устройства."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "管理员设备可以添加和移除设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "管理員裝置可以新增和移除裝置。"
+          }
+        }
+      }
+    },
+    "Member devices sync chats but can't add or remove devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mitgliedsgeräte synchronisieren Chats, können aber keine Geräte hinzufügen oder entfernen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "구성원 기기는 채팅을 동기화하지만 기기를 추가하거나 제거할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Устройства-участники синхронизируют чаты, но не могут добавлять или удалять устройства."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "成员设备可以同步聊天，但不能添加或移除设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "成員裝置可以同步聊天，但不能新增或移除裝置。"
+          }
+        }
+      }
+    },
+    "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down; your Osaurus recovery phrase restores sync too. Nothing is paired again and no chat moves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jedes Gerät erhält einen eigenen Schlüssel statt eines gemeinsamen, und nur Admin-Geräte können Geräte hinzufügen oder entfernen. Du erhältst eine neue Sync-Wiederherstellungsphrase zum Aufschreiben; auch deine Osaurus-Wiederherstellungsphrase stellt Sync wieder her. Nichts muss neu gekoppelt werden und kein Chat wird verschoben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "각 기기가 하나의 키를 공유하는 대신 자체 키를 받고, 관리자 기기만 기기를 추가하거나 제거할 수 있습니다. 적어 둘 새 동기화 복구 문구가 생기며, Osaurus 복구 문구로도 동기화를 복원할 수 있습니다. 다시 페어링할 필요가 없고 채팅도 옮겨지지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Каждое устройство получает собственный ключ вместо общего, и только устройства-администраторы могут добавлять или удалять устройства. Вы получите новую фразу восстановления синхронизации, которую нужно записать; ваша фраза восстановления Osaurus тоже восстанавливает синхронизацию. Ничего не нужно сопрягать заново, и чаты никуда не переносятся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台设备将获得自己的密钥，而不再共用一个，并且只有管理员设备可以添加或移除设备。你会获得一个需要写下的新同步恢复短语；你的 Osaurus 恢复短语也能恢复同步。无需重新配对，聊天也不会移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台裝置將取得自己的金鑰，而不再共用一個，並且只有管理員裝置可以新增或移除裝置。你會取得一個需要寫下的新同步復原短語；你的 Osaurus 復原短語也能復原同步。無需重新配對，聊天也不會移動。"
+          }
+        }
+      }
+    },
+    "Each device gets its own key instead of sharing one, and only admin devices can add or remove devices. You get a new sync recovery phrase to write down, and the old one stops working. Nothing is paired again and no chat moves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Jedes Gerät erhält einen eigenen Schlüssel statt eines gemeinsamen, und nur Admin-Geräte können Geräte hinzufügen oder entfernen. Du erhältst eine neue Sync-Wiederherstellungsphrase zum Aufschreiben, und die alte funktioniert nicht mehr. Nichts muss neu gekoppelt werden und kein Chat wird verschoben."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "각 기기가 하나의 키를 공유하는 대신 자체 키를 받고, 관리자 기기만 기기를 추가하거나 제거할 수 있습니다. 적어 둘 새 동기화 복구 문구가 생기며, 이전 문구는 더 이상 작동하지 않습니다. 다시 페어링할 필요가 없고 채팅도 옮겨지지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Каждое устройство получает собственный ключ вместо общего, и только устройства-администраторы могут добавлять или удалять устройства. Вы получите новую фразу восстановления синхронизации, которую нужно записать, а старая перестанет работать. Ничего не нужно сопрягать заново, и чаты никуда не переносятся."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台设备将获得自己的密钥，而不再共用一个，并且只有管理员设备可以添加或移除设备。你会获得一个需要写下的新同步恢复短语，旧短语将失效。无需重新配对，聊天也不会移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "每台裝置將取得自己的金鑰，而不再共用一個，並且只有管理員裝置可以新增或移除裝置。你會取得一個需要寫下的新同步復原短語，舊短語將失效。無需重新配對，聊天也不會移動。"
+          }
+        }
+      }
+    },
+    "Your sync account is upgraded. These 24 words restore it, and so does your Osaurus recovery phrase. Your old sync phrase no longer works. This Mac keeps the new phrase only until you say you saved it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Sync-Konto wurde upgegradet. Diese 24 Wörter stellen es wieder her, ebenso deine Osaurus-Wiederherstellungsphrase. Deine alte Sync-Phrase funktioniert nicht mehr. Dieser Mac behält die neue Phrase nur, bis du bestätigst, dass du sie gespeichert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 계정이 업그레이드되었습니다. 이 24개 단어로 복원할 수 있으며, Osaurus 복구 문구로도 복원할 수 있습니다. 이전 동기화 문구는 더 이상 작동하지 않습니다. 이 Mac은 저장했다고 알려 줄 때까지만 새 문구를 보관합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Учётная запись синхронизации обновлена. Эти 24 слова восстанавливают её, как и ваша фраза восстановления Osaurus. Старая фраза синхронизации больше не работает. Этот Mac хранит новую фразу только до тех пор, пока вы не подтвердите, что сохранили её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步账户已升级。这 24 个单词可以恢复它，你的 Osaurus 恢复短语也可以。旧的同步短语已失效。此 Mac 只会保留新短语，直到你确认已保存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步帳號已升級。這 24 個單字可以復原它，你的 Osaurus 復原短語也可以。舊的同步短語已失效。此 Mac 只會保留新短語，直到你確認已儲存。"
+          }
+        }
+      }
+    },
+    "Your sync account is upgraded. These 24 words restore it, and your old sync phrase no longer works. This Mac keeps the new phrase only until you say you saved it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dein Sync-Konto wurde upgegradet. Diese 24 Wörter stellen es wieder her, und deine alte Sync-Phrase funktioniert nicht mehr. Dieser Mac behält die neue Phrase nur, bis du bestätigst, dass du sie gespeichert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 계정이 업그레이드되었습니다. 이 24개 단어로 복원할 수 있으며, 이전 동기화 문구는 더 이상 작동하지 않습니다. 이 Mac은 저장했다고 알려 줄 때까지만 새 문구를 보관합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Учётная запись синхронизации обновлена. Эти 24 слова восстанавливают её, а старая фраза синхронизации больше не работает. Этот Mac хранит новую фразу только до тех пор, пока вы не подтвердите, что сохранили её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步账户已升级。这 24 个单词可以恢复它，旧的同步短语已失效。此 Mac 只会保留新短语，直到你确认已保存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步帳號已升級。這 24 個單字可以復原它，舊的同步短語已失效。此 Mac 只會保留新短語，直到你確認已儲存。"
+          }
+        }
+      }
+    },
+    "If it's yours, approve it. If you don't recognise it, someone has your recovery phrase: remove the device, then change your phrase in Advanced Sync Settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn es dein Gerät ist, genehmige es. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne das Gerät und ändere dann deine Phrase in den erweiterten Sync-Einstellungen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "본인 기기라면 승인하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 기기를 제거한 다음 고급 동기화 설정에서 문구를 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Если это ваше устройство, одобрите его. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите устройство, затем смените фразу в расширенных настройках синхронизации."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果是你的设备，请批准它。如果你不认得它，说明有人知道你的恢复短语：请移除该设备，然后在高级同步设置中更改你的短语。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果是你的裝置，請核准它。如果你不認得它，表示有人知道你的復原短語：請移除該裝置，然後在進階同步設定中更改你的短語。"
+          }
+        }
+      }
+    },
+    "If it's yours, approve it on an admin device. If you don't recognise it, someone has your recovery phrase: remove it from an admin device and change your phrase." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn es dein Gerät ist, genehmige es auf einem Admin-Gerät. Wenn du es nicht kennst, hat jemand deine Wiederherstellungsphrase: Entferne es auf einem Admin-Gerät und ändere deine Phrase."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "본인 기기라면 관리자 기기에서 승인하세요. 알아볼 수 없다면 누군가 복구 문구를 알고 있는 것입니다. 관리자 기기에서 제거하고 문구를 변경하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Если это ваше устройство, одобрите его на устройстве-администраторе. Если вы его не узнаёте, кто-то знает вашу фразу восстановления: удалите его с устройства-администратора и смените фразу."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果是你的设备，请在管理员设备上批准它。如果你不认得它，说明有人知道你的恢复短语：请从管理员设备将其移除并更改你的短语。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果是你的裝置，請在管理員裝置上核准它。如果你不認得它，表示有人知道你的復原短語：請從管理員裝置將其移除並更改你的短語。"
+          }
+        }
+      }
+    },
+    "This Mac Was Removed From Your Osaurus Account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac wurde aus deinem Osaurus-Konto entfernt"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac이 Osaurus 계정에서 제거되었습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac удалён из вашей учётной записи Osaurus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已从你的 Osaurus 账户中移除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 已從你的 Osaurus 帳號中移除"
+          }
+        }
+      }
+    },
+    "Another of your devices removed it, so this Mac erased its synced chats. Chats that were only on this Mac are still here. To sync again, add this Mac from one of your devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eines deiner anderen Geräte hat ihn entfernt, daher hat dieser Mac seine synchronisierten Chats gelöscht. Chats, die nur auf diesem Mac waren, sind noch da. Um wieder zu synchronisieren, füge diesen Mac auf einem deiner Geräte hinzu."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 기기에서 이 Mac을 제거했으므로 이 Mac은 동기화된 채팅을 지웠습니다. 이 Mac에만 있던 채팅은 그대로 남아 있습니다. 다시 동기화하려면 다른 기기에서 이 Mac을 추가하세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Одно из ваших устройств удалило его, поэтому этот Mac стёр синхронизированные чаты. Чаты, которые были только на этом Mac, остались. Чтобы снова синхронизироваться, добавьте этот Mac с одного из ваших устройств."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的另一台设备移除了它，因此此 Mac 已清除其同步的聊天。仅在此 Mac 上的聊天仍然保留。要重新同步，请从你的某台设备添加此 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的另一台裝置移除了它，因此此 Mac 已清除其同步的聊天。僅在此 Mac 上的聊天仍然保留。要重新同步，請從你的某台裝置新增此 Mac。"
+          }
+        }
+      }
+    },
+    "This Mac Is a Member" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Mac ist Mitglied"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac은 구성원입니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Этот Mac — участник"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 为成员"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "此 Mac 為成員"
+          }
+        }
+      }
+    },
+    "It syncs your chats, but devices are added and removed from an admin device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er synchronisiert deine Chats, aber Geräte werden auf einem Admin-Gerät hinzugefügt und entfernt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "채팅은 동기화되지만 기기 추가와 제거는 관리자 기기에서 합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Он синхронизирует ваши чаты, но устройства добавляются и удаляются с устройства-администратора."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它会同步你的聊天，但设备需从管理员设备添加和移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "它會同步你的聊天，但裝置需從管理員裝置新增和移除。"
+          }
+        }
+      }
+    },
+    "Account Version" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kontoversion"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정 버전"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Версия учётной записи"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "账户版本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "帳號版本"
+          }
+        }
+      }
+    },
+    "Offer Account Version 2" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kontoversion 2 anbieten"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "계정 버전 2 제공"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предлагать версию учётной записи 2"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "提供账户版本 2"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "提供帳號版本 2"
+          }
+        }
+      }
+    },
+    "Whether the Devices page offers to upgrade a version 1 account to device grants. Nightly builds offer it and release builds don't yet. An account that's already upgraded stays upgraded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden. Nightly-Builds bieten es an, Release-Builds noch nicht. Ein bereits upgegradetes Konto bleibt upgegradet."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지 여부입니다. 나이틀리 빌드는 제안하고 릴리스 빌드는 아직 제안하지 않습니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств. Ночные сборки предлагают, релизные пока нет. Уже обновлённая учётная запись остаётся обновлённой."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权。Nightly 版本会提供，正式版本暂不提供。已升级的账户保持升级状态。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權。Nightly 版本會提供，正式版本暫不提供。已升級的帳號保持升級狀態。"
+          }
+        }
+      }
+    },
+    "Build Default (On)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Build-Standard (Ein)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "빌드 기본값 (켬)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "По умолчанию для сборки (вкл.)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "版本默认（开）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "版本預設（開）"
+          }
+        }
+      }
+    },
+    "Build Default (Off)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Build-Standard (Aus)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "빌드 기본값 (끔)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "По умолчанию для сборки (выкл.)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "版本默认（关）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "版本預設（關）"
+          }
+        }
+      }
+    },
+    "Your sync phrase, or your Osaurus recovery phrase, restores sync. No device keeps the sync phrase once you've saved it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deine Sync-Phrase oder deine Osaurus-Wiederherstellungsphrase stellt Sync wieder her. Kein Gerät behält die Sync-Phrase, nachdem du sie gespeichert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "동기화 문구 또는 Osaurus 복구 문구로 동기화를 복원할 수 있습니다. 저장한 후에는 어떤 기기도 동기화 문구를 보관하지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Синхронизацию восстанавливает ваша фраза синхронизации или фраза восстановления Osaurus. После сохранения ни одно устройство не хранит фразу синхронизации."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步短语或 Osaurus 恢复短语都能恢复同步。保存后，任何设备都不会保留同步短语。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的同步短語或 Osaurus 復原短語都能復原同步。儲存後，任何裝置都不會保留同步短語。"
+          }
+        }
+      }
+    },
+    "The 24 words you wrote down restore sync. No device keeps them once you've saved them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die 24 Wörter, die du aufgeschrieben hast, stellen Sync wieder her. Kein Gerät behält sie, nachdem du sie gespeichert hast."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "적어 둔 24개 단어로 동기화를 복원할 수 있습니다. 저장한 후에는 어떤 기기도 이 단어를 보관하지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Синхронизацию восстанавливают 24 слова, которые вы записали. После сохранения ни одно устройство их не хранит."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你写下的 24 个单词可以恢复同步。保存后，任何设备都不会保留它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你寫下的 24 個單字可以復原同步。儲存後，任何裝置都不會保留它們。"
+          }
+        }
+      }
+    },
+    "Change Recovery Phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wiederherstellungsphrase ändern"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복구 문구 변경"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Сменить фразу восстановления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更改恢复短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更改復原短語"
+          }
+        }
+      }
+    },
+    "If someone else has your phrase, replace it. Enter the current phrase, then write down the new one. The old phrase stops working." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn jemand anderes deine Phrase kennt, ersetze sie. Gib die aktuelle Phrase ein und schreibe dann die neue auf. Die alte Phrase funktioniert nicht mehr."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "다른 사람이 문구를 알고 있다면 교체하세요. 현재 문구를 입력한 다음 새 문구를 적어 두세요. 이전 문구는 더 이상 작동하지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Если вашу фразу знает кто-то ещё, замените её. Введите текущую фразу, затем запишите новую. Старая фраза перестанет работать."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果有其他人知道你的短语，请替换它。输入当前短语，然后写下新短语。旧短语将失效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "如果有其他人知道你的短語，請替換它。輸入目前的短語，然後寫下新短語。舊短語將失效。"
+          }
+        }
+      }
+    },
+    "Pairing code for the new device's camera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kopplungscode für die Kamera des neuen Geräts"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "새 기기 카메라용 페어링 코드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Код сопряжения для камеры нового устройства"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "供新设备相机扫描的配对代码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "供新裝置相機掃描的配對代碼"
+          }
+        }
+      }
+    },
     "%@ · Added %@" : {
       "localizations" : {
         "de" : {

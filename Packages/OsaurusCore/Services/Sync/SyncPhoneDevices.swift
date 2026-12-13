@@ -28,6 +28,16 @@ enum SyncDevicePlatform: Equatable, Sendable {
         }
     }
 
+    /// The core's `Platform`, as pairing events report it.
+    init(_ platform: Platform) {
+        switch platform {
+        case .macOs: self = .mac
+        case .ios: self = .iPhone
+        case .windows: self = .windows
+        case .server, .other: self = .other
+        }
+    }
+
     var symbol: String {
         switch self {
         case .mac: "desktopcomputer"

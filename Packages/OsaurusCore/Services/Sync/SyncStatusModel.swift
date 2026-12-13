@@ -35,6 +35,8 @@ final class SyncStatusModel: ObservableObject {
         /// The offer this Mac showed; nil when this Mac is the one joining.
         let offer: PairingOffer?
         var confirmed = false
+        /// Joining a version 2 account: the other device shows no number. Its user types this one.
+        var otherTypesCode = false
     }
 
     var isConfirmingPairing: Bool {
@@ -75,6 +77,8 @@ final class SyncStatusModel: ObservableObject {
     /// Bumped by every `startPairing` and anything that ends pairing, so an offer the core
     /// returns late (after a cancel, a join or a newer request) isn't shown.
     private var pairingAttempt = 0
+    /// The link being joined is a version 2 account's (`osaurus-pair:3:`).
+    private var joiningByGrant = false
     private var unreachableSince: Date?
 
     /// How long Same Network finds nobody before suggesting Anywhere.
@@ -259,12 +263,13 @@ final class SyncStatusModel: ObservableObject {
         peers.contains { $0.device == deviceId && $0.connected }
     }
 
+    /// Devices waiting for approval don't sync yet, so neither count includes them.
     var connectedDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked && isConnected($0) }.count
+        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending && isConnected($0) }.count
     }
 
     var otherDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked }.count
+        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending }.count
     }
 
     /// Whether chats are crossing to `device` right now.
@@ -343,7 +348,9 @@ final class SyncStatusModel: ObservableObject {
                 pairing = .confirming(PairingConfirmation(device: device, name: name, code: code, offer: offer))
             case .joining:
                 pairingExpiry?.cancel()
-                pairing = .confirming(PairingConfirmation(device: device, name: name, code: code, offer: nil))
+                pairing = .confirming(
+                    PairingConfirmation(
+                        device: device, name: name, code: code, offer: nil, otherTypesCode: joiningByGrant))
             default:
                 // Nothing here is pairing any more; unconfirmed, it hands over nothing.
                 Self.log.notice("ignored a pairing confirmation with no pairing in progress")
@@ -375,10 +382,16 @@ final class SyncStatusModel: ObservableObject {
             ToastManager.shared.warning(L("A device needs an update"), message: message)
         case .selfRevoked:
             revoked = true
-            ToastManager.shared.warning(
-                L("This Mac was removed from your devices"),
-                message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again.")
-            )
+            // On version 2 the core sends `wiped` right after, which says it in its own words
+            // (`SyncAccountModel`). By then the account may already read as version 1, so wait for it.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                guard !SyncRemovedNotice.isShown, !SyncAccountModel.shared.isVersion2 else { return }
+                ToastManager.shared.warning(
+                    L("This Mac was removed from your devices"),
+                    message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again.")
+                )
+            }
         case .recoveryAvailable:
             recoveryAvailable = true
             ToastManager.shared.info(
@@ -403,6 +416,13 @@ final class SyncStatusModel: ObservableObject {
         var next = SyncConfigurationStore.load()
         next.networkMode = mode
         apply(next)
+    }
+
+    func setOffersAccountVersion2(_ offers: Bool?) {
+        var next = SyncConfigurationStore.load()
+        next.offersAccountVersion2 = offers
+        apply(next)
+        SyncAccountModel.shared.refresh()
     }
 
     func setHostAgentsForOtherDevices(_ enabled: Bool) {
@@ -505,6 +525,11 @@ final class SyncStatusModel: ObservableObject {
 
     nonisolated static let pairingPayloadPrefix = "osaurus-pair:"
 
+    /// A version 2 account's code: its device approves by typing the digits this one shows.
+    nonisolated static func isGrantPairing(_ payload: String) -> Bool {
+        payload.hasPrefix("osaurus-pair:3:")
+    }
+
     /// Whether `link` looks like a pairing link at all: the payload itself, or
     /// the https link a QR code shows (`PhonePairingLink`).
     static func isPairingLink(_ link: String) -> Bool {
@@ -521,6 +546,7 @@ final class SyncStatusModel: ObservableObject {
         }
         guard let core = SyncService.shared.core else { return }
         pairingAttempt += 1
+        joiningByGrant = Self.isGrantPairing(payload)
         pairing = .joining
         pairingExpiry?.cancel()
         pairingExpiry = Task { [weak self] in
@@ -547,6 +573,9 @@ final class SyncStatusModel: ObservableObject {
         let reason = reason.lowercased()
         if reason.contains("invalid or expired") {
             return L("The code was wrong or has expired. Show a new code on your other device and paste its link again.")
+        }
+        if reason.contains("digits typed") {
+            return L("The digits typed on the other device didn't match. Show a new code there and paste its link again.")
         }
         if reason.contains("prove") || reason.contains("does not match") {
             return L("The other device couldn't confirm the code. Use a link shown on your own device's screen, then try again.")
@@ -578,7 +607,7 @@ final class SyncStatusModel: ObservableObject {
     }
 
     /// The six digits both devices show, split for reading aloud.
-    static func groupedConfirmationCode(_ code: String) -> String {
+    nonisolated static func groupedConfirmationCode(_ code: String) -> String {
         let digits = code.filter(\.isNumber)
         guard digits.count == 6 else { return code }
         return "\(digits.prefix(3)) \(digits.suffix(3))"

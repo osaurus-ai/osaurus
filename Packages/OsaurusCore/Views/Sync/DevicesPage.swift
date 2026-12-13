@@ -40,6 +40,7 @@ struct DevicesPage: View {
 
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var model = SyncStatusModel.shared
+    @ObservedObject private var account = SyncAccountModel.shared
     @ObservedObject private var phones = SyncPhoneDevices.shared
     @ObservedObject private var legacy = MobilePairingService.shared
     @StateObject private var flow = PhonePairingFlow()
@@ -47,6 +48,8 @@ struct DevicesPage: View {
     @AppStorage(visitedDefaultsKey) private var visited = false
 
     @State private var isAdding = false
+    /// Account version 2's Add Device (`SyncAddDeviceSheet`) instead of `addSheet`.
+    @State private var isAddingByGrant = false
     @State private var listTab: DevicesListTab = .active
     /// The tab the list shows: follows `listTab` without its animation, so the tab's indicator slides but the list
     /// swaps at once.
@@ -69,7 +72,7 @@ struct DevicesPage: View {
                 primary: {
                     // The only way in: the code always opens in a popup (`addSheet`), never on the page.
                     SettingsButton(.primary, "Add Device", icon: "plus") { startAdding() }
-                        .disabled(!model.isOpen)
+                        .disabled(!model.isOpen || (account.isVersion2 && !account.isAdmin))
                         .settingsLandingAnchor("settings.sync.addDevice")
                         .settingsLandingAnchor("settings.devices.iPhoneApp")
                 }
@@ -77,9 +80,14 @@ struct DevicesPage: View {
         } content: {
             statusLine
             notices
+            SyncPendingSection(
+                account: account, status: model, onRemove: remove, onError: { actionError = $0 })
             if !listedDevices.isEmpty || showsLegacyPhone { devicesSection }
         }
         .sheet(isPresented: $isAdding, onDismiss: stopAdding) { addSheet }
+        .sheet(isPresented: $isAddingByGrant, onDismiss: account.endAddDevice) {
+            SyncAddDeviceSheet(account: account, thisDeviceName: model.deviceName) { isAddingByGrant = false }
+        }
         .onChange(of: listTab) { _, tab in
             var instant = Transaction()
             instant.disablesAnimations = true
@@ -91,6 +99,8 @@ struct DevicesPage: View {
         .onAppear {
             visited = true
             model.start()
+            account.start()
+            account.refresh()
             model.beginWatching()
             if addRequest.take() { startAdding() }
         }
@@ -100,6 +110,7 @@ struct DevicesPage: View {
         .onDisappear {
             model.endWatching()
             stopAdding()
+            isAddingByGrant = false
             newPhrase = nil
         }
         .onChange(of: model.pairing) { _, pairing in
@@ -187,7 +198,15 @@ struct DevicesPage: View {
                 SettingsButton(.secondary, "Try again") { model.retryOpen() }
             }
         }
-        if model.revoked {
+        if account.removedFromAccount {
+            SettingsCallout(
+                icon: "iphone.slash",
+                title: "This Mac Was Removed From Your Osaurus Account",
+                message: "Another of your devices removed it, so this Mac erased its synced chats. Chats that were only on this Mac are still here. To sync again, add this Mac from one of your devices.",
+                tone: .warning
+            )
+            .dismissible { account.dismissRemovedNotice() }
+        } else if model.revoked {
             SettingsCallout(
                 icon: "iphone.slash",
                 title: "This Mac Was Removed",
@@ -200,6 +219,18 @@ struct DevicesPage: View {
             }
         }
         if model.recoveryAvailable { recoveryNotice }
+        SyncRootResetNotices(account: account, status: model, onError: { actionError = $0 })
+        if !account.removedFromAccount {
+            SyncUpgradeCard(account: account, status: model, onRemove: remove)
+        }
+        if account.isVersion2, account.role == .member {
+            SettingsCallout(
+                icon: "person.badge.shield.checkmark",
+                title: "This Mac Is a Member",
+                message: "It syncs your chats, but devices are added and removed from an admin device.",
+                tone: .info
+            )
+        }
         if let newPhrase {
             VStack(alignment: .leading, spacing: theme.space.s8) {
                 SettingsCallout(
@@ -315,9 +346,10 @@ struct DevicesPage: View {
 
     // MARK: - Devices
 
-    /// Devices that sync. This Mac stays here even when removed (its own notice says so).
+    /// Devices that sync. This Mac stays here even when removed (its own notice says so). Devices
+    /// waiting for approval have their own section (`SyncPendingSection`).
     private var activeDevices: [Device] {
-        model.devices.filter { !$0.revoked || $0.isSelf }
+        model.devices.filter { ($0.isSelf || !$0.revoked) && !($0.pending && !$0.isSelf) }
     }
 
     /// Devices removed from the account: Sync keeps them for good so it can keep turning them away.
@@ -361,7 +393,8 @@ struct DevicesPage: View {
     private func deviceRow(_ device: Device) -> some View {
         SettingsRow(
             title: device.name,
-            description: Self.grantDetail(for: device) ?? Self.detail(for: device, model: model),
+            description: Self.grantDetail(for: device)
+                ?? Self.detail(for: device, model: model, showsRole: account.isVersion2),
             verbatimTitle: true,
             verbatimDescription: true,
             leading: { SettingsIconTile(icon: device.devicePlatform.symbol) }
@@ -410,10 +443,15 @@ struct DevicesPage: View {
         }
     }
 
-    /// The device's kind, then how it's doing: in sync and how it's connected, or when it was last seen. A device
-    /// that may not steer this Mac says so last.
-    static func detail(for device: Device, model: SyncStatusModel, now: Date = Date()) -> String {
-        let kind = device.devicePlatform.kindLabel
+    /// The device's kind (and on account version 2 its role), then how it's doing: in sync and how it's
+    /// connected, or when it was last seen. A device that may not steer this Mac says so last.
+    static func detail(
+        for device: Device, model: SyncStatusModel, showsRole: Bool = false, now: Date = Date()
+    ) -> String {
+        var kind = device.devicePlatform.kindLabel
+        if showsRole, let role = device.role {
+            kind = String(format: L("%@ · %@"), kind, role == .admin ? L("Admin") : L("Member"))
+        }
         if device.isSelf { return kind }
         if device.revoked { return String(format: L("%@ · No longer syncs"), kind) }
         let status: String
@@ -559,8 +597,22 @@ struct DevicesPage: View {
     }
 
     /// The popup opens only once Touch ID or the password has said yes; turned down, nothing opens.
+    /// A version 2 account adds by grant, from an admin device only.
     private func startAdding() {
-        flow.begin { isAdding = true }
+        Task { @MainActor in
+            guard await account.currentVersion() >= 2 else {
+                flow.begin { isAdding = true }
+                return
+            }
+            guard account.isAdmin else {
+                actionError = L("Only an admin device can add devices. Add it from a Mac or PC that's an admin.")
+                return
+            }
+            SyncAccountActions.asOwner(L("show a code that adds a device to your sync account")) {
+                account.startAddDevice()
+                isAddingByGrant = true
+            }
+        }
     }
 
     private func stopAdding() {
