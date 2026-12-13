@@ -114,10 +114,7 @@ final class IsolatedPasteboard: PasteboardReading, @unchecked Sendable {
         var count = 0
         guard PasteboardGetItemCount(ref, &count) == noErr, count > 0 else { return [] }
 
-        let fileURLFlavors = [
-            NSPasteboard.PasteboardType.fileURL.rawValue,
-            NSPasteboard.PasteboardType("public.file-url").rawValue,
-        ]
+        let fileURLFlavor = NSPasteboard.PasteboardType.fileURL.rawValue
         var result: [URL] = []
         var seen = Set<URL>()
 
@@ -133,7 +130,7 @@ final class IsolatedPasteboard: PasteboardReading, @unchecked Sendable {
             for flavorIndex in 0 ..< CFArrayGetCount(flavors) {
                 guard let value = CFArrayGetValueAtIndex(flavors, flavorIndex) else { continue }
                 let flavor = Unmanaged<CFString>.fromOpaque(value).takeUnretainedValue() as String
-                guard fileURLFlavors.contains(flavor) else { continue }
+                guard flavor == fileURLFlavor else { continue }
 
                 var data: CFData?
                 guard PasteboardCopyItemFlavorData(ref, item, flavor as CFString, &data) == noErr,

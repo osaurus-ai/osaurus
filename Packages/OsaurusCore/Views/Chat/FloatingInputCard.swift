@@ -5612,6 +5612,18 @@ extension FloatingInputCard {
         let descriptor = mediaCapabilityDescriptor
         let cap = descriptor.capabilities
 
+        // A pasted or dropped folder is never attachable, whatever the
+        // model supports, so don't blame the model for it.
+        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+            values.isDirectory == true, values.isPackage != true
+        {
+            ToastManager.shared.error(
+                L("Cannot attach \(url.lastPathComponent)"),
+                message: L("Folders can't be attached. Attach the files inside instead.")
+            )
+            return
+        }
+
         // Image fast path — only for image-capable models.
         if DocumentParser.isImageFile(url: url) {
             guard cap.supportsImage else {
@@ -7626,7 +7638,6 @@ class PasteMonitorView: NSView {
         // monitoring. Finder places each selected file in its own item; the
         // AppKit string accessor only exposes one of them.
         if let isolated = IsolatedPasteboard() {
-            isolated.synchronize()
             let urls = isolated.fileURLs()
             if !urls.isEmpty {
                 urls.forEach { onFilePaste?($0) }

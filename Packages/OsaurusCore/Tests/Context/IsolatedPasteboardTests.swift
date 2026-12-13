@@ -156,6 +156,22 @@ struct IsolatedPasteboardTests {
         #expect(reader.fileURLs() == urls)
     }
 
+    /// Finder's Cmd+C puts the file URL and a TIFF of the file's icon on the
+    /// same item. The file must win; attaching the icon was issue #3764.
+    @Test func finderCopyResolvesToTheFileNotItsIcon() async throws {
+        let (writer, reader) = try makePair()
+        defer { writer.releaseGlobally() }
+        let url = URL(fileURLWithPath: "/tmp/finder-copy.png")
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        item.setData(Data([0x4D, 0x4D, 0x00, 0x2A]), forType: .tiff)
+        writer.clearContents()
+        try #require(writer.writeObjects([item]))
+        try await awaitPublication(in: reader)
+        #expect(reader.fileURLs() == [url])
+        #expect(ClipboardService.detectContent(in: reader) == .file(url))
+    }
+
     @Test func detectContentRunsAgainstTheIsolatedReader() async throws {
         let (writer, reader) = try makePair()
         defer { writer.releaseGlobally() }
