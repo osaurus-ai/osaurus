@@ -49,7 +49,8 @@ final class SkillAddTool: OsaurusTool, PermissionedTool, PerCallApprovalTool, Ap
     @MainActor
     static func suggestionsAllowed(agentId: UUID?) -> Bool {
         guard SkillCatalogService.shared.agentSuggestionsEnabled, let agentId,
-            agentId != Agent.defaultId, !Agent.isHiddenBuiltIn(agentId)
+            agentId != Agent.defaultId, !Agent.isHiddenBuiltIn(agentId),
+            SkillScope.skillsEnabled(for: agentId)
         else { return false }
         return ChatExecutionContext.hasPersonPresent
     }

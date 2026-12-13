@@ -1154,6 +1154,7 @@ enum ConfigApplier {
         if let v = caps.taskChecklistEnabled { agent.settings.taskChecklistEnabled = v }
         if let v = caps.clarifyEnabled { agent.settings.clarifyEnabled = v }
         if let v = caps.artifactsEnabled { agent.settings.artifactsEnabled = v }
+        if let v = caps.skillsEnabled { agent.settings.skillsEnabled = v }
         if let v = caps.codeModeEnabled { agent.settings.codeModeEnabled = v }
     }
 

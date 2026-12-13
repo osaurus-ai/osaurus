@@ -179,7 +179,7 @@ final class CapabilitiesTool: OsaurusTool, @unchecked Sendable {
     let name = "capabilities"
     let description =
         "Search for or load optional capabilities. Values beginning `plugin/`, `tool/`, "
-        + "`skill/`, `file/`, or `method/` are capability IDs for the `ids` argument, never callable "
+        + "`skill/`, or `method/` are capability IDs for the `ids` argument, never callable "
         + "function names. When an exact ID is listed or returned, pass it in `ids`; use "
         + "`query` only when no exact available ID fits."
 
@@ -465,13 +465,14 @@ final class CapabilitiesDiscoverTool: OsaurusTool, @unchecked Sendable {
         // `ConfigurationDomainRegistry`; snapshot once so the search
         // loop below stays off the main actor.
         // The call tools are found only where they could be loaded.
+        // `add_skill` is found only by an agent with the Skills ability.
         let (configureWrites, configureAll, globallyEnabled, builtIns) = await MainActor.run {
             (
                 ToolRegistry.configureWriteToolNames,
                 ToolRegistry.configureToolNames.union(
                     AgentCallPolicy.shared.offersTools(to: ChatExecutionContext.currentAgentId)
                         ? [] : SyncAgentCalls.toolNames
-                ),
+                ).union(SkillScope.skillsEnabled(for: agentContextId) ? [] : [SkillAddTool.toolName]),
                 Set(ToolRegistry.shared.listTools().filter(\.enabled).map(\.name)),
                 ToolRegistry.shared.builtInToolNames
             )
@@ -1145,8 +1146,7 @@ final class CapabilitiesLoadTool: OsaurusTool, @unchecked Sendable {
         "Load capabilities into the current session by ID. IDs come from the Enabled capabilities list "
         + "or from `capabilities_discover` results — do not invent IDs. After loading, the named tools are "
         + "callable for the rest of the session; a named skill's instructions are returned in this tool's "
-        + "result for you to follow, with its other files listed as `file/<skill>/<path>` ids that load "
-        + "the same way. A `plugin/<id>` id loads that plugin's whole tool group (and any "
+        + "result for you to follow. A `plugin/<id>` id loads that plugin's whole tool group (and any "
         + "governing skill) in one call. Do not call this tool unless the user request needs a capability "
         + "whose exact ID was present in the live list or returned by discovery."
 

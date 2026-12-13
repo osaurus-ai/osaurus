@@ -3,8 +3,8 @@
 //  osaurusTests
 //
 //  The Orchestrator turns per-agent optional tools on through
-//  `agents[].capabilities.*_enabled`: Calculator and Redaction Tools are off
-//  on a new agent, Task Checklist / Clarify / Artifacts are on. Pins the
+//  `agents[].capabilities.*_enabled`: Calculator, Redaction Tools and Skills
+//  are off on a new agent, Task Checklist / Clarify / Artifacts are on. Pins the
 //  manifest keys, create-with-flags in one apply, plan diff rows, export
 //  round-trip, and the inspect payload.
 //
@@ -20,7 +20,7 @@ struct OptionalToolCapabilitiesDeclarativeTests {
 
     private static let keys = [
         "calculator_enabled", "redaction_tools_enabled", "task_checklist_enabled",
-        "clarify_enabled", "artifacts_enabled",
+        "clarify_enabled", "artifacts_enabled", "skills_enabled",
     ]
 
     private func withStorage(_ body: @MainActor @Sendable () async throws -> Void) async throws {
@@ -44,18 +44,20 @@ struct OptionalToolCapabilitiesDeclarativeTests {
         #expect(settings.taskChecklistEnabled)
         #expect(settings.clarifyEnabled)
         #expect(settings.artifactsEnabled)
+        #expect(!settings.skillsEnabled)
     }
 
     @Test func storedAgentsWithoutTheKeysDecodeToDefaults() throws {
         let encoded = try JSONEncoder().encode(AgentSettings(dbEnabled: false, schedule: AgentScheduleSettings.defaults(for: .reactive)))
         var object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        for key in ["calculatorEnabled", "redactionToolsEnabled", "taskChecklistEnabled", "clarifyEnabled", "artifactsEnabled"] {
+        for key in ["calculatorEnabled", "redactionToolsEnabled", "taskChecklistEnabled", "clarifyEnabled", "artifactsEnabled", "skillsEnabled"] {
             object.removeValue(forKey: key)
         }
         let legacy = try JSONDecoder().decode(
             AgentSettings.self, from: try JSONSerialization.data(withJSONObject: object))
         #expect(!legacy.calculatorEnabled)
         #expect(!legacy.redactionToolsEnabled)
+        #expect(!legacy.skillsEnabled)
         #expect(legacy.taskChecklistEnabled && legacy.clarifyEnabled && legacy.artifactsEnabled)
     }
 
@@ -70,6 +72,7 @@ struct OptionalToolCapabilitiesDeclarativeTests {
                     capabilities:
                       calculator_enabled: true
                       clarify_enabled: false
+                      skills_enabled: true
                 """)
 
             let plan = try ConfigPlanner.plan(document: document, prune: false)
@@ -83,19 +86,23 @@ struct OptionalToolCapabilitiesDeclarativeTests {
             #expect(created.settings.calculatorEnabled)
             #expect(!created.settings.clarifyEnabled)
             #expect(!created.settings.redactionToolsEnabled)
+            #expect(created.settings.skillsEnabled && created.skillsOn)
             let caps = AgentManager.shared.effectiveCapabilities(for: created.id)
             #expect(caps.calculatorEnabled && !caps.clarifyEnabled && caps.taskChecklistEnabled)
+            #expect(caps.skillsEnabled)
 
             let exported = ConfigExporter.export(sections: [.agents])
             let entry = exported.agents?.first { $0.name == name }
             #expect(entry?.capabilities?.calculatorEnabled == true)
             #expect(entry?.capabilities?.clarifyEnabled == false)
+            #expect(entry?.capabilities?.skillsEnabled == true)
             let replan = try ConfigPlanner.plan(document: exported, prune: false)
             #expect(!replan.actions.contains { $0.section == "agents" && $0.target == name }, "\(replan.actions)")
 
             let payload = AgentCapabilitiesPayload.payload(for: created)
             #expect(payload["calculator_enabled"] as? Bool == true)
             #expect(payload["redaction_tools_enabled"] as? Bool == false)
+            #expect(payload["skills_enabled"] as? Bool == true)
             _ = await AgentManager.shared.delete(id: created.id)
         }
     }

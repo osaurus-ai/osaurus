@@ -27,8 +27,9 @@ Osaurus comes with 9 built-in skills ready to use. Each one teaches the AI a con
 1. Open **Skills** in the sidebar.
 2. **Installed** shows what is on this Mac; **Browse** searches the skill catalog.
 3. Start a chat. Agents load relevant skills on demand, or type `/skill-name` to use one for a single message.
+4. Optional: turn on **Skills** for an agent (Agents → the agent → Abilities → Overview → Task Tools) to list its skills in its prompt and let it suggest skills from the catalog.
 
-There are no enable/disable toggles: an installed skill is in the library for every custom agent, and removing it takes it out. A custom agent can narrow the library with **Limit to selected skills** (Agents → the agent → Abilities → Tools → **Tool Settings**; `agents[].skills` in the declarative document). The built-in Osaurus configuration agent does not use skills.
+An installed skill is in the library for every custom agent: it finds skills by searching its capabilities and loads them on demand, and removing a skill takes it out. Each custom agent also has a **Skills** ability, off by default (`agents[].capabilities.skills_enabled` in the declarative document): on, its prompt lists a short set of its skills and it can offer catalog skills with `add_skill`. The built-in Default agent never has it. A custom agent can narrow the library with **Limit to selected skills** (Agents → the agent → Abilities → Tools → **Tool Settings**; `agents[].skills` in the declarative document). The built-in Osaurus configuration agent does not use skills.
 
 ---
 
@@ -146,7 +147,7 @@ Two skills may share a display name. The second gets its own exact name, `<origi
 
 ### The skills list
 
-Each custom agent's system prompt carries a short list of the skills it may use, ordered by that agent's own recent use (usage is kept per agent in `~/.osaurus/skills/usage.json`). The list is capped (12 on the lean prompt path) and ends with a line telling the agent to search for more. The list is frozen at session start so the prompt prefix stays stable for KV-cache reuse.
+Each custom agent with Skills on carries, in its system prompt, a short list of the skills it may use, ordered by that agent's own recent use (usage is kept per agent in `~/.osaurus/skills/usage.json`). The list is capped (12 on the lean prompt path) and ends with a line telling the agent to search for more. The list is frozen at session start so the prompt prefix stays stable for KV-cache reuse. With Skills off the prompt is unchanged from earlier releases: an agent with assigned plugin or MCP tools sees related and standalone skills in its enabled-capabilities list (alphabetical, up to 30), and other agents find skills only by search.
 
 ### Search and load
 
@@ -181,6 +182,7 @@ Built-ins ship as Agent Skills packages in `Packages/OsaurusCore/BuiltInSkills/<
 - Add **keywords** to the skill: the capability search indexes name + keywords + description, and keywords carry the most weight
 - Start a new chat session — the skills list is frozen when a chat starts, so skills added mid-conversation aren't listed until the next chat (they remain reachable through search)
 - Type `/skill-name` to use the skill explicitly for one message — this doesn't depend on search at all
+- If you expect the skill in the agent's prompt list, check the agent's **Skills** card is on (Abilities → Overview → Task Tools); it is off by default, and without it skills are found only by search
 - Skills require **Auto** tool mode with tools enabled; **Custom** tool mode and the built-in Osaurus configuration agent don't use the skill library
 - If the agent has **Limit to selected skills** on, check the skill (or its pack or collection) is ticked under **Choose Skills…**
 
@@ -192,7 +194,7 @@ Built-ins ship as Agent Skills packages in `Packages/OsaurusCore/BuiltInSkills/<
 
 ### An agent never suggests skills
 
-- **Let Agents Suggest Skills** must be on, and the agent must be a custom agent in a chat you are in
+- **Let Agents Suggest Skills** must be on, and the agent must be a custom agent with Skills on, in a chat you are in
 - Open **Browse** once so the catalog is cached on this Mac; suggestions never fetch from the network mid-chat
 - Suggestions only appear when no installed skill matches well
 

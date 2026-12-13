@@ -522,6 +522,9 @@ public struct EvalCase: Sendable, Codable, Identifiable {
         public let clarifyEnabled: Bool?
         /// `share_artifact`; production default on.
         public let artifactsEnabled: Bool?
+        /// The Skills ability (prompt skill list, `add_skill`); production
+        /// default off. Cases that seed a catalog get it on unless they set it.
+        public let skillsEnabled: Bool?
         /// Temporary worker agents the orchestrator may select by exact UUID.
         public let spawnAgents: [SpawnAgentFixture]?
         /// Per-call/concurrency ceiling applied to the temporary orchestrator.
@@ -539,6 +542,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             taskChecklistEnabled: Bool? = nil,
             clarifyEnabled: Bool? = nil,
             artifactsEnabled: Bool? = nil,
+            skillsEnabled: Bool? = nil,
             spawnAgents: [SpawnAgentFixture]? = nil,
             maxParallelSpawns: Int? = nil,
             childBudgets: SubagentBudgets? = nil
@@ -553,6 +557,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
             self.taskChecklistEnabled = taskChecklistEnabled
             self.clarifyEnabled = clarifyEnabled
             self.artifactsEnabled = artifactsEnabled
+            self.skillsEnabled = skillsEnabled
             self.spawnAgents = spawnAgents
             self.maxParallelSpawns = maxParallelSpawns
             self.childBudgets = childBudgets
@@ -566,7 +571,7 @@ public struct EvalCase: Sendable, Codable, Identifiable {
                 || (searchMemoryEnabled ?? false)
                 || (calculatorEnabled ?? false) || (redactionToolsEnabled ?? false)
                 || taskChecklistEnabled == false || clarifyEnabled == false
-                || artifactsEnabled == false
+                || artifactsEnabled == false || (skillsEnabled ?? false)
                 || !(spawnAgents?.isEmpty ?? true)
         }
     }

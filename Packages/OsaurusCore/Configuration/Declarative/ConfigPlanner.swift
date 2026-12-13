@@ -1717,6 +1717,9 @@ enum ConfigPlanner {
             "artifacts_enabled", desired: caps.artifactsEnabled,
             current: agent.settings.artifactsEnabled, into: &changes)
         diff(
+            "skills_enabled", desired: caps.skillsEnabled,
+            current: agent.settings.skillsEnabled, into: &changes)
+        diff(
             "code_mode_enabled", desired: caps.codeModeEnabled,
             current: agent.codeModeOn, into: &changes)
         let currentRelay = RelayConfigurationStore.load().isEnabled(for: agent.id)

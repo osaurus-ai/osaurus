@@ -4606,6 +4606,20 @@ public enum SettingsSearchIndex {
             declarativeSection: "agents"
         ),
         .init(
+            id: "agents.skillsEnabled",
+            tab: .agents,
+            section: "Abilities → Overview",
+            title: "Skills",
+            keywords: [
+                "skills", "enable skills", "turn on skills", "skills in prompt", "skill list", "suggest skills",
+                "add skills from catalog", "add_skill", "skills_enabled", "skills ability",
+            ],
+            subTab: "abilities",
+            disambiguation:
+                "Per-custom-agent card in Task Tools, off by default (the Default agent never has it). On: the agent's prompt lists its skills, most recently used first, and it can offer catalog skills through add_skill (each add asks you; Let Agents Suggest Skills in Skills → Catalog Settings must also be on). Off: skills are still found through capabilities search, loaded on demand, and usable as slash commands, as before. Which skills is Limit to selected skills under Abilities → Tools → Tool Settings. Installing skills is Skills in the sidebar. Declarative: capabilities.skills_enabled.",
+            declarativeSection: "agents"
+        ),
+        .init(
             id: "agents.taskChecklist",
             tab: .agents,
             section: "Abilities → Overview",

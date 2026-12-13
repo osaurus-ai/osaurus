@@ -33,7 +33,8 @@ The gear in the Skills header opens **Catalog Settings**:
 
 ## How agents use skills
 
-- Each custom agent's prompt lists a short set of its skills, the ones it used most recently first, with a line to search for more. Skills load on demand — no toggles.
+- Every custom agent finds installed skills when it searches its capabilities and loads them on demand.
+- Turning on **Skills** for a custom agent (Agents → the agent → Abilities → Overview → Task Tools; `capabilities.skills_enabled` in config; off by default) also lists a short set of its skills in its prompt, the ones it used most recently first, and lets it offer catalog skills with `add_skill`. The Default agent never has it.
 - A loaded skill returns its instructions; its other files are listed as ids (`file/<skill>/<path>`) the agent loads only when it needs them, and small reference files come inline.
 - A custom agent can be limited with **Limit to selected skills** (Agents → the agent → Abilities → Tools → **Tool Settings**). **Choose Skills…** has search and groups skills by pack and collection; ticking a group also covers skills added to it later.
 - Type `/skill-name` in chat to use one for a single message.

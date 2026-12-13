@@ -876,6 +876,7 @@ struct SettingsSearchSelfFindProbe {
             ("Calculator", "agents.calculator"),
             ("Redaction Tools", "agents.redactionTools"),
             ("Code Mode", "agents.codeMode"),
+            ("Skills", "agents.skillsEnabled"),
             ("Task Checklist", "agents.taskChecklist"),
             ("Clarifying Questions", "agents.clarify"),
             ("Share Artifacts", "agents.artifacts"),

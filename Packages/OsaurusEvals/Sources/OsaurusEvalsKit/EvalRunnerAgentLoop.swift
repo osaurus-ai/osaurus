@@ -286,20 +286,23 @@ extension EvalRunner {
             evalAgentId = installEvalAgent(
                 testCase.fixtures.agentCapabilities,
                 spawnableAgentIDs: evalSpawnTargetIds,
-                autonomousExec: autonomousExecConfig(from: sandboxFixture)
+                autonomousExec: autonomousExecConfig(from: sandboxFixture),
+                skillsByDefault: testCase.fixtures.seedCatalog != nil
             )
         } else if let caps = testCase.fixtures.agentCapabilities, caps.requestsAnyCapability {
             evalAgentId = installEvalAgent(
                 caps,
-                spawnableAgentIDs: evalSpawnTargetIds
+                spawnableAgentIDs: evalSpawnTargetIds,
+                skillsByDefault: testCase.fixtures.seedCatalog != nil
             )
         } else if hasEnabledToolFixtures || seedsSkills {
             // Deferred dynamic-tool fixtures need a custom auto-mode agent:
             // the Default agent intentionally loads only configure tools, and
             // manual mode would inject selected tools up front instead of
             // proving capabilities_load. Skills and catalog suggestions are
-            // likewise offered to custom agents only.
-            evalAgentId = installEvalAgent(nil)
+            // likewise offered to custom agents only; catalog suggestions
+            // need the Skills ability.
+            evalAgentId = installEvalAgent(nil, skillsByDefault: testCase.fixtures.seedCatalog != nil)
         }
         defer {
             if let evalAgentId {
@@ -999,7 +1002,8 @@ extension EvalRunner {
     static func installEvalAgent(
         _ caps: EvalCase.AgentCapabilitiesFixture?,
         spawnableAgentIDs: [UUID] = [],
-        autonomousExec: AutonomousExecConfig? = nil
+        autonomousExec: AutonomousExecConfig? = nil,
+        skillsByDefault: Bool = false
     ) -> UUID {
         let agent = Agent(
             id: UUID(),
@@ -1024,7 +1028,8 @@ extension EvalRunner {
                 redactionToolsEnabled: caps?.redactionToolsEnabled ?? false,
                 taskChecklistEnabled: caps?.taskChecklistEnabled ?? true,
                 clarifyEnabled: caps?.clarifyEnabled ?? true,
-                artifactsEnabled: caps?.artifactsEnabled ?? true
+                artifactsEnabled: caps?.artifactsEnabled ?? true,
+                skillsEnabled: caps?.skillsEnabled ?? skillsByDefault
             )
         )
         AgentStore.save(agent)

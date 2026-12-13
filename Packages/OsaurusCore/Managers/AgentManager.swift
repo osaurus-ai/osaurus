@@ -1934,7 +1934,8 @@ extension AgentManager {
             redactionToolsEnabled: agent.settings.redactionToolsEnabled,
             taskChecklistEnabled: agent.settings.taskChecklistEnabled,
             clarifyEnabled: agent.settings.clarifyEnabled,
-            artifactsEnabled: agent.settings.artifactsEnabled
+            artifactsEnabled: agent.settings.artifactsEnabled,
+            skillsEnabled: agent.settings.skillsEnabled
         )
     }
 

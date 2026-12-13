@@ -730,11 +730,17 @@ public struct SystemPromptComposer: Sendable {
             trace?.set("enabledManifestSource", "frozen")
             return frozenManifest
         }
+        let skillsOn = snapshot.skillsEnabled
         let groups = deriveEnabledManifest(
             agentId: agentId,
             includeAgentChannelTools: false,
-            skillRecency: SkillUsageStore.shared.lastUsed(by: agentId)
+            skillRecency: skillsOn ? SkillUsageStore.shared.lastUsed(by: agentId) : [:]
         )
+        let hasTools = groups.contains { !$0.tools.isEmpty }
+        // Without the Skills ability the manifest exists only for an agent
+        // with an assigned dynamic tool (#2250's minimal surface); it may then
+        // list related and standalone skills.
+        guard skillsOn || hasTools else { return nil }
         // `prefersCompactPrompt` already folds the small/tiny-window cases
         // (existing behaviour) and the local-small-model case (large window,
         // ≤ param ceiling). Compact tiers the manifest to one `plugin/<id>`
@@ -742,15 +748,14 @@ public struct SystemPromptComposer: Sendable {
         // drops the worked example — so cold first-turn prefill stays bounded
         // as installed plugins grow, while every plugin stays visible.
         let compact = ContextSizeResolver.resolve(modelId: snapshot.model).prefersCompactPrompt
-        // An agent with no dynamic tools still gets its skills, but only a
-        // short list (#2250 keeps that prompt lean); the rest is one
-        // "search for more" line.
-        let hasTools = groups.contains { !$0.tools.isEmpty }
+        // With Skills on, an agent with no dynamic tools still gets its
+        // skills, but only a short list (#2250 keeps that prompt lean); the
+        // rest is one "search for more" line.
         let section = SystemPromptTemplates.enabledCapabilitiesManifest(
             groups: groups,
             compact: compact,
             names: capabilityNames,
-            skillCap: hasTools && !compact
+            skillCap: !skillsOn || (hasTools && !compact)
                 ? SystemPromptTemplates.enabledManifestSkillCap
                 : SystemPromptTemplates.leanManifestSkillCap
         )
@@ -2756,6 +2761,7 @@ public struct SystemPromptComposer: Sendable {
         if !snapshot.taskChecklistEnabled { names.formUnion(["todo", "complete"]) }
         if !snapshot.clarifyEnabled { names.insert("clarify") }
         if !snapshot.artifactsEnabled { names.insert("share_artifact") }
+        if !snapshot.skillsEnabled { names.insert(SkillAddTool.toolName) }
         return names
     }
 

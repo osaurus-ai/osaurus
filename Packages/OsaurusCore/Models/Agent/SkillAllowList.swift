@@ -61,6 +61,11 @@ extension Skill {
 }
 
 extension Agent {
+    /// The Skills ability is on: the prompt lists the agent's skills and it
+    /// may add skills from the catalog. Off, its skills are still found and
+    /// loaded on demand. The Default agent never has it.
+    public var skillsOn: Bool { id != Agent.defaultId && settings.skillsEnabled }
+
     /// Whether this agent may see and load `skill`. No list means every skill.
     public func allowsSkill(_ skill: Skill) -> Bool {
         guard let skillNames else { return true }
@@ -128,8 +133,16 @@ public enum SkillScope {
         return Skill.agentSkillsSlug(for: trimmed)
     }
 
+    /// Whether `agentId` has the Skills ability. No agent context (a direct
+    /// call) is unrestricted.
+    @MainActor
+    public static func skillsEnabled(for agentId: UUID?) -> Bool {
+        guard let agentId else { return true }
+        return AgentManager.shared.agent(for: agentId)?.skillsOn ?? false
+    }
+
     /// Ids of the skills `agentId` may use, or nil when nothing restricts it
-    /// (no agent, or an agent without a list).
+    /// (no agent context, or no list).
     @MainActor
     public static func allowedSkillIds(for agentId: UUID?) -> Set<UUID>? {
         guard let agentId, let agent = AgentManager.shared.agent(for: agentId), agent.skillNames != nil else {

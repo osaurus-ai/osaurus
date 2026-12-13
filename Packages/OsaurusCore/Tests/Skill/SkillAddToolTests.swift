@@ -48,6 +48,16 @@ struct SkillAddToolTests {
                 try await CapabilitiesDiscoverTool().execute(argumentsJSON: query)
             }
             #expect(!switchedOff.contains("not installed"))
+
+            SkillCatalogService.shared.agentSuggestionsEnabled = true
+            var withoutSkills = try #require(AgentManager.shared.agent(for: agent))
+            withoutSkills.settings.skillsEnabled = false
+            AgentManager.shared.update(withoutSkills)
+            let skillsOff = try await Self.asPerson(agent) {
+                try await CapabilitiesDiscoverTool().execute(argumentsJSON: query)
+            }
+            #expect(!skillsOff.contains("not installed"))
+            #expect(!skillsOff.contains(SkillAddTool.toolName))
         }
     }
 
@@ -173,7 +183,8 @@ struct SkillAddToolTests {
                     packs: [:]))
             let previous = SkillCatalogService.shared
             SkillCatalogService.shared = SkillCatalogService(bundledList: SkillCatalogTests.bundledFixture)
-            let agent = Agent(name: "Suggester \(UUID().uuidString.prefix(6))", systemPrompt: "")
+            var agent = Agent(name: "Suggester \(UUID().uuidString.prefix(6))", systemPrompt: "")
+            agent.settings.skillsEnabled = true
             AgentManager.shared.add(agent)
             let result: Result<Void, Error>
             do {
