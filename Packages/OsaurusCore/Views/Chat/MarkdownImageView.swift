@@ -676,6 +676,129 @@ struct ImageFullScreenView: View {
     }
 }
 
+// MARK: - Image Gallery
+
+/// One image an `ImageGalleryFullScreenView` can step to. The bytes load
+/// only when the image is shown, so building a gallery for a long chat
+/// reads nothing from disk up front.
+struct ImageGalleryItem: Identifiable, Sendable {
+    let id: String
+    let loadData: @Sendable () -> Data?
+
+    init(id: String, loadData: @escaping @Sendable () -> Data?) {
+        self.id = id
+        self.loadData = loadData
+    }
+
+    init(_ attachment: Attachment) {
+        self.init(id: attachment.id.uuidString) { attachment.loadImageData() }
+    }
+
+    /// The image attachments in `attachments`, in order. Documents, audio,
+    /// video and pasted text have no image preview and are skipped.
+    static func items(from attachments: [Attachment]) -> [ImageGalleryItem] {
+        attachments.filter(\.isImage).map(ImageGalleryItem.init)
+    }
+}
+
+/// `ImageFullScreenView` for a set of images. With more than one, the
+/// arrow buttons and ← / → step through them, wrapping at the ends, and a
+/// counter shows the position.
+struct ImageGalleryFullScreenView: View {
+    let items: [ImageGalleryItem]
+    @State var index: Int
+    var onDismiss: (() -> Void)? = nil
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @State private var image: NSImage?
+    @FocusState private var focused: Bool
+
+    private var canStep: Bool { items.count > 1 }
+
+    var body: some View {
+        ZStack {
+            ImageFullScreenView(image: image, altText: "", onDismiss: onDismiss)
+                .id(index)
+            if canStep {
+                HStack {
+                    arrow("chevron.left", help: L("Previous")) { move(-1) }
+                    Spacer()
+                    arrow("chevron.right", help: L("Next")) { move(1) }
+                }
+                .padding(theme.space.s16)
+                VStack {
+                    Spacer()
+                    Text(verbatim: L("\(index + 1) of \(items.count)"))
+                        .textStyle(.label)
+                        .monospacedDigit()
+                        .foregroundColor(FixedPalette.onMedia.opacity(0.9))
+                        .padding(.horizontal, theme.space.s12)
+                        .padding(.vertical, theme.space.s6)
+                        .background(Capsule().fill(FixedPalette.mediaScrim(0.5)))
+                        .padding(.bottom, theme.space.s20)
+                }
+            }
+        }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(.leftArrow) { step(-1) }
+        .onKeyPress(.rightArrow) { step(1) }
+        .onKeyPress(.escape) {
+            if let onDismiss { onDismiss() } else { dismiss() }
+            return .handled
+        }
+        .onAppear { focused = true }
+        .task(id: index) { await load() }
+    }
+
+    private func move(_ offset: Int) {
+        index = WorkflowMediaGalleryModel.step(index, by: offset, count: items.count)
+    }
+
+    private func step(_ offset: Int) -> KeyPress.Result {
+        guard canStep else { return .ignored }
+        move(offset)
+        return .handled
+    }
+
+    private func load() async {
+        guard items.indices.contains(index) else {
+            image = nil
+            return
+        }
+        let item = items[index]
+        if let cached = ChatImageCache.shared.cachedImage(for: item.id) {
+            image = cached
+            return
+        }
+        image = nil
+        let loadData = item.loadData
+        guard let data = await Task.detached(priority: .userInitiated, operation: { loadData() }).value else {
+            return
+        }
+        let decoded = await ChatImageCache.shared.decode(data, id: item.id)
+        guard !Task.isCancelled else { return }
+        image = decoded
+    }
+
+    private func arrow(_ icon: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(SettingsFont.cardTitle)
+                .foregroundColor(FixedPalette.onMedia.opacity(0.85))
+                .frame(width: Self.arrowSide, height: Self.arrowSide)
+                .background(Circle().fill(FixedPalette.mediaScrim(0.45)))
+        }
+        .buttonStyle(.plain)
+        .help(Text(verbatim: help))
+        .accessibilityLabel(Text(verbatim: help))
+    }
+
+    private static let arrowSide: CGFloat = 36
+}
+
 extension View {
     /// macOS 15: default sheet sizing can resize the parent window when the sheet dismisses; `fitted` plus an explicit frame avoids that (see `PresentationSizing`).
     func imageFullScreenSheetPresentation() -> some View {
