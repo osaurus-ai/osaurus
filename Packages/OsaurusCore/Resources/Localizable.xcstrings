@@ -403491,6 +403491,48 @@
           }
         }
       }
+    },
+    "Chats with attested models would no longer be encrypted." : {
+
+    },
+    "Code would be sent without being checked for personal data." : {
+
+    },
+    "Confirmed on this Mac. Change it back in Settings, Privacy Filter." : {
+
+    },
+    "Let %@ open your %@ folder?" : {
+
+    },
+    "macOS will then ask whether Osaurus may open %@. %@ can list what's in it to pick a file or folder for a workflow." : {
+
+    },
+    "Only allow this if you asked for it from that device." : {
+
+    },
+    "Personal data would no longer be replaced before requests reach cloud providers." : {
+
+    },
+    "%@ turned off encrypted chats" : {
+
+    },
+    "%@ turned off the Privacy Filter" : {
+
+    },
+    "%@ turned on Skip Code Blocks" : {
+
+    },
+    "%@ wants to lower your privacy protections" : {
+
+    },
+    "%@ wants to skip code blocks in the Privacy Filter" : {
+
+    },
+    "%@ wants to turn off encrypted chats" : {
+
+    },
+    "%@ wants to turn off the Privacy Filter" : {
+
     }
   },
   "version" : "1.1"

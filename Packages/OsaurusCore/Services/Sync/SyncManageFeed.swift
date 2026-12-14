@@ -858,12 +858,30 @@ final class SyncManageFeed {
             case .failure(let failure): return publishFailure(failure)
             }
         case .setPrivacy:
-            guard
-                let settings = SyncPrivacySettings.apply(
-                    enabled: request.privacyEnabled, skipCodeBlocks: request.skipCodeBlocks,
-                    encryptedChat: request.encryptedChat)
-            else { return failed("bad_request", "Expected privacyEnabled, skipCodeBlocks or encryptedChat") }
-            return answered(settings)
+            let change = SyncPrivacySettings.Change(
+                enabled: request.privacyEnabled,
+                skipCodeBlocks: request.skipCodeBlocks,
+                encryptedChat: request.encryptedChat
+            )
+            guard !change.isEmpty else {
+                return failed("bad_request", "Expected privacyEnabled, skipCodeBlocks or encryptedChat")
+            }
+            switch SyncPrivacySettings.request(change, device: device, deviceName: Self.deviceName(device)) {
+            case .applied(let settings):
+                return answered(settings)
+            case .confirmOnMac:
+                return failed(
+                    "confirm_on_mac",
+                    "Your Desktop is asking whether to allow this. Confirm it on your Desktop to finish; the switch "
+                        + "here changes once it's done."
+                )
+            case .refused:
+                return failed(
+                    "admin_required",
+                    "Only an Admin device can turn privacy protections off. This device is a Member of your "
+                        + "account; change it on your Desktop instead."
+                )
+            }
         case .forgetRedactions:
             await SyncPrivacySettings.forgetRedactions()
             return done()
@@ -1051,7 +1069,14 @@ final class SyncManageFeed {
             }
         case .listMacFolder:
             // Off the main actor: a protected folder's first read waits on the system's prompt (`SyncMacFolders`).
-            switch await SyncMacFolders.list(path: request.path, offset: request.offset ?? 0, device: device) {
+            let mayPrompt = SyncRequester.resolve(device)?.isTrusted == true
+            switch await SyncMacFolders.list(
+                path: request.path,
+                offset: request.offset ?? 0,
+                device: device,
+                mayPrompt: mayPrompt
+            )
+            {
             case .success(let listing):
                 // To lay beside a refused start (`start-refused`): which folder was listed, to which device. Debug
                 // only, as the log is: its fields cost a disk check and a string per listing.
@@ -1096,6 +1121,21 @@ final class SyncManageFeed {
                     "Your Desktop is asking whether Osaurus may open \(place). Click Allow on your Desktop.")
             case .failure(.stillReading(let name)):
                 return failed("still_reading", "\(name) is still being read on your Desktop.")
+            case .failure(.needsConfirmation(let place)):
+                // A Member device: the person at the Mac allows the system's prompt first. Answered as a wait, which
+                // the phone already asks again on, until it's allowed and the read begins.
+                if Self.declinedToOpen(place, device: device) {
+                    return failed(
+                        "not_permitted",
+                        "Your Desktop didn't let this device open \(place). Try again in a few minutes, or open it "
+                            + "from an Admin device."
+                    )
+                }
+                Self.askToOpen(place, device: device)
+                return failed(
+                    "waiting_for_permission",
+                    "Your Desktop is asking whether this device may open \(place). Click Allow on your Desktop."
+                )
             }
         case .workflowFile:
             let source: SyncWorkflowFile.Source
@@ -1249,6 +1289,44 @@ final class SyncManageFeed {
         } catch {
             return failed(error)
         }
+    }
+
+    /// The name the Mac shows for `device`, as its Devices list does.
+    static func deviceName(_ device: String?) -> String {
+        device.flatMap { SyncDeviceFeedContract.deviceNames(SyncService.shared.devices)[$0] } ?? L("Your iPhone")
+    }
+
+    /// Folders the person at this Mac didn't let a device open, by `folderKey`, and when: answered refused for a
+    /// while instead of asked again, as the phone asks every few seconds while it waits.
+    private static var declinedOpens: [String: Date] = [:]
+    static let declinedOpenFor: TimeInterval = 10 * 60
+
+    static func folderKey(_ place: String, device: String?) -> String { "folder:\(device ?? ""):\(place)" }
+
+    static func declinedToOpen(_ place: String, device: String?, now: Date = Date()) -> Bool {
+        declinedOpens = declinedOpens.filter { now.timeIntervalSince($0.value) < declinedOpenFor }
+        return declinedOpens[folderKey(place, device: device)] != nil
+    }
+
+    /// Asks the person at this Mac whether `device`, a Member, may open `place`, which raises macOS's prompt.
+    /// Once while it's up.
+    static func askToOpen(_ place: String, device: String?) {
+        let key = folderKey(place, device: device)
+        guard !SyncMacConfirmation.isAsking(key) else { return }
+        let name = deviceName(device)
+        SyncMacConfirmation.ask(
+            .init(
+                key: key,
+                title: L("Let \(name) open your \(place) folder?"),
+                message: L(
+                    "macOS will then ask whether Osaurus may open \(place). \(name) can list what's in it to pick a file or folder for a workflow."
+                ),
+                allowTitle: L("Allow"),
+                cancelTitle: L("Don't Allow"),
+                onAllow: { SyncMacFolders.allowPrompt(place) },
+                onDecline: { declinedOpens[key] = Date() }
+            )
+        )
     }
 
     /// Whether `op` is taken only from a request this user's own device signed. Deny by default: every op needs a
