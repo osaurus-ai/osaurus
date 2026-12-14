@@ -36,9 +36,9 @@ extension SyncError {
         case SyncErrorCode.closed:
             return String(localized: "Sync is shutting down.", bundle: .module)
         case SyncErrorCode.keyStore:
-            return String(localized: "Osaurus couldn't read its sync keys from the Keychain.", bundle: .module)
+            return String(localized: "Osaurus couldn't read its sync keys from the Keychain, so it left your conversations as they are. Unlock or restore the Keychain, then try again.", bundle: .module)
         case SyncErrorCode.corrupt:
-            return String(localized: "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again on the Devices page to download your conversations from your other devices.", bundle: .module)
+            return String(localized: "Osaurus can't open your synced conversations, so it left them as they are. If a newer version of Osaurus ran on this Mac, update Osaurus. Otherwise contact Osaurus support. Your other devices still have what they synced.", bundle: .module)
         default:
             return String(localized: "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us.", bundle: .module)
         }
@@ -80,12 +80,36 @@ extension SyncError: ForwardVersionStoreError {
         default: return .unknown
         }
     }
+
+    /// `storageIssueKind` for a failed open. After a newer build opened sync
+    /// on this Mac (`SyncBuildHistory`), `corrupt` most likely means that
+    /// build's database, intact, so it reads as a newer version: update, and
+    /// no Reset.
+    func openIssueKind(afterNewerBuild: Bool) -> StorageOpenIssueKind {
+        afterNewerBuild && code == SyncErrorCode.corrupt ? .forwardVersion : storageIssueKind
+    }
+
+    /// `userMessage` for a failed open, with the same rule as `openIssueKind`.
+    func openUserMessage(afterNewerBuild: Bool) -> String {
+        guard openIssueKind(afterNewerBuild: afterNewerBuild) == .forwardVersion else { return userMessage }
+        return SyncError.NewerDatabase(code: SyncErrorCode.newerDatabase, detail: "").userMessage
+    }
 }
 
 extension Error {
     /// Copy for an error thrown by a sync call, or the error's own description.
     var syncUserMessage: String {
         (self as? SyncError)?.userMessage ?? localizedDescription
+    }
+
+    /// Copy for a failed open (`SyncError.openUserMessage`).
+    func syncOpenUserMessage(afterNewerBuild: Bool) -> String {
+        (self as? SyncError)?.openUserMessage(afterNewerBuild: afterNewerBuild) ?? localizedDescription
+    }
+
+    /// Kind for a failed open (`SyncError.openIssueKind`).
+    func syncOpenIssueKind(afterNewerBuild: Bool) -> StorageOpenIssueKind {
+        (self as? SyncError)?.openIssueKind(afterNewerBuild: afterNewerBuild) ?? StorageOpenIssueKind.classify(self)
     }
 
     /// Code and detail for logs.

@@ -10,7 +10,7 @@ versions listed.
 
 ## Licenses used
 
-- Apache License 2.0: 303 components
+- Apache License 2.0: 304 components
 - MIT License: 86 components
 - ISC License: 23 components
 - Unicode License v3: 20 components
@@ -7269,6 +7269,7 @@ Used by:
 - [sha2 0.11.1](https://github.com/RustCrypto/hashes)
 - [sha3 0.11.0](https://github.com/RustCrypto/hashes)
 - [signature 3.0.0](https://github.com/RustCrypto/traits)
+- [spake2 0.5.0-pre.0](https://github.com/RustCrypto/PAKEs)
 - [spki 0.8.1](https://github.com/RustCrypto/formats)
 - [universal-hash 0.5.1](https://github.com/RustCrypto/traits)
 - [universal-hash 0.6.1](https://github.com/RustCrypto/traits)

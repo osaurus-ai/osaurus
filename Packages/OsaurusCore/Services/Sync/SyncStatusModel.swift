@@ -35,6 +35,8 @@ final class SyncStatusModel: ObservableObject {
         /// The offer this Mac showed; nil when this Mac is the one joining.
         let offer: PairingOffer?
         var confirmed = false
+        /// Joining a version 2 account: the other device shows no number. Its user types this one.
+        var otherTypesCode = false
     }
 
     var isConfirmingPairing: Bool {
@@ -60,6 +62,9 @@ final class SyncStatusModel: ObservableObject {
     @Published private(set) var suggestAnywhere = false
     @Published private(set) var storage: StorageUsage?
     @Published private(set) var recoveryAvailable = false
+    /// Databases set aside when the key store lost their key, that no phrase entered here has
+    /// been tried on and the user hasn't dismissed (`lockedDatabases()`).
+    @Published private(set) var waitingDatabases: [LockedDatabase] = []
     @Published private(set) var revoked = false
     @Published private(set) var pairing: Pairing = .idle
 
@@ -72,6 +77,8 @@ final class SyncStatusModel: ObservableObject {
     /// Bumped by every `startPairing` and anything that ends pairing, so an offer the core
     /// returns late (after a cancel, a join or a newer request) isn't shown.
     private var pairingAttempt = 0
+    /// The link being joined is a version 2 account's (`osaurus-pair:3:`).
+    private var joiningByGrant = false
     private var unreachableSince: Date?
 
     /// How long Same Network finds nobody before suggesting Anywhere.
@@ -153,6 +160,7 @@ final class SyncStatusModel: ObservableObject {
         var diagnostics: Diagnostics?
         var storage: StorageUsage?
         var recoveryAvailable = false
+        var waitingDatabases: [LockedDatabase] = []
     }
 
     /// `includeStorage` false skips the storage query, which reads the
@@ -163,7 +171,7 @@ final class SyncStatusModel: ObservableObject {
         controlList = SyncControlStore.load() ?? SyncControlList()
         guard let core = service.core else {
             isOpen = false
-            openError = service.lastOpenError?.syncUserMessage
+            openError = service.lastOpenErrorMessage
             devices = []
             peers = []
             relays = []
@@ -180,7 +188,8 @@ final class SyncStatusModel: ObservableObject {
                     devices: (try? core.devices()) ?? [],
                     diagnostics: core.diagnostics(),
                     storage: includeStorage ? try? core.storageUsage() : nil,
-                    recoveryAvailable: (try? core.recoveryAvailable()) ?? false
+                    recoveryAvailable: (try? core.recoveryAvailable()) ?? false,
+                    waitingDatabases: ((try? core.lockedDatabases()) ?? []).filter { !$0.phraseTried }
                 )
             }.value
             guard SyncService.shared.core === core else { return }
@@ -194,6 +203,7 @@ final class SyncStatusModel: ObservableObject {
             self.historyPaused = snapshot.diagnostics?.backfillPaused ?? false
             if includeStorage { self.storage = snapshot.storage }
             self.recoveryAvailable = snapshot.recoveryAvailable
+            self.waitingDatabases = snapshot.waitingDatabases
             self.revoked = snapshot.devices.contains { $0.isSelf && $0.revoked }
             self.updateAnywhereHint(now: Date())
         }
@@ -253,12 +263,13 @@ final class SyncStatusModel: ObservableObject {
         peers.contains { $0.device == deviceId && $0.connected }
     }
 
+    /// Devices waiting for approval don't sync yet, so neither count includes them.
     var connectedDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked && isConnected($0) }.count
+        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending && isConnected($0) }.count
     }
 
     var otherDeviceCount: Int {
-        devices.filter { !$0.isSelf && !$0.revoked }.count
+        devices.filter { !$0.isSelf && !$0.revoked && !$0.pending }.count
     }
 
     /// Whether chats are crossing to `device` right now.
@@ -337,7 +348,9 @@ final class SyncStatusModel: ObservableObject {
                 pairing = .confirming(PairingConfirmation(device: device, name: name, code: code, offer: offer))
             case .joining:
                 pairingExpiry?.cancel()
-                pairing = .confirming(PairingConfirmation(device: device, name: name, code: code, offer: nil))
+                pairing = .confirming(
+                    PairingConfirmation(
+                        device: device, name: name, code: code, offer: nil, otherTypesCode: joiningByGrant))
             default:
                 // Nothing here is pairing any more; unconfirmed, it hands over nothing.
                 Self.log.notice("ignored a pairing confirmation with no pairing in progress")
@@ -368,16 +381,13 @@ final class SyncStatusModel: ObservableObject {
                 ?? L("One of your devices runs a version of Osaurus that can't sync with this one. Update both to the latest version.")
             ToastManager.shared.warning(L("A device needs an update"), message: message)
         case .selfRevoked:
+            // `SyncAccountModel` says so, in version 1's words or version 2's.
             revoked = true
-            ToastManager.shared.warning(
-                L("This Mac was removed from your devices"),
-                message: L("Your chats stay on this Mac, but they no longer sync. Sign out in Developer Tools → Sync to add it again.")
-            )
         case .recoveryAvailable:
             recoveryAvailable = true
             ToastManager.shared.info(
                 L("Enter your recovery phrase"),
-                message: L("This Mac was restored from a backup. Enter your recovery phrase on the Devices page to read its chats.")
+                message: L("Some chats on this Mac wait for your recovery phrase. Enter it on the Devices page to read them.")
             )
         default:
             break
@@ -397,6 +407,13 @@ final class SyncStatusModel: ObservableObject {
         var next = SyncConfigurationStore.load()
         next.networkMode = mode
         apply(next)
+    }
+
+    func setOffersAccountVersion2(_ offers: Bool?) {
+        var next = SyncConfigurationStore.load()
+        next.offersAccountVersion2 = offers
+        apply(next)
+        SyncAccountModel.shared.refresh()
     }
 
     func setHostAgentsForOtherDevices(_ enabled: Bool) {
@@ -499,6 +516,11 @@ final class SyncStatusModel: ObservableObject {
 
     nonisolated static let pairingPayloadPrefix = "osaurus-pair:"
 
+    /// A version 2 account's code: its device approves by typing the digits this one shows.
+    nonisolated static func isGrantPairing(_ payload: String) -> Bool {
+        payload.hasPrefix("osaurus-pair:3:")
+    }
+
     /// Whether `link` looks like a pairing link at all: the payload itself, or
     /// the https link a QR code shows (`PhonePairingLink`).
     static func isPairingLink(_ link: String) -> Bool {
@@ -515,6 +537,7 @@ final class SyncStatusModel: ObservableObject {
         }
         guard let core = SyncService.shared.core else { return }
         pairingAttempt += 1
+        joiningByGrant = Self.isGrantPairing(payload)
         pairing = .joining
         pairingExpiry?.cancel()
         pairingExpiry = Task { [weak self] in
@@ -541,6 +564,9 @@ final class SyncStatusModel: ObservableObject {
         let reason = reason.lowercased()
         if reason.contains("invalid or expired") {
             return L("The code was wrong or has expired. Show a new code on your other device and paste its link again.")
+        }
+        if reason.contains("digits typed") {
+            return L("The digits typed on the other device didn't match. Show a new code there and paste its link again.")
         }
         if reason.contains("prove") || reason.contains("does not match") {
             return L("The other device couldn't confirm the code. Use a link shown on your own device's screen, then try again.")
@@ -572,7 +598,7 @@ final class SyncStatusModel: ObservableObject {
     }
 
     /// The six digits both devices show, split for reading aloud.
-    static func groupedConfirmationCode(_ code: String) -> String {
+    nonisolated static func groupedConfirmationCode(_ code: String) -> String {
         let digits = code.filter(\.isNumber)
         guard digits.count == 6 else { return code }
         return "\(digits.prefix(3)) \(digits.suffix(3))"
@@ -622,6 +648,37 @@ final class SyncStatusModel: ObservableObject {
         return try await Task.detached(priority: .userInitiated) { try core.recoveryPhrase() }.value
     }
 
+    /// 1, or 2 once the account uses device grants. Picks the Remove Device dialog, so it is read when
+    /// the dialog opens rather than taken from the last refresh.
+    func accountVersion() async throws -> UInt32 {
+        guard let core = SyncService.shared.core else { return 1 }
+        return try await Task.detached(priority: .userInitiated) { try core.accountVersion() }.value
+    }
+
+    /// Version 2: the devices `admin` added that aren't removed, newest first.
+    func devicesAdded(by admin: Device) async throws -> [Device] {
+        guard let core = SyncService.shared.core else { return [] }
+        let id = admin.id
+        return try await Task.detached(priority: .userInitiated) { try core.devicesAddedBy(admin: id) }.value
+    }
+
+    /// Version 2: removes `devices` in one action. Each is revoked everywhere and the conversations'
+    /// keys rotate once; the recovery phrase, the user key and the wallet link stay as they are. Each
+    /// removed device erases its copy the next time it connects, and its `wipe` says when it confirmed.
+    func remove(_ devices: [Device]) async throws {
+        guard let core = SyncService.shared.core, let first = devices.first else { return }
+        let ids = devices.map(\.id)
+        do {
+            try await Task.detached(priority: .userInitiated) { try core.removeDevices(devices: ids) }.value
+        } catch {
+            Self.logRemoveFailure(error, device: first)
+            throw error
+        }
+        FeatureTelemetry.syncDeviceRemoved(rotatedKeys: false)
+        dismissPairingResult()
+        refresh()
+    }
+
     /// Removing a device shows only "That Didn't Work" and a short message; the full error goes to
     /// the log (2026-11-12: two leftover simulator iPhones that never come off).
     private static func logRemoveFailure(_ error: Error, device: Device) {
@@ -646,6 +703,31 @@ final class SyncStatusModel: ObservableObject {
         try core.recoverFromPhrase(phrase: words)
         recoveryAvailable = false
         refresh()
+    }
+
+    /// The user has no phrase for the set-aside databases: they stop prompting, and stay where
+    /// they are. Every phrase entered later is still tried on them.
+    func dismissWaitingDatabases() async throws {
+        guard let core = SyncService.shared.core else { return }
+        try await Task.detached(priority: .userInitiated) { try core.dismissLockedDatabases() }.value
+        refresh()
+    }
+
+    /// The recovery notice's words for databases set aside on this Mac, or nil for none.
+    static func setAsideMessage(_ databases: [LockedDatabase]) -> String? {
+        guard let only = databases.first else { return nil }
+        guard databases.count == 1 else {
+            return String(
+                format: L("Osaurus set aside %lld databases of your chats because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account they belong to to read them."),
+                databases.count)
+        }
+        guard let ms = only.setAsideMs else {
+            return L("Osaurus set aside a database of your chats because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account it belongs to to read it.")
+        }
+        let date = Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .shortened)
+        return String(
+            format: L("Osaurus set aside a database of your chats on %@ because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account it belongs to to read it."),
+            date)
     }
 
     // MARK: - Support and account
