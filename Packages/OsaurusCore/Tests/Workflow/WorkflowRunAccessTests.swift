@@ -195,8 +195,10 @@ extension SystemPermissionGateTests {
         extraTool: String? = nil, required: Bool = false,
         _ body: @MainActor (InstalledWorkflow, InstalledWorkflowStore) async throws -> Void
     ) async throws {
-        try await DynamicCatalogTestLock.shared.run {
-            try await ChatHistoryTestStorage.run {
+        // Storage, then catalog. The reverse deadlocks a full `swift test`:
+        // other suites take StoragePathsTestLock and then this catalog lock.
+        try await ChatHistoryTestStorage.run {
+            try await DynamicCatalogTestLock.shared.run {
                 let store = InstalledWorkflowStore.shared
                 store.reload()
                 defer { store.resetForTesting() }
