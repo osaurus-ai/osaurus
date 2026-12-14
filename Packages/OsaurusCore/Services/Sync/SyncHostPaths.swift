@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import os
 
 enum SyncHostPaths {
     /// Share marker metadata keys that hold a Mac path: the copy in the
@@ -25,6 +26,15 @@ enum SyncHostPaths {
     /// first, so a shorter spelling never cuts a longer one short.
     static func dataFolderSpellings() -> [String] {
         let root = OsaurusPaths.root()
+        if let cached = spellingsCache.withLock({ $0 }), cached.root == root.path { return cached.spellings }
+        let computed = spellings(of: root)
+        spellingsCache.withLock { $0 = (root.path, computed) }
+        return computed
+    }
+
+    private static let spellingsCache = OSAllocatedUnfairLock<(root: String, spellings: [String])?>(initialState: nil)
+
+    private static func spellings(of root: URL) -> [String] {
         var spellings: Set<String> = []
         for path in [root.standardizedFileURL.path, root.resolvingSymlinksInPath().path] where path.count > 1 {
             spellings.insert(path)
