@@ -2845,36 +2845,36 @@
         }
       }
     },
-    "Your devices move to the new account version, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing." : {
+    "Account version 2 is in beta. Your devices move to it, which can't be undone. Devices that are offline get it when they next connect. After 30 days, versions of Osaurus from before the upgrade stop syncing." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Deine Geräte wechseln zur neuen Kontoversion. Das lässt sich nicht rückgängig machen. Offline-Geräte erhalten sie bei der nächsten Verbindung. Nach 30 Tagen synchronisieren Osaurus-Versionen von vor dem Upgrade nicht mehr."
+            "value" : "Kontoversion 2 ist eine Beta. Deine Geräte wechseln zu ihr. Das lässt sich nicht rückgängig machen. Offline-Geräte erhalten sie bei der nächsten Verbindung. Nach 30 Tagen synchronisieren Osaurus-Versionen von vor dem Upgrade nicht mehr."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "기기가 새 계정 버전으로 전환되며 되돌릴 수 없습니다. 오프라인 기기는 다음에 연결될 때 적용됩니다. 30일 후에는 업그레이드 이전 버전의 Osaurus가 동기화를 멈춥니다."
+            "value" : "계정 버전 2는 베타입니다. 기기가 이 버전으로 전환되며 되돌릴 수 없습니다. 오프라인 기기는 다음에 연결될 때 적용됩니다. 30일 후에는 업그레이드 이전 버전의 Osaurus가 동기화를 멈춥니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ваши устройства перейдут на новую версию учётной записи, это нельзя отменить. Устройства не в сети получат её при следующем подключении. Через 30 дней версии Osaurus до обновления перестанут синхронизироваться."
+            "value" : "Версия 2 учётной записи — бета. Ваши устройства перейдут на неё, это нельзя отменить. Устройства не в сети получат её при следующем подключении. Через 30 дней версии Osaurus до обновления перестанут синхронизироваться."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的设备将迁移到新的账户版本，此操作无法撤销。离线设备会在下次连接时获得更新。30 天后，升级之前的 Osaurus 版本将停止同步。"
+            "value" : "账户版本 2 为测试版。你的设备将迁移到该版本，此操作无法撤销。离线设备会在下次连接时获得更新。30 天后，升级之前的 Osaurus 版本将停止同步。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "你的裝置將遷移到新的帳號版本，此操作無法復原。離線裝置會在下次連線時取得更新。30 天後，升級之前的 Osaurus 版本將停止同步。"
+            "value" : "帳號版本 2 為測試版。你的裝置將遷移到該版本，此操作無法復原。離線裝置會在下次連線時取得更新。30 天後，升級之前的 Osaurus 版本將停止同步。"
           }
         }
       }
@@ -3185,36 +3185,36 @@
         }
       }
     },
-    "Upgrade Account Security" : {
+    "Upgrade Account Security (Beta)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Kontosicherheit upgraden"
+            "value" : "Kontosicherheit upgraden (Beta)"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "계정 보안 업그레이드"
+            "value" : "계정 보안 업그레이드 (베타)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Повысить безопасность учётной записи"
+            "value" : "Повысить безопасность учётной записи (бета)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "升级账户安全性"
+            "value" : "升级账户安全性（测试版）"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "升級帳號安全性"
+            "value" : "升級帳號安全性（測試版）"
           }
         }
       }
