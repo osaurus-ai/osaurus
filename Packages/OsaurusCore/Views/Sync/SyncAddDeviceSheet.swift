@@ -100,7 +100,7 @@ struct SyncAddDeviceSheet: View {
     private func offerScreen(_ offer: SyncAddDevice.Offer) -> some View {
         VStack(alignment: .leading, spacing: theme.space.s16) {
             HStack(alignment: .center, spacing: theme.space.s24) {
-                ShareQRCardView(text: PhonePairingLink.url(for: offer.offer.payload).absoluteString)
+                ShareQRCardView(text: PhonePairingLink.qrText(for: offer.offer.payload))
                     .frame(width: PhonePairingPanel.defaultQRSide, height: PhonePairingPanel.defaultQRSide)
                     .accessibilityLabel(Text("Pairing code for the new device's camera", bundle: .module))
                 VStack(alignment: .leading, spacing: theme.space.s12) {
@@ -129,7 +129,7 @@ struct SyncAddDeviceSheet: View {
                     icon: "exclamationmark.circle.fill", title: "That Attempt Didn't Work", message: notice,
                     verbatimMessage: true, tone: .warning)
             }
-            ShareCopyRow(label: L("Pairing link, to paste on another Mac"), value: offer.offer.payload)
+            ShareCopyRow(label: L("Pairing link, to paste on another Mac or iPhone"), value: offer.offer.payload)
         }
     }
 
