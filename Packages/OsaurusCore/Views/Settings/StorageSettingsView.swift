@@ -555,7 +555,9 @@ public struct StorageSettingsView: View {
                     )
                 } else {
                     self.errorMessage = String(
-                        format: L("%@ still can't be opened. Try Reset."),
+                        format: store.offersReset
+                            ? L("%@ still can't be opened. Try Reset.")
+                            : L("%@ still can't be opened."),
                         store.displayName
                     )
                 }
