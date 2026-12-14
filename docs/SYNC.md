@@ -241,19 +241,42 @@ state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the
 
 ### The switch
 
-Nightly builds offer the upgrade and release builds don't yet
-(`SyncVersion2.offeredByDefault`, from `UpdateChannel.isNightlyBuild`). Developer Tools → Sync →
-Account → **Offer Account Version 2** overrides it either way (`SyncConfiguration
-.offersAccountVersion2`, absent from `sync.json` unless set). With the switch off, a version 1
-account looks exactly as before: no card, the version 1 Add Device and Remove Device. The switch
-gates only the offer. An account another device already upgraded is version 2 on every build,
-and a Mac holding an unsaved new phrase shows it whatever the switch says.
+Every build offers the upgrade, nightly and release alike (`SyncVersion2.offeredByDefault`).
+Developer Tools → Sync → Account → **Offer Account Version 2** overrides it either way
+(`SyncConfiguration.offersAccountVersion2`, absent from `sync.json` unless set). With the switch
+off, a version 1 account looks exactly as before: no card, the version 1 Add Device and Remove
+Device. The switch gates only the offer: the account moves to version 2 only when the user
+chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the switch turns on. An
+account another device already upgraded is version 2 on every build, and a Mac holding an
+unsaved new phrase shows it whatever the switch says.
 
-Version 2 ships on in nightly builds with osaurus-sync 0.2.0-beta.2's accepted limitations (its
-changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix
-(osaurus-sync #41, open point 15) comes in a later beta, so a removal reaches a device only
-through a synced conversation the remover has received, and on an account with no synced
-conversation it reaches no other device.
+Version 2 ships with osaurus-sync 0.2.0-beta.2's accepted limitations (its changelog and
+upstream `docs/security/device-grants.md`). The main one: the removal fix (osaurus-sync #41,
+open point 15) comes in a later beta, so a removal reaches a device only through a synced
+conversation the remover has received, and on an account with no synced conversation it
+reaches no other device. Upstream still recommends an external review of the PAKE pairing.
+
+### Rollout and older devices
+
+The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
+
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.3 keeps a version 1
+  account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
+  0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
+- **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
+  device of the account that hasn't said hello on `osaurus/sync/2`, which only 0.2.0 cores do:
+  Macs on 1.0.21 or earlier, iPhone builds before osaurus-sync 0.2.0 (TestFlight 1.0 (17) and
+  1.0 (18) among them), the Windows app until it ships 0.2.0. The core refuses the upgrade while any is listed. A device unseen
+  for 30 days gets **Remove…**; removing it is what cuts it off, and it can join again only
+  with a build that joins version 2 accounts.
+- **Joining after the upgrade takes a version 2 build.** An upgraded account's Add Device shows
+  only `osaurus-pair:3:` codes. An iPhone build that turns those down (iOSaurus before it
+  enabled version 2 in App Store builds), can't read them (TestFlight 1.0 (17) and 1.0 (18),
+  on cores beta.7 and beta.11) or has no Sync (App Store 1.0(11)) can't be added, nor can a
+  reinstalled or reset iPhone on such a build. A Mac on 1.0.21 or earlier can't either.
+- **Ship order.** The iPhone build that joins version 2 accounts has to be live on the App
+  Store before a Mac release offers the upgrade. Release notes say the upgrade can't be undone,
+  to update the iPhone first, and not to go back to an earlier build.
 
 ### Upgrade
 
@@ -507,8 +530,8 @@ From osaurus-sync 0.2.0-beta.2:
 - **Version 2 pairing changed.** The existing device types the digits the new device shows
   (`approvePairing(device:digits:role:)`) and picks its role, typed codes work only on the local
   network, and localized digits count; see Account version 2 → Add Device. Upstream accepts the
-  removal gap (#41, open point 15) as a known limitation of version 2 in nightly and TestFlight
-  builds; see Account version 2 → The switch.
+  removal gap (#41, open point 15) as a known limitation of version 2; see Account version 2 →
+  The switch.
 - **Removed devices.** `selfRevoked` and `wiped` arrive after the core wiped this Mac, and
   devices a removed admin added may not be re-granted; see Account version 2 → This Mac removed
   and Pending devices and root resets.
@@ -521,7 +544,7 @@ From osaurus-sync 0.2.0-beta.3:
   moving to `locked/0/`) and never deletes one it can't open. API (5), protocol (1) and store (8)
   versions are unchanged.
 - **Don't go back.** Once a database was set aside, an older build can't unlock it and can still
-  delete it. Nightly notes should say not to go back to an earlier build.
+  delete it. Nightly and release notes should say not to go back to an earlier build.
 - **No Reset on open errors, and a prompt the user can stop.** See Failures.
 
 ## Recovery phrase

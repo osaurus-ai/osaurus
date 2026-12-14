@@ -3839,36 +3839,36 @@
         }
       }
     },
-    "Whether the Devices page offers to upgrade a version 1 account to device grants. Nightly builds offer it and release builds don't yet. An account that's already upgraded stays upgraded." : {
+    "Whether the Devices page offers to upgrade a version 1 account to device grants. Every build offers it. An account that's already upgraded stays upgraded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden. Nightly-Builds bieten es an, Release-Builds noch nicht. Ein bereits upgegradetes Konto bleibt upgegradet."
+            "value" : "Ob die Seite „Geräte“ anbietet, ein Konto der Version 1 auf Gerätefreigaben upzugraden. Jeder Build bietet es an. Ein bereits upgegradetes Konto bleibt upgegradet."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지 여부입니다. 나이틀리 빌드는 제안하고 릴리스 빌드는 아직 제안하지 않습니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
+            "value" : "기기 페이지에서 버전 1 계정을 기기 권한으로 업그레이드하도록 제안할지 여부입니다. 모든 빌드에서 제안합니다. 이미 업그레이드된 계정은 그대로 유지됩니다."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств. Ночные сборки предлагают, релизные пока нет. Уже обновлённая учётная запись остаётся обновлённой."
+            "value" : "Предлагает ли страница «Устройства» обновить учётную запись версии 1 до разрешений устройств. Предлагают все сборки. Уже обновлённая учётная запись остаётся обновлённой."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权。Nightly 版本会提供，正式版本暂不提供。已升级的账户保持升级状态。"
+            "value" : "“设备”页面是否提供将版本 1 账户升级为设备授权。所有版本都会提供。已升级的账户保持升级状态。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權。Nightly 版本會提供，正式版本暫不提供。已升級的帳號保持升級狀態。"
+            "value" : "「裝置」頁面是否提供將版本 1 帳號升級為裝置授權。所有版本都會提供。已升級的帳號保持升級狀態。"
           }
         }
       }

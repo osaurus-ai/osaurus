@@ -126,6 +126,15 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 - Every client MUST use osaurus-sync 0.1.0-beta.6 or later: a current Mac doesn't add a device
   on an older core. Offers are `osaurus-pair:2:`; a client that builds one from a typed code
   MUST use `PairingOffer.payload(device:code:)`.
+- **Version 2 accounts.** On an account a Mac upgraded to device grants (`accountVersion()` is
+  2), the offer in the same link is `osaurus-pair:3:<device>:<code>`, and the confirmation runs
+  the other way: only the joining device gets `pairingConfirmation` and shows its six digits,
+  which the Mac's user types. On the same network the client may instead list Macs showing a
+  typed code (`nearbyPairingHosts`, `pairWithHost`). An iPhone joins as a Member. A client MUST
+  join both versions: a version 1 account, or a Mac on Osaurus 1.0.21 or earlier, shows `:2:`,
+  and an upgraded account shows only `:3:`, so a client that refuses `:3:` can't be added to
+  one. iOSaurus joins both in every build, App Store included (`SyncAccountV2`). Upstream's
+  client guide, "Pairing into a version 2 account", has the screens.
 - After the code checks out, both devices get `CoreEvent.pairingConfirmation(device, name,
   platform, code)`. The client MUST show the six digits next to the Mac's name, ask whether the
   Mac shows the same number, and call `confirmPairing(device:)` only when the user says yes;
