@@ -403281,19 +403281,16 @@
         }
       }
     },
-    "Other Osaurus Macs on this Wi-Fi or Ethernet network will be able to copy %@. Only models you choose are shared, and you can stop at any time from this menu or Models → Sources." : {
+    "This turns on network sharing, so other Osaurus Macs on your Wi-Fi or Ethernet can copy this model. You can stop sharing from this menu at any time." : {
 
     },
-    "This also resumes sharing 1 other model you chose before." : {
+    "1 other model you chose before will be shared again." : {
 
     },
-    "This also resumes sharing %lld other models you chose before." : {
+    "%lld other models you chose before will be shared again." : {
 
     },
-    "Turn On Network Sharing?" : {
-
-    },
-    "Turn On and Share" : {
+    "Share %@ on this network?" : {
 
     },
     "%@ · %@ · Preparing…" : {

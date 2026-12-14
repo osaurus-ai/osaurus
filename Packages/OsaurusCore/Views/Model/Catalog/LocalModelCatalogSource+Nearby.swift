@@ -171,18 +171,18 @@ extension LocalModelCatalogSource {
         }
         if !configuration.shareOnLocalNetwork {
             var message = L(
-                "Other Osaurus Macs on this Wi-Fi or Ethernet network will be able to copy \(modelName). Only models you choose are shared, and you can stop at any time from this menu or Models → Sources."
+                "This turns on network sharing, so other Osaurus Macs on your Wi-Fi or Ethernet can copy this model. You can stop sharing from this menu at any time."
             )
             let others = configuration.otherSharedCount(excluding: shareId, among: shareableIds)
             if others > 0 {
                 message += " "
                     + (others == 1
-                        ? L("This also resumes sharing 1 other model you chose before.")
-                        : L("This also resumes sharing \(others) other models you chose before."))
+                        ? L("1 other model you chose before will be shared again.")
+                        : L("\(others) other models you chose before will be shared again."))
             }
             share.confirmation = message
-            share.confirmationTitle = L("Turn On Network Sharing?")
-            share.confirmButtonTitle = L("Turn On and Share")
+            share.confirmationTitle = L("Share \(modelName) on this network?")
+            share.confirmButtonTitle = L("Share")
         }
         return [share]
     }

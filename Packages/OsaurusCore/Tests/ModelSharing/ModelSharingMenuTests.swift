@@ -56,16 +56,16 @@ struct ModelSharingMenuTests {
         #expect(menu.count == 1)
         #expect(share.title == "Share on This Network")
         #expect(share.role != .destructive)
-        #expect(share.confirmationTitle == "Turn On Network Sharing?")
-        #expect(share.confirmButtonTitle == "Turn On and Share")
-        #expect(share.confirmation?.contains("Raptor") == true)
-        #expect(share.confirmation?.contains("resumes") == false)
+        #expect(share.confirmationTitle == "Share Raptor on this network?")
+        #expect(share.confirmButtonTitle == "Share")
+        #expect(share.confirmation?.contains("turns on network sharing") == true)
+        #expect(share.confirmation?.contains("shared again") == false)
     }
 
     @Test func firstShareMentionsModelsChosenBefore() throws {
         let menu = actions(ModelSharingConfiguration(shareOnLocalNetwork: false, sharedItemIds: [flux, whisper]))
         let message = try #require(menu.first?.confirmation)
-        #expect(message.contains("resumes sharing 2 other models"))
+        #expect(message.contains("2 other models you chose before will be shared again."))
     }
 
     @Test func laterSharesDoNotAsk() throws {

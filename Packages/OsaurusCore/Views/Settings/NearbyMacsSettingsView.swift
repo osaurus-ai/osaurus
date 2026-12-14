@@ -2,9 +2,9 @@
 //  NearbyMacsSettingsView.swift
 //  osaurus
 //
-//  Model Sources → Share With Nearby Macs, Shared Models, and Download From
-//  Nearby Macs: share chosen models with other Osaurus Macs on this network,
-//  and copy models from them instead of the internet.
+//  Model Sources → Download From Nearby Macs, Share With Nearby Macs, and
+//  Shared Models: copy models from other Osaurus Macs on this network
+//  instead of the internet, and share chosen models with them.
 //
 
 import SwiftUI
@@ -15,28 +15,6 @@ struct NearbyMacsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.settingsSectionGap) {
-            SettingsSection(
-                title: "Share With Nearby Macs",
-                caption: shareCaption,
-                subtitle:
-                    "Let other Osaurus Macs on this network copy models from this Mac instead of downloading them again. Files are checked before use."
-            ) {
-                SettingsToggle(
-                    title: "Share Models on This Network",
-                    description:
-                        "Only the models you turn on are shared. You can also share a model from its ⋯ menu in Local Models.",
-                    anchorId: "models.sharing.share",
-                    isOn: Binding(
-                        get: { service.configuration.shareOnLocalNetwork },
-                        set: { service.setShareOnLocalNetwork($0) }
-                    )
-                )
-            }
-
-            if service.configuration.shareOnLocalNetwork {
-                sharedModels
-            }
-
             if case .failed(let message) = service.status {
                 SettingsCallout(
                     icon: "exclamationmark.triangle.fill",
@@ -69,6 +47,28 @@ struct NearbyMacsSettingsView: View {
                         set: { service.setUseNearbyMacs($0) }
                     )
                 )
+            }
+
+            SettingsSection(
+                title: "Share With Nearby Macs",
+                caption: shareCaption,
+                subtitle:
+                    "Let other Osaurus Macs on this network copy models from this Mac instead of downloading them again. Files are checked before use."
+            ) {
+                SettingsToggle(
+                    title: "Share Models on This Network",
+                    description:
+                        "Only the models you turn on are shared. You can also share a model from its ⋯ menu in Local Models.",
+                    anchorId: "models.sharing.share",
+                    isOn: Binding(
+                        get: { service.configuration.shareOnLocalNetwork },
+                        set: { service.setShareOnLocalNetwork($0) }
+                    )
+                )
+            }
+
+            if service.configuration.shareOnLocalNetwork {
+                sharedModels
             }
         }
     }
