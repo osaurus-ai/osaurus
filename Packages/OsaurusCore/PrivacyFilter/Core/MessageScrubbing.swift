@@ -277,7 +277,8 @@ extension ChatMessage {
 
     /// `text` with each of `stepIds` blanked where it stands as a whole word (not inside `prefetch` or
     /// `fetch_all`), spaces in its place so what's left stands as written. As written only: the same word in other
-    /// casing is still found.
+    /// casing is still found. Never part of an address, domain or path (`jane@acme.com`, `fetch.example.com`,
+    /// `acme.com/fetch`): blanking it there would hide the rest from detection.
     static func blankingStepIds(_ text: String, _ stepIds: Set<String>) -> String {
         guard !stepIds.isEmpty, !text.isEmpty else { return text }
         let present = stepIds.filter { !$0.isEmpty && text.contains($0) }
@@ -285,8 +286,10 @@ extension ChatMessage {
         let alternation = present.sorted { $0.count > $1.count }
             .map { NSRegularExpression.escapedPattern(for: $0) }
             .joined(separator: "|")
-        guard let regex = try? NSRegularExpression(pattern: "(?<![A-Za-z0-9_-])(?:\(alternation))(?![A-Za-z0-9_-])")
-        else { return text }
+        let before = #"(?<![A-Za-z0-9_\-@%+])(?<![A-Za-z0-9][./:])"#
+        let after = #"(?![A-Za-z0-9_\-@%+])(?![./:][A-Za-z0-9])"#
+        let pattern = before + "(?:" + alternation + ")" + after
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
         let ns = NSMutableString(string: text)
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
             ns.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))

@@ -330,6 +330,12 @@ struct WorkflowAgentStepPrivacyTests {
         #expect(blanked == "      prefetch fetch_all Fetch \"     \"")
     }
 
+    @Test func stepIdsInAddressesDomainsAndPathsAreLeftToDetection() {
+        let text = "jane@acme.com mail.jane acme.com/fetch fetch.example.com jane. jane"
+        let blanked = ChatMessage.blankingStepIds(text, ["jane", "fetch"])
+        #expect(blanked == "jane@acme.com mail.jane acme.com/fetch fetch.example.com     .     ")
+    }
+
     @MainActor
     @Test func stepIdsComeFromThisChatsDraftOnly() async {
         let mine = "architect-\(UUID().uuidString)"
