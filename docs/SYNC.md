@@ -260,7 +260,7 @@ reaches no other device. Upstream still recommends an external review of the PAK
 
 The upgrade is one-way, so what matters is which devices can still join or sync afterwards.
 
-- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.3 keeps a version 1
+- **Version 1 accounts are unchanged.** A Mac on osaurus-sync 0.2.0-beta.4 keeps a version 1
   account's pairing (`osaurus-pair:2:`) and sync as before, including with Macs on
   0.1.0-beta.11 (Osaurus 1.0.21 and earlier).
 - **Older devices block the upgrade, they aren't cut off by it.** `upgradeBlockers()` lists every
@@ -546,6 +546,13 @@ From osaurus-sync 0.2.0-beta.3:
 - **Don't go back.** Once a database was set aside, an older build can't unlock it and can still
   delete it. Nightly and release notes should say not to go back to an earlier build.
 - **No Reset on open errors, and a prompt the user can stop.** See Failures.
+
+From osaurus-sync 0.2.0-beta.4:
+
+- **Windows set-aside and unlock work.** beta.3 failed both on Windows with "Access is denied (os
+  error 5)". The fix is Windows-only; on the Mac and iPhone beta.4 behaves as beta.3. API (5),
+  protocol (1) and store (8) versions are unchanged, so beta.3 and beta.4 open each other's data
+  and sync together.
 
 ## Recovery phrase
 
