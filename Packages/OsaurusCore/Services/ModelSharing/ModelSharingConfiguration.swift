@@ -41,6 +41,20 @@ public struct ModelSharingConfiguration: Codable, Equatable, Sendable {
     }
 
     func isShared(_ id: String) -> Bool { sharedItemIds.contains(id) }
+
+    /// Chosen models other than `id`, which turning sharing on would also share.
+    func otherSharedCount(excluding id: String, among available: [String]) -> Int {
+        available.filter { $0 != id && sharedItemIds.contains($0) }.count
+    }
+
+    /// Chooses or clears every id in `ids` at once, leaving other choices alone.
+    mutating func setShared(_ ids: [String], _ shared: Bool) {
+        if shared {
+            sharedItemIds.formUnion(ids)
+        } else {
+            sharedItemIds.subtract(ids)
+        }
+    }
 }
 
 public enum ModelSharingConfigurationStore {

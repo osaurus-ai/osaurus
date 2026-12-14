@@ -33,76 +33,58 @@ struct ExternalModelsSettingsView: View {
     @State private var showHFCachePicker: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.space.s12) {
-            SettingsToggle(
-                title: "Hugging Face Downloads and Model Folders",
-                description:
-                    "Use models you already downloaded with Hugging Face tools, or from a folder you choose (~/.cache/huggingface, HF_HOME / HF_HUB_CACHE).",
-                badge:
-                    importHFCache && hfCount + customFolderCount > 0
-                    ? "\(hfCount + customFolderCount)" : nil,
-                isOn: $importHFCache
-            )
+        VStack(alignment: .leading, spacing: theme.settingsSectionGap) {
+            SettingsSection(
+                title: "Use Models Already on This Mac",
+                caption: foundCaption,
+                subtitle:
+                    "Choose which other apps' models appear in your catalog. Files are referenced in place and never copied, modified, or deleted.",
+                anchorId: "storage.externalModels",
+                accessory: {
+                    SettingsIconButton(
+                        "arrow.clockwise",
+                        isLoading: isScanning,
+                        help: "Rescan for models",
+                        size: .compact
+                    ) {
+                        rescan()
+                    }
+                    .disabled(isScanning)
+                }
+            ) {
+                SettingsToggle(
+                    title: "Hugging Face Downloads and Model Folders",
+                    description:
+                        "Use models you already downloaded with Hugging Face tools, or from a folder you choose (~/.cache/huggingface, HF_HOME / HF_HUB_CACHE).",
+                    badge:
+                        importHFCache && hfCount + customFolderCount > 0
+                        ? "\(hfCount + customFolderCount)" : nil,
+                    isOn: $importHFCache
+                )
 
-            if importHFCache {
-                hfCachePathControl
-            }
-
-            SettingsToggle(
-                title: "LM Studio",
-                description: "Use models you already downloaded in LM Studio.",
-                badge: importLMStudio && lmStudioCount > 0 ? "\(lmStudioCount)" : nil,
-                isOn: $importLMStudio
-            )
-
-            HStack(spacing: theme.space.s8) {
-                if isScanning {
-                    SettingsSpinner(size: .mini)
-                    Text("Scanning…", bundle: .module)
-                        .font(SettingsFont.rowDescription)
-                        .foregroundColor(theme.text.tertiary)
-                } else {
-                    let count = hfCount + lmStudioCount + customFolderCount
-                    Text(
-                        count == 1 ? L("1 model found on this Mac") : L("\(count) models found on this Mac")
-                    )
-                    .font(SettingsFont.rowDescription)
-                    .foregroundColor(theme.text.tertiary)
+                if importHFCache {
+                    hfCachePathControl
                 }
 
-                Spacer()
-
-                SettingsButton(.secondary, "Rescan", icon: "arrow.clockwise", isLoading: isScanning, size: .compact) {
-                    rescan()
-                }
-                .disabled(isScanning)
+                SettingsToggle(
+                    title: "LM Studio",
+                    description: "Use models you already downloaded in LM Studio.",
+                    badge: importLMStudio && lmStudioCount > 0 ? "\(lmStudioCount)" : nil,
+                    isOn: $importLMStudio
+                )
             }
 
             if let scanReport, !scanReport.skipped.isEmpty {
-                VStack(alignment: .leading, spacing: theme.space.s6) {
-                    HStack(spacing: theme.space.s4) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .glyphSize(.micro, weight: .semibold)
-                            .foregroundColor(theme.status.warning.foreground)
-                        let count = scanReport.skipped.count
-                        Text(
-                            count == 1
-                                ? L("1 model skipped because Osaurus can't run it")
-                                : L("\(count) models skipped because Osaurus can't run them")
-                        )
-                        .textStyle(.footnote, weight: 500)
-                        .foregroundColor(theme.text.secondary)
-                    }
-
-                    ForEach(Array(scanReport.skipped.prefix(3).enumerated()), id: \.offset) { _, item in
-                        Text(skippedSummary(item))
-                            .font(SettingsFont.footnote)
-                            .foregroundColor(theme.text.tertiary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.top, theme.space.s2)
+                let count = scanReport.skipped.count
+                SettingsCallout(
+                    icon: "exclamationmark.triangle.fill",
+                    title: count == 1
+                        ? L("1 model skipped because Osaurus can't run it")
+                        : L("\(count) models skipped because Osaurus can't run them"),
+                    message: scanReport.skipped.prefix(3).map(skippedSummary).joined(separator: "\n"),
+                    verbatimMessage: true,
+                    tone: .warning
+                )
             }
         }
         .onAppear { refreshCounts() }
@@ -123,12 +105,18 @@ struct ExternalModelsSettingsView: View {
         }
     }
 
-    private var hfCachePathControl: some View {
-        VStack(alignment: .leading, spacing: theme.space.s8) {
-            Text("Folder to use", bundle: .module)
-                .font(SettingsFont.smallLabel)
-                .foregroundColor(theme.text.secondary)
+    private var foundCaption: String {
+        if isScanning { return L("Scanning…") }
+        let count = hfCount + lmStudioCount + customFolderCount
+        return count == 1 ? L("1 model found on this Mac") : L("\(count) models found on this Mac")
+    }
 
+    private var hfCachePathControl: some View {
+        SettingsFieldRow(
+            label: "Folder to Use",
+            hint:
+                "Leave empty to look in the usual places: ~/models, HF_HUB_CACHE, HF_HOME/hub and ~/.cache/huggingface/hub."
+        ) {
             HStack(spacing: theme.space.s8) {
                 SettingsTextField(
                     placeholder: defaultHFCacheDisplayPath,
@@ -155,16 +143,7 @@ struct ExternalModelsSettingsView: View {
                     }
                 }
             }
-
-            Text(
-                "Leave empty to look in the usual places: ~/models, HF_HUB_CACHE, HF_HOME/hub and ~/.cache/huggingface/hub.",
-                bundle: .module
-            )
-            .font(SettingsFont.footnote)
-            .foregroundColor(theme.text.tertiary)
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.leading, theme.space.s8)
     }
 
     private func refreshCounts() {

@@ -142,6 +142,10 @@ struct LocalModelCatalogItem: Identifiable {
         /// Already-localized message; when set the page asks before running
         /// `handler`.
         var confirmation: String?
+        /// Already localized; the alert title. Defaults to "<title>?".
+        var confirmationTitle: String?
+        /// Already localized; the confirm button. Defaults to the title.
+        var confirmButtonTitle: String?
         let handler: () -> Void
 
         var id: String { title }
@@ -240,6 +244,8 @@ extension LocalModelCatalogItem {
             let icon: String
             let role: Action.Role
             let confirmation: String?
+            let confirmationTitle: String?
+            let confirmButtonTitle: String?
         }
 
         let id: String
@@ -265,7 +271,9 @@ extension LocalModelCatalogItem {
 
     var drawn: Drawn {
         func look(_ action: Action) -> Drawn.ActionLook {
-            .init(title: action.title, icon: action.icon, role: action.role, confirmation: action.confirmation)
+            .init(
+                title: action.title, icon: action.icon, role: action.role, confirmation: action.confirmation,
+                confirmationTitle: action.confirmationTitle, confirmButtonTitle: action.confirmButtonTitle)
         }
         return Drawn(
             id: id, name: name, subtitle: subtitle, icon: icon,
