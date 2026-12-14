@@ -2453,9 +2453,7 @@ extension FloatingInputCard {
                                     pendingAttachments.removeAll { $0.id == attachment.id }
                                 }
                             },
-                            onTap: {
-                                imagePreview = PendingImagePreview(id: attachment.id, data: data)
-                            }
+                            onTap: { openImagePreview(attachment.id) }
                         )
                     case .imageRef:
                         // Pending attachments are pre-spillover; refs only
@@ -2471,9 +2469,7 @@ extension FloatingInputCard {
                                         pendingAttachments.removeAll { $0.id == attachment.id }
                                     }
                                 },
-                                onTap: {
-                                    imagePreview = PendingImagePreview(id: attachment.id, data: data)
-                                }
+                                onTap: { openImagePreview(attachment.id) }
                             )
                         }
                     case .document, .documentRef:
@@ -2536,10 +2532,17 @@ extension FloatingInputCard {
             )
         }
         .sheet(item: $imagePreview) { preview in
-            PendingImagePreviewSheet(imageData: preview.data, imageId: preview.id.uuidString) {
+            ImageGalleryFullScreenView(items: preview.items, index: preview.startIndex) {
                 imagePreview = nil
             }
+            .imageFullScreenSheetPresentation()
         }
+    }
+
+    private func openImagePreview(_ id: UUID) {
+        let items = ImageGalleryItem.items(from: pendingAttachments)
+        guard let start = items.firstIndex(where: { $0.id == id.uuidString }) else { return }
+        imagePreview = PendingImagePreview(id: id, items: items, startIndex: start)
     }
 
     private func inlinePastedContent(_ attachment: Attachment) {
@@ -7478,36 +7481,13 @@ private struct PendingHarnessSignIn: Identifiable {
     var id: String { option.id }
 }
 
-/// A pending image attachment selected for full-size preview. Carries the raw
-/// bytes (not a decoded `NSImage`) so it stays `Identifiable` and `Equatable`
-/// for `.sheet(item:)`; the sheet decodes lazily.
-private struct PendingImagePreview: Identifiable, Equatable {
+/// The composer's image attachments, opened full size on the tapped one
+/// (`id`). The gallery decodes each image off the main thread through
+/// `ChatImageCache` when it is shown.
+private struct PendingImagePreview: Identifiable {
     let id: UUID
-    let data: Data
-}
-
-/// Full-size preview for a composer image attachment, reusing the chat's
-/// zoom/pan/save viewer. Decoding runs off the main thread via `ChatImageCache`
-/// (a full-size image decode/rasterize on the main actor would stall the UI and
-/// trip app-hang reports), so the viewer fills in once the image is ready.
-private struct PendingImagePreviewSheet: View {
-    let imageData: Data
-    let imageId: String
-    let onDismiss: () -> Void
-
-    @State private var image: NSImage?
-
-    var body: some View {
-        ImageFullScreenView(image: image, altText: "", onDismiss: onDismiss)
-            .imageFullScreenSheetPresentation()
-            .task(id: imageId) {
-                if let cached = ChatImageCache.shared.cachedImage(for: imageId) {
-                    image = cached
-                } else {
-                    image = await ChatImageCache.shared.decode(imageData, id: imageId)
-                }
-            }
-    }
+    let items: [ImageGalleryItem]
+    let startIndex: Int
 }
 
 /// Adds the tap-to-preview gesture and pointing-hand cursor to an image
