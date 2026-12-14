@@ -2,11 +2,9 @@
 //  PhonePairing.swift
 //  osaurus
 //
-//  Adding a device to this Mac's sync account: the one link the QR code
-//  encodes, and the flow every surface that shows the code shares (the
-//  Devices page and the last onboarding step). The iPhone's Camera opens the
-//  link in the Osaurus app, which pairs; without the app, the link is a page
-//  on osaurus.ai that sends the person to get it.
+//  Adding a device to this Mac's sync account: what the QR code encodes, and
+//  the flow every surface that shows the code shares (the Devices page and
+//  the last onboarding step). The Osaurus app's own scanner reads the code.
 //
 
 import Combine
@@ -23,7 +21,14 @@ enum PhonePairingLink {
 
     private static let hosts: Set<String> = ["osaurus.ai", "www.osaurus.ai"]
 
-    /// The link a QR code shows for `payload` (`osaurus-pair:2:<device>:<code>`).
+    /// What the QR code shows for `payload` (`osaurus-pair:2:<device>:<code>`): the payload itself.
+    /// iPhone builds before iOSaurus #23 (TestFlight 1.0 (17) and older) only read text that starts with
+    /// `osaurus-pair:` and ignore the https link, so the link waits until no such build is in use.
+    static func qrText(for payload: String) -> String {
+        payload
+    }
+
+    /// The https link for `payload`, which the iPhone's Camera opens in the app.
     static func url(for payload: String) -> URL {
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
         components.percentEncodedFragment = payload.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed)

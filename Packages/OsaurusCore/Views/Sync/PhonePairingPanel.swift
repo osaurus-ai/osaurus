@@ -2,12 +2,10 @@
 //  PhonePairingPanel.swift
 //  osaurus
 //
-//  The pairing code every surface shows, and what follows it: one QR code to
-//  point the iPhone's camera at, the number both devices show, then the
-//  device added. The code is a link (`PhonePairingLink`), so the same scan
-//  pairs when the app is installed and gets the app when it isn't. The
-//  Devices page and the last onboarding step embed it; `PhonePairingFlow`
-//  runs it.
+//  The pairing code every surface shows, and what follows it: one QR code
+//  for the Osaurus app on the iPhone to scan (`PhonePairingLink.qrText`), the
+//  number both devices show, then the device added. The Devices page and the
+//  last onboarding step embed it; `PhonePairingFlow` runs it.
 //
 
 import AppKit
@@ -57,9 +55,9 @@ struct PhonePairingPanel: View {
     private func codeArea(_ phase: PhonePairingFlow.Phase) -> some View {
         switch phase {
         case let .showingCode(offer):
-            ShareQRCardView(text: PhonePairingLink.url(for: offer.payload).absoluteString)
+            ShareQRCardView(text: PhonePairingLink.qrText(for: offer.payload))
                 .frame(width: qrSide, height: qrSide)
-                .accessibilityLabel(Text("Pairing code for your iPhone's camera", bundle: .module))
+                .accessibilityLabel(Text("Pairing code for the Osaurus app on your iPhone", bundle: .module))
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
         case let .checkNumber(confirmation):
             square {
@@ -131,7 +129,7 @@ struct PhonePairingPanel: View {
         switch phase {
         case .ready: return L("Add your iPhone")
         case .preparing: return L("Getting a code ready…")
-        case .showingCode: return L("Point your iPhone's camera at this code")
+        case .showingCode: return L("Scan this code in the Osaurus app on your iPhone")
         case let .checkNumber(confirmation):
             return confirmation.confirmed
                 ? String(format: L("Waiting for %@"), confirmation.name)
@@ -148,11 +146,11 @@ struct PhonePairingPanel: View {
     private func message(_ phase: PhonePairingFlow.Phase) -> String {
         switch phase {
         case .ready:
-            return L("Show a code here, then point your iPhone's camera at it. Chats and agents follow, end-to-end encrypted.")
+            return L("Show a code here, then scan it with the Osaurus app on your iPhone. Chats and agents follow, end-to-end encrypted.")
         case .preparing:
             return L("This takes a moment the first time.")
         case .showingCode:
-            return L("Osaurus opens on your iPhone and adds it here. No app yet? The same code takes you to it.")
+            return L("Open Osaurus on your iPhone and scan this code on its pairing screen. No app yet? Get the iPhone App first.")
         case let .checkNumber(confirmation):
             return confirmation.confirmed
                 ? String(format: L("Tap Yes on %@ to finish."), confirmation.name)

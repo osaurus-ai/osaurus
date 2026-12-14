@@ -854,6 +854,40 @@
     "Open Automation" : {
 
     },
+    "Open Osaurus on your iPhone and scan this code on its pairing screen. No app yet? Get the iPhone App first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Osaurus auf deinem iPhone und scanne diesen Code auf dem Kopplungsbildschirm. Noch keine App? Wähle zuerst „iPhone-App laden“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone에서 Osaurus를 열고 페어링 화면에서 이 코드를 스캔하세요. 아직 앱이 없나요? 먼저 iPhone 앱 받기를 누르세요."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте Osaurus на iPhone и отсканируйте этот код на экране сопряжения. Приложения ещё нет? Сначала нажмите «Скачать приложение для iPhone»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上打开 Osaurus，在配对界面扫描这个代码。还没有 App？请先点“获取 iPhone App”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上開啟 Osaurus，在配對畫面掃描這個代碼。還沒有 App？請先點「取得 iPhone App」。"
+          }
+        }
+      }
+    },
     "Open Tools" : {
       "localizations" : {
         "de" : {
@@ -928,6 +962,40 @@
     "Osaurus is still naming it." : {
 
     },
+    "Pairing code for the Osaurus app on your iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplungscode für die Osaurus-App auf deinem iPhone"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone의 Osaurus 앱용 페어링 코드"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код сопряжения для приложения Osaurus на iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "供 iPhone 上的 Osaurus App 扫描的配对代码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "供 iPhone 上的 Osaurus App 掃描的配對代碼"
+          }
+        }
+      }
+    },
     "Plan my week" : {
 
     },
@@ -961,6 +1029,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預設"
+          }
+        }
+      }
+    },
+    "Press Show Code, then scan it with the Osaurus app on your iPhone. If the app isn't on your iPhone yet, Get the iPhone App sends you to it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke „Code anzeigen“ und scanne ihn dann mit der Osaurus-App auf deinem iPhone. Ist die App noch nicht auf deinem iPhone, führt dich „iPhone-App laden“ zu ihr."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드 보기를 누른 다음 iPhone의 Osaurus 앱으로 스캔하세요. iPhone에 아직 앱이 없다면 iPhone 앱 받기로 앱을 받을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите «Показать код» и отсканируйте его в приложении Osaurus на iPhone. Если приложения на iPhone ещё нет, кнопка «Скачать приложение для iPhone» приведёт к нему."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按“显示代码”，然后用 iPhone 上的 Osaurus App 扫描它。如果 iPhone 上还没有 App，点“获取 iPhone App”去下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按「顯示代碼」，然後用 iPhone 上的 Osaurus App 掃描它。如果 iPhone 上還沒有 App，點「取得 iPhone App」去下載。"
           }
         }
       }
@@ -1056,6 +1158,40 @@
     "Say what the agent should do in your own words. Osaurus asks only what it needs and fills in the agent's card beside the chat: its name, instructions, tools and model." : {
 
     },
+    "Scan this code in the Osaurus app on your iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne diesen Code in der Osaurus-App auf deinem iPhone"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone의 Osaurus 앱에서 이 코드를 스캔하세요"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируйте этот код в приложении Osaurus на iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上的 Osaurus App 中扫描这个代码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iPhone 上的 Osaurus App 中掃描這個代碼"
+          }
+        }
+      }
+    },
     "Sends this answer." : {
 
     },
@@ -1093,6 +1229,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "已共享給 %@。點按以打開「共享」。"
+          }
+        }
+      }
+    },
+    "Show a code here, then scan it with the Osaurus app on your iPhone. Chats and agents follow, end-to-end encrypted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeige hier einen Code an und scanne ihn dann mit der Osaurus-App auf deinem iPhone. Chats und Agenten folgen, Ende-zu-Ende-verschlüsselt."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기에 코드를 표시한 다음 iPhone의 Osaurus 앱으로 스캔하세요. 채팅과 에이전트가 종단 간 암호화되어 따라옵니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покажите здесь код и отсканируйте его в приложении Osaurus на iPhone. Чаты и агенты перейдут следом со сквозным шифрованием."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这里显示代码，然后用 iPhone 上的 Osaurus App 扫描它。聊天和智能体会随之同步，端到端加密。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在這裡顯示代碼，然後用 iPhone 上的 Osaurus App 掃描它。聊天和代理會隨之同步，端對端加密。"
           }
         }
       }
@@ -233609,40 +233779,6 @@
     "Osaurus opened" : {
 
     },
-    "Osaurus opens on your iPhone and adds it here. No app yet? The same code takes you to it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus öffnet sich auf deinem iPhone und fügt es hier hinzu. Noch keine App? Derselbe Code führt dich zu ihr."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone에서 Osaurus가 열리고 여기에 추가됩니다. 아직 앱이 없나요? 같은 코드로 앱을 받을 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus откроется на iPhone и добавит его сюда. Приложения ещё нет? Этот же код приведёт к нему."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus 会在你的 iPhone 上打开并将其添加到这里。还没有 App？同一个代码会带你去下载。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus 會在你的 iPhone 上開啟並將其加入這裡。還沒有 App？同一個代碼會帶你去下載。"
-          }
-        }
-      }
-    },
     "Osaurus opens the mailbox read-only: checking never marks mail as read. It reads up to 256 KB of each new message." : {
       "localizations" : {
         "de" : {
@@ -236678,40 +236814,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "已複製配對碼"
-          }
-        }
-      }
-    },
-    "Pairing code for your iPhone's camera" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kopplungscode für die Kamera deines iPhones"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone 카메라용 페어링 코드"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Код сопряжения для камеры iPhone"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "供 iPhone 相机扫描的配对代码"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "供 iPhone 相機掃描的配對代碼"
           }
         }
       }
@@ -244739,40 +244841,6 @@
         }
       }
     },
-    "Point your iPhone's camera at this code" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Richte die Kamera deines iPhones auf diesen Code"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone 카메라로 이 코드를 비추세요"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Наведите камеру iPhone на этот код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用 iPhone 相机对准这个代码"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用 iPhone 相機對準這個代碼"
-          }
-        }
-      }
-    },
     "Poll (same header)" : {
       "localizations" : {
         "de" : {
@@ -247272,40 +247340,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按鍵"
-          }
-        }
-      }
-    },
-    "Press Show Code, then point your iPhone's camera at it. If the app isn't on your iPhone yet, the same code takes you to it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drücke „Code anzeigen“ und richte dann die Kamera deines iPhones darauf. Ist die App noch nicht auf deinem iPhone, führt dich derselbe Code zu ihr."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코드 보기를 누른 다음 iPhone 카메라로 비추세요. iPhone에 아직 앱이 없다면 같은 코드로 앱을 받을 수 있습니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нажмите «Показать код» и наведите на него камеру iPhone. Если приложения на iPhone ещё нет, этот же код приведёт к нему."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按“显示代码”，然后用 iPhone 相机对准它。如果 iPhone 上还没有 App，同一个代码会带你去下载。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按「顯示代碼」，然後用 iPhone 相機對準它。如果 iPhone 上還沒有 App，同一個代碼會帶你去下載。"
           }
         }
       }
@@ -309204,40 +309238,6 @@
     "Show 1 more detail" : {
       "comment" : "A button that shows more details.",
       "isCommentAutoGenerated" : true
-    },
-    "Show a code here, then point your iPhone's camera at it. Chats and agents follow, end-to-end encrypted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeige hier einen Code an und richte dann die Kamera deines iPhones darauf. Chats und Agenten folgen, Ende-zu-Ende-verschlüsselt."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "여기에 코드를 표시한 다음 iPhone 카메라로 비추세요. 채팅과 에이전트가 종단 간 암호화되어 따라옵니다."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Покажите здесь код и наведите на него камеру iPhone. Чаты и агенты перейдут следом со сквозным шифрованием."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在这里显示代码，然后用 iPhone 相机对准它。聊天和智能体会随之同步，端到端加密。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在這裡顯示代碼，然後用 iPhone 相機對準它。聊天和代理會隨之同步，端對端加密。"
-          }
-        }
-      }
     },
     "Show a code on this Mac, then scan it with the Osaurus app on your iPhone, or paste its link on another Mac." : {
       "localizations" : {

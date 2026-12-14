@@ -103,10 +103,14 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 - On a Mac, the user chooses **Add Device** on the Devices card of the main window's rail (or in
   Settings → Sharing → Devices, or the last onboarding step). The Mac shows a pairing offer (`SyncCore.pairingOffer(ttlMs:)`)
   as one QR code, renewed while it is on screen.
-- **The pairing link.** The QR code encodes `https://osaurus.ai/pair#<payload>`, where
-  `<payload>` is the offer's `osaurus-pair:2:<device>:<code>` text, percent-encoded only where a
-  URL fragment needs it (`PhonePairingLink` on the Mac). The payload sits in the fragment, so it
-  never reaches a server. `https://osaurus.ai/.well-known/apple-app-site-association` claims
+- **The QR code** encodes the raw offer, `osaurus-pair:2:<device>:<code>`
+  (`PhonePairingLink.qrText` on the Mac). iPhone builds before iOSaurus #23 (TestFlight 1.0 (17)
+  and older) read only that form, so Osaurus 1.0.21's https QR code left them unable to pair
+  (osaurus #3763). The QR code moves to the pairing link below once no such build is in use.
+- **The pairing link.** `https://osaurus.ai/pair#<payload>`, where `<payload>` is the offer's
+  `osaurus-pair:` text, percent-encoded only where a URL fragment needs it
+  (`PhonePairingLink.url` on the Mac). The payload sits in the fragment, so it never reaches a
+  server. `https://osaurus.ai/.well-known/apple-app-site-association` claims
   `/pair` for `4W8QF9VR2F.com.dinoki.osaurus.ios`, so the iPhone's Camera opens the app with the
   link; without the app, the `/pair` page offers it and never reads the fragment (a script
   removes it before analytics load).
