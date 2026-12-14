@@ -76,11 +76,11 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
 | `workflow_setup` | a saved workflow's setup from the phone: model rows' `slot`, key rows' `secret` and folder rows' `folder` in `access.needs`, and `workflowModelChoices`, `setWorkflowModel`, `workflowSecretSealKey`, `setWorkflowSecret`, `setWorkflowFolder` |
 | `workflow_recovery` | `retryWorkflowRun`, and `runId` on `editWorkflow` (Ask Osaurus to Fix It: answered with `brief`) |
 | `mac_paths` | the `listMacFolder` op, and file and folder fields of a `workflow_dialog` answered with a path it listed (§5.12) |
-| `mac_paths_paged` | `listMacFolder` takes `offset` and answers a page at a time (`total`, `nextOffset`), says which starting place will ask (`access`), and answers `waiting_for_permission`, `not_permitted`, `still_reading` (§5.12) |
+| `mac_paths_paged` | `listMacFolder` takes `offset` and answers a page at a time (`total`, `nextOffset`, `capped`), lists only Desktop, Documents and Downloads, says which starting place will ask (`access`), and answers `waiting_for_permission`, `not_permitted`, `still_reading` (§5.12) |
 | `workflow_test_file_inputs` | `tryWorkflowDraft` takes `files` the phone attached for file fields, as `runWorkflow` does (§5.4, §5.11) |
 | `workflow_cancel` | the `cancelWorkflowRun` op: the iPhone's Stop on a run page (§5.4) |
 | `directory_models` | each directory entry carries the agent's `model`, and the agent directory conversation carries the models message (§5.2) too, so a new iPhone has both before the manage conversation arrives |
-| `privacy_settings` | `privacy` in the manage state (the Privacy Filter page's switches: `enabled`, `skipCodeBlocks`, `encryptedChat`), the `setPrivacy` and `forgetRedactions` ops (§5.1) |
+| `privacy_settings` | `privacy` in the manage state (the Privacy Filter page's switches: `enabled`, `skipCodeBlocks`, `encryptedChat`), the `setPrivacy` and `forgetRedactions` ops (§5.1). Turning a protection off waits for the Mac (`confirm_on_mac`), and a Member device can't (`admin_required`) |
 
 - The iPhone MUST check a flag before it writes a record or op that the flag covers, and MUST
   NOT expect a v2 record from a Mac whose directory doesn't list its flag. A directory without
@@ -700,12 +700,12 @@ and appends to it, and each request has a unique `id`:
 | `setWorkflowModel` | `workflowId`, `slot`, `model` (`workflow_setup`): the slot's model, empty for the workflow's choice. Signed requests only | — |
 | `workflowSecretSealKey` | `workflowId`, `key` (`workflow_setup`): a one-use X25519 key (in memory, 10 min, one use) for that key of that workflow. Typed keys only: `sign_in_only` for an OAuth sign-in. Signed requests only | `{sealId, sealKey}` |
 | `setWorkflowSecret` | `workflowId`, `key`, `sealId`, `sealed {enc, ct}` (`workflow_setup`): the value sealed to that key (HPKE, `PairingKeyEnvelope` suite, info `osaurus-sync-workflow-secret-v1:<sealId>:<workflowId lowercased>:<key>`), so no synced record holds it readable. Stored as the Set Up sheet's "only this workflow" save. `seal_expired` for a used, expired or mismatched key. Signed requests only | — |
-| `setWorkflowFolder` | `workflowId`, `key`, `path` (`workflow_setup`): the folder a workflow's folder `key` uses (folder rows carry `folder`). Only a path this Mac listed to the phone (`listMacFolder`), inside home, nothing hidden or in ~/Library: `folder_not_allowed` otherwise. Signed requests only | — |
+| `setWorkflowFolder` | `workflowId`, `key`, `path` (`workflow_setup`): the folder a workflow's folder `key` uses (folder rows carry `folder`). Only a path this Mac listed to the phone (`listMacFolder`), in Desktop, Documents or Downloads, nothing hidden: `folder_not_allowed` otherwise. Signed requests only | — |
 | `workflowDraftSetup` | `sessionId`, `draftId` (`workflow_setup`): what a draft's test needs, as the Set Up Test Run wizard opens on: its steps (Review aside), each `{title, icon, state: done|required|optional, rows}` with every requirement as a `WorkflowAccessRow` carrying `slot` / `secret` / `folder` where the phone can set it (index presence only). `workflowModelChoices`, `setWorkflowModel`, `workflowSecretSealKey`, `setWorkflowSecret` and `setWorkflowFolder` take `sessionId` + `draftId` in place of `workflowId` to set the draft's test settings (a key's seal info then names the draft id). Signed requests only | `{steps}` |
 | `retryWorkflowRun` | `runId` (`workflow_recovery`): Retry from Failed Step, as the Mac's run page (`WorkflowRunService.retry`). `cant_retry` with the Mac's reason. Signed requests only | `{runId}` of the new run |
 | `listMacFolder` | `path?`, `offset?` (`mac_paths`, `mac_paths_paged`, §5.12). Signed requests only | the listing |
 | `cancelWorkflowRun` | `runId` (`workflow_cancel`, §5.4): stops a run still going, as the Mac's Stop does; `already_finished` or `run_not_found` otherwise. Signed requests only, as `runWorkflow` | `{runId}` |
-| `setPrivacy` | any of `privacyEnabled` (Scrub Personal Data Before Sending to Cloud Providers), `skipCodeBlocks`, `encryptedChat` (Encrypt Chats With Attested Models) (`privacy_settings`). One left out stays as it is. `bad_request` naming none. Signed requests only | `{enabled, skipCodeBlocks, encryptedChat}` as they now are |
+| `setPrivacy` | any of `privacyEnabled` (Scrub Personal Data Before Sending to Cloud Providers), `skipCodeBlocks`, `encryptedChat` (Encrypt Chats With Attested Models) (`privacy_settings`). One left out stays as it is. `bad_request` naming none. Turning a protection on is done at once. Turning one off (`privacyEnabled` or `encryptedChat` false, or `skipCodeBlocks` true) is never done by the phone alone: from an Admin device (or any device on a version 1 account) it answers `confirm_on_mac`, the Mac asks the person there, and once they allow it the change is made, the Mac shows a notice naming the device, and the manage state's `privacy` follows; from a Member device it answers `admin_required` and the Mac isn't asked. Signed requests only | `{enabled, skipCodeBlocks, encryptedChat}` as they now are |
 | `forgetRedactions` | — (`privacy_settings`): Forget Redactions in Every Conversation, as the Mac's Privacy Filter page. Signed requests only | — |
 
 Op notes:
@@ -1297,17 +1297,21 @@ Its actions, signed requests only:
 A form's file or folder field names a path on the Mac. A path typed on the phone is never taken; the
 phone answers with one the Mac listed to it in the last 30 minutes.
 
-`listMacFolder {path?}` answers with one folder of the Mac's home folder, or with no `path` the
-starting places (Home, Desktop, Documents, Downloads):
+`listMacFolder {path?}` answers with one folder in the Mac's Desktop, Documents or Downloads, or with
+no `path` those starting places:
 
 ```json
-{ "path": "/Users/me/Documents", "name": "Documents", "parent": "/Users/me",
-  "entries": [ { "name": "Reports", "path": "/Users/me/Documents/Reports", "folder": true } ],
+{ "path": "/Users/me/Documents/Reports", "name": "Reports", "parent": "/Users/me/Documents",
+  "entries": [ { "name": "2026", "path": "/Users/me/Documents/Reports/2026", "folder": true } ],
   "truncated": true }
 ```
 
-- Folders first, then files, by name. Nothing hidden and nothing in `~/Library` is listed or taken.
+- Folders first, then files, by name. Only Desktop, Documents and Downloads and what's in them are
+  listed or taken: not the home folder itself, nor any other folder in it, nor anything hidden. A link
+  is listed only when it leads inside one of them. `parent` is absent at a starting place.
   Errors: `not_allowed`, `folder_not_found`.
+- At most 2,000 entries of a folder are read; a folder holding more answers `capped: true` and lists
+  only those.
 - With `mac_paths_paged`: a page holds as many entries as fit the 16 KiB result cap. `total` is the
   folder's count, `nextOffset` where the next page starts (absent on the last), sent back as `offset`.
   `truncated` is set while more follow, so a phone that doesn't page shows the first page. The first
@@ -1318,6 +1322,12 @@ starting places (Home, Desktop, Documents, Downloads):
   Disk Access: the prompt waits on the Mac, which says so too) or `still_reading`; the read goes on,
   and the phone asks again for the listing. `not_permitted`: macOS refused it (System Settings ›
   Privacy & Security › Files & Folders).
+- On a version 2 account a Member device doesn't raise that prompt by itself: its first ask for a
+  place that would prompt makes the Mac ask the person there whether the device may open it, and is
+  answered `waiting_for_permission` until they allow it (the read, and macOS's prompt, then start on
+  the phone's next ask). If they don't allow it, the device's asks for that place answer
+  `not_permitted` for ten minutes. An Admin device, or any device on a version 1 account, raises the
+  prompt as before.
 - The listed folder itself and every entry can then be given as a `submit` value (§4.1) for a file
   or folder field. Any other path keeps what the Mac would start the field with.
 - A phone with this flag treats file and folder fields as ones it fills in, whatever

@@ -426,7 +426,32 @@ syncs. This Mac itself is always allowed.
   list reads **Can't use this Mac**. Asking on this Mac the first time such a device makes a
   request isn't built yet.
 - **Not covered.** Management requests (`SyncManageFeed`) and owner turns in served chats still
-  take any current device of the account.
+  take any current device of the account, with the two exceptions below.
+
+### What a phone can't do alone
+
+Two management requests depend on the role of the device that signed them (`SyncRequester`, from
+the account's device list: Admin or Member on version 2; version 1 has no roles and every device
+counts as an Admin here). A device that isn't a current one (removed, or still waiting for
+approval) counts as neither and is refused.
+
+- **Privacy protections** (`setPrivacy`, `SyncPrivacySettings`). Turning the Privacy Filter or
+  encrypted chats on, or Skip Code Blocks off, is done at once from any device. Turning one off
+  never is: from an Admin device the request answers `confirm_on_mac` and this Mac asks the person
+  there ("<device> wants to turn off the Privacy Filter"; **Turn Off** / **Don't Allow**). Once
+  allowed, and only if the device may still ask, the change is made and a warning toast says
+  "<device> turned off the Privacy Filter". A Member device is answered `admin_required` and this
+  Mac isn't asked. A newer request from the same device replaces an unanswered one.
+- **Folders** (`listMacFolder`, `SyncMacFolders`). The phone can list only Desktop, Documents and
+  Downloads and what's in them, at most 2,000 entries of a folder, read on a queue two at a time.
+  Without Full Disk Access, the first read of one of them raises macOS's prompt. An Admin device
+  may raise it; a Member device's first ask makes this Mac ask "Let <device> open your Downloads
+  folder?" first, answering the phone `waiting_for_permission` until the person allows it. **Don't
+  Allow** answers that device's asks for that place `not_permitted` for ten minutes. A place that
+  has opened once on this Mac (kept across launches) doesn't prompt again, so it doesn't ask.
+
+Both questions use `SyncMacConfirmation`: a themed alert in the focused chat window, else over
+other apps, one per device and request. They never sync to the phone.
 
 ## What the core guarantees
 
