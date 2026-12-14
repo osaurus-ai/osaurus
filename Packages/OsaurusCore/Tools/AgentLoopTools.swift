@@ -194,14 +194,12 @@ public final class CompleteTool: OsaurusTool, @unchecked Sendable {
     public let name = "complete"
     static let staleSessionTodoReason = "stale_session_todo"
     public let description =
-        "OPTIONAL closure for a multi-step task tracked with `todo`: call it when the user "
-        + "explicitly asks you to mark the task complete, or when tracked work is honestly "
-        + "blocked and cannot be finished. Otherwise a successful task does not need this tool: "
-        + "mark every todo item checked, answer the user normally, and stop. When called, "
-        + "the summary must state WHAT was done, HOW it was verified, and what remains if blocked. "
-        + "Invoke this through the structured tool protocol only, never by typing `complete(...)` "
-        + "into the answer, and never alongside another tool call. Vague summaries (`done`, `looks "
-        + "good`, `complete`) are rejected."
+        "OPTIONAL closure for a `todo`-tracked task: call when the user explicitly asks you to mark "
+        + "the task complete or tracked work is blocked. A successful task does not need this tool: "
+        + "check off every todo item, answer normally, and stop. Summary must state WHAT was done, "
+        + "HOW it was verified, and what remains if blocked. Use the structured tool protocol only, "
+        + "never by typing `complete(...)` in the answer or alongside another tool call. Vague "
+        + "summaries (`done`, `looks good`) are rejected."
 
     public let parameters: JSONValue? = .object([
         "type": .string("object"),
@@ -365,19 +363,13 @@ private let kMaxClarifyOptionLength = 80
 public final class ClarifyTool: OsaurusTool, @unchecked Sendable {
     public let name = "clarify"
     public let description =
-        "Ask the user a single critical question ONLY when the request itself is genuinely "
-        + "under-specified or ambiguous — e.g. multiple matching files/targets for an edit or "
-        + "delete, or contradictory requirements where guessing wrong would change the result. "
-        + "When you must ask the user to choose or confirm before acting, call this tool instead "
-        + "of asking in plain text. Never use `clarify` merely to report that a requested file or "
-        + "data is missing — answer directly in plain text when data does not exist. A fully "
-        + "specified task, even a large multi-step one, is NOT ambiguous: plan it and start. The "
-        + "conversation pauses; the user's next message becomes your answer. For minor preferences "
-        + "or recoverable choices, pick a sensible default and proceed instead of pausing. When "
-        + "the answer is one of a finite set (≤6 short choices), pass them as `options` so the "
-        + "user can pick with a tap instead of typing — e.g. `options: [\"Postgres\", \"SQLite\"]`. "
-        + "Set `allowMultiple` to true only when the user genuinely needs to pick more than one "
-        + "(e.g. \"which platforms?\")."
+        "Ask one critical question ONLY when the request is genuinely ambiguous or under-specified "
+        + "(e.g. multiple matching targets for an edit/delete, or conflicting requirements). When "
+        + "you must ask the user to choose or confirm before acting, call this tool instead of "
+        + "asking in plain text. Never use `clarify` merely to report missing files or data — "
+        + "answer directly in plain text. Fully specified tasks are NOT ambiguous: plan and start; "
+        + "for minor choices, pick a sensible default. Pass finite choices (≤6) in `options`; set "
+        + "`allowMultiple` only when multiple picks are needed."
 
     public let parameters: JSONValue? = .object([
         "type": .string("object"),
