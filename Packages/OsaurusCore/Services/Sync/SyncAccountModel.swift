@@ -45,6 +45,9 @@ final class SyncAccountModel: ObservableObject {
     private weak var versionCore: SyncCore?
     /// One removal sends `selfRevoked`, and on version 2 `wiped` too: one notice for both.
     private var removalAnnounced = false
+    /// The version last read from an open core. Unlike `accountVersion` it outlives the core closing,
+    /// as it does while a removed Mac reopens, so the removal notice goes by it.
+    private var knownVersion: UInt32 = 1
 
     private init() {}
 
@@ -109,6 +112,7 @@ final class SyncAccountModel: ObservableObject {
             guard SyncService.shared.core === core, !self.readsAsRemoved(snapshot.version, core: core) else { return }
             self.versionCore = core
             self.accountVersion = snapshot.version
+            self.knownVersion = snapshot.version
             self.role = snapshot.role
             self.blockers = snapshot.blockers
             self.holdsUnsavedPhrase = snapshot.holdsPhrase
@@ -181,11 +185,11 @@ final class SyncAccountModel: ObservableObject {
     }
 
     /// Removed from a version 2 account, the core has already wiped this Mac when either event
-    /// arrives, so the notice goes by the version known before (`readsAsRemoved`).
+    /// arrives, so the notice goes by the version known before (`readsAsRemoved`, `knownVersion`).
     private func announceRemoval(wiped: Bool) {
         guard !removalAnnounced else { return }
         removalAnnounced = true
-        if isVersion2 || wiped {
+        if knownVersion >= 2 || wiped {
             removedFromAccount = true
             SyncRemovedNotice.record()
             ToastManager.shared.warning(

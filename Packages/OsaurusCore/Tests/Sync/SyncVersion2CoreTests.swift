@@ -340,6 +340,30 @@ struct SyncVersion2CoreTests {
         }
     }
 
+    /// Reopening after the wipe closes the core first, and a refresh then forgets the version
+    /// before `selfRevoked` may be handled: the notice still goes by the version read before.
+    @Test
+    func aRemovalHandledWhileTheCoreIsClosedSaysVersion2() async throws {
+        try await ChatHistoryTestStorage.run {
+            SyncRemovedNotice.dismiss()
+            defer { SyncRemovedNotice.dismiss() }
+            let account = SyncAccountModel.shared
+            _ = try await upgradedMac()
+            SyncService.shared.close()
+            account.refresh()
+            #expect(account.accountVersion == nil)
+            ToastManager.shared.dismissAll()
+
+            NotificationCenter.default.post(
+                name: SyncService.didReceiveEventNotification, object: nil,
+                userInfo: [SyncService.eventUserInfoKey: CoreEvent.selfRevoked])
+            try await waitUntil("the Mac says so") { !ToastManager.shared.toasts.isEmpty }
+            #expect(ToastManager.shared.toasts.map(\.title) == ["This Mac was removed from your Osaurus account"])
+            #expect(account.removedFromAccount)
+            account.dismissRemovedNotice()
+        }
+    }
+
     @Test
     func removedFromAVersion1AccountTheMacSaysSyncStopped() async throws {
         try await ChatHistoryTestStorage.run {
