@@ -4127,8 +4127,11 @@ struct NavigatorActivityIndicator: View {
         ZStack {
             switch status {
             case .working:
+                // Accent over a neutral track: themes can't override status
+                // colors, and the arc needs a track it stands out from.
                 NavigatorActivityComet(
-                    color: theme.status.info.foreground,
+                    color: theme.assignedColor("component.library.41.elements.progress.accent", fallback: theme.border.focus),
+                    trackColor: theme.assignedColor("component.library.41.elements.progress.border", fallback: theme.border.subtle),
                     outline: outline,
                     lineWidth: Self.lineWidth,
                     isStill: reduceMotion
@@ -4158,11 +4161,10 @@ struct NavigatorActivityIndicator: View {
 /// rounded-square track stays put.
 private struct NavigatorActivityComet: View {
     let color: Color
+    let trackColor: Color
     let outline: RoundedRectangle
     let lineWidth: CGFloat
     let isStill: Bool
-
-    @Environment(\.theme) private var theme
 
     private static let period: TimeInterval = 1.2
     private static let arcFraction: Double = 0.25
@@ -4200,7 +4202,7 @@ private struct NavigatorActivityComet: View {
     }
 
     private var track: some View {
-        outline.stroke(theme.rule(around: color), lineWidth: lineWidth)
+        outline.stroke(trackColor, lineWidth: lineWidth)
     }
 }
 

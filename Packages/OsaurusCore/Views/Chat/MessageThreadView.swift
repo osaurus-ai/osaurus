@@ -169,11 +169,9 @@ struct ScrollToBottomButton: View {
                     .glyphSize(.caption, weight: .semibold)
                     .foregroundColor(theme.text.secondary)
                     .frame(width: 32, height: 32)
-                    .background(
-                        Circle()
-                            .fill(theme.surface.subtle)
-                            .themeElevation(theme.elevation.raised)
-                    )
+                    .background(Circle().fill(theme.surface.subtle))
+                    .overlay(Circle().strokeBorder(theme.border.default, lineWidth: theme.stroke.default))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .padding(.bottom, theme.space.s12)

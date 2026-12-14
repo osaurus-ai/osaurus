@@ -256,7 +256,7 @@ enum ThemeTokenPolicy {
         "codeHighlightTheme", "messages",
     ]
     private static let preferenceKeys: Set<String> = [
-        "accent", "tone", "contrast", "corners", "transparency", "readability",
+        "accent", "tone", "contrast", "corners", "transparency", "scrollBars", "chatMinimap", "readability",
     ]
     private static let readabilityKeys: Set<String> = [
         "uiFont", "codeFont", "readingSize", "lineSpacing", "strongerOutlines", "largerControls",

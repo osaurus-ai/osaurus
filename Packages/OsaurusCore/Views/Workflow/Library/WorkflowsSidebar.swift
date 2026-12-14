@@ -566,7 +566,7 @@ struct WorkflowsSidebarWorkflowRow: View {
                     }
             }
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
         .clipShape(RoundedRectangle(cornerRadius: cardTheme.radius.xlarge, style: .continuous))
         .settingsChrome(.overlay)
         .environment(\.theme, cardTheme)

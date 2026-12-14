@@ -2440,7 +2440,7 @@ extension FloatingInputCard {
     }
 
     private var inlinePendingAttachmentsPreview: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: AttachmentInspectionStyle.rowGap(theme)) {
                 ForEach(pendingAttachments) { attachment in
                     switch attachment.kind {
@@ -2513,6 +2513,7 @@ extension FloatingInputCard {
             .padding(.top, theme.space.s4)
             .padding(.trailing, theme.space.s4)
         }
+        .scrollIndicators(.never)
         .frame(height: pendingAttachmentRowHeight + theme.space.s4)
         .sheet(item: $pastedContentPreview) { attachment in
             PastedContentSheet(attachment: attachment) {
@@ -2936,10 +2937,11 @@ extension FloatingInputCard {
                 // than probe layout candidates so the sidebar animation, which
                 // changes this width every frame, only triggers one cheap
                 // cluster build per frame instead of ViewThatFits's three.
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     toggleChipCluster(compact: chipsCompact)
                         .padding(.vertical, theme.space.s2)
                 }
+                .scrollIndicators(.never)
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     proxy.size.width
                 } action: { width in
@@ -7937,7 +7939,7 @@ private struct ContextBreakdownPopover: View {
     var body: some View {
         // The card hugs its content up to `maxPopoverHeight`; a long
         // "System Prompt" drill-down scrolls past that.
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical) {
             contentStack
                 .padding(PickerCardMetrics.padding)
                 .fixedSize(horizontal: false, vertical: true)
@@ -7947,6 +7949,7 @@ private struct ContextBreakdownPopover: View {
                     onHeightChange(min(height, maxPopoverHeight))
                 }
         }
+        .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize)
         .frame(
             width: cardMetrics?.visibleSize.width ?? PickerCardMetrics.infoCardWidth,

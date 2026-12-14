@@ -348,7 +348,7 @@ private extension SidebarNavigation {
                 }
                 .padding(.bottom, theme.space.s8)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .onChange(of: selection) { _, newValue in
                 // No anchor: scroll only as far as it takes to show the row,
                 // so a click on a visible row leaves the list where it is.

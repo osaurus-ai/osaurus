@@ -4,7 +4,7 @@ A theme paints every Osaurus window: colors, fonts and readability. Pick one in
 **Settings → General → Appearance → Theme** or **View → Theme**.
 
 Themes are generated, not hand-painted. A theme stores a few choices (accent,
-tone, contrast, corners, transparency, readability) plus optional token overrides. Osaurus
+tone, contrast, corners, transparency, scroll bars, readability) plus optional token overrides. Osaurus
 layers them onto the bundled design library (`design-library.json`) and checks
 the result for contrast. Every theme therefore keeps the same components,
 spacing and states, and the default **Osaurus** theme is the bundled design
@@ -42,6 +42,14 @@ across Osaurus while it is open; **Cancel** puts the saved theme back.
   more through, and **Solid** makes them opaque. The window keeps three tones
   at every level: content, the opaque sidebar, and the rail. macOS **Reduce
   Transparency** and **Increase Contrast** make every theme solid.
+- **Scroll Bars**: **When Scrolling** (the default) shows overlay scroll bars
+  only while you scroll, even with a mouse connected. **Minimal** is the same,
+  thinner and fainter. **Follow macOS** leaves it to System Settings →
+  Appearance → Show scroll bars. macOS **Always** wins over every choice. The
+  choice applies to scroll views on screen right away and to every scroll view
+  from the next launch.
+- **Chat Minimap**: the markers at a chat's right edge, one per message you
+  sent. Hover them to open a list and jump to a message. On by default.
 - **Readability**: **Reading Size** (Default, Large, Larger; stacks with
   Text Size), **Line Spacing** (Default, Relaxed), **Interface Font** and
   **Code Font**, **Stronger Outlines** and **Larger Controls**.
@@ -73,6 +81,7 @@ theme whose id is already taken gets a new one.
   },
   "preferences": {
     "accent": { "swatch": "blue" },
+    "chatMinimap": true,
     "contrast": "standard",
     "corners": "rounded",
     "readability": {
@@ -83,6 +92,7 @@ theme whose id is already taken gets a new one.
       "strongerOutlines": false,
       "uiFont": "Atkinson Hyperlegible"
     },
+    "scrollBars": "whenScrolling",
     "tone": "cool",
     "transparency": "frosted"
   },
@@ -93,6 +103,9 @@ theme whose id is already taken gets a new one.
 
 - `preferences.accent` is `{ "swatch": "teal" | "blue" | "violet" | "rose" | "amber" | "green" | "graphite" }`
   or `{ "custom": "#RRGGBB" }`.
+- `preferences.scrollBars` is `"system"`, `"whenScrolling"` (the default when
+  left out) or `"minimal"`.
+- `preferences.chatMinimap` is `true` (the default when left out) or `false`.
 - `codeHighlightTheme` (optional) names the syntax highlighting theme for code
   blocks. `messages` (optional) has `showInlineAvatar` and `showAgentName`.
 - Unknown keys are rejected so typos surface instead of silently doing

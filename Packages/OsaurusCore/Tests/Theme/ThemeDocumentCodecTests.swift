@@ -31,6 +31,8 @@ struct ThemeDocumentCodecTests {
                 contrast: .high,
                 corners: .subtle,
                 transparency: .glass,
+                scrollBars: .minimal,
+                chatMinimap: false,
                 readability: ThemeReadability(
                     uiFont: "Atkinson Hyperlegible", codeFont: "Menlo", readingSize: .larger,
                     lineSpacing: .relaxed, strongerOutlines: true, largerControls: true
@@ -71,6 +73,36 @@ struct ThemeDocumentCodecTests {
     @Test func preferencesWithoutTransparencyAreFrosted() throws {
         let preferences = try JSONDecoder().decode(ThemePreferences.self, from: Data(#"{"tone":"cool"}"#.utf8))
         #expect(preferences.transparency == .frosted)
+    }
+
+    @Test func preferencesWithoutScrollBarsShowThemWhenScrolling() throws {
+        let preferences = try JSONDecoder().decode(ThemePreferences.self, from: Data(#"{"tone":"cool"}"#.utf8))
+        #expect(preferences.scrollBars == .whenScrolling)
+    }
+
+    @Test func scrollBarsIsAKnownPreferenceKey() {
+        var document = ThemePresets.osaurus
+        document.preferences.scrollBars = .minimal
+        let text = ThemeDocumentCodec.encodeString(document)
+        #expect(text.contains("\"scrollBars\""))
+        let validation = ThemeTokenPolicy.validateJSON(text, base: ThemeCompiler.library)
+        #expect(validation.findings.filter { $0.severity == .error }.isEmpty)
+        #expect(validation.document?.preferences.scrollBars == .minimal)
+    }
+
+    @Test func preferencesWithoutChatMinimapShowIt() throws {
+        let preferences = try JSONDecoder().decode(ThemePreferences.self, from: Data(#"{"tone":"cool"}"#.utf8))
+        #expect(preferences.chatMinimap)
+    }
+
+    @Test func chatMinimapIsAKnownPreferenceKey() {
+        var document = ThemePresets.osaurus
+        document.preferences.chatMinimap = false
+        let text = ThemeDocumentCodec.encodeString(document)
+        #expect(text.contains("\"chatMinimap\""))
+        let validation = ThemeTokenPolicy.validateJSON(text, base: ThemeCompiler.library)
+        #expect(validation.findings.filter { $0.severity == .error }.isEmpty)
+        #expect(validation.document?.preferences.chatMinimap == false)
     }
 
     @Test func newerSchemaVersionFailsToDecode() throws {
