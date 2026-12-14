@@ -195,18 +195,29 @@ extension ChatMessage {
         var leaves: [String] = []
         collectStringLeaves(root, into: &leaves)
         for leaf in leaves { everywhere[leaf, default: 0] += 1 }
-        let blanked = frame.filter { everywhere[$0.key] == $0.value }.keys
+        let blanked = frame.filter { everywhere[$0.key] == $0.value }
         var out = content
         // Longest first, so a value inside a longer one isn't blanked before it.
-        for value in blanked.sorted(by: { $0.count > $1.count }) {
-            guard
-                let token = try? JSONSerialization.data(
-                    withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]),
-                let quoted = String(data: token, encoding: .utf8)
-            else { continue }
-            out = out.replacingOccurrences(of: quoted, with: String(repeating: " ", count: quoted.count))
+        for (value, count) in blanked.sorted(by: { $0.key.count > $1.key.count }) {
+            // As the content may spell it: slashes escaped or not.
+            let spellings = Set(
+                [JSONSerialization.WritingOptions.withoutEscapingSlashes, []].compactMap { options in
+                    (try? JSONSerialization.data(withJSONObject: value, options: options.union(.fragmentsAllowed)))
+                        .flatMap { String(data: $0, encoding: .utf8) }
+                })
+            // Only where the text holds it exactly as often as the frame does: the same quoted run as an object's key
+            // or at the end of an escaped quote (`"say \"fetch"`) is outside text, and so is everything here then.
+            guard spellings.reduce(0, { $0 + Self.occurrences(of: $1, in: content) }) == count else { continue }
+            for quoted in spellings {
+                out = out.replacingOccurrences(of: quoted, with: String(repeating: " ", count: quoted.count))
+            }
         }
         return out
+    }
+
+    private static func occurrences(of token: String, in text: String) -> Int {
+        guard !token.isEmpty else { return 0 }
+        return text.components(separatedBy: token).count - 1
     }
 
     /// The Desktop's own values in a `workflow_test` result, at fixed positions only: the run's `run_id` and

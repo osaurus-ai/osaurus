@@ -261,6 +261,25 @@ struct WorkflowAgentStepPrivacyTests {
         #expect(testTranscript(result).scrubbableTexts().joined().contains("\"fetch\""))
     }
 
+    @Test func aFrameValueAlsoAnOutputsKeyIsScanned() {
+        // `jdoe` is the step's id and a key in its output: both stay, as the key is outside text.
+        let result = #"{"nodes":[{"id":"jdoe","status":"done","output":{"jdoe":"x"}}]}"#
+        let texts = testTranscript(result).scrubbableTexts().joined()
+        #expect(texts.components(separatedBy: "\"jdoe\"").count - 1 == 2)
+    }
+
+    @Test func aFrameValueEndingAnEscapedQuoteInAnOutputIsScanned() {
+        // The output `say "fetch` is written `"say \"fetch"`, which holds `"fetch"`: nothing of it is blanked.
+        let result = #"{"nodes":[{"id":"fetch","status":"done","output":"say \"fetch"}]}"#
+        let texts = testTranscript(result).scrubbableTexts().joined()
+        #expect(texts.contains(#"say \"fetch""#))
+    }
+
+    @Test func aModelIdWithEscapedSlashesIsBlanked() {
+        let result = #"{"nodes":[{"id":"draft","status":"done","model":"anthropic\/claude-haiku-5-5"}]}"#
+        #expect(!testTranscript(result).scrubbableTexts().joined().contains("claude-haiku"))
+    }
+
     @Test func examplesModeFailuresAreFramedAsRuns() {
         let result =
             #"{"ok":true,"result":{"status":"failed","examples":[{"example":"Priya's order","#

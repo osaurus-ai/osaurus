@@ -398,7 +398,6 @@ final class PrivacyReviewService {
         let stateId = state.id
         remoteStates[stateId] = state
         raiseAttention(for: state)
-        offerOnThisMac(state)
         print("[PrivacyReview] remote review \(stateId) parked for session \(sessionId): \(detections.count) item(s), waiting on the phone")
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<PrivacyReviewOutcome, Never>) in
@@ -408,6 +407,8 @@ final class PrivacyReviewService {
                     }
                     cont.resume(returning: outcome)
                 }
+                // Once it can be answered: a Mac window that answers at once still ends the wait.
+                offerOnThisMac(state)
             }
         } onCancel: {
             Task { @MainActor in

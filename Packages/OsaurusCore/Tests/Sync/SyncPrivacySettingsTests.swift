@@ -16,14 +16,13 @@ extension SyncMacHookTests {
     @MainActor
     struct SyncPrivacySettingsTests {
 
-        /// A private privacy store and the encrypted-chat default put back after `body`.
+        /// A private privacy store (the privacy suites' shared sandbox) and the encrypted-chat default put back
+        /// after `body`.
         private func isolated(_ body: () async throws -> Void) async rethrows {
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            PrivacyFilterStore.setOverrideDirectory(dir)
+            let sandbox = await acquirePrivacyStoreSandbox("SyncPrivacySettingsTests")
             let encrypted = UserDefaults.standard.object(forKey: OsaurusRouter.encryptedChatDefaultsKey)
             defer {
-                PrivacyFilterStore.setOverrideDirectory(nil)
-                try? FileManager.default.removeItem(at: dir)
+                sandbox.release()
                 UserDefaults.standard.set(encrypted, forKey: OsaurusRouter.encryptedChatDefaultsKey)
             }
             try await body()
@@ -257,8 +256,10 @@ extension SyncMacHookTests {
 
         @Test("forgetRedactions succeeds")
         func forget() async {
-            let request = SyncDeviceFeedContract.ManageRequest(id: "r1", op: .forgetRedactions, requestedMs: 1)
-            #expect(await SyncManageFeed.perform(request).ok)
+            await isolated {
+                let request = SyncDeviceFeedContract.ManageRequest(id: "r1", op: .forgetRedactions, requestedMs: 1)
+                #expect(await SyncManageFeed.perform(request).ok)
+            }
         }
 
         @Test("the manage state carries the switches")
