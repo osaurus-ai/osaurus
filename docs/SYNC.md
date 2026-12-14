@@ -288,16 +288,27 @@ On a version 1 account with the switch on, the Devices page shows **Upgrade Acco
 
 ### Add Device
 
+**What the QR code shows** (`PhonePairingLink.qrText`, osaurus #3763). A version 1 offer
+(`osaurus-pair:2:`, the version 1 Devices page and onboarding) is the raw payload: iPhone builds
+before iOSaurus #23 (TestFlight 1.0 (17)) read only text that starts with `osaurus-pair:` and
+silently ignore the https link, so Osaurus 1.0.21's link left them with no way to pair. A
+version 2 offer (`osaurus-pair:3:`) is the https link: only iPhone builds that read the link can
+join a version 2 account, and the Camera opens the app with it. Without a camera that scans, the
+iPhone's **Enter Link from Mac** takes the raw payload (version 2: the sheet's pairing link;
+version 1: **Adding a Mac?** → **Show Pairing Link**), and on version 2 the typed code works on
+the same network.
+
 On version 2 **Add Device** opens `SyncAddDeviceSheet` instead of the version 1 sheet, after the
 owner check, and only on an admin device; a member Mac shows **This Mac Is a Member** and the
 button is disabled. The screens follow the core's client guide ("Pairing into a version 2
 account"):
 
-- **Offer.** `pairingOffer(ttlMs: 120_000)`. The QR code (the `osaurus-pair:3:` payload in a
-  `PhonePairingLink`), the typed code grouped "123 456", "Scan this code with the new device. Or,
+- **Offer.** `pairingOffer(ttlMs: 120_000)`. The QR code (`PhonePairingLink.qrText`: the
+  `osaurus-pair:3:` payload as `https://osaurus.ai/pair#…`, which the iPhone's Camera opens in
+  the app), the typed code grouped "123 456", "Scan this code with the new device. Or,
   on the same network, choose <this Mac's name> on it and type these digits.", a two-minute
   countdown, and the payload
-  to paste on another Mac. This Mac never shows the new device's digits. Cancel or closing the
+  to paste on another Mac or in an iPhone's **Enter Link from Mac**. This Mac never shows the new device's digits. Cancel or closing the
   sheet calls `cancelPairing()`.
 - **Approval** (`pairingApproval`). "Add <name>?" with its platform icon and a role picker set to
   the event's `role` (Admin for a Mac or PC, Member for a phone, never more than the device

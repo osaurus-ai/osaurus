@@ -2,7 +2,7 @@
 //  PhonePairingTests.swift
 //  OsaurusCoreTests
 //
-//  The pairing link the QR code shows, the phases the pairing panel walks
+//  What the QR code shows, the pairing link, the phases the pairing panel walks
 //  through, the Devices rail dot, and the legacy 6-digit gate.
 //
 
@@ -14,6 +14,46 @@ import Testing
 
 struct PhonePairingLinkTests {
     private static let payload = "osaurus-pair:2:dev_9f3A-b_c:K7Q2-M4XZ"
+
+    private static let version2Payload = "osaurus-pair:3:dev_9f3A-b_c:K7Q2-M4XZ"
+
+    /// TestFlight 1.0 (17) and older read only text that starts with `osaurus-pair:` (iOSaurus
+    /// `SyncService.isPairingOffer`) and ignore anything else the scanner sees.
+    private static func olderIPhoneReads(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("osaurus-pair:")
+    }
+
+    @Test
+    func aVersion1QRCodeIsTheRawOfferEveryIPhoneReads() {
+        let text = PhonePairingLink.qrText(for: Self.payload)
+        #expect(text == Self.payload)
+        #expect(Self.olderIPhoneReads(text))
+        #expect(PhonePairingLink.payload(from: text) == Self.payload)
+    }
+
+    @Test
+    func aVersion2QRCodeIsTheLinkTheCameraOpens() {
+        let text = PhonePairingLink.qrText(for: Self.version2Payload)
+        #expect(text == "https://osaurus.ai/pair#\(Self.version2Payload)")
+        #expect(PhonePairingLink.payload(from: text) == Self.version2Payload)
+    }
+
+    @Test
+    func anOlderIPhoneIgnoresTheLink() {
+        #expect(!Self.olderIPhoneReads(PhonePairingLink.url(for: Self.payload).absoluteString))
+    }
+
+    @Test
+    func theOfferVersionIsReadFromThePayload() {
+        #expect(PhonePairingLink.offerVersion(Self.payload) == 2)
+        #expect(PhonePairingLink.offerVersion(" \(Self.version2Payload)\n") == 3)
+        #expect(PhonePairingLink.offerVersion("osaurus-pair:12345:d:c") == nil)
+        #expect(PhonePairingLink.offerVersion("osaurus-pair:x:d:c") == nil)
+        #expect(PhonePairingLink.offerVersion("osaurus-pair::d:c") == nil)
+        #expect(PhonePairingLink.offerVersion("https://osaurus.ai/pair#\(Self.payload)") == nil)
+        // Not a number to compare: shown raw, as an older iPhone reads it.
+        #expect(PhonePairingLink.qrText(for: "osaurus-pair:x:d:c") == "osaurus-pair:x:d:c")
+    }
 
     @Test
     func theLinkCarriesThePayloadInItsFragment() {
