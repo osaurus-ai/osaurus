@@ -43,7 +43,7 @@ struct ClipboardContentDiagnosticsTests {
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
         #expect(source.contains("pb.readObjects(forClasses:") == false)
-        #expect(source.contains("string(forType: type)"))
+        #expect(source.contains("pb.fileURLs()"))
         #expect(source.contains("Sentry APPLE-MACOS-2N"))
     }
 
