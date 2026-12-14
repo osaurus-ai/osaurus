@@ -42,52 +42,72 @@ extension Array where Element == ChatMessage {
     /// independently — keeps the model's input distribution close to
     /// what it was trained on (one user utterance at a time), rather
     /// than concatenating everything into one blob.
-    /// `testIds`: the `workflow_test` calls, known from the whole conversation when these messages are only part of
-    /// it (`scanForLeaks`'s changed messages), which can leave out the call a result answers; else from these.
-    func scrubbableTexts(testIds: Set<String>? = nil) -> [String] {
+    /// `only`: the indices of the messages to read (`scanForLeaks`'s changed messages), nil for all. Which call a
+    /// tool result answers is always told from the whole list, which a subset can leave the call out of.
+    /// `stepIds`: this chat's draft step ids, blanked in tool arguments and results (`blankingStepIds`).
+    func scrubbableTexts(only: Set<Int>? = nil, stepIds: Set<String> = []) -> [String] {
         var pieces: [String] = []
         pieces.reserveCapacity(count)
-        let appWritten = appWrittenToolCallIds()
-        let tests = testIds ?? testToolCallIds()
-        for message in self {
+        let kinds = toolResultKinds()
+        for (index, message) in enumerated() {
+            if let only, !only.contains(index) { continue }
             // System content is app-controlled boilerplate, not a
             // place user PII appears. Detection on system prompts
             // poisons the classifier output for the whole batch.
             if message.role == "system" { continue }
-            if message.isToolResult(in: appWritten) { continue }
-            message.appendScrubbableTexts(into: &pieces, framed: message.isToolResult(in: tests))
+            if kinds[index] == .appWritten { continue }
+            message.appendScrubbableTexts(into: &pieces, framed: kinds[index] == .test, stepIds: stepIds)
         }
         return pieces
     }
 
-    /// Tool calls whose result Osaurus writes entirely itself from this Mac's own lists, with nothing from the
-    /// person in it: `workflow_discover`'s `models`. Skipped by detection and the leak scan alike, as system prompts
-    /// are: the classifier read model names (Qwen, Kling, Wan) as people and context sizes as addresses, and held
-    /// the Architect's every turn for review. What the model receives is unchanged. `agents` (a shared workspace's
-    /// agent and workspace names, written by other people) and `apps` (its hint repeats the model's query) are
-    /// scanned, as are `docs`, `registry`, `mcp` and `templates`, which bring outside text in.
-    func appWrittenToolCallIds() -> Set<String> {
-        var ids: Set<String> = []
-        for message in self {
-            for call in message.tool_calls ?? [] where Self.isAppWritten(call.function) {
-                ids.insert(call.id)
-            }
-        }
-        return ids
+    /// A tool result Osaurus reads other than as outside text, by the call it answers.
+    enum ToolResultKind: Equatable {
+        /// Written entirely by Osaurus from this Mac's own lists, with nothing from the person in it:
+        /// `workflow_discover`'s `models`. Skipped by detection and the leak scan alike, as system prompts are: the
+        /// classifier read model names (Qwen, Kling, Wan) as people and context sizes as addresses, and held the
+        /// Architect's every turn for review. What the model receives is unchanged. `agents` (a shared workspace's
+        /// agent and workspace names, written by other people) and `apps` (its hint repeats the model's query) are
+        /// scanned, as are `docs`, `registry`, `mcp` and `templates`, which bring outside text in.
+        case appWritten
+        /// A `workflow_test` result: the Desktop's own frame (run and step ids, models, statuses) round what the steps
+        /// took in and gave out. Only the frame's fixed positions are blanked before scanning
+        /// (`ChatMessage.unframedTestResult`): the classifier read a model id as an address and a run id as a secret,
+        /// and held the Architect's test for review. Everything else in the result is scanned as ever.
+        case test
     }
 
-    /// `workflow_test` calls: their result is the Desktop's own frame (run and step ids, models, statuses) round
-    /// what the steps took in and gave out. Only the frame's values (`ChatMessage.testResultFrameKeys`) are blanked
-    /// before scanning (`ChatMessage.unframedTestResult`): the classifier read a model id as an address and a run
-    /// id as a secret, and held the Architect's test for review. Everything else in the result is scanned as ever.
-    func testToolCallIds() -> Set<String> {
-        var ids: Set<String> = []
-        for message in self {
-            for call in message.tool_calls ?? [] where call.function.name == WorkflowTestTool.toolName {
-                ids.insert(call.id)
+    /// Each tool result's kind, by message index, from the one call it answers: the call with its id in the nearest
+    /// message before it that makes calls. The id is the model's own and models reuse them, so a result is never
+    /// matched by id across the conversation. A result whose call can't be told (its id twice in that message, or a
+    /// second result answering the same call) has no kind and is scanned as any other.
+    func toolResultKinds() -> [Int: ToolResultKind] {
+        var latest: [String: (ref: ToolCallRef, function: ToolCallFunction?)] = [:]
+        var answered: [Int: (ref: ToolCallRef, function: ToolCallFunction?)] = [:]
+        var claims: [ToolCallRef: Int] = [:]
+        for (index, message) in enumerated() {
+            if let calls = message.tool_calls, !calls.isEmpty {
+                var seen: [String: Int] = [:]
+                for call in calls { seen[call.id, default: 0] += 1 }
+                for call in calls {
+                    latest[call.id] = (ToolCallRef(message: index, id: call.id), seen[call.id] == 1 ? call.function : nil)
+                }
+            }
+            if message.role == "tool", let id = message.tool_call_id, let call = latest[id] {
+                answered[index] = call
+                claims[call.ref, default: 0] += 1
             }
         }
-        return ids
+        var kinds: [Int: ToolResultKind] = [:]
+        for (index, call) in answered {
+            guard claims[call.ref] == 1, let function = call.function else { continue }
+            if Self.isAppWritten(function) {
+                kinds[index] = .appWritten
+            } else if function.name == WorkflowTestTool.toolName {
+                kinds[index] = .test
+            }
+        }
+        return kinds
     }
 
     static let appWrittenDiscoverActions: Set<String> = ["models"]
@@ -114,7 +134,7 @@ extension Array where Element == ChatMessage {
     /// any non-assistant, non-tool role), a tool (`tool`, named from the
     /// matching assistant tool call), or the model (`assistant`: replies,
     /// reasoning, tool-call arguments).
-    func originSegments() -> [(index: Int, text: String, origin: PrivacySegmentOrigin)] {
+    func originSegments(stepIds: Set<String> = []) -> [(index: Int, text: String, origin: PrivacySegmentOrigin)] {
         var toolNames: [String: String] = [:]
         for message in self {
             for call in message.tool_calls ?? [] {
@@ -123,11 +143,10 @@ extension Array where Element == ChatMessage {
         }
         var out: [(index: Int, text: String, origin: PrivacySegmentOrigin)] = []
         out.reserveCapacity(count)
-        let appWritten = appWrittenToolCallIds()
-        let tests = testToolCallIds()
+        let kinds = toolResultKinds()
         for (index, message) in enumerated() {
             if message.role == "system" { continue }
-            if message.isToolResult(in: appWritten) { continue }
+            if kinds[index] == .appWritten { continue }
             let origin: PrivacySegmentOrigin
             switch message.role {
             case "assistant": origin = .modelOutput
@@ -135,7 +154,7 @@ extension Array where Element == ChatMessage {
             default: origin = .userInput
             }
             var pieces: [String] = []
-            message.appendScrubbableTexts(into: &pieces, framed: message.isToolResult(in: tests))
+            message.appendScrubbableTexts(into: &pieces, framed: kinds[index] == .test, stepIds: stepIds)
             out.append(contentsOf: pieces.map { (index: index, text: $0, origin: origin) })
         }
         return out
@@ -160,35 +179,26 @@ extension Array where Element == ChatMessage {
 }
 
 extension ChatMessage {
-    /// A tool result answering one of `ids` (`appWrittenToolCallIds`).
-    func isToolResult(in ids: Set<String>) -> Bool {
-        guard role == "tool", !ids.isEmpty, let callId = tool_call_id else { return false }
-        return ids.contains(callId)
-    }
-
-    /// The keys whose string values in a `workflow_test` result (`WorkflowTestTool.summary`) the Desktop writes
-    /// itself: run and step ids, statuses, model ids, a file's field, source and kind, the example's name. Only
-    /// these are blanked; every other string (outputs, errors, logs, fetched URLs, file names and paths, image
-    /// settings, picked inputs, hints) can carry the person's or the outside world's text and is scanned. A short
-    /// list of what's known safe, never a list of what to scan: a field added later is scanned until it's listed.
-    static let testResultFrameKeys: Set<String> = [
-        "run_id", "id", "status", "model", "node", "field", "source", "media", "example",
-    ]
-
-    /// `content`, a `workflow_test` result, with the Desktop's own string values (`testResultFrameKeys`) blanked:
-    /// each quoted value as the JSON has it, spaces in its place. What's left to detect stands exactly as in the
-    /// content, so a detail found there is still replaced in it. A value also found anywhere else in the result
-    /// stays. Not JSON: all of it scanned.
+    /// `content`, a `workflow_test` result (`WorkflowTestTool.summary` in a tool envelope), with the Desktop's own
+    /// values at the frame's fixed positions blanked (`testResultFrameValues`): each quoted value as the JSON has it,
+    /// spaces in its place. What's left to detect stands exactly as in the content, so a detail found there is still
+    /// replaced in it. A value also found anywhere else in the result (a step's output, say) stays. Not JSON: all of
+    /// it scanned.
     static func unframedTestResult(_ content: String) -> String {
         guard let data = content.data(using: .utf8),
             let root = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         else { return content }
-        var frame: Set<String> = []
-        var kept: Set<String> = []
-        collectTestFrame(root, framed: false, frame: &frame, kept: &kept)
+        var frame: [String: Int] = [:]
+        for value in testResultFrameValues(root) { frame[value, default: 0] += 1 }
+        guard !frame.isEmpty else { return content }
+        var everywhere: [String: Int] = [:]
+        var leaves: [String] = []
+        collectStringLeaves(root, into: &leaves)
+        for leaf in leaves { everywhere[leaf, default: 0] += 1 }
+        let blanked = frame.filter { everywhere[$0.key] == $0.value }.keys
         var out = content
         // Longest first, so a value inside a longer one isn't blanked before it.
-        for value in frame.subtracting(kept).sorted(by: { $0.count > $1.count }) {
+        for value in blanked.sorted(by: { $0.count > $1.count }) {
             guard
                 let token = try? JSONSerialization.data(
                     withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]),
@@ -199,23 +209,78 @@ extension ChatMessage {
         return out
     }
 
-    private static func collectTestFrame(
-        _ node: Any, framed: Bool, frame: inout Set<String>, kept: inout Set<String>
-    ) {
-        switch node {
-        case let object as [String: Any]:
-            // A frame key's own value only: an object or list under one is walked as anything else.
-            for (key, value) in object {
-                let isFrame = testResultFrameKeys.contains(key) && value is String
-                collectTestFrame(value, framed: isFrame, frame: &frame, kept: &kept)
-            }
-        case let array as [Any]:
-            for value in array { collectTestFrame(value, framed: false, frame: &frame, kept: &kept) }
-        case let text as String where !text.isEmpty:
-            if framed { frame.insert(text) } else { kept.insert(text) }
-        default:
-            break
+    /// The Desktop's own values in a `workflow_test` result, at fixed positions only: the run's `run_id` and
+    /// `status`, each of `nodes[]`'s `id`, `status` and `model`, each of `files[]`'s `field`, `source`, `node` and
+    /// `media`; the same in each of `failures[]` (a run's summary, `examples` mode) and each `examples[]` row's
+    /// `run_id` and `status`. Each only in the shape Osaurus writes it (a UUID, a status it knows, a step slug, a
+    /// model id), so text that merely sits there is still scanned. Nothing under a step's or the run's `output`,
+    /// `input`, `logs`, `fetches`, `tool_calls`, `error`, `failure`, `settings` or any other key is ever read here:
+    /// a fetched record's `{"id": "jane@acme.com"}` is outside text, whatever its key.
+    static func testResultFrameValues(_ root: Any) -> [String] {
+        guard let top = root as? [String: Any] else { return [] }
+        let result = (top["result"] as? [String: Any]) ?? top
+        var out: [String] = []
+        func take(_ object: [String: Any], _ key: String, _ shape: (String) -> Bool) {
+            if let value = object[key] as? String, !value.isEmpty, shape(value) { out.append(value) }
         }
+        func run(_ summary: [String: Any]) {
+            take(summary, "run_id", isRunId)
+            take(summary, "status", isRunStatus)
+            for node in summary["nodes"] as? [[String: Any]] ?? [] {
+                take(node, "id", isStepSlug)
+                take(node, "status", isNodeStatus)
+                take(node, "model", isModelId)
+            }
+            for file in summary["files"] as? [[String: Any]] ?? [] {
+                take(file, "field", isFieldKey)
+                take(file, "source", { WorkflowArtifact.Source(rawValue: $0) != nil })
+                take(file, "node", isStepSlug)
+                take(file, "media", { $0 == "image" || $0 == "video" })
+            }
+        }
+        run(result)
+        for failure in result["failures"] as? [[String: Any]] ?? [] { run(failure) }
+        for row in result["examples"] as? [[String: Any]] ?? [] {
+            take(row, "run_id", isRunId)
+            take(row, "status", isRunStatus)
+        }
+        return out
+    }
+
+    private static func isRunId(_ value: String) -> Bool { UUID(uuidString: value) != nil }
+    private static func isRunStatus(_ value: String) -> Bool { WorkflowRunStatus(rawValue: value) != nil }
+    private static func isNodeStatus(_ value: String) -> Bool { NodeRunStatus(rawValue: value) != nil }
+    /// `WorkflowValidator`'s node id: a lowercase slug.
+    private static func isStepSlug(_ value: String) -> Bool {
+        value.range(of: #"^[a-z0-9_-]{1,64}$"#, options: .regularExpression) != nil
+    }
+    /// An input schema field key (`WorkflowDraft`).
+    private static func isFieldKey(_ value: String) -> Bool {
+        value.range(of: #"^[A-Za-z_][A-Za-z0-9_]{0,63}$"#, options: .regularExpression) != nil
+    }
+    /// A provider or local model id (`anthropic/claude-haiku-5-5`, `mlx-community/Qwen3-8B-4bit`, `qwen3:8b`):
+    /// never spaces or `@`.
+    private static func isModelId(_ value: String) -> Bool {
+        value.range(of: #"^[A-Za-z0-9._:/+-]{1,200}$"#, options: .regularExpression) != nil
+    }
+
+    /// `text` with each of `stepIds` blanked where it stands as a whole word (not inside `prefetch` or
+    /// `fetch_all`), spaces in its place so what's left stands as written. As written only: the same word in other
+    /// casing is still found.
+    static func blankingStepIds(_ text: String, _ stepIds: Set<String>) -> String {
+        guard !stepIds.isEmpty, !text.isEmpty else { return text }
+        let present = stepIds.filter { !$0.isEmpty && text.contains($0) }
+        guard !present.isEmpty else { return text }
+        let alternation = present.sorted { $0.count > $1.count }
+            .map { NSRegularExpression.escapedPattern(for: $0) }
+            .joined(separator: "|")
+        guard let regex = try? NSRegularExpression(pattern: "(?<![A-Za-z0-9_-])(?:\(alternation))(?![A-Za-z0-9_-])")
+        else { return text }
+        let ns = NSMutableString(string: text)
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+            ns.replaceCharacters(in: match.range, with: String(repeating: " ", count: match.range.length))
+        }
+        return ns as String
     }
 
     /// Hard cap on the per-segment character count handed to the
@@ -242,14 +307,25 @@ extension ChatMessage {
     /// pasted screenshot bypasses the filter. This is documented in
     /// `docs/PRIVACY_FILTER.md#limitations` and in the master toggle
     /// description.
-    fileprivate func appendScrubbableTexts(into out: inout [String], framed: Bool = false) {
+    ///
+    /// `stepIds` (this chat's draft step ids) are blanked in tool results and tool-call arguments only: Osaurus's
+    /// own names for a draft's steps, which the classifier read as people (`fetch`). The same word in the person's
+    /// text, the model's reply or its reasoning is scanned as ever.
+    fileprivate func appendScrubbableTexts(
+        into out: inout [String],
+        framed: Bool = false,
+        stepIds: Set<String> = []
+    ) {
+        let toolPayload = role == "tool"
+        func payload(_ text: String) -> String { Self.blankingStepIds(text, stepIds) }
         if let content, !content.isEmpty {
-            ChatMessage.appendCapped(framed ? Self.unframedTestResult(content) : content, into: &out)
+            let read = framed ? Self.unframedTestResult(content) : content
+            ChatMessage.appendCapped(toolPayload ? payload(read) : read, into: &out)
         }
         if let parts = contentParts {
             for part in parts {
                 if case .text(let text) = part, !text.isEmpty {
-                    ChatMessage.appendCapped(text, into: &out)
+                    ChatMessage.appendCapped(toolPayload ? payload(text) : text, into: &out)
                 }
             }
         }
@@ -270,7 +346,7 @@ extension ChatMessage {
                     // raw string on parse failure, matching the
                     // substitution fallback.
                     for leaf in ChatMessage.jsonStringLeaves(argsText) {
-                        ChatMessage.appendCapped(leaf, into: &out)
+                        ChatMessage.appendCapped(payload(leaf), into: &out)
                     }
                 }
             }
@@ -636,4 +712,10 @@ enum ResponsesItemPayload {
         default: return value
         }
     }
+}
+
+/// One tool call: the message that makes it and its id there.
+private struct ToolCallRef: Hashable {
+    var message: Int
+    var id: String
 }

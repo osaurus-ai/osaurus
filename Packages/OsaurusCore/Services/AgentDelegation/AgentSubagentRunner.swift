@@ -599,12 +599,6 @@ enum AgentSubagentRunner {
         }
     }
 
-    /// Prefer a provider/runtime decode rate when it is genuinely populated.
-    /// Remote providers that report token counts but omit throughput currently
-    /// encode `0` in the terminal stats hint; treat that sentinel value as
-    /// unavailable and fall back to measured end-to-end model-step throughput.
-    /// This is deliberately conservative (the elapsed interval includes TTFT)
-    /// but remains real telemetry rather than a synthetic sampler default.
     /// A workflow's `agent` step redacts every detection without asking, as its other model steps do
     /// (`InferenceNodeExecutor`, `AgenticNodeExecutor`): nobody watches a run, so a review either opened in whichever
     /// Mac chat window registered last or, with none open, blocked the step. A chat's own helpers keep their review.
@@ -612,6 +606,12 @@ enum AgentSubagentRunner {
         ChatExecutionContext.currentWorkflowRunId != nil ? .autoScrub : .interactive
     }
 
+    /// Prefer a provider/runtime decode rate when it is genuinely populated.
+    /// Remote providers that report token counts but omit throughput currently
+    /// encode `0` in the terminal stats hint; treat that sentinel value as
+    /// unavailable and fall back to measured end-to-end model-step throughput.
+    /// This is deliberately conservative (the elapsed interval includes TTFT)
+    /// but remains real telemetry rather than a synthetic sampler default.
     static func resolvedTokensPerSecond(
         reported: Double?,
         completionTokens: Int,
