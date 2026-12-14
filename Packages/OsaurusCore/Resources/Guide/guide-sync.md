@@ -35,7 +35,7 @@ When this Mac has an Osaurus ID, the Osaurus ID's recovery phrase can restore sy
 
 ## Account security upgrade
 
-Osaurus offers an upgrade for your sync account; nothing changes until you choose it, and it can't be undone. Developer Tools → Sync → Account → **Offer Account Version 2** turns the offer off or on. After the upgrade each device holds its own key instead of one shared secret, Macs and PCs are **Admin** devices that add and remove devices, and an iPhone is a **Member**. Update Osaurus on your iPhone first: an iPhone with an older version can't join an upgraded account.
+Nightly builds offer an upgrade for your sync account; release builds don't yet. Nothing changes until you choose it, and it can't be undone. Developer Tools → Sync → Account → **Offer Account Version 2** turns the offer on or off. After the upgrade each device holds its own key instead of one shared secret, Macs and PCs are **Admin** devices that add and remove devices, and an iPhone is a **Member**. Update Osaurus on your iPhone first: an iPhone with an older version can't join an upgraded account.
 
 - **Upgrade Account Security** appears at the top of the Devices page. If a device needs the latest Osaurus first, the card lists it with when it was last seen: update and open Osaurus on it, or remove a device you haven't used in 30 days.
 - Upgrading shows a new 24-word recovery phrase. Write it down, tick "I wrote down all 24 words" and choose **I Saved It**. Until then this Mac keeps the phrase and shows it again after a relaunch (**Show Phrase**). With an Osaurus ID, your Osaurus recovery phrase keeps restoring sync.
