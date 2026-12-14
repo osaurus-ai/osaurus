@@ -3619,7 +3619,7 @@ public enum SettingsSearchIndex {
             keywords: [
                 "share models", "lan", "local network", "nearby macs", "model sharing", "copy models to another mac",
                 "serve models", "wifi", "ethernet", "share with other macs", "share with nearby macs",
-                "stop sharing all models", "turn off model sharing", "emergency stop sharing",
+                "stop sharing all models", "emergency stop sharing",
             ],
             disambiguation: "Models → Local Models → Sources → Share With Nearby Macs. Lets other Osaurus Macs on this local network copy the models turned on under Shared Models; nothing is shared until a model is turned on. Share on This Network in a model's ⋯ menu also turns this on, after asking. Stop Sharing All Models in a shared model's ⋯ menu turns it off and keeps the chosen models for next time. Model files only, no chats or agents. Not Share My Models for Inference (Access), which lets peers run models through this Mac; not Developer Tools ▸ Sync ▸ Sync Chats or Run Agents for My Other Devices, and not Remote Access."
         ),
@@ -3630,7 +3630,7 @@ public enum SettingsSearchIndex {
             title: "Shared Models",
             keywords: [
                 "which models to share", "share this model", "stop sharing", "share on this network", "preparing",
-                "shared model list", "turn all on", "turn all off", "share all models",
+                "shared model list", "turn all on", "share all models",
             ],
             disambiguation: "The per-model switches shown while Share Models on This Network is on. Turn All On / Turn All Off changes every model at once. A model reads Preparing while its files are checksummed; it is offered once that finishes. Share on This Network / Stop Sharing in a model's ⋯ menu in Local Models changes the same list."
         ),
