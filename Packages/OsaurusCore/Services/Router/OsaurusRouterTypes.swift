@@ -641,9 +641,13 @@ struct OsaurusRouterModel: Decodable, Identifiable, Equatable, Sendable {
     /// Adjustable reasoning the router forwards for this model. Absent means the
     /// router sends no per-request reasoning, so the app offers none.
     var reasoning: OsaurusRouterReasoningControls? = nil
+    /// Human-readable name such as "Claude Opus 5.5". Absent on routers that
+    /// predate display names; the picker then derives one from `id`.
+    var displayName: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, provider, capabilities, stale, privacy, reasoning
+        case displayName = "display_name"
         case contextLength = "context_length"
         case inputMicroPerMTok = "input_micro_per_mtok"
         case outputMicroPerMTok = "output_micro_per_mtok"
@@ -673,7 +677,8 @@ extension OsaurusRouterModel {
             stale: try c.decode(Bool.self, forKey: .stale),
             capabilities: try c.decodeIfPresent([String: Bool].self, forKey: .capabilities),
             privacy: try c.decodeIfPresent(OsaurusRouterModelPrivacy.self, forKey: .privacy),
-            reasoning: (try? c.decodeIfPresent(OsaurusRouterReasoningControls.self, forKey: .reasoning)) ?? nil
+            reasoning: (try? c.decodeIfPresent(OsaurusRouterReasoningControls.self, forKey: .reasoning)) ?? nil,
+            displayName: (try? c.decodeIfPresent(String.self, forKey: .displayName)) ?? nil
         )
     }
 }
