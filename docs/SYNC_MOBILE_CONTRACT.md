@@ -104,8 +104,8 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
   Settings → Sharing → Devices, or the last onboarding step). The Mac shows a pairing offer (`SyncCore.pairingOffer(ttlMs:)`)
   as one QR code, renewed while it is on screen.
 - **The QR code** encodes the raw offer, `osaurus-pair:2:<device>:<code>`
-  (`PhonePairingLink.qrText` on the Mac). iPhone builds before iOSaurus #23 (TestFlight 1.0 (17)
-  and older) read only that form, so Osaurus 1.0.21's https QR code left them unable to pair
+  (`PhonePairingLink.qrText` on the Mac). iPhone builds without iOSaurus #23 (TestFlight 1.0 (17),
+  1.1 (1) and 1.1 (2)) read only that form, so Osaurus 1.0.21's https QR code left them unable to pair
   (osaurus #3763). The QR code moves to the pairing link below once no such build is in use.
 - **The pairing link.** `https://osaurus.ai/pair#<payload>`, where `<payload>` is the offer's
   `osaurus-pair:` text, percent-encoded only where a URL fragment needs it
@@ -1351,7 +1351,7 @@ and what replaces it:
 
 ## 8. The 6-digit pairing, retired
 
-The App Store iPhone 1.0(11) pairs over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
+iPhone builds from TestFlight 1.0 (11) on can pair over HTTP with a 6-digit code (MOBILE_PROTOCOL.md). The Mac
 no longer starts that pairing: Sync (§1) is the only way it adds a device. A phone already
 paired that way keeps working, at parity with upstream `main` `eb0e968c3`
 (`PhoneLegacyRouteParityTests`, fixtures in `Tests/Networking/PhoneLegacyFixtures/`), until it

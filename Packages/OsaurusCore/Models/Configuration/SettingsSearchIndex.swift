@@ -723,7 +723,7 @@ public enum SettingsSearchIndex {
                 "add iphone", "pair iphone", "iphone", "ipad", "ios", "mobile", "osaurus connect", "iosaurus",
                 "add a device", "add your iphone", "scan", "camera",
             ],
-            disambiguation: "Shows one QR code: the iPhone's Camera opens the Osaurus app and adds it, or takes the person to the app when it isn't installed. Both devices then show the same number to confirm. Adding a Mac? shows the pairing link to paste on another Mac. The 6-digit code is retired."
+            disambiguation: "Shows one QR code for the Osaurus app on the iPhone to scan; Get the iPhone App is for a phone without it. Both devices then show the same number to confirm. Adding a Mac? shows the pairing link to paste on another Mac."
         ),
         .init(
             id: "settings.sync.join",

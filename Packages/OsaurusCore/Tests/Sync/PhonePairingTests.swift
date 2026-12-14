@@ -15,7 +15,7 @@ import Testing
 struct PhonePairingLinkTests {
     private static let payload = "osaurus-pair:2:dev_9f3A-b_c:K7Q2-M4XZ"
 
-    /// TestFlight 1.0 (17) and older read only text that starts with `osaurus-pair:` (iOSaurus
+    /// TestFlight 1.0 (17), 1.1 (1) and 1.1 (2) read only text that starts with `osaurus-pair:` (iOSaurus
     /// `SyncService.isPairingOffer`) and ignore anything else the camera sees.
     private static func olderIPhoneReads(_ text: String) -> Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("osaurus-pair:")

@@ -22,8 +22,8 @@ enum PhonePairingLink {
     private static let hosts: Set<String> = ["osaurus.ai", "www.osaurus.ai"]
 
     /// What the QR code shows for `payload` (`osaurus-pair:2:<device>:<code>`): the payload itself.
-    /// iPhone builds before iOSaurus #23 (TestFlight 1.0 (17) and older) only read text that starts with
-    /// `osaurus-pair:` and ignore the https link, so the link waits until no such build is in use.
+    /// iPhone builds without iOSaurus #23 (TestFlight 1.0 (17), 1.1 (1) and 1.1 (2)) only read text that starts
+    /// with `osaurus-pair:` and ignore the https link, so the link waits until no such build is in use.
     static func qrText(for payload: String) -> String {
         payload
     }

@@ -1,8 +1,8 @@
 # Osaurus Mobile Protocol
 
-> **Deprecated.** This is the HTTP and Secure Channel contract the App Store iPhone
-> 1.0(11) speaks, with its 6-digit pairing. The Mac no longer starts a 6-digit pairing: it adds
-> an iPhone only with Sync's QR code (`https://osaurus.ai/pair#…`, `SYNC_MOBILE_CONTRACT.md` §1).
+> **Deprecated.** This is the HTTP and Secure Channel contract the iPhone app speaks when it
+> pairs with a 6-digit code (TestFlight 1.0 (11) on; there is no App Store build). The Mac no longer starts a 6-digit pairing: it adds
+> an iPhone only with Sync's QR code (`osaurus-pair:…`, `SYNC_MOBILE_CONTRACT.md` §1).
 > A phone already paired this way keeps working until it joins Sync; while none is, `/pair/*`
 > answers `410 update_required` and `_osaurus-mobile._tcp` isn't advertised. The iPhone is moving to Sync: it joins the user's
 > account and works through synced conversations ([`SYNC_MOBILE_CONTRACT.md`](SYNC_MOBILE_CONTRACT.md),

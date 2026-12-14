@@ -4,9 +4,9 @@
 //
 //  The last onboarding step: add the iPhone. The words on the left as on
 //  Model, and the one pairing code on the glass panel (`PhonePairingPanel`).
-//  The iPhone's camera reads it: it opens the app and pairs, or takes the
-//  person to the app first. Continue once a phone is added; Not now any
-//  time, since Devices adds one later.
+//  The Osaurus app on the iPhone scans it; Get the iPhone App is for a phone
+//  without the app. Continue once a phone is added; Not now any time, since
+//  Devices adds one later.
 //
 
 import SwiftUI

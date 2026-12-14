@@ -233,6 +233,12 @@ The app relies on these properties of osaurus-sync 0.1.0-beta.6 (upstream
   and expires after `pairingTTL` (5 minutes). Both sides prove the code with a keyed BLAKE3 hash
   over both device keys, so a device that doesn't know the code can't answer a typed one. It isn't
   a PAKE.
+- **The QR code.** Add Device (the Devices page and the last onboarding step) shows the raw
+  offer, `osaurus-pair:2:<device>:<code>` (`PhonePairingLink.qrText`), for the Osaurus app's own
+  scanner. Osaurus 1.0.21 showed `https://osaurus.ai/pair#<offer>` instead, which TestFlight
+  1.0 (17), 1.1 (1) and 1.1 (2) ignore, so they couldn't pair (#3763). The https link
+  (`PhonePairingLink.url`, opened by the iPhone's Camera through a universal link) goes back in
+  the QR code once no such build is in use. `SYNC_MOBILE_CONTRACT.md` §1 has both forms.
 - **Pairing failures.** `PairingFailed` carries the core's reason: `invalid or expired code` from
   the host, or a proof or grant mismatch on the joiner. `pairWithOffer` returns once it connects;
   a host that never answers sends nothing, so the app times the join out itself.

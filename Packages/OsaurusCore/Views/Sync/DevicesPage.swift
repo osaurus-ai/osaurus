@@ -5,7 +5,7 @@
 //  Devices, in Settings under Sharing and behind the rail's Devices card:
 //  how sync is doing in one line, every device in the account with its
 //  state and when it was last seen, and adding one with a single QR code the
-//  iPhone's camera reads. Removing a device is in its ⋯ menu. What a
+//  Osaurus app on the iPhone scans. Removing a device is in its ⋯ menu. What a
 //  developer tunes (how devices find each other, storage, recovery, support,
 //  sign-out) is in Developer Tools → Sync.
 //
