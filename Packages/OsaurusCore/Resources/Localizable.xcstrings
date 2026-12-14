@@ -30783,6 +30783,12 @@
             "value" : "[Geheimnis]"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "[シークレット]"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -48716,6 +48722,12 @@
             "value" : "1 artifact"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1アーティファクト"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -49630,6 +49642,12 @@
             "value" : "1 item installed"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1件インストール済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -50079,6 +50097,12 @@
             "value" : "1 plugin available"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグイン1件利用可能"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -50478,6 +50502,12 @@
             "value" : "1 skill"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1スキル"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -50510,6 +50540,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "1 skill available"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スキル1件利用可能"
           }
         },
         "ko" : {
@@ -60932,6 +60968,12 @@
             "value" : "Token hinzufügen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "トークンを追加"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -70019,6 +70061,12 @@
             "value" : "Für alle Agenten immer erlauben…"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "すべてのエージェントで常に許可…"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -70088,6 +70136,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Immer erlauben…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "常に許可…"
           }
         },
         "ko" : {
@@ -78491,6 +78545,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Autorenname"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "作者名"
           }
         },
         "ko" : {
@@ -87381,6 +87441,12 @@
             "value" : "Built into Osaurus"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus に組み込み済み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -91865,6 +91931,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungsprotokoll"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "変更履歴"
           }
         },
         "ko" : {
@@ -98473,6 +98545,12 @@
             "value" : "Festlegen, was jedes Tool darf"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "各ツールに許可する操作を選択"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -99083,6 +99161,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Wählen…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択…"
           }
         },
         "ko" : {
@@ -105443,6 +105527,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zugangsdaten konfigurieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットを設定"
           }
         },
         "ko" : {
@@ -117184,6 +117274,12 @@
             "value" : "Create Custom Tool"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムツールを作成"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -121541,6 +121637,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ablehnen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拒否"
           }
         },
         "ko" : {
@@ -134471,6 +134573,12 @@
             "value" : "z.B. pip install -r requirements.txt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "例: pip install -r requirements.txt"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -136024,6 +136132,12 @@
             "value" : "Edit Custom Tool"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "カスタムツールを編集"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -136913,6 +137027,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Geheimnisse bearbeiten"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "シークレットを編集"
           }
         },
         "ko" : {
@@ -149418,6 +149538,12 @@
             "value" : "External source"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "外部ソース"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -150452,6 +150578,12 @@
             "value" : "Plugin konnte nicht geladen werden"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "プラグインを読み込めませんでした"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -151341,6 +151473,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repository-Informationen werden abgerufen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リポジトリ情報を取得中"
           }
         },
         "ko" : {
@@ -152754,6 +152892,12 @@
             "value" : "Filter by source"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ソースで絞り込み"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -152786,6 +152930,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Filter by status"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ステータスで絞り込み"
           }
         },
         "ko" : {
@@ -163910,6 +164060,12 @@
             "value" : "Hat eine Homepage"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ホームページあり"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -168276,6 +168432,12 @@
             "value" : "HTTP Routen"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "HTTP ルート"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -172225,6 +172387,12 @@
             "value" : "Import Complete"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート完了"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -172332,6 +172500,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import fehlgeschlagen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート失敗"
           }
         },
         "ko" : {
@@ -172442,6 +172616,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von GitHub importieren"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GitHub からインポート"
           }
         },
         "ko" : {
@@ -172737,6 +172917,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importiert"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート済み"
           }
         },
         "ko" : {
@@ -173282,6 +173468,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importiere…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポート中..."
           }
         },
         "ko" : {
@@ -178473,6 +178665,12 @@
             "value" : "Installiert ausgewählte Plugins"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選択したプラグインをインストール中"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -183489,6 +183687,12 @@
             "value" : "Schlüssel erforderlich"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "キーが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -187960,6 +188164,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Links"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "リンク"
           }
         },
         "ko" : {
@@ -197761,6 +197971,12 @@
             "value" : "MCP servers need manual setup"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP サーバーには手動セットアップが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -197801,6 +198017,12 @@
             "value" : "MCP servers need OAuth sign-in"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP サーバーには OAuth サインインが必要です"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -197839,6 +198061,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "MCP servers need tokens"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "MCP サーバーにはトークンが必要です"
           }
         },
         "ko" : {
@@ -207665,6 +207893,12 @@
             "value" : "Nativ"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ネイティブ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -210899,6 +211133,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neues Tool"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "新しいツール"
           }
         },
         "ko" : {
@@ -217158,6 +217398,12 @@
             "value" : "Mit diesem Plugin wurden keine MCP-Anbieter ausgeliefert."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプラグインには MCP プロバイダは含まれていません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -219650,6 +219896,12 @@
             "value" : "Mit diesem Plugin wurden keine Zeitpläne ausgeliefert."
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプラグインにはスケジュールは含まれていません。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -220385,6 +220637,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit diesem Plugin wurden keine Skills ausgeliefert."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このプラグインにはスキルは含まれていません。"
           }
         },
         "ko" : {
@@ -223259,6 +223517,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht importierbar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "インポートできません"
           }
         },
         "ko" : {
@@ -226923,6 +227187,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Official"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "公式"
           }
         },
         "ko" : {
@@ -240737,6 +241007,12 @@
             "value" : "Paketname (z.B. python3)"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "パッケージ名（例: python3）"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -242424,6 +242700,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Füge eine Repository-URL ein, um loszulegen"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開始するにはリポジトリ URL を貼り付けてください"
           }
         },
         "ko" : {
@@ -268955,6 +269237,12 @@
             "value" : "README"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "README"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -284173,6 +284461,12 @@
             "value" : "Restart the stdio MCP subprocess"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "stdio MCP サブプロセスを再起動"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -296471,6 +296765,12 @@
             "value" : "Sandbox unavailable — stdio MCP skipped"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "サンドボックスを利用できないため stdio MCP をスキップしました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -299664,6 +299964,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Scheduled agents"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スケジュール済みエージェント"
           }
         },
         "ko" : {
@@ -310610,6 +310916,12 @@
             "value" : "Einrichtungsbefehl"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "セットアップコマンド"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -313382,6 +313694,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kurzbeschreibung"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "短い説明"
           }
         },
         "ko" : {
@@ -318149,6 +318467,12 @@
             "value" : "Schlüsseländerung erfolgt"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "署名キーが変更されました"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -320904,6 +321228,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Some items failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一部の項目が失敗しました"
           }
         },
         "ko" : {
@@ -325798,6 +326128,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Stdio MCP servers need env vars"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stdio MCP サーバーには環境変数が必要です"
           }
         },
         "ko" : {
@@ -347547,6 +347883,12 @@
             "value" : "These artifacts couldn't be installed:"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次のアーティファクトをインストールできませんでした:"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -368315,6 +368657,12 @@
             "value" : "URL oder Repository"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "URL またはリポジトリ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -377863,6 +378211,12 @@
             "value" : "Web-App"
           }
         },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Web アプリ"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
@@ -380068,6 +380422,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was dieses Tool macht"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "このツールの機能"
           }
         },
         "ko" : {
