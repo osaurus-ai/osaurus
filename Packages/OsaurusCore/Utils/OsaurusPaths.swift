@@ -47,15 +47,22 @@ public enum OsaurusPaths {
         case merged(URL)
     }
 
-    /// The root data directory for Osaurus: `~/.osaurus/`
+    /// The root data directory for Osaurus: `~/.osaurus/`. A test process
+    /// with no root of its own gets a temporary one, never `~/.osaurus` or an
+    /// Instance, unless it sets `OSAURUS_TESTS_USE_REAL_ROOT=1`.
     public static func root() -> URL {
-        if let override = overrideRoot {
+        resolveRoot(override: overrideRoot, testRoot: ProcessEnvironment.value("OSAURUS_TEST_ROOT"))
+    }
+
+    static func resolveRoot(override: URL?, testRoot: String?) -> URL {
+        if let override {
             return override
         }
-        if let envRoot = ProcessEnvironment.value("OSAURUS_TEST_ROOT"),
-            !envRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return URL(fileURLWithPath: envRoot, isDirectory: true)
+        if let testRoot, !testRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: testRoot, isDirectory: true)
+        }
+        if TestProcessIsolation.isolatesRealRoot {
+            return TestProcessIsolation.temporaryRoot
         }
         if let instanceRoot = InstanceRegistry.activeDataRoot() {
             return instanceRoot

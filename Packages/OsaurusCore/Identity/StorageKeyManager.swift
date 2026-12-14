@@ -30,6 +30,7 @@
 import CryptoKit
 import Foundation
 import LocalAuthentication
+import OsaurusRepository
 import Security
 import os
 
@@ -113,9 +114,12 @@ public final class StorageKeyManager: @unchecked Sendable {
     // MARK: - Public API
 
     /// Live proof/test launches can set this to avoid reading or writing the
-    /// user's login Keychain. Production launches leave it unset.
+    /// user's login Keychain. Production launches leave it unset. Test
+    /// processes are disabled whether or not they set it, unless they set
+    /// `OSAURUS_TESTS_USE_REAL_KEYCHAIN=1`.
     public static var disablesKeychainForProcess: Bool {
         ProcessInfo.processInfo.environment["OSAURUS_DISABLE_KEYCHAIN_FOR_TESTS"] == "1"
+            || TestProcessIsolation.disablesKeychain
     }
 
     /// Keychain-disabled processes keep an in-memory key per process. A test
