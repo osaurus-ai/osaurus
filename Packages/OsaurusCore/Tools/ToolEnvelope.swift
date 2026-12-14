@@ -631,6 +631,13 @@ public enum ToolEnvelope {
         return result
     }
 
+    /// A parsed envelope encoded the way this type writes it, or nil when
+    /// `envelope` has no `ok` marker.
+    static func encode(envelope: [String: Any]) -> String? {
+        guard let ok = envelope["ok"] as? Bool else { return nil }
+        return canonicalJSONLeadingOK(envelope, ok: ok)
+    }
+
     // MARK: - Internals
 
     private static func defaultRetryable(for kind: Kind) -> Bool {

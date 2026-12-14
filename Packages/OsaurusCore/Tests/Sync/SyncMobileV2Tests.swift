@@ -469,7 +469,9 @@ struct SyncMobileV2Tests {
             #expect(files.first?["mimeType"] as? String == "image/png")
             #expect(files.first?["fileSize"] as? Int == 7)
             #expect(files.first?["blob"] as? Int == 0)
-            #expect(files.first?["link"] as? String == image.absoluteString)
+            // Named as the synced text names it, without the Mac's path.
+            #expect(files.first?["link"] as? String == "file:///generated-images/cat.png")
+            #expect(encoded.content == "![a cat](file:///generated-images/cat.png)")
             #expect(detail.blobs.count == 1)
             let display = try #require(object["toolCallDisplay"] as? [String: [String: Any]])
             #expect((display["c1"]?["label"] as? String)?.isEmpty == false)

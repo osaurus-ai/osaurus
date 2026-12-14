@@ -74,6 +74,29 @@ The mapping is specified upstream in `docs/app-data.md`, with fixtures under
   `sync-local/` on the device that wrote them.
 - Keys and tags Osaurus doesn't know are preserved on rewrite. A field another client wrote in a
   shape Osaurus can't decode is dropped on read without losing the rest of the object.
+- Synced turns name the Mac's files without the Mac's paths (`SyncHostPaths`), because those
+  paths carry the Mac's user name and folder names:
+  - A shared artifact or `/screenshot` capture in `sharedArtifacts` syncs with `hostPath: ""`.
+    The key stays so older builds still decode the artifact. Id, filename, type, size and
+    `contextId` are kept.
+  - Share and image tool results (assistant `toolResults` and tool result messages) drop
+    `host_path` and `path` from their `---SHARED_ARTIFACT_START---` marker. `context_id` and
+    `filename` still name the file.
+  - In replies and tool results, paths inside the Osaurus data folder are written relative to
+    it: `![fox](file:///generated-images/fox.png)`. `ai.osaurus.turn-detail/1` writes a generated
+    image's `link` the same way, so other devices still match it to its blob. While a reply
+    streams, text that could still grow into such a path is held back until it can't.
+  - This Mac keeps what it replaced in `sync-local/` (`hostPaths`, per turn) and puts it back
+    when it reads its own turns, so its cards, previews and model context are unchanged. When
+    that record is missing, an artifact still opens if its file is in this Mac's `artifacts/`
+    folder.
+  - The user's own messages, the model's text outside the data folder and its tool-call
+    arguments sync as written. So does the session's working folder (`folderPath`).
+  - Old data: turns synced before this change keep their paths in the event log, and the core
+    can't rewrite past events. When a chat is next saved, a turn this user wrote gets its app
+    data replaced and its reply text edited, so the current copy drops the paths. Tool result
+    messages can't be edited and keep theirs, as do turns written under an earlier user key.
+    iOSaurus doesn't read any of these paths.
 
 ## Writes
 
@@ -344,7 +367,8 @@ A's models, tools, memory and files. The contract is "Hosted runs" in upstream
   - While the run goes, A writes `ai.osaurus.run-progress/1`: phase, prefill, tool steps,
     image steps and files, coalesced to 500 ms (2 s when every connected device is relayed).
   - The committed reply carries `ai.osaurus.turn-detail/1`: each tool call's label and its
-    generated images and shared files as blobs.
+    generated images and shared files as blobs, named by filename, never by Mac path (see
+    Data contract).
   - After the run A writes `ai.osaurus.context-usage/1`.
   - Contract and fixtures: `SYNC_MOBILE_CONTRACT.md` §3 and `mobile-hosted.json`.
 - **Secrets.** `sandbox_secret_set` without a value parks the request in
@@ -495,5 +519,6 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `SyncHostedRunTests` | Directory over loopback, the host's run, declines and stop, held approvals, the caller's waiting state, edit and resend. |
 | `SyncControlListTests` | Devices that can use this Mac: an invalid signature counts for nothing, values and attention answers only from devices on the list, seeding from the account's devices, a device off the list declined over loopback. |
 | `SyncServedChatsTests` | The `servedBy` tag and promotion, authors, which owner turns are delivered, delivery once across a restart and approvals answered from another device over loopback, mirrors on the other device. |
+| `SyncHostPathsTests` | No Mac path in any synced byte for shared files, `/screenshot` captures, share and image tool results and generated image links; this Mac reads its turns back with their paths and re-saves without writing; artifacts still open without the local record; an old turn's paths leave its current copy on the next save; streams hold back partial paths. |
 
 Run them with the targeted filter from `.cursor/rules/testing-workflow.mdc`.

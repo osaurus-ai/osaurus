@@ -378,8 +378,10 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
 
         let prepared = try prepareTurns(of: session)
         var overflow: [UUID: JSONObject] = [:]
-        for (turn, preparedTurn) in zip(session.turns, prepared) where !preparedTurn.encoded.overflow.isEmpty {
-            overflow[turn.id] = preparedTurn.encoded.overflow
+        var hostPaths: [UUID: JSONObject] = [:]
+        for (turn, preparedTurn) in zip(session.turns, prepared) {
+            if !preparedTurn.encoded.overflow.isEmpty { overflow[turn.id] = preparedTurn.encoded.overflow }
+            if !preparedTurn.encoded.hostPaths.isEmpty { hostPaths[turn.id] = preparedTurn.encoded.hostPaths }
         }
 
         if let existingScope {
@@ -388,7 +390,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
         } else {
             try create(session, encoded: prepared.map(\.encoded), core: core)
         }
-        SyncLocalSessionStore.save(SyncLocalSessionStore.state(for: session, overflow: overflow), for: session.id)
+        SyncLocalSessionStore.save(
+            SyncLocalSessionStore.state(for: session, overflow: overflow, hostPaths: hostPaths), for: session.id)
     }
 
     /// Runs on `queue`. Every turn encoded with its hashes, reusing the last
@@ -767,6 +770,7 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
                 let files = TemporaryFiles()
                 defer { files.removeAll() }
                 let messageId = try stream.finish(content: encoded.content, appData: try files.appDataWrites(for: encoded))
+                SyncLocalSessionStore.saveHostPaths(encoded.hostPaths, forTurn: turn.id, session: sessionId)
                 if let saved = lock.withLock({ indexes[sessionId]?.refs[turn.id] }), let core = currentCore() {
                     try ignoringNotFound { try core.deleteMessage(id: saved.messageId) }
                 }
@@ -894,7 +898,8 @@ final class SyncConversationStore: ConversationStore, @unchecked Sendable {
                 from: message,
                 readBlob: readBlob,
                 materialize: materialize,
-                overflow: local?.overflowObject(forTurn: provisionalId)
+                overflow: local?.overflowObject(forTurn: provisionalId),
+                hostPaths: local?.hostPathsObject(forTurn: provisionalId)
             )
             if let logs = local?.toolCallLogs[decoded.turn.id.uuidString.lowercased()] {
                 decoded.turn.toolCallLogs = logs
