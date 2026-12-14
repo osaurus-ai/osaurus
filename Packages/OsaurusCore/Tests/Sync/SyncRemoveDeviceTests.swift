@@ -100,12 +100,11 @@ struct SyncRemoveDeviceTests {
         }
     }
 
-    /// `joiner` scans `host`'s pairing code and both confirm the number.
+    /// `joiner` joins `host`'s account: the QR code and the number on version 1, the typed code
+    /// and the host's approval on version 2.
     private func pair(_ joiner: SyncCore, into host: SyncCore) async throws {
         try link([host, joiner])
-        let offer = try host.pairingOffer(ttlMs: 120_000)
-        try await joiner.pairWithOffer(payload: offer.payload)
-        try await SyncTestPairing.confirm(host: host, joiner: joiner, timeout: 30)
+        try await SyncTestPairing.pair(joiner, into: host)
         try await waitUntil("\(joiner.deviceKey().prefix(8)) paired") { try joiner.userKey() == host.userKey() }
     }
 
