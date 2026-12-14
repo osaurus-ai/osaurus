@@ -108,16 +108,21 @@ enum ChatImportReader {
         You read setup instructions for Osaurus, a Mac app for AI agents. Call `report_import` \
         exactly once with what the documents ask the user to install. Do not answer in text.
 
-        - skills: instructions meant for an AI assistant. Give a short name, a one-line \
-        description, and the document id in `doc` (for example "d1"). If only part of a \
-        document is the skill, add the heading in `section`. Never copy the instructions.
+        - skills: instructions meant for an AI assistant (including repo instruction files like \
+        AGENTS.md or CLAUDE.md, coding guidelines, or a skill section of a page). Give a short \
+        name, a one-line description, and the document id in `doc` (for example "d1"). If only \
+        part of a document is the skill, add the heading in `section`. Never copy the instructions.
         - agents: a persona or role with its own system prompt, reported the same way. \
         `capabilities` and `denies` use only the listed values.
-        - mcp_servers: Model Context Protocol servers. Copy `url`, `command`, and every \
-        `args` item exactly as written. List environment variable and header NAMES only; \
-        never include a key, token, or other secret value.
+        - mcp_servers: Model Context Protocol servers — both remote/hosted endpoints (put the \
+        exact `https://...` address in `url`, never in `manual_steps`) and local stdio commands \
+        (for snippets like `npx -y @pkg/mcp` or `codex mcp add <name> -- npx -y @pkg/mcp`, put \
+        the server executable in `command`, e.g. "npx", and its flags/package in `args`, never \
+        the wrapper CLI). Copy `url`, `command`, and every `args` item exactly as written. List \
+        environment variable and header NAMES only; never include a key, token, or other secret value.
         - commands: slash commands with a prompt template, reported like skills.
-        - manual_steps: things only the user can do (create an account, install an app). \
+        - manual_steps: only things the user must do outside Osaurus (create an account, copy an \
+        API key from a dashboard, install an app) — never an MCP server URL or an instruction file. \
         Short sentences.
 
         If nothing can be installed, call `report_import` with empty lists and a summary.

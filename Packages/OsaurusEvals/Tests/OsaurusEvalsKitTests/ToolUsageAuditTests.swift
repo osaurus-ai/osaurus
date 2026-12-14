@@ -50,4 +50,96 @@ struct ToolUsageAuditTests {
         #expect(!result.passed)
         #expect(result.note.contains("any of 'plugin/osaurus.eval.capability-group', 'tool/eval_grouped_load_probe'"))
     }
+
+    @Test func duplicateExecutedCallsAllowsVerifyRerunAfterFileMutation() {
+        let calls: [AgentLoopTranscript.ToolInvocation] = [
+            .init(
+                name: "shell_run",
+                arguments: #"{"command":"python3 -m unittest discover -q"}"#,
+                resultPreview: "FAILED",
+                wasDeduped: false,
+                wasError: false,
+                step: 1
+            ),
+            .init(
+                name: "file_edit",
+                arguments: #"{"path":"test_calc.py","edits":[]}"#,
+                resultPreview: "{\"ok\":true}",
+                wasDeduped: false,
+                wasError: false,
+                step: 2
+            ),
+            .init(
+                name: "shell_run",
+                arguments: #"{"command":"python3 -m unittest discover -q"}"#,
+                resultPreview: "OK",
+                wasDeduped: false,
+                wasError: false,
+                step: 3
+            ),
+        ]
+        #expect(EvalRunner.duplicateExecutedCalls(in: calls).isEmpty)
+    }
+
+    @Test func duplicateExecutedCallsStillFlagsUnmutatedRepeatAndDuplicateMutation() {
+        let unmutated: [AgentLoopTranscript.ToolInvocation] = [
+            .init(
+                name: "shell_run",
+                arguments: #"{"command":"python3 -m unittest discover -q"}"#,
+                resultPreview: "FAILED",
+                wasDeduped: false,
+                wasError: false,
+                step: 1
+            ),
+            .init(
+                name: "shell_run",
+                arguments: #"{"command":"python3 -m unittest discover -q"}"#,
+                resultPreview: "FAILED",
+                wasDeduped: false,
+                wasError: false,
+                step: 2
+            ),
+        ]
+        #expect(EvalRunner.duplicateExecutedCalls(in: unmutated) == ["shell_run"])
+
+        let repeatedMutation: [AgentLoopTranscript.ToolInvocation] = [
+            .init(
+                name: "file_edit",
+                arguments: #"{"path":"a.py","edits":[]}"#,
+                resultPreview: "{\"ok\":true}",
+                wasDeduped: false,
+                wasError: false,
+                step: 1
+            ),
+            .init(
+                name: "file_edit",
+                arguments: #"{"path":"a.py","edits":[]}"#,
+                resultPreview: "{\"ok\":true}",
+                wasDeduped: false,
+                wasError: false,
+                step: 2
+            ),
+        ]
+        #expect(EvalRunner.duplicateExecutedCalls(in: repeatedMutation) == ["file_edit"])
+
+        let dedupedReplay: [AgentLoopTranscript.ToolInvocation] = [
+            .init(
+                name: "file_read",
+                arguments: #"{"path":"a.py"}"#,
+                resultPreview: "{\"ok\":true}",
+                wasDeduped: false,
+                wasError: false,
+                step: 1
+            ),
+            .init(
+                name: "file_read",
+                arguments: #"{"path":"a.py"}"#,
+                resultPreview: "{\"ok\":true,\"deduped\":true}",
+                wasDeduped: true,
+                wasError: false,
+                step: 2
+            ),
+        ]
+        #expect(EvalRunner.duplicateExecutedCalls(in: dedupedReplay).isEmpty)
+    }
 }

@@ -113,8 +113,7 @@ final class WorkflowDiscoverTool: OsaurusTool, @unchecked Sendable {
             "query": .object([
                 "type": .string("string"),
                 "description": .string(
-                    "Words to search for. `mcp`, `registry`, and `apps` need it (a service or task name; for `apps`, "
-                        + "the app's name); `templates` lists the library without it."),
+                    "Words to search for. `mcp` and `registry` need it (a service or task name); `apps` and `templates` list installed items without it."),
             ]),
             "url": .object([
                 "type": .string("string"),
@@ -176,7 +175,6 @@ final class WorkflowDiscoverTool: OsaurusTool, @unchecked Sendable {
         case "agents":
             return await Self.agents(tool: tool)
         case "apps":
-            guard !query.isEmpty else { return Self.needs("query", for: action, tool: tool) }
             return Self.apps(query: query, limit: limit, installed: MacAppLocator.installedApps(), tool: tool)
         default:
             return ToolEnvelope.failure(

@@ -9,7 +9,7 @@
     "httpAPI": {
       "scenario": "cache_stats",
       "prefixProbe": true,
-      "maxTokens": 96
+      "maxTokens": 1024
     }
   }
 }

@@ -291,6 +291,15 @@ struct ChatImportReaderParseTests {
         #expect(content.count < ChatImportReader.inputBudgetChars + 1_000)
         #expect(content.contains("omitted"))
     }
+
+    @Test
+    func systemPrompt_distinguishesSkillsRemoteMCPStdioWrappersAndManualSteps() {
+        let prompt = ChatImportReader.systemPrompt
+        #expect(prompt.contains("AGENTS.md"))
+        #expect(prompt.contains("remote/hosted"))
+        #expect(prompt.contains("wrapper CLI"))
+        #expect(prompt.contains("never an MCP server URL"))
+    }
 }
 
 struct ChatImportVerifierRulesTests {

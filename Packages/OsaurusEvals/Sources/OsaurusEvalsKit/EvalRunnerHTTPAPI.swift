@@ -230,7 +230,8 @@ extension EvalRunner {
                 )
             case "cache_stats":
                 try await runCacheStats(
-                    port: port, prompt: prompt, prefixProbe: exp.prefixProbe ?? false,
+                    port: port, prompt: prompt, maxTokens: maxTokens,
+                    prefixProbe: exp.prefixProbe ?? false,
                     check: check, note: { notes.append($0) }
                 )
             case "chat_agents_parity":
@@ -489,6 +490,7 @@ extension EvalRunner {
     private static func runCacheStats(
         port: Int,
         prompt: String,
+        maxTokens: Int,
         prefixProbe: Bool,
         check: (Bool, String, String) -> Void,
         note: (String) -> Void
@@ -532,7 +534,7 @@ extension EvalRunner {
             let (requestStatus, response, responseRaw) = try await httpJSON(
                 port: port,
                 path: "/v1/chat/completions",
-                body: chatBody(prompt: sharedPrefix, maxTokens: 16, stream: false)
+                body: chatBody(prompt: sharedPrefix, maxTokens: maxTokens, stream: false)
             )
             check(requestStatus == 200,
                   "prefix request \(attempt) status 200",

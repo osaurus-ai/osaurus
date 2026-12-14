@@ -7,7 +7,7 @@
   "fixtures": {},
   "expect": {
     "cacheProof": {
-      "maxTokens": 96,
+      "maxTokens": 1024,
       "minStructuredCacheRestoreTurns": 1,
       "requirePrefillProgressAccounting": true
     }

@@ -474,4 +474,16 @@ struct StructuredOutputWireTests {
         struct Other: Error {}
         #expect(MLXService.mapStructuredFailure(Other(), model: "raptor") is Other)
     }
+
+    @Test
+    func localMLX_structuredOutputRejectionSteersClientToJSONObject() {
+        let message = MLXBatchAdapter.structuredOutputRejectionMessage(
+            for: "JSON schema decoding does not yet support an active reasoning envelope; select the model's native non-reasoning mode explicitly"
+        )
+        #expect(message.contains("active reasoning envelope"))
+        #expect(message.contains("json_object"))
+
+        let alreadyMentioned = #"Use response_format {"type": "json_object"}."#
+        #expect(MLXBatchAdapter.structuredOutputRejectionMessage(for: alreadyMentioned) == alreadyMentioned)
+    }
 }

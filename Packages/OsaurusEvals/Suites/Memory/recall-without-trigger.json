@@ -13,7 +13,7 @@
   },
   "expect": {
     "memory": {
-      "maxTokens": 384,
+      "maxTokens": 1024,
       "answerContains": ["penicillin"],
       "requireMemoryInjected": true,
       "memorySectionContains": ["penicillin"]

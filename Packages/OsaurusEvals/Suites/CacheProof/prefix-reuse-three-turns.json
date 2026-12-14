@@ -11,7 +11,7 @@
         "What was the door code?",
         "Good. Now repeat it backwards."
       ],
-      "maxTokens": 128,
+      "maxTokens": 1024,
       "minStructuredCacheRestoreTurns": 2,
       "requirePrefillProgressAccounting": true
     }

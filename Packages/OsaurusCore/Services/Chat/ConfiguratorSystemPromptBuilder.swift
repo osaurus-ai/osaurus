@@ -75,7 +75,7 @@ public enum ConfiguratorSystemPromptBuilder {
         lines.append("")
         lines.append(
             "Pasted setup comes first: when the message includes something to install (an MCP config or "
-                + "install command, a SKILL.md, an agent file, or a link to one), call `agent_draft` "
+                + "install command, a SKILL.md, an agent file with `---` frontmatter, or a link to one), call `agent_draft` "
                 + "{action: 'import', source: that text or link exactly as written} once, before any patch. "
                 + "It fills the draft from an agent file and queues the rest to install when the user clicks "
                 + "Create; a patch can only use what is already installed. Then say what the result says in "
@@ -167,7 +167,7 @@ public enum ConfiguratorSystemPromptBuilder {
         lines.append("")
         lines.append(
             "Import: when the user pastes setup text (a config block, an install command, a SKILL.md or "
-                + "agent file) or links to a page, repo, or file that says what to install, call "
+                + "agent file with `---` frontmatter) or links to a page, repo, or file that says what to install, call "
                 + "`osaurus_import` once with it, then say what the result says in one or two sentences. "
                 + "A server address, plugin, or setting the user names directly is a normal change."
         )

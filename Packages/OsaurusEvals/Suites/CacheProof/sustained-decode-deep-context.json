@@ -14,7 +14,7 @@
         "Continue with about 150 words on how they improvise repairs using island materials.",
         "Continue with about 150 words concluding the chapter as they complete the chart."
       ],
-      "maxTokens": 400,
+      "maxTokens": 1024,
       "minFinalDecodeTpsRatio": 0.6,
       "requireNonEmptyVisibleTurns": true
     }

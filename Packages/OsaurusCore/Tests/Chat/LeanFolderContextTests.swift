@@ -32,6 +32,7 @@ struct LeanFolderContextTests {
 
         let section = SystemPromptTemplates.leanFolderContext(from: context, toolNames: ["file_read"])
         #expect(section.contains(SystemPromptTemplates.batchReadLine))
+        #expect(section.contains("Keep file lookups inside this folder"))
         #expect(!section.contains(SystemPromptTemplates.runnableCodeCheckLine))
         #expect(!section.contains("share_artifact"))
         #expect(!section.contains("redact_file"))

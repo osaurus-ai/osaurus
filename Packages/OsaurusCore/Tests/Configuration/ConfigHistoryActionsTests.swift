@@ -288,6 +288,9 @@ struct ConfigHistoryActionTests {
             #expect(rows.first?["age"] as? String == "20 hours ago")
             let next = try #require(result["next_step"] as? String)
             #expect(next.contains("`previous_version`") && next.contains("`revert`"))
+            #expect(
+                next.contains("`diff`") && next.contains("without a `request`"),
+                "Settings-changed rows without a request must instruct calling diff before summarizing")
 
             let from = try #require(sequences.dropFirst().first)
             let diff = try await Self.call(["action": "diff", "from": from, "to": sequences[0]])
