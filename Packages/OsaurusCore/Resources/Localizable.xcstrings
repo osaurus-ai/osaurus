@@ -140966,36 +140966,36 @@
         }
       }
     },
-    "Every chat on this Mac and its sync keys are deleted. Chats that weren't synced to another device are lost." : {
+    "Every chat on this Mac and its sync keys are deleted, and so are chats set aside to wait for a recovery phrase. Chats that weren't synced to another device are lost." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Chats auf diesem Mac und seine Sync-Schlüssel werden gelöscht. Chats, die mit keinem anderen Gerät synchronisiert wurden, gehen verloren."
+            "state" : "needs_review",
+            "value" : "Alle Chats auf diesem Mac und seine Sync-Schlüssel werden gelöscht, ebenso Chats, die beiseitegelegt wurden und auf eine Wiederherstellungsphrase warten. Chats, die nicht mit einem anderen Gerät synchronisiert wurden, gehen verloren."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac의 모든 채팅과 동기화 키가 삭제됩니다. 다른 기기로 동기화되지 않은 채팅은 사라집니다."
+            "state" : "needs_review",
+            "value" : "이 Mac의 모든 채팅과 동기화 키가 삭제되며, 복구 문구를 기다리도록 따로 보관된 채팅도 삭제됩니다. 다른 기기와 동기화되지 않은 채팅은 사라집니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все чаты на этом Mac и его ключи синхронизации будут удалены. Чаты, не синхронизированные с другим устройством, будут потеряны."
+            "state" : "needs_review",
+            "value" : "Все чаты на этом Mac и его ключи синхронизации будут удалены, как и чаты, отложенные в ожидании фразы восстановления. Чаты, не синхронизированные с другим устройством, будут потеряны."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 上的所有聊天及其同步密钥都会被删除。尚未同步到其他设备的聊天将会丢失。"
+            "state" : "needs_review",
+            "value" : "这台 Mac 上的所有聊天及其同步密钥都会被删除，搁置等待恢复短语的聊天也会被删除。未同步到其他设备的聊天将会丢失。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 上的所有聊天及其同步金鑰都會被刪除。尚未同步到其他裝置的聊天將會遺失。"
+            "state" : "needs_review",
+            "value" : "這台 Mac 上的所有聊天及其同步金鑰都會被刪除，擱置等待復原短語的聊天也會被刪除。未同步到其他裝置的聊天將會遺失。"
           }
         }
       }
@@ -233351,36 +233351,36 @@
         }
       }
     },
-    "Osaurus couldn't read its sync keys from the Keychain." : {
+    "Osaurus couldn't read its sync keys from the Keychain, so it left your conversations as they are. Unlock or restore the Keychain, then try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus konnte seine Sync-Schlüssel nicht aus dem Schlüsselbund lesen."
+            "state" : "needs_review",
+            "value" : "Osaurus konnte seine Sync-Schlüssel nicht aus dem Schlüsselbund lesen und hat deine Unterhaltungen unverändert gelassen. Entsperre den Schlüsselbund oder stelle ihn wieder her und versuche es dann erneut."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus가 키체인에서 동기화 키를 읽을 수 없습니다."
+            "state" : "needs_review",
+            "value" : "Osaurus가 키체인에서 동기화 키를 읽을 수 없어 대화를 그대로 두었습니다. 키체인을 잠금 해제하거나 복원한 다음 다시 시도하세요."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus не удалось прочитать ключи синхронизации из Связки ключей."
+            "state" : "needs_review",
+            "value" : "Osaurus не удалось прочитать ключи синхронизации из Связки ключей, поэтому разговоры оставлены как есть. Разблокируйте или восстановите Связку ключей и повторите попытку."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus 无法从钥匙串读取同步密钥。"
+            "state" : "needs_review",
+            "value" : "Osaurus 无法从钥匙串读取同步密钥，因此保留了你的对话原样。请解锁或恢复钥匙串，然后重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Osaurus 無法從鑰匙圈讀取同步金鑰。"
+            "state" : "needs_review",
+            "value" : "Osaurus 無法從鑰匙圈讀取同步金鑰，因此保留了你的對話原樣。請解鎖或回復鑰匙圈，然後再試一次。"
           }
         }
       }
@@ -335380,36 +335380,172 @@
         }
       }
     },
-    "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again on the Devices page to download your conversations from your other devices." : {
+    "Osaurus can't open your synced conversations, so it left them as they are. If a newer version of Osaurus ran on this Mac, update Osaurus. Otherwise contact Osaurus support. Your other devices still have what they synced." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Gesprächsdatenbank ist beschädigt. Setze sie unter Allgemein → Erweitert → Daten & Speicher → Speicher mit Handlungsbedarf zurück und füge diesen Mac dann auf der Seite „Geräte“ erneut hinzu, um deine Gespräche von deinen anderen Geräten zu laden."
+            "state" : "needs_review",
+            "value" : "Osaurus kann deine synchronisierten Unterhaltungen nicht öffnen und hat sie unverändert gelassen. Wenn auf diesem Mac eine neuere Version von Osaurus lief, aktualisiere Osaurus. Andernfalls wende dich an den Osaurus-Support. Deine anderen Geräte haben weiterhin, was sie synchronisiert haben."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "대화 데이터베이스가 손상되었습니다. 일반 → 고급 → 데이터 및 저장 공간 → 주의가 필요한 저장소에서 재설정한 다음, 기기 페이지에서 이 Mac을 다시 추가하여 다른 기기의 대화를 내려받으세요."
+            "state" : "needs_review",
+            "value" : "Osaurus가 동기화된 대화를 열 수 없어 그대로 두었습니다. 이 Mac에서 더 새로운 버전의 Osaurus를 실행한 적이 있다면 Osaurus를 업데이트하세요. 그렇지 않다면 Osaurus 지원팀에 문의하세요. 다른 기기에는 동기화한 내용이 그대로 남아 있습니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "База данных разговоров повреждена. Сбросьте её в разделе «Основные → Дополнительно → Данные и хранилище → Хранилища, требующие внимания», затем снова добавьте этот Mac на странице «Устройства», чтобы загрузить разговоры с других устройств."
+            "state" : "needs_review",
+            "value" : "Osaurus не может открыть синхронизированные разговоры, поэтому они оставлены как есть. Если на этом Mac запускалась более новая версия Osaurus, обновите Osaurus. В противном случае обратитесь в поддержку Osaurus. На других ваших устройствах синхронизированное сохранилось."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "对话数据库已损坏。请在 通用 → 高级 → 数据与存储 → 需要处理的存储 中重置它，然后在“设备”页面重新添加此 Mac，以从你的其他设备下载对话。"
+            "state" : "needs_review",
+            "value" : "Osaurus 无法打开你的同步对话，因此保留了它们原样。如果这台 Mac 上运行过更新版本的 Osaurus，请更新 Osaurus；否则请联系 Osaurus 支持。你的其他设备仍保有已同步的内容。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "對話資料庫已損壞。請在 通用 → 進階 → 資料與儲存 → 需要處理的儲存 中重置它，然後在「裝置」頁面重新加入此 Mac，以從你的其他裝置下載對話。"
+            "state" : "needs_review",
+            "value" : "Osaurus 無法打開你的同步對話，因此保留了它們原樣。如果這台 Mac 上執行過較新版本的 Osaurus，請更新 Osaurus；否則請聯絡 Osaurus 支援。你的其他裝置仍保有已同步的內容。"
+          }
+        }
+      }
+    },
+    "I Don't Have the Phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ich habe die Phrase nicht"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "복구 문구가 없습니다"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "У меня нет фразы"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我没有短语"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "我沒有短語"
+          }
+        }
+      }
+    },
+    "Osaurus set aside a database of your chats on %@ because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account it belongs to to read it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus hat am %@ eine Datenbank deiner Chats beiseitegelegt, weil die Sync-Schlüssel dieses Macs fehlten. Nichts wurde gelöscht. Gib die Wiederherstellungsphrase des Accounts ein, zu dem sie gehört, um sie zu lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac의 동기화 키가 사라져 Osaurus가 %@에 채팅 데이터베이스 하나를 따로 보관했습니다. 삭제된 것은 없습니다. 해당 계정의 복구 문구를 입력하면 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ Osaurus отложил базу данных ваших чатов, потому что ключи синхронизации этого Mac пропали. Ничего не удалено. Введите фразу восстановления учётной записи, которой она принадлежит, чтобы прочитать её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由于这台 Mac 的同步密钥丢失，Osaurus 于 %@ 搁置了一个聊天数据库。没有删除任何内容。输入它所属账户的恢复短语即可阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由於這台 Mac 的同步金鑰遺失，Osaurus 於 %@ 擱置了一個聊天資料庫。沒有刪除任何內容。輸入它所屬帳號的復原短語即可閱讀。"
+          }
+        }
+      }
+    },
+    "Osaurus set aside a database of your chats because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account it belongs to to read it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus hat eine Datenbank deiner Chats beiseitegelegt, weil die Sync-Schlüssel dieses Macs fehlten. Nichts wurde gelöscht. Gib die Wiederherstellungsphrase des Accounts ein, zu dem sie gehört, um sie zu lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac의 동기화 키가 사라져 Osaurus가 채팅 데이터베이스 하나를 따로 보관했습니다. 삭제된 것은 없습니다. 해당 계정의 복구 문구를 입력하면 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus отложил базу данных ваших чатов, потому что ключи синхронизации этого Mac пропали. Ничего не удалено. Введите фразу восстановления учётной записи, которой она принадлежит, чтобы прочитать её."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由于这台 Mac 的同步密钥丢失，Osaurus 搁置了一个聊天数据库。没有删除任何内容。输入它所属账户的恢复短语即可阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由於這台 Mac 的同步金鑰遺失，Osaurus 擱置了一個聊天資料庫。沒有刪除任何內容。輸入它所屬帳號的復原短語即可閱讀。"
+          }
+        }
+      }
+    },
+    "Osaurus set aside %lld databases of your chats because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account they belong to to read them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus hat %lld Datenbanken deiner Chats beiseitegelegt, weil die Sync-Schlüssel dieses Macs fehlten. Nichts wurde gelöscht. Gib die Wiederherstellungsphrase des Accounts ein, zu dem sie gehören, um sie zu lesen."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "이 Mac의 동기화 키가 사라져 Osaurus가 채팅 데이터베이스 %lld개를 따로 보관했습니다. 삭제된 것은 없습니다. 해당 계정의 복구 문구를 입력하면 읽을 수 있습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Osaurus отложил базы данных ваших чатов (%lld), потому что ключи синхронизации этого Mac пропали. Ничего не удалено. Введите фразу восстановления учётной записи, которой они принадлежат, чтобы прочитать их."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由于这台 Mac 的同步密钥丢失，Osaurus 搁置了 %lld 个聊天数据库。没有删除任何内容。输入它们所属账户的恢复短语即可阅读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "由於這台 Mac 的同步金鑰遺失，Osaurus 擱置了 %lld 個聊天資料庫。沒有刪除任何內容。輸入它們所屬帳號的復原短語即可閱讀。"
           }
         }
       }
@@ -347269,36 +347405,36 @@
         }
       }
     },
-    "This Mac was restored from a backup. Enter your recovery phrase on the Devices page to read its chats." : {
+    "Some chats on this Mac wait for your recovery phrase. Enter it on the Devices page to read them." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Mac wurde aus einem Backup wiederhergestellt. Gib auf der Seite „Geräte“ deine Wiederherstellungsphrase ein, um seine Chats zu lesen."
+            "state" : "needs_review",
+            "value" : "Einige Chats auf diesem Mac warten auf deine Wiederherstellungsphrase. Gib sie auf der Seite „Geräte“ ein, um sie zu lesen."
           }
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Mac은 백업에서 복원되었습니다. 채팅을 읽으려면 기기 페이지에서 복구 구문을 입력하세요."
+            "state" : "needs_review",
+            "value" : "이 Mac의 일부 채팅이 복구 문구를 기다리고 있습니다. 기기 페이지에서 입력하면 읽을 수 있습니다."
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот Mac восстановлен из резервной копии. Введите фразу восстановления на странице «Устройства», чтобы читать его чаты."
+            "state" : "needs_review",
+            "value" : "Некоторые чаты на этом Mac ждут вашу фразу восстановления. Введите её на странице «Устройства», чтобы прочитать их."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 是从备份恢复的。请在“设备”页面输入助记词以阅读它的聊天。"
+            "state" : "needs_review",
+            "value" : "这台 Mac 上的部分聊天正在等待你的恢复短语。在“设备”页面输入后即可阅读。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Mac 是從備份恢復的。請在「裝置」頁面輸入恢復助記詞以閱讀它的聊天。"
+            "state" : "needs_review",
+            "value" : "這台 Mac 上的部分聊天正在等待你的復原短語。在「裝置」頁面輸入後即可閱讀。"
           }
         }
       }

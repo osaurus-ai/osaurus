@@ -36,9 +36,9 @@ extension SyncError {
         case SyncErrorCode.closed:
             return String(localized: "Sync is shutting down.", bundle: .module)
         case SyncErrorCode.keyStore:
-            return String(localized: "Osaurus couldn't read its sync keys from the Keychain.", bundle: .module)
+            return String(localized: "Osaurus couldn't read its sync keys from the Keychain, so it left your conversations as they are. Unlock or restore the Keychain, then try again.", bundle: .module)
         case SyncErrorCode.corrupt:
-            return String(localized: "The conversation database is damaged. Reset it under General → Advanced → Data & Storage → Stores Needing Attention, then add this Mac again on the Devices page to download your conversations from your other devices.", bundle: .module)
+            return String(localized: "Osaurus can't open your synced conversations, so it left them as they are. If a newer version of Osaurus ran on this Mac, update Osaurus. Otherwise contact Osaurus support. Your other devices still have what they synced.", bundle: .module)
         default:
             return String(localized: "Something went wrong with sync. Save a support report from Developer Tools → Sync → Support and send it to us.", bundle: .module)
         }

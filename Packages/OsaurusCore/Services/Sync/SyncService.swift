@@ -367,36 +367,6 @@ final class SyncService: @unchecked Sendable {
         _ = try openLocked()
     }
 
-    /// The key store items the core's own reset deletes.
-    static let keyStoreItems = ["device-key", "user-secret", "user-secret-next", "view-key"]
-
-    /// Storage recovery: starts this Mac over with an empty sync identity.
-    /// An open core resets itself. One that can't open (a damaged database)
-    /// has its data directory moved to quarantine and its keys deleted.
-    /// Returns the quarantined directory, if one was moved.
-    @discardableResult
-    func resetLocalData() async throws -> URL? {
-        try await Task.detached(priority: .userInitiated) { [self] () throws -> URL? in
-            try openLock.withLock { () throws -> URL? in
-                if core != nil {
-                    try signOutLocked(keepConversations: false)
-                    return nil
-                }
-                closeLocked()
-                let directory = OsaurusPaths.sync()
-                try TestProcessIsolation.refuseRealData(directory)
-                let quarantined = StorageFile.quarantine(path: directory.path, reason: "reset sync")
-                let keyStore = SyncKeyStores.make(dataDirectory: directory)
-                for name in Self.keyStoreItems {
-                    try keyStore.delete(name: name)
-                }
-                postOnMain(Self.didReplaceIdentityNotification)
-                _ = try openLocked()
-                return quarantined
-            }
-        }.value
-    }
-
     // MARK: - Events
 
     private func handle(_ event: CoreEvent) {

@@ -160,11 +160,15 @@ An open failure is recorded as a `sync` store issue ("Synced conversations") in
 `PersistenceHealth`, so the storage recovery UI shows it. Retry reopens the core. A launch open
 that fails for a reason that can clear by itself (`isTransientOpenFailure`: a locked Keychain,
 another copy still holding the database, the disk, the network) retries after 5 s, 30 s, 2 min
-and 10 min. Reset asks first, then starts this Mac over with an empty sync identity: an open core
-signs out and removes its copy, and one that can't open has its directory moved to quarantine and
-its keys deleted. Sign-out and reset hold the open lock throughout, so no other open lands
-between them and the fresh core. Other devices keep their chats. Settings → Devices shows the
-failure too.
+and 10 min. Sync has no Reset there (`Store.offersReset`): its open errors are a lost or replaced
+key (`keyStore`, including the core's stop after five set-asides in a row), a newer build's data
+(`newerDatabase`) or a database being moved to a new key (`corrupt`), and a reset would delete its
+Keychain items and every database waiting in `locked/`. Each shows what happened and Retry, and
+the data directory stays as it is: unlock or restore the Keychain, update Osaurus, or contact
+support. The only reset is Developer Tools → Sync → **Remove chats from this Mac**, on an open
+core, behind a confirmation that says chats waiting for a recovery phrase go too. Sign-out holds
+the open lock throughout, so no other open lands between it and the fresh core. Settings →
+Devices shows the failure too.
 
 The core syncs again on every network change while online (Wi-Fi to Ethernet, a VPN, a hotspot),
 not only when the network comes back.
@@ -172,7 +176,14 @@ not only when the network comes back.
 and a damaged one; logs use `logDetail`.
 
 Core events surface as toasts from `SyncStatusModel`: a paired device, an incompatible peer, this
-Mac being revoked, and a restored backup waiting for its recovery phrase.
+Mac being revoked, and chats waiting for their recovery phrase.
+
+**Set-aside databases.** When the key store loses the database key, the core sets the database
+aside in `locked/<ms>/` and opens a fresh one. `SyncStatusModel.waitingDatabases` reads
+`lockedDatabases()` (those not yet `phraseTried`), and the Devices page's recovery notice says how
+many were set aside and when, with **Enter phrase** and **I Don't Have the Phrase**. The second
+calls `dismissLockedDatabases()`: the prompt stops, nothing is deleted, and every phrase entered
+later is still tried on them. Osaurus doesn't prompt again on its own for `recoveryAvailable`.
 
 ## Removing a device
 
@@ -334,7 +345,8 @@ From osaurus-sync 0.2.0-beta.1:
   does for `corrupt` once a newer build has opened sync on this Mac (`SyncBuildHistory`, which
   keeps the newest `CFBundleVersion` that opened sync in `config/sync-opened-by`). Either way it
   tells the user to update. Builds from before this one don't keep that record, so going back to
-  one after an interrupted move shows `corrupt` with Reset; the answer is still to update.
+  one after an interrupted move shows `corrupt` with Reset; the answer is still to update. From
+  osaurus-sync 0.2.0-beta.3 no sync open error offers Reset (see Failures).
 
 From osaurus-sync 0.2.0-beta.2:
 
@@ -346,6 +358,17 @@ From osaurus-sync 0.2.0-beta.2:
   network, and localized digits count. This build doesn't use it: it still never upgrades an
   account. Upstream now accepts the removal gap (#41, open point 15) as a known limitation of
   version 2 in nightly and TestFlight builds; see upstream `docs/security/device-grants.md`.
+
+From osaurus-sync 0.2.0-beta.3:
+
+- **No more deleted databases.** Releases from 0.1.0-beta.3 to 0.2.0-beta.2 deleted `sync.db` when
+  the key store had lost its key and `locked/sync.db` existed. The core now sets each such
+  database aside in a folder of its own (`locked/<ms>/`, an older release's `locked/sync.db`
+  moving to `locked/0/`) and never deletes one it can't open. API (5), protocol (1) and store (8)
+  versions are unchanged.
+- **Don't go back.** Once a database was set aside, an older build can't unlock it and can still
+  delete it. Nightly notes should say not to go back to an earlier build.
+- **No Reset on open errors, and a prompt the user can stop.** See Failures.
 
 ## Recovery phrase
 
@@ -568,7 +591,7 @@ The user-facing version is the in-app guide topic `guide-sync.md`.
 | `PhoneLegacyRouteParityTests` | Every iPhone 1.0(11) route and SSE event answers as on upstream `main` (`PhoneLegacyFixtures/`). |
 | `PhoneLegacyCrossSurfaceTests` | A card answered over HTTP settles the Sync attention item and the reverse. |
 | `SyncNetworkDirectoryTests` | Server list fetch, validation, cache and fallback. |
-| `SyncRecoveryTests` | Store issue, reset and reopen. |
+| `SyncRecoveryTests` | Store issue and Retry, never Reset; a lost key sets the database aside until dismissed. |
 | `SyncWalletLinkTests` | The wallet-derived phrase, BIP39 vectors and core compatibility, one identity across Macs, unlink on rotation and handoff. |
 | `SyncHostedRunTests` | Directory over loopback, the host's run, declines and stop, held approvals, the caller's waiting state, edit and resend. |
 | `SyncControlListTests` | Devices that can use this Mac: an invalid signature counts for nothing, values and attention answers only from devices on the list, seeding from the account's devices, a device off the list declined over loopback. |

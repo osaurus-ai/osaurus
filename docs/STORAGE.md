@@ -177,7 +177,7 @@ Convergence **never auto-deletes data**. If a store can't be converted or opened
 
 - Failures are classified by [`PersistenceHealth`](../Packages/OsaurusCore/Storage/PersistenceHealth.swift) into `locked` (key unavailable), `corrupt` (unreadable / key mismatch), `migration` (schema upgrade failed), or `unknown`, with the underlying error message and file path retained.
 - The **Memory → Diagnostics** panel shows the real cause for the memory DB and offers inline **Retry open** and **Reset store…** actions.
-- **Privacy & Security → Data & Storage** shows a **Stores Needing Attention** panel listing every degraded store with its cause and **Retry** / **Reset…** actions.
+- **Privacy & Security → Data & Storage** shows a **Stores Needing Attention** panel listing every degraded store with its cause and **Retry** / **Reset…** actions. Synced conversations get **Retry** only: Reset would delete the sync keys and the databases waiting for a recovery phrase (see [SYNC.md](SYNC.md#failures)).
 
 Recovery actions are provided by [`StorageRecoveryService`](../Packages/OsaurusCore/Storage/StorageRecoveryService.swift):
 

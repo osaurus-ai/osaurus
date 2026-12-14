@@ -255,6 +255,20 @@ struct DevicesPage: View {
                             SettingsButton(.primary, "Unlock With My Osaurus Recovery Phrase") { useWalletPhrase() }
                         }
                         SettingsButton(.secondary, "Enter phrase") { isRestoring.toggle() }
+                        dismissWaitingButton
+                    }
+                }
+            } else if let setAside = SyncStatusModel.setAsideMessage(model.waitingDatabases) {
+                SettingsCallout(
+                    icon: "key.horizontal.fill",
+                    title: "Enter Your Recovery Phrase",
+                    message: setAside,
+                    verbatimMessage: true,
+                    tone: .info
+                ) {
+                    HStack(spacing: theme.space.s8) {
+                        SettingsButton(.secondary, "Enter phrase") { isRestoring.toggle() }
+                        dismissWaitingButton
                     }
                 }
             } else {
@@ -277,6 +291,23 @@ struct DevicesPage: View {
                         },
                         onError: { actionError = $0 }
                     )
+                }
+            }
+        }
+    }
+
+    /// Stops the prompt for set-aside databases without deleting them (`dismissLockedDatabases`).
+    @ViewBuilder
+    private var dismissWaitingButton: some View {
+        if !model.waitingDatabases.isEmpty {
+            SettingsButton(.tertiary, "I Don't Have the Phrase") {
+                Task {
+                    do {
+                        try await model.dismissWaitingDatabases()
+                        isRestoring = false
+                    } catch {
+                        actionError = error.syncUserMessage
+                    }
                 }
             }
         }

@@ -15,6 +15,7 @@
 //                      `~/.osaurus/quarantine/`, never deleted) and recreate an
 //                      empty store so the feature works again. Memory also
 //                      rebuilds its Vectura index from the fresh (empty) DB.
+//                      Never sync (`Store.offersReset`).
 //
 
 import Foundation
@@ -80,6 +81,11 @@ public actor StorageRecoveryService {
             case .configHistory: return "Configuration history"
             }
         }
+
+        /// Sync is never reset from here: its open errors are a lost or replaced
+        /// key, a newer build's data or a move to a new key, and a reset deletes
+        /// its Keychain items and every database waiting for its recovery phrase.
+        public var offersReset: Bool { self != .sync }
 
         /// Map an on-disk database path back to its canonical store, if it is
         /// one of the core stores (plugin/agent DBs return nil).
@@ -154,7 +160,10 @@ public actor StorageRecoveryService {
     /// `~/.osaurus/quarantine/`. Returns the quarantine destination, if any.
     @discardableResult
     public func resetStore(_ store: Store) async -> URL? {
-        if store == .sync { return await resetSync() }
+        guard store.offersReset else {
+            log.error("recovery: \(store.rawValue, privacy: .public) is never reset")
+            return nil
+        }
         let path = store.path
 
         // Park concurrent opens and close every live handle before we move
@@ -189,26 +198,5 @@ public actor StorageRecoveryService {
 
         log.info("recovery: \(store.rawValue, privacy: .public) reset (quarantined)")
         return destination
-    }
-
-    /// Sync keeps a data directory and Keychain items, not one database file,
-    /// so its reset goes through `SyncService`.
-    private func resetSync() async -> URL? {
-        do {
-            let destination = try await SyncService.shared.resetLocalData()
-            PersistenceHealth.shared.clearStoreIssue(store: Store.sync.rawValue)
-            log.info("recovery: sync reset")
-            return destination
-        } catch {
-            let afterNewerBuild = SyncBuildHistory.newerBuildOpened()
-            PersistenceHealth.shared.recordStoreIssue(
-                store: Store.sync.rawValue,
-                kind: error.syncOpenIssueKind(afterNewerBuild: afterNewerBuild),
-                message: error.syncOpenUserMessage(afterNewerBuild: afterNewerBuild),
-                path: Store.sync.path
-            )
-            log.error("recovery: sync reset failed: \(error.syncLogDetail, privacy: .public)")
-            return nil
-        }
     }
 }

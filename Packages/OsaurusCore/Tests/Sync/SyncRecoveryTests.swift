@@ -2,8 +2,9 @@
 //  SyncRecoveryTests.swift
 //  OsaurusCoreTests
 //
-//  Sync failures show up under their own store in Storage recovery, and
-//  Reset starts this Mac over whether or not the core could open.
+//  Sync failures show up under their own store in Storage recovery, with
+//  Retry and never Reset, and a database set aside for a lost key waits
+//  until the user enters its phrase or says they have none.
 //
 
 import Foundation
@@ -15,6 +16,17 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct SyncRecoveryTests {
+    private func waitUntil(_ what: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() > deadline {
+                Issue.record("timed out waiting for \(what)")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     @Test
     func syncErrorsMapToRecoveryKinds() {
         let newer = SyncError.NewerDatabase(code: SyncErrorCode.newerDatabase, detail: "v9")
@@ -128,45 +140,119 @@ struct SyncRecoveryTests {
     }
 
     @Test
-    func resetStartsOverWhenTheCoreIsOpen() async throws {
+    func openErrorsNeverSuggestReset() {
+        let errors: [SyncError] = [
+            .KeyStore(code: SyncErrorCode.keyStore, detail: ""),
+            .NewerDatabase(code: SyncErrorCode.newerDatabase, detail: ""),
+            .Corrupt(code: SyncErrorCode.corrupt, detail: ""),
+        ]
+        for error in errors {
+            #expect(!error.userMessage.contains("Reset"))
+            #expect(!error.openUserMessage(afterNewerBuild: false).contains("Reset"))
+        }
+        #expect(!StorageRecoveryService.Store.sync.offersReset)
+        #expect(StorageRecoveryService.Store.allCases.filter { !$0.offersReset } == [.sync])
+    }
+
+    @Test
+    func storageRecoveryNeverResetsAnOpenCore() async throws {
         try await ChatHistoryTestStorage.run {
             let core = try SyncService.shared.open()
-            let oldDevice = core.deviceKey()
+            let device = core.deviceKey()
             try SyncConversationStore.shared.saveSession(
-                ChatSessionData(title: "Kept elsewhere", turns: [ChatTurnData(role: .user, content: "hi")]))
-            #expect(!(try core.conversations()).isEmpty)
+                ChatSessionData(title: "Kept", turns: [ChatTurnData(role: .user, content: "hi")]))
 
-            let quarantined = await StorageRecoveryService.shared.resetStore(.sync)
+            #expect(await StorageRecoveryService.shared.resetStore(.sync) == nil)
 
-            #expect(quarantined == nil)
-            let fresh = try #require(SyncService.shared.core)
-            #expect(fresh.deviceKey() != oldDevice)
-            #expect(try fresh.conversations().isEmpty)
-            #expect(PersistenceHealth.shared.storeIssue(for: StorageRecoveryService.Store.sync.rawValue) == nil)
+            let same = try #require(SyncService.shared.core)
+            #expect(same.deviceKey() == device)
+            #expect(try same.conversations().count == 1)
         }
     }
 
     @Test
-    func resetRecoversADamagedDatabase() async throws {
+    func aDamagedDatabaseIsLeftAsItIs() async throws {
         try await ChatHistoryTestStorage.run {
-            let oldDevice = try SyncService.shared.open().deviceKey()
+            _ = try SyncService.shared.open()
             SyncService.shared.close()
             let database = OsaurusPaths.sync().appendingPathComponent("sync.db")
             for suffix in ["-wal", "-shm"] {
                 try? FileManager.default.removeItem(atPath: database.path + suffix)
             }
-            try Data(repeating: 0x5A, count: 8192).write(to: database)
+            let damaged = Data(repeating: 0x5A, count: 8192)
+            try damaged.write(to: database)
             #expect(throws: (any Error).self) { try SyncService.shared.open() }
             let issue = try #require(
                 PersistenceHealth.shared.storeIssue(for: StorageRecoveryService.Store.sync.rawValue))
-            #expect(issue.path == OsaurusPaths.sync().path)
+            #expect(issue.kind == .corrupt)
+            #expect(issue.message == SyncError.Corrupt(code: SyncErrorCode.corrupt, detail: "").userMessage)
 
-            let quarantined = try #require(await StorageRecoveryService.shared.resetStore(.sync))
+            #expect(await StorageRecoveryService.shared.resetStore(.sync) == nil)
 
-            #expect(FileManager.default.fileExists(atPath: quarantined.appendingPathComponent("sync.db").path))
-            let fresh = try #require(SyncService.shared.core)
-            #expect(fresh.deviceKey() != oldDevice)
-            #expect(PersistenceHealth.shared.storeIssue(for: StorageRecoveryService.Store.sync.rawValue) == nil)
+            #expect(SyncService.shared.core == nil)
+            #expect(try Data(contentsOf: database) == damaged)
+            #expect(PersistenceHealth.shared.storeIssue(for: StorageRecoveryService.Store.sync.rawValue) != nil)
         }
+    }
+
+    /// The key store loses every sync item while an older release's set-aside
+    /// database waits in `locked/sync.db`: osaurus-sync 0.2.0-beta.2 and
+    /// earlier deleted `sync.db` here.
+    @Test
+    func aLostKeySetsTheDatabaseAsideUntilDismissed() async throws {
+        try await ChatHistoryTestStorage.run {
+            let directory = OsaurusPaths.sync()
+            let core = try SyncService.shared.open()
+            try SyncConversationStore.shared.saveSession(
+                ChatSessionData(title: "Waits", turns: [ChatTurnData(role: .user, content: "hi")]))
+            #expect(try core.conversations().count == 1)
+            SyncService.shared.close()
+
+            let fm = FileManager.default
+            let locked = directory.appendingPathComponent("locked")
+            try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+            let older = Data(repeating: 0x33, count: 4096)
+            try older.write(to: locked.appendingPathComponent("sync.db"))
+            let keyStore = SyncKeyStores.make(dataDirectory: directory)
+            for name in ["device-key", "user-secret", "user-secret-next", "view-key"] {
+                try keyStore.delete(name: name)
+            }
+
+            let fresh = try SyncService.shared.open()
+
+            #expect(try fresh.conversations().isEmpty)
+            let waiting = try fresh.lockedDatabases()
+            #expect(waiting.count == 2)
+            #expect(waiting.allSatisfy { !$0.phraseTried && $0.bytes > 0 })
+            #expect(waiting.filter { $0.setAsideMs != nil }.count == 1)
+            let folders = try fm.contentsOfDirectory(atPath: locked.path)
+                .filter { (try? fm.attributesOfItem(atPath: locked.appendingPathComponent($0).path)[.type] as? FileAttributeType) == .typeDirectory }
+            #expect(folders.count == 2)
+            #expect(folders.allSatisfy { fm.fileExists(atPath: locked.appendingPathComponent($0).appendingPathComponent("sync.db").path) })
+            #expect(try fresh.recoveryAvailable())
+
+            let model = SyncStatusModel.shared
+            model.refresh()
+            try await waitUntil("the model lists both") { model.waitingDatabases.count == 2 }
+            #expect(SyncStatusModel.setAsideMessage(model.waitingDatabases)?.contains("2") == true)
+
+            try await model.dismissWaitingDatabases()
+
+            #expect(try !fresh.recoveryAvailable())
+            #expect(try fresh.lockedDatabases().count == 2)
+            #expect(try fresh.lockedDatabases().allSatisfy(\.phraseTried))
+            try await waitUntil("the prompt stops") { model.waitingDatabases.isEmpty }
+            #expect(folders.allSatisfy { fm.fileExists(atPath: locked.appendingPathComponent($0).appendingPathComponent("sync.db").path) })
+        }
+    }
+
+    @Test
+    func theNoticeSaysWhenOneWasSetAside() throws {
+        let one = LockedDatabase(id: "a", setAsideMs: 1_765_000_000_000, bytes: 4096, phraseTried: false)
+        let date = Date(timeIntervalSince1970: 1_765_000_000).formatted(date: .abbreviated, time: .shortened)
+        #expect(try #require(SyncStatusModel.setAsideMessage([one])).contains(date))
+        let older = LockedDatabase(id: "0", setAsideMs: nil, bytes: 4096, phraseTried: false)
+        #expect(try #require(SyncStatusModel.setAsideMessage([older])).contains("a database"))
+        #expect(SyncStatusModel.setAsideMessage([]) == nil)
     }
 }

@@ -60,6 +60,9 @@ final class SyncStatusModel: ObservableObject {
     @Published private(set) var suggestAnywhere = false
     @Published private(set) var storage: StorageUsage?
     @Published private(set) var recoveryAvailable = false
+    /// Databases set aside when the key store lost their key, that no phrase entered here has
+    /// been tried on and the user hasn't dismissed (`lockedDatabases()`).
+    @Published private(set) var waitingDatabases: [LockedDatabase] = []
     @Published private(set) var revoked = false
     @Published private(set) var pairing: Pairing = .idle
 
@@ -153,6 +156,7 @@ final class SyncStatusModel: ObservableObject {
         var diagnostics: Diagnostics?
         var storage: StorageUsage?
         var recoveryAvailable = false
+        var waitingDatabases: [LockedDatabase] = []
     }
 
     /// `includeStorage` false skips the storage query, which reads the
@@ -180,7 +184,8 @@ final class SyncStatusModel: ObservableObject {
                     devices: (try? core.devices()) ?? [],
                     diagnostics: core.diagnostics(),
                     storage: includeStorage ? try? core.storageUsage() : nil,
-                    recoveryAvailable: (try? core.recoveryAvailable()) ?? false
+                    recoveryAvailable: (try? core.recoveryAvailable()) ?? false,
+                    waitingDatabases: ((try? core.lockedDatabases()) ?? []).filter { !$0.phraseTried }
                 )
             }.value
             guard SyncService.shared.core === core else { return }
@@ -194,6 +199,7 @@ final class SyncStatusModel: ObservableObject {
             self.historyPaused = snapshot.diagnostics?.backfillPaused ?? false
             if includeStorage { self.storage = snapshot.storage }
             self.recoveryAvailable = snapshot.recoveryAvailable
+            self.waitingDatabases = snapshot.waitingDatabases
             self.revoked = snapshot.devices.contains { $0.isSelf && $0.revoked }
             self.updateAnywhereHint(now: Date())
         }
@@ -377,7 +383,7 @@ final class SyncStatusModel: ObservableObject {
             recoveryAvailable = true
             ToastManager.shared.info(
                 L("Enter your recovery phrase"),
-                message: L("This Mac was restored from a backup. Enter your recovery phrase on the Devices page to read its chats.")
+                message: L("Some chats on this Mac wait for your recovery phrase. Enter it on the Devices page to read them.")
             )
         default:
             break
@@ -677,6 +683,31 @@ final class SyncStatusModel: ObservableObject {
         try core.recoverFromPhrase(phrase: words)
         recoveryAvailable = false
         refresh()
+    }
+
+    /// The user has no phrase for the set-aside databases: they stop prompting, and stay where
+    /// they are. Every phrase entered later is still tried on them.
+    func dismissWaitingDatabases() async throws {
+        guard let core = SyncService.shared.core else { return }
+        try await Task.detached(priority: .userInitiated) { try core.dismissLockedDatabases() }.value
+        refresh()
+    }
+
+    /// The recovery notice's words for databases set aside on this Mac, or nil for none.
+    static func setAsideMessage(_ databases: [LockedDatabase]) -> String? {
+        guard let only = databases.first else { return nil }
+        guard databases.count == 1 else {
+            return String(
+                format: L("Osaurus set aside %lld databases of your chats because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account they belong to to read them."),
+                databases.count)
+        }
+        guard let ms = only.setAsideMs else {
+            return L("Osaurus set aside a database of your chats because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account it belongs to to read it.")
+        }
+        let date = Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .shortened)
+        return String(
+            format: L("Osaurus set aside a database of your chats on %@ because this Mac's sync keys went missing. Nothing was deleted. Enter the recovery phrase of the account it belongs to to read it."),
+            date)
     }
 
     // MARK: - Support and account

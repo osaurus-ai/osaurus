@@ -436,7 +436,7 @@ struct SyncAdvancedView: View {
             )
             : SyncAccountActions.confirm(
                 L("Remove chats from this Mac?"),
-                L("Every chat on this Mac and its sync keys are deleted. Chats that weren't synced to another device are lost."),
+                L("Every chat on this Mac and its sync keys are deleted, and so are chats set aside to wait for a recovery phrase. Chats that weren't synced to another device are lost."),
                 action: L("Remove Chats")
             )
         guard confirmed else { return }
