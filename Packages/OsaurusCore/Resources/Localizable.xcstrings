@@ -401682,6 +401682,12 @@
             "state" : "needs_review",
             "value" : "Реальный размер"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "実際のサイズ"
+          }
         }
       }
     },
@@ -401766,6 +401772,12 @@
             "state" : "needs_review",
             "value" : "Найти далее"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次を検索"
+          }
         }
       }
     },
@@ -401793,6 +401805,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Найти назад"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前を検索"
           }
         }
       }
@@ -401822,6 +401840,12 @@
             "state" : "needs_review",
             "value" : "Найти…"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "検索…"
+          }
         }
       }
     },
@@ -401849,6 +401873,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Перейти к полю сообщения"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージフィールドにフォーカス"
           }
         }
       }
@@ -401878,6 +401908,12 @@
             "state" : "needs_review",
             "value" : "Упомянуть файл"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ファイルをメンション"
+          }
         }
       }
     },
@@ -401905,6 +401941,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Поле сообщения"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージフィールド"
           }
         }
       }
@@ -401934,6 +401976,12 @@
             "state" : "needs_review",
             "value" : "Новая строка"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "改行"
+          }
         }
       }
     },
@@ -401961,6 +402009,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Предыдущий агент"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前のエージェント"
           }
         }
       }
@@ -401990,6 +402044,12 @@
             "state" : "needs_review",
             "value" : "Предыдущее или следующее отправленное сообщение"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前または次の送信済みメッセージ"
+          }
         }
       }
     },
@@ -402017,6 +402077,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Открыть закрытую вкладку"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "閉じたタブを再度開く"
           }
         }
       }
@@ -402074,6 +402140,12 @@
             "state" : "needs_review",
             "value" : "Поиск в чатах"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "チャットを検索"
+          }
         }
       }
     },
@@ -402101,6 +402173,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Отправить сообщение"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "メッセージを送信"
           }
         }
       }
@@ -402130,6 +402208,12 @@
             "state" : "needs_review",
             "value" : "Следующая вкладка"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "次のタブを表示"
+          }
         }
       }
     },
@@ -402157,6 +402241,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Предыдущая вкладка"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "前のタブを表示"
           }
         }
       }
@@ -402186,6 +402276,12 @@
             "state" : "needs_review",
             "value" : "Вкладка по номеру"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "番号でタブを表示"
+          }
         }
       }
     },
@@ -402213,6 +402309,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Пробел"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "スペースキー"
           }
         }
       }
@@ -402242,6 +402344,12 @@
             "state" : "needs_review",
             "value" : "Остановить генерацию"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "生成を停止"
+          }
         }
       }
     },
@@ -402269,6 +402377,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Вкладки и окна"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "タブとウィンドウ"
           }
         }
       }
@@ -402301,6 +402415,12 @@
             "state" : "needs_review",
             "value" : "Показать/скрыть панель контекста"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "コンテキストパネルを切り替え"
+          }
         }
       }
     },
@@ -402329,6 +402449,12 @@
             "state" : "needs_review",
             "value" : "Увеличить"
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "拡大"
+          }
         }
       }
     },
@@ -402356,6 +402482,12 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Уменьшить"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "縮小"
           }
         }
       }
