@@ -367,6 +367,24 @@ final class SyncService: @unchecked Sendable {
         _ = try openLocked()
     }
 
+    /// Account version 2: an admin removed this Mac, and the core erased the account's data and
+    /// made a new device key, but runs under the old key until it opens again. Reopens it the way
+    /// sign-out does, off the listener's thread (closing from inside a callback would wait on
+    /// itself). Chats that were only on this Mac stay.
+    private func reopenAfterWipe() {
+        Task.detached(priority: .userInitiated) { [self] in
+            openLock.withLock {
+                closeLocked()
+                postOnMain(Self.didReplaceIdentityNotification)
+                do {
+                    _ = try openLocked()
+                } catch {
+                    Self.log.error("reopen after wipe failed: \(error.syncLogDetail, privacy: .public)")
+                }
+            }
+        }
+    }
+
     // MARK: - Events
 
     private func handle(_ event: CoreEvent) {
@@ -377,6 +395,10 @@ final class SyncService: @unchecked Sendable {
             Self.log.notice("peer runs incompatible protocol version \(version)")
         case .selfRevoked:
             Self.log.notice("this device was revoked")
+        case .wiped:
+            Self.log.notice("this device was removed and erased the account's data")
+            SyncRemovedNotice.record()
+            reopenAfterWipe()
         default:
             break
         }

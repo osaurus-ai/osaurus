@@ -2,11 +2,9 @@
 //  PhonePairing.swift
 //  osaurus
 //
-//  Adding a device to this Mac's sync account: the one link the QR code
-//  encodes, and the flow every surface that shows the code shares (the
-//  Devices page and the last onboarding step). The iPhone's Camera opens the
-//  link in the Osaurus app, which pairs; without the app, the link is a page
-//  on osaurus.ai that sends the person to get it.
+//  Adding a device to this Mac's sync account: what the QR code encodes
+//  (`PhonePairingLink.qrText`), and the flow every surface that shows the
+//  code shares (the Devices page and the last onboarding step).
 //
 
 import Combine
@@ -23,7 +21,29 @@ enum PhonePairingLink {
 
     private static let hosts: Set<String> = ["osaurus.ai", "www.osaurus.ai"]
 
-    /// The link a QR code shows for `payload` (`osaurus-pair:2:<device>:<code>`).
+    /// What the QR code shows for `payload`. A version 1 offer (`osaurus-pair:2:`) stays raw: iPhone builds
+    /// before iOSaurus #23 (TestFlight 1.0 (17)) read only text that starts with `osaurus-pair:` and ignore the
+    /// link. A version 2 offer (`osaurus-pair:3:`) is the link, which the Camera opens in the app: every
+    /// iPhone build that can join a version 2 account reads it.
+    static func qrText(for payload: String) -> String {
+        guard let version = offerVersion(payload), version >= accountVersion2Offer else { return payload }
+        return url(for: payload).absoluteString
+    }
+
+    /// The `osaurus-pair:<version>:` of a version 2 account's offer.
+    static let accountVersion2Offer = 3
+
+    /// The version field of an `osaurus-pair:<version>:…` offer, or nil.
+    static func offerVersion(_ payload: String) -> Int? {
+        let prefix = SyncStatusModel.pairingPayloadPrefix
+        let text = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix(prefix) else { return nil }
+        let field = text.dropFirst(prefix.count).prefix { $0 != ":" }
+        guard !field.isEmpty, field.count <= 4, field.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int(field)
+    }
+
+    /// The https link for `payload`; the payload rides in the fragment.
     static func url(for payload: String) -> URL {
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
         components.percentEncodedFragment = payload.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed)

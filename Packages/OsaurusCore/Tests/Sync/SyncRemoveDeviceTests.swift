@@ -226,6 +226,13 @@ struct SyncRemoveDeviceTests {
         #expect(DevicesPage.grantDetail(for: stubDevice("A", pending: true)) == "iPhone · Waiting for approval")
     }
 
+    @Test
+    func versionTwoRowsSayTheRole() {
+        let model = SyncStatusModel.shared
+        #expect(DevicesPage.detail(for: stubDevice("A"), model: model, showsRole: true).hasPrefix("iPhone · Member · "))
+        #expect(DevicesPage.detail(for: stubDevice("A"), model: model).hasPrefix("iPhone · Not seen yet"))
+    }
+
     // MARK: - Real cores
 
     @Test
@@ -316,6 +323,8 @@ struct SyncRemoveDeviceTests {
             #expect(!kept.revoked)
             #expect(kept.addedBy == mac.deviceKey())
             #expect(try mac.devicesAddedBy(admin: pcKey).isEmpty)
+            // Re-granted, so the Devices page has nothing to warn about.
+            #expect(SyncVersion2.notRegranted(devices).isEmpty)
             for peer in [pc, phoneA, phoneB] { try await peer.core.close() }
         }
     }
