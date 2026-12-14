@@ -846,7 +846,7 @@ public enum SettingsSearchIndex {
             title: "Offer Account Version 2",
             keywords: ["account version", "device grants", "upgrade account security", "sync upgrade", "admin", "member"],
             disambiguation:
-                "Whether the Devices page offers to upgrade a version 1 sync account to device grants. Build Default follows the build: nightly offers it, release doesn't yet."
+                "Whether the Devices page offers to upgrade a version 1 sync account to device grants. Build Default follows the build: every build offers it."
         ),
         .init(
             id: "settings.sync.useWalletPhrase",
