@@ -310,6 +310,9 @@ enum SyncConversationMapper {
         var attachments: [Attachment]
         /// Fields that didn't fit the synced write; kept on this device.
         var overflow: JSONObject
+        /// What the synced copy says without this Mac's file paths, as this
+        /// Mac had it (`hostPathsObject`); kept on this device.
+        var hostPaths: JSONObject = [:]
         /// What only the device that ran the turn can say about it: its
         /// files and tool labels. Nil when there is nothing.
         var detail: DetailWrite? = nil
@@ -349,6 +352,7 @@ enum SyncConversationMapper {
         var stripped = turn
         stripped.attachments = []
         stripped.toolCallLogs = [:]
+        let hostPaths = withoutHostPaths(&stripped)
         var object = try jsonObject(stripped)
         object.removeValue(forKey: "content")
         object.removeValue(forKey: "toolCallId")
@@ -370,15 +374,74 @@ enum SyncConversationMapper {
 
         return EncodedTurn(
             role: role,
-            content: turn.content,
+            content: stripped.content,
             toolCallId: turn.role == .tool ? turn.toolCallId : nil,
             toolName: turn.role == .tool ? (toolName ?? "tool") : nil,
             appData: try serialize(merged),
             appDataBlobs: blobs,
             attachments: turn.attachments,
             overflow: overflow,
+            hostPaths: hostPaths,
             detail: try detailWrite(for: turn)
         )
+    }
+
+    // MARK: - Host paths
+
+    /// Takes this Mac's file paths out of `turn` (`SyncHostPaths`): shared
+    /// artifacts keep an empty `hostPath`, and the text and tool results go
+    /// as other devices get them. Returns what was replaced.
+    static func withoutHostPaths(_ turn: inout ChatTurnData) -> JSONObject {
+        var replaced: JSONObject = [:]
+        let content = SyncHostPaths.syncedContent(turn.content, role: turn.role)
+        if content != turn.content {
+            replaced["content"] = turn.content
+            turn.content = content
+        }
+        var results: JSONObject = [:]
+        for (key, value) in turn.toolResults {
+            let synced = SyncHostPaths.toolResult(value)
+            guard synced != value else { continue }
+            results[key] = value
+            turn.toolResults[key] = synced
+        }
+        if !results.isEmpty { replaced["toolResults"] = results }
+        var artifacts: JSONObject = [:]
+        turn.sharedArtifacts = turn.sharedArtifacts.map { artifact in
+            guard !artifact.hostPath.isEmpty else { return artifact }
+            artifacts[artifact.id] = artifact.hostPath
+            return artifact.withHostPath("")
+        }
+        if !artifacts.isEmpty { replaced["artifactPaths"] = artifacts }
+        return replaced
+    }
+
+    /// Puts back what `withoutHostPaths` replaced, from `local`, where the
+    /// synced copy still says what it did then. An artifact this Mac has no
+    /// record of gets its path when the file is in this Mac's artifacts folder.
+    static func restoreHostPaths(_ turn: inout ChatTurnData, from local: JSONObject?) {
+        if let original = local?["content"] as? String,
+            SyncHostPaths.syncedContent(original, role: turn.role) == turn.content
+        {
+            turn.content = original
+        }
+        for (key, value) in (local?["toolResults"] as? JSONObject) ?? [:] {
+            guard let original = value as? String, let synced = turn.toolResults[key],
+                SyncHostPaths.toolResult(original) == synced
+            else { continue }
+            turn.toolResults[key] = original
+        }
+        let paths = (local?["artifactPaths"] as? JSONObject) ?? [:]
+        turn.sharedArtifacts = turn.sharedArtifacts.map { artifact in
+            guard artifact.hostPath.isEmpty else { return artifact }
+            if let path = paths[artifact.id] as? String { return artifact.withHostPath(path) }
+            if let path = SharedArtifact.storedPath(
+                contextId: artifact.contextId, filename: artifact.filename, isDirectory: artifact.isDirectory)
+            {
+                return artifact.withHostPath(path)
+            }
+            return artifact
+        }
     }
 
     /// Moves large values to blobs, then medium ones, until the object fits
@@ -532,7 +595,8 @@ enum SyncConversationMapper {
             entries.append(entry)
         }
         for (link, file) in SessionTurnImages.generatedImageLinks(in: turn.content) {
-            add(file, ["kind": "generatedImage", "link": link])
+            // As the synced reply text spells it, which names the image without the Mac's path.
+            add(file, ["kind": "generatedImage", "link": SyncHostPaths.replyText(link)])
         }
         for artifact in turn.sharedArtifacts where !artifact.isDirectory && artifact.content == nil {
             guard let file = SessionTurnImages.artifactFile(contextId: artifact.contextId, filename: artifact.filename)
@@ -718,7 +782,8 @@ enum SyncConversationMapper {
         from message: SyncMessage,
         readBlob: BlobReader,
         materialize: AttachmentMaterializer,
-        overflow: JSONObject? = nil
+        overflow: JSONObject? = nil,
+        hostPaths: JSONObject? = nil
     ) -> DecodedTurn {
         let appData = message.appData(turnNamespace)
         var object = parseObject(appData?.bytes) ?? [:]
@@ -760,6 +825,7 @@ enum SyncConversationMapper {
                 toolCallId: message.toolCallId,
                 createdAt: Date(timeIntervalSince1970: Double(message.timestampMs) / 1000)
             )
+        restoreHostPaths(&turn, from: hostPaths)
 
         if entries.isEmpty {
             let userBlobs = message.blobs.filter { !($0.name == toolOutputBlobName && message.role == .toolResult) }

@@ -166,7 +166,7 @@
     },
     {
       "role": "assistant",
-      "content": "Osaurus 1.0 is out. It runs your agents on your Mac.\n\n![dinosaur](file:///Users/me/.osaurus/generated-images/hero.png)",
+      "content": "Osaurus 1.0 is out. It runs your agents on your Mac.\n\n![dinosaur](file:///generated-images/hero.png)",
       "created_ms": 1767571230000,
       "app_data": {
         "ai.osaurus.turn/1": {
@@ -182,7 +182,7 @@
           "files": [
             {
               "kind": "generatedImage",
-              "link": "file:///Users/me/.osaurus/generated-images/hero.png",
+              "link": "file:///generated-images/hero.png",
               "filename": "hero.png",
               "mimeType": "image/png",
               "fileSize": 3,

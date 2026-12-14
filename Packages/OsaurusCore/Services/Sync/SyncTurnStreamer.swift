@@ -98,7 +98,7 @@ final class SyncTurnStreamer {
             return
         }
         guard pushedRevision != last.contentRevision else { return }
-        let text = last.content
+        let text = SyncHostPaths.streamableReply(last.content)
         guard let stream, text.hasPrefix(pushed) else {
             // Rewritten rather than extended (leak trimming): start over.
             let rewritten = stream

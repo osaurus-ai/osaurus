@@ -75,6 +75,28 @@ public struct SharedArtifact: Identifiable, Codable, Sendable, Equatable {
         self.createdAt = createdAt
     }
 
+    /// This artifact with `hostPath` replaced.
+    func withHostPath(_ path: String) -> SharedArtifact {
+        SharedArtifact(
+            id: id, contextId: contextId, contextType: contextType, filename: filename, mimeType: mimeType,
+            fileSize: fileSize, hostPath: path, isDirectory: isDirectory, content: content,
+            description: description, isFinalResult: isFinalResult, createdAt: createdAt)
+    }
+
+    /// Where `filename` of `contextId` sits in this Mac's artifacts folder,
+    /// when it is there. Both parts must be plain names, as artifacts are stored.
+    static func storedPath(contextId: String, filename: String, isDirectory: Bool) -> String? {
+        guard !contextId.isEmpty, sanitizeArtifactFilename(contextId) == contextId,
+            sanitizeArtifactFilename(filename) == filename
+        else { return nil }
+        let url = OsaurusPaths.contextArtifactsDir(contextId: contextId).appendingPathComponent(filename)
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory),
+            directory.boolValue == isDirectory
+        else { return nil }
+        return url.path
+    }
+
     /// Detects MIME type from a filename extension.
     public static func mimeType(from filename: String) -> String {
         let ext = (filename as NSString).pathExtension.lowercased()
@@ -615,12 +637,15 @@ extension SharedArtifact {
         let filename = parsed.filename
         let mimeType = parsed.metadata["mime_type"] as? String ?? "application/octet-stream"
         let description = parsed.metadata["description"] as? String
-        let hostPath = parsed.metadata["host_path"] as? String ?? ""
         let contextId = parsed.metadata["context_id"] as? String ?? ""
         let contextTypeRaw = parsed.metadata["context_type"] as? String
         let contextType = contextTypeRaw.flatMap(ArtifactContextType.init(rawValue:)) ?? .chat
         let fileSize = parsed.metadata["file_size"] as? Int ?? 0
         let isDirectory = parsed.metadata["is_directory"] as? Bool ?? false
+        // Synced copies leave `host_path` out; the file may still be here.
+        let hostPath =
+            parsed.metadata["host_path"] as? String
+            ?? storedPath(contextId: contextId, filename: filename, isDirectory: isDirectory) ?? ""
         let hasContent = parsed.metadata["has_content"] as? Bool ?? false
         let textContent = hasContent ? parsed.contentLines.joined(separator: "\n") : nil
 

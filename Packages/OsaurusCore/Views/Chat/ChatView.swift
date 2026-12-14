@@ -5130,7 +5130,7 @@ final class ChatSession: ObservableObject {
                 return SharedArtifact.processTrustedLocalFileResult(
                     fileURL: staged,
                     mimeType: mime,
-                    description: "Read by \(toolName): \(path)",
+                    description: "Read by \(toolName): \((path as NSString).lastPathComponent)",
                     contextId: contextId,
                     contextType: .chat
                 )
