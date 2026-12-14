@@ -241,7 +241,8 @@ state machine; `SyncVersion2` holds the switch, the upgrade card's rules and the
 
 ### The switch
 
-Every build offers the upgrade, nightly and release alike (`SyncVersion2.offeredByDefault`).
+Nightly builds offer the upgrade and release builds don't yet (`SyncVersion2.offeredByDefault`,
+from `UpdateChannel.isNightlyBuild`): release builds wait for the removal fix below.
 Developer Tools → Sync → Account → **Offer Account Version 2** overrides it either way
 (`SyncConfiguration.offersAccountVersion2`, absent from `sync.json` unless set). With the switch
 off, a version 1 account looks exactly as before: no card, the version 1 Add Device and Remove
@@ -250,9 +251,9 @@ chooses **Upgrade** on the card (`SyncAccountModel.upgrade`), never when the swi
 account another device already upgraded is version 2 on every build, and a Mac holding an
 unsaved new phrase shows it whatever the switch says.
 
-Version 2 ships with osaurus-sync 0.2.0-beta.2's accepted limitations (its changelog and
-upstream `docs/security/device-grants.md`). The main one: the removal fix (osaurus-sync #41,
-open point 15) comes in a later beta, so a removal reaches a device only through a synced
+Version 2 ships on in nightly builds with osaurus-sync 0.2.0-beta.2's accepted limitations (its
+changelog and upstream `docs/security/device-grants.md`). The main one: the removal fix
+(osaurus-sync #41, open point 15) comes in a later beta, so a removal reaches a device only through a synced
 conversation the remover has received, and on an account with no synced conversation it
 reaches no other device. Upstream still recommends an external review of the PAKE pairing.
 
@@ -275,7 +276,8 @@ The upgrade is one-way, so what matters is which devices can still join or sync 
   on cores beta.7 and beta.11) or has no Sync (App Store 1.0(11)) can't be added, nor can a
   reinstalled or reset iPhone on such a build. A Mac on 1.0.21 or earlier can't either.
 - **Ship order.** The iPhone build that joins version 2 accounts has to be live on the App
-  Store before a Mac release offers the upgrade. Release notes say the upgrade can't be undone,
+  Store before a Mac release offers the upgrade, and Mac release builds don't offer it until
+  osaurus-sync #41 ships. Release notes say the upgrade can't be undone,
   to update the iPhone first, and not to go back to an earlier build.
 
 ### Upgrade

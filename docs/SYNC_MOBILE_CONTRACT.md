@@ -133,7 +133,8 @@ iPhone did over HTTP. A Mac's build says what it supports in its directory's `fe
   typed code (`nearbyPairingHosts`, `pairWithHost`). An iPhone joins as a Member. A client MUST
   join both versions: a version 1 account, or a Mac on Osaurus 1.0.21 or earlier, shows `:2:`,
   and an upgraded account shows only `:3:`, so a client that refuses `:3:` can't be added to
-  one. iOSaurus joins both in every build, App Store included (`SyncAccountV2`). Upstream's
+  one. iOSaurus joins both in debug and TestFlight builds; App Store builds join only `:2:`
+  until osaurus-sync #41 ships (`SyncAccountV2`). Upstream's
   client guide, "Pairing into a version 2 account", has the screens.
 - After the code checks out, both devices get `CoreEvent.pairingConfirmation(device, name,
   platform, code)`. The client MUST show the six digits next to the Mac's name, ask whether the
