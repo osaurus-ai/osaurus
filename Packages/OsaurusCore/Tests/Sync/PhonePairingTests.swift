@@ -2,7 +2,7 @@
 //  PhonePairingTests.swift
 //  OsaurusCoreTests
 //
-//  The pairing link the QR code shows, the phases the pairing panel walks
+//  What the QR code shows, the pairing link, the phases the pairing panel walks
 //  through, the Devices rail dot, and the legacy 6-digit gate.
 //
 
@@ -14,6 +14,27 @@ import Testing
 
 struct PhonePairingLinkTests {
     private static let payload = "osaurus-pair:2:dev_9f3A-b_c:K7Q2-M4XZ"
+
+    /// TestFlight 1.0 (17) and older read only text that starts with `osaurus-pair:` (iOSaurus
+    /// `SyncService.isPairingOffer`) and ignore anything else the camera sees.
+    private static func olderIPhoneReads(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("osaurus-pair:")
+    }
+
+    @Test
+    func theQRCodeIsThePayloadEveryIPhoneBuildReads() {
+        for payload in [Self.payload, "osaurus-pair:3:dev_9f3A-b_c:K7Q2-M4XZ"] {
+            let text = PhonePairingLink.qrText(for: payload)
+            #expect(text == payload)
+            #expect(Self.olderIPhoneReads(text), "\(text)")
+            #expect(PhonePairingLink.payload(from: text) == payload)
+        }
+    }
+
+    @Test
+    func anOlderIPhoneIgnoresTheHTTPSLink() {
+        #expect(!Self.olderIPhoneReads(PhonePairingLink.url(for: Self.payload).absoluteString))
+    }
 
     @Test
     func theLinkCarriesThePayloadInItsFragment() {
